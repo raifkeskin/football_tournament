@@ -158,11 +158,17 @@ case("P28 TC profili bulundu, numara başka profilde", "phone_taken",
      player("Zztcnum", "Testoğlu", "1978-05-05", pid="00000000-0000-4000-8000-000000000028")
      + f"insert into public.player_verifications(player_id,tc_hash,method) values ('00000000-0000-4000-8000-000000000028',public._identity_hash('{tc(28)}'),'nfc');"
      + player("Zzbaskasi", "Testoğlu", "1977-05-05", ph(28)) + otp(ph(28)))
-case("P29 aynı ad+tarih ONAYLI başka kişi (farklı TC)", "ok",
+SAME_ID = (player("Zzayniad", "Testoğlu", "1976-05-05", pid="00000000-0000-4000-8000-000000000029").rstrip(";") + " on conflict do nothing;"
+           + f"insert into public.player_verifications(player_id,tc_hash,method) values ('00000000-0000-4000-8000-000000000029',public._identity_hash('{tc(90)}'),'nfc') on conflict do nothing;")
+case("P29 aynı ad+tarih ONAYLI başka kişi (farklı TC)", "ambiguous",
      rp(ph(29), "Zzayniad", "Testoğlu", "1976-05-05", tc(29)),
-     player("Zzayniad", "Testoğlu", "1976-05-05", pid="00000000-0000-4000-8000-000000000029")
-     + f"insert into public.player_verifications(player_id,tc_hash,method) values ('00000000-0000-4000-8000-000000000029',public._identity_hash('{tc(90)}'),'nfc');"
-     + otp(ph(29)), acct_ok(ph(29)))
+     SAME_ID + otp(ph(29)),
+     f"not exists(select 1 from auth.users where email='{ph(29)}@masterclass.com')"
+     " and exists(select 1 from public.telegram_outbox where body->>'text' like '%Zzayniad%')")
+case("P29b aynı durum, kimliksiz (elle) kayıt", "ambiguous",
+     f"public.register_player_manual('{ph(32)}','123456','{PW}','Zzayniad','Testoğlu','1976-05-05','{tc(32)}','Forvet',null,'Sağ',180,80)",
+     SAME_ID + "update public.app_settings set value='true'::jsonb where key='ibraz_enabled';" + otp(ph(32)),
+     f"not exists(select 1 from auth.users where email='{ph(32)}@masterclass.com')")
 case("P30 yıl profili + aynı tarihli onaylı profil", "ok",
      rp(ph(30), "Zzcakisma", "Testoğlu", "1975-07-07", tc(30)),
      player("Zzcakisma", "Testoğlu", "1975-01-01", pid="00000000-0000-4000-8000-000000000030")
@@ -192,6 +198,8 @@ case("O09 ön kontrol: TC hesaplı profilde", "profile_has_account",
      + player("Zzprehesap", "Testoğlu", "1969-05-05", pid="00000000-0000-4000-8000-000000000051")
      + f"update public.players set auth_uid=(select id from auth.users where email='{ph(83)}@masterclass.com') where id='00000000-0000-4000-8000-000000000051';"
      + f"insert into public.player_verifications(player_id,tc_hash,method) values ('00000000-0000-4000-8000-000000000051',public._identity_hash('{tc(51)}'),'nfc');")
+case("O18 ön kontrol: aynı ad+tarih onaylı başka kişi", "ambiguous",
+     f"public.register_player_precheck('Zzayniad','Testoğlu','1976-05-05','{tc(55)}')", SAME_ID)
 case("O10 taraftar kodu gönder", "sent", f"public.fan_register_otp_send('{ph(45)}','Zz Taraftar')")
 case("O11 taraftar kaydı", "ok",
      f"public.register_fan('{ph(46)}','123456','{PW}','Zztaraftar','Testoğlu',null,null,'2026-11-v1',true)",
@@ -212,15 +220,17 @@ case("O15 şifremi unuttum: yeni şifre", "ok", f"public.sms_otp_verify('{ph(52)
      f"and u.encrypted_password = extensions.crypt('{PW}', u.encrypted_password))")
 case("O16 elle kayıt (ibraz kapalı)", "disabled",
      f"public.register_player_manual('{ph(53)}','123456','{PW}','Zzelle','Testoğlu','1990-03-03','{tc(53)}','Forvet',null,'Sağ',180,80)",
-     otp(ph(53)))
+     "update public.app_settings set value='false'::jsonb where key='ibraz_enabled';" + otp(ph(53)))
 case("O17 elle kayıt (ibraz açık olsaydı)", "ok",
      f"public.register_player_manual('{ph(54)}','123456','{PW}','Zzelle','Testoğlu','1990-03-04','{tc(54)}','Forvet',null,'Sağ',180,80)",
      "update public.app_settings set value='true'::jsonb where key='ibraz_enabled';" + otp(ph(54)),
      acct_ok(ph(54)) + f" and exists(select 1 from public.identity_pending ip join public.players x on x.id=ip.player_id where x.phone='{ph(54)}')")
 
 # ---------------- betik ----------------
+# --with göç.sql: göçü önce aynı işlemde uygular (canlıya yazmadan dener).
+WITH = sys.argv[sys.argv.index("--with") + 1] if "--with" in sys.argv else None
 lines = ["\\set ON_ERROR_ROLLBACK on", "\\pset tuples_only on", "\\pset format unaligned",
-         "begin;",
+         "begin;"] + ([f"\\i {WITH}"] if WITH else []) + [
          f"delete from public.sms_otp_codes where phone_raw10 like '59999900%';"]
 for label, exp, call, setup, post in cases:
     lines.append(f"\\echo @@CASE {label}")
