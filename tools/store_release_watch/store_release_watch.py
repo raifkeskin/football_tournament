@@ -52,7 +52,21 @@ def lit(s):
 
 
 def telegram(text):
-    sql(f"select public.telegram_notify(array[{lit(ADMIN)}]::uuid[], {lit(text)}, null, null)")
+    # Mağaza mesajları Telegram sessiz saatinden (00:00-10:00) muaf: sessiz
+    # saatte sıraya düşen bu mesaj hemen gönderilir.
+    sql(f"""do $$
+declare b bigint; r record;
+begin
+  select coalesce(max(id), 0) into b from public.telegram_outbox;
+  perform public.telegram_notify(array[{lit(ADMIN)}]::uuid[], {lit(text)}, null, null);
+  for r in select o.id from public.telegram_outbox o, public.telegram_links l
+            where o.id > b and o.status = 'queued' and l.user_id = {lit(ADMIN)}
+              and o.body::text like '%' || l.chat_id::text || '%'
+  loop
+    update public.telegram_outbox set status = 'pending', updated_at = now() where id = r.id;
+    perform public.telegram_outbox_send(r.id);
+  end loop;
+end $$""")
 
 
 PUSH_TITLE = 'Lig Masası güncellendi ⚽'
