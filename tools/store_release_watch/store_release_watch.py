@@ -90,7 +90,11 @@ def send_update_push(platform, build):
     ids = ("(select array_agg(user_id) from (select user_id from public.app_clients "
            f"where platform = {lit(platform)} and user_id is not null "
            "and last_seen > now() - interval '60 days' "
-           "and app_version like '%+%' group by user_id "
+           "and app_version like '%+%' "
+           # İki platformda eski cihazı olan kişiye ikinci kez gitmesin.
+           "and user_id not in (select user_id from public.notifications "
+           "where kind = 'update' and created_at > now() - interval '2 days') "
+           "group by user_id "
            "having max(nullif(split_part(app_version, '+', 2), '')::int) "
            f"< {int(build)}) x)")
     n = sql(f"select coalesce(cardinality({ids}), 0)")
