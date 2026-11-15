@@ -1311,14 +1311,12 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
 
   Widget _tabs(int pre, int live, int post, int up, int enler) {
     final counts = [pre, live, post, up, if (_showEnler) enler];
-    // Sayı yalnız sıfırdan büyükse yazılır.
-    String lab(String t, int n) => n > 0 ? '$t · $n' : t;
     final labels = [
-      lab('Maç öncesi', pre),
-      lab('Canlı', live),
-      lab('Maç sonu', post),
-      lab('Sıradaki', up),
-      if (_showEnler) lab('Enler', enler),
+      'Maç öncesi',
+      'Canlı',
+      'Maç sonu',
+      'Sıradaki',
+      if (_showEnler) 'Enler',
     ];
     final compact = labels.length > 3;
     return Container(
@@ -1335,7 +1333,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                 // Maçı olmayan sekme görünür ama seçilemez.
                 onTap: counts[i] == 0 ? null : () => setState(() => _tab = i),
                 child: Container(
-                  height: 40,
+                  height: 48,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: _tab == i
@@ -1343,20 +1341,40 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                         : Colors.transparent,
                     borderRadius: BorderRadius.circular(10),
                   ),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      labels[i],
-                      style: TextStyle(
-                        color: _tab == i
-                            ? _bg
-                            : counts[i] == 0
-                            ? const Color(0xFF475569)
-                            : const Color(0xFFCBD5E1),
-                        fontWeight: FontWeight.w800,
-                        fontSize: compact ? 12 : 13,
-                      ),
-                    ),
+                  // Sekme adı üstte, sayı alt satırda.
+                  child: Builder(
+                    builder: (_) {
+                      final color = _tab == i
+                          ? _bg
+                          : counts[i] == 0
+                          ? const Color(0xFF475569)
+                          : const Color(0xFFCBD5E1);
+                      return FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              labels[i],
+                              style: TextStyle(
+                                color: color,
+                                fontWeight: FontWeight.w800,
+                                fontSize: compact ? 12 : 13,
+                              ),
+                            ),
+                            Text(
+                              '${counts[i]}',
+                              style: TextStyle(
+                                color: color,
+                                fontWeight: FontWeight.w900,
+                                fontSize: compact ? 14 : 15,
+                                height: 1.1,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
                   ),
                 ),
               ),
@@ -1770,10 +1788,32 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
         ],
       ),
     );
+    final postponed = m['status'] == 'postponed';
+    // Tarihsiz ertelenen maç: yeni tarih verilene kadar saha/hakem satırları
+    // gösterilmez.
+    if (postponed && undated) {
+      return _shell(
+        head: _head(
+          m,
+          right: 'ERTELENDİ',
+          rightColor: _amber,
+          onTap: () => _openMatch(id),
+          compact: true,
+        ),
+        children: [
+          info(
+            Icons.event_busy_rounded,
+            'Yeni tarih belirlenmedi · fikstürden tarih verince maç '
+            'günü panelde görünür',
+            warn: true,
+          ),
+        ],
+      );
+    }
     return _shell(
       head: _head(
         m,
-        right: m['status'] == 'postponed' ? 'ERTELENDİ' : null,
+        right: postponed ? 'ERTELENEN MAÇ' : null,
         rightColor: _amber,
         onTap: () => _openMatch(id),
         compact: true,
@@ -1824,7 +1864,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     return _shell(
       head: _head(
         m,
-        right: postponed ? 'ERTELENDİ' : null,
+        right: postponed ? 'ERTELENEN MAÇ' : null,
         rightColor: _amber,
         onTap: () => _openMatch(id),
         compact: true,
