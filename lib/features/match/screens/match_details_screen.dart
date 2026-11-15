@@ -89,6 +89,8 @@ import '../../../core/widgets/youtube_player_page.dart'
         openYoutubeClip,
         openYoutubeExternally,
         openYoutubeInApp,
+        prefetchYoutubeEmbeddable,
+        youtubeOpensExternally,
         youtubePlayerOrigin,
         youtubeVideoId,
         YoutubePlayerFrame;
@@ -4162,16 +4164,30 @@ class _YoutubeVideoViewState extends State<_YoutubeVideoView> {
   YoutubePlayerController? _controller;
 
   @override
+  void initState() {
+    super.initState();
+    // Gömme izni arka planda sorulur; dokununca sonuç hazır olur.
+    prefetchYoutubeEmbeddable(widget.url);
+  }
+
+  @override
   void dispose() {
     _controller?.close();
     super.dispose();
   }
 
-  void _play(String? id) {
+  Future<void> _play(String? id) async {
     if (id == null) {
       _openYoutubeExternally(context, widget.url);
       return;
     }
+    // Kanal gömmeye izin vermiyor (sonuç sayfa açılınca soruldu): doğrudan
+    // YouTube'a gider, kullanıcı hata ekranı görmez.
+    if (await youtubeOpensExternally(widget.url)) {
+      if (mounted) await openYoutubeExternally(context, widget.url);
+      return;
+    }
+    if (!mounted) return;
     // Telefon uygulamasında oynatıcı, açılır panel/kaydırma alanı içinde
     // (WebView) donuk kalıyordu: tam ekran ayrı sayfada açılır.
     if (!kIsWeb) {
