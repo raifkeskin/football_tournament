@@ -651,17 +651,24 @@ class _HomeDashboardState extends State<HomeDashboard> {
           .eq('is_active', true),
     ]);
     final suspended = (r[8] as List?) ?? const [];
+    // Cezalıların ve gol/asist liderlerinin bugünkü (aktif) takımı: transfer
+    // olan oyuncu eski takımıyla görünmesin.
+    final rosterIds = <String>{
+      for (final x in suspended) x['player_id'].toString(),
+      for (final e in (r[3] as List? ?? const [])) ...[
+        (e['player_id'] ?? '').toString(),
+        (e['assist_player_id'] ?? '').toString(),
+      ],
+    }..remove('');
     var suspRoster = const <dynamic>[];
-    if (suspended.isNotEmpty) {
+    if (rosterIds.isNotEmpty) {
       try {
         suspRoster = await _sb
             .from('season_team_players')
             .select('player_id, team_id')
             .eq('season_id', seasonId)
             .eq('is_active', true)
-            .inFilter('player_id', [
-              for (final x in suspended) x['player_id'].toString(),
-            ]);
+            .inFilter('player_id', rosterIds.toList());
       } catch (_) {}
     }
     return {
@@ -725,11 +732,17 @@ class _HomeDashboardState extends State<HomeDashboard> {
         ),
     ];
 
+    // Oyuncunun sezondaki aktif takımı (transfer sonrası yeni takım).
+    final curTeam = <String, String>{
+      for (final r in (raw['susp_roster'] as List? ?? const []))
+        r['player_id'].toString(): r['team_id'].toString(),
+    };
     final scorerMap = <String, _Scorer>{};
     final assistMap = <String, _Scorer>{};
     var totalGoals = 0;
     void bump(Map<String, _Scorer> into, String pid, Map? p, String teamId) {
       if (pid.isEmpty) return;
+      teamId = curTeam[pid] ?? teamId;
       into
           .putIfAbsent(
             pid,
