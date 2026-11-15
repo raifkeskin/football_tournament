@@ -3182,9 +3182,11 @@ class _IdentityMenuState extends State<_IdentityMenu> {
           border: Border.all(color: _bgDark, width: 1),
         ),
         alignment: Alignment.center,
-        child: const Icon(
+        child: Icon(
           Icons.verified_rounded,
-          color: kVerifiedBlue,
+          color: IdentityService.isIbraz(widget.playerId)
+              ? kIbrazOrange
+              : kVerifiedBlue,
           size: 26,
         ),
       ),
