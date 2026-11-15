@@ -112,7 +112,8 @@ with h as (
    where h.kind = 'goal' and h.status = 'approved'
      and lg.status = 'active' and coalesce(lg.is_active, true)
      and h.video_id !~ '^http'
-     and h.story_url is null and h.clip_tries < {tries}
+     and h.story_url is null and h.staged_story_url is null
+     and h.clip_tries < {tries}
      and m.status = 'finished'
      {extra}
    order by h.created_at desc
@@ -656,6 +657,7 @@ def main():
     raw = psql(QUERY.format(tries=MAX_TRIES, extra=extra, limit=args.limit))
     clips = json.loads(raw) if raw else []
     if not clips:
+        release()
         return
     for i, c in enumerate(clips):
         if i:
@@ -668,8 +670,10 @@ def main():
                 key = f"goals/{c['match_id']}/{c['id']}"
                 wide_url = upload(wide, f'{key}.mp4')
                 story_url = upload(story, f'{key}_story.mp4')
-                psql(f"update public.match_highlights set clip_url = {q(wide_url)}, "
-                     f"story_url = {q(story_url)}, clip_error = null where id = {q(c['id'])}")
+                # Önce bekleme alanına; maçın bütün golleri hazır olunca
+                # release_goal_clips() hepsini birlikte açar.
+                psql(f"update public.match_highlights set staged_clip_url = {q(wide_url)}, "
+                     f"staged_story_url = {q(story_url)}, clip_error = null where id = {q(c['id'])}")
                 try:
                     archive(c, wide, story)
                 except Exception as e:
@@ -680,6 +684,21 @@ def main():
             log('HATA:', name, msg)
             psql(f"update public.match_highlights set clip_tries = clip_tries + 1, "
                  f"clip_error = {q(msg)} where id = {q(c['id'])}")
+        release()
+
+
+def release():
+    """Bütün golleri hazır (ya da 3 denemede hazırlanamamış) maçların
+    MP4'lerini birlikte yayına açar."""
+    try:
+        n = psql('select public.release_goal_clips()')
+        if n and n.strip() not in ('', '0'):
+            log('yayına açıldı:', n.strip(), 'gol videosu')
+    except subprocess.CalledProcessError as e:
+        # Komut satırında veritabanı adresi var; yalnız hata metni yazılır.
+        log('yayına açılamadı:', (e.stderr or '').strip()[-300:])
+    except Exception as e:
+        log('yayına açılamadı:', type(e).__name__)
 
 
 if __name__ == '__main__':
