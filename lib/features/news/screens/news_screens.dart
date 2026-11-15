@@ -1012,7 +1012,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
   Widget _hero(NewsItem n, double top) {
     final urls = n.imageUrls;
     return SizedBox(
-      height: 250 + top,
+      height: 300 + top,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -1022,9 +1022,25 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
             PageView.builder(
               itemCount: urls.length,
               onPageChanged: (i) => setState(() => _page = i),
+              // Fotoğraf kırpılmaz (kafalar kesilmesin): tamamı sığar,
+              // boşluğu aynı fotoğrafın bulanık hâli doldurur.
               itemBuilder: (context, i) => GestureDetector(
                 onTap: () => openNewsGallery(context, urls, i),
-                child: WebSafeImage(url: urls[i], fit: BoxFit.cover),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ImageFiltered(
+                      imageFilter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                      child: WebSafeImage(url: urls[i], fit: BoxFit.cover),
+                    ),
+                    ColoredBox(color: Colors.black.withValues(alpha: 0.35)),
+                    // Alttaki 34 px'i küpür örter; fotoğraf onun üstünde biter.
+                    Padding(
+                      padding: EdgeInsets.only(top: top, bottom: 34),
+                      child: WebSafeImage(url: urls[i], fit: BoxFit.contain),
+                    ),
+                  ],
+                ),
               ),
             ),
           if (urls.length > 1)
