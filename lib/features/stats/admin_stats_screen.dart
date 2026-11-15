@@ -122,6 +122,23 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
                   ('Son 7 günde giriş', n('users_7d')),
                   ('Son 7 günde yeni', n('users_new_7d')),
                 ]),
+                if (d['roles'] is Map) ...[
+                  _section('HESAP TÜRLERİ'),
+                  _grid([
+                    ('Sorumlu', _num(d['roles']['manager'])),
+                    ('Futbolcu', _num(d['roles']['player'])),
+                    ('Taraftar', _num(d['roles']['fan'])),
+                    ('Misafir', _num(d['roles']['guest'])),
+                    ('Diğer (admin vb.)', _num(d['roles']['other'])),
+                  ]),
+                ],
+                if (d['daily_new'] is List) ...[
+                  _section('GÜNLÜK YENİ · son 14 gün'),
+                  _dailyNew([
+                    for (final r in d['daily_new'] as List)
+                      if (r is Map) r,
+                  ]),
+                ],
                 _section('FUTBOLCULAR'),
                 _grid([
                   ('Toplam kayıt', n('players')),
@@ -154,6 +171,99 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
             ),
           );
         },
+      ),
+    );
+  }
+
+  static int _num(dynamic v) => (v as num?)?.toInt() ?? 0;
+
+  /// Gün gün yeni hesaplar (role göre) ve ilk kez açılan cihazlar.
+  Widget _dailyNew(List<Map> rows) {
+    const cols = [
+      ('manager', 'Sor.'),
+      ('player', 'Fut.'),
+      ('fan', 'Tar.'),
+      ('guest', 'Mis.'),
+      ('devices', 'Cihaz'),
+    ];
+    const head = TextStyle(
+      color: _muted,
+      fontSize: 11.5,
+      fontWeight: FontWeight.w800,
+    );
+    Widget cell(String t, TextStyle st, {double w = 44}) => SizedBox(
+      width: w,
+      child: Text(t, textAlign: TextAlign.center, style: st),
+    );
+    final totals = {
+      for (final (k, _) in cols) k: rows.fold<int>(0, (s, r) => s + _num(r[k])),
+    };
+    Widget row(String label, int Function(String) v, {bool bold = false}) {
+      final st = TextStyle(
+        color: bold ? Colors.white : _soft,
+        fontSize: 13,
+        fontWeight: bold ? FontWeight.w800 : FontWeight.w600,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      );
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(
+          children: [
+            Expanded(child: Text(label, style: st)),
+            for (final (k, _) in cols)
+              cell(
+                v(k) == 0 ? '·' : '${v(k)}',
+                v(k) == 0 ? st.copyWith(color: _muted) : st,
+              ),
+          ],
+        ),
+      );
+    }
+
+    const months = [
+      'Oca',
+      'Şub',
+      'Mar',
+      'Nis',
+      'May',
+      'Haz',
+      'Tem',
+      'Ağu',
+      'Eyl',
+      'Eki',
+      'Kas',
+      'Ara',
+    ];
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      decoration: BoxDecoration(
+        color: _card,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              const Expanded(child: Text('Gün', style: head)),
+              for (final (_, t) in cols) cell(t, head),
+            ],
+          ),
+          const Divider(color: Colors.white12, height: 10),
+          for (final r in rows)
+            row(() {
+              final dt = DateTime.tryParse((r['day'] ?? '').toString());
+              return dt == null ? '' : '${dt.day} ${months[dt.month - 1]}';
+            }(), (k) => _num(r[k])),
+          const Divider(color: Colors.white12, height: 10),
+          row('Toplam', (k) => totals[k] ?? 0, bold: true),
+          const SizedBox(height: 4),
+          const Text(
+            'Sor. = takım/bölge sorumlusu, kurucu · Mis. = misafir girişi · '
+            'Cihaz = uygulamayı o gün ilk kez açan cihaz. Hesap, bugünkü '
+            'rolüne göre sayılır.',
+            style: TextStyle(color: _muted, fontSize: 11.5),
+          ),
+        ],
       ),
     );
   }
