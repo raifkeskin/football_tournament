@@ -1126,12 +1126,20 @@ class _MenuDrawer extends StatelessWidget {
         future: IdentityService.isVerified(playerId),
         initialData: IdentityService.cached(playerId),
         builder: (context, snap) =>
-            _userCard(accent, verified: snap.data == true),
+            _userCard(
+              accent,
+              verified: snap.data == true,
+              ibraz: IdentityService.isIbraz(playerId),
+            ),
       ),
     );
   }
 
-  Widget _userCard(Color accent, {required bool verified}) {
+  Widget _userCard(
+    Color accent, {
+    required bool verified,
+    bool ibraz = false,
+  }) {
     final name = (session.displayName ?? '').trim();
     final photo = (session.photoUrl ?? '').trim();
     final selected = activeIndex == MainNavigator.profileTab;
@@ -1205,7 +1213,10 @@ class _MenuDrawer extends StatelessWidget {
                             ),
                             if (verified) ...[
                               const SizedBox(width: 5),
-                              const VerifiedBadge(size: 16),
+                              VerifiedBadge(
+                                size: 16,
+                                ibraz: ibraz,
+                              ),
                             ],
                           ],
                         ),

@@ -1121,10 +1121,12 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
                     ),
                     if (p['verified'] == true) ...[
                       const SizedBox(width: 5),
-                      const Icon(
+                      Icon(
                         Icons.verified_rounded,
                         size: 15,
-                        color: kVerifiedBlue,
+                        color: IdentityService.isIbraz('${p['id']}')
+                            ? kIbrazOrange
+                            : kVerifiedBlue,
                       ),
                     ],
                   ],

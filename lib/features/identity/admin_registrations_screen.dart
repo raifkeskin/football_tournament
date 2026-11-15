@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
+import '../player/widgets/player_card.dart' show showPlayerCard;
 import 'verified_badge.dart';
 
 /// Kayıtlar (yalnız admin): uygulamadan açılan hesaplar, en yeni üstte.
@@ -197,7 +198,8 @@ class _AdminRegistrationsViewState extends State<AdminRegistrationsView> {
     final name = (r['name'] ?? '').toString().trim();
     final phone = (r['phone'] ?? '').toString();
     final c = _kindColor(kind);
-    return Container(
+    final playerId = (r['player_id'] ?? '').toString();
+    final card = Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -270,6 +272,13 @@ class _AdminRegistrationsViewState extends State<AdminRegistrationsView> {
           ),
         ],
       ),
+    );
+    if (playerId.isEmpty) return card;
+    // Futbolcu: dokununca oyuncu kartı açılır.
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => showPlayerCard(context, playerKey: playerId),
+      child: card,
     );
   }
 }
