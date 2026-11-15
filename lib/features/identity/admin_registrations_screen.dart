@@ -70,16 +70,26 @@ class _AdminRegistrationsViewState extends State<AdminRegistrationsView> {
   static String _kindLabel(String k) => switch (k) {
     'player' => 'Futbolcu',
     'fan' => 'Taraftar',
-    'organizer' => 'Sorumlu',
+    'manager' => 'Takım Sorumlusu',
+    'owner' => 'Kurucu/Bölge',
     _ => 'Diğer',
   };
 
   static Color _kindColor(String k) => switch (k) {
     'player' => const Color(0xFF34D399),
     'fan' => const Color(0xFFA78BFA),
-    'organizer' => const Color(0xFFFBBF24),
+    'manager' => const Color(0xFF38BDF8),
+    'owner' => const Color(0xFFFBBF24),
     _ => kAdminMuted,
   };
+
+  /// Kişinin bütün rolleri (sunucu 'roles'; eski yanıtta 'kind').
+  static List<String> _roles(Map<String, dynamic> r) {
+    final v = r['roles'];
+    if (v is List && v.isNotEmpty) return [for (final e in v) e.toString()];
+    final k = (r['kind'] ?? '').toString();
+    return [k == 'organizer' ? 'owner' : k];
+  }
 
   static String _phone(String raw) => raw.length == 10
       ? '0 ${raw.substring(0, 3)} ${raw.substring(3, 6)} '
@@ -118,14 +128,18 @@ class _AdminRegistrationsViewState extends State<AdminRegistrationsView> {
 
   @override
   Widget build(BuildContext context) {
+    // Tümü her kişiyi bir kez sayar; rol çipleri süzgeçtir (bir kişi birden
+    // çok rolde olabilir, çiplerin toplamı Tümü'nden büyük olabilir).
     final shown = _filter == 'all'
         ? _items
         : [
             for (final r in _items)
-              if (r['kind'] == _filter) r,
+              if (_roles(r).contains(_filter)) r,
           ];
-    int count(String k) =>
-        k == 'all' ? _items.length : _items.where((r) => r['kind'] == k).length;
+    int count(String k) => k == 'all'
+        ? _items.length
+        : _items.where((r) => _roles(r).contains(k)).length;
+    final multi = _items.where((r) => _roles(r).length > 1).length;
     return RefreshIndicator(
       onRefresh: _load,
       child: _loading
@@ -140,8 +154,9 @@ class _AdminRegistrationsViewState extends State<AdminRegistrationsView> {
                       for (final f in const [
                         ('all', 'Tümü'),
                         ('player', 'Futbolcu'),
+                        ('manager', 'Takım Sorumlusu'),
+                        ('owner', 'Kurucu/Bölge'),
                         ('fan', 'Taraftar'),
-                        ('organizer', 'Sorumlu'),
                       ])
                         Padding(
                           padding: const EdgeInsets.only(right: 8),
@@ -167,6 +182,17 @@ class _AdminRegistrationsViewState extends State<AdminRegistrationsView> {
                     ],
                   ),
                 ),
+                if (multi > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6, left: 2),
+                    child: Text(
+                      '$multi kişi birden çok rolde',
+                      style: const TextStyle(
+                        color: kAdminMuted,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
                 const SizedBox(height: 8),
                 if (_error != null)
                   Padding(
@@ -194,10 +220,10 @@ class _AdminRegistrationsViewState extends State<AdminRegistrationsView> {
   }
 
   Widget _row(Map<String, dynamic> r) {
-    final kind = (r['kind'] ?? '').toString();
     final name = (r['name'] ?? '').toString().trim();
     final phone = (r['phone'] ?? '').toString();
-    final c = _kindColor(kind);
+    final roles = _roles(r);
+    final c = _kindColor(roles.first);
     final playerId = (r['player_id'] ?? '').toString();
     final card = Container(
       margin: const EdgeInsets.only(bottom: 8),
@@ -255,20 +281,30 @@ class _AdminRegistrationsViewState extends State<AdminRegistrationsView> {
               ],
             ),
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: c.withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(
-              _kindLabel(kind),
-              style: TextStyle(
-                color: c,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              for (final k in roles)
+                Container(
+                  margin: const EdgeInsets.symmetric(vertical: 1.5),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _kindColor(k).withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    _kindLabel(k),
+                    style: TextStyle(
+                      color: _kindColor(k),
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+            ],
           ),
         ],
       ),
