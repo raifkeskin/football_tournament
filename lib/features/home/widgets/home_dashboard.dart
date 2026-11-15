@@ -522,6 +522,11 @@ class _HomeDashboardState extends State<HomeDashboard> {
     return false;
   }
 
+  /// Saklanan ham verinin biçim sürümü; [_fetchRaw] neyi okuduğu değişince
+  /// artırılır, telefondaki eski kopya bir kez yeniden indirilir.
+  /// 2: gol/asist liderlerinin aktif takımı (susp_roster).
+  static const _rawVersion = 2;
+
   /// Sunucuyla eşitler: sürüm saklanan veriyle aynıysa (açılışta tek küçük
   /// istek) null döner; değilse veriyi indirip saklar ve döndürür.
   static Future<Map<String, dynamic>?> _sync(
@@ -530,7 +535,12 @@ class _HomeDashboardState extends State<HomeDashboard> {
     AppSessionState session,
   ) async {
     final scopes = _versionScopes(_memCache[key]);
-    if (_memCache[key] != null && await VersionedCache.unchanged(key, scopes)) {
+    // Eski biçimde saklanmış kopya (ör. liderlerin güncel takımı yok) sürüm
+    // aynı olsa da yeniden indirilir.
+    final sameShape = _memCache[key]?['raw_v'] == _rawVersion;
+    if (_memCache[key] != null &&
+        sameShape &&
+        await VersionedCache.unchanged(key, scopes)) {
       _fetchedAt[key] = DateTime.now();
       return null;
     }
@@ -667,11 +677,11 @@ class _HomeDashboardState extends State<HomeDashboard> {
             .from('season_team_players')
             .select('player_id, team_id')
             .eq('season_id', seasonId)
-            .eq('is_active', true)
-            .inFilter('player_id', rosterIds.toList());
+            .eq('is_active', true);
       } catch (_) {}
     }
     return {
+      'raw_v': _rawVersion,
       'season': season,
       'season_teams': r[0],
       'groups': r[1],
