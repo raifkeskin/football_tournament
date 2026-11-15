@@ -146,9 +146,9 @@ class _AttendanceHomeCardState extends State<AttendanceHomeCard> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Kaydedilemedi: ${friendlyErrorText(e)}')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Kaydedilemedi: ${friendlyErrorText(e)}')),
+        );
       }
     } finally {
       if (mounted) setState(() => _busy = null);

@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/services/service_locator.dart';
+import '../../match/models/match.dart';
 import '../../../core/services/app_session.dart';
 import '../../../core/services/app_settings.dart';
 import '../../../core/services/data_versions.dart';
@@ -272,6 +274,36 @@ class _MyWeekCardState extends State<MyWeekCard> {
   /// Geri sayım ve başlayan maçın sekmeden düşmesi için.
   Timer? _ticker;
 
+  /// Başlamış bugünkü maçların canlı skoru (maç detayındaki gibi anlık):
+  /// maç kimliği → (ev, deplasman, durum). Biten maç [_ended]'e girer,
+  /// sekme GEÇEN MAÇ'a döner.
+  final Map<String, (int, int, MatchStatus)> _live = {};
+  final Map<String, StreamSubscription<MatchModel>> _liveSubs = {};
+  final Set<String> _ended = {};
+
+  void _ensureLive(_Today t) {
+    if (t.id.isEmpty || _liveSubs.containsKey(t.id) || _ended.contains(t.id)) {
+      return;
+    }
+    _liveSubs[t.id] = ServiceLocator.matchService.watchMatch(t.id).listen((m) {
+      if (!mounted || m.id.isEmpty) return;
+      if (m.status == MatchStatus.finished ||
+          m.status == MatchStatus.cancelled ||
+          m.status == MatchStatus.postponed) {
+        _liveSubs.remove(t.id)?.cancel();
+        setState(() {
+          _ended.add(t.id);
+          _live.remove(t.id);
+        });
+        final pid = _pid;
+        if (pid != null) _load(pid);
+        return;
+      }
+      final v = (m.homeScore, m.awayScore, m.status);
+      if (_live[t.id] != v) setState(() => _live[t.id] = v);
+    }, onError: (_) {});
+  }
+
   @override
   void initState() {
     super.initState();
@@ -340,7 +372,11 @@ class _MyWeekCardState extends State<MyWeekCard> {
         if (t.date.year == now.year &&
             t.date.month == now.month &&
             t.date.day == now.day &&
-            (t.kickoff == null || now.isBefore(t.kickoff!)))
+            (t.kickoff == null ||
+                now.isBefore(t.kickoff!) ||
+                // Başladı: maç sürerken (en çok 3 saat) canlı skorla kalır.
+                (!_ended.contains(t.id) &&
+                    now.difference(t.kickoff!) < const Duration(hours: 3))))
           t,
     ];
   }
@@ -542,6 +578,9 @@ class _MyWeekCardState extends State<MyWeekCard> {
 
   @override
   void dispose() {
+    for (final sub in _liveSubs.values) {
+      sub.cancel();
+    }
     _ticker?.cancel();
     _todayPager.dispose();
     super.dispose();
@@ -561,7 +600,11 @@ class _MyWeekCardState extends State<MyWeekCard> {
     // fotoğraflar. Yalnız gösterilecek bir şey varsa çıkar.
     final clips = d?.clips ?? const <_Goal>[];
     final pages = <(String, Widget)>[
-      if (today.isNotEmpty) ('BUGÜN', _todayPage(today)),
+      if (today.isNotEmpty)
+        (
+          today.any((t) => _live.containsKey(t.id)) ? '● CANLI' : 'BUGÜN',
+          _todayPage(today),
+        ),
       if (d != null) ('GEÇEN MAÇ', _lastMatchPage(d)),
       if (d != null && d.awards.isNotEmpty)
         (
@@ -890,6 +933,9 @@ class _MyWeekCardState extends State<MyWeekCard> {
       ],
     );
     final cd = _countdown(t);
+    final k = t.kickoff;
+    if (k != null && !DateTime.now().isBefore(k)) _ensureLive(t);
+    final live = _live[t.id];
     final answer = t.answer == 'yes'
         ? 'Geliyorum ✓'
         : t.answer == 'no'
@@ -911,54 +957,85 @@ class _MyWeekCardState extends State<MyWeekCard> {
             child: Row(
               children: [
                 Expanded(child: team(t.homeName, t.homeLogo)),
-                Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Text(
-                      'BUGÜN',
-                      style: TextStyle(
-                        fontFamily: 'BarlowCondensed',
-                        fontWeight: FontWeight.w800,
-                        fontSize: 11,
-                        letterSpacing: 1.8,
-                        color: _gold,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      t.time.isEmpty ? '--:--' : t.time,
-                      style: const TextStyle(
-                        fontFamily: 'BarlowCondensed',
-                        fontWeight: FontWeight.w800,
-                        fontSize: 38,
-                        height: 1,
-                        color: Colors.white,
-                      ),
-                    ),
-                    if (cd.isNotEmpty) ...[
-                      const SizedBox(height: 5),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 9,
-                          vertical: 4,
+                if (live != null)
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        live.$3 == MatchStatus.halftime
+                            ? '● DEVRE ARASI'
+                            : '● CANLI',
+                        style: const TextStyle(
+                          fontFamily: 'BarlowCondensed',
+                          fontWeight: FontWeight.w800,
+                          fontSize: 12,
+                          letterSpacing: 1.4,
+                          color: Color(0xFFEF4444),
                         ),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          cd,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            fontFeatures: [FontFeature.tabularFigures()],
-                          ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${live.$1} – ${live.$2}',
+                        style: const TextStyle(
+                          fontFamily: 'BarlowCondensed',
+                          fontWeight: FontWeight.w800,
+                          fontSize: 38,
+                          height: 1,
+                          color: Colors.white,
+                          fontFeatures: [FontFeature.tabularFigures()],
                         ),
                       ),
                     ],
-                  ],
-                ),
+                  )
+                else
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(
+                        'BUGÜN',
+                        style: TextStyle(
+                          fontFamily: 'BarlowCondensed',
+                          fontWeight: FontWeight.w800,
+                          fontSize: 11,
+                          letterSpacing: 1.8,
+                          color: _gold,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        t.time.isEmpty ? '--:--' : t.time,
+                        style: const TextStyle(
+                          fontFamily: 'BarlowCondensed',
+                          fontWeight: FontWeight.w800,
+                          fontSize: 38,
+                          height: 1,
+                          color: Colors.white,
+                        ),
+                      ),
+                      if (cd.isNotEmpty) ...[
+                        const SizedBox(height: 5),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            cd,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
                 Expanded(child: team(t.awayName, t.awayLogo)),
               ],
             ),
@@ -1259,12 +1336,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
                 ),
               ),
               const SizedBox(height: 14),
-              option(
-                ctx,
-                meThumb,
-                'Kendi afişim',
-                'me',
-              ),
+              option(ctx, meThumb, 'Kendi afişim', 'me'),
               option(ctx, teamThumb, 'Takım afişi', 'team'),
             ],
           ),
@@ -1665,13 +1737,15 @@ class _MyWeekCardState extends State<MyWeekCard> {
         if (t.teamPhoto.isNotEmpty) t.teamPhoto,
       ];
       final data = _mdData(t);
-      final slug = [
-        (player?['surname'] ?? '').toString().trim(),
-        if (t.week != null) '${t.week}_hafta',
-      ].where((x) => x.isNotEmpty).join('_').toLowerCase().replaceAll(
-        RegExp(r'\s+'),
-        '_',
-      );
+      final slug =
+          [
+                (player?['surname'] ?? '').toString().trim(),
+                if (t.week != null) '${t.week}_hafta',
+              ]
+              .where((x) => x.isNotEmpty)
+              .join('_')
+              .toLowerCase()
+              .replaceAll(RegExp(r'\s+'), '_');
       setState(() => _posterBusy = false);
       await showPosterPreview(
         context: context,

@@ -129,6 +129,15 @@ class _NewsTalkSectionState extends State<NewsTalkSection> {
   /// Engellediğim kişiler (yorumları gösterilmez).
   Map<String, String> _blocked = const {};
 
+  /// Yorumlara 👍 / 👎: açık mı, benim oylarım, güncel sayılar.
+  bool _votesOn = false;
+  Map<String, int> _myVotes = {};
+  final Map<String, (int, int)> _voteCounts = {};
+  final Set<String> _voting = {};
+
+  /// Haberin yetkilisi (tepkiyi kimin verdiğini görür).
+  bool _staff = false;
+
   String? get _uid => AppSession.of(context).value.user?.id;
 
   @override
@@ -137,6 +146,76 @@ class _NewsTalkSectionState extends State<NewsTalkSection> {
     NewsTalkService.myReaction(widget.item.id).then((v) {
       if (mounted) setState(() => _mine = v);
     }, onError: (_) {});
+    NewsTalkService.isStaff(widget.item.id).then((v) {
+      if (mounted && v) setState(() => _staff = true);
+    });
+  }
+
+  Future<void> _vote(NewsComment c, int v) async {
+    if (_uid == null) {
+      _snack(context, 'Oy vermek için giriş yap.');
+      return;
+    }
+    if (_voting.contains(c.id)) return;
+    final before = (_myVotes[c.id], _voteCounts[c.id] ?? (c.up, c.down));
+    var (up, down) = before.$2;
+    final old = before.$1;
+    final next = old == v ? null : v;
+    if (old == 1) up--;
+    if (old == -1) down--;
+    if (next == 1) up++;
+    if (next == -1) down++;
+    setState(() {
+      _voting.add(c.id);
+      _voteCounts[c.id] = (up, down);
+      if (next == null) {
+        _myVotes.remove(c.id);
+      } else {
+        _myVotes[c.id] = next;
+      }
+    });
+    try {
+      final r = await NewsTalkService.vote(c.id, v);
+      if (!mounted) return;
+      setState(() {
+        _voteCounts[c.id] = (r.$1, r.$2);
+        if (r.$3 == null) {
+          _myVotes.remove(c.id);
+        } else {
+          _myVotes[c.id] = r.$3!;
+        }
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _voteCounts[c.id] = before.$2;
+        if (before.$1 == null) {
+          _myVotes.remove(c.id);
+        } else {
+          _myVotes[c.id] = before.$1!;
+        }
+      });
+      _snack(context, NewsTalkService.message(e));
+    } finally {
+      if (mounted) setState(() => _voting.remove(c.id));
+    }
+  }
+
+  /// Tribün: tepkiyi kimin verdiği (yalnız yetkili).
+  Future<void> _showPeople(List<NewsReaction> reactions) async {
+    final emoji = {for (final r in reactions) r.slot: r.emoji};
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: _card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => _ReactionPeopleSheet(
+        future: NewsTalkService.reactionPeople(widget.item.id),
+        emoji: emoji,
+      ),
+    );
   }
 
   Future<void> _react(int slot) async {
@@ -172,8 +251,20 @@ class _NewsTalkSectionState extends State<NewsTalkSection> {
     try {
       final list = await NewsTalkService.comments(widget.item.id);
       final blocked = await NewsTalkService.blocks();
+      final votesOn = await NewsTalkService.votesEnabled();
+      var mine = <String, int>{};
+      if (votesOn) {
+        try {
+          mine = Map.of(
+            await NewsTalkService.myVotes([for (final c in list) c.id]),
+          );
+        } catch (_) {}
+      }
       if (!mounted) return;
       setState(() {
+        _votesOn = votesOn;
+        _myVotes = mine;
+        _voteCounts.clear();
         _blocked = blocked;
         _comments = list.where((c) => !blocked.containsKey(c.userId)).toList();
         _commentCount = list.where((c) => !c.isPending).length;
@@ -324,14 +415,34 @@ class _NewsTalkSectionState extends State<NewsTalkSection> {
                           style: _cond(17).copyWith(letterSpacing: 0.8),
                         ),
                         const Spacer(),
-                        Text(
-                          total == 0 ? 'İlk tepkiyi sen ver' : '$total tepki',
-                          style: const TextStyle(
-                            color: _muted,
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
+                        if (_staff && total > 0)
+                          InkWell(
+                            onTap: () => _showPeople(reactions),
+                            borderRadius: BorderRadius.circular(8),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 2,
+                              ),
+                              child: Text(
+                                '$total tepki · Kimler? ›',
+                                style: TextStyle(
+                                  color: accent,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          )
+                        else
+                          Text(
+                            total == 0 ? 'İlk tepkiyi sen ver' : '$total tepki',
+                            style: const TextStyle(
+                              color: _muted,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
-                        ),
                       ],
                     ),
                     const SizedBox(height: 10),
@@ -435,6 +546,14 @@ class _NewsTalkSectionState extends State<NewsTalkSection> {
         for (final c in list)
           _CommentTile(
             comment: c,
+            votes: _votesOn && !c.isPending
+                ? (
+                    up: (_voteCounts[c.id] ?? (c.up, c.down)).$1,
+                    down: (_voteCounts[c.id] ?? (c.up, c.down)).$2,
+                    my: _myVotes[c.id],
+                  )
+                : null,
+            onVote: (v) => _vote(c, v),
             mine: c.userId == _uid,
             reviewer: reviewer,
             canReport: _uid != null && c.userId != _uid && !c.isPending,
@@ -600,9 +719,115 @@ class _ReactionBox extends StatelessWidget {
   }
 }
 
+/// Tribün tepkisini verenler (yalnız haber yetkilileri görür).
+class _ReactionPeopleSheet extends StatelessWidget {
+  const _ReactionPeopleSheet({required this.future, required this.emoji});
+
+  final Future<List<Map<String, dynamic>>> future;
+  final Map<int, String> emoji;
+
+  static String _ago(String iso) {
+    final d = DateTime.tryParse(iso)?.toLocal();
+    if (d == null) return '';
+    final diff = DateTime.now().difference(d);
+    if (diff.inDays >= 1) return '${diff.inDays} gün';
+    if (diff.inHours >= 1) return '${diff.inHours} sa';
+    if (diff.inMinutes >= 1) return '${diff.inMinutes} dk';
+    return 'şimdi';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.7,
+        ),
+        child: FutureBuilder<List<Map<String, dynamic>>>(
+          future: future,
+          builder: (context, snap) {
+            final list = snap.data;
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
+                  child: Text(
+                    list == null
+                        ? 'TEPKİ VERENLER'
+                        : 'TEPKİ VERENLER · ${list.length}',
+                    style: _cond(17).copyWith(letterSpacing: 0.8),
+                  ),
+                ),
+                if (snap.hasError)
+                  const Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text(
+                      'Liste okunamadı.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: _muted),
+                    ),
+                  )
+                else if (list == null)
+                  const Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else
+                  Flexible(
+                    child: ListView.builder(
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+                      itemCount: list.length,
+                      itemBuilder: (_, i) {
+                        final r = list[i];
+                        final name = (r['name'] ?? '').toString().trim();
+                        final team = (r['team'] ?? '').toString().trim();
+                        return ListTile(
+                          dense: true,
+                          leading: Text(
+                            emoji[(r['slot'] as num?)?.toInt()] ?? '•',
+                            style: const TextStyle(fontSize: 22),
+                          ),
+                          title: Text(
+                            name.isEmpty ? '(adsız)' : name,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          subtitle: team.isEmpty
+                              ? null
+                              : Text(
+                                  team,
+                                  style: const TextStyle(
+                                    color: _muted,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                          trailing: Text(
+                            _ago((r['at'] ?? '').toString()),
+                            style: const TextStyle(color: _muted, fontSize: 12),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
 class _CommentTile extends StatelessWidget {
   const _CommentTile({
     required this.comment,
+    this.votes,
+    this.onVote,
     required this.mine,
     required this.reviewer,
     required this.canReport,
@@ -614,6 +839,10 @@ class _CommentTile extends StatelessWidget {
   });
 
   final NewsComment comment;
+
+  /// 👍 / 👎 sayıları ve benim oyum; null: oylama kapalı / onay bekliyor.
+  final ({int up, int down, int? my})? votes;
+  final void Function(int vote)? onVote;
   final bool mine;
   final bool reviewer;
   final bool canReport;
@@ -683,7 +912,12 @@ class _CommentTile extends StatelessWidget {
                   const SizedBox(height: 6),
                   CommentReviewButtons(onReview: onReview),
                 ],
-                if (!pending && (mine || canReport || reviewer || canBlock))
+                if (!pending &&
+                    (mine ||
+                        canReport ||
+                        reviewer ||
+                        canBlock ||
+                        votes != null))
                   Row(
                     children: [
                       if (mine || reviewer)
@@ -693,6 +927,12 @@ class _CommentTile extends StatelessWidget {
                       if (canBlock) ...[
                         const SizedBox(width: 14),
                         _link('Engelle', onBlock),
+                      ],
+                      const Spacer(),
+                      if (votes != null) ...[
+                        _voteChip('👍', votes!.up, votes!.my == 1, 1),
+                        const SizedBox(width: 6),
+                        _voteChip('👎', votes!.down, votes!.my == -1, -1),
                       ],
                     ],
                   ),
@@ -705,6 +945,29 @@ class _CommentTile extends StatelessWidget {
       ),
     );
   }
+
+  Widget _voteChip(String emoji, int count, bool on, int vote) => InkWell(
+    onTap: onVote == null ? null : () => onVote!(vote),
+    borderRadius: BorderRadius.circular(14),
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: on ? Colors.white.withValues(alpha: 0.14) : Colors.transparent,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: on ? Colors.white54 : Colors.white.withValues(alpha: 0.12),
+        ),
+      ),
+      child: Text(
+        count == 0 ? emoji : '$emoji $count',
+        style: TextStyle(
+          color: on ? Colors.white : _muted,
+          fontSize: 12.5,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    ),
+  );
 
   Widget _link(String text, VoidCallback onTap) => InkWell(
     onTap: onTap,
