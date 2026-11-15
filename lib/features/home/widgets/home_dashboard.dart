@@ -390,6 +390,19 @@ class _HomeDashboardState extends State<HomeDashboard> {
     });
   }
 
+  /// Canlı maç bitti / skor değişti: pano (krallık, puan durumu) kısa
+  /// süre sonra tazelenir.
+  void _onLiveEnded() {
+    _localDebounce?.cancel();
+    _localDebounce = Timer(const Duration(seconds: 2), () {
+      final key = _loadedFor;
+      if (!mounted || key == null) return;
+      unawaited(
+        _revalidate(AppSession.of(context).value, key, fromDisk: false),
+      );
+    });
+  }
+
   @override
   void dispose() {
     _tick?.cancel();
@@ -2227,15 +2240,19 @@ class _HomeDashboardState extends State<HomeDashboard> {
                   child: Column(
                     children: [
                       const SizedBox(height: 8),
-                      if (live || hasTime)
-                        Text(
-                          live
-                              ? '${m.homeScore} – ${m.awayScore}'
-                              : m.matchTime!.substring(0, 5),
-                          style: _condensed(
-                            size: 30,
-                            color: live ? Colors.white : accent,
+                      if (live)
+                        _LiveScore(
+                          match: m,
+                          onEnded: _onLiveEnded,
+                          builder: (h, a) => Text(
+                            '$h – $a',
+                            style: _condensed(size: 30, color: Colors.white),
                           ),
+                        )
+                      else if (hasTime)
+                        Text(
+                          m.matchTime!.substring(0, 5),
+                          style: _condensed(size: 30, color: accent),
                         )
                       else
                         Text('–', style: _condensed(size: 30)),
@@ -2492,7 +2509,17 @@ class _HomeDashboardState extends State<HomeDashboard> {
       center = Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text('${m.homeScore} – ${m.awayScore}', style: _condensed(size: 20)),
+          if (live)
+            _LiveScore(
+              match: m,
+              onEnded: _onLiveEnded,
+              builder: (h, a) => Text('$h – $a', style: _condensed(size: 20)),
+            )
+          else
+            Text(
+              '${m.homeScore} – ${m.awayScore}',
+              style: _condensed(size: 20),
+            ),
           Text(
             live ? '● CANLI' : 'BİTTİ',
             style: _barlow(
@@ -3122,4 +3149,75 @@ class _EsameMissingStripState extends State<_EsameMissingStrip> {
       ),
     );
   }
+}
+
+/// Canlı maçın skoru: maç detayındaki gibi anlık dinlenir (gol olunca ana
+/// sayfada hemen değişir). Maç biter ya da skor değişirse [onEnded] panonun
+/// geri kalanını tazeler.
+class _LiveScore extends StatefulWidget {
+  const _LiveScore({
+    required this.match,
+    required this.builder,
+    required this.onEnded,
+  });
+
+  final MatchModel match;
+  final Widget Function(int home, int away) builder;
+  final VoidCallback onEnded;
+
+  @override
+  State<_LiveScore> createState() => _LiveScoreState();
+}
+
+class _LiveScoreState extends State<_LiveScore> {
+  StreamSubscription<MatchModel>? _sub;
+  late int _h = widget.match.homeScore;
+  late int _a = widget.match.awayScore;
+  bool _first = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _listen();
+  }
+
+  @override
+  void didUpdateWidget(covariant _LiveScore old) {
+    super.didUpdateWidget(old);
+    if (old.match.id != widget.match.id) {
+      _sub?.cancel();
+      _h = widget.match.homeScore;
+      _a = widget.match.awayScore;
+      _listen();
+    }
+  }
+
+  void _listen() {
+    _sub = ServiceLocator.matchService.watchMatch(widget.match.id).listen((m) {
+      if (!mounted || m.id.isEmpty) return;
+      // İlk değer cihazdaki eski kopya olabilir: skoru geri götürmez.
+      final first = _first;
+      _first = false;
+      if (first && m.homeScore + m.awayScore < _h + _a) return;
+      final changed = m.homeScore != _h || m.awayScore != _a;
+      final ended =
+          m.status != MatchStatus.live && m.status != MatchStatus.halftime;
+      if (changed) {
+        setState(() {
+          _h = m.homeScore;
+          _a = m.awayScore;
+        });
+      }
+      if (changed || ended) widget.onEnded();
+    }, onError: (_) {});
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(_h, _a);
 }

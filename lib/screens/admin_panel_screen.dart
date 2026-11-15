@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:football_tournament/core/services/app_session.dart';
 import 'package:football_tournament/core/services/app_settings.dart';
 import 'package:football_tournament/core/widgets/admin_form.dart';
@@ -429,6 +430,8 @@ class AdminPanelWidget extends StatelessWidget {
                       const SizedBox(height: 8),
                       const _PhotoLimitSetting(),
                       const SizedBox(height: 8),
+                      const _QuietHoursSetting(),
+                      const SizedBox(height: 8),
                       _SettingSwitch(
                         setting: AppSettings.smsOtpEnabled,
                         save: AppSettings.setSmsOtpEnabled,
@@ -667,6 +670,123 @@ class _SettingSwitchState extends State<_SettingSwitch> {
 }
 
 /// Maç başına en fazla fotoğraf (yayın, video ve albüm linki hariç).
+/// Bildirim sessiz saati (İstanbul): maç dışı bildirimler (haber onayı,
+/// habere yorum, güncelleme) bu aralıkta bekler, bitince gönderilir. Maç
+/// bildirimleri etkilenmez. Sunucuda app_settings push_quiet_start/end.
+class _QuietHoursSetting extends StatefulWidget {
+  const _QuietHoursSetting();
+
+  @override
+  State<_QuietHoursSetting> createState() => _QuietHoursSettingState();
+}
+
+class _QuietHoursSettingState extends State<_QuietHoursSetting> {
+  static SupabaseClient get _sb => Supabase.instance.client;
+  int? _start, _end;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  static int? _int(dynamic v) =>
+      v is num ? v.toInt() : int.tryParse('${v ?? ''}');
+
+  Future<void> _load() async {
+    try {
+      final rows = await _sb
+          .from('app_settings')
+          .select('key, value')
+          .inFilter('key', ['push_quiet_start', 'push_quiet_end']);
+      if (!mounted) return;
+      setState(() {
+        for (final r in rows) {
+          if (r['key'] == 'push_quiet_start') _start = _int(r['value']);
+          if (r['key'] == 'push_quiet_end') _end = _int(r['value']);
+        }
+        _start ??= 0;
+        _end ??= 10;
+      });
+    } catch (_) {}
+  }
+
+  static String _hh(int h) => '${h.toString().padLeft(2, '0')}:00';
+
+  Future<void> _pick() async {
+    final hours = [for (var h = 0; h < 24; h++) h];
+    final s = await showAdminOptionPicker<int>(
+      context: context,
+      title: 'Sessiz saat başlangıcı',
+      items: hours,
+      labelBuilder: _hh,
+      selected: _start ?? 0,
+    );
+    if (s == null || !mounted) return;
+    final e = await showAdminOptionPicker<int>(
+      context: context,
+      title: 'Sessiz saat bitişi',
+      items: hours,
+      labelBuilder: _hh,
+      selected: _end ?? 10,
+    );
+    if (e == null || !mounted) return;
+    setState(() => _saving = true);
+    try {
+      final now = DateTime.now().toUtc().toIso8601String();
+      await _sb.from('app_settings').upsert([
+        {'key': 'push_quiet_start', 'value': s, 'updated_at': now},
+        {'key': 'push_quiet_end', 'value': e, 'updated_at': now},
+      ]);
+      if (mounted) {
+        setState(() {
+          _start = s;
+          _end = e;
+        });
+      }
+    } catch (err) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Ayar kaydedilemedi: $err')));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _start, e = _end;
+    final text = s == null || e == null
+        ? '…'
+        : s == e
+        ? 'Kapalı · maç dışı bildirimler her saatte gider'
+        : '${_hh(s)} – ${_hh(e)} · haber onayı, yorum ve güncelleme '
+              'bildirimleri bekler, sonra gönderilir (maç bildirimleri hariç)';
+    return ListTile(
+      onTap: _saving || s == null ? null : _pick,
+      leading: const Icon(Icons.bedtime_outlined, color: Colors.white70),
+      title: const Text(
+        'Bildirim Sessiz Saati',
+        style: TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.bold,
+          fontSize: 14,
+        ),
+      ),
+      subtitle: Text(
+        text,
+        style: const TextStyle(color: Colors.white54, fontSize: 12),
+      ),
+      trailing: const Icon(Icons.chevron_right_rounded, color: Colors.white54),
+      tileColor: Colors.white.withValues(alpha: 0.05),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+    );
+  }
+}
+
 class _PhotoLimitSetting extends StatefulWidget {
   const _PhotoLimitSetting();
 

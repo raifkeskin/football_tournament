@@ -79,9 +79,9 @@ def set_latest(platform, build):
 
 
 def quiet_now():
-    # 22:00-10:00 İstanbul: güncelleme bildirimi gönderilmez.
-    h = int(sql("select extract(hour from now() at time zone 'Europe/Istanbul')::int"))
-    return h >= 22 or h < 10
+    # Sessiz saat (admin panelinden ayarlanır, varsayılan 00:00-10:00
+    # İstanbul): güncelleme bildirimi gönderilmez.
+    return sql("select public.push_quiet_now()").strip() == 't'
 
 
 def send_update_push(platform, build):

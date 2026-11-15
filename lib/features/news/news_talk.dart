@@ -15,7 +15,13 @@ class NewsComment {
     this.flagReason,
     this.createdAt,
     this.newsTitle = '',
+    this.up = 0,
+    this.down = 0,
   });
+
+  /// 👍 / 👎 sayıları.
+  final int up;
+  final int down;
 
   final String id;
   final String newsId;
@@ -58,6 +64,8 @@ class NewsComment {
       flagReason: reason.isEmpty ? null : reason,
       createdAt: DateTime.tryParse((r['created_at'] ?? '').toString()),
       newsTitle: title,
+      up: (r['up_count'] as num?)?.toInt() ?? 0,
+      down: (r['down_count'] as num?)?.toInt() ?? 0,
     );
   }
 }
@@ -251,13 +259,74 @@ class NewsTalkService {
         .from('news_comments')
         .select(
           'id, news_id, user_id, author_name, author_team, body, status, '
-          'flag_reason, created_at',
+          'flag_reason, created_at, up_count, down_count',
         )
         .eq('news_id', newsId)
         .neq('status', 'rejected')
         .order('created_at', ascending: false)
         .limit(200);
     return rows.map(NewsComment.fromRow).toList();
+  }
+
+  /// Yorumlara 👍 / 👎 açık mı (kapalıyken yalnız admin).
+  static Future<bool> votesEnabled() async {
+    try {
+      return await _sb.rpc('news_comment_votes_enabled') == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Benim oylarım: yorum kimliği → 1 / -1.
+  static Future<Map<String, int>> myVotes(List<String> ids) async {
+    if (ids.isEmpty || _sb.auth.currentUser == null) return const {};
+    final rows = await _sb
+        .from('news_comment_votes')
+        .select('comment_id, vote')
+        .inFilter('comment_id', ids);
+    return {
+      for (final r in rows)
+        r['comment_id'].toString(): (r['vote'] as num).toInt(),
+    };
+  }
+
+  /// Oy ver (aynı oy geri alır): (👍, 👎, benim oyum).
+  static Future<(int, int, int?)> vote(String commentId, int vote) async {
+    final r = await _sb.rpc(
+      'news_comment_vote',
+      params: {'p_comment_id': commentId, 'p_vote': vote},
+    );
+    final m = r is Map ? r : const {};
+    return (
+      (m['up'] as num?)?.toInt() ?? 0,
+      (m['down'] as num?)?.toInt() ?? 0,
+      (m['my'] as num?)?.toInt(),
+    );
+  }
+
+  /// Bu haberin yetkilisi miyim (admin, kurucu, bölge / takım sorumlusu).
+  static Future<bool> isStaff(String newsId) async {
+    if (_sb.auth.currentUser == null) return false;
+    try {
+      return await _sb.rpc('news_is_staff', params: {'p_news_id': newsId}) ==
+          true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Tribün tepkisini verenler (yalnız yetkili): yuva, ad, takım, zaman.
+  static Future<List<Map<String, dynamic>>> reactionPeople(
+    String newsId,
+  ) async {
+    final r = await _sb.rpc(
+      'news_reaction_people',
+      params: {'p_news_id': newsId},
+    );
+    return [
+      for (final e in (r as List? ?? const []))
+        if (e is Map) Map<String, dynamic>.from(e),
+    ];
   }
 
   /// 'published' ya da 'pending' döner; küfürde hata.
