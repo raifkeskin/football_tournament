@@ -87,6 +87,7 @@ import '../../../core/services/video_link.dart';
 import '../../../core/widgets/youtube_player_page.dart'
     show
         openYoutubeClip,
+        openYoutubeExternally,
         openYoutubeInApp,
         youtubePlayerOrigin,
         youtubeVideoId,
@@ -4409,6 +4410,29 @@ class _LiveStreamPanelState extends State<_LiveStreamPanel> {
                           color: Colors.white,
                           fontWeight: FontWeight.w800,
                           fontSize: 13.5,
+                        ),
+                      ),
+                    ),
+                    // Uygulama içinde oynamayan yayınlar için (kanal
+                    // gömmeye izin vermiyor) YouTube'a geçiş.
+                    TextButton.icon(
+                      onPressed: () =>
+                          openYoutubeExternally(context, stream.url),
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                      ),
+                      icon: const Icon(
+                        Icons.smart_display_rounded,
+                        color: Color(0xFFFF3B30),
+                        size: 20,
+                      ),
+                      label: const Text(
+                        "YouTube'da aç",
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12.5,
                         ),
                       ),
                     ),
