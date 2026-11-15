@@ -1,0 +1,97 @@
+-- Sürüm dağılımında web gösterilmez (yalnız telefon uygulaması sürümleri).
+
+create or replace function public.admin_app_stats()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path to ''
+as $$
+begin
+  if not public.is_admin() then
+    raise exception 'Yalnız admin.';
+  end if;
+  return (
+    with u as (
+      select au.id, au.created_at,
+             case
+               when exists (select 1 from public.team_managers t where t.user_id = au.id)
+                 or exists (select 1 from public.region_owners r where r.user_id = au.id)
+                 or exists (select 1 from public.league_owners o where o.user_id = au.id)
+                 then 'manager'
+               when exists (select 1 from public.players p where p.auth_uid = au.id)
+                 then 'player'
+               when exists (select 1 from public.fan_members f where f.user_id = au.id)
+                 then 'fan'
+               when coalesce(au.is_anonymous, false) then 'guest'
+               else 'other'
+             end as role
+        from auth.users au
+    ), days as (
+      select d::date as day
+        from generate_series(
+               (now() at time zone 'Europe/Istanbul')::date - 13,
+               (now() at time zone 'Europe/Istanbul')::date,
+               interval '1 day') d
+    )
+    select jsonb_build_object(
+      'users', (select count(*) from auth.users),
+      'users_24h', (select count(*) from auth.users
+                     where last_sign_in_at > now() - interval '1 day'),
+      'users_7d', (select count(*) from auth.users
+                    where last_sign_in_at > now() - interval '7 days'),
+      'users_new_7d', (select count(*) from auth.users
+                        where created_at > now() - interval '7 days'),
+      'players', (select count(*) from public.players),
+      'players_linked', (select count(*) from public.players
+                          where auth_uid is not null),
+      'push_devices', (select count(distinct user_id)
+                         from public.push_subscriptions),
+      'clients_1d', (select count(*) from public.app_clients
+                      where last_seen > now() - interval '1 day'),
+      'clients_7d', (select count(*) from public.app_clients
+                      where last_seen > now() - interval '7 days'),
+      'clients_30d', (select count(*) from public.app_clients
+                       where last_seen > now() - interval '30 days'),
+      'tracking_since', (select min(first_seen) from public.app_clients),
+      'roles', (select jsonb_build_object(
+                  'manager', count(*) filter (where role = 'manager'),
+                  'player', count(*) filter (where role = 'player'),
+                  'fan', count(*) filter (where role = 'fan'),
+                  'guest', count(*) filter (where role = 'guest'),
+                  'other', count(*) filter (where role = 'other'))
+                  from u),
+      'daily_new', (select jsonb_agg(jsonb_build_object(
+                      'day', days.day,
+                      'manager', (select count(*) from u where u.role = 'manager'
+                                   and (u.created_at at time zone 'Europe/Istanbul')::date = days.day),
+                      'player', (select count(*) from u where u.role = 'player'
+                                  and (u.created_at at time zone 'Europe/Istanbul')::date = days.day),
+                      'fan', (select count(*) from u where u.role = 'fan'
+                               and (u.created_at at time zone 'Europe/Istanbul')::date = days.day),
+                      'guest', (select count(*) from u where u.role = 'guest'
+                                 and (u.created_at at time zone 'Europe/Istanbul')::date = days.day),
+                      'other', (select count(*) from u where u.role = 'other'
+                                 and (u.created_at at time zone 'Europe/Istanbul')::date = days.day),
+                      'devices', (select count(*) from public.app_clients c
+                                   where (c.first_seen at time zone 'Europe/Istanbul')::date = days.day))
+                    order by days.day desc)
+                      from days),
+      'versions', coalesce((
+        select jsonb_agg(jsonb_build_object(
+                 'platform', platform, 'version', app_version,
+                 'devices', n, 'users', us)
+               order by coalesce(nullif(substring(app_version from '\+(\d+)$'), '')::int, 0) desc,
+                        platform, n desc)
+          from (select platform, coalesce(app_version, '?') as app_version,
+                       count(*) as n, count(distinct user_id) as us
+                  from public.app_clients
+                 where last_seen > now() - interval '30 days'
+                 group by 1, 2) v
+         where us > 0 and platform <> 'web'), '[]'::jsonb)
+    )
+  );
+end;
+$$;
+revoke all on function public.admin_app_stats() from public, anon;
+grant execute on function public.admin_app_stats() to authenticated;
