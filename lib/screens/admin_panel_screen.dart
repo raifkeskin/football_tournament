@@ -18,7 +18,6 @@ import '../features/auth/screens/admin_otp_monitor_screen.dart';
 import '../features/stats/admin_stats_screen.dart';
 import '../features/stats/admin_cutout_pending_screen.dart';
 import '../features/ai/admin_ai_screen.dart';
-import '../features/identity/admin_registrations_screen.dart';
 import '../features/identity/admin_identity_screen.dart';
 import '../features/tournament_request/admin_tournament_requests_screen.dart';
 import '../features/referees/admin_referees_screen.dart';
@@ -240,23 +239,6 @@ class AdminPanelWidget extends StatelessWidget {
             );
           },
         ),
-      // Yeni hesaplar (en yeni üstte): taraftar, futbolcu, sorumlu.
-      if (isAdmin)
-        _AdminMenuData(
-          baslik: 'Kayıtlar',
-          renkler: const [Color(0xFF34D399), Color(0xFF059669)],
-          ikon: Icons.how_to_reg_rounded,
-          resimYolu: 'assets/images/admin_team.jpg',
-          onPressed: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                settings: const RouteSettings(name: 'AdminRegistrationsScreen'),
-                builder: (_) => const AdminRegistrationsScreen(),
-              ),
-            );
-          },
-        ),
       // Yapay zekâ: sezon bazında aç/kapa, model, işlem başına maliyet.
       if (isAdmin)
         _AdminMenuData(
@@ -316,7 +298,7 @@ class AdminPanelWidget extends StatelessWidget {
                 if (isAdmin) ...[
                   _buildSmallActionTile(
                     context,
-                    'İstatistikler',
+                    'İstatistikler ve Kayıtlar',
                     Icons.insights_rounded,
                     () => Navigator.of(context).push(
                       MaterialPageRoute(

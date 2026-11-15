@@ -6,15 +6,29 @@ import '../../core/widgets/admin_page.dart';
 import 'verified_badge.dart';
 
 /// Kayıtlar (yalnız admin): uygulamadan açılan hesaplar, en yeni üstte.
-class AdminRegistrationsScreen extends StatefulWidget {
+/// İstatistikler ekranının Kayıtlar sekmesinde gösterilir.
+class AdminRegistrationsScreen extends StatelessWidget {
   const AdminRegistrationsScreen({super.key});
 
   @override
-  State<AdminRegistrationsScreen> createState() =>
-      _AdminRegistrationsScreenState();
+  Widget build(BuildContext context) => const AdminPageScaffold(
+    title: 'Kayıtlar',
+    body: AdminRegistrationsView(),
+  );
 }
 
-class _AdminRegistrationsScreenState extends State<AdminRegistrationsScreen> {
+/// Kayıt listesi (filtre çipleri + satırlar); [onCount] toplam kayıt sayısını
+/// bildirir (sekme başlığı için).
+class AdminRegistrationsView extends StatefulWidget {
+  const AdminRegistrationsView({super.key, this.onCount});
+
+  final ValueChanged<int>? onCount;
+
+  @override
+  State<AdminRegistrationsView> createState() => _AdminRegistrationsViewState();
+}
+
+class _AdminRegistrationsViewState extends State<AdminRegistrationsView> {
   List<Map<String, dynamic>> _items = const [];
   bool _loading = true;
   String? _error;
@@ -41,6 +55,7 @@ class _AdminRegistrationsScreenState extends State<AdminRegistrationsScreen> {
         _loading = false;
         _error = null;
       });
+      widget.onCount?.call(_items.length);
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -110,73 +125,70 @@ class _AdminRegistrationsScreenState extends State<AdminRegistrationsScreen> {
           ];
     int count(String k) =>
         k == 'all' ? _items.length : _items.where((r) => r['kind'] == k).length;
-    return AdminPageScaffold(
-      title: 'Kayıtlar',
-      body: RefreshIndicator(
-        onRefresh: _load,
-        child: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : ListView(
-                padding: const EdgeInsets.fromLTRB(14, 10, 14, 32),
-                children: [
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        for (final f in const [
-                          ('all', 'Tümü'),
-                          ('player', 'Futbolcu'),
-                          ('fan', 'Taraftar'),
-                          ('organizer', 'Sorumlu'),
-                        ])
-                          Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: ChoiceChip(
-                              // Sekme adının altında o türdeki kayıt sayısı.
-                              label: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(f.$2),
-                                  Text(
-                                    '${count(f.$1)}',
-                                    style: const TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w900,
-                                    ),
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 32),
+              children: [
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final f in const [
+                        ('all', 'Tümü'),
+                        ('player', 'Futbolcu'),
+                        ('fan', 'Taraftar'),
+                        ('organizer', 'Sorumlu'),
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            // Sekme adının altında o türdeki kayıt sayısı.
+                            label: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(f.$2),
+                                Text(
+                                  '${count(f.$1)}',
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w900,
                                   ),
-                                ],
-                              ),
-                              selected: _filter == f.$1,
-                              onSelected: (_) => setState(() => _filter = f.$1),
+                                ),
+                              ],
                             ),
+                            selected: _filter == f.$1,
+                            onSelected: (_) => setState(() => _filter = f.$1),
                           ),
-                      ],
-                    ),
+                        ),
+                    ],
                   ),
-                  const SizedBox(height: 8),
-                  if (_error != null)
-                    Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Text(
-                        _error!,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(color: kAdminMuted),
-                      ),
-                    )
-                  else if (shown.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 60),
-                      child: Text(
-                        'Kayıt yok.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: kAdminMuted),
-                      ),
-                    )
-                  else
-                    for (final r in shown) _row(r),
-                ],
-              ),
-      ),
+                ),
+                const SizedBox(height: 8),
+                if (_error != null)
+                  Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      _error!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: kAdminMuted),
+                    ),
+                  )
+                else if (shown.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 60),
+                    child: Text(
+                      'Kayıt yok.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: kAdminMuted),
+                    ),
+                  )
+                else
+                  for (final r in shown) _row(r),
+              ],
+            ),
     );
   }
 
