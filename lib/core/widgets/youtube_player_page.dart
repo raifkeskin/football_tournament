@@ -80,6 +80,20 @@ String? youtubeVideoId(String url) {
   return id;
 }
 
+/// Linki YouTube uygulamasında (yoksa tarayıcıda) açar. Kanal canlı
+/// yayının uygulama içinde gösterilmesine izin vermediğinde (oynatıcı hata
+/// bildirmiyor) kullanıcı buradan izler.
+Future<void> openYoutubeExternally(BuildContext context, String url) async {
+  final uri = Uri.tryParse(url.trim());
+  final ok =
+      uri != null && await launchUrl(uri, mode: LaunchMode.externalApplication);
+  if (!ok && context.mounted) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('YouTube açılamadı.')));
+  }
+}
+
 /// Yayını uygulamanın içinde, tam ekran oynatır (kullanıcı YouTube'a
 /// gitmeden izler). Link YouTube'a ait değilse dışarıda açılır.
 /// [fullscreen]: telefonda doğrudan yatay tam ekranda başlar.
@@ -599,6 +613,17 @@ class _YoutubePlayerFrameState extends State<YoutubePlayerFrame> {
               title: Text(widget.title, style: const TextStyle(fontSize: 16)),
               actions: [
                 ...widget.actions,
+                // Kanal gömmeye izin vermeyince oynatıcı her zaman hata
+                // bildirmiyor (canlı yayın): YouTube'a geçiş hep açık.
+                if ((widget.youtubeUrl ?? '').trim().isNotEmpty)
+                  IconButton(
+                    tooltip: "YouTube'da aç",
+                    onPressed: _openExternally,
+                    icon: const Icon(
+                      Icons.smart_display_rounded,
+                      color: Color(0xFFFF3B30),
+                    ),
+                  ),
                 // Telefonda YouTube'un tam ekran düğmesi gizli; yerine bu.
                 if (!kIsWeb)
                   IconButton(
