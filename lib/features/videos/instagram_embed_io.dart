@@ -157,6 +157,51 @@ class _IgWebViewState extends State<_IgWebView> {
     });
   }
 
+  /// Gönderinin Instagram adresi (gömme adresinden).
+  String get _postUrl => widget.embedUrl.replaceFirst(RegExp(r'embed/?$'), '');
+
+  Widget _unavailable() => ColoredBox(
+    color: const Color(0xFF0B1220),
+    child: Center(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.play_circle_outline_rounded,
+              color: Colors.white54,
+              size: 44,
+            ),
+            const SizedBox(height: 10),
+            const Text(
+              'Bu video yalnız Instagram\'da izlenebiliyor.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: Colors.white70, fontSize: 13.5),
+            ),
+            const SizedBox(height: 14),
+            FilledButton.icon(
+              onPressed: () => launchUrl(
+                Uri.parse(_postUrl),
+                mode: LaunchMode.externalApplication,
+              ),
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.white,
+                foregroundColor: const Color(0xFF0B1220),
+                shape: const StadiumBorder(),
+              ),
+              icon: const Icon(Icons.play_arrow_rounded),
+              label: const Text(
+                'Instagram\'da izle',
+                style: TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final view = Stack(
@@ -181,7 +226,15 @@ class _IgWebViewState extends State<_IgWebView> {
         double h;
         final r = _ratio;
         if (_failed) {
-          h = math.min(maxH, w * 1.6);
+          // Instagram videoyu gömülü vermedi: ham sayfa (profil başlığı,
+          // "daha fazlasını gör") yerine sade kart.
+          return Center(
+            child: SizedBox(
+              width: w,
+              height: math.min(maxH, math.max(220, w * 0.75)),
+              child: _unavailable(),
+            ),
+          );
         } else if (r != null) {
           h = w / r;
           if (h > maxH) {
