@@ -17,6 +17,7 @@ class AppSettings {
   static const _kIdentity = 'identity_verification_enabled';
   static const _kIdentityUsers = 'identity_verification_users';
   static const _kManualPlayerCreate = 'manual_player_create_enabled';
+  static const _kFanLink = 'fan_link_enabled';
   static const _kSuspendedTab = 'suspended_tab_enabled';
   static const _kWeeklyPicks = 'weekly_picks_enabled';
   static const _kWeekAwards = 'week_awards_enabled';
@@ -94,6 +95,12 @@ class AppSettings {
   /// yalnız admin ekler; diğerleri futbolcunun uygulamadan kaydını bekleyip
   /// listeden seçer. Veritabanı da aynı kuralı uygular.
   static final manualPlayerCreateEnabled = ValueNotifier<bool>(true);
+
+  /// Taraftar ↔ futbolcu: kayıtta "Turnuvada futbolcu musunuz?" sorusu ve
+  /// menüde "Futbolcu Profilimi Bağla" (admin onaylı). Kapalıyken yalnız
+  /// fan_link_test_phones'taki numaralar; kapıyı sunucu uygular
+  /// (fan_signup_player_check, fan_link_status).
+  static final fanLinkEnabled = ValueNotifier<bool>(false);
 
   /// İstatistiklerdeki "Cezalı" sekmesi herkese açık mı; kapalıyken yalnız
   /// admin görür.
@@ -249,6 +256,8 @@ class AppSettings {
           };
         } else if (r['key'] == _kManualPlayerCreate) {
           manualPlayerCreateEnabled.value = r['value'] != false;
+        } else if (r['key'] == _kFanLink) {
+          fanLinkEnabled.value = r['value'] == true;
         } else if (r['key'] == _kWeeklyPicks) {
           weeklyPicksEnabled.value = r['value'] == true;
         } else if (r['key'] == _kWeekAwards) {
@@ -423,6 +432,16 @@ class AppSettings {
     });
     if (key == _kIbraz) ibrazEnabled.value = on;
     if (key == _kPasswordChange) passwordChangeEnabled.value = on;
+  }
+
+  /// Yalnızca admin.
+  static Future<void> setFanLinkEnabled(bool enabled) async {
+    await _sb.from('app_settings').upsert({
+      'key': _kFanLink,
+      'value': enabled,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    fanLinkEnabled.value = enabled;
   }
 
   static Future<void> setManualPlayerCreateEnabled(bool enabled) async {

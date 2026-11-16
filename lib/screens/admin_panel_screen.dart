@@ -8,6 +8,7 @@ import 'package:football_tournament/features/team/screens/admin_manage_teams_scr
 import 'package:football_tournament/features/team/screens/team_squad_screen.dart';
 import 'package:football_tournament/features/tournament/screens/admin_manage_leagues_screen.dart';
 import 'package:football_tournament/features/tournament/screens/admin_pitch_management_screen.dart';
+import '../features/fan_link/admin_fan_links_screen.dart';
 import '../features/match/screens/admin_fixture_entry_screen.dart';
 import '../features/news/screens/admin_manage_news_screen.dart';
 import '../features/share/admin_poster_background_screen.dart';
@@ -324,6 +325,20 @@ class AdminPanelWidget extends StatelessWidget {
                   const SizedBox(height: 8),
                   _buildSmallActionTile(
                     context,
+                    'Taraftar Eşleşmeleri',
+                    Icons.link_rounded,
+                    () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        settings: const RouteSettings(
+                          name: 'AdminFanLinksScreen',
+                        ),
+                        builder: (_) => const AdminFanLinksScreen(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  _buildSmallActionTile(
+                    context,
                     'Turnuva Talepleri',
                     Icons.emoji_events_outlined,
                     () => Navigator.of(context).push(
@@ -407,6 +422,20 @@ class AdminPanelWidget extends StatelessWidget {
                         offText:
                             'Kapalı · futbolcu uygulamadan kayıt olur, listeden '
                             'seçilir (admin ekleyebilir)',
+                      ),
+                      _SettingSwitch(
+                        setting: AppSettings.fanLinkEnabled,
+                        save: AppSettings.setFanLinkEnabled,
+                        title: 'Taraftar → Futbolcu Bağlama',
+                        onIcon: Icons.link_rounded,
+                        offIcon: Icons.link_off_rounded,
+                        onText:
+                            'Açık · taraftar kaydında "futbolcu musunuz?" '
+                            'sorusu ve menüde kimlikle profil bağlama (admin '
+                            'onaylı)',
+                        offText:
+                            'Kapalı · yalnız deneme numaraları; çift kayıt '
+                            'uyarıları yine gelir',
                       ),
                       const _PhotoLimitSetting(),
                       const _QuietHoursSetting(),
