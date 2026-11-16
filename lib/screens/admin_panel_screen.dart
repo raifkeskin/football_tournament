@@ -15,7 +15,6 @@ import '../features/sponsors/admin_sponsors_screen.dart';
 import '../features/media_credits/admin_media_credits_screen.dart';
 import '../features/tournament/screens/admin_penalty_management_screen.dart';
 import 'admin_pending_actions_screen.dart';
-import '../features/auth/screens/admin_otp_monitor_screen.dart';
 import '../features/stats/admin_stats_screen.dart';
 import '../features/stats/admin_cutout_pending_screen.dart';
 import '../features/ai/admin_ai_screen.dart';
@@ -325,20 +324,6 @@ class AdminPanelWidget extends StatelessWidget {
                   const SizedBox(height: 8),
                   _buildSmallActionTile(
                     context,
-                    'Şifre Talepleri',
-                    Icons.key_rounded,
-                    () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        settings: const RouteSettings(
-                          name: 'AdminOtpMonitorScreen',
-                        ),
-                        builder: (_) => AdminOtpMonitorScreen(),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  _buildSmallActionTile(
-                    context,
                     'Turnuva Talepleri',
                     Icons.emoji_events_outlined,
                     () => Navigator.of(context).push(
@@ -380,7 +365,6 @@ class AdminPanelWidget extends StatelessWidget {
                             'görünür',
                         offText: 'Kapalı · tüm turnuvalar herkese açık',
                       ),
-                      const SizedBox(height: 8),
                       _SettingSwitch(
                         setting: AppSettings.bottomNavEnabled,
                         save: AppSettings.setBottomNavEnabled,
@@ -391,7 +375,6 @@ class AdminPanelWidget extends StatelessWidget {
                             'Açık · ana ekranlarda alt gezinme çubuğu görünür',
                         offText: 'Kapalı · gezinme yan menü ve kaydırma ile',
                       ),
-                      const SizedBox(height: 8),
                       _SettingSwitch(
                         setting: AppSettings.tournamentRequestsEnabled,
                         save: AppSettings.setTournamentRequestsEnabled,
@@ -401,7 +384,6 @@ class AdminPanelWidget extends StatelessWidget {
                         onText: 'Açık · "Turnuvanı Kur" girişi herkese görünür',
                         offText: 'Kapalı · yalnız admin görür',
                       ),
-                      const SizedBox(height: 8),
                       _SettingSwitch(
                         setting: AppSettings.selfRegistrationEnabled,
                         save: AppSettings.setSelfRegistrationEnabled,
@@ -410,10 +392,9 @@ class AdminPanelWidget extends StatelessWidget {
                         offIcon: Icons.person_add_alt_1_outlined,
                         onText:
                             'Açık · Kayıt Ol: Futbolcu Profili (kimlikle) ya da '
-                            'Turnuva Sorumlusu; kod SMS Test Modu\'na göre gider',
+                            'Turnuva Sorumlusu',
                         offText: 'Kapalı · eski kayıt talebi akışı',
                       ),
-                      const SizedBox(height: 8),
                       _SettingSwitch(
                         setting: AppSettings.manualPlayerCreateEnabled,
                         save: AppSettings.setManualPlayerCreateEnabled,
@@ -427,11 +408,8 @@ class AdminPanelWidget extends StatelessWidget {
                             'Kapalı · futbolcu uygulamadan kayıt olur, listeden '
                             'seçilir (admin ekleyebilir)',
                       ),
-                      const SizedBox(height: 8),
                       const _PhotoLimitSetting(),
-                      const SizedBox(height: 8),
                       const _QuietHoursSetting(),
-                      const SizedBox(height: 8),
                       _SettingSwitch(
                         setting: AppSettings.smsOtpEnabled,
                         save: AppSettings.setSmsOtpEnabled,
@@ -443,25 +421,6 @@ class AdminPanelWidget extends StatelessWidget {
                             'onaysız',
                         offText:
                             'Kapalı · talep Telegram\'a düşer, şifre WhatsApp\'tan',
-                      ),
-                      ValueListenableBuilder<bool>(
-                        valueListenable: AppSettings.smsOtpEnabled,
-                        builder: (context, on, _) => !on
-                            ? const SizedBox.shrink()
-                            : Padding(
-                                padding: const EdgeInsets.only(top: 8),
-                                child: _SettingSwitch(
-                                  setting: AppSettings.smsOtpTestMode,
-                                  save: AppSettings.setSmsOtpTestMode,
-                                  title: 'SMS Test Modu',
-                                  onIcon: Icons.science_outlined,
-                                  offIcon: Icons.cell_tower_rounded,
-                                  onText:
-                                      'Açık · kodlar SMS yerine Telegram\'a gelir',
-                                  offText:
-                                      'Kapalı · kodlar İletiMerkezi ile SMS',
-                                ),
-                              ),
                       ),
                     ],
                   ),
@@ -669,7 +628,6 @@ class _SettingSwitchState extends State<_SettingSwitch> {
   }
 }
 
-/// Maç başına en fazla fotoğraf (yayın, video ve albüm linki hariç).
 /// Bildirim sessiz saati (İstanbul): maç dışı bildirimler (haber onayı,
 /// habere yorum, güncelleme) bu aralıkta bekler, bitince gönderilir. Maç
 /// bildirimleri etkilenmez. Sunucuda app_settings push_quiet_start/end.
@@ -696,10 +654,10 @@ class _QuietHoursSettingState extends State<_QuietHoursSetting> {
 
   Future<void> _load() async {
     try {
-      final rows = await _sb
-          .from('app_settings')
-          .select('key, value')
-          .inFilter('key', ['push_quiet_start', 'push_quiet_end']);
+      final rows = await _sb.from('app_settings').select('key, value').inFilter(
+        'key',
+        ['push_quiet_start', 'push_quiet_end'],
+      );
       if (!mounted) return;
       setState(() {
         for (final r in rows) {
@@ -787,6 +745,7 @@ class _QuietHoursSettingState extends State<_QuietHoursSetting> {
   }
 }
 
+/// Maç başına en fazla fotoğraf (yayın, video ve albüm linki hariç).
 class _PhotoLimitSetting extends StatefulWidget {
   const _PhotoLimitSetting();
 
@@ -801,7 +760,7 @@ class _PhotoLimitSettingState extends State<_PhotoLimitSetting> {
     final v = await showAdminOptionPicker<int>(
       context: context,
       title: 'Maç Başına Fotoğraf',
-      items: const [10, 20, 30, 50, 100, 0],
+      items: const [25, 50, 75, 100, 0],
       labelBuilder: (n) => n == 0 ? 'Sınırsız' : '$n fotoğraf',
       selected: AppSettings.matchPhotoLimit.value,
     );

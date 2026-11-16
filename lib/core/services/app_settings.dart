@@ -65,6 +65,8 @@ class AppSettings {
 
   /// SMS test modu: kod SMS yerine adminlerin Telegram'ına gider
   /// (`sms_otp_provider` = 'telegram'). Kapalıyken İletiMerkezi kullanılır.
+  /// Admin panelinden değiştirilmez (artık hep İletiMerkezi); yalnız
+  /// kayıt ekranlarındaki metin için okunur.
   static final smsOtpTestMode = ValueNotifier<bool>(true);
 
   /// Bir maça eklenebilecek en fazla fotoğraf (yayın ve albüm linki hariç).
@@ -365,16 +367,6 @@ class AppSettings {
       'updated_at': DateTime.now().toUtc().toIso8601String(),
     });
     smsOtpEnabled.value = enabled;
-  }
-
-  /// Yalnızca admin.
-  static Future<void> setSmsOtpTestMode(bool testMode) async {
-    await _sb.from('app_settings').upsert({
-      'key': _kSmsOtpProvider,
-      'value': testMode ? 'telegram' : 'iletimerkezi',
-      'updated_at': DateTime.now().toUtc().toIso8601String(),
-    });
-    smsOtpTestMode.value = testMode;
   }
 
   /// Yalnızca admin.
