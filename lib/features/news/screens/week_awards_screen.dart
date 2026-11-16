@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -172,6 +173,17 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
   final Map<AwardKind, String> _igSaved = {};
   TextEditingController _igCtl(AwardKind k) =>
       _ig.putIfAbsent(k, () => TextEditingController());
+
+  /// Instagram'dan kopyalanan bağlantıyı alana yapıştırır (röportajlardaki
+  /// gibi).
+  Future<void> _pasteIg(AwardKind k) async {
+    try {
+      final d = await Clipboard.getData(Clipboard.kTextPlain);
+      final t = (d?.text ?? '').trim();
+      if (t.isEmpty || !mounted) return;
+      setState(() => _igCtl(k).text = t);
+    } catch (_) {}
+  }
 
   static String _igClean(String v) {
     final t = v.trim();
@@ -1602,9 +1614,18 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
                   size: 18,
                   color: kAdminMuted,
                 ),
-                hintText:
-                    'Instagram videosu (isteğe bağlı) · instagram.com/reel/…',
+                hintText: 'Instagram videosu (isteğe bağlı)',
                 hintStyle: const TextStyle(color: kAdminMuted, fontSize: 12.5),
+                suffixIcon: TextButton(
+                  onPressed: _saving ? null : () => _pasteIg(k),
+                  child: const Text(
+                    'Yapıştır',
+                    style: TextStyle(
+                      color: kAdminAccent,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
                 filled: true,
                 fillColor: Colors.black.withValues(alpha: 0.25),
                 border: OutlineInputBorder(
