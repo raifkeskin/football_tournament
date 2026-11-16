@@ -572,13 +572,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
         if (cur == null || e.week > cur.week) latest[e.regionId] = e;
       }
       if (!mounted) return;
-      // Bülteni yayınlanan hafta için sekme gösterilmez.
-      setState(
-        () => _enler = [
-          for (final e in latest.values)
-            if (e.newsId == null) e,
-        ],
-      );
+      // Bülten yayınlansa da kart bir sonraki hafta tamamlanana kadar
+      // durur: enler buradan düzenlenir.
+      setState(() => _enler = [...latest.values]);
     } catch (_) {
       _enlerKey = '';
     }
@@ -588,7 +584,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       AppSession.of(context).value.isAdmin ||
       AppSettings.weekAwardsEnabled.value;
 
-  Future<void> _openEnler() async {
+  Future<void> _openEnler(
+    ({int week, String regionId, String region, String? newsId}) e,
+  ) async {
     final s = _scope;
     if (s == null) return;
     try {
@@ -603,6 +601,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
           settings: const RouteSettings(name: 'WeekAwardsScreen'),
           builder: (_) => WeekAwardsScreen(
             tournaments: [League.fromMap(Map<String, dynamic>.from(row))],
+            initialLeagueId: s.leagueId,
+            initialRegionId: e.regionId.isEmpty ? null : e.regionId,
+            initialWeek: e.week,
           ),
         ),
       );
@@ -652,10 +653,13 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       children: [
         Text(
           published
-              ? 'Haftanın enleri bülteni yayınlandı; yayınlanan bülten '
-                    'değiştirilmez. Turnuva sahipleri Instagram\'da bir en için '
-                    'video paylaştıysa (ör. kurtarış) onu o enin 2. sayfası '
-                    'olarak ekleyebilirsin.'
+              ? (AppSession.of(context).value.isAdmin
+                    ? 'Bülten yayında. Bir sonraki hafta tamamlanana kadar '
+                          'enleri buradan düzenleyebilir, Instagram videosu '
+                          'ekleyebilirsin.'
+                    : 'Bülten yayında. Bir sonraki hafta tamamlanana kadar '
+                          'enlere buradan Instagram videosu ekleyebilirsin '
+                          '(o enin 2. sayfası olur).')
               : 'Bu haftanın bütün maçları bitti. Haftanın 11\'ini ve enlerini '
                     'seçip bülten olarak yayınlayabilirsin.',
           style: const TextStyle(color: _mid, fontSize: 13.5, height: 1.4),
@@ -663,11 +667,21 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
         const SizedBox(height: 10),
         if (!published)
           FilledButton.icon(
-            onPressed: _openEnler,
+            onPressed: () => _openEnler(e),
             icon: const Icon(Icons.military_tech_rounded, size: 18),
             label: const Text('Enleri seç ve yayınla'),
           )
-        else
+        else ...[
+          FilledButton.icon(
+            onPressed: () => _openEnler(e),
+            icon: const Icon(Icons.edit_rounded, size: 18),
+            label: Text(
+              AppSession.of(context).value.isAdmin
+                  ? 'Enleri düzenle'
+                  : 'Enleri aç',
+            ),
+          ),
+          const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: awards.isEmpty
                 ? null
@@ -679,6 +693,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                   : 'Instagram videoları · $withIg',
             ),
           ),
+        ],
       ],
     );
   }
