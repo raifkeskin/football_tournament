@@ -79,6 +79,7 @@ dependencies:
   google_mlkit_face_detection: ^0.15.1
   smart_auth: ^4.0.0
   device_info_plus: ^13.3.0
+  flutter_local_notifications: ^23.0.2
 dev_dependencies:
   flutter_test:
     sdk: flutter

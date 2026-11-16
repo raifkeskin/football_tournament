@@ -11,6 +11,8 @@ import '../../core/push/push_bridge_stub.dart'
 import '../../core/push/native_push.dart';
 import '../../core/services/app_session.dart';
 import '../match/models/match.dart';
+import '../../core/push/attend_push.dart';
+import '../home/widgets/attendance_home_card.dart';
 import '../match/widgets/attendance_card.dart';
 import '../match/screens/match_details_screen.dart';
 import '../tournament/screens/admin_penalty_management_screen.dart';
@@ -35,6 +37,8 @@ class NotificationRouter {
       // Açılışta gelen bağlantı da bu akıştan gelir.
       AppLinks().uriLinkStream.listen(_openLink, onError: (_) {});
     }
+    // Bildirim düğmesiyle katılım cevabı verildi: ana sayfa kartı yenilensin.
+    AttendPush.onAnswered = () => AttendanceHomeCard.refresh.value++;
     if (NativePush.supported) {
       // Uygulama (Android/iOS): FCM bildirimine basılınca.
       NativePush.setOpenHandler((url) {

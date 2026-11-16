@@ -3,6 +3,8 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'attend_push.dart';
+
 /// Uygulama (Android/iOS) sürümünde telefon bildirimi: Firebase Cloud
 /// Messaging (iOS'ta FCM, APNs üzerinden iletir).
 /// Cihazın FCM belirteci push_subscriptions'a `fcm:<belirteç>` adresiyle
@@ -59,13 +61,18 @@ class NativePush {
       m.onTokenRefresh.listen((t) async {
         if (await isOn()) await onTokenRefresh?.call(t);
       });
+      // Katılım sorgusu: düğmeli yerel bildirim (Android).
+      AttendPush.onOpen = _openUrl;
+      await AttendPush.init();
     } catch (e) {
       debugPrint('FCM başlatılamadı: $e');
     }
   }
 
-  static void _open(RemoteMessage msg) {
-    final url = (msg.data['url'] ?? '').toString();
+  static void _open(RemoteMessage msg) =>
+      _openUrl((msg.data['url'] ?? '').toString());
+
+  static void _openUrl(String url) {
     if (url.isEmpty) return;
     final handler = _onOpen;
     if (handler != null) {
