@@ -950,7 +950,12 @@ class _FormationTabState extends State<FormationTab>
                               },
                             ),
                           const PitchStyleMenuButton(showPhoto: true),
-                          if (_canShare && widget.onShare != null)
+                          // Esame eksikse (ilk 11 tamamlanmadı) afiş yok.
+                          if (_canShare &&
+                              widget.onShare != null &&
+                              starterRosters.length >=
+                                  (_StartingSlots.of(widget.match.seasonId) ??
+                                      starterRosters.length))
                             _ShareButton(
                               onTap: () async {
                                 final teamId = _teamId;

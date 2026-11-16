@@ -5250,15 +5250,30 @@ class _LineupTabState extends State<_LineupTab>
           icon: Icons.lock_clock_rounded,
           onTap: () {},
         ),
-      if (canShare)
-        _SpeedDialAction(
-          label: 'Kadro Afişini Paylaş',
-          icon: Icons.ios_share_rounded,
-          onTap: () => _shareLineup(view),
-        ),
     ];
-    if (actions.isEmpty) return const SizedBox.shrink();
-    return _SpeedDialFab(key: ValueKey('lineup_fab_$view'), actions: actions);
+    if (!canShare) {
+      if (actions.isEmpty) return const SizedBox.shrink();
+      return _SpeedDialFab(key: ValueKey('lineup_fab_$view'), actions: actions);
+    }
+    // Afiş yalnız ilk 11 tamamlanınca (VS görünümüyle aynı kural).
+    return StreamBuilder<List<MatchRosterModel>>(
+      stream: _rosterStream(view),
+      initialData: _rosterLast[view],
+      builder: (context, snap) {
+        final xi = (snap.data ?? const []).where((r) => r.isStarting).length;
+        final all = [
+          ...actions,
+          if (xi >= _startingCount)
+            _SpeedDialAction(
+              label: 'Kadro Afişini Paylaş',
+              icon: Icons.ios_share_rounded,
+              onTap: () => _shareLineup(view),
+            ),
+        ];
+        if (all.isEmpty) return const SizedBox.shrink();
+        return _SpeedDialFab(key: ValueKey('lineup_fab_$view'), actions: all);
+      },
+    );
   }
 
   /// Olay ekle (puana etki eden anlar): yetkiliye, maç bittikten sonra.
