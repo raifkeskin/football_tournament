@@ -215,7 +215,23 @@ class _Week {
     this.seasonAssists = 0,
     this.rank,
     this.groups = 1,
+    this.cards = const [],
+    this.seasonYellows = 0,
+    this.seasonReds = 0,
+    this.banLeft = 0,
+    this.banNext = '',
   });
+
+  /// Bu maçta gördüğü kartlar (kırmızı mı, dakika etiketi).
+  final List<({bool red, String label})> cards;
+
+  /// Sezondaki sarı/kırmızı kart sayısı (sıfırsa şeritte gösterilmez).
+  final int seasonYellows;
+  final int seasonReds;
+
+  /// Süren onaylı ceza: kalan maç ve takımının sıradaki maçı.
+  final int banLeft;
+  final String banNext;
 
   /// Maç kimliği (karta dokununca maç detayı açılır).
   final String id;
@@ -493,7 +509,26 @@ class _MyWeekCardState extends State<MyWeekCard> {
       ..sort((a, b) => _minute(a.label).compareTo(_minute(b.label)));
     final season = raw['season'] is Map ? raw['season'] as Map : const {};
     int stat(String k) => (season[k] as num?)?.toInt() ?? 0;
+    final cards = [
+      for (final c in _rows(raw['cards']))
+        (red: c['type'] == 'red_card', label: label(c)),
+    ]..sort((a, b) => _minute(a.label).compareTo(_minute(b.label)));
+    final ban = raw['ban'] is Map ? raw['ban'] as Map : const {};
+    final next = ban['next'] is Map ? ban['next'] as Map : const {};
+    final nextWeek = (next['week'] as num?)?.toInt();
+    final nextTeams = [
+      shortTeamName((next['home'] ?? '').toString()),
+      shortTeamName((next['away'] ?? '').toString()),
+    ].where((t) => t.isNotEmpty).join(' – ');
     return _Week(
+      cards: cards,
+      seasonYellows: stat('yellows'),
+      seasonReds: stat('reds'),
+      banLeft: (ban['left'] as num?)?.toInt() ?? 0,
+      banNext: [
+        if (nextWeek != null) '$nextWeek. Hafta',
+        if (nextTeams.isNotEmpty) nextTeams,
+      ].join(' · '),
       id: (m['id'] ?? '').toString(),
       week: wk,
       mineHome: myTeam == null
@@ -632,6 +667,11 @@ class _MyWeekCardState extends State<MyWeekCard> {
     final strip = cur != null
         ? _todaySeasonItems(cur)
         : (d == null ? const <(String, String)>[] : _seasonItems(d));
+    // Sezon kartları: yalnız sıfır olmayan renk gösterilir; ikisi de sıfırsa
+    // sütun hiç yok.
+    final stripCards = cur == null && d != null && strip.isNotEmpty
+        ? (d.seasonYellows, d.seasonReds)
+        : (0, 0);
     void go(int i) {
       if (i < 0 || i >= pages.length || i == tab) return;
       setState(() => _tab = i);
@@ -833,6 +873,35 @@ class _MyWeekCardState extends State<MyWeekCard> {
                           ],
                         ),
                       ),
+                    if (stripCards.$1 > 0 || stripCards.$2 > 0)
+                      Expanded(
+                        child: Column(
+                          children: [
+                            SizedBox(
+                              height: 22,
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  if (stripCards.$1 > 0)
+                                    _cardCount(false, stripCards.$1),
+                                  if (stripCards.$1 > 0 && stripCards.$2 > 0)
+                                    const SizedBox(width: 8),
+                                  if (stripCards.$2 > 0)
+                                    _cardCount(true, stripCards.$2),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            const Text(
+                              'Kart',
+                              style: TextStyle(
+                                color: Colors.white60,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -857,13 +926,94 @@ class _MyWeekCardState extends State<MyWeekCard> {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (d.events.isNotEmpty) _headline(d) else _board(d),
-        if (d.events.isNotEmpty && d.clips.isEmpty) ...[
+        if ((d.events.isNotEmpty && d.clips.isEmpty) || d.cards.isNotEmpty) ...[
           const SizedBox(height: 10),
           _minuteChips(d),
         ],
+        if (d.banLeft > 0) ...[const SizedBox(height: 10), _banBand(d)],
       ],
     ),
   );
+
+  static const _yellow = Color(0xFFFACC15);
+  static const _red = Color(0xFFEF4444);
+
+  /// Küçük kart simgesi (sarı ya da kırmızı dikdörtgen).
+  Widget _cardMark(bool red, {double w = 9, double h = 13}) => Container(
+    width: w,
+    height: h,
+    decoration: BoxDecoration(
+      color: red ? _red : _yellow,
+      borderRadius: BorderRadius.circular(2),
+    ),
+  );
+
+  /// Sezon şeridindeki kart sayısı: simge + sayı.
+  Widget _cardCount(bool red, int n) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      _cardMark(red, w: 10, h: 14),
+      const SizedBox(width: 3),
+      Text(
+        '$n',
+        style: const TextStyle(
+          fontFamily: 'BarlowCondensed',
+          fontWeight: FontWeight.w800,
+          fontSize: 20,
+          height: 1,
+          color: Colors.white,
+        ),
+      ),
+    ],
+  );
+
+  /// Süren ceza: kırmızı bant, sıradaki maçı yazar.
+  Widget _banBand(_Week d) {
+    final title = d.banLeft > 1
+        ? 'Sonraki ${d.banLeft} maçta cezalısın'
+        : 'Sonraki maçta cezalısın';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: _red.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: _red.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        children: [
+          _cardMark(true, w: 12, h: 17),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    color: Color(0xFFFECACA),
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                if (d.banNext.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    '${d.banNext} oynayamazsın',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Color(0xFFFCA5A5),
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   /// BUGÜN: bugünkü her maç bir sayfa (birden fazla turnuvada oynayan
   /// için yana kaydırılır; turnuva adı başlıktaki sarı etikette).
@@ -2137,30 +2287,60 @@ class _MyWeekCardState extends State<MyWeekCard> {
   }
 
   /// Videosu olmayan gol/asistlerin dakika rozetleri.
+  /// Videolu gollerin rozeti GOL & ASİST sekmesinde; kart rozetleri her zaman.
   Widget _minuteChips(_Week d) => Wrap(
     spacing: 6,
     runSpacing: 6,
     children: [
-      for (final e in d.events)
+      for (final c in d.cards)
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           decoration: BoxDecoration(
-            color: (e.assist ? _green : _gold).withValues(alpha: 0.16),
+            color: (c.red ? _red : _yellow).withValues(alpha: 0.16),
             borderRadius: BorderRadius.circular(99),
           ),
-          child: Text(
-            [
-              e.label,
-              e.assist ? 'Asist' : 'Gol',
-            ].where((t) => t.isNotEmpty).join(' '),
-            style: TextStyle(
-              fontFamily: 'BarlowCondensed',
-              color: e.assist ? _green : _gold,
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-            ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _cardMark(c.red),
+              if (c.label.isNotEmpty) ...[
+                const SizedBox(width: 6),
+                Text(
+                  c.label,
+                  style: TextStyle(
+                    fontFamily: 'BarlowCondensed',
+                    color: c.red
+                        ? const Color(0xFFFCA5A5)
+                        : const Color(0xFFFDE68A),
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
+      if (d.clips.isEmpty)
+        for (final e in d.events)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: (e.assist ? _green : _gold).withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(99),
+            ),
+            child: Text(
+              [
+                e.label,
+                e.assist ? 'Asist' : 'Gol',
+              ].where((t) => t.isNotEmpty).join(' '),
+              style: TextStyle(
+                fontFamily: 'BarlowCondensed',
+                color: e.assist ? _green : _gold,
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
     ],
   );
 
