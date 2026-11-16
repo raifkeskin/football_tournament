@@ -11,6 +11,7 @@ import '../widgets/phone_input.dart';
 import 'fan_membership_terms.dart';
 import 'fan_privacy_notice.dart';
 import 'fan_registration_service.dart';
+import 'register_player_screen.dart';
 import 'registration_service.dart';
 
 enum _FanRegistrationStep { details, code, password }
@@ -38,6 +39,11 @@ class _RegisterFanScreenState extends State<RegisterFanScreen> {
   bool _busy = false;
   String? _error;
   String? _verifiedPhone;
+
+  /// "Turnuvada futbolcu musunuz?" sorusu hangi ad soyad için soruldu ve
+  /// cevap ('no' ya da soru çıkmadıysa null). Ad değişirse yeniden sorulur.
+  String? _answeredFor;
+  String? _playerAnswer;
   int _resendLeft = 0;
   Timer? _timer;
 
@@ -145,6 +151,7 @@ class _RegisterFanScreenState extends State<RegisterFanScreen> {
       setState(() => _error = 'Üyelik koşullarını kabul etmeniz gerekiyor.');
       return;
     }
+    if (!await _askIfPlayer(phone, first, last) || !mounted) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -172,6 +179,56 @@ class _RegisterFanScreenState extends State<RegisterFanScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// Ad soyad turnuvadaki bir futbolcuyla eşleşirse sorar. Evet → futbolcu
+  /// kaydına geçer (false döner); Hayır → taraftar kaydı sürer (true);
+  /// popup kapatılırsa hiçbir şey olmaz (false).
+  Future<bool> _askIfPlayer(String phone, String first, String last) async {
+    final key = '${first.toLowerCase()}|${last.toLowerCase()}';
+    if (_answeredFor == key) return true;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final matches = await FanRegistrationService.matchesPlayer(
+      phone: phone,
+      firstName: first,
+      lastName: last,
+    );
+    if (!mounted) return false;
+    setState(() => _busy = false);
+    if (!matches) {
+      _answeredFor = key;
+      _playerAnswer = null;
+      return true;
+    }
+    final isPlayer = await showAdminDecisionDialog(
+      context: context,
+      title: 'Turnuvada oynuyor musunuz?',
+      message:
+          'Uygulamada bu ad soyadla kayıtlı bir futbolcu var. Turnuvada '
+          'futbolcu olarak oynuyor musunuz?\n\nEvet derseniz kimliğinizi '
+          'okutarak futbolcu profilinizle kayıt olursunuz; maçlarınız ve '
+          'istatistikleriniz hesabınıza gelir.',
+      confirmLabel: 'EVET',
+      cancelLabel: 'HAYIR',
+      destructive: false,
+      icon: Icons.sports_soccer_rounded,
+    );
+    if (!mounted || isPlayer == null) return false;
+    if (isPlayer) {
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: 'RegisterPlayerScreen'),
+          builder: (_) => const RegisterPlayerScreen(),
+        ),
+      );
+      return false;
+    }
+    _answeredFor = key;
+    _playerAnswer = 'no';
+    return true;
   }
 
   Future<void> _verifyCode() async {
@@ -242,6 +299,12 @@ class _RegisterFanScreenState extends State<RegisterFanScreen> {
         firstName: _firstName.text.trim(),
         lastName: _lastName.text.trim(),
         termsAccepted: _termsAccepted,
+        playerAnswer:
+            _answeredFor ==
+                '${_firstName.text.trim().toLowerCase()}|'
+                    '${_lastName.text.trim().toLowerCase()}'
+            ? _playerAnswer
+            : null,
       );
       if (!mounted) return;
       if (result != 'ok') {

@@ -23,6 +23,7 @@ import '../../../core/design_flags.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/services/error_reporter.dart';
 import '../widgets/feedback_dialog.dart';
+import '../../fan_link/fan_link_service.dart';
 import '../../identity/identity_access.dart';
 import '../../team/screens/roster_add_screen.dart';
 import '../../identity/identity_service.dart';
@@ -735,6 +736,10 @@ class _MenuDrawer extends StatelessWidget {
                               !kIsWeb &&
                               IdentityAccess.visible(session))
                             _identityTile(context, accent),
+                          // Taraftar: kimlikle futbolcu profiline bağlanma
+                          // talebi (admin onaylı; kapıyı sunucu uygular).
+                          if (loggedIn && !kIsWeb && session.role == 'fan')
+                            _fanLinkTile(context, accent),
                           // Misafir de takip edebilir.
                           if (Follows.visible(context))
                             Padding(
@@ -1114,6 +1119,40 @@ class _MenuDrawer extends StatelessWidget {
     );
   }
 
+  /// Taraftar hesabı: "Futbolcu Profilimi Bağla". Kapı kapalıysa, hesap
+  /// zaten bağlıysa ya da durum okunamazsa görünmez; talep bekliyorsa
+  /// "Onay Bekliyor" yazar.
+  Widget _fanLinkTile(BuildContext context, Color accent) {
+    return ValueListenableBuilder<int>(
+      valueListenable: FanLinkService.changes,
+      builder: (context, _, _) => FutureBuilder<FanLinkStatus?>(
+        future: FanLinkService.status(),
+        builder: (context, snap) {
+          final st = snap.data;
+          if (st == null || !st.showTile) return const SizedBox.shrink();
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _tile(
+              icon: Icons.link_rounded,
+              label: st.pending
+                  ? 'Profil Bağlama · Onay Bekliyor'
+                  : 'Futbolcu Profilimi Bağla',
+              colors: const [Color(0xFF38BDF8), kVerifiedBlue],
+              accent: accent,
+              selected: false,
+              onTap: () {
+                final nav = Navigator.of(context);
+                final ctx = nav.context;
+                nav.pop(); // çekmeceyi kapat
+                FanLinkService.start(ctx);
+              },
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   /// Giriş yapan kişi: kartına dokununca profil; altında çıkış.
   /// Profil kartı; profili kimlikle doğrulanmışsa tik ve "Doğrulanmış
   /// profil" yazısı.
@@ -1125,21 +1164,16 @@ class _MenuDrawer extends StatelessWidget {
       builder: (context, _, _) => FutureBuilder<bool>(
         future: IdentityService.isVerified(playerId),
         initialData: IdentityService.cached(playerId),
-        builder: (context, snap) =>
-            _userCard(
-              accent,
-              verified: snap.data == true,
-              ibraz: IdentityService.isIbraz(playerId),
-            ),
+        builder: (context, snap) => _userCard(
+          accent,
+          verified: snap.data == true,
+          ibraz: IdentityService.isIbraz(playerId),
+        ),
       ),
     );
   }
 
-  Widget _userCard(
-    Color accent, {
-    required bool verified,
-    bool ibraz = false,
-  }) {
+  Widget _userCard(Color accent, {required bool verified, bool ibraz = false}) {
     final name = (session.displayName ?? '').trim();
     final photo = (session.photoUrl ?? '').trim();
     final selected = activeIndex == MainNavigator.profileTab;
@@ -1213,10 +1247,7 @@ class _MenuDrawer extends StatelessWidget {
                             ),
                             if (verified) ...[
                               const SizedBox(width: 5),
-                              VerifiedBadge(
-                                size: 16,
-                                ibraz: ibraz,
-                              ),
+                              VerifiedBadge(size: 16, ibraz: ibraz),
                             ],
                           ],
                         ),

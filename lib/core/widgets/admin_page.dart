@@ -200,6 +200,31 @@ Future<bool> showAdminConfirmDialog({
 
   /// Verilirse onay düğmesinin solunda vazgeç düğmesi de olur.
   String? cancelLabel,
+}) async =>
+    await showAdminDecisionDialog(
+      context: context,
+      title: title,
+      message: message,
+      confirmLabel: confirmLabel,
+      destructive: destructive,
+      icon: icon,
+      cancelLabel: cancelLabel,
+    ) ==
+    true;
+
+/// [showAdminConfirmDialog] ile aynı popup; üç sonuç ayrılır: onay (true),
+/// [cancelLabel] düğmesi (false), köşedeki kapat / dışarı dokunma (null).
+/// Evet / Hayır sorularında "kapat" cevap sayılmaz.
+Future<bool?> showAdminDecisionDialog({
+  required BuildContext context,
+  required String title,
+  required String message,
+  required String confirmLabel,
+  bool destructive = true,
+  IconData icon = Icons.delete_outline_rounded,
+
+  /// Verilirse onay düğmesinin solunda vazgeç düğmesi de olur.
+  String? cancelLabel,
 }) async {
   final ok = await showDialog<bool>(
     context: context,
@@ -207,7 +232,7 @@ Future<bool> showAdminConfirmDialog({
       backgroundColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 24),
       child: AdminDialogCloseOverlay(
-        onClose: () => Navigator.pop(ctx, false),
+        onClose: () => Navigator.pop(ctx),
         child: Container(
           padding: const EdgeInsets.all(22),
           decoration: adminDialogDecoration(),
@@ -301,7 +326,7 @@ Future<bool> showAdminConfirmDialog({
       ),
     ),
   );
-  return ok == true;
+  return ok;
 }
 
 /// Alttan açılan panel yerine ortada açılan standart popup. [builder]
