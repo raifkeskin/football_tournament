@@ -133,6 +133,55 @@ class _PitchPlayer {
   final bool wide;
   final bool isCaptain;
   final String? photoUrl;
+
+  /// Esame eksikken dizilişte boş kalan yer (oyuncu değil).
+  bool get isEmpty => id.startsWith(_emptySlotId);
+}
+
+/// Boş yerlerin kimlik öneki (gerçek oyuncu kimliğiyle karışmaz).
+const _emptySlotId = 'empty-slot:';
+
+bool _isEmptySlotId(String id) => id.startsWith(_emptySlotId);
+
+/// Sezonun ilk 11 sayısı (seasons.starting_player_count). Esame eksik
+/// girildiğinde diziliş yine tam kadroya göre (11'lide 4-2-3-1 vb.) çizilir,
+/// eksik oyuncunun yeri boş görünür. Cihazda saklanır (kişisel veri değil);
+/// sonraki açılışta beklemeden kullanılır.
+class _StartingSlots {
+  static final notifier = ValueNotifier<Map<String, int>>(const {});
+  static final Set<String> _asked = {};
+
+  static int? of(String seasonId) {
+    final sid = seasonId.trim();
+    if (sid.isEmpty) return null;
+    if (_asked.add(sid)) unawaited(_load(sid));
+    return notifier.value[sid];
+  }
+
+  static void _set(String sid, int n) {
+    if (n <= 1 || notifier.value[sid] == n) return;
+    notifier.value = {...notifier.value, sid: n};
+  }
+
+  static Future<void> _load(String sid) async {
+    final key = 'starting_slots_$sid';
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getInt(key);
+      if (saved != null) _set(sid, saved);
+      final row = await Supabase.instance.client
+          .from('seasons')
+          .select('starting_player_count')
+          .eq('id', sid)
+          .maybeSingle();
+      final n = (row?['starting_player_count'] as num?)?.toInt();
+      if (n == null || n <= 1) return;
+      _set(sid, n);
+      if (saved != n) await prefs.setInt(key, n);
+    } catch (_) {
+      _asked.remove(sid); // sonraki çizimde yeniden denenir
+    }
+  }
 }
 
 List<int> _parseFormation(String f) => f
@@ -232,6 +281,10 @@ _Layout? _computeLayout(
   Map<String, PlayerModel> players, {
   String? formation,
   List<String>? order,
+
+  /// Sezonun ilk 11 sayısı: esamede daha az oyuncu varsa eksikler boş yer
+  /// olarak dizilişe girer (null: esamedeki oyuncu sayısı esas).
+  int? slots,
 }) {
   // Esamede ilk seçilen oyuncu kaleci olarak kaydedilir (pos_x = 0); saha
   // sırası henüz kaydedilmemişse mevkisi ne olursa olsun kaleye geçer.
@@ -277,7 +330,12 @@ _Layout? _computeLayout(
     }
     natural[0].add(gk);
   }
-  final outfieldCount = starters.length - 1;
+  // Esame eksik: diziliş sezonun ilk 11 sayısına göre kurulur, eksikler
+  // boş yer olur.
+  final pad = slots != null && slots > starters.length && slots <= 16
+      ? slots - starters.length
+      : 0;
+  final outfieldCount = starters.length - 1 + pad;
   // Mevkiler gerçek dışı bir diziliş verirse (ör. 8 forvet → 2-1-8) en
   // yakın geçerli dizilişe yuvarlanır.
   final autoFormation = _snapFormation(
@@ -298,9 +356,49 @@ _Layout? _computeLayout(
     counts = _parseFormation(f);
   }
 
+  // Boş yerler en çok eksik olan mevkiye (dizilişin istediği ile esamedeki
+  // oyuncu farkı); eşitlikte önce forvet, sonra orta saha.
+  final extra = [0, 0, 0];
+  if (pad > 0) {
+    final want = [0, 0, 0];
+    for (var i = 0; i < counts.length; i++) {
+      final cat = i == 0 ? 0 : (i == counts.length - 1 ? 2 : 1);
+      want[cat] += counts[i];
+    }
+    for (var e = 0; e < pad; e++) {
+      var best = 2;
+      var bestGap = -(1 << 30);
+      for (final c in const [2, 1, 0]) {
+        final gap = want[c] - natural[c + 1].length - extra[c];
+        if (gap > bestGap) {
+          best = c;
+          bestGap = gap;
+        }
+      }
+      extra[best]++;
+    }
+  }
+  var emptyNo = 0;
+  final empties = <String, _PitchPlayer>{};
+  _PitchPlayer emptySlot(int line) {
+    final p = _PitchPlayer(
+      id: '$_emptySlotId${emptyNo++}',
+      name: '',
+      number: '',
+      line: line,
+      wide: false,
+      isCaptain: false,
+    );
+    empties[p.id] = p;
+    return p;
+  }
+
   // Saha oyuncularını defanstan hücuma dizilişin hatlarına dağıt.
   final outfield = [
-    for (var li = 1; li < 4; li++) ..._arrangeLine(natural[li]),
+    for (var li = 1; li < 4; li++) ...[
+      ..._arrangeLine(natural[li]),
+      for (var k = 0; k < extra[li - 1]; k++) emptySlot(li),
+    ],
   ];
   final baseLines = <List<_PitchPlayer>>[natural[0]];
   var idx = 0;
@@ -320,11 +418,24 @@ _Layout? _computeLayout(
   var ids = baseIds;
   if (order != null && sameSet(order)) {
     ids = order;
+  } else if (slotted != null && pad > 0) {
+    // Kayıtlı saha yerleri (pos_x) olduğu gibi; arada kalanlar boş yer.
+    final maxSlot = starterRosters
+        .map((r) => r.slot!)
+        .fold<int>(0, (a, b) => b > a ? b : a);
+    if (maxSlot < baseIds.length) {
+      final seq = List<String?>.filled(baseIds.length, null);
+      for (final r in starterRosters) {
+        seq[r.slot!] = r.playerId;
+      }
+      final free = baseIds.where(_isEmptySlotId).iterator;
+      ids = [for (final s in seq) s ?? (free..moveNext()).current];
+    }
   } else if (slotted != null && sameSet(slotted)) {
     ids = slotted;
   }
 
-  final byId = {for (final p in starters) p.id: p};
+  final byId = {for (final p in starters) p.id: p, ...empties};
   final lines = <List<_PitchPlayer>>[];
   var k = 0;
   for (final l in baseLines) {
@@ -503,6 +614,7 @@ class _FormationTabState extends State<FormationTab>
   void initState() {
     super.initState();
     _loadSavedFormations();
+    _StartingSlots.notifier.addListener(_slotsLoaded);
     PitchTokenStylePref.load();
     PhotoCutouts.ensureLoaded();
   }
@@ -590,8 +702,13 @@ class _FormationTabState extends State<FormationTab>
     }
   }
 
+  void _slotsLoaded() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    _StartingSlots.notifier.removeListener(_slotsLoaded);
     // Ekrandan hızlı çıkılırsa bekleyen kayıt yine gönderilir.
     if (_saveTimer != null) {
       _saveTimer!.cancel();
@@ -609,6 +726,7 @@ class _FormationTabState extends State<FormationTab>
   void _pick(List<String> current, String id) {
     final first = _picked;
     if (first == null) {
+      if (_isEmptySlotId(id)) return; // boş yer seçilmez, oyuncu oraya taşınır
       setState(() => _picked = id);
       return;
     }
@@ -650,6 +768,7 @@ class _FormationTabState extends State<FormationTab>
       },
     );
     for (var i = 0; i < ids.length; i++) {
+      if (_isEmptySlotId(ids[i])) continue; // boş yer kaydedilmez
       final r = await sb
           .from('match_rosters')
           .update({'pos_x': i})
@@ -774,6 +893,7 @@ class _FormationTabState extends State<FormationTab>
                     players,
                     formation: _chosen[_selected] ?? _savedFormation,
                     order: _order[_selected],
+                    slots: _StartingSlots.of(widget.match.seasonId),
                   ),
                   insights,
                   rosterSnap.data!,
@@ -1444,6 +1564,28 @@ class _Pitch extends StatelessWidget {
 
   Widget _slot(_PitchPlayer p, Color color, ({double cutH, bool compact}) fit) {
     final swap = onSwap;
+    if (p.isEmpty) {
+      // Boş yer: dokunulmaz; yetkili oyuncuyu sürükleyip (ya da seçip
+      // dokunarak) buraya taşıyabilir.
+      final empty = _PlayerToken(player: p, color: color);
+      if (swap == null) return empty;
+      final target = DragTarget<String>(
+        onWillAcceptWithDetails: (d) => !_isEmptySlotId(d.data),
+        onAcceptWithDetails: (d) => swap(d.data, p.id),
+        builder: (context, candidates, _) => AnimatedScale(
+          scale: candidates.isNotEmpty ? 1.15 : 1,
+          duration: const Duration(milliseconds: 120),
+          child: empty,
+        ),
+      );
+      final pick = onPick;
+      if (pick == null || picked == null) return target;
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => pick(p.id),
+        child: target,
+      );
+    }
     final selected = picked == p.id;
     final token = _PlayerToken(
       player: p,
@@ -1841,8 +1983,47 @@ class _PlayerToken extends StatelessWidget {
     ];
   }
 
+  /// Boş yer: kesikli görünümlü soluk daire, altında "Boş".
+  Widget _emptySlot() => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      SizedBox(
+        width: 44,
+        height: 36,
+        child: Center(
+          child: Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Colors.black.withValues(alpha: 0.18),
+              border: Border.all(color: Colors.white38, width: 1.5),
+            ),
+            child: const Icon(
+              Icons.person_outline_rounded,
+              size: 18,
+              color: Colors.white38,
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(height: 2),
+      Text(
+        'Boş',
+        style: TextStyle(
+          color: Colors.white54,
+          fontSize: compact ? 10 : 11.5,
+          fontWeight: FontWeight.w600,
+          height: 1.1,
+          shadows: _shadow,
+        ),
+      ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
+    if (player.isEmpty) return _emptySlot();
     final cutout = cutoutUrl;
     final column = Column(
       mainAxisSize: MainAxisSize.min,
@@ -2039,7 +2220,12 @@ class VsFormationPitch extends StatelessWidget {
               : match.awayFormation;
           return builder(
             _withSubs(
-              _computeLayout(starters, players, formation: formation),
+              _computeLayout(
+                starters,
+                players,
+                formation: formation,
+                slots: _StartingSlots.of(match.seasonId),
+              ),
               insights,
               rosterSnap.data ?? const [],
               players,
@@ -2055,6 +2241,13 @@ class VsFormationPitch extends StatelessWidget {
   Widget build(BuildContext context) {
     PitchTokenStylePref.load();
     PhotoCutouts.ensureLoaded();
+    return ValueListenableBuilder<Map<String, int>>(
+      valueListenable: _StartingSlots.notifier,
+      builder: (context, _, _) => _vs(context),
+    );
+  }
+
+  Widget _vs(BuildContext context) {
     return MatchInsightsBuilder(
       match: match,
       builder: (context, insights) => _team(
@@ -2175,7 +2368,7 @@ class VsFormationPitch extends StatelessWidget {
                     ),
                     top: pos.dy * c.maxHeight - 26,
                     width: tokenW,
-                    child: tap == null
+                    child: tap == null || p.isEmpty
                         ? token
                         : GestureDetector(
                             behavior: HitTestBehavior.opaque,
