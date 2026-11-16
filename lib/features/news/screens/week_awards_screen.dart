@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
@@ -98,6 +100,24 @@ class _G {
   final Map<String, dynamic>? clip;
 }
 
+/// Açılan kartın önceki hâli (Vazgeç).
+class _Snap {
+  const _Snap({
+    required this.enabled,
+    required this.pick,
+    required this.photo,
+    required this.ig,
+    required this.eleven,
+    required this.formation,
+  });
+  final bool enabled;
+  final String? pick;
+  final String? photo;
+  final String ig;
+  final List<String?> eleven;
+  final String formation;
+}
+
 /// Seçim penceresindeki satır.
 class _Option {
   const _Option(
@@ -152,6 +172,13 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
   final Map<AwardKind, String?> _pick = {};
   final Map<AwardKind, String> _photo = {};
 
+  /// Açık kart (Ekle / Değiştir), açılmadan önceki hâli ve az önce
+  /// kaydedilen satır (kısa süre yeşil çerçeve).
+  String? _open;
+  _Snap? _snap;
+  String? _justSaved;
+  Timer? _savedTimer;
+
   @override
   void initState() {
     super.initState();
@@ -193,6 +220,7 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
 
   @override
   void dispose() {
+    _savedTimer?.cancel();
     _scroll.dispose();
     for (final c in _ig.values) {
       c.dispose();
@@ -513,6 +541,8 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
         _moments = moments;
         _teamPhotos = teamPhotos;
         _exists = thisWeek != null;
+        _open = null;
+        _snap = null;
         _applyDefaults(
           thisWeek ?? lastBulletin,
           restore: thisWeek != null,
@@ -1299,7 +1329,7 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
               ? 'Bülteni güncelle'
               : 'Bülteni yayınla',
           busy: _saving,
-          onPressed: !ready || _saving || _uploading
+          onPressed: !ready || _saving || _uploading || _open != null
               ? null
               : _locked
               ? _saveInstagramOnly
@@ -1395,83 +1425,15 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
                     : 'Bu haftanın bülteni yayınlandı. Değiştirip yeniden yayınlarsan haber güncellenir.',
                 color: kAdminAmber,
               ),
-            const _Hint(
-              'Adaylar maç puanından önerildi. Dokunup değiştirebilirsin.',
-            ),
+            if (!_locked)
+              const _Hint(
+                "Bültene koymak istediğin enlerde Ekle'ye bas. Adaylar maç puanından önerilir.",
+              ),
             const SizedBox(height: 12),
-            _section('BÜLTENDE YER ALACAKLAR'),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _toggle(
-                  _kEleven,
-                  "11'i",
-                  Icons.groups_rounded,
-                  const Color(0xFF34D399),
-                ),
-                for (final k in AwardKind.values)
-                  _toggle(k.key, k.title, k.icon, k.color),
-              ],
+            _section(
+              'BÜLTEN · ${_rowKeys.where(_enabled.contains).length} / ${_rowKeys.length} EKLENDİ',
             ),
-            if (_enabled.contains(_kEleven)) ...[
-              const SizedBox(height: 18),
-              _section("HAFTANIN 11'İ"),
-              SizedBox(
-                height: 36,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: formationOptions(_outfield).length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 8),
-                  itemBuilder: (context, i) {
-                    final f = formationOptions(_outfield)[i];
-                    final on = f == _formation;
-                    return ChoiceChip(
-                      label: Text(f),
-                      selected: on,
-                      showCheckmark: false,
-                      onSelected: (_) => _setFormation(f),
-                      backgroundColor: _card,
-                      selectedColor: kAdminAccent.withValues(alpha: 0.18),
-                      side: BorderSide(
-                        color: on
-                            ? kAdminAccent
-                            : Colors.white.withValues(alpha: 0.08),
-                      ),
-                      labelStyle: TextStyle(
-                        color: on ? const Color(0xFF34D399) : kAdminMuted,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    );
-                  },
-                ),
-              ),
-              const SizedBox(height: 10),
-              Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 420),
-                  child: WeekElevenCard(
-                    league: _league?.name ?? '',
-                    leagueLogo: _league?.logoUrl ?? '',
-                    week: _week ?? 0,
-                    formation: _formation,
-                    slots: [for (final id in _eleven) _slot(id)],
-                    showRatings: weekAwardsShowRatings(),
-                    onTapSlot: _changeSlot,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 6),
-              const Text(
-                'Boş yere dokun: liste o mevkinin en yüksek puanlısından başlar, sonra diğer mevkiler gelir.',
-                style: TextStyle(color: kAdminMuted, fontSize: 12),
-              ),
-            ],
-            const SizedBox(height: 18),
-            _section('ENLER'),
-            for (final k in AwardKind.values)
-              if (_enabled.contains(k.key)) _awardRow(k),
+            for (final key in _rowKeys) _row(key),
             const SizedBox(height: 18),
             _section('ÖNİZLEME'),
             _preview(),
@@ -1494,61 +1456,392 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
     ),
   );
 
-  Widget _toggle(String key, String label, IconData icon, Color color) {
-    final on = _enabled.contains(key);
-    return FilterChip(
-      selected: on,
-      showCheckmark: false,
-      avatar: Icon(icon, size: 16, color: on ? color : kAdminMuted),
-      label: Text(label),
-      onSelected: (v) => setState(() {
+  // ---- Satırlar: Ekle / Değiştir → kart açılır → Kaydet ile özete döner ---
+
+  List<String> get _rowKeys => [
+    _kEleven,
+    for (final k in AwardKind.values) k.key,
+  ];
+
+  void _openRow(String key) {
+    final k = AwardKindX.of(key);
+    setState(() {
+      _snap = _Snap(
+        enabled: _enabled.contains(key),
+        pick: k == null ? null : _pick[k],
+        photo: k == null ? null : _photo[k],
+        ig: k == null ? '' : _igCtl(k).text,
+        eleven: [..._eleven],
+        formation: _formation,
+      );
+      if (!_locked && !_enabled.contains(key)) {
+        _enabled = {..._enabled, key};
+        if (k != null && _pick[k] == null && k != AwardKind.fair) {
+          final opts = _options(k);
+          if (opts.isNotEmpty) _setPick(k, opts.first.key);
+        }
+      }
+      _open = key;
+    });
+  }
+
+  /// Vazgeç: kart açılmadan önceki hâline döner.
+  void _cancelRow() {
+    final key = _open;
+    final s = _snap;
+    setState(() {
+      if (key != null && s != null) {
+        final k = AwardKindX.of(key);
         _enabled = {..._enabled};
-        v ? _enabled.add(key) : _enabled.remove(key);
-      }),
-      backgroundColor: _card,
-      selectedColor: color.withValues(alpha: 0.16),
-      side: BorderSide(
-        color: on ? color : Colors.white.withValues(alpha: 0.08),
+        s.enabled ? _enabled.add(key) : _enabled.remove(key);
+        if (k == null) {
+          _eleven = s.eleven;
+          _formation = s.formation;
+        } else {
+          if (s.pick == null) {
+            _pick.remove(k);
+          } else {
+            _pick[k] = s.pick;
+          }
+          if (s.photo == null) {
+            _photo.remove(k);
+          } else {
+            _photo[k] = s.photo!;
+          }
+          _igCtl(k).text = s.ig;
+        }
+      }
+      _open = null;
+      _snap = null;
+    });
+  }
+
+  void _saveRow() {
+    final key = _open;
+    if (key == null) return;
+    final k = AwardKindX.of(key);
+    if (k != null) {
+      if (!_locked && _award(k) == null) {
+        _snack('${k.full}: önce kimi seçeceğini seç.');
+        return;
+      }
+      final ig = _igCtl(k).text.trim();
+      if (ig.isNotEmpty && !isInstagramPostUrl(ig)) {
+        _snack('Instagram gönderisi ya da Reels bağlantısı gir.');
+        return;
+      }
+    }
+    _savedTimer?.cancel();
+    setState(() {
+      _open = null;
+      _snap = null;
+      _justSaved = key;
+    });
+    _savedTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _justSaved = null);
+    });
+  }
+
+  void _removeRow() {
+    final key = _open;
+    if (key == null) return;
+    setState(() {
+      _enabled = {..._enabled}..remove(key);
+      _open = null;
+      _snap = null;
+    });
+  }
+
+  /// Ödülün maçındaki tüm fotoğraflar (önemli anlar ve takım fotoğrafları).
+  List<String> _matchPhotos(AwardKind k) {
+    final key = _pick[k];
+    if (key == null) return const [];
+    final mid = switch (k) {
+      AwardKind.team || AwardKind.match => key.split('|').first,
+      AwardKind.goal => _goals.where((g) => g.id == key).firstOrNull?.matchId,
+      _ => _byId[key]?.matchId,
+    };
+    if (mid == null) return const [];
+    return {
+      ...?_moments[mid],
+      for (final l in _teamPhotos[mid]?.values ?? const <List<String>>[]) ...l,
+    }.toList();
+  }
+
+  Future<void> _pickMatchPhoto(AwardKind k, List<String> all) async {
+    final url = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF0F172A),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
-      labelStyle: TextStyle(
-        color: on ? Colors.white : kAdminMuted,
-        fontSize: 12.5,
-        fontWeight: FontWeight.w700,
+      builder: (ctx) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.of(ctx).size.height * 0.7,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: Text(
+                  'Maç fotoğrafları · ${all.length}',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              Expanded(
+                child: GridView.builder(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 3,
+                    mainAxisSpacing: 6,
+                    crossAxisSpacing: 6,
+                  ),
+                  itemCount: all.length,
+                  itemBuilder: (ctx, i) => _tile(
+                    on: all[i] == _photo[k],
+                    onTap: () => Navigator.pop(ctx, all[i]),
+                    child: WebSafeImage(url: all[i], fit: BoxFit.cover),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (url != null && mounted) setState(() => _photo[k] = url);
+  }
+
+  Widget _tile({
+    required bool on,
+    required VoidCallback? onTap,
+    required Widget child,
+  }) => GestureDetector(
+    onTap: onTap,
+    child: Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: const Color(0xFF111A2E),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: on ? kAdminAccent : Colors.white.withValues(alpha: 0.08),
+          width: on ? 2 : 1,
+        ),
+      ),
+      child: child,
+    ),
+  );
+
+  Widget _badge(String text, bool on) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+    decoration: BoxDecoration(
+      color: (on ? kAdminAccent : kAdminMuted).withValues(alpha: 0.14),
+      borderRadius: BorderRadius.circular(4),
+    ),
+    child: Text(
+      text,
+      style: TextStyle(
+        color: on ? kAdminAccent : kAdminMuted,
+        fontSize: 10,
+        fontWeight: FontWeight.w800,
+      ),
+    ),
+  );
+
+  Widget _kindIcon(IconData icon, Color color, {double r = 15}) => CircleAvatar(
+    radius: r,
+    backgroundColor: color,
+    child: Icon(icon, size: r + 2, color: const Color(0xFF0C1424)),
+  );
+
+  /// Kapalı satır: kim / durum, küçük fotoğraf, Ekle ya da Değiştir.
+  Widget _row(String key) {
+    final k = AwardKindX.of(key);
+    if (_open == key) return k == null ? _elevenCard() : _awardCard(k);
+    final on = _enabled.contains(key);
+    final busy = _open != null;
+    final color = k?.color ?? const Color(0xFF34D399);
+    final label = k?.full ?? "Haftanın 11'i";
+    var value = '';
+    var sub = '';
+    var warn = false;
+    var photo = '';
+    final badges = <Widget>[];
+    if (k == null) {
+      final filled = _eleven.whereType<String>().length;
+      if (on) {
+        value = '$_formation · $filled / ${_eleven.length} oyuncu';
+        if (filled < _eleven.length) {
+          warn = true;
+          sub = '${_eleven.length - filled} boş yer';
+        }
+      } else {
+        value = 'Eklenmedi';
+        warn = true;
+        sub = 'Mevkilere puanı yüksek oyuncular önerilir';
+      }
+    } else {
+      final opts = _options(k);
+      final o = opts.where((e) => e.key == _pick[k]).firstOrNull;
+      if (on && o != null) {
+        value = o.title;
+        sub = o.sub;
+        photo = _photo[k] ?? '';
+        if (k != AwardKind.match) {
+          badges.add(_badge(photo.isEmpty ? 'Fotosuz' : 'Foto', photo.isNotEmpty));
+        }
+        final ig = _igClean(_igCtl(k).text).isNotEmpty;
+        badges.add(_badge(ig ? '▶ Video' : 'Video yok', ig));
+      } else {
+        value = on ? 'Seçilmedi' : 'Eklenmedi';
+        warn = true;
+        sub = k == AwardKind.fair
+            ? 'Puanla seçilmez, sen seç'
+            : opts.isEmpty
+            ? 'Bu hafta aday yok'
+            : 'Öneri: ${opts.first.title}';
+      }
+    }
+    final saved = _justSaved == key;
+    // Yayınlanan bülten kilitliyse yalnız eklenmiş enlerin videosu açılır.
+    final showAction = !_locked || (on && k != null);
+    final onTap = busy || !showAction ? null : () => _openRow(key);
+    return AnimatedOpacity(
+      opacity: busy ? 0.45 : 1,
+      duration: const Duration(milliseconds: 150),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.fromLTRB(10, 9, 10, 9),
+        decoration: BoxDecoration(
+          color: _card,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: saved ? kAdminAccent : Colors.transparent,
+            width: 1.5,
+          ),
+        ),
+        child: Row(
+          children: [
+            _kindIcon(k?.icon ?? Icons.groups_rounded, color),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    saved ? '${label.trUpper} · KAYDEDİLDİ ✓' : label.trUpper,
+                    style: TextStyle(
+                      color: saved ? kAdminAccent : kAdminMuted,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.4,
+                    ),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: warn && !on ? kAdminAmber : Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  if (sub.isNotEmpty)
+                    Text(
+                      sub,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: warn && on ? kAdminAmber : kAdminMuted,
+                        fontSize: 11.5,
+                      ),
+                    ),
+                  if (badges.isNotEmpty) ...[
+                    const SizedBox(height: 3),
+                    Wrap(spacing: 4, children: badges),
+                  ],
+                ],
+              ),
+            ),
+            if (photo.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: SizedBox(
+                  width: 40,
+                  height: 40,
+                  child: WebSafeImage(url: photo, fit: BoxFit.cover),
+                ),
+              ),
+            ],
+            if (showAction) ...[
+              const SizedBox(width: 8),
+              on || _locked
+                  ? OutlinedButton(
+                      onPressed: onTap,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: kAdminAccent,
+                        side: const BorderSide(color: Color(0xFF2D6B55)),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      child: Text(_locked ? 'Video' : 'Değiştir'),
+                    )
+                  : FilledButton(
+                      onPressed: onTap,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: kAdminAccent,
+                        foregroundColor: const Color(0xFF04130D),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      child: const Text(
+                        'Ekle',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+            ],
+          ],
+        ),
       ),
     );
   }
 
-  Widget _awardRow(AwardKind k) {
-    final key = _pick[k];
-    final opts = _options(k);
-    final o = opts.where((e) => e.key == key).firstOrNull;
-    final photos = _photosFor(k);
-    final photo = _photo[k] ?? '';
-    final canPhoto = k != AwardKind.match && key != null;
+  /// Açık kartın çerçevesi: başlık, içerik, alt düğmeler.
+  Widget _openShell({
+    required IconData icon,
+    required Color color,
+    required String label,
+    required List<Widget> children,
+    bool photoless = false,
+    VoidCallback? onNoPhoto,
+  }) {
+    final wasOn = _snap?.enabled ?? false;
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
+      margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: _card,
         borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFF2D6B55), width: 1.5),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              CircleAvatar(
-                radius: 17,
-                backgroundColor: k.color,
-                child: Icon(k.icon, size: 19, color: const Color(0xFF0C1424)),
-              ),
+              _kindIcon(icon, color, r: 17),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      k.full.toUpperCase(),
+                      label.trUpper,
                       style: const TextStyle(
                         color: kAdminMuted,
                         fontSize: 11,
@@ -1556,161 +1849,315 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
                         letterSpacing: 0.5,
                       ),
                     ),
-                    const SizedBox(height: 2),
                     Text(
-                      o?.title ??
-                          (k == AwardKind.fair ? 'Sen seç' : 'Seçilmedi'),
-                      style: TextStyle(
-                        color: o == null ? kAdminAmber : Colors.white,
+                      wasOn ? 'Düzenleniyor' : 'Ekleniyor',
+                      style: const TextStyle(
+                        color: Colors.white,
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    if (o != null)
-                      Text(
-                        [
-                          o.sub,
-                          if (o.trailing.isNotEmpty) '${o.trailing} puan',
-                        ].join(' · '),
-                        style: const TextStyle(
-                          color: kAdminMuted,
-                          fontSize: 12,
-                        ),
-                      ),
                   ],
                 ),
               ),
-              OutlinedButton(
-                onPressed: () => _changeAward(k),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: kAdminAccent,
-                  side: const BorderSide(color: Color(0xFF2D6B55)),
-                  visualDensity: VisualDensity.compact,
+            ],
+          ),
+          const SizedBox(height: 10),
+          ...children,
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              if (onNoPhoto != null)
+                TextButton.icon(
+                  onPressed: onNoPhoto,
+                  style: TextButton.styleFrom(
+                    foregroundColor: photoless ? kAdminAccent : kAdminMuted,
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  icon: Icon(
+                    photoless
+                        ? Icons.check_circle_rounded
+                        : Icons.hide_image_outlined,
+                    size: 16,
+                  ),
+                  label: const Text('Fotosuz'),
                 ),
-                child: Text(key == null ? 'Seç' : 'Değiştir'),
+              if (wasOn && !_locked)
+                TextButton(
+                  onPressed: _removeRow,
+                  style: TextButton.styleFrom(
+                    foregroundColor: kAdminDanger,
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  child: const Text('Çıkar'),
+                ),
+              const Spacer(),
+              TextButton(
+                onPressed: _cancelRow,
+                style: TextButton.styleFrom(foregroundColor: kAdminMuted),
+                child: const Text('Vazgeç'),
+              ),
+              const SizedBox(width: 4),
+              FilledButton(
+                onPressed: _uploading ? null : _saveRow,
+                style: FilledButton.styleFrom(
+                  backgroundColor: kAdminAccent,
+                  foregroundColor: const Color(0xFF04130D),
+                ),
+                child: const Text(
+                  'Kaydet',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
               ),
             ],
           ),
-          if (k == AwardKind.fair && key == null)
-            const Padding(
-              padding: EdgeInsets.only(top: 8),
-              child: Text(
-                'Centilmen puanla seçilmez. Kart görmeyen oyuncular listelenir.',
-                style: TextStyle(color: kAdminMuted, fontSize: 12),
-              ),
-            ),
-          if (key != null) ...[
-            const SizedBox(height: 10),
-            TextField(
-              controller: _igCtl(k),
-              enabled: !_saving,
-              keyboardType: TextInputType.url,
-              style: const TextStyle(color: Colors.white, fontSize: 13.5),
-              cursorColor: kAdminAccent,
-              decoration: InputDecoration(
-                isDense: true,
-                prefixIcon: const Icon(
-                  Icons.camera_alt_outlined,
-                  size: 18,
-                  color: kAdminMuted,
-                ),
-                hintText: 'Instagram videosu (isteğe bağlı)',
-                hintStyle: const TextStyle(color: kAdminMuted, fontSize: 12.5),
-                suffixIcon: TextButton(
-                  onPressed: _saving ? null : () => _pasteIg(k),
-                  child: const Text(
-                    'Yapıştır',
-                    style: TextStyle(
-                      color: kAdminAccent,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-                filled: true,
-                fillColor: Colors.black.withValues(alpha: 0.25),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide.none,
-                ),
-              ),
-            ),
-          ],
-          if (canPhoto) ...[
-            const SizedBox(height: 10),
-            SizedBox(
-              height: 64,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                children: [
-                  for (final p in {...photos, if (photo.isNotEmpty) photo})
-                    _thumb(
-                      on: photo == p,
-                      onTap: () => setState(() => _photo[k] = p),
-                      child: WebSafeImage(url: p, fit: BoxFit.cover),
-                    ),
-                  _thumb(
-                    on: false,
-                    onTap: _uploading ? null : () => _uploadPhoto(k),
-                    child: _uploading
-                        ? const Center(
-                            child: SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            ),
-                          )
-                        : const Icon(
-                            Icons.add_photo_alternate_outlined,
-                            color: kAdminMuted,
-                          ),
-                  ),
-                  _thumb(
-                    on: photo.isEmpty,
-                    onTap: () => setState(() => _photo[k] = ''),
-                    child: const Center(
-                      child: Text(
-                        'Fotosuz',
-                        style: TextStyle(
-                          color: kAdminMuted,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
         ],
       ),
     );
   }
 
-  Widget _thumb({
-    required bool on,
-    required VoidCallback? onTap,
-    required Widget child,
-  }) => Padding(
-    padding: const EdgeInsets.only(right: 8),
-    child: GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: 64,
-        height: 64,
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          color: const Color(0xFF111A2E),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: on ? kAdminAccent : Colors.white.withValues(alpha: 0.08),
-            width: on ? 2 : 1,
+  Widget _elevenCard() => _openShell(
+    icon: Icons.groups_rounded,
+    color: const Color(0xFF34D399),
+    label: "Haftanın 11'i",
+    children: [
+      SizedBox(
+        height: 36,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          itemCount: formationOptions(_outfield).length,
+          separatorBuilder: (_, _) => const SizedBox(width: 8),
+          itemBuilder: (context, i) {
+            final f = formationOptions(_outfield)[i];
+            final on = f == _formation;
+            return ChoiceChip(
+              label: Text(f),
+              selected: on,
+              showCheckmark: false,
+              onSelected: (_) => _setFormation(f),
+              backgroundColor: const Color(0xFF111A2E),
+              selectedColor: kAdminAccent.withValues(alpha: 0.18),
+              side: BorderSide(
+                color: on ? kAdminAccent : Colors.white.withValues(alpha: 0.08),
+              ),
+              labelStyle: TextStyle(
+                color: on ? const Color(0xFF34D399) : kAdminMuted,
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+              ),
+            );
+          },
+        ),
+      ),
+      const SizedBox(height: 10),
+      Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: WeekElevenCard(
+            league: _league?.name ?? '',
+            leagueLogo: _league?.logoUrl ?? '',
+            week: _week ?? 0,
+            formation: _formation,
+            slots: [for (final id in _eleven) _slot(id)],
+            showRatings: weekAwardsShowRatings(),
+            onTapSlot: _changeSlot,
           ),
         ),
-        child: child,
       ),
-    ),
+      const SizedBox(height: 6),
+      const Text(
+        'Boş yere dokun: liste o mevkinin en yüksek puanlısından başlar, sonra diğer mevkiler gelir.',
+        style: TextStyle(color: kAdminMuted, fontSize: 12),
+      ),
+    ],
   );
+
+  Widget _awardCard(AwardKind k) {
+    final key = _pick[k];
+    final o = _options(k).where((e) => e.key == key).firstOrNull;
+    final canPhoto = !_locked && k != AwardKind.match && key != null;
+    final photo = _photo[k] ?? '';
+    final all = _matchPhotos(k);
+    final base = <String>{..._photosFor(k), ...all}.toList();
+    final shown = photo.isNotEmpty && !base.take(5).contains(photo)
+        ? [photo, ...base.take(4)]
+        : base.take(5).toList();
+    return _openShell(
+      icon: k.icon,
+      color: k.color,
+      label: k.full,
+      photoless: photo.isEmpty,
+      onNoPhoto: canPhoto ? () => setState(() => _photo[k] = '') : null,
+      children: [
+        if (!_locked) ...[
+          Material(
+            color: const Color(0xFF111A2E),
+            borderRadius: BorderRadius.circular(10),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: () => _changeAward(k),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 9, 10, 9),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'KİM',
+                            style: TextStyle(
+                              color: kAdminMuted,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                          Text(
+                            o?.title ?? 'Seç',
+                            style: TextStyle(
+                              color: o == null ? kAdminAmber : Colors.white,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          if (o != null)
+                            Text(
+                              [
+                                o.sub,
+                                if (o.trailing.isNotEmpty) '${o.trailing} puan',
+                              ].join(' · '),
+                              style: const TextStyle(
+                                color: kAdminMuted,
+                                fontSize: 11.5,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const Text(
+                      'Seç ›',
+                      style: TextStyle(
+                        color: kAdminAccent,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          if (k == AwardKind.fair && key == null)
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text(
+                'Centilmen puanla seçilmez. Kart görmeyen oyuncular listelenir.',
+                style: TextStyle(color: kAdminMuted, fontSize: 12),
+              ),
+            ),
+          const SizedBox(height: 10),
+        ],
+        TextField(
+          controller: _igCtl(k),
+          enabled: !_saving,
+          keyboardType: TextInputType.url,
+          style: const TextStyle(color: Colors.white, fontSize: 13.5),
+          cursorColor: kAdminAccent,
+          decoration: InputDecoration(
+            isDense: true,
+            prefixIcon: const Icon(
+              Icons.camera_alt_outlined,
+              size: 18,
+              color: kAdminMuted,
+            ),
+            hintText: 'Instagram videosu (isteğe bağlı)',
+            hintStyle: const TextStyle(color: kAdminMuted, fontSize: 12.5),
+            suffixIcon: TextButton(
+              onPressed: _saving ? null : () => _pasteIg(k),
+              child: const Text(
+                'Yapıştır',
+                style: TextStyle(
+                  color: kAdminAccent,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            filled: true,
+            fillColor: Colors.black.withValues(alpha: 0.25),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(10),
+              borderSide: BorderSide.none,
+            ),
+          ),
+        ),
+        if (canPhoto) ...[
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              for (var i = 0; i < 5; i++) ...[
+                if (i > 0) const SizedBox(width: 6),
+                Expanded(
+                  child: AspectRatio(
+                    aspectRatio: 1,
+                    child: i < shown.length
+                        ? _tile(
+                            on: photo == shown[i],
+                            onTap: () => setState(() => _photo[k] = shown[i]),
+                            child: WebSafeImage(
+                              url: shown[i],
+                              fit: BoxFit.cover,
+                            ),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              if (all.isNotEmpty) ...[
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => _pickMatchPhoto(k, all),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      side: BorderSide(
+                        color: Colors.white.withValues(alpha: 0.12),
+                      ),
+                    ),
+                    icon: const Icon(Icons.sports_soccer_rounded, size: 16),
+                    label: Text('Maç fotoğrafları · ${all.length}'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _uploading ? null : () => _uploadPhoto(k),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    side: BorderSide(
+                      color: Colors.white.withValues(alpha: 0.12),
+                    ),
+                  ),
+                  icon: _uploading
+                      ? const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.photo_library_outlined, size: 16),
+                  label: const Text('Galeriden'),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
 
   /// Kapak ve kartların yayınlanacak hâli; kapak eski sürümlerin görseli.
   Widget _preview() {
