@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -6,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/services/active_tournament.dart';
 import '../../../core/services/app_settings.dart';
+import '../../../core/services/data_versions.dart' show VersionedCache;
 import '../../../core/services/app_session.dart';
 import '../../../core/services/follows.dart';
 import '../../../core/widgets/app_name_band.dart' show BandBackPage;
@@ -236,7 +240,7 @@ class PlayerCard extends StatefulWidget {
 }
 
 class _PlayerCardState extends State<PlayerCard> {
-  late final Future<_PlayerCardData> _future = _load();
+  late Future<_PlayerCardData> _future = _load();
 
   /// Kalem: kimliği doğrulanmamış futbolcunun ad/soyad/doğum tarihi (admin,
   /// kurucu başkan, bölge sorumlusu; kural veritabanında).
@@ -830,30 +834,23 @@ class _PlayerCardState extends State<PlayerCard> {
   Future<String?> _resolvePlayerId(String key) async =>
       _uuidLike.hasMatch(key) ? key : null;
 
-  Future<_StatsLoad> _loadStats(String pid) async {
+  /// Paketteki bir liste ([player_card_bundle]).
+  static List<Map<String, dynamic>> _rows(Map<String, dynamic> b, String k) => [
+    for (final e in (b[k] as List? ?? const []))
+      if (e is Map) Map<String, dynamic>.from(e),
+  ];
+
+  Future<_StatsLoad> _loadStats(String pid, Map<String, dynamic> b) async {
     final events = <Map<String, dynamic>>[];
     final rosterMatchIds = <String>{};
     final startedMatchIds = <String>{};
     // Maçta oynadığı takım (esameden).
     final teamByMatch = <String, String>{};
     try {
-      final res = await _sb
-          .from('match_events')
-          .select(
-            'match_id, event_type, player_id, assist_player_id, '
-            'sub_in_player_id, is_own_goal, minute',
-          )
-          .or(
-            'player_id.eq.$pid,assist_player_id.eq.$pid,'
-            'sub_in_player_id.eq.$pid',
-          );
-      events.addAll(res.cast<Map<String, dynamic>>());
+      events.addAll(_rows(b, 'events'));
     } catch (_) {}
     try {
-      final res = await _sb
-          .from('match_rosters')
-          .select('match_id, team_id, is_starting')
-          .eq('player_id', pid);
+      final res = _rows(b, 'rosters');
       for (final r in res) {
         final id = (r['match_id'] ?? '').toString();
         if (id.isEmpty) continue;
@@ -876,10 +873,7 @@ class _PlayerCardState extends State<PlayerCard> {
     final finished = <String>{};
     if (matchIds.isNotEmpty) {
       try {
-        final res = await _sb
-            .from('matches')
-            .select('id, season_id, status')
-            .inFilter('id', matchIds.toList());
+        final res = _rows(b, 'matches');
         for (final m in res) {
           final id = (m['id'] ?? '').toString();
           final sid = (m['season_id'] ?? '').toString();
@@ -896,10 +890,7 @@ class _PlayerCardState extends State<PlayerCard> {
     final seasonIdsForPeriods = seasonByMatch.values.toSet();
     if (seasonIdsForPeriods.isNotEmpty) {
       try {
-        final res = await _sb
-            .from('seasons')
-            .select('id, match_period_duration')
-            .inFilter('id', seasonIdsForPeriods.toList());
+        final res = _rows(b, 'seasons');
         for (final r in res) {
           periodBySeason[(r['id'] ?? '').toString()] = _readInt(
             r['match_period_duration'],
@@ -998,10 +989,7 @@ class _PlayerCardState extends State<PlayerCard> {
     // Olayı olmayan sezonlar için kayıtlı sezon istatistikleri (ör. mock veri).
     final fallbackSeasons = <String>{};
     try {
-      final res = await _sb
-          .from('player_season_stats')
-          .select()
-          .eq('player_id', pid);
+      final res = _rows(b, 'season_stats');
       for (final r in res) {
         final sid = (r['season_id'] ?? '').toString();
         if (sid.isEmpty || out.containsKey(sid)) continue;
@@ -1132,13 +1120,49 @@ class _PlayerCardState extends State<PlayerCard> {
     return out;
   }
 
+  /// Önce cihazdaki kopya (anında), sonra sunucudan tek paket
+  /// ([player_card_bundle]); yeni veri gelince ekran sessizce güncellenir.
   Future<_PlayerCardData> _load() async {
     final playerKey = widget.playerPhone.trim();
     if (playerKey.isEmpty) return _PlayerCardData.empty();
 
     final pid = await _resolvePlayerId(playerKey);
     if (pid == null || pid.isEmpty) return _PlayerCardData.empty();
-    final stats = await _loadStats(pid);
+    final key = '${VersionedCache.personalPrefix}pcard:$pid';
+    final disk = await VersionedCache.peek(key);
+    if (disk is Map) {
+      try {
+        final old = Map<String, dynamic>.from(disk);
+        final data = await _build(pid, old);
+        unawaited(_refreshBundle(pid, key, jsonEncode(old)));
+        return data;
+      } catch (_) {}
+    }
+    final b = await _fetchBundle(pid);
+    unawaited(VersionedCache.save(key, b, null));
+    return _build(pid, b);
+  }
+
+  Future<Map<String, dynamic>> _fetchBundle(String pid) async {
+    final r = await _sb.rpc(
+      'player_card_bundle',
+      params: {'p_player_id': pid},
+    );
+    return Map<String, dynamic>.from(r as Map);
+  }
+
+  Future<void> _refreshBundle(String pid, String key, String oldJson) async {
+    try {
+      final b = await _fetchBundle(pid);
+      unawaited(VersionedCache.save(key, b, null));
+      if (jsonEncode(b) == oldJson) return;
+      final data = await _build(pid, b);
+      if (mounted) setState(() => _future = Future.value(data));
+    } catch (_) {}
+  }
+
+  Future<_PlayerCardData> _build(String pid, Map<String, dynamic> b) async {
+    final stats = await _loadStats(pid, b);
     final totalsBySeason = stats.bySeason;
 
     // Sezon başına oynadığı takım(lar); bu sezonun armaları için id ve logo.
@@ -1150,17 +1174,11 @@ class _PlayerCardState extends State<PlayerCard> {
     final teamLogo = <String, String>{};
     final teamShort = <String, String>{};
     try {
-      final links = await _sb
-          .from('season_team_players')
-          .select('season_id, team_id, is_active')
-          .eq('player_id', pid);
+      final links = _rows(b, 'links');
       final teamIds = {for (final l in links) (l['team_id'] ?? '').toString()}
         ..remove('');
       if (teamIds.isNotEmpty) {
-        final res = await _sb
-            .from('teams')
-            .select('id, name, short_name, logo_url')
-            .inFilter('id', teamIds.toList());
+        final res = _rows(b, 'teams');
         for (final t in res) {
           final id = (t['id'] ?? '').toString();
           teamName[id] = (t['name'] ?? '').toString().trim();
@@ -1186,15 +1204,7 @@ class _PlayerCardState extends State<PlayerCard> {
       }
     } catch (_) {}
 
-    var foot = '';
-    try {
-      final r = await _sb
-          .from('players')
-          .select('preferred_foot')
-          .eq('id', pid)
-          .maybeSingle();
-      foot = (r?['preferred_foot'] ?? '').toString().trim();
-    } catch (_) {}
+    final foot = (b['foot'] ?? '').toString().trim();
 
     // Maçı / esamesi olmasa da kayıtlı olduğu aktif sezonlar da listelenir.
     final seasonIds = {...totalsBySeason.keys, ...teamsBySeason.keys}.toList();
@@ -1203,13 +1213,7 @@ class _PlayerCardState extends State<PlayerCard> {
     final leagueById = <String, Map<String, dynamic>>{};
     if (seasonIds.isNotEmpty) {
       try {
-        final res = await _sb
-            .from('seasons')
-            .select(
-              'id, name, league_id, start_date, is_active, deleted_at, '
-              'season_year',
-            )
-            .inFilter('id', seasonIds);
+        final res = _rows(b, 'seasons');
         for (final row in res) {
           final id = (row['id'] ?? '').toString().trim();
           if (id.isNotEmpty) seasonById[id] = row;
@@ -1222,10 +1226,7 @@ class _PlayerCardState extends State<PlayerCard> {
       }..remove('');
       if (leagueIds.isNotEmpty) {
         try {
-          final res = await _sb
-              .from('leagues')
-              .select('id, name, logo_url')
-              .inFilter('id', leagueIds.toList());
+          final res = _rows(b, 'leagues');
           for (final row in res) {
             final id = (row['id'] ?? '').toString().trim();
             if (id.isNotEmpty) leagueById[id] = row;
@@ -1306,15 +1307,10 @@ class _PlayerCardState extends State<PlayerCard> {
     final matchRows = <_MatchRow>[];
     if (stats.played.isNotEmpty) {
       try {
-        final res = await _sb
-            .from('matches')
-            .select(
-              'id, season_id, match_date, week, home_score, away_score, '
-              'home_team_id, away_team_id, '
-              'home:teams!matches_home_team_id_fkey(name, short_name, logo_url), '
-              'away:teams!matches_away_team_id_fkey(name, short_name, logo_url)',
-            )
-            .inFilter('id', stats.played.toList());
+        final res = [
+          for (final m in _rows(b, 'matches'))
+            if (stats.played.contains((m['id'] ?? '').toString())) m,
+        ];
         // Kısa ad girilmişse o, yoksa tam ad (gerekirse iki satır).
         String nm(dynamic v) {
           if (v is! Map) return '';
@@ -1436,7 +1432,9 @@ class _PlayerCardState extends State<PlayerCard> {
       child: FutureBuilder<_PlayerCardData>(
         future: _future,
         builder: (context, snap) {
-          final loading = snap.connectionState != ConnectionState.done;
+          // Önbellekten gelen veri yenilenirken bekleme simgesi çıkmaz.
+          final loading =
+              snap.connectionState != ConnectionState.done && snap.data == null;
           final data = snap.data ?? _PlayerCardData.empty();
           return ListView(
             padding: EdgeInsets.zero,
