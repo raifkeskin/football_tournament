@@ -323,7 +323,11 @@ class _AttendanceHomeCardState extends State<AttendanceHomeCard> {
           const SizedBox(width: 3),
           Text(
             yes ? 'Geliyorsun' : 'Gelemiyorsun',
-            style: TextStyle(color: c, fontWeight: FontWeight.w800, fontSize: 12),
+            style: TextStyle(
+              color: c,
+              fontWeight: FontWeight.w800,
+              fontSize: 12,
+            ),
           ),
         ],
       ),
@@ -451,9 +455,17 @@ class _AttendanceHomeCardState extends State<AttendanceHomeCard> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  _teamLine(home, '${p['home_logo'] ?? ''}', mine: home == team),
+                  _teamLine(
+                    home,
+                    '${p['home_logo'] ?? ''}',
+                    mine: home == team,
+                  ),
                   const SizedBox(height: 5),
-                  _teamLine(away, '${p['away_logo'] ?? ''}', mine: away == team),
+                  _teamLine(
+                    away,
+                    '${p['away_logo'] ?? ''}',
+                    mine: away == team,
+                  ),
                   const SizedBox(height: 7),
                   Row(
                     children: [
@@ -648,34 +660,34 @@ class _AttendanceHomeCardState extends State<AttendanceHomeCard> {
                         : ListView(
                             shrinkWrap: true,
                             children: [
-                              for (final x in list)
+                              // İki sütun: kalabalık listede aşağı uzamasın.
+                              for (var i = 0; i < list.length; i += 2)
                                 Padding(
                                   padding: const EdgeInsets.symmetric(
-                                    vertical: 8,
+                                    vertical: 6,
                                     horizontal: 4,
                                   ),
                                   child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Expanded(
-                                        child: Text(
-                                          '${x['name'] ?? ''}',
-                                          style: const TextStyle(
-                                            color: Colors.white,
-                                            fontWeight: FontWeight.w600,
-                                            fontSize: 14.5,
-                                          ),
+                                        child: _listName(
+                                          list[i],
+                                          p,
+                                          colors[tab]!,
                                         ),
                                       ),
-                                      if ('${x['id']}' == '${p['player_id']}')
-                                        const Text(
-                                          'SEN',
-                                          style: TextStyle(
-                                            color: Color(0xFFFBBF24),
-                                            fontWeight: FontWeight.w800,
-                                            fontSize: 11,
-                                            letterSpacing: 0.6,
-                                          ),
-                                        ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: i + 1 < list.length
+                                            ? _listName(
+                                                list[i + 1],
+                                                p,
+                                                colors[tab]!,
+                                              )
+                                            : const SizedBox.shrink(),
+                                      ),
                                     ],
                                   ),
                                 ),
@@ -687,6 +699,22 @@ class _AttendanceHomeCardState extends State<AttendanceHomeCard> {
             },
           ),
         ),
+      ),
+    );
+  }
+
+  /// Listedeki ad; kişinin kendisi renkli ve kalın.
+  Widget _listName(Map<String, dynamic> x, Map<String, dynamic> p, Color c) {
+    final me = '${x['id']}' == '${p['player_id']}';
+    return Text(
+      '${x['name'] ?? ''}',
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        color: me ? (c == Colors.white70 ? kAdminAmber : c) : Colors.white,
+        fontWeight: me ? FontWeight.w800 : FontWeight.w600,
+        fontSize: 13.5,
+        height: 1.25,
       ),
     );
   }
