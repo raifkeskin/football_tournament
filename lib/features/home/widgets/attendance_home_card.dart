@@ -5,7 +5,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/services/app_session.dart';
 import '../../../core/widgets/admin_form.dart';
+import '../../../core/utils/string_utils.dart';
 import '../../../core/widgets/admin_page.dart';
+import '../../../core/widgets/team_crest.dart';
 
 /// Ana sayfa: oyuncunun açık Katılım Durum Sorgulamaları; "Geliyorum /
 /// Gelemiyorum" buradan işaretlenir. Sorgu sonlandırılınca ya da maç
@@ -40,11 +42,9 @@ class _AttendanceHomeCardState extends State<AttendanceHomeCard> {
   String? _busy;
   String? _uid;
 
-  /// Akordiyon: açık satır, yanıtı değiştirilen satır, tümü gösterilsin mi.
-  String? _openId;
+  /// Yanıtı değiştirilen satır, tümü gösterilsin mi.
   String? _editingId;
   bool _showAll = false;
-  bool _autoOpened = false;
 
   @override
   void initState() {
@@ -116,10 +116,7 @@ class _AttendanceHomeCardState extends State<AttendanceHomeCard> {
     if (_busy != null) return;
     if (p['status'] == status) {
       // Aynı cevap: değiştirmeden kapatılır.
-      setState(() {
-        _openId = null;
-        _editingId = null;
-      });
+      setState(() => _editingId = null);
       return;
     }
     setState(() => _busy = '${p['id']}');
@@ -138,7 +135,6 @@ class _AttendanceHomeCardState extends State<AttendanceHomeCard> {
       if (prev == 'no') p['no_count'] = _count(p, 'no_count') - 1;
       p['${status}_count'] = _count(p, '${status}_count') + 1;
       p['status'] = status;
-      _openId = null;
       _editingId = null;
       // Yanıt değiştirmek için açıldıysa: hepsi yanıtlıysa yeniden ikona döner.
       if (_polls.every((x) => x['status'] != null)) {
@@ -153,16 +149,6 @@ class _AttendanceHomeCardState extends State<AttendanceHomeCard> {
     } finally {
       if (mounted) setState(() => _busy = null);
     }
-  }
-
-  String _when(Map<String, dynamic> p, {bool withPitch = true}) {
-    final d = DateTime.tryParse('${p['date'] ?? ''}');
-    final t = '${p['time'] ?? ''}';
-    return [
-      if (d != null) DateFormat('d MMM EEE', 'tr_TR').format(d),
-      if (t.length >= 5) t.substring(0, 5),
-      if (withPitch && (p['pitch'] ?? '').toString().isNotEmpty) p['pitch'],
-    ].join(' · ');
   }
 
   @override
@@ -183,13 +169,6 @@ class _AttendanceHomeCardState extends State<AttendanceHomeCard> {
       ..._polls.where((p) => p['status'] == null),
       ..._polls.where((p) => p['status'] != null),
     ];
-    // Tek sorgu cevapsızsa satır açık gelir (bir kez; sonra kişi kapatabilir).
-    if (!_autoOpened) {
-      _autoOpened = true;
-      if (sorted.length == 1 && sorted.first['status'] == null) {
-        _openId = '${sorted.first['id']}';
-      }
-    }
     final single = sorted.length == 1;
     final shown = _showAll || sorted.length <= 3 ? sorted : sorted.take(3);
     final rest = sorted.length - shown.length;
@@ -322,218 +301,238 @@ class _AttendanceHomeCardState extends State<AttendanceHomeCard> {
     ),
   );
 
-  Widget _statusPill(String? status) {
-    if (status == null) {
-      return _pill('Yanıtla', const Color(0xFFFBBF24), const Color(0xFF1A1204));
-    }
+  /// Cevap verildiyse durum rozeti (cevap beklerken düğmeler zaten altta).
+  Widget _statusPill(String status) {
     final yes = status == 'yes';
     final c = yes ? kAdminAccent : kAdminDanger;
     return Container(
-      height: 28,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
+      height: 26,
+      padding: const EdgeInsets.symmetric(horizontal: 9),
       decoration: BoxDecoration(
         color: c.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(13),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
             yes ? Icons.check_rounded : Icons.close_rounded,
-            size: 15,
+            size: 14,
             color: c,
           ),
-          const SizedBox(width: 4),
+          const SizedBox(width: 3),
           Text(
             yes ? 'Geliyorsun' : 'Gelemiyorsun',
-            style: TextStyle(
-              color: c,
-              fontWeight: FontWeight.w800,
-              fontSize: 12.5,
-            ),
+            style: TextStyle(color: c, fontWeight: FontWeight.w800, fontSize: 12),
           ),
         ],
       ),
     );
   }
 
-  Widget _pill(String text, Color bg, Color fg) => Container(
-    height: 28,
-    padding: const EdgeInsets.symmetric(horizontal: 12),
-    alignment: Alignment.center,
-    decoration: BoxDecoration(
-      color: bg,
-      borderRadius: BorderRadius.circular(14),
-    ),
-    child: Text(
-      text,
-      style: TextStyle(color: fg, fontWeight: FontWeight.w800, fontSize: 12.5),
-    ),
-  );
-
-  Widget _row(Map<String, dynamic> p, {required bool single}) {
-    final id = '${p['id']}';
-    final status = p['status']?.toString();
-    final open = _openId == id;
-    final editing = _editingId == id;
-    final busy = _busy == id;
-    final choose = status == null || editing;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        InkWell(
-          onTap: () => setState(() {
-            _openId = open ? null : id;
-            _editingId = null;
-          }),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(14, 10, 10, 10),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${p['home']} – ${p['away']}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              _when(p, withPitch: false),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: kAdminMuted,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ),
-                          if (!single) ...[
-                            const Text(
-                              '  ·  ',
-                              style: TextStyle(
-                                color: kAdminMuted,
-                                fontSize: 12,
-                              ),
-                            ),
-                            _dots(p, size: 12),
-                          ],
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                _statusPill(status),
-                AnimatedRotation(
-                  turns: open ? 0.5 : 0,
-                  duration: const Duration(milliseconds: 180),
-                  child: const Icon(
-                    Icons.expand_more_rounded,
-                    color: kAdminMuted,
-                  ),
-                ),
-              ],
+  /// Bilet koçanı: gün adı, gün, ay, saat.
+  Widget _stub(Map<String, dynamic> p) {
+    final d = DateTime.tryParse('${p['date'] ?? ''}');
+    final t = '${p['time'] ?? ''}';
+    const dark = Color(0xFF04211A);
+    const small = TextStyle(
+      color: dark,
+      fontSize: 10.5,
+      fontWeight: FontWeight.w800,
+      letterSpacing: 1,
+    );
+    return Container(
+      width: 62,
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      decoration: BoxDecoration(
+        color: kAdminAccent,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (d != null) ...[
+            Text(DateFormat('EEE', 'tr_TR').format(d).trUpper, style: small),
+            Text(
+              '${d.day}',
+              style: const TextStyle(
+                color: dark,
+                fontSize: 26,
+                height: 1.05,
+                fontWeight: FontWeight.w900,
+              ),
             ),
-          ),
-        ),
-        if (open)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  [
-                    '${p['team'] ?? ''}',
-                    '${p['pitch'] ?? ''}',
-                  ].where((e) => e.isNotEmpty).join(' · '),
-                  style: const TextStyle(color: kAdminMuted, fontSize: 12.5),
-                ),
-                if (choose) ...[
-                  const SizedBox(height: 10),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _choice(
-                          'Geliyorum',
-                          kAdminAccent,
-                          status == null || status == 'yes',
-                          busy ? null : () => _answer(p, 'yes'),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _choice(
-                          'Gelemiyorum',
-                          kAdminDanger,
-                          status == 'no',
-                          busy ? null : () => _answer(p, 'no'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-                if (status != null || !single) ...[
-                  const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      if (status != null)
-                        _link(
-                          editing ? 'Vazgeç' : 'Yanıtı değiştir',
-                          () =>
-                              setState(() => _editingId = editing ? null : id),
-                        ),
-                      const Spacer(),
-                      if (!single)
-                        TextButton.icon(
-                          onPressed: () => _showList(p),
-                          style: TextButton.styleFrom(
-                            foregroundColor: Colors.white,
-                            visualDensity: VisualDensity.compact,
-                          ),
-                          icon: const Icon(Icons.list_rounded, size: 17),
-                          label: const Text(
-                            'Liste',
-                            style: TextStyle(fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                    ],
-                  ),
-                ],
-              ],
+            Text(DateFormat('MMM', 'tr_TR').format(d).trUpper, style: small),
+          ] else
+            const Text('—', style: TextStyle(color: dark, fontSize: 22)),
+          if (t.length >= 5) ...[
+            const SizedBox(height: 3),
+            Text(
+              t.substring(0, 5),
+              style: const TextStyle(
+                color: dark,
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
             ),
-          ),
-      ],
+          ],
+        ],
+      ),
     );
   }
 
-  Widget _link(String text, VoidCallback onTap) => InkWell(
-    onTap: onTap,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Text(
-        text,
-        style: const TextStyle(
-          color: kAdminMuted,
-          fontWeight: FontWeight.w700,
-          fontSize: 13.5,
-          decoration: TextDecoration.underline,
-          decorationColor: kAdminMuted,
+  Widget _teamLine(String name, String logo, {required bool mine}) => Row(
+    children: [
+      TeamCrest(name: name, logoUrl: logo, size: 22),
+      const SizedBox(width: 8),
+      Expanded(
+        child: Text(
+          name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: mine ? Colors.white : Colors.white70,
+            fontSize: 14,
+            fontWeight: mine ? FontWeight.w800 : FontWeight.w600,
+          ),
+        ),
+      ),
+    ],
+  );
+
+  Widget _smallButton(String text, VoidCallback onTap) => Material(
+    color: Colors.transparent,
+    borderRadius: BorderRadius.circular(13),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(13),
+      onTap: onTap,
+      child: Container(
+        height: 26,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(13),
+          border: Border.all(color: Colors.white38),
+        ),
+        child: Text(
+          text,
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w700,
+            fontSize: 12,
+          ),
         ),
       ),
     ),
   );
+
+  /// Bilet: solda tarih/saat koçanı; sağda armalı takımlar, saha ve yanıt.
+  Widget _row(Map<String, dynamic> p, {required bool single}) {
+    final id = '${p['id']}';
+    final status = p['status']?.toString();
+    final editing = _editingId == id;
+    final busy = _busy == id;
+    final choose = status == null || editing;
+    final team = '${p['team'] ?? ''}';
+    final home = '${p['home'] ?? ''}';
+    final away = '${p['away'] ?? ''}';
+    final pitch = '${p['pitch'] ?? ''}';
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _stub(p),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  _teamLine(home, '${p['home_logo'] ?? ''}', mine: home == team),
+                  const SizedBox(height: 5),
+                  _teamLine(away, '${p['away_logo'] ?? ''}', mine: away == team),
+                  const SizedBox(height: 7),
+                  Row(
+                    children: [
+                      if (pitch.isNotEmpty) ...[
+                        const Icon(
+                          Icons.place_outlined,
+                          size: 14,
+                          color: kAdminMuted,
+                        ),
+                        const SizedBox(width: 3),
+                      ],
+                      Expanded(
+                        child: Text(
+                          pitch,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: kAdminMuted,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                      if (!single) ...[
+                        InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () => _showList(p),
+                          child: Padding(
+                            padding: const EdgeInsets.all(4),
+                            child: _dots(p, size: 12),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                      ],
+                      if (status != null && !editing) ...[
+                        _statusPill(status),
+                        const SizedBox(width: 6),
+                        _smallButton(
+                          'Değiştir',
+                          () => setState(() => _editingId = id),
+                        ),
+                      ] else if (editing)
+                        _smallButton(
+                          'Vazgeç',
+                          () => setState(() => _editingId = null),
+                        ),
+                    ],
+                  ),
+                  if (choose) ...[
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _choice(
+                            'Geliyorum',
+                            kAdminAccent,
+                            status == 'yes',
+                            busy ? null : () => _answer(p, 'yes'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: _choice(
+                            'Gelemiyorum',
+                            kAdminDanger,
+                            status == 'no',
+                            busy ? null : () => _answer(p, 'no'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   /// Gelen / gelemeyen / cevapsız listesi (kadrodaki herkes görebilir).
   Future<void> _showList(Map<String, dynamic> p) async {
@@ -583,10 +582,9 @@ class _AttendanceHomeCardState extends State<AttendanceHomeCard> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  AdminDialogHeader(
+                  const AdminDialogHeader(
                     icon: Icons.how_to_reg_rounded,
                     title: 'Katılım Listesi',
-                    subtitle: '${p['team']} · ${p['home']} – ${p['away']}',
                   ),
                   const SizedBox(height: 12),
                   Row(
@@ -695,17 +693,17 @@ class _AttendanceHomeCardState extends State<AttendanceHomeCard> {
 
   Widget _choice(String label, Color color, bool on, VoidCallback? onTap) {
     return Material(
-      color: on ? color : Colors.transparent,
+      color: on ? color : color.withValues(alpha: 0.10),
       borderRadius: BorderRadius.circular(10),
       child: InkWell(
         borderRadius: BorderRadius.circular(10),
         onTap: onTap,
         child: Container(
-          height: 42,
+          height: 38,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: on ? color : Colors.white24, width: 1.5),
+            border: Border.all(color: color, width: 1.5),
           ),
           child: Text(
             label,
