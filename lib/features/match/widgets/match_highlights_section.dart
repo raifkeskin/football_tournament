@@ -1381,6 +1381,7 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
                   onPressed: _startAnalysis,
                   style: FilledButton.styleFrom(
                     backgroundColor: kAdminAccent,
+                    foregroundColor: kAdminOnAccent,
                     visualDensity: VisualDensity.compact,
                   ),
                   child: Text(
@@ -1446,6 +1447,7 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
                     onPressed: job.kickoffSec == null ? null : _applyStarts,
                     style: FilledButton.styleFrom(
                       backgroundColor: kAdminAccent,
+                      foregroundColor: kAdminOnAccent,
                       minimumSize: const Size(0, 42),
                       visualDensity: VisualDensity.compact,
                     ),
@@ -1779,6 +1781,7 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
                     onPressed: busy ? null : () => _saveDraft(h),
                     style: FilledButton.styleFrom(
                       backgroundColor: kAdminAccent,
+                      foregroundColor: kAdminOnAccent,
                     ),
                     child: Text(
                       h.isApproved ? 'Kaydet ve güncelle' : 'Kaydet',
@@ -1829,6 +1832,7 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
                         : () => _update(h, status: 'approved'),
                     style: FilledButton.styleFrom(
                       backgroundColor: kAdminAccent,
+                      foregroundColor: kAdminOnAccent,
                     ),
                     child: const Text(
                       'Onayla',
@@ -1993,7 +1997,10 @@ class _AnalyzeDialogState extends State<_AnalyzeDialog> {
                 height: 46,
                 child: FilledButton(
                   onPressed: () => Navigator.pop(ctx, picked.inSeconds),
-                  style: FilledButton.styleFrom(backgroundColor: kAdminAccent),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: kAdminAccent,
+                    foregroundColor: kAdminOnAccent,
+                  ),
                   child: const Text(
                     'TAMAM',
                     style: TextStyle(fontWeight: FontWeight.w800),
@@ -2120,6 +2127,7 @@ class _AnalyzeDialogState extends State<_AnalyzeDialog> {
                 onPressed: _submit,
                 style: FilledButton.styleFrom(
                   backgroundColor: kAdminAccent,
+                  foregroundColor: kAdminOnAccent,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),

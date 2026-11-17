@@ -671,7 +671,7 @@ class _SettingSwitchState extends State<_SettingSwitch> {
           on ? widget.onText : widget.offText,
           style: const TextStyle(color: Colors.white54, fontSize: 12),
         ),
-        activeTrackColor: const Color(0xFF10B981),
+        activeTrackColor: kAdminAccent,
         tileColor: Colors.white.withValues(alpha: 0.05),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),

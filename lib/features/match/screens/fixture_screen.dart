@@ -40,8 +40,8 @@ class FixtureView extends StatefulWidget {
     this.initialWeek,
     this.shareAction,
     this.videoAction,
-    this.accent = const Color(0xFF10B981),
-  });
+    Color? accent,
+  }) : _accent = accent;
 
   final String leagueId;
   final String seasonId;
@@ -60,7 +60,9 @@ class FixtureView extends StatefulWidget {
   final ValueNotifier<VoidCallback?>? videoAction;
 
   /// Turnuvanın rengi (sekmelerle aynı); hafta ve gün seçimi bu renkte.
-  final Color accent;
+  /// Verilmezse uygulamanın vurgu rengi.
+  final Color? _accent;
+  Color get accent => _accent ?? kAdminAccent;
 
   @override
   State<FixtureView> createState() => _FixtureViewState();
@@ -985,7 +987,7 @@ class _MatchCard extends StatelessWidget {
     String? liveMinute,
   ) {
     const mid = Color(0xFF94A3B8);
-    const accent = Color(0xFF10B981);
+    final accent = kAdminAccent;
     const live = Color(0xFFF87171);
 
     final rawTime = (match.matchTime ?? '').trim();

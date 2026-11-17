@@ -9,6 +9,7 @@ import '../../../core/widgets/web_safe_image.dart';
 import '../../../core/services/active_tournament.dart';
 import '../../tournament/models/league_extras.dart';
 import '../news_talk.dart';
+import '../../../core/services/app_accent.dart';
 
 const _card = Color(0xFF1E293B);
 const _tile = Color(0xFF0D1729);
@@ -18,8 +19,7 @@ const _amber = Color(0xFFFBBF24);
 const _red = Color(0xFFF87171);
 const _green = Color(0xFF22C55E);
 
-Color _accent() =>
-    ActiveTournament.theme.value?.secondary ?? const Color(0xFF10B981);
+Color _accent() => AppAccent.band;
 
 TextStyle _cond(double size, {Color color = Colors.white}) => TextStyle(
   fontFamily: 'BarlowCondensed',

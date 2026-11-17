@@ -211,7 +211,10 @@ class _RegisterPlayerScreenState extends State<RegisterPlayerScreen> {
             ),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: kAdminAccent),
+            style: FilledButton.styleFrom(
+              backgroundColor: kAdminAccent,
+              foregroundColor: kAdminOnAccent,
+            ),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text(
               'Şifremi Unuttum',

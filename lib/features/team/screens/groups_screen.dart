@@ -20,6 +20,7 @@ import '../../../core/services/app_session.dart';
 import '../../../core/services/app_settings.dart';
 import '../../../core/utils/string_utils.dart';
 import '../../tournament/models/league_format.dart';
+import '../../../core/widgets/admin_page.dart';
 
 /// Bir turnuva + sezon + grubun puan durumu. Başlık çubuğu ve grup sekmesi
 /// yok; Turnuva Sayfası'nın Puan Durumu sekmesinde gösterilir.
@@ -394,7 +395,7 @@ class _GroupStandingsTableState extends State<_GroupStandingsTable> {
   @override
   Widget build(BuildContext context) {
     const midText = Color(0xFF94A3B8);
-    const accentGreen = Color(0xFF10B981);
+    final accentGreen = kAdminAccent;
 
     return Padding(
       padding: EdgeInsets.zero,
@@ -615,10 +616,7 @@ class _GroupStandingsTableState extends State<_GroupStandingsTable> {
                         children: [
                           for (final l in legend)
                             _LegendDot(color: l.color, label: l.name),
-                          const _LegendDot(
-                            color: accentGreen,
-                            label: 'Galibiyet',
-                          ),
+                          _LegendDot(color: accentGreen, label: 'Galibiyet'),
                           const _LegendDot(
                             color: Color(0xFF64748B),
                             label: 'Beraberlik',
@@ -663,7 +661,7 @@ class _GroupStandingsTableState extends State<_GroupStandingsTable> {
 
 // Sütun genişlikleri başlık ve satırlarda ortak kullanılır.
 const _kMidText = Color(0xFF94A3B8);
-const _kAccent = Color(0xFF10B981);
+Color get _kAccent => kAdminAccent;
 
 /// Sütun genişlikleri başlık ve satırlarda ortak kullanılır. Dar ekranlarda
 /// (ör. 360dp) G/B/M de görünsün diye sütunlar sıkıştırılır.
@@ -1203,7 +1201,7 @@ class _StandingsRow extends StatelessWidget {
                 child: Text(
                   '${entry.points}',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontWeight: FontWeight.w800,
                     color: _kAccent,
                     fontSize: 15,

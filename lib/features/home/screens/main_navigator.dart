@@ -686,7 +686,7 @@ class _MenuDrawer extends StatelessWidget {
         final generic = LeagueSwitchScope.genericTab.value || theme == null;
         final t = generic ? null : theme;
         final primary = theme?.primary ?? const Color(0xFF064E3B);
-        final accent = theme?.secondary ?? const Color(0xFF10B981);
+        final accent = AppAccent.band;
         final logo = (t?.logoUrl ?? '').trim();
         return Drawer(
           backgroundColor: _ground,
@@ -725,7 +725,9 @@ class _MenuDrawer extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _header(t, primary, accent, logo),
+                    // Başlık turnuvanın ana renginde; çizgisi ikinci renk
+                    // (vurgu ana renkten gelince başlıkta kaybolmasın).
+                    _header(t, primary, theme?.secondary ?? accent, logo),
                     const SizedBox(height: 12),
                     Expanded(
                       child: ListView(
@@ -845,7 +847,7 @@ class _MenuDrawer extends StatelessWidget {
       if (t != null && onVideos != null)
         (
           Icons.play_arrow_rounded,
-          const Color(0xFF10B981),
+          kAdminAccent,
           onVideos!,
           videoCount > 0 ? 'Videolar ($videoCount)' : 'Videolar',
         ),

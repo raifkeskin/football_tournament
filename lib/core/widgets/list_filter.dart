@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'admin_form.dart';
 import 'admin_page.dart';
+import '../services/app_accent.dart';
 
 /// Filtre penceresindeki bir bölüm: az seçenekte yan yana düğmeler, çok
 /// seçenekte (ör. turnuva listesi) açılır liste.
@@ -161,8 +162,8 @@ class ListFilterBar extends StatelessWidget {
               for (final s in changed)
                 InputChip(
                   label: Text(s.labelOf(_value(s))),
-                  labelStyle: const TextStyle(
-                    color: Color(0xFF6EE7B7),
+                  labelStyle: TextStyle(
+                    color: AppAccent.light,
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
                   ),
@@ -170,7 +171,7 @@ class ListFilterBar extends StatelessWidget {
                   side: BorderSide.none,
                   shape: const StadiumBorder(),
                   visualDensity: VisualDensity.compact,
-                  deleteIconColor: const Color(0xFF6EE7B7),
+                  deleteIconColor: AppAccent.light,
                   onDeleted: () => onChanged(
                     _normalize(sections, {...values, s.key: s.defaultValue}),
                   ),
@@ -422,6 +423,7 @@ class _FilterSheetState extends State<_FilterSheet> {
                   onPressed: () => Navigator.pop(context, {..._v}),
                   style: FilledButton.styleFrom(
                     backgroundColor: kAdminAccent,
+                    foregroundColor: kAdminOnAccent,
                     minimumSize: const Size.fromHeight(46),
                   ),
                   child: const Text(

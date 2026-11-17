@@ -24,7 +24,7 @@ import '../../../core/utils/string_utils.dart';
 import '../../../core/utils/team_name.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart'
-    show showAdminConfirmDialog, showAdminPopup;
+    show kAdminAccent, showAdminConfirmDialog, showAdminPopup;
 import '../../team/screens/team_squad_screen.dart' show BirthDateInputFormatter;
 import '../../identity/identity_access.dart';
 import '../../identity/identity_service.dart';
@@ -38,7 +38,7 @@ import 'player_positions_tab.dart';
 // Uygulamanın ortak renkleri
 const _bgDark = Color(0xFF0F172A);
 const _forest = Color(0xFF064E3B);
-const _accent = Color(0xFF10B981);
+Color get _accent => kAdminAccent;
 const _mid = Color(0xFF94A3B8);
 const _purple = Color(0xFFA78BFA);
 const _yellow = Color(0xFFFBBF24);
@@ -132,9 +132,7 @@ Future<void> showPlayerCard(
             future: future,
             builder: (ctx, snap) {
               if (snap.connectionState != ConnectionState.done) {
-                return const Center(
-                  child: CircularProgressIndicator(color: _accent),
-                );
+                return Center(child: CircularProgressIndicator(color: _accent));
               }
               final rows = snap.data ?? const [];
               if (rows.isEmpty) {
@@ -1144,10 +1142,7 @@ class _PlayerCardState extends State<PlayerCard> {
   }
 
   Future<Map<String, dynamic>> _fetchBundle(String pid) async {
-    final r = await _sb.rpc(
-      'player_card_bundle',
-      params: {'p_player_id': pid},
-    );
+    final r = await _sb.rpc('player_card_bundle', params: {'p_player_id': pid});
     return Map<String, dynamic>.from(r as Map);
   }
 

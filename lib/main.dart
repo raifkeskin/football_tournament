@@ -314,7 +314,6 @@ class _MyAppState extends State<MyApp> {
   static const Color _headerForest = Color(0xFF064E3B);
   static const Color _bgDark = Color(0xFF0F172A);
   static const Color _cardDark = Color(0xFF1E293B);
-  static const Color _accent = Color(0xFF10B981);
   static const Color _text = Color(0xFFF8FAFC);
   static const Color _muted = Color(0xFF94A3B8);
 
@@ -405,7 +404,8 @@ class _MyAppState extends State<MyApp> {
               fontSize: 18,
             ),
           ),
-          tabBarTheme: const TabBarThemeData(
+          tabBarTheme: TabBarThemeData(
+            indicatorColor: kAdminAccent,
             labelStyle: TextStyle(
               fontFamily: 'Batangas',
               fontWeight: FontWeight.bold,
@@ -473,9 +473,37 @@ class _MyAppState extends State<MyApp> {
             ),
           ),
           // Yüzen düğmeler içeriği kapatmasın: varsayılan 56 yerine 48.
+          // Vurgu bileşenleri: Turnuva Teması açıkken turnuva rengi.
+          switchTheme: SwitchThemeData(
+            thumbColor: WidgetStateProperty.resolveWith(
+              (st) => st.contains(WidgetState.selected) ? Colors.white : null,
+            ),
+            trackColor: WidgetStateProperty.resolveWith(
+              (st) => st.contains(WidgetState.selected) ? kAdminAccent : null,
+            ),
+          ),
+          checkboxTheme: CheckboxThemeData(
+            fillColor: WidgetStateProperty.resolveWith(
+              (st) => st.contains(WidgetState.selected) ? kAdminAccent : null,
+            ),
+            checkColor: WidgetStatePropertyAll(kAdminOnAccent),
+          ),
+          radioTheme: RadioThemeData(
+            fillColor: WidgetStateProperty.resolveWith(
+              (st) => st.contains(WidgetState.selected) ? kAdminAccent : null,
+            ),
+          ),
+          progressIndicatorTheme: ProgressIndicatorThemeData(
+            color: kAdminAccent,
+          ),
+          textSelectionTheme: TextSelectionThemeData(
+            cursorColor: kAdminAccent,
+            selectionColor: kAdminAccent.withValues(alpha: 0.35),
+            selectionHandleColor: kAdminAccent,
+          ),
           floatingActionButtonTheme: FloatingActionButtonThemeData(
-            backgroundColor: _accent,
-            foregroundColor: Colors.white,
+            backgroundColor: kAdminAccent,
+            foregroundColor: kAdminOnAccent,
             sizeConstraints: const BoxConstraints.tightFor(
               width: 48,
               height: 48,

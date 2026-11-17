@@ -24,6 +24,8 @@ import '../widgets/result_news_cards.dart';
 import '../week_awards.dart';
 import '../widgets/week_awards_cards.dart';
 import 'news_feed_screen.dart';
+import '../../../core/services/app_accent.dart';
+import '../../../core/widgets/admin_page.dart' show kAdminOnAccent;
 
 const _bg = Color(0xFF0F172A);
 const _card = Color(0xFF1E293B);
@@ -46,8 +48,7 @@ String hhmm(DateTime t) {
   return '${l.hour.toString().padLeft(2, '0')}:${l.minute.toString().padLeft(2, '0')}';
 }
 
-Color _accent() =>
-    ActiveTournament.theme.value?.secondary ?? const Color(0xFF10B981);
+Color _accent() => AppAccent.band;
 
 TextStyle _cond(double size, {Color color = Colors.white}) => TextStyle(
   fontFamily: 'BarlowCondensed',
@@ -1925,7 +1926,10 @@ class _HeadlineSheetState extends State<_HeadlineSheet> {
                       ),
                     const Spacer(),
                     FilledButton(
-                      style: FilledButton.styleFrom(backgroundColor: accent),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: accent,
+                        foregroundColor: kAdminOnAccent,
+                      ),
                       onPressed: () {
                         final t = _ctrl.text.trim();
                         final b = _body.text.trim();

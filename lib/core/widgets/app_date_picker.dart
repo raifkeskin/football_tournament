@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'admin_page.dart';
 
 const _months = [
   'Ocak',
@@ -15,7 +16,7 @@ const _months = [
   'Aralık',
 ];
 const _weekdays = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
-const _accent = Color(0xFF10B981);
+Color get _accent => kAdminAccent;
 const _dot = Color(0xFF38BDF8);
 
 /// Uygulamanın standart tarih seçicisi (ortada açılan gradientli popup).

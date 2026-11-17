@@ -13,14 +13,14 @@ import '../../tournament/models/league_extras.dart';
 import '../../tournament/services/interfaces/i_league_service.dart';
 import '../widgets/result_news_cards.dart';
 import '../widgets/week_awards_cards.dart';
+import '../../../core/services/app_accent.dart';
 
 const _bgDark = Color(0xFF0F172A);
 const _card = Color(0xFF1E293B);
 const _muted = Color(0xFF94A3B8);
 const _heart = Color(0xFFF87171);
 
-Color _accent() =>
-    ActiveTournament.theme.value?.secondary ?? const Color(0xFF10B981);
+Color _accent() => AppAccent.band;
 
 /// Bir sezonun yayındaki haberleri, en yeni önce: tüm turnuvaya ait olanlar
 /// ve [regionId] verilirse o bölgeninkiler. Başlık çubuğu yok; Turnuva

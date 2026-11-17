@@ -7,7 +7,7 @@ import '../identity/admin_registrations_screen.dart';
 const _card = Color(0xFF1E293B);
 const _muted = Color(0xFF94A3B8);
 const _soft = Color(0xFFE2E8F0);
-const _accent = Color(0xFF10B981);
+Color get _accent => kAdminAccent;
 
 /// Admin İstatistikler: kaynak kullanımı (trafik, depolama, Drive;
 /// admin_usage_stats), kayıtlı kullanıcılar, futbolcular, etkin cihazlar ve
@@ -176,9 +176,7 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
             );
           }
           if (!snap.hasData) {
-            return const Center(
-              child: CircularProgressIndicator(color: _accent),
-            );
+            return Center(child: CircularProgressIndicator(color: _accent));
           }
           return RefreshIndicator(
             color: _accent,
@@ -673,7 +671,7 @@ class _UsageSection extends StatelessWidget {
                 onPressed: collecting ? null : onCollect,
                 style: TextButton.styleFrom(foregroundColor: _accent),
                 icon: collecting
-                    ? const SizedBox(
+                    ? SizedBox(
                         width: 14,
                         height: 14,
                         child: CircularProgressIndicator(

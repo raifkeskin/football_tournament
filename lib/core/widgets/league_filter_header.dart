@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
+import 'admin_page.dart';
 
 const _gold = Color(0xFFE2B845);
 const _panel = Color(0xFF152036);
-const _accent = Color(0xFF10B981);
+Color get _accent => kAdminAccent;
 
 /// Fikstür ve puan durumunun üstündeki turnuva kapsülü: logo, turnuva adı ve
 /// sezon. Dokununca filtre penceresi açılır; [trailing] (ör. paylaş butonu)
@@ -123,9 +124,7 @@ class GroupSegmentTabs extends StatelessWidget {
                         : null,
                     borderRadius: BorderRadius.circular(9),
                     border: g.id == selectedId
-                        ? const Border(
-                            bottom: BorderSide(color: _accent, width: 2),
-                          )
+                        ? Border(bottom: BorderSide(color: _accent, width: 2))
                         : null,
                   ),
                   child: FittedBox(

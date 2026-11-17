@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/push/notification_prefs.dart';
 import '../../../core/push/push_service.dart';
 import '../../follows/follow_list_screen.dart';
+import '../../../core/widgets/admin_page.dart';
 
 /// Ana sayfa bildirim daveti: bildirimler varsayılan kapalı; ayda bir
 /// hatırlatılır. Kapatılınca o ay bir daha çıkmaz; bildirimi açmış,
@@ -289,7 +290,7 @@ class _InviteSheetState extends State<_InviteSheet> {
               height: 48,
               child: FilledButton(
                 style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFF10B981),
+                  backgroundColor: kAdminAccent,
                   foregroundColor: const Color(0xFF04130D),
                 ),
                 onPressed: _busy ? null : _enable,

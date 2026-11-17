@@ -322,6 +322,7 @@ class _RegulationsScreenState extends State<RegulationsScreen> {
                     label: const Text('Düzenle'),
                     style: FilledButton.styleFrom(
                       backgroundColor: kAdminAccent,
+                      foregroundColor: kAdminOnAccent,
                       minimumSize: const Size.fromHeight(46),
                     ),
                   ),
