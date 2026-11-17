@@ -211,8 +211,12 @@ Future<void> shareGroupStandings(
       primary: _hexColor(league?['theme_primary']),
       secondary: _hexColor(league?['theme_secondary']),
     );
+    // Varsayılan: tüm sponsorlar işaretli.
     final pick = ValueNotifier(
-      StandingsPick(design: results[6] as StandingsDesign),
+      StandingsPick(
+        design: results[6] as StandingsDesign,
+        selected: {for (final s in sponsors) s.id},
+      ),
     );
     try {
       await showPosterPreview(
