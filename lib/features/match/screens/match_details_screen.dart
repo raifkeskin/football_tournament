@@ -34,6 +34,7 @@ import '../../team/models/team.dart';
 import '../../../core/utils/team_name.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../../core/services/app_session.dart';
+import '../../../core/services/photo_save.dart';
 import '../widgets/match_schedule_dialog.dart';
 import '../../../core/services/app_settings.dart';
 import '../../../core/services/image_upload_service.dart';
@@ -3922,41 +3923,7 @@ class _PhotoGalleryScreenState extends State<_PhotoGalleryScreen> {
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _downloading = true);
     try {
-      final res = await http.get(Uri.parse(url));
-      if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
-      final name = 'ligmasasi_${DateTime.now().millisecondsSinceEpoch}';
-      if (kIsWeb) {
-        await XFile.fromData(
-          res.bodyBytes,
-          mimeType: 'image/jpeg',
-          name: '$name.jpg',
-        ).saveTo('$name.jpg');
-        messenger.showSnackBar(
-          const SnackBar(content: Text('Fotoğraf indirildi.')),
-        );
-      } else {
-        if (!await Gal.hasAccess(toAlbum: false)) {
-          await Gal.requestAccess(toAlbum: false);
-        }
-        await Gal.putImageBytes(res.bodyBytes, name: name);
-        messenger.showSnackBar(
-          const SnackBar(content: Text('Fotoğraf galeriye kaydedildi.')),
-        );
-      }
-    } on GalException catch (e) {
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            e.type == GalExceptionType.accessDenied
-                ? 'Galeriye kaydetmek için fotoğraf izni gerekli.'
-                : 'Kaydedilemedi: ${e.type.message}',
-          ),
-        ),
-      );
-    } catch (_) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Fotoğraf indirilemedi.')),
-      );
+      await savePhotoToGallery(url, messenger);
     } finally {
       if (mounted) setState(() => _downloading = false);
     }
