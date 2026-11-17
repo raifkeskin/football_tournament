@@ -1011,7 +1011,7 @@ class StandingsPillPoster extends StatelessWidget {
       headSize: st.pick(10.5, 8.5),
       logo: st.pick(20, 15),
       rank: st.pick(32, 28),
-      end: st.pick(78, 64),
+      end: st.pick(66, 58),
     );
     final logo = st.pick(84, 62);
 
@@ -1178,9 +1178,9 @@ class _PillTable extends StatelessWidget {
   final _TableSpec spec;
   final double width;
 
-  /// Beyaz bölümün mercan uca kadar bıraktığı boşluk (M sütunu üstüne
-  /// binmesin).
-  static const _endGap = 22.0;
+  /// M sütunu ile mercan uç arası: diğer sayı sütunlarıyla aynı aralık
+  /// (AV, mercan ucun başında [_kStat] genişliğinde sütun).
+  static const _endGap = 0.0;
 
   @override
   Widget build(BuildContext context) {
@@ -1203,10 +1203,11 @@ class _PillTable extends StatelessWidget {
     Widget endCells(String av, String p, TextStyle a, TextStyle b) => SizedBox(
       width: s.end,
       child: Padding(
-        padding: const EdgeInsets.only(left: 8),
+        padding: const EdgeInsets.only(left: 4),
         child: Row(
           children: [
-            Expanded(
+            SizedBox(
+              width: _kAv,
               child: Text(av, textAlign: TextAlign.center, style: a),
             ),
             Expanded(
