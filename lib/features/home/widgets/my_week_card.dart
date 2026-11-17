@@ -19,6 +19,7 @@ import '../../referees/referee_widgets.dart';
 import '../../share/match_day_posters.dart';
 import '../../share/match_player_poster.dart';
 import '../../share/poster_background.dart';
+import '../../share/player_season_poster.dart';
 import '../../share/poster_share.dart';
 import '../../share/team_result_poster.dart';
 
@@ -2615,40 +2616,13 @@ class _MyWeekCardState extends State<MyWeekCard> {
     );
   }
 
-  /// Maçın tüm fotoğrafları (kartın sıralamasıyla: kendi takım fotoğrafı,
-  /// yıldızlılar, sonra eklenme sırası). Okunamazsa kartdakiler.
-  Future<List<String>> _allPhotos(_Week d) async {
-    final pid = _pid;
-    try {
-      final r = await Future.wait<dynamic>([
-        _sb
-            .from('match_media')
-            .select('id, url, media_type, team_id')
-            .eq('match_id', d.id)
-            .inFilter('media_type', ['Önemli An', 'Takım Fotosu'])
-            .order('created_at'),
-        pid == null
-            ? Future<dynamic>.value(const [])
-            : _sb
-                  .from('player_photo_stars')
-                  .select('media_id')
-                  .eq('player_id', pid),
-      ]);
-      final media = _rows(r[0]);
-      final starred = {for (final x in _rows(r[1])) x['media_id'].toString()};
-      final myTeam = d.mineHome == null
-          ? null
-          : (d.mineHome! ? d.homeId : d.awayId);
-      final all = _orderPhotos(media, myTeam: myTeam, starred: starred);
-      return all.isEmpty ? d.photos : all;
-    } catch (_) {
-      return d.photos;
-    }
-  }
-
-  /// Tüm fotoğraflar ızgarada (pencere); dokununca tam ekran.
+  /// Maçın tüm fotoğrafları pencerede (ızgara). Futbolcu kendi
+  /// fotoğraflarını uzun basarak ya da tam ekranda üstteki yıldızla
+  /// "Bu benim" diye işaretler (maç detayındaki yıldızla aynı kayıt).
   Future<void> _openGallery(_Week d) async {
-    final all = _allPhotos(d);
+    final s = AppSession.of(context).value;
+    final pid = _pid;
+    var changed = false;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -2658,108 +2632,329 @@ class _MyWeekCardState extends State<MyWeekCard> {
       ),
       builder: (ctx) => FractionallySizedBox(
         heightFactor: 0.85,
-        child: FutureBuilder<List<String>>(
-          future: all,
-          builder: (ctx, snap) {
-            final urls = snap.data ?? d.photos;
-            final loading = !snap.hasData;
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 10, 6, 6),
-                  child: Row(
-                    children: [
-                      const Text(
-                        'MAÇIN FOTOĞRAFLARI',
-                        style: TextStyle(
-                          color: _green,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 1.2,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        loading ? '' : '${urls.length}',
-                        style: const TextStyle(
-                          color: Colors.white60,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const Spacer(),
-                      IconButton(
-                        onPressed: () => Navigator.pop(ctx),
-                        icon: const Icon(
-                          Icons.close_rounded,
-                          color: Colors.white70,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (loading)
-                  const LinearProgressIndicator(
-                    minHeight: 2,
-                    color: _green,
-                    backgroundColor: Colors.transparent,
-                  ),
-                Expanded(
-                  child: GridView.builder(
-                    padding: const EdgeInsets.fromLTRB(12, 6, 12, 24),
-                    gridDelegate:
-                        const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 3,
-                          mainAxisSpacing: 6,
-                          crossAxisSpacing: 6,
-                        ),
-                    itemCount: urls.length,
-                    itemBuilder: (_, i) => GestureDetector(
-                      onTap: () => _openPhotos(urls, i),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(8),
-                        child: WebSafeImage(url: urls[i], fit: BoxFit.cover),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            );
-          },
+        child: _MatchPhotoGallery(
+          matchId: d.id,
+          fallback: d.photos,
+          playerId: pid,
+          myTeam: d.mineHome == null
+              ? null
+              : (d.mineHome! ? d.homeId : d.awayId),
+          canStar: pid != null && playerPosterAllowed(s),
+          onStarChanged: () => changed = true,
         ),
       ),
     );
+    // Yıldızlananlar kartta öne geçsin.
+    if (changed && mounted && pid != null) _load(pid);
+  }
+}
+
+/// "Maçın Fotoğrafları" penceresi: tüm fotoğraflar ızgarada (kartın
+/// sıralamasıyla: kendi takım fotoğrafı, yıldızlılar, eklenme sırası).
+/// [canStar] ise uzun basma ve tam ekrandaki yıldız "Bu benim" işaretler.
+class _MatchPhotoGallery extends StatefulWidget {
+  const _MatchPhotoGallery({
+    required this.matchId,
+    required this.fallback,
+    required this.playerId,
+    required this.myTeam,
+    required this.canStar,
+    required this.onStarChanged,
+  });
+
+  final String matchId;
+  final List<String> fallback;
+  final String? playerId;
+  final String? myTeam;
+  final bool canStar;
+  final VoidCallback onStarChanged;
+
+  @override
+  State<_MatchPhotoGallery> createState() => _MatchPhotoGalleryState();
+}
+
+class _MatchPhotoGalleryState extends State<_MatchPhotoGallery> {
+  static const _green = Color(0xFF34D399);
+  static const _gold = Color(0xFFE2B845);
+
+  /// (id, url); id boşsa (okunamadı, kartdaki liste) yıldız yok.
+  List<({String id, String url})> _items = const [];
+  final _starred = <String>{};
+  bool _loading = true;
+
+  SupabaseClient get _sb => Supabase.instance.client;
+
+  @override
+  void initState() {
+    super.initState();
+    _items = [for (final u in widget.fallback) (id: '', url: u)];
+    _load();
   }
 
-  void _openPhotos(List<String> urls, int start) {
+  Future<void> _load() async {
+    final pid = widget.playerId;
+    try {
+      final r = await Future.wait<dynamic>([
+        _sb
+            .from('match_media')
+            .select('id, url, media_type, team_id')
+            .eq('match_id', widget.matchId)
+            .inFilter('media_type', ['Önemli An', 'Takım Fotosu'])
+            .order('created_at'),
+        pid == null
+            ? Future<dynamic>.value(const [])
+            : _sb
+                  .from('player_photo_stars')
+                  .select('media_id')
+                  .eq('player_id', pid),
+      ]);
+      final media = [
+        for (final x in r[0] as List)
+          if (x is Map && (x['url'] ?? '').toString().trim().isNotEmpty)
+            Map<String, dynamic>.from(x),
+      ];
+      final stars = {
+        for (final x in r[1] as List)
+          if (x is Map) x['media_id'].toString(),
+      };
+      int rank(Map x) {
+        if (x['media_type'] == 'Takım Fotosu' &&
+            widget.myTeam != null &&
+            x['team_id']?.toString() == widget.myTeam) {
+          return 0;
+        }
+        if (stars.contains(x['id'].toString())) return 1;
+        return 2;
+      }
+
+      final items = [
+        for (var g = 0; g < 3; g++)
+          for (final x in media)
+            if (rank(x) == g)
+              (id: x['id'].toString(), url: x['url'].toString().trim()),
+      ];
+      if (!mounted) return;
+      setState(() {
+        if (items.isNotEmpty) _items = items;
+        _starred
+          ..clear()
+          ..addAll(stars);
+        _loading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  bool _canStarItem(({String id, String url}) it) =>
+      widget.canStar && it.id.isNotEmpty;
+
+  Future<void> _toggle(String id) async {
+    final me = widget.playerId;
+    if (me == null || id.isEmpty) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final on = !_starred.contains(id);
+    setState(() => on ? _starred.add(id) : _starred.remove(id));
+    widget.onStarChanged();
+    try {
+      final t = _sb.from('player_photo_stars');
+      if (on) {
+        await t.insert({'player_id': me, 'media_id': id});
+      } else {
+        await t.delete().eq('player_id', me).eq('media_id', id);
+      }
+      messenger?.hideCurrentSnackBar();
+      messenger?.showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 2),
+          content: Text(
+            on
+                ? 'Fotoğraflarına eklendi; afişlerde seçebilirsin.'
+                : 'Fotoğraflarından çıkarıldı.',
+          ),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => on ? _starred.remove(id) : _starred.add(id));
+      messenger?.showSnackBar(
+        const SnackBar(content: Text('Kaydedilemedi, tekrar dene.')),
+      );
+    }
+  }
+
+  void _openViewer(int start) {
     final page = PageController(initialPage: start);
+    var at = start;
     Navigator.of(context)
         .push(
           MaterialPageRoute<void>(
-            builder: (_) => Scaffold(
-              backgroundColor: Colors.black,
-              appBar: AppBar(
-                backgroundColor: Colors.black,
-                iconTheme: const IconThemeData(color: Colors.white),
-              ),
-              body: PageView.builder(
-                controller: page,
-                itemCount: urls.length,
-                itemBuilder: (_, i) => InteractiveViewer(
-                  maxScale: 4,
-                  child: Center(
-                    child: WebSafeImage(
-                      url: urls[i],
-                      width: double.infinity,
-                      fit: BoxFit.contain,
+            builder: (_) => StatefulBuilder(
+              builder: (ctx, setLocal) {
+                final it = _items[at];
+                final on = _starred.contains(it.id);
+                return Scaffold(
+                  backgroundColor: Colors.black,
+                  appBar: AppBar(
+                    backgroundColor: Colors.black,
+                    iconTheme: const IconThemeData(color: Colors.white),
+                    title: Text(
+                      '${at + 1} / ${_items.length}',
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 15,
+                      ),
+                    ),
+                    actions: [
+                      if (_canStarItem(it))
+                        IconButton(
+                          tooltip: on ? 'Benim değil' : 'Bu benim',
+                          onPressed: () async {
+                            final f = _toggle(it.id);
+                            setLocal(() {});
+                            await f;
+                            if (ctx.mounted) setLocal(() {});
+                          },
+                          icon: Icon(
+                            on
+                                ? Icons.star_rounded
+                                : Icons.star_outline_rounded,
+                            color: on ? _gold : Colors.white,
+                            size: 28,
+                          ),
+                        ),
+                    ],
+                  ),
+                  body: PageView.builder(
+                    controller: page,
+                    itemCount: _items.length,
+                    onPageChanged: (i) => setLocal(() => at = i),
+                    itemBuilder: (_, i) => InteractiveViewer(
+                      maxScale: 4,
+                      child: Center(
+                        child: WebSafeImage(
+                          url: _items[i].url,
+                          width: double.infinity,
+                          fit: BoxFit.contain,
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
+                );
+              },
             ),
           ),
         )
-        .whenComplete(page.dispose);
+        .whenComplete(() {
+          page.dispose();
+          if (mounted) setState(() {});
+        });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 6, 0),
+          child: Row(
+            children: [
+              const Text(
+                'MAÇIN FOTOĞRAFLARI',
+                style: TextStyle(
+                  color: _green,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.2,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                _loading ? '' : '${_items.length}',
+                style: const TextStyle(
+                  color: Colors.white60,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const Spacer(),
+              IconButton(
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.close_rounded, color: Colors.white70),
+              ),
+            ],
+          ),
+        ),
+        if (widget.canStar)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 0, 16, 6),
+            child: Text(
+              'Kendi fotoğrafına uzun bas, yıldızla; afişlerde seçebilirsin.',
+              style: TextStyle(color: Colors.white54, fontSize: 12),
+            ),
+          ),
+        if (_loading)
+          const LinearProgressIndicator(
+            minHeight: 2,
+            color: _green,
+            backgroundColor: Colors.transparent,
+          ),
+        Expanded(
+          child: GridView.builder(
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 24),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+              mainAxisSpacing: 6,
+              crossAxisSpacing: 6,
+            ),
+            itemCount: _items.length,
+            itemBuilder: (_, i) {
+              final it = _items[i];
+              final on = _starred.contains(it.id);
+              return GestureDetector(
+                onTap: () => _openViewer(i),
+                onLongPress: _canStarItem(it) ? () => _toggle(it.id) : null,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      WebSafeImage(url: it.url, fit: BoxFit.cover),
+                      if (on) ...[
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: _gold, width: 2.5),
+                          ),
+                        ),
+                        const Positioned(
+                          top: 4,
+                          right: 4,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Colors.black54,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Padding(
+                              padding: EdgeInsets.all(3),
+                              child: Icon(
+                                Icons.star_rounded,
+                                color: _gold,
+                                size: 18,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
   }
 }
