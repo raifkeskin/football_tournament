@@ -850,6 +850,9 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
     if (!mounted) return false;
     setState(() => _isSaving = true);
     try {
+      // Dizilişi Ayarla penceresinde (ya da Kadro sekmesinde) değişmiş saha
+      // yerleşimi sunucudan okunur; eski yerleşim yeni dizilişi ezmesin.
+      await _refreshSavedSlots();
       // Saha yerleşimi: aynı ilk 11 ise olduğu gibi; tek oyuncu değiştiyse
       // giren çıkanın yerine; daha fazlası değiştiyse yalnız kaleci (ilk
       // sıradaki) sabit, gerisini diziliş ekranı yeniden dizer.
@@ -920,6 +923,33 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
       return false;
     } finally {
       if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  /// Sunucudaki güncel saha yerleşimini okur (diziliş penceresinin bekleyen
+  /// kaydı bittikten sonra). Okunamazsa eldeki yerleşimle devam edilir.
+  Future<void> _refreshSavedSlots() async {
+    try {
+      await FormationTab.pendingSave;
+      final rows = await Supabase.instance.client
+          .from('match_rosters')
+          .select()
+          .eq('match_id', widget.match.id)
+          .eq('team_id', widget.teamId);
+      final list = [
+        for (final r in rows)
+          MatchRosterModel.fromMap(r, (r['id'] ?? '').toString()),
+      ];
+      _savedStarterRows = [
+        for (final r in list)
+          if (r.isStarting) r,
+      ];
+      _savedSlots = {
+        for (final r in list)
+          if (r.isStarting && r.slot != null) r.playerId: r.slot!,
+      };
+    } catch (_) {
+      // Okunamazsa ekrandaki kayıtlı yerleşim kullanılır.
     }
   }
 

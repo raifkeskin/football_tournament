@@ -555,6 +555,11 @@ Map<String, int> esameSlotsFillingEmpty({
 /// Diziliş seçilmemişse oyuncuların mevkilerinden otomatik hesaplanır;
 /// yetkili kullanıcı dizilişi değiştirebilir (matches.home/away_formation).
 class FormationTab extends StatefulWidget {
+  /// Ekran kapanırken arkada süren / gönderilen diziliş kaydı. Esame
+  /// kaydedilmeden önce beklenir ki eski saha yerleşimi yeni dizilişi
+  /// ezmesin.
+  static Future<void> pendingSave = Future<void>.value();
+
   const FormationTab({
     super.key,
     required this.match,
@@ -747,13 +752,20 @@ class _FormationTabState extends State<FormationTab>
   @override
   void dispose() {
     _StartingSlots.notifier.removeListener(_slotsLoaded);
-    // Ekrandan hızlı çıkılırsa bekleyen kayıt yine gönderilir.
+    // Ekrandan hızlı çıkılırsa bekleyen kayıt yine gönderilir; süren ve
+    // gönderilen kayıtlar [FormationTab.pendingSave] ile beklenebilir.
+    final pending = <Future<void>>[?_inFlight];
     if (_saveTimer != null) {
       _saveTimer!.cancel();
       for (final team in _dirty) {
         final v = _latest[team];
-        if (v != null) _persist(team, v.$1, v.$2).catchError((_) {});
+        if (v != null) pending.add(_persist(team, v.$1, v.$2));
       }
+    }
+    if (pending.isNotEmpty) {
+      FormationTab.pendingSave = Future.wait(
+        pending.map((f) => f.catchError((_) {})),
+      ).then((_) {});
     }
     super.dispose();
   }
@@ -852,9 +864,9 @@ class _FormationTabState extends State<FormationTab>
   /// Takım başına tek akış (her çizimde yeniden bağlanılmaz).
   final Map<String, Stream<List<MatchRosterModel>>> _rosterStreams = {};
 
-  static String _rosterSig(Iterable<MatchRosterModel> l) =>
-      ([for (final r in l) '${r.playerId}|${r.isStarting ? 1 : 0}']..sort())
-          .join(',');
+  static String _rosterSig(Iterable<MatchRosterModel> l) => ([
+    for (final r in l) '${r.playerId}|${r.isStarting ? 1 : 0}',
+  ]..sort()).join(',');
 
   Stream<List<MatchRosterModel>> _rostersFor(String teamId) =>
       _rosterStreams.putIfAbsent(teamId, () {
