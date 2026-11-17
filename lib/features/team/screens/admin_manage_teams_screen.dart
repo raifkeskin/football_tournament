@@ -486,7 +486,7 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
                                 : Icons.person_outline_rounded,
                             label: found ? 'Ad Soyad (kayıtlı)' : 'Ad Soyad',
                             child: looking
-                                ? const Align(
+                                ? Align(
                                     alignment: Alignment.centerLeft,
                                     child: SizedBox(
                                       width: 18,
@@ -1462,7 +1462,7 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
                 teamName: teamName,
                 logoUrl: logoUrl,
               ),
-              icon: const Icon(Icons.groups_outlined, color: kAdminAccent),
+              icon: Icon(Icons.groups_outlined, color: kAdminAccent),
             ),
             IconButton(
               tooltip: 'İşlemler',
@@ -1489,7 +1489,7 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
                 Expanded(
                   child: Text(
                     letter,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: kAdminAccent,
                       fontSize: 13,
                       fontWeight: FontWeight.w800,
@@ -1612,7 +1612,7 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
 
           final Widget content;
           if (snapshot.connectionState == ConnectionState.waiting) {
-            content = const Center(
+            content = Center(
               child: CircularProgressIndicator(color: kAdminAccent),
             );
           } else if (snapshot.hasError) {

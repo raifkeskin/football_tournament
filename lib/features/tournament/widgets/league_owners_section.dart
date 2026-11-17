@@ -208,7 +208,7 @@ class _LeagueOwnersSectionState extends State<LeagueOwnersSection> {
                     : (widget._region ? 'Yeni sorumlu' : 'Yeni sahip'),
                 onTap: _busy ? null : _add,
                 trailing: _busy
-                    ? const SizedBox(
+                    ? SizedBox(
                         width: 18,
                         height: 18,
                         child: CircularProgressIndicator(
@@ -220,7 +220,7 @@ class _LeagueOwnersSectionState extends State<LeagueOwnersSection> {
                         Icons.chevron_right_rounded,
                         color: Colors.white54,
                       ),
-                child: const Text(
+                child: Text(
                   'Ad soyad ve telefonla ekle',
                   style: TextStyle(
                     color: kAdminAccent,

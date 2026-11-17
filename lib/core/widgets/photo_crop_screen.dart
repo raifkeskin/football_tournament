@@ -284,7 +284,7 @@ class _PhotoCropScreenState extends State<_PhotoCropScreen> {
                     height: 18,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Text(
+                : Text(
                     'Kaydet',
                     style: TextStyle(
                       color: kAdminAccent,

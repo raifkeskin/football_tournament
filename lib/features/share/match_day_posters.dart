@@ -100,10 +100,7 @@ Widget _brand(double u) => Row(
   children: [
     AppLogo(size: 7.4 * u),
     SizedBox(width: 1.4 * u),
-    Text(
-      'LİG MASASI',
-      style: _cond(3.6 * u, spacing: 0.3 * u),
-    ),
+    Text('LİG MASASI', style: _cond(3.6 * u, spacing: 0.3 * u)),
   ],
 );
 
@@ -121,7 +118,11 @@ Widget _leagueRow(MatchDayPosterData d, double u, {bool center = false}) {
   if (center) {
     return Column(
       mainAxisSize: MainAxisSize.min,
-      children: [logo, SizedBox(height: 1.4 * u), name],
+      children: [
+        logo,
+        SizedBox(height: 1.4 * u),
+        name,
+      ],
     );
   }
   return Row(
@@ -268,15 +269,16 @@ class MatchDayTicketPoster extends StatelessWidget {
                   Text(
                     'MAÇ GÜNÜ',
                     maxLines: 1,
-                    style: _cond(
-                      st.isPost ? 15 * u : 19 * u,
-                      italic: true,
-                      height: 0.9,
-                    ).copyWith(
-                      shadows: const [
-                        Shadow(color: Color(0x66000000), blurRadius: 10),
-                      ],
-                    ),
+                    style:
+                        _cond(
+                          st.isPost ? 15 * u : 19 * u,
+                          italic: true,
+                          height: 0.9,
+                        ).copyWith(
+                          shadows: const [
+                            Shadow(color: Color(0x66000000), blurRadius: 10),
+                          ],
+                        ),
                   ),
                 ],
               ),
@@ -512,7 +514,11 @@ class MatchDayTeamPoster extends StatelessWidget {
                             'BUGÜN',
                             if (d.week != null) '${d.week}. HAFTA',
                           ].join(' · '),
-                          style: _cond(4 * u * k, color: _ink, spacing: 0.5 * u),
+                          style: _cond(
+                            4 * u * k,
+                            color: _ink,
+                            spacing: 0.5 * u,
+                          ),
                         ),
                       ),
                     ),
@@ -550,7 +556,10 @@ class MatchDayTeamPoster extends StatelessWidget {
                     Row(
                       children: [
                         Text(
-                          [d.dayLabel, d.time].where((x) => x.isNotEmpty).join(' '),
+                          [
+                            d.dayLabel,
+                            d.time,
+                          ].where((x) => x.isNotEmpty).join(' '),
                           style: _cond(3.8 * u * k, spacing: 0.25 * u),
                         ),
                         SizedBox(width: 3 * u),
@@ -574,9 +583,10 @@ class MatchDayTeamPoster extends StatelessWidget {
                             style: _cond(3.4 * u * k, spacing: 0.3 * u),
                           ),
                           SizedBox(width: 1.2 * u),
-                          for (final r in d.form.length > 5
-                              ? d.form.sublist(d.form.length - 5)
-                              : d.form)
+                          for (final r
+                              in d.form.length > 5
+                                  ? d.form.sublist(d.form.length - 5)
+                                  : d.form)
                             formBox(r),
                           const Spacer(),
                           Text(
@@ -602,11 +612,27 @@ class MatchDayTeamPoster extends StatelessWidget {
 }
 
 const _months = [
-  'OCAK', 'ŞUBAT', 'MART', 'NİSAN', 'MAYIS', 'HAZİRAN',
-  'TEMMUZ', 'AĞUSTOS', 'EYLÜL', 'EKİM', 'KASIM', 'ARALIK',
+  'OCAK',
+  'ŞUBAT',
+  'MART',
+  'NİSAN',
+  'MAYIS',
+  'HAZİRAN',
+  'TEMMUZ',
+  'AĞUSTOS',
+  'EYLÜL',
+  'EKİM',
+  'KASIM',
+  'ARALIK',
 ];
 const _days = [
-  'PAZARTESİ', 'SALI', 'ÇARŞAMBA', 'PERŞEMBE', 'CUMA', 'CUMARTESİ', 'PAZAR',
+  'PAZARTESİ',
+  'SALI',
+  'ÇARŞAMBA',
+  'PERŞEMBE',
+  'CUMA',
+  'CUMARTESİ',
+  'PAZAR',
 ];
 
 /// "14 KASIM CUMARTESİ"

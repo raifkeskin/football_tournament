@@ -97,6 +97,7 @@ import '../../../core/widgets/youtube_player_page.dart'
         YoutubePlayerFrame;
 import '../utils/season_match_settings.dart';
 import '../../team/screens/groups_screen.dart' show StandingsView;
+import '../../../core/services/app_accent.dart';
 
 // --- YARDIMCI WIDGETLAR ---
 
@@ -1146,12 +1147,12 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                         const SizedBox(width: 8),
                         InkWell(
                           onTap: () => _openPitchLocation(context, location),
-                          child: const Padding(
+                          child: Padding(
                             padding: EdgeInsets.symmetric(vertical: 1),
                             child: Text(
                               'Yol tarifi ›',
                               style: TextStyle(
-                                color: Color(0xFF34D399),
+                                color: AppAccent.light,
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w800,
                                 shadows: _hdrShadow,
@@ -2008,7 +2009,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                                     controller: _tabController,
                                     dividerColor: Colors.transparent,
                                     indicatorSize: TabBarIndicatorSize.tab,
-                                    indicatorColor: const Color(0xFF10B981),
+                                    indicatorColor: kAdminAccent,
                                     indicatorWeight: 3,
                                     labelColor: Colors.white,
                                     unselectedLabelColor: Colors.white60,
@@ -2494,11 +2495,9 @@ class _MediaAdderDialogState extends State<_MediaAdderDialog> {
       margin: const EdgeInsets.only(top: 10),
       padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
       decoration: BoxDecoration(
-        color: const Color(0xFF10B981).withValues(alpha: 0.08),
+        color: kAdminAccent.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: const Color(0xFF10B981).withValues(alpha: 0.35),
-        ),
+        border: Border.all(color: kAdminAccent.withValues(alpha: 0.35)),
       ),
       child: Row(
         children: [
@@ -8952,7 +8951,7 @@ class _GoalScoreChip extends StatelessWidget {
       color: on ? const Color(0xFF273449) : null,
       border: Border(
         bottom: BorderSide(
-          color: on ? (color ?? const Color(0xFF10B981)) : Colors.transparent,
+          color: on ? (color ?? kAdminAccent) : Colors.transparent,
           width: 2,
         ),
       ),

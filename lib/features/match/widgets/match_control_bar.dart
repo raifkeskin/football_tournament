@@ -211,7 +211,7 @@ class _MatchControlBarState extends State<MatchControlBar> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.sports_rounded, color: kAdminAccent, size: 18),
+            Icon(Icons.sports_rounded, color: kAdminAccent, size: 18),
             const SizedBox(width: 6),
             const Flexible(
               child: Text(

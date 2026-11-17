@@ -471,7 +471,7 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.add_photo_alternate_outlined,
                       color: kAdminAccent,
                       size: 26,
@@ -627,9 +627,7 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
                               ),
                               focusedBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                borderSide: const BorderSide(
-                                  color: kAdminAccent,
-                                ),
+                                borderSide: BorderSide(color: kAdminAccent),
                               ),
                             ),
                           ),
@@ -668,9 +666,7 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
                               ),
                               focusedBorder: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(12),
-                                borderSide: const BorderSide(
-                                  color: kAdminAccent,
-                                ),
+                                borderSide: BorderSide(color: kAdminAccent),
                               ),
                             ),
                           ),
@@ -751,7 +747,7 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
                       child: ElevatedButton(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: kAdminAccent,
-                          foregroundColor: Colors.white,
+                          foregroundColor: kAdminOnAccent,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
                           ),
@@ -824,7 +820,7 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
     final busy = _busyIds.contains(doc.id);
     final image = (doc.imageUrl ?? '').trim();
     final likes = doc.likeCount > 0 ? ' · ${doc.likeCount} beğeni' : '';
-    const published = kAdminAccent;
+    final published = kAdminAccent;
     const draft = Color(0xFFF59E0B);
 
     return Container(
@@ -837,7 +833,7 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
           if (showTournament || doc.regionId != null) ...[
             Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.emoji_events_outlined,
                   size: 14,
                   color: kAdminAccent,
@@ -852,7 +848,7 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
                     ].where((t) => t.isNotEmpty).join(' · '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: kAdminAccent,
                       fontSize: 12,
                       fontWeight: FontWeight.w800,
@@ -929,7 +925,7 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
                 ),
               ),
               if (busy)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.all(8),
                   child: SizedBox(
                     width: 18,
@@ -1030,7 +1026,7 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
           heroTag: null,
           tooltip: 'Haber Ekle',
           backgroundColor: kAdminAccent,
-          foregroundColor: Colors.white,
+          foregroundColor: kAdminOnAccent,
           onPressed: () => _openNewsForm(),
           child: const Icon(Icons.post_add_rounded, size: 26),
         ),
@@ -1067,9 +1063,7 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
       stream: _leaguesStream,
       builder: (context, tSnap) {
         if (!tSnap.hasData) {
-          return const Center(
-            child: CircularProgressIndicator(color: kAdminAccent),
-          );
+          return Center(child: CircularProgressIndicator(color: kAdminAccent));
         }
         // Admin her turnuvayı; kurucu ve bölge sorumlusu kendininkileri.
         final allowed = session.panelLeagueIds;
@@ -1112,7 +1106,7 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
                       ),
                 builder: (context, snapshot) {
                   if (!snapshot.hasData) {
-                    return const Center(
+                    return Center(
                       child: CircularProgressIndicator(color: kAdminAccent),
                     );
                   }

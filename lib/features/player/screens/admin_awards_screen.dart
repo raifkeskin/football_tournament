@@ -41,7 +41,7 @@ class _AdminAwardsScreenState extends State<AdminAwardsScreen> {
     ),
     focusedBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(12),
-      borderSide: const BorderSide(color: kAdminAccent),
+      borderSide: BorderSide(color: kAdminAccent),
     ),
   );
 
@@ -91,7 +91,7 @@ class _AdminAwardsScreenState extends State<AdminAwardsScreen> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Row(
+                    Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Icon(Icons.emoji_events_outlined, color: kAdminAccent),
@@ -130,7 +130,7 @@ class _AdminAwardsScreenState extends State<AdminAwardsScreen> {
                       child: ElevatedButton(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: kAdminAccent,
-                          foregroundColor: Colors.white,
+                          foregroundColor: kAdminOnAccent,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
                           ),
@@ -267,7 +267,7 @@ class _AdminAwardsScreenState extends State<AdminAwardsScreen> {
         stream: _leaguesStream,
         builder: (context, leaguesSnap) {
           if (!leaguesSnap.hasData) {
-            return const Center(
+            return Center(
               child: CircularProgressIndicator(color: kAdminAccent),
             );
           }
@@ -311,7 +311,7 @@ class _AdminAwardsScreenState extends State<AdminAwardsScreen> {
                   stream: _leagueService.watchAwardsForLeague(leagueId),
                   builder: (context, awardsSnap) {
                     if (!awardsSnap.hasData) {
-                      return const Center(
+                      return Center(
                         child: CircularProgressIndicator(color: kAdminAccent),
                       );
                     }

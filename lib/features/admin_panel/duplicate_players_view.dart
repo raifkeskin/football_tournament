@@ -66,10 +66,7 @@ class _Pair {
       transferOpen = m['transfer_open'] == true,
       shared = [
         for (final x in (m['shared'] as List? ?? const []))
-          (
-            aTeam: '${x['a_team']}',
-            bTeam: '${x['b_team']}',
-          ),
+          (aTeam: '${x['a_team']}', bTeam: '${x['b_team']}'),
       ],
       kind = '${m['kind'] ?? 'name'}',
       bothAccounts = m['both_accounts'] == true;
@@ -135,9 +132,7 @@ class _DuplicatePlayersViewState extends State<DuplicatePlayersView> {
   @override
   Widget build(BuildContext context) {
     if (_loading && _pairs.isEmpty) {
-      return const Center(
-        child: CircularProgressIndicator(color: kAdminAccent),
-      );
+      return Center(child: CircularProgressIndicator(color: kAdminAccent));
     }
     if (_error != null) {
       return Center(
@@ -258,7 +253,9 @@ class _PairCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    pair.b.name == a.name ? a.name : '${a.name} / ${pair.b.name}',
+                    pair.b.name == a.name
+                        ? a.name
+                        : '${a.name} / ${pair.b.name}',
                     style: const TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.w800,

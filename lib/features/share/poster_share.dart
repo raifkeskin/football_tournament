@@ -20,6 +20,7 @@ import '../../core/utils/string_utils.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
 import 'poster_background.dart';
+import '../../core/services/app_accent.dart';
 
 /// Afişlerin hikâye boyutu (mantıksal); paylaşırken 3x çizilir → 1080×1920.
 /// Gönderi boyutu için [PosterFormat.post].
@@ -250,7 +251,7 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
     final chosen = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF0F3133),
+      backgroundColor: AppAccent.dialogFlat,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
       ),
@@ -822,7 +823,7 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                           ),
                           style: FilledButton.styleFrom(
                             backgroundColor: kAdminAccent,
-                            foregroundColor: Colors.white,
+                            foregroundColor: kAdminOnAccent,
                             minimumSize: const Size.fromHeight(40),
                             padding: const EdgeInsets.symmetric(horizontal: 10),
                             shape: RoundedRectangleBorder(
@@ -910,7 +911,7 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                       child: AspectRatio(
                         aspectRatio: size.width / size.height,
                         child: !done
-                            ? const Center(
+                            ? Center(
                                 child: CircularProgressIndicator(
                                   color: kAdminAccent,
                                 ),
@@ -994,7 +995,7 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                     if (_notice!.gallery)
                       TextButton(
                         onPressed: () => Gal.open(),
-                        child: const Text(
+                        child: Text(
                           'GALERİDE AÇ',
                           style: TextStyle(
                             color: kAdminAccent,

@@ -1,0 +1,132 @@
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'active_tournament.dart';
+
+/// Uygulamanın vurgu rengi (seçili sekme, ana düğme, pencere başlığı,
+/// onay kutusu…). Varsayılan yeşil; kullanıcı menüden "Turnuva Teması"nı
+/// açarsa seçili turnuvanın ana renginden türetilir (2026-11-17).
+///
+/// Okunabilirlik: renk koyu zeminde en az 3.2:1 karşıtlığa kadar açılır;
+/// ana renk renksizse (gri / siyah / beyaz) ikinci renk kullanılır. Vurgu
+/// üstündeki yazı rengi [onColor] ile siyah ya da beyaz seçilir.
+class AppAccent {
+  AppAccent._();
+
+  static const defaultColor = Color(0xFF10B981);
+  static const _bg = Color(0xFF0F172A);
+  static const _kPref = 'tournament_theme_on';
+
+  /// Menüdeki "Turnuva Teması" anahtarı (bu cihazda saklanır).
+  static final enabled = ValueNotifier<bool>(false);
+
+  /// Etkin vurgu rengi.
+  static final color = ValueNotifier<Color>(defaultColor);
+
+  /// Turnuva teması şu an uygulanıyor mu (anahtar açık + turnuva renkli).
+  static bool get active => color.value != defaultColor;
+
+  /// Vurgunun üstündeki yazı / ikon rengi.
+  static Color get onColor => onColorFor(color.value);
+
+  /// Vurgunun açık tonu (koyu zeminde küçük yazılar, eski 0xFF34D399).
+  static Color get light {
+    if (!active) return const Color(0xFF34D399);
+    final h = HSLColor.fromColor(color.value);
+    return h.withLightness((h.lightness + 0.08).clamp(0.0, 0.85)).toColor();
+  }
+
+  /// Pencere zemininin koyu (vurgu tonlu) ucu; eskisi koyu yeşil.
+  static Color get dialogDeep => active
+      ? Color.lerp(color.value, const Color(0xFF0B1322), 0.66)!
+      : const Color(0xFF064E3B);
+
+  /// Düz pencere / menü zemini (afiş penceresi); eskisi koyu camgöbeği.
+  static Color get dialogFlat => active
+      ? Color.lerp(color.value, const Color(0xFF0B1322), 0.84)!
+      : const Color(0xFF0F3133);
+
+  static bool _started = false;
+
+  /// Açılışta bir kez: kayıtlı tercihi okur ve turnuva değişince rengi
+  /// yeniden hesaplar.
+  static Future<void> init() async {
+    if (_started) return;
+    _started = true;
+    try {
+      final p = await SharedPreferences.getInstance();
+      enabled.value = p.getBool(_kPref) ?? false;
+    } catch (_) {}
+    ActiveTournament.theme.addListener(_recompute);
+    enabled.addListener(_recompute);
+    _recompute();
+  }
+
+  static Future<void> setEnabled(bool on) async {
+    enabled.value = on;
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setBool(_kPref, on);
+    } catch (_) {}
+  }
+
+  static void _recompute() {
+    final t = ActiveTournament.theme.value;
+    final next = !enabled.value || t == null
+        ? defaultColor
+        : fromTournament(t.primary, t.secondary);
+    if (next == color.value) return;
+    color.value = next;
+    _rebuildAll();
+  }
+
+  /// Vurgu sabit değil (getter); değişince tüm ağaç yeniden çizilir.
+  /// Seyrek olur: anahtar ya da turnuva değişince.
+  static void _rebuildAll() {
+    final binding = WidgetsBinding.instance;
+    // Çizim ortasında tetiklenebilir (turnuva değişimi): bir sonraki kareye.
+    binding.addPostFrameCallback((_) {
+      final root = binding.rootElement;
+      if (root == null) return;
+      void mark(Element e) {
+        e.markNeedsBuild();
+        e.visitChildren(mark);
+      }
+
+      root.visitChildren(mark);
+    });
+    binding.scheduleFrame();
+  }
+
+  /// Turnuva renklerinden okunur vurgu: ana renk (renksizse ikinci).
+  static Color fromTournament(Color primary, Color secondary) {
+    bool grayish(Color c) {
+      final h = HSLColor.fromColor(c);
+      return h.saturation < 0.18 || h.lightness < 0.06 || h.lightness > 0.94;
+    }
+
+    final base = grayish(primary) && !grayish(secondary) ? secondary : primary;
+    return readable(base);
+  }
+
+  /// Koyu zeminde okunana dek rengi açar (tonu korur).
+  static Color readable(Color c) {
+    var h = HSLColor.fromColor(c);
+    var out = c;
+    for (var i = 0; i < 45 && _contrast(out, _bg) < 3.2; i++) {
+      h = h.withLightness((h.lightness + 0.02).clamp(0.0, 0.92));
+      out = h.toColor();
+    }
+    return out;
+  }
+
+  static Color onColorFor(Color c) =>
+      _contrast(c, Colors.black) >= _contrast(c, Colors.white)
+      ? const Color(0xFF0B1322)
+      : Colors.white;
+
+  static double _contrast(Color a, Color b) {
+    final x = a.computeLuminance(), y = b.computeLuminance();
+    return (x > y ? x + 0.05 : y + 0.05) / (x > y ? y + 0.05 : x + 0.05);
+  }
+}

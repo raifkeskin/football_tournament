@@ -545,7 +545,7 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
                                     children: [
                                       IconButton(
                                         tooltip: 'Azalt',
-                                        icon: const Icon(
+                                        icon: Icon(
                                           Icons.remove_circle_outline_rounded,
                                           color: kAdminAccent,
                                         ),
@@ -558,7 +558,7 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
                                       ),
                                       IconButton(
                                         tooltip: 'Artır',
-                                        icon: const Icon(
+                                        icon: Icon(
                                           Icons.add_circle_outline_rounded,
                                           color: kAdminAccent,
                                         ),
@@ -604,7 +604,7 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
                                       children: [
                                         IconButton(
                                           tooltip: 'Azalt',
-                                          icon: const Icon(
+                                          icon: Icon(
                                             Icons.remove_circle_outline_rounded,
                                             color: kAdminAccent,
                                           ),
@@ -625,7 +625,7 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
                                         ),
                                         IconButton(
                                           tooltip: 'Artır',
-                                          icon: const Icon(
+                                          icon: Icon(
                                             Icons.add_circle_outline_rounded,
                                             color: kAdminAccent,
                                           ),
@@ -957,7 +957,7 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
                                         children: [
                                           IconButton(
                                             tooltip: 'Kodu paylaş',
-                                            icon: const Icon(
+                                            icon: Icon(
                                               Icons.share_rounded,
                                               color: kAdminAccent,
                                             ),
@@ -1201,7 +1201,7 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
             );
           }
           if (!snapshot.hasData) {
-            return const Center(
+            return Center(
               child: CircularProgressIndicator(color: kAdminAccent),
             );
           }

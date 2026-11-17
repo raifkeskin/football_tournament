@@ -751,7 +751,8 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
           .neq('team_id', _target.teamId)
           .limit(1);
       if (cur.isNotEmpty) {
-        final from = '${(cur.first['teams'] as Map?)?['name'] ?? 'başka bir takım'}';
+        final from =
+            '${(cur.first['teams'] as Map?)?['name'] ?? 'başka bir takım'}';
         if (!mounted) return;
         final ok = await showAdminConfirmDialog(
           context: context,
@@ -871,7 +872,7 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
                   'Transfer dönemi açıkken ve çift takım izni verildiyse '
                   'iki takımda da yer alabilir.'
             : msg.contains('pending_actions_one_open_per_player') ||
-                msg.contains('23505')
+                  msg.contains('23505')
             ? '$name için zaten onay bekleyen bir talep var.'
             : friendlyErrorText(msg),
       );
@@ -944,7 +945,7 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
               target: _target,
               onTap: _changeTarget,
               trailing: multi
-                  ? const Padding(
+                  ? Padding(
                       padding: EdgeInsets.only(left: 8),
                       child: Text(
                         'Değiştir',
@@ -1016,9 +1017,7 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
 
   Widget _list() {
     if (_loading && _rows.isEmpty) {
-      return const Center(
-        child: CircularProgressIndicator(color: kAdminAccent),
-      );
+      return Center(child: CircularProgressIndicator(color: kAdminAccent));
     }
     final message =
         _error ??
@@ -1050,7 +1049,7 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
               itemCount: _rows.length + (_rows.length < _total ? 1 : 0),
               separatorBuilder: (_, _) => const SizedBox(height: 6),
               itemBuilder: (_, i) => i >= _rows.length
-                  ? const Padding(
+                  ? Padding(
                       padding: EdgeInsets.all(16),
                       child: Center(
                         child: CircularProgressIndicator(color: kAdminAccent),
@@ -1177,7 +1176,7 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
             child: sent
                 ? TextButton(
                     onPressed: null,
-                    child: const Text(
+                    child: Text(
                       'Talep ✓',
                       style: TextStyle(
                         color: kAdminAccent,

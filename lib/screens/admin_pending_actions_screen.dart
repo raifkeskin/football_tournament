@@ -318,7 +318,7 @@ class _AdminPendingActionsScreenState extends State<AdminPendingActionsScreen> {
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: kAdminAccent),
+                      borderSide: BorderSide(color: kAdminAccent),
                     ),
                   ),
                 ),
@@ -460,7 +460,7 @@ class _AdminPendingActionsScreenState extends State<AdminPendingActionsScreen> {
       body: Column(
         children: [
           _filterBar(),
-          if (_busy) const LinearProgressIndicator(color: kAdminAccent),
+          if (_busy) LinearProgressIndicator(color: kAdminAccent),
           Expanded(child: _list()),
         ],
       ),
@@ -738,7 +738,7 @@ class _AdminPendingActionsScreenState extends State<AdminPendingActionsScreen> {
             child: ElevatedButton(
               style: ElevatedButton.styleFrom(
                 backgroundColor: kAdminAccent,
-                foregroundColor: Colors.white,
+                foregroundColor: kAdminOnAccent,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
@@ -813,7 +813,7 @@ class _AdminPendingActionsScreenState extends State<AdminPendingActionsScreen> {
           const SizedBox(height: 2),
           Text(
             _seasonTitles[a.seasonId] ?? '-',
-            style: const TextStyle(color: kAdminAccent, fontSize: 12),
+            style: TextStyle(color: kAdminAccent, fontSize: 12),
           ),
           const SizedBox(height: 6),
           info('Takım', _teamNames[a.teamId] ?? '-'),

@@ -8,6 +8,7 @@ import '../../auth/screens/login_screen.dart';
 import '../../../core/services/active_tournament.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/widgets/web_safe_image.dart';
+import '../../../core/services/app_accent.dart';
 import '../../../core/services/app_settings.dart';
 import '../../../core/services/league_access.dart';
 import '../../match/screens/broadcast_guide_screen.dart';
@@ -766,6 +767,12 @@ class _MenuDrawer extends StatelessWidget {
                             ),
                           if (loggedIn && RosterAddAccess.visible(session))
                             _rosterAddTile(context),
+                          // Turnuva Teması: vurgu rengi seçili turnuvadan
+                          // (admin her zaman; diğerleri ayar açıksa).
+                          if (t != null &&
+                              (session.isAdmin ||
+                                  AppSettings.tournamentThemeEnabled.value))
+                            _themeTile(t),
                         ],
                       ),
                     ),
@@ -1024,6 +1031,88 @@ class _MenuDrawer extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+
+  /// "Turnuva Teması" anahtarı: açıkken uygulamanın vurgu rengi seçili
+  /// turnuvanın renginden gelir; kapalıyken orijinal yeşil. Cihazda saklanır.
+  Widget _themeTile(TournamentTheme t) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: AppAccent.enabled,
+      builder: (context, on, _) {
+        final preview = AppAccent.fromTournament(t.primary, t.secondary);
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Material(
+            color: _surface,
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () => AppAccent.setEnabled(!on),
+              child: Container(
+                height: 58,
+                padding: const EdgeInsets.only(left: 10, right: 4),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.06),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(10),
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [preview, t.secondary],
+                        ),
+                      ),
+                      child: Icon(
+                        Icons.palette_rounded,
+                        color: AppAccent.onColorFor(preview),
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Turnuva Teması',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            on ? 'Turnuva renkleri' : 'Orijinal renkler',
+                            style: const TextStyle(
+                              color: Colors.white54,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Switch.adaptive(
+                      value: on,
+                      activeTrackColor: preview,
+                      onChanged: AppAccent.setEnabled,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 

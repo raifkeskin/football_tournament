@@ -416,7 +416,7 @@ class _PhoneVerifyCardState extends State<PhoneVerifyCard> {
     padding: const EdgeInsets.fromLTRB(4, 0, 4, 0),
     child: Row(
       children: [
-        const Icon(Icons.check_circle, color: kAdminAccent, size: 18),
+        Icon(Icons.check_circle, color: kAdminAccent, size: 18),
         const SizedBox(width: 8),
         Text(
           '${formatPhoneRaw10(raw10)} doğrulandı',
@@ -465,7 +465,7 @@ class _PhoneVerifyCardState extends State<PhoneVerifyCard> {
         padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
         child: Row(
           children: [
-            const Icon(Icons.check_circle, color: kAdminAccent, size: 18),
+            Icon(Icons.check_circle, color: kAdminAccent, size: 18),
             const SizedBox(width: 8),
             Text(
               '${formatPhoneRaw10(raw10)} doğrulandı',

@@ -542,10 +542,7 @@ class _DirectoryPickerState extends State<_DirectoryPicker> {
                       radius: 20,
                       backgroundColor: const Color(0xFF064E3B),
                       child: c.avatarUrl == null
-                          ? const Icon(
-                              Icons.person_rounded,
-                              color: kAdminAccent,
-                            )
+                          ? Icon(Icons.person_rounded, color: kAdminAccent)
                           : ClipOval(
                               child: WebSafeImage(
                                 url: c.avatarUrl!,
@@ -565,7 +562,7 @@ class _DirectoryPickerState extends State<_DirectoryPicker> {
                       c.displayTitle,
                       style: const TextStyle(color: kAdminMuted, fontSize: 12),
                     ),
-                    trailing: const Icon(
+                    trailing: Icon(
                       Icons.add_circle_outline_rounded,
                       color: kAdminAccent,
                     ),
@@ -577,7 +574,7 @@ class _DirectoryPickerState extends State<_DirectoryPicker> {
                 label: const Text('Yeni kişi ekle'),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: kAdminAccent,
-                  side: const BorderSide(color: kAdminAccent),
+                  side: BorderSide(color: kAdminAccent),
                   minimumSize: const Size.fromHeight(46),
                 ),
               ),
@@ -742,7 +739,9 @@ class _MediaCreditFormState extends State<MediaCreditForm> {
       MediaCreditFeed.notifyChanged(widget.leagueId);
       if (mounted) Navigator.of(context).pop(created ?? old);
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Kaydedilemedi: ${friendlyErrorText(e)}')));
+      messenger.showSnackBar(
+        SnackBar(content: Text('Kaydedilemedi: ${friendlyErrorText(e)}')),
+      );
       if (mounted) setState(() => _saving = false);
     }
   }

@@ -597,7 +597,7 @@ class _AdminPenaltyManagementScreenState
                       builder: (context, allowedSnap) {
                         if (allowedSnap.connectionState !=
                             ConnectionState.done) {
-                          return const Center(
+                          return Center(
                             child: CircularProgressIndicator(
                               color: kAdminAccent,
                             ),

@@ -1216,7 +1216,7 @@ class _AddVideoDialogState extends State<_AddVideoDialog> {
                     future: _cands,
                     builder: (context, snap) {
                       if (!snap.hasData) {
-                        return const Padding(
+                        return Padding(
                           padding: EdgeInsets.all(8),
                           child: LinearProgressIndicator(color: kAdminAccent),
                         );
@@ -1260,7 +1260,7 @@ class _AddVideoDialogState extends State<_AddVideoDialog> {
                   decoration: _inputDecoration('instagram.com/reel/…').copyWith(
                     suffixIcon: TextButton(
                       onPressed: _paste,
-                      child: const Text(
+                      child: Text(
                         'Yapıştır',
                         style: TextStyle(
                           color: kAdminAccent,
@@ -1367,7 +1367,7 @@ class _AddVideoDialogState extends State<_AddVideoDialog> {
                     onPressed: _busy ? null : _pickCover,
                     child: Text(
                       c == null ? 'Fotoğraf seç' : 'Değiştir',
-                      style: const TextStyle(
+                      style: TextStyle(
                         color: kAdminAccent,
                         fontWeight: FontWeight.w800,
                       ),
@@ -1407,7 +1407,7 @@ class _AddVideoDialogState extends State<_AddVideoDialog> {
     ),
     focusedBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(12),
-      borderSide: const BorderSide(color: kAdminAccent, width: 1.5),
+      borderSide: BorderSide(color: kAdminAccent, width: 1.5),
     ),
   );
 }
@@ -1548,7 +1548,7 @@ class _VideoTagPickerState extends State<VideoTagPicker> {
                     fontSize: 12.5,
                   ),
                   backgroundColor: kAdminAccent.withValues(alpha: 0.25),
-                  side: const BorderSide(color: kAdminAccent),
+                  side: BorderSide(color: kAdminAccent),
                 ),
             ],
           ),
@@ -1590,10 +1590,7 @@ class _VideoTagPickerState extends State<VideoTagPicker> {
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(
-                      color: kAdminAccent,
-                      width: 1.5,
-                    ),
+                    borderSide: BorderSide(color: kAdminAccent, width: 1.5),
                   ),
                 ),
               ),
@@ -1605,7 +1602,7 @@ class _VideoTagPickerState extends State<VideoTagPicker> {
               label: const Text('Seç'),
               style: OutlinedButton.styleFrom(
                 foregroundColor: kAdminAccent,
-                side: const BorderSide(color: kAdminAccent),
+                side: BorderSide(color: kAdminAccent),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12,
                   vertical: 12,

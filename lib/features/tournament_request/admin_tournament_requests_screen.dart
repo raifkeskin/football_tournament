@@ -19,7 +19,8 @@ class AdminTournamentRequestsScreen extends StatefulWidget {
       _AdminTournamentRequestsScreenState();
 }
 
-const _statuses = <(String, String, Color)>[
+// Getter: vurgu rengi turnuva temasıyla değişebilir.
+List<(String, String, Color)> get _statuses => [
   ('new', 'Yeni', kRequestGold),
   ('contacted', 'Görüşüldü', Color(0xFF60A5FA)),
   ('offered', 'Teklif verildi', Color(0xFFA78BFA)),
@@ -36,7 +37,7 @@ enum _Filter { open, all, closed }
 bool _isClosed(Map<String, dynamic> r) => r['closed_at'] != null;
 
 /// Teklif sayfasından gelen cevap (tournament_offers.response).
-const _responses = <String, (String, Color)>{
+Map<String, (String, Color)> get _responses => {
   'accepted': ('Kabul edildi', kAdminAccent),
   'revision': ('Revize istendi', kRequestGold),
   'rejected': ('Reddedildi', Color(0xFFF87171)),
@@ -202,7 +203,7 @@ class _AdminTournamentRequestsScreenState
               ],
             ),
           ),
-          if (_busy) const LinearProgressIndicator(color: kAdminAccent),
+          if (_busy) LinearProgressIndicator(color: kAdminAccent),
           Expanded(
             child: _error != null
                 ? Center(

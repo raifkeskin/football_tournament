@@ -84,7 +84,7 @@ class _PushCardState extends State<PushCard> {
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
         onTap: () => NotificationSettingsScreen.open(context),
-        child: const Padding(
+        child: Padding(
           padding: EdgeInsets.fromLTRB(16, 12, 10, 12),
           child: Row(
             children: [
@@ -148,7 +148,7 @@ class _PushCardState extends State<PushCard> {
             : 'Maç saati, gol, maç sonucu ve haberler için bu cihazda '
                   'bildirim alın.';
         action = _busy
-            ? const SizedBox(
+            ? SizedBox(
                 width: 22,
                 height: 22,
                 child: CircularProgressIndicator(

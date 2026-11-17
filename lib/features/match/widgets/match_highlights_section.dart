@@ -1512,7 +1512,7 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
                     ),
                   ),
                 ),
-                const Icon(Icons.edit_rounded, size: 16, color: kAdminAccent),
+                Icon(Icons.edit_rounded, size: 16, color: kAdminAccent),
               ],
             ),
           ],
@@ -1639,7 +1639,7 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
                   ),
                   child: Text(
                     score,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: kAdminAccent,
                       fontSize: 12,
                       fontWeight: FontWeight.w900,

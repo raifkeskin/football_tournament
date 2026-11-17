@@ -23,6 +23,8 @@ import '../../share/poster_background.dart';
 import '../../share/player_season_poster.dart';
 import '../../share/poster_share.dart';
 import '../../share/team_result_poster.dart';
+import '../../../core/widgets/admin_page.dart';
+import '../../../core/services/app_accent.dart';
 
 /// Ana sayfada "Bu hafta sen": giriş yapan futbolcunun son maçı (son 7 gün,
 /// bu turnuvada) için kart. Üstte gol/asist manşeti (yoksa doğrudan maç
@@ -629,7 +631,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
   }
 
   static const _gold = Color(0xFFE2B845);
-  static const _green = Color(0xFF34D399);
+  static Color get _green => AppAccent.light;
 
   @override
   Widget build(BuildContext context) {
@@ -690,9 +692,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
         padding: const EdgeInsets.symmetric(vertical: 14),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: const Color(0xFF10B981).withValues(alpha: 0.35),
-          ),
+          border: Border.all(color: kAdminAccent.withValues(alpha: 0.35)),
           gradient: const RadialGradient(
             center: Alignment.topLeft,
             radius: 1.6,
@@ -707,7 +707,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
               padding: const EdgeInsets.symmetric(horizontal: 14),
               child: Row(
                 children: [
-                  const Text(
+                  Text(
                     'BU HAFTA SEN',
                     style: TextStyle(
                       color: _green,
@@ -787,7 +787,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: i == tab
-                            ? const Color(0xFF10B981)
+                            ? kAdminAccent
                             : Colors.white.withValues(alpha: 0.08),
                         borderRadius: BorderRadius.circular(15),
                       ),
@@ -798,9 +798,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
                           fontWeight: FontWeight.w800,
                           fontSize: 13,
                           letterSpacing: 0.8,
-                          color: i == tab
-                              ? const Color(0xFF04211A)
-                              : Colors.white70,
+                          color: i == tab ? kAdminOnAccent : Colors.white70,
                         ),
                       ),
                     ),
@@ -841,9 +839,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
                       width: i == tab ? 16 : 6,
                       height: 6,
                       decoration: BoxDecoration(
-                        color: i == tab
-                            ? const Color(0xFF10B981)
-                            : Colors.white24,
+                        color: i == tab ? kAdminAccent : Colors.white24,
                         borderRadius: BorderRadius.circular(3),
                       ),
                     ),
@@ -1667,7 +1663,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
                 borderRadius: BorderRadius.circular(10),
               ),
               child: _posterBusy
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 62,
                       height: 16,
                       child: Center(
@@ -1676,18 +1672,18 @@ class _MyWeekCardState extends State<MyWeekCard> {
                           height: 16,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: Color(0xFF04211A),
+                            color: kAdminOnAccent,
                           ),
                         ),
                       ),
                     )
-                  : const Row(
+                  : Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
                           Icons.ios_share_rounded,
                           size: 16,
-                          color: Color(0xFF04211A),
+                          color: kAdminOnAccent,
                         ),
                         SizedBox(width: 6),
                         Text(
@@ -1697,7 +1693,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
                             fontWeight: FontWeight.w800,
                             fontSize: 14,
                             letterSpacing: 0.6,
-                            color: Color(0xFF04211A),
+                            color: kAdminOnAccent,
                           ),
                         ),
                       ],
@@ -1840,7 +1836,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
                 borderRadius: BorderRadius.circular(10),
               ),
               child: _posterBusy
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 62,
                       height: 16,
                       child: Center(
@@ -1849,18 +1845,18 @@ class _MyWeekCardState extends State<MyWeekCard> {
                           height: 16,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: Color(0xFF04211A),
+                            color: kAdminOnAccent,
                           ),
                         ),
                       ),
                     )
-                  : const Row(
+                  : Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
                           Icons.ios_share_rounded,
                           size: 16,
-                          color: Color(0xFF04211A),
+                          color: kAdminOnAccent,
                         ),
                         SizedBox(width: 6),
                         Text(
@@ -1870,7 +1866,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
                             fontWeight: FontWeight.w800,
                             fontSize: 14,
                             letterSpacing: 0.6,
-                            color: Color(0xFF04211A),
+                            color: kAdminOnAccent,
                           ),
                         ),
                       ],
@@ -2675,7 +2671,7 @@ class _MatchPhotoGallery extends StatefulWidget {
 }
 
 class _MatchPhotoGalleryState extends State<_MatchPhotoGallery> {
-  static const _green = Color(0xFF34D399);
+  static Color get _green => AppAccent.light;
   static const _gold = Color(0xFFE2B845);
 
   /// (id, url); id boşsa (okunamadı, kartdaki liste) yıldız yok.
@@ -2885,7 +2881,7 @@ class _MatchPhotoGalleryState extends State<_MatchPhotoGallery> {
           padding: const EdgeInsets.fromLTRB(16, 10, 6, 0),
           child: Row(
             children: [
-              const Text(
+              Text(
                 'MAÇIN FOTOĞRAFLARI',
                 style: TextStyle(
                   color: _green,
@@ -2920,7 +2916,7 @@ class _MatchPhotoGalleryState extends State<_MatchPhotoGallery> {
             ),
           ),
         if (_loading)
-          const LinearProgressIndicator(
+          LinearProgressIndicator(
             minHeight: 2,
             color: _green,
             backgroundColor: Colors.transparent,

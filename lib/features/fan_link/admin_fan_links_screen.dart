@@ -210,7 +210,7 @@ class _AdminFanLinksScreenState extends State<AdminFanLinksScreen> {
     padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
     child: Text(
       t,
-      style: const TextStyle(
+      style: TextStyle(
         color: kAdminAccent,
         fontSize: 12,
         fontWeight: FontWeight.w800,
