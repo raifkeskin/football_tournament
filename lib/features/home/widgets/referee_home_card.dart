@@ -4,6 +4,8 @@ import 'package:intl/intl.dart';
 import '../../../core/services/app_session.dart';
 import '../../referees/referee_service.dart';
 import '../../referees/referee_widgets.dart';
+import '../../../core/widgets/admin_page.dart';
+import '../../../core/services/app_accent.dart';
 
 /// Hakem hesabının ana sayfasında en üstte: sıradaki yöneteceği maç (büyük
 /// kart) ve sonraki maçları. Hakem olmayanda hiçbir şey çizilmez.
@@ -91,7 +93,7 @@ class _RefereeHomeCardState extends State<RefereeHomeCard> {
                     colors: [Color(0xFF1E3A2F), kRefCard],
                   ),
                   border: Border.all(
-                    color: const Color(0xFF10B981).withValues(alpha: 0.35),
+                    color: kAdminAccent.withValues(alpha: 0.35),
                   ),
                 ),
                 child: Column(
@@ -99,11 +101,11 @@ class _RefereeHomeCardState extends State<RefereeHomeCard> {
                   children: [
                     Row(
                       children: [
-                        const Expanded(
+                        Expanded(
                           child: Text(
                             'SIRADAKİ MAÇIN',
                             style: TextStyle(
-                              color: Color(0xFF34D399),
+                              color: AppAccent.light,
                               fontSize: 11,
                               fontWeight: FontWeight.w800,
                               letterSpacing: 0.9,
@@ -186,10 +188,10 @@ class _RefereeHomeCardState extends State<RefereeHomeCard> {
                       const SizedBox(height: 12),
                       Row(
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.location_on_outlined,
                             size: 16,
-                            color: Color(0xFF34D399),
+                            color: AppAccent.light,
                           ),
                           const SizedBox(width: 6),
                           Expanded(
@@ -202,10 +204,10 @@ class _RefereeHomeCardState extends State<RefereeHomeCard> {
                               ),
                             ),
                           ),
-                          const Text(
+                          Text(
                             'Maç detayı ›',
                             style: TextStyle(
-                              color: Color(0xFF34D399),
+                              color: AppAccent.light,
                               fontSize: 12.5,
                               fontWeight: FontWeight.w800,
                             ),

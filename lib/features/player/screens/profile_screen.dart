@@ -518,7 +518,7 @@ class _StaffHeaderCard extends StatefulWidget {
 }
 
 class _StaffHeaderCardState extends State<_StaffHeaderCard> {
-  static const _accent = Color(0xFF10B981);
+  static Color get _accent => kAdminAccent;
   bool _uploading = false;
 
   Future<void> _changePhoto() async {
@@ -598,7 +598,7 @@ class _StaffHeaderCardState extends State<_StaffHeaderCard> {
                         ),
                         child: ClipOval(
                           child: _uploading
-                              ? const ColoredBox(
+                              ? ColoredBox(
                                   color: Color(0xFF334155),
                                   child: Center(
                                     child: SizedBox(
@@ -692,7 +692,7 @@ class _StaffHeaderCardState extends State<_StaffHeaderCard> {
                         ),
                         child: Text(
                           widget.roleText,
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: _accent,
                             fontSize: 12,
                             fontWeight: FontWeight.w800,
@@ -729,7 +729,7 @@ class _RoleTabs extends StatelessWidget {
   final String secondLabel;
   final IconData secondIcon;
 
-  static const _accent = Color(0xFF10B981);
+  static Color get _accent => kAdminAccent;
 
   @override
   Widget build(BuildContext context) {
@@ -747,7 +747,7 @@ class _RoleTabs extends StatelessWidget {
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(10),
                 border: on
-                    ? const Border(bottom: BorderSide(color: _accent, width: 2))
+                    ? Border(bottom: BorderSide(color: _accent, width: 2))
                     : null,
               ),
               child: Row(

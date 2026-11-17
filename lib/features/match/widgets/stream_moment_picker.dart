@@ -99,7 +99,10 @@ class _PickerState extends State<_Picker> {
           ),
           FilledButton.icon(
             onPressed: onNow,
-            style: FilledButton.styleFrom(backgroundColor: kAdminAccent),
+            style: FilledButton.styleFrom(
+              backgroundColor: kAdminAccent,
+              foregroundColor: kAdminOnAccent,
+            ),
             icon: const Icon(Icons.my_location_rounded, size: 18),
             label: const Text(
               'ŞU AN',
@@ -144,7 +147,10 @@ class _PickerState extends State<_Picker> {
                   kickoff: _kickoff,
                   second: _second,
                 )),
-                style: FilledButton.styleFrom(backgroundColor: kAdminAccent),
+                style: FilledButton.styleFrom(
+                  backgroundColor: kAdminAccent,
+                  foregroundColor: kAdminOnAccent,
+                ),
                 child: const Text(
                   'KULLAN',
                   style: TextStyle(fontWeight: FontWeight.w800),

@@ -161,7 +161,7 @@ class _PlayoffViewState extends State<PlayoffView> {
   static const _line = Color(0xFF334155);
   static const _muted = Color(0xFF94A3B8);
   static const _gold = Color(0xFFFBBF24);
-  static const _green = Color(0xFF10B981);
+  static Color get _green => kAdminAccent;
   static const _red = Color(0xFFF87171);
 
   late final Stream<List<Map<String, dynamic>>> _matches = watchTableRows(

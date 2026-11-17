@@ -7,6 +7,7 @@ import '../../core/widgets/admin_page.dart';
 import '../../core/widgets/web_safe_image.dart';
 import '../player/widgets/player_card.dart';
 import '../team/screens/team_squad_screen.dart';
+import '../../core/services/app_accent.dart';
 
 /// Takip Listem: yıldızlanan turnuvalar, takımlar ve futbolcular; yıldıza
 /// dokununca takip bırakılır. Kişinin kendi takımı "OTOMATİK" (bırakılamaz).
@@ -32,7 +33,7 @@ class _Item {
 }
 
 class _FollowListScreenState extends State<FollowListScreen> {
-  static const _green = Color(0xFF34D399);
+  static Color get _green => AppAccent.light;
   static const _muted = Color(0xFF94A3B8);
 
   SupabaseClient get _sb => Supabase.instance.client;
@@ -200,7 +201,7 @@ class _FollowListScreenState extends State<FollowListScreen> {
                         ),
                       ),
                       if (own)
-                        const Text(
+                        Text(
                           'Takımın',
                           style: TextStyle(
                             color: _green,
@@ -250,7 +251,7 @@ class _FollowListScreenState extends State<FollowListScreen> {
           padding: const EdgeInsets.fromLTRB(2, 10, 2, 8),
           child: Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               color: _green,
               fontSize: 12,
               fontWeight: FontWeight.w800,
@@ -269,7 +270,7 @@ class _FollowListScreenState extends State<FollowListScreen> {
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 3),
         child: Material(
-          color: on ? const Color(0xFF10B981) : const Color(0xFF131D33),
+          color: on ? kAdminAccent : const Color(0xFF131D33),
           shape: StadiumBorder(
             side: BorderSide(
               color: on ? Colors.transparent : const Color(0xFF263248),

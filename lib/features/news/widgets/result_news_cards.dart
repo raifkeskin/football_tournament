@@ -5,7 +5,6 @@ import 'package:flutter/rendering.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/utils/string_utils.dart';
-import '../../../core/services/active_tournament.dart';
 import '../../../core/services/app_session.dart';
 import '../../../core/services/instagram_share.dart';
 import '../../../core/utils/team_colors.dart';
@@ -16,6 +15,7 @@ import '../../match/models/match.dart';
 import '../../match/widgets/match_weather.dart';
 import '../../match/screens/match_details_screen.dart';
 import '../../tournament/models/league_extras.dart';
+import '../../../core/services/app_accent.dart';
 
 const _card = Color(0xFF1E293B);
 const _center = Color(0xFF111827);
@@ -23,8 +23,7 @@ const _muted = Color(0xFF94A3B8);
 const _soft = Color(0xFFE2E8F0);
 const _heart = Color(0xFFF87171);
 
-Color _accent() =>
-    ActiveTournament.theme.value?.secondary ?? const Color(0xFF10B981);
+Color _accent() => AppAccent.band;
 
 /// Otomatik haberdeki bir takım (auto_data.home / away).
 class _Team {

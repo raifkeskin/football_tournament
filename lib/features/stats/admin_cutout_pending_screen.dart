@@ -7,7 +7,7 @@ import '../../core/widgets/web_safe_image.dart';
 const _card = Color(0xFF1E293B);
 const _muted = Color(0xFF94A3B8);
 const _soft = Color(0xFFE2E8F0);
-const _accent = Color(0xFF10B981);
+Color get _accent => kAdminAccent;
 const _warn = Color(0xFFF59E0B);
 
 /// Admin Dekupe Bekleyenler: fotoğrafı olup dizilişte dekupesi olmayan
@@ -82,9 +82,7 @@ class _AdminCutoutPendingScreenState extends State<AdminCutoutPendingScreen> {
             );
           }
           if (!snap.hasData) {
-            return const Center(
-              child: CircularProgressIndicator(color: _accent),
-            );
+            return Center(child: CircularProgressIndicator(color: _accent));
           }
           final pending = [
             for (final r in snap.data!)

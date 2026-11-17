@@ -15,7 +15,7 @@ const _bg = Color(0xFF0F172A);
 const _card = Color(0xFF131C2E);
 const _card2 = Color(0xFF1A2438);
 const _muted = Color(0xFF94A3B8);
-const _accent = Color(0xFF10B981);
+Color get _accent => kAdminAccent;
 const _live = Color(0xFFEF4444);
 const _gold = Color(0xFFFBBF24);
 
@@ -216,7 +216,7 @@ class _LiveDrawScreenState extends State<LiveDrawScreen> {
                       'Kura yüklenemedi, tekrar deneniyor…',
                       style: TextStyle(color: Colors.white70),
                     )
-                  : const CircularProgressIndicator(color: _accent),
+                  : CircularProgressIndicator(color: _accent),
             )
           : s.cancelled
           ? const Center(
@@ -507,7 +507,7 @@ class _LiveDrawScreenState extends State<LiveDrawScreen> {
               Container(
                 width: 46,
                 height: 46,
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   color: _accent,
                   shape: BoxShape.circle,
                 ),
@@ -556,7 +556,7 @@ class _LiveDrawScreenState extends State<LiveDrawScreen> {
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: _accent,
-                  foregroundColor: Colors.white,
+                  foregroundColor: kAdminOnAccent,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
                   ),

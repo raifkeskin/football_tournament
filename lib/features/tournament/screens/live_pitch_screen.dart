@@ -522,11 +522,7 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
             onPressed: () => widget.onSummary == null
                 ? _showSummary()
                 : widget.onSummary!(context),
-            icon: const Icon(
-              Icons.receipt_long_rounded,
-              color: _accent,
-              size: 18,
-            ),
+            icon: Icon(Icons.receipt_long_rounded, color: _accent, size: 18),
             label: const Text(
               'Maç özeti',
               style: TextStyle(
@@ -1456,7 +1452,7 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.check_circle_rounded, color: _accent, size: 18),
+            Icon(Icons.check_circle_rounded, color: _accent, size: 18),
             const SizedBox(width: 8),
             ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 320),

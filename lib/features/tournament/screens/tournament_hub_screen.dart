@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../core/services/app_accent.dart';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/utils/team_colors.dart';
@@ -333,7 +335,10 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
       stream: _leagueStream,
       builder: (context, leagueSnap) {
         final league = leagueSnap.data;
-        final accent = _color(league?.themeSecondary, const Color(0xFF10B981));
+        final accent = AppAccent.bandFor(
+          league?.id,
+          _color(league?.themeSecondary, const Color(0xFF10B981)),
+        );
         return StreamBuilder<List<Season>>(
           stream: _seasonsStream,
           builder: (context, seasonSnap) {

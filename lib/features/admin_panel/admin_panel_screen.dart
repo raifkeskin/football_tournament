@@ -34,6 +34,7 @@ import '../news/widgets/news_talk_widgets.dart';
 import '../match/models/match.dart';
 import '../match/screens/esame_edit_screen.dart';
 import '../match/screens/match_details_screen.dart';
+import '../../core/services/app_accent.dart';
 
 /// Menüdeki Yönetim Paneli: admin, kurucu başkan, bölge sorumlusu.
 /// Ayar kapalıyken (admin_panel_enabled) yalnız admin görür.
@@ -68,7 +69,7 @@ class AdminPanelStrip extends StatelessWidget {
         decoration: const BoxDecoration(
           border: Border(bottom: BorderSide(color: Color(0x5510B981))),
         ),
-        child: const Row(
+        child: Row(
           children: [
             Icon(
               Icons.dashboard_customize_rounded,
@@ -120,8 +121,8 @@ const _bg = Color(0xFF0E1626);
 const _card = Color(0xFF1A2436);
 const _line = Color(0xFF2B3A57);
 const _mid = Color(0xFF94A3B8);
-const _green = Color(0xFF10B981);
-const _greenText = Color(0xFF34D399);
+Color get _green => kAdminAccent;
+Color get _greenText => AppAccent.light;
 const _amber = Color(0xFFFBBF24);
 const _red = Color(0xFFF87171);
 
@@ -1691,17 +1692,16 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     );
   }
 
-  Widget _link(String label, VoidCallback onTap, {Color color = _greenText}) =>
-      TextButton(
-        style: TextButton.styleFrom(
-          foregroundColor: color,
-          minimumSize: const Size(0, 34),
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          visualDensity: VisualDensity.compact,
-        ),
-        onPressed: onTap,
-        child: Text(label, style: const TextStyle(fontWeight: FontWeight.w800)),
-      );
+  Widget _link(String label, VoidCallback onTap, {Color? color}) => TextButton(
+    style: TextButton.styleFrom(
+      foregroundColor: color ?? _greenText,
+      minimumSize: const Size(0, 34),
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      visualDensity: VisualDensity.compact,
+    ),
+    onPressed: onTap,
+    child: Text(label, style: const TextStyle(fontWeight: FontWeight.w800)),
+  );
 
   Widget _streamRow(Map m, {required String okText}) {
     final url = ((m['youtube_url'] as String?) ?? '').trim();
@@ -2062,7 +2062,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     String value,
     String? action,
     VoidCallback? onTap, {
-    Color color = _greenText,
+    Color? color,
   }) {
     final (mark, mc) = switch (state) {
       'ok' => ('✓ ', _greenText),
@@ -2114,7 +2114,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
               Text(
                 action,
                 style: TextStyle(
-                  color: color,
+                  color: color ?? _greenText,
                   fontSize: 13.5,
                   fontWeight: FontWeight.w800,
                 ),

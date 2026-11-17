@@ -1677,7 +1677,10 @@ class _PendingPenaltiesCardState extends State<_PendingPenaltiesCard> {
               const SizedBox(width: 10),
               Expanded(
                 child: FilledButton(
-                  style: FilledButton.styleFrom(backgroundColor: kAdminAccent),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: kAdminAccent,
+                    foregroundColor: kAdminOnAccent,
+                  ),
                   onPressed: busy ? null : () => _review(p, true),
                   child: busy
                       ? const SizedBox(

@@ -23,6 +23,7 @@ import '../../../core/utils/instagram_handle.dart';
 import '../../../core/utils/reveal_search.dart';
 import '../../../core/widgets/list_filter.dart';
 import '../../auth/widgets/phone_input.dart';
+import '../../../core/services/app_accent.dart';
 
 class AdminManageTeamsScreen extends StatefulWidget {
   const AdminManageTeamsScreen({
@@ -766,10 +767,10 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
                 fallbackIconSize: 44,
               );
             } else {
-              logo = const Icon(
+              logo = Icon(
                 Icons.shield_outlined,
                 size: 48,
-                color: Color(0xFF6EE7B7),
+                color: AppAccent.light,
               );
             }
 
@@ -1568,10 +1569,11 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
         tooltip: 'Takım Ekle',
         style: IconButton.styleFrom(
           backgroundColor: kAdminAccent,
+          foregroundColor: kAdminOnAccent,
           fixedSize: const Size(42, 42),
         ),
         onPressed: () => _openTeamFormSheet(),
-        icon: const Icon(Icons.group_add_rounded, color: Colors.white),
+        icon: Icon(Icons.group_add_rounded, color: kAdminOnAccent),
       ),
     ];
     return AdminPageScaffold(

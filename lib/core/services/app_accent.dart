@@ -46,6 +46,21 @@ class AppAccent {
       ? Color.lerp(color.value, const Color(0xFF0B1322), 0.84)!
       : const Color(0xFF0F3133);
 
+  /// Bant / menü / haber vurgusu: tema açıkken tek vurgu rengi; kapalıyken
+  /// eskisi gibi turnuvanın ikinci rengi (yoksa yeşil).
+  static Color get band => active
+      ? color.value
+      : (ActiveTournament.theme.value?.secondary ?? defaultColor);
+
+  /// Belirli bir turnuvanın ikinci rengi verildiğinde: o turnuva seçili
+  /// turnuvaysa ve tema açıksa vurgu; değilse verilen renk.
+  static Color bandFor(String? leagueId, Color fallback) =>
+      active &&
+          leagueId != null &&
+          leagueId == ActiveTournament.theme.value?.leagueId
+      ? color.value
+      : fallback;
+
   static bool _started = false;
 
   /// Açılışta bir kez: kayıtlı tercihi okur ve turnuva değişince rengi

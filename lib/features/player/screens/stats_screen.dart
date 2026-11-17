@@ -22,6 +22,8 @@ import '../../share/king_poster.dart';
 import '../../share/poster_background.dart';
 import '../../share/poster_share.dart';
 import '../../share/suspended_poster.dart';
+import '../../../core/widgets/admin_page.dart';
+import '../../../core/services/app_accent.dart';
 
 /// Bir sezonun oyuncu istatistikleri (gol, asist, maçın oyuncusu, kartlar).
 /// Başlık çubuğu yok; Turnuva Sayfası'nın İstatistik sekmesinde gösterilir.
@@ -291,7 +293,7 @@ class _MiniTeamLogo extends StatelessWidget {
 // Krallıklar: kategori düğmeleri, lider kartı ve çubuklu sıralama listesi.
 // ---------------------------------------------------------------------------
 
-const _accent = Color(0xFF10B981);
+Color get _accent => kAdminAccent;
 const _card = Color(0xFF1E293B);
 const _muted = Color(0xFF94A3B8);
 const _gold = Color(0xFFFBBF24);
@@ -1313,7 +1315,7 @@ class _PlayerAvatar extends StatelessWidget {
           : Text(
               initials,
               style: TextStyle(
-                color: const Color(0xFF6EE7B7),
+                color: AppAccent.light,
                 fontSize: size * 0.34,
                 fontWeight: FontWeight.w800,
               ),

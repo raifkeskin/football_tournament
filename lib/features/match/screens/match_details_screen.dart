@@ -2505,10 +2505,10 @@ class _MediaAdderDialogState extends State<_MediaAdderDialog> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Otomatik eklensin',
                   style: TextStyle(
-                    color: Color(0xFF6EE7B7),
+                    color: AppAccent.light,
                     fontSize: 13,
                     fontWeight: FontWeight.w800,
                   ),
@@ -2533,7 +2533,7 @@ class _MediaAdderDialogState extends State<_MediaAdderDialog> {
           ),
           IconButton(
             tooltip: 'Başlığı kopyala',
-            icon: const Icon(Icons.copy_rounded, color: Color(0xFF6EE7B7)),
+            icon: Icon(Icons.copy_rounded, color: AppAccent.light),
             onPressed: () async {
               await Clipboard.setData(ClipboardData(text: _broadcastTitle));
               if (!mounted) return;
@@ -7447,12 +7447,12 @@ class _MinutelessSummary extends StatelessWidget {
               storyUrl: c.storyUrl,
               title: r.name.isEmpty ? 'Gol' : r.name,
             ),
-            child: const Padding(
+            child: Padding(
               padding: EdgeInsets.all(2),
               child: Icon(
                 Icons.play_circle_fill_rounded,
                 size: 20,
-                color: Color(0xFF10B981),
+                color: kAdminAccent,
               ),
             ),
           ),
@@ -7695,7 +7695,7 @@ class _DetailEventTile extends StatelessWidget {
     final c = clip!;
     return Builder(
       builder: (context) => Material(
-        color: const Color(0xFF10B981).withValues(alpha: 0.18),
+        color: kAdminAccent.withValues(alpha: 0.18),
         child: InkWell(
           onTap: () => openYoutubeClip(
             context,
@@ -7706,13 +7706,13 @@ class _DetailEventTile extends StatelessWidget {
             storyUrl: c.storyUrl,
             title: title.isEmpty ? 'Gol' : "$minute' $title",
           ),
-          child: const SizedBox(
+          child: SizedBox(
             width: 38,
             child: Center(
               child: Icon(
                 Icons.play_arrow_rounded,
                 size: 26,
-                color: Color(0xFF34D399),
+                color: AppAccent.light,
               ),
             ),
           ),

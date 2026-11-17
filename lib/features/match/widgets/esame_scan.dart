@@ -455,7 +455,7 @@ class _ReviewDialogState extends State<_ReviewDialog> {
                   child: ElevatedButton(
                     style: ElevatedButton.styleFrom(
                       backgroundColor: _green,
-                      foregroundColor: Colors.white,
+                      foregroundColor: kAdminOnAccent,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),

@@ -1460,7 +1460,7 @@ class _TarihSeridi extends StatelessWidget {
   ];
   static const _gold = Color(0xFFE2B845);
   static const gold = _gold;
-  static const _green = Color(0xFF10B981);
+  static Color get _green => kAdminAccent;
 
   /// Şeridin ayı: "EKİM 2026", iki aya yayılınca "EKİM–KASIM 2026".
   static String ayBasligi(List<DateTime> tarihler) {

@@ -17,6 +17,7 @@ import '../../videos/videos.dart' show isInstagramPostUrl;
 import '../../tournament/models/league.dart';
 import '../week_awards.dart';
 import '../widgets/week_awards_cards.dart';
+import '../../../core/services/app_accent.dart';
 
 /// Haftanın Enleri: kurucu başkan / bölge sorumlusu bir haftanın 11'ini ve
 /// enlerini seçip tek bülten haberi olarak yayınlar. Hangi enlerin
@@ -1396,7 +1397,7 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
                           : Colors.white.withValues(alpha: 0.08),
                     ),
                     labelStyle: TextStyle(
-                      color: on ? const Color(0xFF34D399) : kAdminMuted,
+                      color: on ? AppAccent.light : kAdminMuted,
                       fontSize: 12,
                       fontWeight: FontWeight.w800,
                     ),
@@ -1943,7 +1944,7 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
                 color: on ? kAdminAccent : Colors.white.withValues(alpha: 0.08),
               ),
               labelStyle: TextStyle(
-                color: on ? const Color(0xFF34D399) : kAdminMuted,
+                color: on ? AppAccent.light : kAdminMuted,
                 fontSize: 12,
                 fontWeight: FontWeight.w800,
               ),

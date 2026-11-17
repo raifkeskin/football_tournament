@@ -48,6 +48,7 @@ import '../../identity/identity_service.dart';
 import '../../identity/verify_prompt_chip.dart';
 import '../../../core/utils/team_name.dart';
 import '../../../core/push/notification_prefs.dart';
+import '../../../core/services/app_accent.dart';
 
 /// Yeni tasarımın renk sistemi: temel renkler sabit, turnuva yalnızca ana ve
 /// vurgu rengini getirir, durum renkleri her turnuvada aynı.
@@ -67,8 +68,7 @@ class DashColors {
   static const red = Color(0xFFDC2626);
 
   /// Turnuvanın vurgu rengi (tema yoksa yeşil).
-  static Color accent() =>
-      ActiveTournament.theme.value?.secondary ?? const Color(0xFF10B981);
+  static Color accent() => AppAccent.band;
 
   /// Turnuvanın ana rengi (tema yoksa koyu yeşil).
   static Color primary() =>

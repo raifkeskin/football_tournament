@@ -161,7 +161,10 @@ class _MatchControlBarState extends State<MatchControlBar> {
                 child: const Text('Reddet'),
               ),
               FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: kAdminAccent),
+                style: FilledButton.styleFrom(
+                  backgroundColor: kAdminAccent,
+                  foregroundColor: kAdminOnAccent,
+                ),
                 onPressed: () => Navigator.of(ctx).pop(true),
                 child: const Text('Onayla, devret'),
               ),

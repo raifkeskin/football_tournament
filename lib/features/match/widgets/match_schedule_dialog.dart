@@ -7,6 +7,7 @@ import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/app_date_picker.dart';
 import '../../referees/referee_service.dart';
 import '../models/match.dart';
+import '../../../core/widgets/admin_page.dart';
 
 /// Maçı Düzenle penceresi: tarih, saat ve stad (Fikstür ve maç detayı).
 Future<void> showMatchScheduleDialog(
@@ -14,7 +15,7 @@ Future<void> showMatchScheduleDialog(
   required MatchModel match,
   required VoidCallback onDataChanged,
 }) async {
-  const accent = Color(0xFF10B981);
+  final accent = kAdminAccent;
   String initialDate = '';
   if (match.matchDate != null && match.matchDate!.contains('-')) {
     final p = match.matchDate!.split('-');
@@ -76,7 +77,7 @@ Future<void> showMatchScheduleDialog(
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: accent, width: 1.5),
+          borderSide: BorderSide(color: accent, width: 1.5),
         ),
       );
 
@@ -152,9 +153,7 @@ Future<void> showMatchScheduleDialog(
                         fontSize: 12,
                       ),
                     ),
-              trailing: on
-                  ? const Icon(Icons.check_rounded, color: accent)
-                  : null,
+              trailing: on ? Icon(Icons.check_rounded, color: accent) : null,
               onTap: () => Navigator.pop(pc, id),
             );
           }
@@ -234,7 +233,7 @@ Future<void> showMatchScheduleDialog(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Row(
+                  Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(Icons.edit_calendar_rounded, color: accent),
@@ -264,7 +263,7 @@ Future<void> showMatchScheduleDialog(
                       Icons.event_rounded,
                       suffix: IconButton(
                         tooltip: 'Takvimden seç',
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.calendar_month_outlined,
                           color: accent,
                         ),
@@ -343,6 +342,7 @@ Future<void> showMatchScheduleDialog(
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: accent,
+                        foregroundColor: kAdminOnAccent,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),

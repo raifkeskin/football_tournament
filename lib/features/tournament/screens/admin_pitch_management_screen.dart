@@ -180,7 +180,7 @@ class _AdminPitchManagementScreenState
   ];
 
   static const _bgDark = Color(0xFF0F172A);
-  static const _accent = Color(0xFF10B981);
+  static Color get _accent => kAdminAccent;
   static const _mid = Color(0xFF94A3B8);
 
   // Uygulama arka plandan dönünce kopan bağlantı otomatik yenilenir.
@@ -281,7 +281,7 @@ class _AdminPitchManagementScreenState
 
   ButtonStyle get _primaryStyle => ElevatedButton.styleFrom(
     backgroundColor: _accent,
-    foregroundColor: Colors.white,
+    foregroundColor: kAdminOnAccent,
     disabledBackgroundColor: _accent.withValues(alpha: 0.5),
     minimumSize: const Size(double.infinity, 50),
     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -298,7 +298,7 @@ class _AdminPitchManagementScreenState
     ),
     focusedBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(12),
-      borderSide: const BorderSide(color: _accent, width: 1.5),
+      borderSide: BorderSide(color: _accent, width: 1.5),
     ),
     disabledBorder: OutlineInputBorder(
       borderRadius: BorderRadius.circular(12),
@@ -349,7 +349,7 @@ class _AdminPitchManagementScreenState
                       ),
                     ),
                     trailing: isSelected
-                        ? const Icon(Icons.check_rounded, color: _accent)
+                        ? Icon(Icons.check_rounded, color: _accent)
                         : null,
                     onTap: () => Navigator.pop(ctx, value),
                   );
@@ -510,7 +510,7 @@ class _AdminPitchManagementScreenState
                         else if (photoUrl != null)
                           WebSafeImage(url: photoUrl!)
                         else
-                          const Column(
+                          Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Icon(
@@ -746,7 +746,7 @@ class _AdminPitchManagementScreenState
               borderRadius: BorderRadius.circular(12),
             ),
             child: p.photoUrl == null
-                ? const Icon(Icons.stadium_outlined, color: _accent)
+                ? Icon(Icons.stadium_outlined, color: _accent)
                 : WebSafeImage(url: p.photoUrl!, width: 44, height: 44),
           ),
           const SizedBox(width: 12),
@@ -851,7 +851,7 @@ class _AdminPitchManagementScreenState
                       stream: _pitches,
                       builder: (context, snapshot) {
                         if (!snapshot.hasData) {
-                          return const Center(
+                          return Center(
                             child: CircularProgressIndicator(color: _accent),
                           );
                         }
@@ -939,7 +939,7 @@ class _AdminPitchManagementScreenState
                     ),
             ),
             if (_busy)
-              const Positioned.fill(
+              Positioned.fill(
                 child: AbsorbPointer(
                   child: ColoredBox(
                     color: Color(0x660F172A),

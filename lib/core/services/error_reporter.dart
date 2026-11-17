@@ -8,6 +8,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'screen_trail.dart';
+import '../widgets/admin_page.dart';
 
 /// Uygulama hatalarını yakalar, veritabanına (`log_client_error`) yazar ve
 /// ekran yerleşemediğinde "Bir sorun oluştu" kartını açar.
@@ -309,8 +310,8 @@ class _ErrorCard extends StatelessWidget {
                 height: 48,
                 child: ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF10B981),
-                    foregroundColor: Colors.white,
+                    backgroundColor: kAdminAccent,
+                    foregroundColor: kAdminOnAccent,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),

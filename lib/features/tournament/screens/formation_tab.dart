@@ -25,10 +25,12 @@ import '../../match/services/supabase/supabase_match_service.dart';
 import '../../match/utils/match_clock.dart';
 import '../../match/utils/season_match_settings.dart';
 import '../../match/widgets/minute_input_dialog.dart';
+import '../../../core/widgets/admin_page.dart';
+import '../../../core/services/app_accent.dart';
 
 part 'live_pitch_screen.dart';
 
-const _accent = Color(0xFF10B981);
+Color get _accent => kAdminAccent;
 const _midText = Color(0xFF94A3B8);
 
 /// Oyuncunun mevkisinden saha hattını çıkarır:
@@ -1275,8 +1277,8 @@ class _SubsInRow extends StatelessWidget {
             const SizedBox(width: 5),
             Text(
               'A×${m.assists.length}',
-              style: const TextStyle(
-                color: Color(0xFF6EE7B7),
+              style: TextStyle(
+                color: AppAccent.light,
                 fontSize: 11,
                 fontWeight: FontWeight.w800,
               ),
@@ -1378,14 +1380,14 @@ class _FormationPicker extends StatelessWidget {
         children: [
           Text(
             value,
-            style: const TextStyle(
+            style: TextStyle(
               color: _accent,
               fontWeight: FontWeight.w800,
               fontSize: 13,
             ),
           ),
           if (enabled)
-            const Icon(Icons.arrow_drop_down, color: _accent, size: 20)
+            Icon(Icons.arrow_drop_down, color: _accent, size: 20)
           else
             const SizedBox(width: 4),
         ],
@@ -2522,7 +2524,7 @@ class LineupFoldHeader extends StatelessWidget {
                   child: InkWell(
                     customBorder: const StadiumBorder(),
                     onTap: onFullscreen,
-                    child: const Padding(
+                    child: Padding(
                       padding: EdgeInsets.symmetric(
                         horizontal: 10,
                         vertical: 4,

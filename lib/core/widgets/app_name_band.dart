@@ -10,6 +10,7 @@ import '../services/follows.dart';
 import 'app_logo.dart';
 import 'notification_bell.dart';
 import 'web_safe_image.dart';
+import '../services/app_accent.dart';
 
 /// Uygulama adı.
 const kAppName = 'Lig Masası';
@@ -911,8 +912,7 @@ class _LeagueDropdownRoute extends PopupRoute<String> {
     final current = custom
         ? selectedId
         : ActiveTournament.currentLeagueId.value;
-    final accent =
-        ActiveTournament.theme.value?.secondary ?? const Color(0xFF10B981);
+    final accent = AppAccent.band;
     final maxHeight = MediaQuery.sizeOf(context).height - band.bottom - 24;
     // Bandın hemen altına yapışık, bant genişliğinde aşağı açılan liste.
     return Stack(

@@ -126,7 +126,7 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
 
   static const _bg = Color(0xFF0F172A);
   static const _card = Color(0xFF1E293B);
-  static const _green = Color(0xFF10B981);
+  static Color get _green => kAdminAccent;
   static const _blue = Color(0xFF3B82F6);
   static const _gold = Color(0xFFFBBF24);
   static const _red = Color(0xFFF87171);
