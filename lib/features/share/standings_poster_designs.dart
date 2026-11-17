@@ -197,17 +197,27 @@ class _SponsorMetrics {
   _SponsorMetrics(PosterStyle st, List<Sponsor> list, {required bool pill})
     : main = list.where((s) => s.isMain).toList(),
       sub = list.where((s) => !s.isMain).toList(),
-      nameSize = st.pick(9, 7.5),
+      nameSize = st.pick(10, 8),
+      soloNameSize = st.pick(16, 12.5),
+      headSize = st.pick(10, 8.5),
+      headGap = st.pick(6, 4),
       pad = st.pick(6, 5),
       rowGap = st.pick(5, 4),
       _two = pill
-          ? (st.pick(28, 20), st.pick(17, 13))
-          : (st.pick(30, 22), st.pick(19, 14)),
-      _one = (st.pick(28, 20), st.pick(21, 15));
+          ? (st.pick(34, 24), st.pick(21, 16))
+          : (st.pick(36, 26), st.pick(23, 17)),
+      _one = (st.pick(34, 24), st.pick(25, 18));
 
   final List<Sponsor> main;
   final List<Sponsor> sub;
   final double nameSize;
+
+  /// Satırda tek sponsor varsa logonun yanındaki adın puntosu.
+  final double soloNameSize;
+
+  /// "SPONSORLAR" başlığı ve altındaki boşluk.
+  final double headSize;
+  final double headGap;
   final double pad;
   final double rowGap;
   final (double, double) _two;
@@ -216,48 +226,162 @@ class _SponsorMetrics {
   bool get isEmpty => main.isEmpty && sub.isEmpty;
   bool get twoRows => main.isNotEmpty && sub.isNotEmpty;
 
-  double get mainH => twoRows ? _two.$1 : _one.$1;
-  double get subH => twoRows ? _two.$2 : _one.$2;
+  /// İki satırda ana / diğer; tek türse hepsi tek satırda.
+  List<List<Sponsor>> get rows => twoRows
+      ? [main, sub]
+      : [
+          [...main, ...sub],
+        ];
 
-  double _rowH(double logo) => logo + nameSize * 0.3 + nameSize;
-
-  /// Bant (Çapraz) yüksekliği.
-  double get bandHeight {
-    if (isEmpty) return 0;
-    if (!twoRows) return pad * 2 + _rowH(main.isNotEmpty ? mainH : subH);
-    return pad * 2 + _rowH(mainH) + rowGap * 2 + 1 + _rowH(subH);
+  double heightOf(int row) {
+    if (!twoRows) {
+      final list = rows.first;
+      final h = list.any((s) => s.isMain) ? _one.$1 : _one.$2;
+      return list.length == 1 ? h * 1.2 : h;
+    }
+    return row == 0 ? _two.$1 : _two.$2;
   }
 
-  /// Haplar (Hap) yüksekliği.
-  double get pillsHeight {
+  double _rowH(int row) {
+    final list = rows[row];
+    final h = heightOf(row);
+    return list.length == 1 ? h : h + nameSize * 1.3;
+  }
+
+  String get title {
+    final all = [...main, ...sub];
+    if (all.length > 1) return 'SPONSORLAR';
+    return all.first.isMain ? 'ANA SPONSOR' : 'SPONSOR';
+  }
+
+  double get _head => headSize + headGap;
+
+  /// Başlık + bant (Çapraz) yüksekliği.
+  double get bandHeight {
     if (isEmpty) return 0;
-    if (!twoRows) return pad * 2 + _rowH(main.isNotEmpty ? mainH : subH);
-    return pad * 4 + _rowH(mainH) + rowGap + _rowH(subH);
+    if (!twoRows) return _head + pad * 2 + _rowH(0);
+    return _head + pad * 2 + _rowH(0) + rowGap * 2 + 1 + _rowH(1);
   }
 }
 
-Widget _sponsorRow(
-  List<Sponsor> list,
-  double h,
-  _SponsorMetrics m,
-  Color ink,
-  double gap,
-) => Row(
-  mainAxisSize: MainAxisSize.min,
-  crossAxisAlignment: CrossAxisAlignment.end,
-  children: [
-    for (var i = 0; i < list.length; i++) ...[
-      if (i > 0) SizedBox(width: gap),
-      _SponsorItem(
-        sponsor: list[i],
-        height: h,
-        nameSize: m.nameSize,
-        nameColor: ink,
-        nameMaxWidth: list[i].isMain ? 120 : 76,
+/// İnce sponsor başlığı: aralıklı harfler, iki yanında silikleşen çizgi.
+class _SponsorTitle extends StatelessWidget {
+  const _SponsorTitle({required this.m, required this.line});
+
+  final _SponsorMetrics m;
+  final Color line;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget rule(bool left) => Container(
+      width: 56,
+      height: 1,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: left
+              ? [line.withValues(alpha: 0), line]
+              : [line, line.withValues(alpha: 0)],
+        ),
       ),
+    );
+    return Padding(
+      padding: EdgeInsets.only(bottom: m.headGap),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          rule(true),
+          const SizedBox(width: 9),
+          Text(
+            m.title,
+            style: _cond(
+              m.headSize,
+              Colors.white.withValues(alpha: 0.82),
+              w: FontWeight.w600,
+              ls: 3.2,
+            ),
+          ),
+          const SizedBox(width: 9),
+          rule(false),
+        ],
+      ),
+    );
+  }
+}
+
+/// Satırda tek sponsor: logo büyük, adı yanında.
+class _SoloSponsor extends StatelessWidget {
+  const _SoloSponsor({
+    required this.sponsor,
+    required this.height,
+    required this.nameSize,
+    required this.color,
+  });
+
+  final Sponsor sponsor;
+  final double height;
+  final double nameSize;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final aspect = (sponsor.logoAspect ?? 0) > 0 ? sponsor.logoAspect! : 1.0;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          height: height,
+          width: height * aspect,
+          child: sponsor.logoUrl.trim().isEmpty
+              ? null
+              : Image.network(
+                  sponsor.logoUrl,
+                  fit: BoxFit.contain,
+                  filterQuality: FilterQuality.high,
+                  errorBuilder: (_, _, _) => const SizedBox(),
+                ),
+        ),
+        SizedBox(width: nameSize * 0.65),
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: nameSize * 10.5),
+          child: Text(
+            sponsor.name.trUpper,
+            maxLines: 2,
+            style: _cond(nameSize, color, ls: 0.6, height: 1.05),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+Widget _sponsorRow(_SponsorMetrics m, int row, Color ink, double gap) {
+  final list = m.rows[row];
+  final h = m.heightOf(row);
+  if (list.length == 1) {
+    return _SoloSponsor(
+      sponsor: list.first,
+      height: h,
+      nameSize: m.soloNameSize,
+      color: ink,
+    );
+  }
+  return Row(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.end,
+    children: [
+      for (var i = 0; i < list.length; i++) ...[
+        if (i > 0) SizedBox(width: gap),
+        _SponsorItem(
+          sponsor: list[i],
+          height: h,
+          nameSize: m.nameSize,
+          nameColor: ink,
+          nameMaxWidth: list[i].isMain ? 120 : 76,
+        ),
+      ],
     ],
-  ],
-);
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Tablo
@@ -815,13 +939,9 @@ class _CrossSponsors extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final st = PosterOptions.of(context);
-    final rows = <Widget>[];
-    if (m.main.isNotEmpty) {
-      rows.add(_sponsorRow(m.main, m.mainH, m, ink, st.pick(14, 10)));
-    }
-    if (m.sub.isNotEmpty) {
-      if (rows.isNotEmpty) {
-        rows.add(
+    final rows = <Widget>[
+      for (var r = 0; r < m.rows.length; r++) ...[
+        if (r > 0)
           Padding(
             padding: EdgeInsets.symmetric(vertical: m.rowGap),
             child: Container(
@@ -830,11 +950,10 @@ class _CrossSponsors extends StatelessWidget {
               color: const Color(0xFFE6E1E4),
             ),
           ),
-        );
-      }
-      rows.add(_sponsorRow(m.sub, m.subH, m, ink, st.pick(14, 10)));
-    }
-    return Container(
+        _sponsorRow(m, r, ink, st.pick(14, 10)),
+      ],
+    ];
+    final band = Container(
       padding: EdgeInsets.symmetric(
         vertical: m.pad,
         horizontal: st.pick(10, 8),
@@ -854,6 +973,13 @@ class _CrossSponsors extends StatelessWidget {
         fit: BoxFit.scaleDown,
         child: Column(mainAxisSize: MainAxisSize.min, children: rows),
       ),
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _SponsorTitle(m: m, line: Colors.white.withValues(alpha: 0.55)),
+        band,
+      ],
     );
   }
 }
@@ -1164,42 +1290,45 @@ class _PillTable extends StatelessWidget {
                     ),
                   ),
                 ),
-                Row(
-                  children: [
-                    cell(
-                      '${i + 1}',
-                      rankArea - 12,
-                      _rubik(s.fontSize, _kPlum, FontWeight.w800),
-                    ),
-                    const SizedBox(width: 12),
-                    PosterLogo(url: r.logo, name: r.name, size: s.logo),
-                    const SizedBox(width: 5),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            names[i],
-                            maxLines: 1,
-                            style: _rubik(nameSize, _kPlum, FontWeight.w600),
+                // İçerik satırın tam yüksekliğinde: dikeyde ortalı.
+                Positioned.fill(
+                  child: Row(
+                    children: [
+                      cell(
+                        '${i + 1}',
+                        rankArea - 12,
+                        _rubik(s.fontSize, _kPlum, FontWeight.w800),
+                      ),
+                      const SizedBox(width: 12),
+                      PosterLogo(url: r.logo, name: r.name, size: s.logo),
+                      const SizedBox(width: 5),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              names[i],
+                              maxLines: 1,
+                              style: _rubik(nameSize, _kPlum, FontWeight.w600),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    cell('${r.played}', _kStat, num),
-                    cell('${r.won}', _kStat, num),
-                    cell('${r.drawn}', _kStat, num),
-                    cell('${r.lost}', _kStat, num),
-                    const SizedBox(width: _endGap),
-                    endCells(
-                      _av(r.goalDiff),
-                      '${r.points}',
-                      _rubik(s.fontSize, Colors.white, FontWeight.w700),
-                      _rubik(s.fontSize, Colors.white, FontWeight.w800),
-                    ),
-                  ],
+                      cell('${r.played}', _kStat, num),
+                      cell('${r.won}', _kStat, num),
+                      cell('${r.drawn}', _kStat, num),
+                      cell('${r.lost}', _kStat, num),
+                      const SizedBox(width: _endGap),
+                      endCells(
+                        _av(r.goalDiff),
+                        '${r.points}',
+                        _rubik(s.fontSize, Colors.white, FontWeight.w700),
+                        _rubik(s.fontSize, Colors.white, FontWeight.w800),
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -1219,7 +1348,7 @@ class _PillSponsors extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final st = PosterOptions.of(context);
-    Widget pill(List<Sponsor> list, double h) => Container(
+    Widget pill(int row) => Container(
       padding: EdgeInsets.symmetric(
         vertical: m.pad,
         horizontal: st.pick(18, 15),
@@ -1235,16 +1364,18 @@ class _PillSponsors extends StatelessWidget {
           ),
         ],
       ),
-      child: _sponsorRow(list, h, m, _kPlum, st.pick(9, 7)),
+      child: _sponsorRow(m, row, _kPlum, st.pick(9, 7)),
     );
     return FittedBox(
       fit: BoxFit.scaleDown,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (m.main.isNotEmpty) pill(m.main, m.mainH),
-          if (m.twoRows) SizedBox(height: m.rowGap),
-          if (m.sub.isNotEmpty) pill(m.sub, m.subH),
+          _SponsorTitle(m: m, line: _kCoral.withValues(alpha: 0.75)),
+          for (var r = 0; r < m.rows.length; r++) ...[
+            if (r > 0) SizedBox(height: m.rowGap),
+            pill(r),
+          ],
         ],
       ),
     );
