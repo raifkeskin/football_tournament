@@ -6,6 +6,7 @@ import '../../core/widgets/admin_page.dart';
 import '../sponsors/sponsor.dart';
 import 'poster_share.dart';
 import 'standings_poster_designs.dart';
+import '../../core/services/app_accent.dart';
 
 const _kPrefDesign = 'standings_poster_design';
 
@@ -288,7 +289,7 @@ class _SponsorFieldState extends State<_SponsorField> {
               child: FilledButton(
                 style: FilledButton.styleFrom(
                   backgroundColor: kAdminAccent,
-                  foregroundColor: Colors.white,
+                  foregroundColor: kAdminOnAccent,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10),
                   ),
@@ -318,7 +319,7 @@ class _SponsorFieldState extends State<_SponsorField> {
             controller: _menu,
             alignmentOffset: const Offset(0, 6),
             style: MenuStyle(
-              backgroundColor: const WidgetStatePropertyAll(Color(0xFF0F3133)),
+              backgroundColor: WidgetStatePropertyAll(AppAccent.dialogFlat),
               elevation: const WidgetStatePropertyAll(10),
               padding: const WidgetStatePropertyAll(EdgeInsets.all(6)),
               shape: WidgetStatePropertyAll(

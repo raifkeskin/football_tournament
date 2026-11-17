@@ -53,9 +53,7 @@ class _MatchInterviewsViewState extends State<MatchInterviewsView> {
       future: _f,
       builder: (context, snap) {
         if (!snap.hasData) {
-          return const Center(
-            child: CircularProgressIndicator(color: kAdminAccent),
-          );
+          return Center(child: CircularProgressIndicator(color: kAdminAccent));
         }
         final all = snap.data!;
         final groups = [
@@ -459,7 +457,7 @@ class TournamentVideosScreen extends StatelessWidget {
             top: false,
             child: Column(
               children: [
-                const TabBar(
+                TabBar(
                   indicatorColor: kAdminAccent,
                   labelColor: Colors.white,
                   unselectedLabelColor: Colors.white60,
@@ -547,7 +545,7 @@ class _VideosTabState extends State<_VideosTab>
               heroTag: null,
               tooltip: 'Turnuva videosu ekle',
               backgroundColor: kAdminAccent,
-              foregroundColor: Colors.white,
+              foregroundColor: kAdminOnAccent,
               onPressed: () =>
                   showAddVideoDialog(context, seasonId: widget.seasonId),
               child: const Icon(Icons.add_rounded, size: 28),
@@ -557,7 +555,7 @@ class _VideosTabState extends State<_VideosTab>
         future: _f,
         builder: (context, snap) {
           if (!snap.hasData) {
-            return const Center(
+            return Center(
               child: CircularProgressIndicator(color: kAdminAccent),
             );
           }
@@ -735,7 +733,7 @@ class _TeamVideosTabState extends State<TeamVideosTab> {
       future: _f,
       builder: (context, snap) {
         if (!snap.hasData) {
-          return const Padding(
+          return Padding(
             padding: EdgeInsets.all(32),
             child: Center(
               child: CircularProgressIndicator(color: kAdminAccent),

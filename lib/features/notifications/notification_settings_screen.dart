@@ -146,7 +146,7 @@ class _NotificationSettingsScreenState
                 ),
               ),
               const SizedBox(height: 2),
-              const Text(
+              Text(
                 "Takip Listem'de düzenle ›",
                 style: TextStyle(
                   color: kAdminAccent,
@@ -197,7 +197,7 @@ class _NotificationSettingsScreenState
     return AdminPageScaffold(
       title: 'Bildirimler',
       body: p == null
-          ? const Center(child: CircularProgressIndicator(color: kAdminAccent))
+          ? Center(child: CircularProgressIndicator(color: kAdminAccent))
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
               children: [
@@ -380,7 +380,7 @@ class _NotificationSettingsScreenState
           builder: (context, snap) {
             final leagues = snap.data;
             if (leagues == null) {
-              return const Padding(
+              return Padding(
                 padding: EdgeInsets.all(16),
                 child: Center(
                   child: CircularProgressIndicator(color: kAdminAccent),

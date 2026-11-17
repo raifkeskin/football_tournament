@@ -68,7 +68,7 @@ InputDecoration adminInputDecoration({
     hintText: hint,
     alignLabelWithHint: alignLabelWithHint,
     labelStyle: const TextStyle(color: kAdminMuted),
-    floatingLabelStyle: const TextStyle(
+    floatingLabelStyle: TextStyle(
       color: kAdminAccent,
       fontWeight: FontWeight.w700,
     ),
@@ -380,7 +380,7 @@ class AdminFormSection extends StatelessWidget {
                 Expanded(
                   child: Text(
                     _trUpper(title),
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: kAdminAccent,
                       fontSize: 12,
                       fontWeight: FontWeight.w800,
@@ -533,7 +533,7 @@ class AdminSelectRow extends StatelessWidget {
     final hasValue = (value ?? '').trim().isNotEmpty;
     final Widget trailing;
     if (loading) {
-      trailing = const SizedBox(
+      trailing = SizedBox(
         width: 18,
         height: 18,
         child: CircularProgressIndicator(strokeWidth: 2, color: kAdminAccent),
@@ -646,10 +646,7 @@ Future<T?> showAdminOptionPicker<T>({
                             ),
                           ),
                           trailing: isSelected
-                              ? const Icon(
-                                  Icons.check_rounded,
-                                  color: kAdminAccent,
-                                )
+                              ? Icon(Icons.check_rounded, color: kAdminAccent)
                               : null,
                           onTap: () => Navigator.pop(ctx, item),
                         );
@@ -685,7 +682,7 @@ class AdminPrimaryButton extends StatelessWidget {
       child: ElevatedButton(
         style: ElevatedButton.styleFrom(
           backgroundColor: kAdminAccent,
-          foregroundColor: Colors.white,
+          foregroundColor: kAdminOnAccent,
           disabledBackgroundColor: kAdminAccent.withValues(alpha: 0.4),
           disabledForegroundColor: Colors.white70,
           elevation: 0,

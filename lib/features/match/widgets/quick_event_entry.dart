@@ -510,9 +510,9 @@ class _QuickEventSheetState extends State<_QuickEventSheet> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Kaydedilemedi: ${friendlyErrorText(e)}')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Kaydedilemedi: ${friendlyErrorText(e)}')),
+      );
     }
   }
 
@@ -767,7 +767,7 @@ class _QuickEventSheetState extends State<_QuickEventSheet> {
                     ),
                   ),
                   const SizedBox(width: 6),
-                  const Icon(Icons.edit_rounded, size: 14, color: kAdminAccent),
+                  Icon(Icons.edit_rounded, size: 14, color: kAdminAccent),
                 ],
               ),
             ),
@@ -1106,7 +1106,9 @@ Future<void> showPlayerQuickEvent(
     await ServiceLocator.matchService.addMatchEvent(event);
     _showSaved(messenger, event);
   } catch (e) {
-    messenger.showSnackBar(SnackBar(content: Text('Kaydedilemedi: ${friendlyErrorText(e)}')));
+    messenger.showSnackBar(
+      SnackBar(content: Text('Kaydedilemedi: ${friendlyErrorText(e)}')),
+    );
   }
 }
 
@@ -1198,7 +1200,7 @@ class _PlayerEventChooser extends StatelessWidget {
                   choice(
                     'GOL',
                     'goal',
-                    const Icon(
+                    Icon(
                       Icons.sports_soccer_rounded,
                       color: kAdminAccent,
                       size: 24,

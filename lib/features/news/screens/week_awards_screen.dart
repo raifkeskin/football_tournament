@@ -1108,7 +1108,7 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
                               ),
                               trailing: o.trailing.isEmpty
                                   ? (on
-                                        ? const Icon(
+                                        ? Icon(
                                             Icons.check_rounded,
                                             color: kAdminAccent,
                                           )
@@ -1407,7 +1407,7 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
           ],
           const SizedBox(height: 12),
           if (_loading)
-            const Padding(
+            Padding(
               padding: EdgeInsets.all(32),
               child: Center(
                 child: CircularProgressIndicator(color: kAdminAccent),
@@ -1692,7 +1692,9 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
         sub = o.sub;
         photo = _photo[k] ?? '';
         if (k != AwardKind.match) {
-          badges.add(_badge(photo.isEmpty ? 'Fotosuz' : 'Foto', photo.isNotEmpty));
+          badges.add(
+            _badge(photo.isEmpty ? 'Fotosuz' : 'Foto', photo.isNotEmpty),
+          );
         }
         final ig = _igClean(_igCtl(k).text).isNotEmpty;
         badges.add(_badge(ig ? '▶ Video' : 'Video yok', ig));
@@ -2035,7 +2037,7 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
                         ],
                       ),
                     ),
-                    const Text(
+                    Text(
                       'Seç ›',
                       style: TextStyle(
                         color: kAdminAccent,
@@ -2074,7 +2076,7 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
             hintStyle: const TextStyle(color: kAdminMuted, fontSize: 12.5),
             suffixIcon: TextButton(
               onPressed: _saving ? null : () => _pasteIg(k),
-              child: const Text(
+              child: Text(
                 'Yapıştır',
                 style: TextStyle(
                   color: kAdminAccent,

@@ -212,8 +212,7 @@ class _ChoiceRow extends StatelessWidget {
                       ],
                     ),
                   ),
-                  if (selected)
-                    const Icon(Icons.check_rounded, color: kAdminAccent),
+                  if (selected) Icon(Icons.check_rounded, color: kAdminAccent),
                 ],
               ),
             ),
@@ -327,8 +326,9 @@ Future<String?> showSquadPlayerActions({
     String title, {
     String? sub,
     Color color = Colors.white,
-    Color tint = kAdminAccent,
+    Color? tint,
   }) {
+    final tintColor = tint ?? kAdminAccent;
     return InkWell(
       borderRadius: BorderRadius.circular(12),
       onTap: () => Navigator.pop(ctx, key),
@@ -343,10 +343,10 @@ Future<String?> showSquadPlayerActions({
                 height: 36,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: tint.withValues(alpha: 0.15),
+                  color: tintColor.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: Icon(icon, size: 20, color: tint),
+                child: Icon(icon, size: 20, color: tintColor),
               ),
               const SizedBox(width: 14),
               Expanded(
@@ -550,7 +550,7 @@ Future<String?> showSquadJerseyPicker({
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: kAdminAccent),
+                borderSide: BorderSide(color: kAdminAccent),
               ),
             ),
           ),
@@ -606,7 +606,7 @@ Future<String?> showSquadJerseyPicker({
             Center(
               child: TextButton(
                 onPressed: () => setState(() => showAll = true),
-                child: const Text(
+                child: Text(
                   'Hepsini göster',
                   style: TextStyle(
                     color: kAdminAccent,

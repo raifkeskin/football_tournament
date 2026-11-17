@@ -15,6 +15,8 @@ import 'features/home/screens/main_navigator.dart';
 import 'features/home/home_warmup.dart';
 import 'core/services/app_session.dart';
 import 'core/services/active_tournament.dart';
+import 'core/services/app_accent.dart';
+import 'core/widgets/admin_page.dart';
 import 'core/services/app_client.dart';
 import 'core/services/app_update.dart';
 import 'core/services/app_settings.dart';
@@ -64,6 +66,7 @@ void main() async {
   await GuestMode.load();
   // Son turnuva teması hemen; kişiye göre güncel tema arkadan.
   await ActiveTournament.init(guestChosen: GuestMode.chosen);
+  await AppAccent.init();
 
   // Uygulama (Android/iOS): Firebase Cloud Messaging ile telefon bildirimi.
   if (NativePush.supported) {
@@ -317,10 +320,10 @@ class _MyAppState extends State<MyApp> {
 
   @override
   Widget build(BuildContext context) {
-    const colorScheme = ColorScheme.dark(
+    final colorScheme = ColorScheme.dark(
       primary: _headerForest,
       onPrimary: _text,
-      secondary: _accent,
+      secondary: kAdminAccent,
       onSecondary: Colors.white,
       surface: _cardDark,
       onSurface: _text,

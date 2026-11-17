@@ -312,7 +312,7 @@ class _ConsentReadDialogState extends State<_ConsentReadDialog> {
                     child: FilledButton.icon(
                       style: FilledButton.styleFrom(
                         backgroundColor: kAdminAccent,
-                        foregroundColor: Colors.white,
+                        foregroundColor: kAdminOnAccent,
                         disabledBackgroundColor: const Color(0xFFE2E8F0),
                         disabledForegroundColor: const Color(0xFF94A3B8),
                         shape: RoundedRectangleBorder(

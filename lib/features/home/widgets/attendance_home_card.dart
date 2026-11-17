@@ -189,13 +189,9 @@ class _AttendanceHomeCardState extends State<AttendanceHomeCard> {
             padding: const EdgeInsets.fromLTRB(14, 10, 10, 6),
             child: Row(
               children: [
-                const Icon(
-                  Icons.how_to_reg_rounded,
-                  color: kAdminAccent,
-                  size: 18,
-                ),
+                Icon(Icons.how_to_reg_rounded, color: kAdminAccent, size: 18),
                 const SizedBox(width: 6),
-                const Expanded(
+                Expanded(
                   child: Text(
                     'Katılım Durum Sorgulama',
                     maxLines: 1,
@@ -232,7 +228,7 @@ class _AttendanceHomeCardState extends State<AttendanceHomeCard> {
                 child: Text(
                   '+$rest sorgu daha',
                   textAlign: TextAlign.center,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: kAdminAccent,
                     fontWeight: FontWeight.w800,
                     fontSize: 13,
@@ -562,7 +558,7 @@ class _AttendanceHomeCardState extends State<AttendanceHomeCard> {
             future: future,
             builder: (ctx, snap) {
               if (snap.connectionState != ConnectionState.done) {
-                return const SizedBox(
+                return SizedBox(
                   height: 160,
                   child: Center(
                     child: CircularProgressIndicator(color: kAdminAccent),
@@ -584,7 +580,7 @@ class _AttendanceHomeCardState extends State<AttendanceHomeCard> {
                 'no': 'Gelemiyor',
                 'none': 'Cevapsız',
               };
-              const colors = {
+              final colors = {
                 'yes': kAdminAccent,
                 'no': kAdminDanger,
                 'none': Colors.white70,

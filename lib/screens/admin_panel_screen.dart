@@ -435,6 +435,17 @@ class AdminPanelWidget extends StatelessWidget {
                         offText: 'Kapalı · yalnız admin görür (deneme)',
                       ),
                       _SettingSwitch(
+                        setting: AppSettings.tournamentThemeEnabled,
+                        save: AppSettings.setTournamentThemeEnabled,
+                        title: 'Turnuva Teması',
+                        onIcon: Icons.palette_rounded,
+                        offIcon: Icons.lock_outline_rounded,
+                        onText:
+                            'Açık · menüde herkes Turnuva Teması anahtarını '
+                            'görür',
+                        offText: 'Kapalı · anahtar yalnız admin menüsünde',
+                      ),
+                      _SettingSwitch(
                         setting: AppSettings.fanLinkEnabled,
                         save: AppSettings.setFanLinkEnabled,
                         title: 'Taraftar → Futbolcu Bağlama',
@@ -499,7 +510,7 @@ class AdminPanelWidget extends StatelessWidget {
         padding: EdgeInsets.fromLTRB(horizontal + 4, 14, horizontal, 8),
         child: Text(
           title,
-          style: const TextStyle(
+          style: TextStyle(
             color: kAdminAccent,
             fontSize: 12,
             fontWeight: FontWeight.w800,

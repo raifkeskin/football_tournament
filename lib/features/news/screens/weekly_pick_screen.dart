@@ -934,7 +934,7 @@ class _WeeklyPickScreenState extends State<WeeklyPickScreen> {
             ),
           const SizedBox(height: 12),
           if (_loading)
-            const Padding(
+            Padding(
               padding: EdgeInsets.all(32),
               child: Center(
                 child: CircularProgressIndicator(color: kAdminAccent),

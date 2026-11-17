@@ -1,12 +1,20 @@
 import 'package:flutter/material.dart';
 
+import '../services/app_accent.dart';
+
 import 'admin_form.dart';
 import 'app_name_band.dart';
 import 'master_class_app_bar.dart';
 
 // Yönetim ekranlarının ortak renkleri
 const kAdminBg = Color(0xFF0F172A);
-const kAdminAccent = Color(0xFF10B981);
+
+/// Vurgu rengi: varsayılan yeşil, "Turnuva Teması" açıksa turnuvanın rengi
+/// ([AppAccent]). Sabit değil: `const` ifadelerde kullanılamaz.
+Color get kAdminAccent => AppAccent.color.value;
+
+/// Vurgu zeminindeki yazı / ikon rengi (açık vurguda siyah).
+Color get kAdminOnAccent => AppAccent.onColor;
 const kAdminDanger = Color(0xFFF87171);
 
 /// Sağ alttaki eylem düğmesi olan listelerin alt boşluğu: liste sonuna
@@ -178,10 +186,11 @@ BoxDecoration adminCardDecoration() => BoxDecoration(
 /// Ortada açılan gradientli popup çerçevesi.
 BoxDecoration adminDialogDecoration() => BoxDecoration(
   borderRadius: BorderRadius.circular(24),
-  gradient: const LinearGradient(
+  // Turnuva teması açıkken alt köşe turnuva renginin koyu tonu.
+  gradient: LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [Color(0xFF1E293B), Color(0xFF064E3B)],
+    colors: [const Color(0xFF1E293B), AppAccent.dialogDeep],
   ),
   border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
   boxShadow: const [
@@ -424,7 +433,7 @@ class AdminFilterBar extends StatelessWidget {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(Icons.tune_rounded, color: kAdminAccent, size: 18),
+                Icon(Icons.tune_rounded, color: kAdminAccent, size: 18),
                 const SizedBox(width: 8),
                 Flexible(
                   child: Text(
@@ -494,7 +503,7 @@ Future<void> showAdminFilterDialog({
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: kAdminAccent,
-                        foregroundColor: Colors.white,
+                        foregroundColor: kAdminOnAccent,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),

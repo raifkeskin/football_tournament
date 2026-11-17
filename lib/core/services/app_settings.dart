@@ -30,6 +30,7 @@ class AppSettings {
   static const _kBiometricLogin = 'biometric_login_enabled';
   static const _kMatchPosterDesigns = 'match_poster_designs_enabled';
   static const _kStandingsPosterDesigns = 'standings_poster_designs_enabled';
+  static const _kTournamentTheme = 'tournament_theme_enabled';
   static const _kMatchInsights = 'match_insights_enabled';
   static const _kRegulations = 'regulations_enabled';
   static const _kLineupCutouts = 'lineup_cutouts_enabled';
@@ -144,6 +145,10 @@ class AppSettings {
   /// Puan durumu afişinde Çapraz / Hap tasarımları ve sponsor seçimi herkese
   /// açık mı (admin her zaman görür).
   static final standingsPosterDesignsEnabled = ValueNotifier<bool>(false);
+
+  /// Menüdeki "Turnuva Teması" anahtarı herkese görünsün mü (kapalıyken
+  /// yalnız admin).
+  static final tournamentThemeEnabled = ValueNotifier<bool>(false);
 
   /// Kadro/Diziliş olay ikonları, futbolcu puanı ve "Olay ekle" herkese
   /// açık mı (admin her zaman görür).
@@ -299,6 +304,8 @@ class AppSettings {
           matchPosterDesignsEnabled.value = r['value'] == true;
         } else if (r['key'] == _kStandingsPosterDesigns) {
           standingsPosterDesignsEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kTournamentTheme) {
+          tournamentThemeEnabled.value = r['value'] == true;
         } else if (r['key'] == _kMatchInsights) {
           matchInsightsEnabled.value = r['value'] == true;
         } else if (r['key'] == _kRegulations) {
@@ -449,6 +456,16 @@ class AppSettings {
       'updated_at': DateTime.now().toUtc().toIso8601String(),
     });
     standingsPosterDesignsEnabled.value = enabled;
+  }
+
+  /// Yalnızca admin.
+  static Future<void> setTournamentThemeEnabled(bool enabled) async {
+    await _sb.from('app_settings').upsert({
+      'key': _kTournamentTheme,
+      'value': enabled,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    tournamentThemeEnabled.value = enabled;
   }
 
   static Future<void> setFanLinkEnabled(bool enabled) async {

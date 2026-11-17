@@ -538,7 +538,7 @@ Future<void> showSquadBulkUploadDialog({
                       ],
                       if (busy) ...[
                         const SizedBox(height: 14),
-                        const LinearProgressIndicator(color: kAdminAccent),
+                        LinearProgressIndicator(color: kAdminAccent),
                       ],
                       const SizedBox(height: 22),
                       AdminPrimaryButton(
@@ -5711,7 +5711,7 @@ class _SeasonPlayerPickerState extends State<_SeasonPlayerPicker> {
                     color: kAdminAccent.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.person_search_rounded,
                     color: kAdminAccent,
                     size: 22,
@@ -5757,10 +5757,7 @@ class _SeasonPlayerPickerState extends State<_SeasonPlayerPicker> {
               decoration: InputDecoration(
                 hintText: 'Futbolcu adı (en az 3 harf)',
                 hintStyle: const TextStyle(color: Colors.white38),
-                prefixIcon: const Icon(
-                  Icons.search_rounded,
-                  color: kAdminAccent,
-                ),
+                prefixIcon: Icon(Icons.search_rounded, color: kAdminAccent),
                 suffixIcon: _searchController.text.isEmpty
                     ? null
                     : IconButton(
@@ -5784,7 +5781,7 @@ class _SeasonPlayerPickerState extends State<_SeasonPlayerPicker> {
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
-                  borderSide: const BorderSide(color: kAdminAccent),
+                  borderSide: BorderSide(color: kAdminAccent),
                 ),
                 disabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
@@ -5832,7 +5829,7 @@ class _SeasonPlayerPickerState extends State<_SeasonPlayerPicker> {
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: kAdminAccent,
-                  foregroundColor: Colors.white,
+                  foregroundColor: kAdminOnAccent,
                   disabledBackgroundColor: Colors.white.withValues(alpha: 0.08),
                   disabledForegroundColor: Colors.white38,
                   shape: RoundedRectangleBorder(
@@ -5882,9 +5879,7 @@ class _SeasonPlayerPickerState extends State<_SeasonPlayerPicker> {
       );
     }
     if (_loading) {
-      return const Center(
-        child: CircularProgressIndicator(color: kAdminAccent),
-      );
+      return Center(child: CircularProgressIndicator(color: kAdminAccent));
     }
     if (_error != null) {
       return _PickerHint(

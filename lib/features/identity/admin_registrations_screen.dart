@@ -187,10 +187,7 @@ class _AdminRegistrationsViewState extends State<AdminRegistrationsView> {
                     padding: const EdgeInsets.only(top: 6, left: 2),
                     child: Text(
                       '$multi kişi birden çok rolde',
-                      style: const TextStyle(
-                        color: kAdminMuted,
-                        fontSize: 12,
-                      ),
+                      style: const TextStyle(color: kAdminMuted, fontSize: 12),
                     ),
                   ),
                 const SizedBox(height: 8),

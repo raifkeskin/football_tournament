@@ -8,10 +8,11 @@ import '../../match/screens/match_details_screen.dart';
 import '../../player/models/player_stats.dart';
 import '../../player/services/player_profile_service.dart';
 import '../../player/widgets/player_card.dart';
+import '../../../core/widgets/admin_page.dart';
 
 const _muted = Color(0xFF94A3B8);
 const _card = Color(0xFF1E293B);
-const _accent = Color(0xFF10B981);
+Color get _accent => kAdminAccent;
 
 /// Takım sayfasının sekme çubuğu (maç detayındaki sekmelerle aynı görünüm).
 class TeamPageTabBar extends StatelessWidget {
@@ -20,19 +21,20 @@ class TeamPageTabBar extends StatelessWidget {
     required this.index,
     required this.onChanged,
     this.labels = const ['Kadro', 'Fikstür', 'İstatistik'],
-    this.indicatorColor = _accent,
+    Color? indicatorColor,
     this.filled = false,
     this.icons = const [],
     this.scrollable = false,
     this.twoRows = false,
-  });
+  }) : _indicatorColor = indicatorColor;
 
   final int index;
   final ValueChanged<int> onChanged;
   final List<String> labels;
 
   /// Seçili sekmenin alt çizgisi (oyuncu kartında turnuva rengi).
-  final Color indicatorColor;
+  final Color? _indicatorColor;
+  Color get indicatorColor => _indicatorColor ?? _accent;
 
   /// true: seçili sekmenin zemini tamamen renklenir (alt çizgi yerine).
   final bool filled;
@@ -373,7 +375,7 @@ class _TeamFixtureTabState extends State<TeamFixtureTab> {
       future: _future,
       builder: (context, snap) {
         if (snap.connectionState != ConnectionState.done) {
-          return const Padding(
+          return Padding(
             padding: EdgeInsets.all(32),
             child: Center(child: CircularProgressIndicator(color: _accent)),
           );
@@ -410,7 +412,7 @@ class _TeamFixtureTabState extends State<TeamFixtureTab> {
     padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
     child: Text(
       text,
-      style: const TextStyle(
+      style: TextStyle(
         color: _accent,
         fontSize: 12,
         fontWeight: FontWeight.w800,
@@ -590,7 +592,7 @@ class TeamStatsTab extends StatelessWidget {
       ),
       builder: (context, snap) {
         if (!snap.hasData) {
-          return const Padding(
+          return Padding(
             padding: EdgeInsets.all(32),
             child: Center(child: CircularProgressIndicator(color: _accent)),
           );

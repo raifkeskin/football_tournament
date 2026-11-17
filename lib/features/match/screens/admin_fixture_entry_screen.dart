@@ -428,7 +428,7 @@ class _AdminFixtureEntryScreenState extends State<AdminFixtureEntryScreen> {
               ],
             ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: kAdminAccent))
+          ? Center(child: CircularProgressIndicator(color: kAdminAccent))
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
