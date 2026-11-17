@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -84,6 +85,14 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
   /// Kayıtlı saha yerleşimi (oyuncu → pos_x). Esame yeniden kaydedilirken
   /// Kadro sekmesinde yapılan diziliş düzenlemesi silinmesin diye korunur.
   Map<String, int> _savedSlots = {};
+
+  /// Kayıtlı esamenin ilk 11 satırları (saha yerleriyle): eksik ilk 11'e
+  /// eklenen oyuncu dizilişteki boş yere yerleşsin diye.
+  List<MatchRosterModel> _savedStarterRows = const [];
+
+  /// Az önce kutuya eklenen oyuncu: satırı kısa süre yeşil yanar.
+  String? _justAdded;
+  Timer? _justAddedTimer;
 
   /// Numarası yazılan oyuncu: satırı vurgulanır, klavyenin üstündeki
   /// şeritte adı görünür.
@@ -172,6 +181,7 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
   @override
   void dispose() {
     LeagueSwitchScope.setBandHidden(_bandRoute, false);
+    _justAddedTimer?.cancel();
     for (final c in _jersey.values) {
       c.dispose();
     }
@@ -287,6 +297,10 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
           for (final r in rosters)
             (r.playerId, r.isStarting, r.jerseyNumber, r.isCaptain),
         ]);
+        _savedStarterRows = [
+          for (final r in rosters)
+            if (r.isStarting) r,
+        ];
         _savedSlots = {
           for (final r in rosters)
             if (r.isStarting && r.slot != null) r.playerId: r.slot!,
@@ -639,6 +653,11 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
       _removeFromBoxes(id);
       list.insert(math.min(at ?? list.length, list.length), id);
       _dirty = true;
+      _justAdded = id;
+    });
+    _justAddedTimer?.cancel();
+    _justAddedTimer = Timer(const Duration(milliseconds: 1600), () {
+      if (mounted) setState(() => _justAdded = null);
     });
   }
 
@@ -852,6 +871,9 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
           slots[inn.first] = slots.remove(out.first)!;
         }
       }
+      // İlk 11 eksikken oyuncu eklendi (çıkan yok): eklenenler dizilişte
+      // görünen boş yerlere geçer, diğerleri yerinde kalır.
+      if (slots.isEmpty) slots.addAll(await _fillEmptySlots());
       if (slots.isEmpty && _starters.isNotEmpty) slots[_starters.first] = 0;
       final rosters = <MatchRosterModel>[
         for (final id in ids)
@@ -879,6 +901,10 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
       );
       _dirty = false;
       _savedSlots = slots.length == starters.length ? slots : {};
+      _savedStarterRows = [
+        for (final r in rosters)
+          if (r.isStarting) r,
+      ];
       _baseSig = _sigOf([
         for (final r in rosters)
           (r.playerId, r.isStarting, r.jerseyNumber, r.isCaptain),
@@ -897,6 +923,44 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
     }
   }
 
+  /// Kayıtlı ilk 11 eksikken yalnız oyuncu eklendiyse (çıkan yok):
+  /// eklenenlerin dizilişte görünen boş yerlere geldiği saha sırası.
+  /// Diziliş ekranıyla aynı oyuncu listesi ve kayıtlı diziliş kullanılır.
+  Future<Map<String, int>> _fillEmptySlots() async {
+    final before = {for (final r in _savedStarterRows) r.playerId};
+    if (before.isEmpty || before.length >= _startingLimit) return const {};
+    if (!before.every(_starters.contains)) return const {};
+    final added = _starters.where((id) => !before.contains(id)).toList();
+    if (added.isEmpty) return const {};
+    try {
+      final (players, row) = await (
+        ServiceLocator.teamService
+            .watchPlayers(
+              teamId: widget.teamId,
+              tournamentId: widget.match.seasonId,
+              matchId: widget.match.id,
+            )
+            .first
+            .timeout(const Duration(seconds: 8)),
+        Supabase.instance.client
+            .from('matches')
+            .select('home_formation, away_formation')
+            .eq('id', widget.match.id)
+            .maybeSingle(),
+      ).wait;
+      return esameSlotsFillingEmpty(
+        savedStarters: _savedStarterRows,
+        added: added,
+        players: {for (final p in players) p.id: p},
+        formation: row?[widget.isHome ? 'home_formation' : 'away_formation']
+            ?.toString(),
+        slots: _startingLimit,
+      );
+    } catch (_) {
+      return const {};
+    }
+  }
+
   /// Diziliş penceresi. Diziliş kayıtlı esameden çizilir: kaydedilmemiş
   /// değişiklik varsa önce esame kaydedilir.
   Future<void> _openFormation() async {
@@ -912,6 +976,32 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
     }
     if (!mounted) return;
     final home = widget.isHome;
+    // Pencere kayıtlı esameyi doğrudan sunucudan alır (ortak canlı akış
+    // kayıttan hemen sonra birkaç saniye eski listeyi verebiliyor).
+    List<MatchRosterModel>? fresh;
+    String? formation;
+    try {
+      final (rows, m) = await (
+        Supabase.instance.client
+            .from('match_rosters')
+            .select()
+            .eq('match_id', widget.match.id)
+            .eq('team_id', widget.teamId),
+        Supabase.instance.client
+            .from('matches')
+            .select('home_formation, away_formation')
+            .eq('id', widget.match.id)
+            .maybeSingle(),
+      ).wait;
+      fresh = [
+        for (final r in rows)
+          MatchRosterModel.fromMap(r, (r['id'] ?? '').toString()),
+      ];
+      formation = m?[home ? 'home_formation' : 'away_formation']?.toString();
+    } catch (_) {
+      // Okunamazsa pencere ortak akışla açılır.
+    }
+    if (!mounted) return;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -961,6 +1051,8 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
                 canEditAway: !home,
                 initialTeam: home ? 0 : 1,
                 singleTeam: true,
+                initialRosters: fresh,
+                initialFormation: formation,
               ),
             ),
           ],
@@ -1765,6 +1857,7 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
           );
         }
         final editing = id != null && id == _editingId;
+        final added = id != null && id == _justAdded;
         final quotaOver = id != null && over.contains(id);
         final row = Container(
           height: _slotH,
@@ -1776,6 +1869,8 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
                 ? Colors.white.withValues(alpha: 0.14)
                 : editing
                 ? _gold.withValues(alpha: 0.16)
+                : added
+                ? _green.withValues(alpha: 0.22)
                 : quotaOver
                 ? _red.withValues(alpha: 0.14)
                 : id == null
@@ -1785,6 +1880,8 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
             border: Border.all(
               color: editing
                   ? _gold
+                  : added
+                  ? _green
                   : quotaOver
                   ? _red.withValues(alpha: 0.7)
                   : Colors.transparent,

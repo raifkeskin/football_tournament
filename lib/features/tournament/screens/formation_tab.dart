@@ -504,6 +504,36 @@ List<String> starterIdsInFormationOrder({
       const <String>[];
 }
 
+/// Esame: eksik ilk 11'e eklenen oyuncular dizilişte görünen boş yerlere
+/// (sırayla) yerleşir. Dönüş: ilk 11'in saha sırası (pos_x); boş yer yoksa
+/// ya da eklenen boş yerden fazlaysa boş harita.
+Map<String, int> esameSlotsFillingEmpty({
+  required List<MatchRosterModel> savedStarters,
+  required List<String> added,
+  required Map<String, PlayerModel> players,
+  String? formation,
+  int? slots,
+}) {
+  if (savedStarters.isEmpty || added.isEmpty) return const {};
+  final l = _computeLayout(
+    savedStarters,
+    players,
+    formation: formation,
+    slots: slots,
+  );
+  if (l == null) return const {};
+  final empty = [
+    for (var i = 0; i < l.ids.length; i++)
+      if (_isEmptySlotId(l.ids[i])) i,
+  ];
+  if (empty.isEmpty || added.length > empty.length) return const {};
+  return {
+    for (var i = 0; i < l.ids.length; i++)
+      if (!_isEmptySlotId(l.ids[i])) l.ids[i]: i,
+    for (var k = 0; k < added.length; k++) added[k]: empty[k],
+  };
+}
+
 /// Diziliş afişi için: dizilişin adı ve hatlara göre ilk 11 oyuncu id'leri
 /// (lines[0] kaleci, sonra defanstan hücuma). İlk 11 yoksa null.
 ({String formation, List<List<String>> lines})? formationLinesFor({
@@ -545,6 +575,8 @@ class FormationTab extends StatefulWidget {
     this.onToggleCollapsed,
     this.onFullscreen,
     this.showSubs = false,
+    this.initialRosters,
+    this.initialFormation,
   });
 
   /// Canlı maçta yetkiliye: oyuna giren oyuncu sahada çıkanın yerinde.
@@ -599,6 +631,12 @@ class FormationTab extends StatefulWidget {
   /// Takım seçimi gizlenir; yalnız [initialTeam] gösterilir (esame
   /// ekranındaki diziliş penceresi).
   final bool singleTeam;
+
+  /// Esame penceresi: az önce kaydedilen esame ve güncel diziliş
+  /// ([initialTeam] için). Ortak akış eski listeyi verse de pencere
+  /// açılır açılmaz kaydedilen esameyi çizer.
+  final List<MatchRosterModel>? initialRosters;
+  final String? initialFormation;
 
   @override
   State<FormationTab> createState() => _FormationTabState();
@@ -811,7 +849,42 @@ class _FormationTabState extends State<FormationTab>
   String get _teamId =>
       _selected == 0 ? widget.match.homeTeamId : widget.match.awayTeamId;
 
+  /// Takım başına tek akış (her çizimde yeniden bağlanılmaz).
+  final Map<String, Stream<List<MatchRosterModel>>> _rosterStreams = {};
+
+  static String _rosterSig(Iterable<MatchRosterModel> l) =>
+      ([for (final r in l) '${r.playerId}|${r.isStarting ? 1 : 0}']..sort())
+          .join(',');
+
+  Stream<List<MatchRosterModel>> _rostersFor(String teamId) =>
+      _rosterStreams.putIfAbsent(teamId, () {
+        final src = ServiceLocator.matchService.watchMatchRosters(
+          widget.match.id,
+          teamId,
+        );
+        final init = widget.initialRosters;
+        final initTeam = widget.initialTeam == 0
+            ? widget.match.homeTeamId
+            : widget.match.awayTeamId;
+        if (init == null || teamId != initTeam) return src;
+        // Kaydın hemen ardından ortak akış birkaç saniye eski esameyi
+        // verebilir: o süre içinde kaydedilenle aynı olmayan liste atlanır.
+        final sig = _rosterSig(init);
+        final until = DateTime.now().add(const Duration(seconds: 6));
+        return Stream<List<MatchRosterModel>>.multi((c) {
+          if (DateTime.now().isBefore(until)) c.add(init);
+          final s = src
+              .where(
+                (l) => !DateTime.now().isBefore(until) || _rosterSig(l) == sig,
+              )
+              .listen(c.add, onError: c.addError, onDone: c.close);
+          c.onCancel = s.cancel;
+        });
+      });
+
   String? get _savedFormation {
+    final f = widget.initialFormation?.trim();
+    if (f != null && f.isNotEmpty && _selected == widget.initialTeam) return f;
     final v = _selected == 0
         ? widget.match.homeFormation
         : widget.match.awayFormation;
@@ -873,10 +946,7 @@ class _FormationTabState extends State<FormationTab>
             };
             return StreamBuilder<List<MatchRosterModel>>(
               key: ValueKey('roster_$_teamId'),
-              stream: ServiceLocator.matchService.watchMatchRosters(
-                widget.match.id,
-                _teamId,
-              ),
+              stream: _rostersFor(_teamId),
               builder: (context, rosterSnap) {
                 if (!rosterSnap.hasData) {
                   return const Padding(
