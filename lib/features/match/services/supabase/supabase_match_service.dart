@@ -25,6 +25,10 @@ class SupabaseMatchService implements IMatchService {
       _mediaCache.remove(matchId);
       _localChanges.add(matchId);
     });
+    // Bu cihazdaki değişiklikten (esame / diziliş kaydı) sonra bellekteki
+    // esame bırakılır: o an dinleyen ekran yoksa sonradan açılan ekran eski
+    // listeyi görmesin (açık akışlar zaten yeniden okur).
+    _localChanges.stream.listen((id) => _rosterCache.remove(id.trim()));
   }
 
   final SupabaseClient _client;
@@ -1186,8 +1190,13 @@ class SupabaseMatchService implements IMatchService {
         .update({
           'status': status.name,
           'is_completed': false,
-          if (clearDate) ...{'match_date': null, 'match_time': null}
-          else ...{'match_date': ?matchDate, 'match_time': ?matchTime},
+          if (clearDate) ...{
+            'match_date': null,
+            'match_time': null,
+          } else ...{
+            'match_date': ?matchDate,
+            'match_time': ?matchTime,
+          },
         })
         .eq('id', matchId)
         .select('id');
