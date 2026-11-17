@@ -214,6 +214,21 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
     ]);
   }
 
+  /// Kayıtlı esame doğrudan sunucudan. Ortak akışın önbelleği kayıttan
+  /// sonra (o an dinleyen ekran yoksa) eski kalabiliyordu; düzenleme ekranı
+  /// her zaman güncel hâlle açılmalı.
+  Future<List<MatchRosterModel>> _freshRosters() async {
+    final rows = await Supabase.instance.client
+        .from('match_rosters')
+        .select()
+        .eq('match_id', widget.match.id)
+        .eq('team_id', widget.teamId);
+    return [
+      for (final r in rows)
+        MatchRosterModel.fromMap(r, (r['id'] ?? '').toString()),
+    ];
+  }
+
   /// Esameyi sunucudan yeniden yükler (yerel değişiklikler atılır).
   Future<void> _reload() async {
     setState(() {
@@ -278,7 +293,7 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
       final (sRes, players, rosters, penalties) = await (
         loadSeasonLimits(),
         _teamService.getEligiblePlayers(widget.teamId, widget.match.seasonId),
-        _matchService.watchMatchRosters(widget.match.id, widget.teamId).first,
+        _freshRosters(),
         loadPenalties(),
       ).wait;
 
@@ -853,25 +868,36 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
       // Dizilişi Ayarla penceresinde (ya da Kadro sekmesinde) değişmiş saha
       // yerleşimi sunucudan okunur; eski yerleşim yeni dizilişi ezmesin.
       await _refreshSavedSlots();
-      // Saha yerleşimi: aynı ilk 11 ise olduğu gibi; tek oyuncu değiştiyse
-      // giren çıkanın yerine; daha fazlası değiştiyse yalnız kaleci (ilk
-      // sıradaki) sabit, gerisini diziliş ekranı yeniden dizer.
+      // Saha yerleşimi (kayıtlı yerleşim tamsa): kalan oyuncular yerinde
+      // kalır, çıkanın yeri dizilişte boş yer olur, giren oyuncular boş
+      // yerlere sırayla geçer. Yerleşim yoksa / eksikse yalnız kaleci (ilk
+      // sıradaki) sabit, gerisini diziliş ekranı mevkiye göre dizer.
       final starters = _starters.toSet();
+      // Tam: kayıtlı ilk 11'in her oyuncusunun ayrı bir saha yeri var.
       final complete =
           _savedSlots.isNotEmpty &&
-          _savedSlots.keys.toSet().length == _savedSlots.length &&
+          _savedSlots.length == _savedStarterRows.length &&
           _savedSlots.values.toSet().length == _savedSlots.length;
       final slots = <String, int>{};
       if (complete) {
-        final out = _savedSlots.keys
-            .where((k) => !starters.contains(k))
+        final inn = _starters
+            .where((k) => !_savedSlots.containsKey(k))
             .toList();
-        final inn = starters.where((k) => !_savedSlots.containsKey(k)).toList();
-        if (out.isEmpty && inn.isEmpty) {
-          slots.addAll(_savedSlots);
-        } else if (out.length == 1 && inn.length == 1) {
-          slots.addAll(_savedSlots);
-          slots[inn.first] = slots.remove(out.first)!;
+        if (inn.isEmpty) {
+          slots.addAll({
+            for (final e in _savedSlots.entries)
+              if (starters.contains(e.key)) e.key: e.value,
+          });
+        } else {
+          slots.addAll(
+            await _fillEmptySlots(
+              base: [
+                for (final r in _savedStarterRows)
+                  if (starters.contains(r.playerId)) r,
+              ],
+              added: inn,
+            ),
+          );
         }
       }
       // İlk 11 eksikken oyuncu eklendi (çıkan yok): eklenenler dizilişte
@@ -931,15 +957,7 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
   Future<void> _refreshSavedSlots() async {
     try {
       await FormationTab.pendingSave;
-      final rows = await Supabase.instance.client
-          .from('match_rosters')
-          .select()
-          .eq('match_id', widget.match.id)
-          .eq('team_id', widget.teamId);
-      final list = [
-        for (final r in rows)
-          MatchRosterModel.fromMap(r, (r['id'] ?? '').toString()),
-      ];
+      final list = await _freshRosters();
       _savedStarterRows = [
         for (final r in list)
           if (r.isStarting) r,
@@ -956,12 +974,20 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
   /// Kayıtlı ilk 11 eksikken yalnız oyuncu eklendiyse (çıkan yok):
   /// eklenenlerin dizilişte görünen boş yerlere geldiği saha sırası.
   /// Diziliş ekranıyla aynı oyuncu listesi ve kayıtlı diziliş kullanılır.
-  Future<Map<String, int>> _fillEmptySlots() async {
-    final before = {for (final r in _savedStarterRows) r.playerId};
+  ///
+  /// [base] verilirse (kalan oyuncular, kayıtlı yerleriyle) [added] bu
+  /// tabandaki boş yerlere yerleşir.
+  Future<Map<String, int>> _fillEmptySlots({
+    List<MatchRosterModel>? base,
+    List<String>? added,
+  }) async {
+    final saved = base ?? _savedStarterRows;
+    final before = {for (final r in saved) r.playerId};
     if (before.isEmpty || before.length >= _startingLimit) return const {};
-    if (!before.every(_starters.contains)) return const {};
-    final added = _starters.where((id) => !before.contains(id)).toList();
-    if (added.isEmpty) return const {};
+    if (base == null && !before.every(_starters.contains)) return const {};
+    final newcomers =
+        added ?? _starters.where((id) => !before.contains(id)).toList();
+    if (newcomers.isEmpty) return const {};
     try {
       final (players, row) = await (
         ServiceLocator.teamService
@@ -979,8 +1005,8 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
             .maybeSingle(),
       ).wait;
       return esameSlotsFillingEmpty(
-        savedStarters: _savedStarterRows,
-        added: added,
+        savedStarters: saved,
+        added: newcomers,
         players: {for (final p in players) p.id: p},
         formation: row?[widget.isHome ? 'home_formation' : 'away_formation']
             ?.toString(),
