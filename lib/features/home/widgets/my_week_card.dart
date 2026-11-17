@@ -209,6 +209,7 @@ class _Week {
     required this.events,
     this.awards = const [],
     this.photos = const [],
+    this.photoTotal = 0,
     this.played = 0,
     this.wins = 0,
     this.seasonGoals = 0,
@@ -264,8 +265,11 @@ class _Week {
   /// O hafta Haftanın Enleri'nde aldığı ödüller (ör. "HAFTANIN OYUNCUSU").
   final List<({String title, Color color, String mark})> awards;
 
-  /// Maçın fotoğrafları (albüm).
+  /// Maçın fotoğrafları (albüm; sunucudan en fazla 24, sıralı).
   final List<String> photos;
+
+  /// Maçtaki toplam fotoğraf sayısı ([photos] kısaltılmış olabilir).
+  final int photoTotal;
 
   int get goals => events.where((e) => !e.assist).length;
   int get assists => events.where((e) => e.assist).length;
@@ -561,6 +565,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
       events: events,
       awards: awards,
       photos: _orderPhotos(media, myTeam: myTeam, starred: starred),
+      photoTotal: (raw['media_total'] as num?)?.toInt() ?? media.length,
     );
   }
 
@@ -709,34 +714,45 @@ class _MyWeekCardState extends State<MyWeekCard> {
                       letterSpacing: 1.2,
                     ),
                   ),
+                  // Turnuva adı rozeti satırdaki tüm boş yeri kullanır
+                  // (eskiden Spacer ile yarı yarıya paylaşıp "..." oluyordu);
+                  // yine sığmazsa yazı küçülür, kesilmez.
                   if (cur != null && cur.leagueName.isNotEmpty) ...[
                     const SizedBox(width: 8),
-                    Flexible(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 3,
-                        ),
-                        decoration: BoxDecoration(
-                          color: _gold,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(
-                          cur.leagueName.trUpper,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontFamily: 'BarlowCondensed',
-                            fontWeight: FontWeight.w800,
-                            fontSize: 12,
-                            letterSpacing: 0.6,
-                            color: Color(0xFF0B1322),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _gold,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              cur.leagueName.trUpper,
+                              maxLines: 1,
+                              softWrap: false,
+                              style: const TextStyle(
+                                fontFamily: 'BarlowCondensed',
+                                fontWeight: FontWeight.w800,
+                                fontSize: 12,
+                                letterSpacing: 0.4,
+                                color: Color(0xFF0B1322),
+                              ),
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ],
-                  const Spacer(),
+                    const SizedBox(width: 8),
+                  ] else
+                    const Spacer(),
                   if (onToday)
                     const Text(
                       'Bugün',
@@ -2082,6 +2098,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
             MatchPlayerPoster(data: data, photo: photo, frame: frame),
         photoUrl: choices.isEmpty ? null : choices.first,
         photoChoices: choices,
+        choicesTitle: 'MAÇ FOTOĞRAFLARI',
       );
     } catch (e) {
       messenger.showSnackBar(
@@ -2519,21 +2536,201 @@ class _MyWeekCardState extends State<MyWeekCard> {
     ),
   );
 
-  Widget _photosPage(_Week d) => ListView.separated(
-    scrollDirection: Axis.horizontal,
-    itemCount: d.photos.length,
-    separatorBuilder: (_, _) => const SizedBox(width: 6),
-    itemBuilder: (_, i) => GestureDetector(
-      onTap: () => _openPhotos(d.photos, i),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(10),
-        child: SizedBox(
-          width: 92,
-          child: WebSafeImage(url: d.photos[i], fit: BoxFit.cover),
+  static const _photoShown = 5;
+
+  /// İlk 5 fotoğraf; fazlası varsa son kutu "+N". Hangisine dokunulursa
+  /// dokunulsun maçın tüm fotoğrafları pencerede (ızgara) açılır.
+  Widget _photosPage(_Week d) {
+    final total = d.photoTotal > d.photos.length
+        ? d.photoTotal
+        : d.photos.length;
+    final shown = d.photos.take(_photoShown).toList();
+    final more = total - shown.length;
+    return ListView.separated(
+      scrollDirection: Axis.horizontal,
+      itemCount: shown.length + (more > 0 ? 1 : 0),
+      separatorBuilder: (_, _) => const SizedBox(width: 6),
+      itemBuilder: (_, i) {
+        if (i >= shown.length) {
+          return GestureDetector(
+            onTap: () => _openGallery(d),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: SizedBox(
+                width: 92,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (d.photos.length > shown.length)
+                      WebSafeImage(
+                        url: d.photos[shown.length],
+                        fit: BoxFit.cover,
+                      ),
+                    Container(
+                      color: Colors.black.withValues(alpha: 0.62),
+                      alignment: Alignment.center,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '+$more',
+                            style: const TextStyle(
+                              fontFamily: 'BarlowCondensed',
+                              fontWeight: FontWeight.w800,
+                              fontSize: 26,
+                              height: 1,
+                              color: Colors.white,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          const Text(
+                            'TÜMÜ',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 10,
+                              letterSpacing: 1,
+                              color: Colors.white70,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
+        return GestureDetector(
+          onTap: () => _openGallery(d),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: SizedBox(
+              width: 92,
+              child: WebSafeImage(url: shown[i], fit: BoxFit.cover),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// Maçın tüm fotoğrafları (kartın sıralamasıyla: kendi takım fotoğrafı,
+  /// yıldızlılar, sonra eklenme sırası). Okunamazsa kartdakiler.
+  Future<List<String>> _allPhotos(_Week d) async {
+    final pid = _pid;
+    try {
+      final r = await Future.wait<dynamic>([
+        _sb
+            .from('match_media')
+            .select('id, url, media_type, team_id')
+            .eq('match_id', d.id)
+            .inFilter('media_type', ['Önemli An', 'Takım Fotosu'])
+            .order('created_at'),
+        pid == null
+            ? Future<dynamic>.value(const [])
+            : _sb
+                  .from('player_photo_stars')
+                  .select('media_id')
+                  .eq('player_id', pid),
+      ]);
+      final media = _rows(r[0]);
+      final starred = {for (final x in _rows(r[1])) x['media_id'].toString()};
+      final myTeam = d.mineHome == null
+          ? null
+          : (d.mineHome! ? d.homeId : d.awayId);
+      final all = _orderPhotos(media, myTeam: myTeam, starred: starred);
+      return all.isEmpty ? d.photos : all;
+    } catch (_) {
+      return d.photos;
+    }
+  }
+
+  /// Tüm fotoğraflar ızgarada (pencere); dokununca tam ekran.
+  Future<void> _openGallery(_Week d) async {
+    final all = _allPhotos(d);
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF0F1A2B),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (ctx) => FractionallySizedBox(
+        heightFactor: 0.85,
+        child: FutureBuilder<List<String>>(
+          future: all,
+          builder: (ctx, snap) {
+            final urls = snap.data ?? d.photos;
+            final loading = !snap.hasData;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 6, 6),
+                  child: Row(
+                    children: [
+                      const Text(
+                        'MAÇIN FOTOĞRAFLARI',
+                        style: TextStyle(
+                          color: _green,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.2,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        loading ? '' : '${urls.length}',
+                        style: const TextStyle(
+                          color: Colors.white60,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const Spacer(),
+                      IconButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        icon: const Icon(
+                          Icons.close_rounded,
+                          color: Colors.white70,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (loading)
+                  const LinearProgressIndicator(
+                    minHeight: 2,
+                    color: _green,
+                    backgroundColor: Colors.transparent,
+                  ),
+                Expanded(
+                  child: GridView.builder(
+                    padding: const EdgeInsets.fromLTRB(12, 6, 12, 24),
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 3,
+                          mainAxisSpacing: 6,
+                          crossAxisSpacing: 6,
+                        ),
+                    itemCount: urls.length,
+                    itemBuilder: (_, i) => GestureDetector(
+                      onTap: () => _openPhotos(urls, i),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: WebSafeImage(url: urls[i], fit: BoxFit.cover),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ),
-    ),
-  );
+    );
+  }
 
   void _openPhotos(List<String> urls, int start) {
     final page = PageController(initialPage: start);
