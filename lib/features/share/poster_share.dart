@@ -46,6 +46,8 @@ const _kPrefScorers = 'poster_scorers';
 ///
 /// [formats]: afişin desteklediği boyutlar (birden fazlaysa sekme çıkar).
 /// [scorersOption]: "Gol atanlar" anahtarı gösterilsin mi.
+/// [rememberFormat]: false ise cihazda son seçilen boyut yerine her zaman
+/// [formats]'ın ilki (ör. puan durumu: Hikâye) seçili açılır.
 ///
 /// [backTitle] verilirse pencerenin üstünde geri oku ve bu başlık çıkar;
 /// geri okuna basılınca pencere kapanır ve `true` döner (ör. tasarım
@@ -77,6 +79,7 @@ Future<bool?> showPosterPreview({
   String title = 'Afişi Paylaş',
   List<PosterFormat> formats = const [PosterFormat.story],
   bool scorersOption = false,
+  bool rememberFormat = true,
 }) {
   return showDialog<bool>(
     context: context,
@@ -96,6 +99,7 @@ Future<bool?> showPosterPreview({
       title: title,
       formats: formats,
       scorersOption: scorersOption,
+      rememberFormat: rememberFormat,
     ),
   );
 }
@@ -130,6 +134,7 @@ class _PosterPreviewDialog extends StatefulWidget {
     required this.title,
     required this.formats,
     required this.scorersOption,
+    this.rememberFormat = true,
     this.shareText,
     this.leagueId,
     this.seasonId,
@@ -152,6 +157,10 @@ class _PosterPreviewDialog extends StatefulWidget {
   final String title;
   final List<PosterFormat> formats;
   final bool scorersOption;
+
+  /// false: pencere her zaman [formats]'ın ilkiyle açılır (cihazda son
+  /// seçilen boyut kullanılmaz).
+  final bool rememberFormat;
   final String? shareText;
   final String? leagueId;
   final String? seasonId;
@@ -323,7 +332,9 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
           .firstOrNull;
       _plain = _plainOption && (p.getBool(_kPrefPlain) ?? false);
       _scorers = p.getBool(_kPrefScorers) ?? true;
-      if (f != null && widget.formats.contains(f)) _format = f;
+      if (widget.rememberFormat && f != null && widget.formats.contains(f)) {
+        _format = f;
+      }
     } catch (_) {
       // Tercih okunamazsa varsayılanlar kullanılır.
     }

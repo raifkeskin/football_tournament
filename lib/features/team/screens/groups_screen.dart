@@ -13,6 +13,11 @@ import '../services/team_directory.dart';
 import '../../share/poster_background.dart';
 import '../../share/poster_share.dart';
 import '../../share/standings_poster.dart';
+import '../../share/standings_poster_designs.dart';
+import '../../share/standings_poster_picker.dart';
+import '../../sponsors/sponsor.dart';
+import '../../../core/services/app_session.dart';
+import '../../../core/services/app_settings.dart';
 import '../../../core/utils/string_utils.dart';
 import '../../tournament/models/league_format.dart';
 
@@ -83,7 +88,17 @@ class _StandingsViewState extends State<StandingsView> {
   }
 }
 
-/// Grubun puan durumu afişi (Instagram hikaye boyutu).
+Color? _hexColor(Object? v) {
+  final s = (v ?? '').toString().trim().replaceFirst('#', '');
+  if (s.length != 6) return null;
+  final n = int.tryParse(s, radix: 16);
+  return n == null ? null : Color(0xFF000000 | n);
+}
+
+/// Grubun puan durumu afişi. Pencere her zaman Hikâye ile açılır. Yeni
+/// tasarımlar (Çapraz / Hap) açıksa (admin ya da
+/// `standings_poster_designs_enabled`) pencerede tasarım ve gösterilecek
+/// sponsorlar seçilir; kapalıysa bugünkü afiş.
 Future<void> shareGroupStandings(
   BuildContext context, {
   required String leagueId,
@@ -91,6 +106,10 @@ Future<void> shareGroupStandings(
   required String groupId,
 }) async {
   final leagueService = ServiceLocator.leagueService;
+  final designs =
+      AppSession.of(context).value.isAdmin ||
+      AppSettings.standingsPosterDesignsEnabled.value;
+  if (designs) warmStandingsPosterFonts();
   try {
     final client = Supabase.instance.client;
     final results = await Future.wait<Object?>([
@@ -103,10 +122,20 @@ Future<void> shareGroupStandings(
       leagueService.watchGroups(seasonId).first,
       client
           .from('leagues')
-          .select('name, logo_url')
+          .select('name, logo_url, theme_primary, theme_secondary')
           .eq('id', leagueId)
           .maybeSingle(),
       client.from('seasons').select('name').eq('id', seasonId).maybeSingle(),
+      designs
+          ? SponsorFeed.fetch(leagueId)
+                .then<List<Sponsor>>((f) => f.sponsors)
+                .catchError(
+                  (_) async =>
+                      (await SponsorFeed.cached(leagueId))?.sponsors ??
+                      const <Sponsor>[],
+                )
+          : Future.value(const <Sponsor>[]),
+      designs ? StandingsPick.savedDesign() : Future.value(null),
     ]);
     final matches = (results[0] as List)
         .map((e) => Map<String, dynamic>.from(e as Map))
@@ -132,26 +161,96 @@ Future<void> shareGroupStandings(
     final leagueLogo = (league?['logo_url'] ?? '').toString();
     final leagueName = (league?['name'] ?? '').toString();
     final seasonName = ((results[4] as Map?)?['name'] ?? '').toString();
-    await showPosterPreview(
-      context: context,
-      fileName: 'puan_durumu_${group.name}'.replaceAll(' ', '_'),
-      leagueId: leagueId,
-      kind: PosterKind.standings,
-      formats: const [PosterFormat.post, PosterFormat.story],
-      imageUrls: [
-        leagueLogo,
-        for (final r in rows) r.logo,
-      ].where((u) => u.trim().isNotEmpty).toList(),
-      poster: StandingsPoster(
-        leagueName: leagueName,
-        leagueLogo: leagueLogo,
-        subtitle: [
-          seasonName,
-          if (seasonGroups.length > 1) group.name,
-        ].where((e) => e.trim().isNotEmpty).join(' · '),
-        rows: rows,
-      ),
+    final groupLabel = seasonGroups.length > 1 ? group.name : '';
+    final classic = StandingsPoster(
+      leagueName: leagueName,
+      leagueLogo: leagueLogo,
+      subtitle: [
+        seasonName,
+        groupLabel,
+      ].where((e) => e.trim().isNotEmpty).join(' · '),
+      rows: rows,
     );
+    final baseUrls = [
+      leagueLogo,
+      for (final r in rows) r.logo,
+    ].where((u) => u.trim().isNotEmpty).toList();
+    final fileName = 'puan_durumu_${group.name}'.replaceAll(' ', '_');
+    if (!designs) {
+      await showPosterPreview(
+        context: context,
+        fileName: fileName,
+        leagueId: leagueId,
+        kind: PosterKind.standings,
+        formats: const [PosterFormat.story, PosterFormat.post],
+        rememberFormat: false,
+        imageUrls: baseUrls,
+        poster: classic,
+      );
+      return;
+    }
+
+    // Gruptaki son oynanan hafta ("4. HAFTA").
+    var week = 0;
+    for (final m in matches) {
+      if (m['group_id']?.toString() != group.id) continue;
+      if (m['is_completed'] != true || m['deleted_at'] != null) continue;
+      final w = (m['week'] as num?)?.toInt() ?? 0;
+      if (w > week) week = w;
+    }
+    final sponsors = results[5] as List<Sponsor>;
+    final data = StandingsPosterData(
+      leagueName: leagueName,
+      leagueLogo: leagueLogo,
+      subtitle: [
+        seasonName,
+        groupLabel,
+        if (week > 0) '$week. Hafta',
+      ].where((e) => e.trim().isNotEmpty).join(' · '),
+      rows: rows,
+      primary: _hexColor(league?['theme_primary']),
+      secondary: _hexColor(league?['theme_secondary']),
+    );
+    final pick = ValueNotifier(
+      StandingsPick(design: results[6] as StandingsDesign),
+    );
+    try {
+      await showPosterPreview(
+        context: context,
+        fileName: fileName,
+        leagueId: leagueId,
+        kind: PosterKind.standings,
+        formats: const [PosterFormat.story, PosterFormat.post],
+        rememberFormat: false,
+        imageUrls: [
+          ...baseUrls,
+          for (final s in sponsors)
+            if (s.logoUrl.trim().isNotEmpty) s.logoUrl,
+        ],
+        controls: StandingsPosterControls(pick: pick, sponsors: sponsors),
+        poster: ValueListenableBuilder<StandingsPick>(
+          valueListenable: pick,
+          builder: (_, v, _) {
+            final d = StandingsPosterData(
+              leagueName: data.leagueName,
+              leagueLogo: data.leagueLogo,
+              subtitle: data.subtitle,
+              rows: data.rows,
+              primary: data.primary,
+              secondary: data.secondary,
+              sponsors: v.visible(sponsors),
+            );
+            return switch (v.design) {
+              StandingsDesign.classic => classic,
+              StandingsDesign.cross => StandingsCrossPoster(data: d),
+              StandingsDesign.pill => StandingsPillPoster(data: d),
+            };
+          },
+        ),
+      );
+    } finally {
+      pick.dispose();
+    }
   } catch (e) {
     if (!context.mounted) return;
     ScaffoldMessenger.of(
