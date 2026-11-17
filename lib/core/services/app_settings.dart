@@ -29,6 +29,7 @@ class AppSettings {
   static const _kRosterAdd = 'roster_add_shortcut_enabled';
   static const _kBiometricLogin = 'biometric_login_enabled';
   static const _kMatchPosterDesigns = 'match_poster_designs_enabled';
+  static const _kStandingsPosterDesigns = 'standings_poster_designs_enabled';
   static const _kMatchInsights = 'match_insights_enabled';
   static const _kRegulations = 'regulations_enabled';
   static const _kLineupCutouts = 'lineup_cutouts_enabled';
@@ -139,6 +140,10 @@ class AppSettings {
   /// Maç afişinde Formalar / Çapraz / Takım tasarımları herkese açık mı
   /// (admin her zaman görür).
   static final matchPosterDesignsEnabled = ValueNotifier<bool>(false);
+
+  /// Puan durumu afişinde Çapraz / Hap tasarımları ve sponsor seçimi herkese
+  /// açık mı (admin her zaman görür).
+  static final standingsPosterDesignsEnabled = ValueNotifier<bool>(false);
 
   /// Kadro/Diziliş olay ikonları, futbolcu puanı ve "Olay ekle" herkese
   /// açık mı (admin her zaman görür).
@@ -292,6 +297,8 @@ class AppSettings {
           biometricLoginEnabled.value = r['value'] == true;
         } else if (r['key'] == _kMatchPosterDesigns) {
           matchPosterDesignsEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kStandingsPosterDesigns) {
+          standingsPosterDesignsEnabled.value = r['value'] == true;
         } else if (r['key'] == _kMatchInsights) {
           matchInsightsEnabled.value = r['value'] == true;
         } else if (r['key'] == _kRegulations) {
@@ -435,6 +442,15 @@ class AppSettings {
   }
 
   /// Yalnızca admin.
+  static Future<void> setStandingsPosterDesignsEnabled(bool enabled) async {
+    await _sb.from('app_settings').upsert({
+      'key': _kStandingsPosterDesigns,
+      'value': enabled,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    standingsPosterDesignsEnabled.value = enabled;
+  }
+
   static Future<void> setFanLinkEnabled(bool enabled) async {
     await _sb.from('app_settings').upsert({
       'key': _kFanLink,

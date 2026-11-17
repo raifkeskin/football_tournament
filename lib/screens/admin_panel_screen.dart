@@ -424,6 +424,17 @@ class AdminPanelWidget extends StatelessWidget {
                             'seçilir (admin ekleyebilir)',
                       ),
                       _SettingSwitch(
+                        setting: AppSettings.standingsPosterDesignsEnabled,
+                        save: AppSettings.setStandingsPosterDesignsEnabled,
+                        title: 'Puan Durumu Afiş Tasarımları',
+                        onIcon: Icons.leaderboard_rounded,
+                        offIcon: Icons.lock_outline_rounded,
+                        onText:
+                            'Açık · herkes Çapraz / Hap tasarımlarını ve '
+                            'sponsor seçimini görür',
+                        offText: 'Kapalı · yalnız admin görür (deneme)',
+                      ),
+                      _SettingSwitch(
                         setting: AppSettings.fanLinkEnabled,
                         save: AppSettings.setFanLinkEnabled,
                         title: 'Taraftar → Futbolcu Bağlama',
