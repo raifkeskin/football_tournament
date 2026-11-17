@@ -332,8 +332,8 @@ class _MainNavigatorState extends State<MainNavigator> {
           valueListenable: LeagueAccess.dataEpoch,
           builder: (context, epoch, _) => KeyedSubtree(
             key: ValueKey('data_$epoch'),
-            // Ana sekmeler parmakla kaydırılır (Ana Sayfa → Maç Takvimi →
-            // Puan Durumu → Yayın Rehberi); Profil menüden açılır ve
+            // Ana sekmeler (Ana Sayfa → Maç Takvimi → Puan Durumu → Yayın
+            // Rehberi) alt çubuktan değişir; Profil menüden açılır ve
             // sekmelerin üstünde durur. Haberler ve İstatistik Turnuva
             // Sayfası'nda.
             // Klavye boşluğunu bu Scaffold zaten bırakıyor; içteki ekranların
@@ -490,8 +490,8 @@ class _BottomItem extends StatelessWidget {
   }
 }
 
-/// Kaydırılabilir ana sekmeler. Sayfalar açık kalır (sekmeye dönünce
-/// yeniden yüklenmez). İlk sekmede sağa kaydırmak yan menüyü açar.
+/// Ana sekmeler. Sayfalar açık kalır (sekmeye dönünce yeniden yüklenmez).
+/// Parmakla kaydırma kapalı; yan menü ekran kenarından ya da düğmeyle açılır.
 class _TabPager extends StatefulWidget {
   const _TabPager({
     required this.index,
@@ -571,7 +571,10 @@ class _TabPagerState extends State<_TabPager> {
       onNotification: _onScroll,
       child: PageView(
         controller: _controller,
-        physics: const ClampingScrollPhysics(),
+        // 2026-11-17: ana sekmeler arasında parmakla geçiş kapalı (kullanıcı
+        // isteği); sekme yalnız alt çubuk / menüden değişir. Ekranların
+        // kendi iç sekmeleri (ör. maç detayı) kaydırılmaya devam eder.
+        physics: const NeverScrollableScrollPhysics(),
         // Yandaki sekme önceden hazırlanır: kaydırınca boş ekran görünmez.
         allowImplicitScrolling: true,
         onPageChanged: _onPageChanged,
