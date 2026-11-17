@@ -9,6 +9,7 @@ import '../../../core/services/app_session.dart';
 import '../../../core/services/app_settings.dart';
 import '../../../core/services/data_versions.dart';
 import '../../../core/services/image_upload_service.dart';
+import '../../../core/services/photo_save.dart';
 import '../../../core/utils/string_utils.dart';
 import '../../../core/utils/team_name.dart';
 import '../../../core/widgets/web_safe_image.dart';
@@ -2786,6 +2787,7 @@ class _MatchPhotoGalleryState extends State<_MatchPhotoGallery> {
   void _openViewer(int start) {
     final page = PageController(initialPage: start);
     var at = start;
+    var saving = false;
     Navigator.of(context)
         .push(
           MaterialPageRoute<void>(
@@ -2806,6 +2808,29 @@ class _MatchPhotoGalleryState extends State<_MatchPhotoGallery> {
                       ),
                     ),
                     actions: [
+                      IconButton(
+                        tooltip: 'İndir',
+                        onPressed: saving
+                            ? null
+                            : () async {
+                                final m = ScaffoldMessenger.of(ctx);
+                                setLocal(() => saving = true);
+                                await savePhotoToGallery(it.url, m);
+                                if (ctx.mounted) {
+                                  setLocal(() => saving = false);
+                                }
+                              },
+                        icon: saving
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.download_rounded, size: 26),
+                      ),
                       if (_canStarItem(it))
                         IconButton(
                           tooltip: on ? 'Benim değil' : 'Bu benim',
