@@ -70,6 +70,7 @@ Future<bool?> showPosterPreview({
   Widget Function(ImageProvider? photo, PhotoFrame frame)? photoPoster,
   String? photoUrl,
   List<String> photoChoices = const [],
+  String choicesTitle = 'FOTOĞRAFLAR',
   required String fileName,
   List<String> imageUrls = const [],
   String? shareText,
@@ -90,6 +91,7 @@ Future<bool?> showPosterPreview({
       photoPoster: photoPoster,
       photoUrl: photoUrl,
       photoChoices: photoChoices,
+      choicesTitle: choicesTitle,
       fileName: fileName,
       imageUrls: imageUrls,
       shareText: shareText,
@@ -129,6 +131,7 @@ class _PosterPreviewDialog extends StatefulWidget {
     required this.photoPoster,
     required this.photoUrl,
     this.photoChoices = const [],
+    this.choicesTitle = 'FOTOĞRAFLAR',
     required this.fileName,
     required this.imageUrls,
     required this.title,
@@ -152,6 +155,9 @@ class _PosterPreviewDialog extends StatefulWidget {
   /// Hazır fotoğraflar (ör. profil + yıldızlanan maç fotoğrafları): küçük
   /// resim şeridi; dokununca afişe o gelir.
   final List<String> photoChoices;
+
+  /// Hazır fotoğraf ızgarasını açan düğmenin adı (ör. MAÇ FOTOĞRAFLARI).
+  final String choicesTitle;
   final String fileName;
   final List<String> imageUrls;
   final String title;
@@ -234,6 +240,93 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
       _picked = image;
       _frame = const PhotoFrame();
     });
+  }
+
+  bool get _hasChoices => widget.photoChoices.length > 1;
+
+  /// Hazır fotoğrafların tamamı ızgarada; dokunulan afişe gelir.
+  Future<void> _openChoices() async {
+    final urls = widget.photoChoices;
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF0F3133),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (ctx) => FractionallySizedBox(
+        heightFactor: 0.8,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 6, 4),
+              child: Row(
+                children: [
+                  Text(
+                    '${widget.choicesTitle} · ${urls.length}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                      letterSpacing: 0.8,
+                    ),
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      color: Colors.white70,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: GridView.builder(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 3,
+                  mainAxisSpacing: 6,
+                  crossAxisSpacing: 6,
+                ),
+                itemCount: urls.length,
+                itemBuilder: (_, i) {
+                  final url = urls[i];
+                  final on =
+                      url == _choice ||
+                      (_choice.isEmpty &&
+                          _picked == null &&
+                          url == (widget.photoUrl ?? '').trim());
+                  return GestureDetector(
+                    onTap: () => Navigator.pop(ctx, url),
+                    child: Container(
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: on ? kAdminAccent : Colors.transparent,
+                          width: 3,
+                        ),
+                      ),
+                      child: Image.network(
+                        url,
+                        fit: BoxFit.cover,
+                        cacheWidth: 300,
+                        errorBuilder: (_, _, _) =>
+                            const ColoredBox(color: Colors.white10),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (chosen != null && mounted) await _useChoice(chosen);
   }
 
   PhotoFrame _frame = const PhotoFrame();
@@ -716,11 +809,43 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
               if (widget.photoPoster != null) ...[
                 Row(
                   children: [
+                    if (_hasChoices) ...[
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: _busy ? null : _openChoices,
+                          icon: const Icon(Icons.grid_view_rounded, size: 18),
+                          label: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              '${widget.choicesTitle} (${widget.photoChoices.length})',
+                            ),
+                          ),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: kAdminAccent,
+                            foregroundColor: Colors.white,
+                            minimumSize: const Size.fromHeight(40),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            textStyle: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
                     Expanded(
                       child: OutlinedButton.icon(
                         onPressed: _busy ? null : _pickPhoto,
                         icon: const Icon(Icons.photo_library_outlined),
-                        label: const Text('FOTOĞRAF SEÇ'),
+                        label: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            _hasChoices ? 'TELEFONDAN' : 'FOTOĞRAF SEÇ',
+                          ),
+                        ),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: Colors.white,
                           minimumSize: const Size.fromHeight(40),
@@ -736,7 +861,9 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                         ),
                       ),
                     ),
-                    if (_picked != null) ...[
+                    // Hazır fotoğraf listesi varsa profil fotoğrafına
+                    // oradan dönülür; üçüncü düğme sığmaz.
+                    if (_picked != null && !_hasChoices) ...[
                       const SizedBox(width: 8),
                       Expanded(
                         child: TextButton(
