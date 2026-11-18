@@ -426,12 +426,12 @@ class AdminPanelWidget extends StatelessWidget {
                       _SettingSwitch(
                         setting: AppSettings.standingsPosterDesignsEnabled,
                         save: AppSettings.setStandingsPosterDesignsEnabled,
-                        title: 'Puan Durumu Afiş Tasarımları',
+                        title: 'Puan Durumu + Fikstür Afiş Tasarımları',
                         onIcon: Icons.leaderboard_rounded,
                         offIcon: Icons.lock_outline_rounded,
                         onText:
-                            'Açık · herkes Çapraz / Hap tasarımlarını ve '
-                            'sponsor seçimini görür',
+                            'Açık · herkes puan durumu ve fikstür afişlerinde '
+                            'Çapraz / Hap tasarımlarını ve sponsor seçimini görür',
                         offText: 'Kapalı · yalnız admin görür (deneme)',
                       ),
                       _SettingSwitch(

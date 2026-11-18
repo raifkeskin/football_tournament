@@ -8,8 +8,11 @@ import '../../core/utils/team_name.dart';
 import '../../core/widgets/app_logo.dart';
 import '../sponsors/sponsor.dart';
 import '../team/utils/standings.dart';
+import 'fixture_poster.dart';
 import 'poster_background.dart';
 import 'poster_share.dart';
+
+part 'fixture_poster_designs.dart';
 
 /// Puan durumu afişinin tasarımı. [classic] bugünkü afiş
 /// ([StandingsPoster]); [cross] ve [pill] sponsorlu yeni tasarımlar.
@@ -94,6 +97,7 @@ void warmStandingsPosterFonts() {
     GoogleFonts.rubik(fontWeight: w);
   }
   GoogleFonts.bowlbyOneSc();
+  GoogleFonts.russoOne();
   GoogleFonts.barlowCondensed(
     fontWeight: FontWeight.w800,
     fontStyle: FontStyle.italic,
@@ -524,6 +528,265 @@ class _CrossPalette {
   }
 }
 
+// Çapraz çerçevesi (puan durumu ve fikstür afişi ortak): üst bant daraltma
+// basamakları [hikâye, gönderi] × seviye.
+class _X {
+  static const padTop = [
+    [30.0, 20.0],
+    [20.0, 13.0],
+    [12.0, 8.0],
+  ];
+  static const padBottom = [
+    [18.0, 12.0],
+    [14.0, 10.0],
+    [10.0, 8.0],
+  ];
+  static const markGap = [
+    [14.0, 9.0],
+    [9.0, 6.0],
+    [6.0, 4.0],
+  ];
+  static const title = [
+    [38.0, 30.0],
+    [31.0, 25.0],
+    [25.0, 20.0],
+  ];
+  static const subSize = [
+    [14.0, 11.0],
+    [12.0, 10.0],
+    [11.0, 9.0],
+  ];
+  static const subGap = [
+    [10.0, 7.0],
+    [6.0, 5.0],
+    [4.0, 3.0],
+  ];
+  static const logo = [
+    [84.0, 58.0],
+    [66.0, 46.0],
+    [52.0, 38.0],
+  ];
+  static const logoCol = [
+    [96.0, 82.0],
+    [86.0, 74.0],
+    [78.0, 68.0],
+  ];
+  static const nameSize = [
+    [12.0, 10.0],
+    [11.0, 9.0],
+    [10.0, 8.5],
+  ];
+  static const tableGap = [
+    [16.0, 10.0],
+    [10.0, 7.0],
+    [7.0, 5.0],
+  ];
+  static const footGap = [
+    [14.0, 9.0],
+    [10.0, 7.0],
+    [8.0, 6.0],
+  ];
+}
+
+double _xl(PosterStyle st, List<List<double>> v, int lv) =>
+    st.pick(v[lv][0], v[lv][1]);
+
+double _crossHeaderH(PosterStyle st, int lv, {double titleScale = 1}) {
+  final left =
+      _xl(st, _X.title, lv) * titleScale * 2 * 0.98 +
+      _xl(st, _X.subGap, lv) +
+      _xl(st, _X.subSize, lv);
+  final right =
+      _xl(st, _X.logo, lv) + (lv == 0 ? 4 : 2) + _xl(st, _X.nameSize, lv) * 2.1;
+  return math.max(left, right);
+}
+
+/// İçeriğin (tablo / maçlar) normal ölçüde sığdığı en düşük daraltma
+/// seviyesi (en çok 2). [need]: o seviyede içeriğin istediği yükseklik.
+int _crossLevel(
+  PosterStyle st,
+  _SponsorMetrics sp,
+  double Function(int lv) need, {
+  double titleScale = 1,
+}) {
+  for (var lv = 0; lv < 2; lv++) {
+    final used =
+        _xl(st, _X.padTop, lv) +
+        st.pick(24, 18) +
+        _xl(st, _X.markGap, lv) +
+        _crossHeaderH(st, lv, titleScale: titleScale) +
+        _xl(st, _X.tableGap, lv) +
+        (sp.isEmpty ? 0 : _xl(st, _X.footGap, lv) + sp.bandHeight) +
+        _xl(st, _X.padBottom, lv);
+    if (used + need(lv) <= st.format.size.height) return lv;
+  }
+  return 2;
+}
+
+/// Çapraz zemin: turnuva renginden çapraz şeritler; üstte Lig Masası,
+/// başlık + arma, ortada [body], altta sponsorlar.
+Widget _crossShell({
+  required PosterStyle st,
+  required _CrossPalette pal,
+  required int lv,
+  required Widget header,
+  required Widget Function(BoxConstraints box) body,
+  required _SponsorMetrics sp,
+}) {
+  final size = st.format.size;
+  Widget stripe({
+    double? top,
+    double? left,
+    double? bottom,
+    double? right,
+    required double w,
+    required double h,
+    required Color color,
+  }) => Positioned(
+    top: top == null ? null : size.height * top,
+    left: left == null ? null : size.width * left,
+    bottom: bottom == null ? null : size.height * bottom,
+    right: right == null ? null : size.width * right,
+    width: size.width * w,
+    height: size.height * h,
+    child: Transform.rotate(
+      angle: math.pi / 4,
+      child: ColoredBox(color: color),
+    ),
+  );
+
+  return ClipRect(
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: const Alignment(-0.85, -1),
+          end: const Alignment(0.85, 1),
+          colors: [pal.g1, pal.g2, pal.g3, pal.g4],
+          stops: const [0, 0.42, 0.78, 1],
+        ),
+      ),
+      child: Stack(
+        children: [
+          stripe(top: -0.14, right: -0.34, w: 0.92, h: 0.13, color: pal.s1),
+          stripe(top: 0.02, right: -0.46, w: 0.92, h: 0.07, color: pal.s2),
+          stripe(top: 0.10, right: -0.12, w: 0.60, h: 0.09, color: pal.s3),
+          stripe(bottom: -0.06, left: -0.40, w: 0.88, h: 0.12, color: pal.s1),
+          stripe(bottom: 0.12, left: -0.30, w: 0.70, h: 0.06, color: pal.s2),
+          stripe(bottom: 0.04, left: -0.56, w: 0.88, h: 0.08, color: pal.s4),
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              14,
+              _xl(st, _X.padTop, lv),
+              14,
+              _xl(st, _X.padBottom, lv),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: _AppMark(
+                    size: st.pick(24, 18),
+                    fontSize: st.pick(13, 11),
+                  ),
+                ),
+                SizedBox(height: _xl(st, _X.markGap, lv)),
+                header,
+                SizedBox(height: _xl(st, _X.tableGap, lv)),
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, box) =>
+                        Align(alignment: Alignment.center, child: body(box)),
+                  ),
+                ),
+                if (!sp.isEmpty) ...[
+                  SizedBox(height: _xl(st, _X.footGap, lv)),
+                  Center(
+                    child: _CrossSponsors(m: sp, ink: pal.ink),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Çapraz başlık: solda büyük başlık + alt başlık, sağda arma + turnuva adı.
+Widget _crossHeader(
+  PosterStyle st,
+  _CrossPalette pal,
+  int lv, {
+  required String title,
+  required TextStyle titleStyle,
+  required String subtitle,
+  required String leagueLogo,
+  required String leagueName,
+  double titleScale = 1,
+}) {
+  final logo = _xl(st, _X.logo, lv);
+  return SizedBox(
+    height: _crossHeaderH(st, lv, titleScale: titleScale),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: titleStyle.copyWith(
+                  fontSize: _xl(st, _X.title, lv) * titleScale,
+                ),
+              ),
+              SizedBox(height: _xl(st, _X.subGap, lv)),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  subtitle.trUpper,
+                  maxLines: 1,
+                  style: _rubik(
+                    _xl(st, _X.subSize, lv),
+                    pal.sub,
+                    FontWeight.w800,
+                    ls: 0.5,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 10),
+        SizedBox(
+          width: _xl(st, _X.logoCol, lv),
+          child: Column(
+            children: [
+              PosterLogo(url: leagueLogo, name: leagueName, size: logo),
+              SizedBox(height: lv == 0 ? 4 : 2),
+              Text(
+                _twoLines(leagueName),
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                style: _cond(
+                  _xl(st, _X.nameSize, lv),
+                  Colors.white,
+                  italic: true,
+                  ls: 0.4,
+                  height: 1.05,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 /// Yeni puan durumu afişi: turnuva renginden çapraz şeritler, beyaz kart
 /// satırlar, en altta ana / diğer sponsorlar. Takım sayısı artınca önce
 /// üst bant daralır (en çok 2 basamak), yetmezse satırlar alçalır.
@@ -531,66 +794,6 @@ class StandingsCrossPoster extends StatelessWidget {
   const StandingsCrossPoster({super.key, required this.data});
 
   final StandingsPosterData data;
-
-  // Üst bant daraltma basamakları: [hikâye, gönderi] × seviye.
-  static const _padTop = [
-    [30.0, 20.0],
-    [20.0, 13.0],
-    [12.0, 8.0],
-  ];
-  static const _padBottom = [
-    [18.0, 12.0],
-    [14.0, 10.0],
-    [10.0, 8.0],
-  ];
-  static const _markGap = [
-    [14.0, 9.0],
-    [9.0, 6.0],
-    [6.0, 4.0],
-  ];
-  static const _title = [
-    [38.0, 30.0],
-    [31.0, 25.0],
-    [25.0, 20.0],
-  ];
-  static const _subSize = [
-    [14.0, 11.0],
-    [12.0, 10.0],
-    [11.0, 9.0],
-  ];
-  static const _subGap = [
-    [10.0, 7.0],
-    [6.0, 5.0],
-    [4.0, 3.0],
-  ];
-  static const _logo = [
-    [84.0, 58.0],
-    [66.0, 46.0],
-    [52.0, 38.0],
-  ];
-  static const _logoCol = [
-    [96.0, 82.0],
-    [86.0, 74.0],
-    [78.0, 68.0],
-  ];
-  static const _nameSize = [
-    [12.0, 10.0],
-    [11.0, 9.0],
-    [10.0, 8.5],
-  ];
-  static const _tableGap = [
-    [16.0, 10.0],
-    [10.0, 7.0],
-    [7.0, 5.0],
-  ];
-  static const _footGap = [
-    [14.0, 9.0],
-    [10.0, 7.0],
-    [8.0, 6.0],
-  ];
-
-  double _l(PosterStyle st, List<List<double>> v, int lv) =>
-      st.pick(v[lv][0], v[lv][1]);
 
   _TableSpec _spec(PosterStyle st, int lv) => _TableSpec(
     headH: st.pick(28, 20),
@@ -603,197 +806,41 @@ class StandingsCrossPoster extends StatelessWidget {
     end: 30,
   );
 
-  double _headerH(PosterStyle st, int lv) {
-    final left =
-        _l(st, _title, lv) * 2 * 0.98 +
-        _l(st, _subGap, lv) +
-        _l(st, _subSize, lv);
-    final right =
-        _l(st, _logo, lv) + (lv == 0 ? 4 : 2) + _l(st, _nameSize, lv) * 2.1;
-    return math.max(left, right);
-  }
-
-  /// Tablonun normal ölçüde sığdığı en düşük daraltma seviyesi (en çok 2).
-  int _level(PosterStyle st, _SponsorMetrics sp) {
-    for (var lv = 0; lv < 2; lv++) {
-      final used =
-          _l(st, _padTop, lv) +
-          st.pick(24, 18) +
-          _l(st, _markGap, lv) +
-          _headerH(st, lv) +
-          _l(st, _tableGap, lv) +
-          (sp.isEmpty ? 0 : _l(st, _footGap, lv) + sp.bandHeight) +
-          _l(st, _padBottom, lv);
-      final need = _spec(st, lv).heightFor(data.rows.length);
-      if (used + need <= st.format.size.height) return lv;
-    }
-    return 2;
-  }
-
   @override
   Widget build(BuildContext context) {
     final st = PosterOptions.of(context);
     final pal = _CrossPalette.of(data.primary, data.secondary);
     final sp = _SponsorMetrics(st, data.sponsors, pill: false);
-    final lv = _level(st, sp);
-    final size = st.format.size;
-
-    Widget stripe({
-      double? top,
-      double? left,
-      double? bottom,
-      double? right,
-      required double w,
-      required double h,
-      required Color color,
-    }) => Positioned(
-      top: top == null ? null : size.height * top,
-      left: left == null ? null : size.width * left,
-      bottom: bottom == null ? null : size.height * bottom,
-      right: right == null ? null : size.width * right,
-      width: size.width * w,
-      height: size.height * h,
-      child: Transform.rotate(
-        angle: math.pi / 4,
-        child: ColoredBox(color: color),
-      ),
+    final lv = _crossLevel(
+      st,
+      sp,
+      (lv) => _spec(st, lv).heightFor(data.rows.length),
     );
-
-    return ClipRect(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: const Alignment(-0.85, -1),
-            end: const Alignment(0.85, 1),
-            colors: [pal.g1, pal.g2, pal.g3, pal.g4],
-            stops: const [0, 0.42, 0.78, 1],
-          ),
+    return _crossShell(
+      st: st,
+      pal: pal,
+      lv: lv,
+      sp: sp,
+      header: _crossHeader(
+        st,
+        pal,
+        lv,
+        title: 'PUAN\nDURUMU',
+        titleStyle: GoogleFonts.orbitron(
+          color: Colors.white,
+          fontWeight: FontWeight.w900,
+          letterSpacing: 2,
+          height: 0.98,
         ),
-        child: Stack(
-          children: [
-            stripe(top: -0.14, right: -0.34, w: 0.92, h: 0.13, color: pal.s1),
-            stripe(top: 0.02, right: -0.46, w: 0.92, h: 0.07, color: pal.s2),
-            stripe(top: 0.10, right: -0.12, w: 0.60, h: 0.09, color: pal.s3),
-            stripe(bottom: -0.06, left: -0.40, w: 0.88, h: 0.12, color: pal.s1),
-            stripe(bottom: 0.12, left: -0.30, w: 0.70, h: 0.06, color: pal.s2),
-            stripe(bottom: 0.04, left: -0.56, w: 0.88, h: 0.08, color: pal.s4),
-            Padding(
-              padding: EdgeInsets.fromLTRB(
-                14,
-                _l(st, _padTop, lv),
-                14,
-                _l(st, _padBottom, lv),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: _AppMark(
-                      size: st.pick(24, 18),
-                      fontSize: st.pick(13, 11),
-                    ),
-                  ),
-                  SizedBox(height: _l(st, _markGap, lv)),
-                  _header(st, pal, lv),
-                  SizedBox(height: _l(st, _tableGap, lv)),
-                  Expanded(
-                    child: LayoutBuilder(
-                      builder: (context, box) => Align(
-                        alignment: Alignment.center,
-                        child: _CrossTable(
-                          rows: data.rows,
-                          spec: _spec(
-                            st,
-                            lv,
-                          ).fitTo(box.maxHeight, data.rows.length),
-                          pal: pal,
-                          width: box.maxWidth,
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (!sp.isEmpty) ...[
-                    SizedBox(height: _l(st, _footGap, lv)),
-                    Center(
-                      child: _CrossSponsors(m: sp, ink: pal.ink),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ),
+        subtitle: data.subtitle,
+        leagueLogo: data.leagueLogo,
+        leagueName: data.leagueName,
       ),
-    );
-  }
-
-  Widget _header(PosterStyle st, _CrossPalette pal, int lv) {
-    final logo = _l(st, _logo, lv);
-    return SizedBox(
-      height: _headerH(st, lv),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'PUAN\nDURUMU',
-                  style: GoogleFonts.orbitron(
-                    fontSize: _l(st, _title, lv),
-                    color: Colors.white,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 2,
-                    height: 0.98,
-                  ),
-                ),
-                SizedBox(height: _l(st, _subGap, lv)),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    data.subtitle.trUpper,
-                    maxLines: 1,
-                    style: _rubik(
-                      _l(st, _subSize, lv),
-                      pal.sub,
-                      FontWeight.w800,
-                      ls: 0.5,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          SizedBox(
-            width: _l(st, _logoCol, lv),
-            child: Column(
-              children: [
-                PosterLogo(
-                  url: data.leagueLogo,
-                  name: data.leagueName,
-                  size: logo,
-                ),
-                SizedBox(height: lv == 0 ? 4 : 2),
-                Text(
-                  _twoLines(data.leagueName),
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  style: _cond(
-                    _l(st, _nameSize, lv),
-                    Colors.white,
-                    italic: true,
-                    ls: 0.4,
-                    height: 1.05,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+      body: (box) => _CrossTable(
+        rows: data.rows,
+        spec: _spec(st, lv).fitTo(box.maxHeight, data.rows.length),
+        pal: pal,
+        width: box.maxWidth,
       ),
     );
   }
@@ -992,6 +1039,169 @@ const _kNavy = Color(0xFF0C1640);
 const _kCoral = Color(0xFFEF5B53);
 const _kPlum = Color(0xFF3D0B3A);
 
+/// Hap zemini (puan durumu ve fikstür afişi ortak): lacivert zemin
+/// (turnuvanın afiş fotoğrafı), solda arma + ad, sağda Lig Masası ve
+/// başlık; ortada [body], altta hap şeritlerde sponsorlar.
+Widget _pillShell(
+  BuildContext context, {
+  required PosterStyle st,
+  required String title,
+  required String subtitle,
+  required String leagueLogo,
+  required String leagueName,
+  required Widget Function(BoxConstraints box) body,
+  required _SponsorMetrics sp,
+  double titleSize = 38,
+}) {
+  final logo = st.pick(84, 62);
+  Widget chevron(bool left) => Positioned(
+    top: st.format.size.height * 0.48,
+    left: left ? -st.format.size.width * 0.18 : null,
+    right: left ? null : -st.format.size.width * 0.18,
+    width: st.format.size.width * 0.7,
+    height: 22,
+    child: Transform.rotate(
+      angle: (left ? -28 : 28) * math.pi / 180,
+      child: ColoredBox(color: _kCoral.withValues(alpha: 0.10)),
+    ),
+  );
+
+  return Container(
+    decoration: BoxDecoration(
+      color: _kNavy,
+      gradient: st.plain ? kPlainPosterGradient : null,
+      image: st.plain
+          ? null
+          : DecorationImage(
+              image: PosterBackground.photoOf(context),
+              fit: BoxFit.cover,
+            ),
+    ),
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            _kNavy.withValues(alpha: 0.78),
+            _kNavy.withValues(alpha: 0.86),
+            const Color(0xFF080E2C).withValues(alpha: 0.96),
+          ],
+          stops: const [0, 0.45, 1],
+        ),
+      ),
+      child: ClipRect(
+        child: Stack(
+          children: [
+            chevron(true),
+            chevron(false),
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                14,
+                st.pick(18, 12),
+                14,
+                st.pick(18, 12),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(left: 2),
+                    child: Row(
+                      children: [
+                        // Solda arma, altında ortalı iki satır turnuva adı.
+                        SizedBox(
+                          width: st.pick(96, 80),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              PosterLogo(
+                                url: leagueLogo,
+                                name: leagueName,
+                                size: logo,
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                _twoLines(leagueName),
+                                textAlign: TextAlign.center,
+                                maxLines: 2,
+                                style: _cond(
+                                  st.pick(12, 10),
+                                  Colors.white,
+                                  italic: true,
+                                  ls: 0.4,
+                                  height: 1.05,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        SizedBox(width: st.pick(14, 12)),
+                        // Sağda Lig Masası, hemen altında başlık.
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              _AppMark(
+                                size: st.pick(20, 16),
+                                fontSize: st.pick(12, 10),
+                              ),
+                              SizedBox(height: st.pick(8, 6)),
+                              Text(
+                                title,
+                                style: GoogleFonts.bowlbyOneSc(
+                                  fontSize: st.pick(
+                                    titleSize,
+                                    titleSize * 0.79,
+                                  ),
+                                  color: Colors.white,
+                                  letterSpacing: 1,
+                                  height: 0.98,
+                                ),
+                              ),
+                              SizedBox(height: st.pick(7, 5)),
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  subtitle.trUpper,
+                                  maxLines: 1,
+                                  style: _rubik(
+                                    st.pick(13, 10.5),
+                                    Colors.white,
+                                    FontWeight.w700,
+                                    ls: 0.5,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(height: st.pick(14, 9)),
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (context, box) =>
+                          Align(alignment: Alignment.center, child: body(box)),
+                    ),
+                  ),
+                  if (!sp.isEmpty) ...[
+                    SizedBox(height: st.pick(14, 9)),
+                    _PillSponsors(m: sp),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 /// Yeni puan durumu afişi: lacivert zemin (turnuvanın afiş fotoğrafı),
 /// hap biçimli satırlar (AV ve P mercan uçta), sponsorlar hap şeritlerde.
 class StandingsPillPoster extends StatelessWidget {
@@ -1002,7 +1212,6 @@ class StandingsPillPoster extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final st = PosterOptions.of(context);
-    final sp = _SponsorMetrics(st, data.sponsors, pill: true);
     final spec = _TableSpec(
       headH: st.pick(24, 18),
       rowH: st.pick(36, 24),
@@ -1013,155 +1222,18 @@ class StandingsPillPoster extends StatelessWidget {
       rank: st.pick(32, 28),
       end: st.pick(66, 58),
     );
-    final logo = st.pick(84, 62);
-
-    Widget chevron(bool left) => Positioned(
-      top: st.format.size.height * 0.48,
-      left: left ? -st.format.size.width * 0.18 : null,
-      right: left ? null : -st.format.size.width * 0.18,
-      width: st.format.size.width * 0.7,
-      height: 22,
-      child: Transform.rotate(
-        angle: (left ? -28 : 28) * math.pi / 180,
-        child: ColoredBox(color: _kCoral.withValues(alpha: 0.10)),
-      ),
-    );
-
-    return Container(
-      decoration: BoxDecoration(
-        color: _kNavy,
-        gradient: st.plain ? kPlainPosterGradient : null,
-        image: st.plain
-            ? null
-            : DecorationImage(
-                image: PosterBackground.photoOf(context),
-                fit: BoxFit.cover,
-              ),
-      ),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              _kNavy.withValues(alpha: 0.78),
-              _kNavy.withValues(alpha: 0.86),
-              const Color(0xFF080E2C).withValues(alpha: 0.96),
-            ],
-            stops: const [0, 0.45, 1],
-          ),
-        ),
-        child: ClipRect(
-          child: Stack(
-            children: [
-              chevron(true),
-              chevron(false),
-              Padding(
-                padding: EdgeInsets.fromLTRB(
-                  14,
-                  st.pick(18, 12),
-                  14,
-                  st.pick(18, 12),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(left: 2),
-                      child: Row(
-                        children: [
-                          // Solda arma, altında ortalı iki satır turnuva adı.
-                          SizedBox(
-                            width: st.pick(96, 80),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                PosterLogo(
-                                  url: data.leagueLogo,
-                                  name: data.leagueName,
-                                  size: logo,
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  _twoLines(data.leagueName),
-                                  textAlign: TextAlign.center,
-                                  maxLines: 2,
-                                  style: _cond(
-                                    st.pick(12, 10),
-                                    Colors.white,
-                                    italic: true,
-                                    ls: 0.4,
-                                    height: 1.05,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          SizedBox(width: st.pick(14, 12)),
-                          // Sağda Lig Masası, hemen altında başlık (P hizası).
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                _AppMark(
-                                  size: st.pick(20, 16),
-                                  fontSize: st.pick(12, 10),
-                                ),
-                                SizedBox(height: st.pick(8, 6)),
-                                Text(
-                                  'PUAN\nDURUMU',
-                                  style: GoogleFonts.bowlbyOneSc(
-                                    fontSize: st.pick(38, 30),
-                                    color: Colors.white,
-                                    letterSpacing: 1,
-                                    height: 0.98,
-                                  ),
-                                ),
-                                SizedBox(height: st.pick(7, 5)),
-                                FittedBox(
-                                  fit: BoxFit.scaleDown,
-                                  alignment: Alignment.centerLeft,
-                                  child: Text(
-                                    data.subtitle.trUpper,
-                                    maxLines: 1,
-                                    style: _rubik(
-                                      st.pick(13, 10.5),
-                                      Colors.white,
-                                      FontWeight.w700,
-                                      ls: 0.5,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    SizedBox(height: st.pick(14, 9)),
-                    Expanded(
-                      child: LayoutBuilder(
-                        builder: (context, box) => Align(
-                          alignment: Alignment.center,
-                          child: _PillTable(
-                            rows: data.rows,
-                            spec: spec.fitTo(box.maxHeight, data.rows.length),
-                            width: box.maxWidth,
-                          ),
-                        ),
-                      ),
-                    ),
-                    if (!sp.isEmpty) ...[
-                      SizedBox(height: st.pick(14, 9)),
-                      _PillSponsors(m: sp),
-                    ],
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
+    return _pillShell(
+      context,
+      st: st,
+      title: 'PUAN\nDURUMU',
+      subtitle: data.subtitle,
+      leagueLogo: data.leagueLogo,
+      leagueName: data.leagueName,
+      sp: _SponsorMetrics(st, data.sponsors, pill: true),
+      body: (box) => _PillTable(
+        rows: data.rows,
+        spec: spec.fitTo(box.maxHeight, data.rows.length),
+        width: box.maxWidth,
       ),
     );
   }

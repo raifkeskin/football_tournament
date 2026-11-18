@@ -29,20 +29,26 @@ class StandingsPick {
       if (selected.contains(s.id)) s,
   ];
 
-  /// Bu cihazda son seçilen tasarım (yoksa Çapraz).
-  static Future<StandingsDesign> savedDesign() async {
+  /// Fikstür afişinin seçimi ayrı saklanır.
+  static const fixturePref = 'fixture_poster_design';
+
+  /// Bu cihazda son seçilen tasarım (yoksa Çapraz). [key]: afiş türüne göre
+  /// ayrı saklama (varsayılan puan durumu).
+  static Future<StandingsDesign> savedDesign([
+    String key = _kPrefDesign,
+  ]) async {
     try {
       final p = await SharedPreferences.getInstance();
-      final v = p.getString(_kPrefDesign);
+      final v = p.getString(key);
       return v == null ? StandingsDesign.cross : StandingsDesign.parse(v);
     } catch (_) {
       return StandingsDesign.cross;
     }
   }
 
-  static void saveDesign(StandingsDesign d) {
+  static void saveDesign(StandingsDesign d, [String key = _kPrefDesign]) {
     SharedPreferences.getInstance()
-        .then((p) => p.setString(_kPrefDesign, d.name))
+        .then((p) => p.setString(key, d.name))
         .catchError((_) => true);
   }
 }
@@ -64,10 +70,14 @@ class StandingsPosterControls extends StatelessWidget {
     super.key,
     required this.pick,
     required this.sponsors,
+    this.prefKey = _kPrefDesign,
   });
 
   final ValueNotifier<StandingsPick> pick;
   final List<Sponsor> sponsors;
+
+  /// Seçilen tasarımın saklandığı anahtar ([StandingsPick.fixturePref]).
+  final String prefKey;
 
   Widget _segment(String label, bool selected, VoidCallback onTap) {
     return Expanded(
@@ -113,7 +123,7 @@ class StandingsPosterControls extends StatelessWidget {
                   if (d.index > 0) const SizedBox(width: 8),
                   _segment(d.label, v.design == d, () {
                     pick.value = v.copyWith(design: d);
-                    StandingsPick.saveDesign(d);
+                    StandingsPick.saveDesign(d, prefKey);
                   }),
                 ],
               ],
