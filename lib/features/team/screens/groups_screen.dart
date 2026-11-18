@@ -246,7 +246,13 @@ Future<void> shareGroupStandings(
               sponsors: v.visible(sponsors),
             );
             return switch (v.design) {
-              StandingsDesign.classic => classic,
+              StandingsDesign.classic => StandingsPoster(
+                leagueName: classic.leagueName,
+                leagueLogo: classic.leagueLogo,
+                subtitle: classic.subtitle,
+                rows: classic.rows,
+                sponsors: d.sponsors,
+              ),
               StandingsDesign.cross => StandingsCrossPoster(data: d),
               StandingsDesign.pill => StandingsPillPoster(data: d),
             };
