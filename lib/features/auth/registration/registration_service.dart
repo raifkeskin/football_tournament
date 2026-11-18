@@ -245,7 +245,14 @@ String trFoldName(String s) {
     final i = from.indexOf(ch);
     b.write(i >= 0 ? to[i] : ch);
   }
-  return b.toString().toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();
+  // Kimliğin harfsiz yazımı Ö / Ü'yü OE / UE yazabilir: aynı sayılır.
+  return b
+      .toString()
+      .toLowerCase()
+      .replaceAll('oe', 'o')
+      .replaceAll('ue', 'u')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
 }
 
 /// Kimlik çipindeki büyük harfli adı Türkçe kurala göre düzeltir

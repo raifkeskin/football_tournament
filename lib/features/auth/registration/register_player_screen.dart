@@ -65,10 +65,10 @@ class _RegisterPlayerScreenState extends State<RegisterPlayerScreen> {
   }
 
   String get _first => _firstCtrl.text.trim().isEmpty
-      ? trTitleCase(_card!.firstName)
+      ? _card!.firstNameTitle
       : _firstCtrl.text.trim().replaceAll(RegExp(r'\s+'), ' ');
   String get _last => _lastCtrl.text.trim().isEmpty
-      ? trTitleCase(_card!.lastName)
+      ? _card!.lastNameTitle
       : _lastCtrl.text.trim().replaceAll(RegExp(r'\s+'), ' ');
 
   /// Kimlik okunur; bu kişinin hesabı olan bir profili zaten varsa uyarılır.
@@ -81,8 +81,8 @@ class _RegisterPlayerScreenState extends State<RegisterPlayerScreen> {
     });
     try {
       final r = await RegistrationService.precheckPlayer(
-        firstName: trTitleCase(card.firstName),
-        lastName: trTitleCase(card.lastName),
+        firstName: card.firstNameTitle,
+        lastName: card.lastNameTitle,
         birthDate: card.birthDate,
         tc: card.tc,
       );
@@ -90,8 +90,8 @@ class _RegisterPlayerScreenState extends State<RegisterPlayerScreen> {
       if (r == 'ok') {
         setState(() {
           _card = card;
-          _firstCtrl.text = trTitleCase(card.firstName);
-          _lastCtrl.text = trTitleCase(card.lastName);
+          _firstCtrl.text = card.firstNameTitle;
+          _lastCtrl.text = card.lastNameTitle;
           _editName = false;
         });
       } else if (r == 'profile_has_account') {
