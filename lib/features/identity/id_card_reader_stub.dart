@@ -17,6 +17,9 @@ class IdCardReader {
 
   static Future<NfcState> nfcState() async => NfcState.unsupported;
 
+  static bool debugCapture = false;
+  static String? lastDebug;
+
   static Future<bool> openNfcSettings() async => false;
 
   static Future<({IdCardKey? key, String? fallback})?> scanLive(
