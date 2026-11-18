@@ -1031,6 +1031,61 @@ class _CrossSponsors extends StatelessWidget {
   }
 }
 
+/// Klasik afişlerin sponsor bloğu (beyaz bant): ana sponsorlar üst
+/// satırda büyük, diğerleri ince çizginin altında küçük; adlar logoların
+/// altında. Tek sponsorda logo büyür, ad yanına geçer.
+class PosterSponsorBand extends StatelessWidget {
+  const PosterSponsorBand({super.key, required this.sponsors});
+
+  final List<Sponsor> sponsors;
+
+  static const _ink = Color(0xFF1C2340);
+
+  @override
+  Widget build(BuildContext context) {
+    final st = PosterOptions.of(context);
+    final m = _SponsorMetrics(st, sponsors, pill: false);
+    if (m.isEmpty) return const SizedBox.shrink();
+    return Container(
+      padding: EdgeInsets.symmetric(
+        vertical: m.pad,
+        horizontal: st.pick(12, 10),
+      ),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(st.pick(12, 10)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.35),
+            blurRadius: 18,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var r = 0; r < m.rows.length; r++) ...[
+              if (r > 0)
+                Padding(
+                  padding: EdgeInsets.symmetric(vertical: m.rowGap),
+                  child: Container(
+                    height: 1,
+                    width: 260,
+                    color: const Color(0xFFE3E6EE),
+                  ),
+                ),
+              _sponsorRow(m, r, _ink, st.pick(16, 12)),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Hap (C)
 // ---------------------------------------------------------------------------

@@ -144,7 +144,7 @@ class StandingsPosterControls extends StatelessWidget {
 }
 
 /// "Tümü · 5 sponsor" özet alanı; dokununca altında onay kutulu liste
-/// açılır (en üstte Tümü). Klasik tasarımda sponsor olmadığı için kapalı.
+/// açılır (en üstte Tümü). Klasik tasarımda sponsorlar beyaz bantta.
 class _SponsorField extends StatefulWidget {
   const _SponsorField({required this.pick, required this.sponsors});
 
@@ -159,9 +159,6 @@ class _SponsorFieldState extends State<_SponsorField> {
   final _menu = MenuController();
 
   String _summary(StandingsPick v) {
-    if (v.design == StandingsDesign.classic) {
-      return 'Klasik tasarımda sponsor yok';
-    }
     final n = widget.sponsors.where((s) => v.selected.contains(s.id)).length;
     final all = widget.sponsors.length;
     if (n == all) return 'Tümü · $all sponsor';
@@ -324,7 +321,6 @@ class _SponsorFieldState extends State<_SponsorField> {
       builder: (context, box) => ValueListenableBuilder<StandingsPick>(
         valueListenable: widget.pick,
         builder: (context, v, _) {
-          final disabled = v.design == StandingsDesign.classic;
           return MenuAnchor(
             controller: _menu,
             alignmentOffset: const Offset(0, 6),
@@ -341,18 +337,16 @@ class _SponsorFieldState extends State<_SponsorField> {
             ),
             menuChildren: [_list(box.maxWidth - 12)],
             builder: (context, controller, _) => Opacity(
-              opacity: disabled ? 0.45 : 1,
+              opacity: 1,
               child: Material(
                 color: Colors.transparent,
                 child: Ink(
                   decoration: _fieldDecoration(false),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(12),
-                    onTap: disabled
-                        ? null
-                        : () => controller.isOpen
-                              ? controller.close()
-                              : controller.open(),
+                    onTap: () => controller.isOpen
+                        ? controller.close()
+                        : controller.open(),
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
                       child: Row(

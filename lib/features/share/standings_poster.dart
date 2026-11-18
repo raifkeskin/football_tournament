@@ -4,7 +4,9 @@ import 'package:google_fonts/google_fonts.dart';
 import '../../core/utils/string_utils.dart';
 import '../team/utils/standings.dart';
 import '../../core/utils/team_name.dart';
+import '../sponsors/sponsor.dart';
 import 'poster_share.dart';
+import 'standings_poster_designs.dart' show PosterSponsorBand;
 import 'poster_background.dart';
 
 /// Grup puan durumu afişi (fikstür afişiyle aynı dil): turnuva logosu,
@@ -17,10 +19,15 @@ class StandingsPoster extends StatelessWidget {
     required this.leagueLogo,
     required this.subtitle,
     required this.rows,
+    this.sponsors = const [],
   });
 
   final String leagueName;
   final String leagueLogo;
+
+  /// Afişin altında (Lig Masası imzasının üstünde) beyaz bantta
+  /// gösterilecek sponsorlar; boşsa bant çizilmez.
+  final List<Sponsor> sponsors;
 
   /// "2026 Güz · A Grubu"
   final String subtitle;
@@ -298,7 +305,12 @@ class StandingsPoster extends StatelessWidget {
                     ),
                   ),
                 ),
-                SizedBox(height: st.pick(6, 4)),
+                if (sponsors.isNotEmpty) ...[
+                  SizedBox(height: st.pick(8, 5)),
+                  PosterSponsorBand(sponsors: sponsors),
+                  SizedBox(height: st.pick(7, 5)),
+                ] else
+                  SizedBox(height: st.pick(6, 4)),
                 const PosterAppMark(),
               ],
             ),

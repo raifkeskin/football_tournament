@@ -438,7 +438,15 @@ class _FixtureViewState extends State<FixtureView> {
             builder: (_, v, _) {
               final d = data.withSponsors(v.visible(sponsors));
               return switch (v.design) {
-                StandingsDesign.classic => classic,
+                StandingsDesign.classic => FixturePoster(
+                  leagueName: classic.leagueName,
+                  leagueLogo: classic.leagueLogo,
+                  subtitle: classic.subtitle,
+                  weekText: classic.weekText,
+                  days: classic.days,
+                  byes: classic.byes,
+                  sponsors: d.sponsors,
+                ),
                 StandingsDesign.cross => FixtureCrossPoster(data: d),
                 StandingsDesign.pill => FixturePillPoster(data: d),
               };
