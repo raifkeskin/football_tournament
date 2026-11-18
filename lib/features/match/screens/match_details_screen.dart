@@ -581,7 +581,7 @@ class _MatchFlowBarState extends State<_MatchFlowBar> {
           customBorder: const StadiumBorder(),
           onTap: _busy ? null : onTap,
           child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: header ? 12 : 14),
+            padding: EdgeInsets.symmetric(horizontal: header ? 10 : 14),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -614,11 +614,16 @@ class _MatchFlowBarState extends State<_MatchFlowBar> {
     );
 
     if (header) {
-      return pill(
-        label: next!.label,
-        icon: next.icon,
-        color: next.color,
-        onTap: () => _run(next.action),
+      // Orta sütun dar (118): düğme yazının uzunluğu kadar genişler, sığmazsa
+      // bütün olarak küçülür — harfler kenar çizgisinin üstüne taşmaz.
+      return FittedBox(
+        fit: BoxFit.scaleDown,
+        child: pill(
+          label: next!.label,
+          icon: next.icon,
+          color: next.color,
+          onTap: () => _run(next.action),
+        ),
       );
     }
     return Row(
