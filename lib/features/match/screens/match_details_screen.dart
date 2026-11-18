@@ -45,6 +45,7 @@ import '../../../core/services/service_locator.dart';
 import 'admin_match_event_screen.dart';
 import '../../tournament/screens/formation_tab.dart';
 import '../../share/poster_background.dart';
+import '../../sponsors/sponsor.dart';
 import '../../share/player_season_poster.dart';
 import '../../share/lineup_poster.dart';
 import '../../share/match_poster.dart';
@@ -8838,8 +8839,25 @@ Future<void> shareMatchPoster(
     }
     if (!context.mounted) return;
   }
-  // Sorumlular afişi (yeni; şimdilik yalnız admin): iki takımın sorumlusu.
-  final managersOn = session.isAdmin;
+  // Sorumlular afişi: sunucudaki anahtarla açılır (kapalıyken kimse
+  // görmez, admin dahil).
+  final managersOn = designs && AppSettings.matchPosterManagersEnabled.value;
+  // Turnuvanın sponsorları (Sorumlular dışındaki tasarımlarda beyaz bant;
+  // anahtar kapalıyken yalnız admin).
+  var sponsors = const <Sponsor>[];
+  if (designs &&
+      (session.isAdmin || AppSettings.matchPosterSponsorsEnabled.value)) {
+    // Cihazdaki son liste (ana sayfa şeridi günceller); yoksa sunucudan.
+    try {
+      sponsors =
+          (await SponsorFeed.cached(m.leagueId) ??
+                  await SponsorFeed.fetch(m.leagueId))
+              .sponsors;
+    } catch (_) {
+      // Okunamazsa afiş sponsorsuz.
+    }
+    if (!context.mounted) return;
+  }
   final managers = <String, PosterManager>{};
   if (managersOn) {
     try {
@@ -8876,6 +8894,7 @@ Future<void> shareMatchPoster(
     imageUrls: const [],
     designsEnabled: designs,
     managersEnabled: managersOn,
+    sponsors: sponsors,
     info: MatchPosterInfo(
       leagueName: leagueName,
       leagueLogo: leagueLogo,
@@ -8889,7 +8908,8 @@ Future<void> shareMatchPoster(
       homeManager: managers[m.homeTeamId],
       awayManager: managers[m.awayTeamId],
     ),
-    classic: MatchPoster(
+    classic: (sp) => MatchPoster(
+      sponsors: sp,
       leagueName: leagueName,
       leagueLogo: leagueLogo,
       groupName: groupName,

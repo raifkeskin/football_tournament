@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -133,7 +134,11 @@ class StandingsPosterControls extends StatelessWidget {
             const SizedBox(height: 8),
             PosterControlRow(
               label: 'Sponsorlar',
-              child: _SponsorField(pick: pick, sponsors: sponsors),
+              child: PosterSponsorField(
+                selected: _PickSelection(pick),
+                onChanged: (v) => pick.value = pick.value.copyWith(selected: v),
+                sponsors: sponsors,
+              ),
             ),
           ],
           const SizedBox(height: 8),
@@ -143,23 +148,46 @@ class StandingsPosterControls extends StatelessWidget {
   }
 }
 
-/// "Tümü · 5 sponsor" özet alanı; dokununca altında onay kutulu liste
-/// açılır (en üstte Tümü). Klasik tasarımda sponsorlar beyaz bantta.
-class _SponsorField extends StatefulWidget {
-  const _SponsorField({required this.pick, required this.sponsors});
+/// Puan durumu seçiminin yalnız sponsor kısmı (ortak sponsor alanı için).
+class _PickSelection implements ValueListenable<Set<String>> {
+  _PickSelection(this.pick);
 
-  final ValueNotifier<StandingsPick> pick;
+  final ValueListenable<StandingsPick> pick;
+
+  @override
+  Set<String> get value => pick.value.selected;
+
+  @override
+  void addListener(VoidCallback l) => pick.addListener(l);
+
+  @override
+  void removeListener(VoidCallback l) => pick.removeListener(l);
+}
+
+/// "Tümü · 5 sponsor" özet alanı; dokununca altında onay kutulu liste
+/// açılır (en üstte Tümü). Puan durumu, fikstür ve maç afişi ortak.
+class PosterSponsorField extends StatefulWidget {
+  const PosterSponsorField({
+    super.key,
+    required this.selected,
+    required this.onChanged,
+    required this.sponsors,
+  });
+
+  /// Afişte gösterilecek sponsorların id'leri.
+  final ValueListenable<Set<String>> selected;
+  final ValueChanged<Set<String>> onChanged;
   final List<Sponsor> sponsors;
 
   @override
-  State<_SponsorField> createState() => _SponsorFieldState();
+  State<PosterSponsorField> createState() => _SponsorFieldState();
 }
 
-class _SponsorFieldState extends State<_SponsorField> {
+class _SponsorFieldState extends State<PosterSponsorField> {
   final _menu = MenuController();
 
-  String _summary(StandingsPick v) {
-    final n = widget.sponsors.where((s) => v.selected.contains(s.id)).length;
+  String _summary(Set<String> selected) {
+    final n = widget.sponsors.where((s) => selected.contains(s.id)).length;
     final all = widget.sponsors.length;
     if (n == all) return 'Tümü · $all sponsor';
     if (n == 0) return 'Sponsor gösterilmiyor';
@@ -167,17 +195,16 @@ class _SponsorFieldState extends State<_SponsorField> {
   }
 
   void _toggle(Sponsor s) {
-    final v = widget.pick.value;
-    final next = {...v.selected};
+    final next = {...widget.selected.value};
     next.contains(s.id) ? next.remove(s.id) : next.add(s.id);
-    widget.pick.value = v.copyWith(selected: next);
+    widget.onChanged(next);
   }
 
   void _toggleAll() {
-    final v = widget.pick.value;
-    final allOn = widget.sponsors.every((s) => v.selected.contains(s.id));
-    widget.pick.value = v.copyWith(
-      selected: allOn ? <String>{} : {for (final s in widget.sponsors) s.id},
+    final v = widget.selected.value;
+    final allOn = widget.sponsors.every((s) => v.contains(s.id));
+    widget.onChanged(
+      allOn ? <String>{} : {for (final s in widget.sponsors) s.id},
     );
   }
 
@@ -261,10 +288,10 @@ class _SponsorFieldState extends State<_SponsorField> {
           ),
   );
 
-  Widget _list(double width) => ValueListenableBuilder<StandingsPick>(
-    valueListenable: widget.pick,
+  Widget _list(double width) => ValueListenableBuilder<Set<String>>(
+    valueListenable: widget.selected,
     builder: (context, v, _) {
-      final allOn = widget.sponsors.every((s) => v.selected.contains(s.id));
+      final allOn = widget.sponsors.every((s) => v.contains(s.id));
       return SizedBox(
         width: width,
         child: Column(
@@ -284,7 +311,7 @@ class _SponsorFieldState extends State<_SponsorField> {
             ),
             for (final s in widget.sponsors)
               _row(
-                on: v.selected.contains(s.id),
+                on: v.contains(s.id),
                 onTap: () => _toggle(s),
                 logo: _logo(s),
                 title: s.name,
@@ -318,8 +345,8 @@ class _SponsorFieldState extends State<_SponsorField> {
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
-      builder: (context, box) => ValueListenableBuilder<StandingsPick>(
-        valueListenable: widget.pick,
+      builder: (context, box) => ValueListenableBuilder<Set<String>>(
+        valueListenable: widget.selected,
         builder: (context, v, _) {
           return MenuAnchor(
             controller: _menu,
