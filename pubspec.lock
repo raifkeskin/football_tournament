@@ -316,11 +316,9 @@ packages:
   dmrtd:
     dependency: "direct main"
     description:
-      path: "."
-      ref: "3b6c091843573b275ae68a87335e1872f8b60ea0"
-      resolved-ref: "3b6c091843573b275ae68a87335e1872f8b60ea0"
-      url: "https://github.com/ZeroPass/dmrtd.git"
-    source: git
+      path: "packages/dmrtd"
+      relative: true
+    source: path
     version: "2.0.0"
   ed25519_edwards:
     dependency: transitive

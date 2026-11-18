@@ -23,6 +23,12 @@ class IdCardReader {
   /// ham içeriği [lastDebug]'a yazılır (2026-11-18, Türkçe karakter testi).
   static bool debugCapture = false;
   static String? lastDebug;
+
+  static String _hex(List<int>? b) => b == null
+      ? '-'
+      : b
+            .map((x) => x.toRadixString(16).padLeft(2, '0').toUpperCase())
+            .join(' ');
   static const _channel = MethodChannel('ligmasasi/nfc');
 
   static Future<NfcState> nfcState() async {
@@ -303,6 +309,8 @@ class IdCardReader {
             ..writeln()
             ..writeln('— DG11 —')
             ..writeln('Tam ad (5F0E): ${dg11.nameOfHolder}')
+            ..writeln('Tam ad bayt: ${_hex(dg11.nameOfHolderRaw)}')
+            ..writeln('Doğum tarihi bayt: ${_hex(dg11.fullDateOfBirthRaw)}')
             ..writeln('Diğer adlar: ${dg11.otherNames.join(' | ')}')
             ..writeln('Doğum yeri: ${dg11.placeOfBirth.join(' | ')}')
             ..writeln(

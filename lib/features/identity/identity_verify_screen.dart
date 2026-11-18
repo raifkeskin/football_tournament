@@ -386,10 +386,15 @@ class _IdentityVerifyScreenState extends State<IdentityVerifyScreen>
       ),
       actions: [
         TextButton(
+          style: TextButton.styleFrom(foregroundColor: Colors.white70),
           onPressed: () => Clipboard.setData(ClipboardData(text: text)),
           child: const Text('KOPYALA'),
         ),
-        TextButton(
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: kAdminAccent,
+            foregroundColor: kAdminOnAccent,
+          ),
           onPressed: () => Navigator.pop(ctx),
           child: const Text('DEVAM'),
         ),
