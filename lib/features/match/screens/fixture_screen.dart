@@ -21,6 +21,10 @@ import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../share/poster_background.dart';
 import '../../share/fixture_poster.dart';
+import '../../share/standings_poster_designs.dart';
+import '../../share/standings_poster_picker.dart';
+import '../../sponsors/sponsor.dart';
+import '../../../core/services/app_settings.dart';
 import '../../share/poster_share.dart';
 import '../../share/pre_match_video.dart';
 import '../../../core/utils/team_name.dart';
@@ -239,6 +243,23 @@ class _FixtureViewState extends State<FixtureView> {
     required Map<String, String> teamNameById,
     required Map<String, String> teamLogoById,
   }) async {
+    // Yeni tasarımlar (Çapraz / Hap + sponsor seçimi): admin ya da kapı açık.
+    final designs =
+        AppSession.of(context).value.isAdmin ||
+        AppSettings.standingsPosterDesignsEnabled.value;
+    if (designs) warmStandingsPosterFonts();
+    final sponsorsF = designs
+        ? SponsorFeed.fetch(league.id)
+              .then<List<Sponsor>>((f) => f.sponsors)
+              .catchError(
+                (_) async =>
+                    (await SponsorFeed.cached(league.id))?.sponsors ??
+                    const <Sponsor>[],
+              )
+        : Future.value(const <Sponsor>[]);
+    final designF = designs
+        ? StandingsPick.savedDesign(StandingsPick.fixturePref)
+        : Future.value(StandingsDesign.classic);
     final pitchNameById = <String, String>{};
     try {
       for (final p in await _leagueService.watchPitches().first) {
@@ -342,25 +363,101 @@ class _FixtureViewState extends State<FixtureView> {
     final results =
         matches.isNotEmpty &&
         matches.every((m) => m.status == MatchStatus.finished);
+    final classic = FixturePoster(
+      leagueName: league.name,
+      leagueLogo: league.logoUrl,
+      subtitle: subtitle,
+      weekText: results
+          ? '$week. Hafta Maç Sonuçları'
+          : '$week. Hafta Fikstürü',
+      days: posterDays,
+      byes: byes,
+    );
+    final fileName = results
+        ? 'mac_sonuclari_${week}_hafta'
+        : 'fikstur_${week}_hafta';
+    if (designs) {
+      final sponsors = await sponsorsF;
+      final design = await designF;
+      if (!mounted) return;
+      // Yeni tasarımlarda gün başlığı "21 Kasım Cumartesi".
+      String longDate(String? ymd) {
+        final d = DateTime.tryParse((ymd ?? '').trim());
+        return d == null
+            ? 'Tarih belirsiz'
+            : DateFormat('d MMMM EEEE', 'tr_TR').format(d);
+      }
+
+      final data = FixturePosterData(
+        leagueName: league.name,
+        leagueLogo: league.logoUrl,
+        subtitle: [
+          seasonName,
+          groupName,
+          '$week. Hafta',
+        ].where((e) => e.trim().isNotEmpty).join(' · '),
+        results: results,
+        days: [
+          for (final e in days.entries)
+            PosterDay(
+              dateText: longDate(e.value.first.matchDate),
+              pitchText: pitchNameById[e.value.first.pitchId ?? ''] ?? '',
+              matches: [for (final m in e.value) toPoster(m)],
+            ),
+        ],
+        byes: byes,
+        primary: _hexColor(league.themePrimary),
+        secondary: _hexColor(league.themeSecondary),
+      );
+      // Varsayılan: tüm sponsorlar işaretli.
+      final pick = ValueNotifier(
+        StandingsPick(
+          design: design,
+          selected: {for (final s in sponsors) s.id},
+        ),
+      );
+      try {
+        await showPosterPreview(
+          context: context,
+          fileName: fileName,
+          imageUrls: [
+            ...logos,
+            for (final s in sponsors)
+              if (s.logoUrl.trim().isNotEmpty) s.logoUrl,
+          ],
+          leagueId: league.id,
+          kind: results ? PosterKind.results : PosterKind.fixture,
+          formats: const [PosterFormat.post, PosterFormat.story],
+          controls: StandingsPosterControls(
+            pick: pick,
+            sponsors: sponsors,
+            prefKey: StandingsPick.fixturePref,
+          ),
+          poster: ValueListenableBuilder<StandingsPick>(
+            valueListenable: pick,
+            builder: (_, v, _) {
+              final d = data.withSponsors(v.visible(sponsors));
+              return switch (v.design) {
+                StandingsDesign.classic => classic,
+                StandingsDesign.cross => FixtureCrossPoster(data: d),
+                StandingsDesign.pill => FixturePillPoster(data: d),
+              };
+            },
+          ),
+        );
+      } finally {
+        pick.dispose();
+      }
+      return;
+    }
     await showPosterPreview(
       context: context,
-      fileName: results
-          ? 'mac_sonuclari_${week}_hafta'
-          : 'fikstur_${week}_hafta',
+      fileName: fileName,
       imageUrls: logos,
       leagueId: league.id,
       kind: results ? PosterKind.results : PosterKind.fixture,
       formats: const [PosterFormat.post, PosterFormat.story],
-      poster: FixturePoster(
-        leagueName: league.name,
-        leagueLogo: league.logoUrl,
-        subtitle: subtitle,
-        weekText: results
-            ? '$week. Hafta Maç Sonuçları'
-            : '$week. Hafta Fikstürü',
-        days: posterDays,
-        byes: byes,
-      ),
+      poster: classic,
     );
   }
 
@@ -1502,4 +1599,11 @@ class _FixtureDayStrip extends StatelessWidget {
       child: Row(children: [for (final d in days) chip(d)]),
     );
   }
+}
+
+Color? _hexColor(String? v) {
+  final s = (v ?? '').trim().replaceFirst('#', '');
+  if (s.length != 6) return null;
+  final n = int.tryParse(s, radix: 16);
+  return n == null ? null : Color(0xFF000000 | n);
 }
