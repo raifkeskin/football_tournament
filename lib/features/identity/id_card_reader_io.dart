@@ -18,17 +18,6 @@ class IdCardReader {
   IdCardReader._();
 
   static const supported = true;
-
-  /// Teşhis (yalnız admin): açıkken çipten DG11 de okunur ve DG1 / DG11
-  /// ham içeriği [lastDebug]'a yazılır (2026-11-18, Türkçe karakter testi).
-  static bool debugCapture = false;
-  static String? lastDebug;
-
-  static String _hex(List<int>? b) => b == null
-      ? '-'
-      : b
-            .map((x) => x.toRadixString(16).padLeft(2, '0').toUpperCase())
-            .join(' ');
   static const _channel = MethodChannel('ligmasasi/nfc');
 
   static Future<NfcState> nfcState() async {
@@ -297,44 +286,29 @@ class IdCardReader {
       final dg1 = await passport.readEfDG1();
       await step(0.95);
       final mrz = dg1.mrz;
-      if (debugCapture) {
-        final b = StringBuffer()
-          ..writeln('— DG1 (MRZ) —')
-          ..writeln('Soyad: ${mrz.lastName}')
-          ..writeln('Ad: ${mrz.firstName}')
-          ..writeln('İsteğe bağlı: ${mrz.optionalData}');
-        try {
-          final dg11 = await passport.readEfDG11();
-          b
-            ..writeln()
-            ..writeln('— DG11 —')
-            ..writeln('Tam ad (5F0E): ${dg11.nameOfHolder}')
-            ..writeln('Tam ad bayt: ${_hex(dg11.nameOfHolderRaw)}')
-            ..writeln('Doğum tarihi bayt: ${_hex(dg11.fullDateOfBirthRaw)}')
-            ..writeln('Diğer adlar: ${dg11.otherNames.join(' | ')}')
-            ..writeln('Doğum yeri: ${dg11.placeOfBirth.join(' | ')}')
-            ..writeln(
-              'Kod noktaları: ${(dg11.nameOfHolder ?? '').runes.where((r) => r > 127).map((r) => 'U+${r.toRadixString(16).toUpperCase()}').join(' ')}',
-            );
-        } catch (e) {
-          b
-            ..writeln()
-            ..writeln('— DG11 okunamadı —')
-            ..writeln('$e');
-        }
-        lastDebug = b.toString();
-      }
       final tc = tcFromText([mrz.optionalData, mrz.optionalData2 ?? '']);
       if (tc == null) {
         throw const IdCardError('Kartta kimlik numarası bulunamadı.');
       }
+      // Türkçe karakterli ad DG11'de (5F0E, "SOYAD<<AD<AD2"); okunamazsa
+      // ya da DG1 ile uyuşmazsa DG1'deki harfsiz ada dönülür.
+      ({String first, String last})? tr;
+      try {
+        final dg11 = await passport.readEfDG11();
+        tr = dg11NameOf(
+          dg11.nameOfHolder,
+          mrzFirst: mrz.firstName,
+          mrzLast: mrz.lastName,
+        );
+      } catch (_) {}
       onProgress?.call(1);
       await nfc.disconnect(iosAlertMessage: 'Kimlik okundu');
       return IdCardData(
-        firstName: mrz.firstName.trim(),
-        lastName: mrz.lastName.trim(),
+        firstName: tr?.first ?? mrzToTurkish(mrz.firstName.trim()),
+        lastName: tr?.last ?? mrzToTurkish(mrz.lastName.trim()),
         birthDate: mrz.dateOfBirth,
         tc: tc,
+        turkish: tr != null,
       );
     }
 

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../core/services/app_session.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
 import '../../core/widgets/web_safe_image.dart';
@@ -325,10 +324,6 @@ class _IdentityVerifyScreenState extends State<IdentityVerifyScreen>
       _status = IdCardReader.placementHint;
       _progress = null;
     });
-    if (!mounted) return;
-    final isAdmin = AppSession.of(context).value.isAdmin;
-    IdCardReader.debugCapture = isAdmin;
-    IdCardReader.lastDebug = null;
     try {
       final card = await IdCardReader.readChip(
         key,
@@ -348,9 +343,6 @@ class _IdentityVerifyScreenState extends State<IdentityVerifyScreen>
           }
         },
       );
-      if (!mounted) return;
-      final dbg = IdCardReader.lastDebug;
-      if (isAdmin && dbg != null) await _showChipDebug(dbg);
       if (!mounted) return;
       await _afterCard(card);
     } on IdCardError catch (e) {
@@ -372,35 +364,6 @@ class _IdentityVerifyScreenState extends State<IdentityVerifyScreen>
       }
     }
   }
-
-  /// Teşhis (yalnız admin): çipten gelen DG1 / DG11 ham içeriği.
-  Future<void> _showChipDebug(String text) => showDialog<void>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: const Text('Çip içeriği (yalnız admin)'),
-      content: SingleChildScrollView(
-        child: SelectableText(
-          text,
-          style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
-        ),
-      ),
-      actions: [
-        TextButton(
-          style: TextButton.styleFrom(foregroundColor: Colors.white70),
-          onPressed: () => Clipboard.setData(ClipboardData(text: text)),
-          child: const Text('KOPYALA'),
-        ),
-        FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: kAdminAccent,
-            foregroundColor: kAdminOnAccent,
-          ),
-          onPressed: () => Navigator.pop(ctx),
-          child: const Text('DEVAM'),
-        ),
-      ],
-    ),
-  );
 
   /// Esameden gelindiyse: seçilen profil ([c]) ya da yeni profil (null)
   /// takıma eklenir; ekran sonuçla kapanır.
@@ -2040,13 +2003,8 @@ class _ChiplessDialogState extends State<_ChiplessDialog> {
   );
   String? _error;
 
-  /// "SIMSEK" -> "Simsek" (harfleri kullanıcı düzeltir).
-  static String _title(String s) => s
-      .toLowerCase()
-      .split(' ')
-      .where((w) => w.isNotEmpty)
-      .map((w) => w[0].toUpperCase() + w.substring(1))
-      .join(' ');
+  /// "OEZDEMIR" -> "Özdemir" (diğer Türkçe harfleri kullanıcı düzeltir).
+  static String _title(String s) => idNameCase(mrzToTurkish(s), turkish: false);
 
   @override
   void dispose() {
