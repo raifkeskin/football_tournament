@@ -29,6 +29,8 @@ class AppSettings {
   static const _kRosterAdd = 'roster_add_shortcut_enabled';
   static const _kBiometricLogin = 'biometric_login_enabled';
   static const _kMatchPosterDesigns = 'match_poster_designs_enabled';
+  static const _kMatchPosterManagers = 'match_poster_managers_enabled';
+  static const _kMatchPosterSponsors = 'match_poster_sponsors_enabled';
   static const _kStandingsPosterDesigns = 'standings_poster_designs_enabled';
   static const _kTournamentTheme = 'tournament_theme_enabled';
   static const _kMatchInsights = 'match_insights_enabled';
@@ -141,6 +143,14 @@ class AppSettings {
   /// Maç afişinde Formalar / Çapraz / Takım tasarımları herkese açık mı
   /// (admin her zaman görür).
   static final matchPosterDesignsEnabled = ValueNotifier<bool>(false);
+
+  /// Maç afişinde "Sorumlular" tasarımı görünsün mü (kapalıyken admin dahil
+  /// kimse görmez).
+  static final matchPosterManagersEnabled = ValueNotifier<bool>(false);
+
+  /// Maç afişinde sponsor bandı ve sponsor seçimi herkese açık mı (admin her
+  /// zaman görür).
+  static final matchPosterSponsorsEnabled = ValueNotifier<bool>(false);
 
   /// Puan durumu afişinde Çapraz / Hap tasarımları ve sponsor seçimi herkese
   /// açık mı (admin her zaman görür).
@@ -302,6 +312,10 @@ class AppSettings {
           biometricLoginEnabled.value = r['value'] == true;
         } else if (r['key'] == _kMatchPosterDesigns) {
           matchPosterDesignsEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kMatchPosterManagers) {
+          matchPosterManagersEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kMatchPosterSponsors) {
+          matchPosterSponsorsEnabled.value = r['value'] == true;
         } else if (r['key'] == _kStandingsPosterDesigns) {
           standingsPosterDesignsEnabled.value = r['value'] == true;
         } else if (r['key'] == _kTournamentTheme) {

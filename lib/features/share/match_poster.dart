@@ -3,8 +3,10 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/utils/string_utils.dart';
 import '../../core/utils/team_name.dart';
+import '../sponsors/sponsor.dart';
 import 'poster_share.dart';
 import 'poster_background.dart';
+import 'standings_poster_designs.dart' show PosterSponsorBand;
 
 /// Tek maç afişi ("2. Hafta Maçı"): turnuva logosu, grup, hafta, takımlar,
 /// saha, tarih ve saat. Zemin turnuvanın afiş görseli (yoksa stadyum) ya da
@@ -24,7 +26,12 @@ class MatchPoster extends StatelessWidget {
     required this.dayName,
     required this.dateText,
     required this.timeText,
+    this.sponsors = const [],
   });
+
+  /// Bilgi kutusunun altında (Lig Masası imzasının üstünde) beyaz bantta
+  /// gösterilecek sponsorlar; boşsa bant çizilmez.
+  final List<Sponsor> sponsors;
 
   final String leagueName;
   final String leagueLogo;
@@ -270,19 +277,31 @@ class MatchPoster extends StatelessWidget {
                   ),
                 ),
               ),
-              const Spacer(),
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _team(homeName, homeLogo, st),
-                  Padding(
-                    padding: EdgeInsets.only(top: st.pick(34, 22)),
-                    child: _goldText('VS', st.pick(52, 40)),
+              // Takımlar boşluğun ortasında; sponsor bandına yer açmak
+              // gerekirse birlikte küçülür.
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, box) => Center(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: SizedBox(
+                        width: box.maxWidth,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _team(homeName, homeLogo, st),
+                            Padding(
+                              padding: EdgeInsets.only(top: st.pick(34, 22)),
+                              child: _goldText('VS', st.pick(52, 40)),
+                            ),
+                            _team(awayName, awayLogo, st),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
-                  _team(awayName, awayLogo, st),
-                ],
+                ),
               ),
-              const Spacer(),
               // Bilgi bandı (cam): üstte tarih | saat, altta saha.
               Container(
                 padding: EdgeInsets.fromLTRB(
@@ -353,7 +372,12 @@ class MatchPoster extends StatelessWidget {
                   ],
                 ),
               ),
-              SizedBox(height: st.pick(14, 8)),
+              if (sponsors.isNotEmpty) ...[
+                SizedBox(height: st.pick(12, 7)),
+                PosterSponsorBand(sponsors: sponsors),
+                SizedBox(height: st.pick(10, 6)),
+              ] else
+                SizedBox(height: st.pick(14, 8)),
               const PosterAppMark(),
             ],
           ),

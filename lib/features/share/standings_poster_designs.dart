@@ -1041,6 +1041,16 @@ class PosterSponsorBand extends StatelessWidget {
 
   static const _ink = Color(0xFF1C2340);
 
+  /// Bandın yaklaşık yüksekliği (sabit yükseklikli alanlara yer açmak
+  /// için); sponsor yoksa 0.
+  static double heightOf(PosterStyle st, List<Sponsor> sponsors) {
+    final m = _SponsorMetrics(st, sponsors, pill: false);
+    if (m.isEmpty) return 0;
+    return m.pad * 2 +
+        m._rowH(0) +
+        (m.twoRows ? m.rowGap * 2 + 1 + m._rowH(1) : 0);
+  }
+
   @override
   Widget build(BuildContext context) {
     final st = PosterOptions.of(context);

@@ -11,8 +11,11 @@ import '../../core/utils/team_colors.dart';
 import '../../core/utils/team_name.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
+import '../sponsors/sponsor.dart';
 import 'poster_background.dart';
 import 'poster_share.dart';
+import 'standings_poster_designs.dart' show PosterSponsorBand;
+import 'standings_poster_picker.dart' show PosterSponsorField;
 
 /// Takımın forma deseni (`teams.jersey_style`); afişlerde forma bununla
 /// çizilir. Seçilmemişse düz.
@@ -655,9 +658,16 @@ class _LeagueHead extends StatelessWidget {
 
 /// Formalar: iki takımın forması askıda, altta armalar.
 class JerseysPoster extends StatelessWidget {
-  const JerseysPoster({super.key, required this.info});
+  const JerseysPoster({
+    super.key,
+    required this.info,
+    this.sponsors = const [],
+  });
 
   final MatchPosterInfo info;
+
+  /// Davet yazısının altında beyaz bantta gösterilecek sponsorlar.
+  final List<Sponsor> sponsors;
 
   @override
   Widget build(BuildContext context) {
@@ -704,14 +714,25 @@ class JerseysPoster extends StatelessWidget {
                 ),
               ),
               SizedBox(height: st.pick(10, 4)),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  _HungJersey(side: h, width: jw, angle: 0.1),
-                  _HungJersey(side: a, width: jw, angle: -0.1),
-                ],
+              // Formalar üstte; sponsor bandına yer açmak gerekirse küçülür.
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, box) => FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.topCenter,
+                    child: SizedBox(
+                      width: box.maxWidth,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: [
+                          _HungJersey(side: h, width: jw, angle: 0.1),
+                          _HungJersey(side: a, width: jw, angle: -0.1),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
               ),
-              const Spacer(),
               Row(
                 children: [
                   for (final (i, s) in [h, a].indexed) ...[
@@ -753,7 +774,12 @@ class JerseysPoster extends StatelessWidget {
               _InfoRows(info: info),
               SizedBox(height: st.pick(16, 8)),
               _RuleText('TÜM SPORSEVERLER DAVETLİDİR', size: st.pick(15, 12)),
-              SizedBox(height: st.pick(14, 8)),
+              if (sponsors.isNotEmpty) ...[
+                SizedBox(height: st.pick(12, 7)),
+                PosterSponsorBand(sponsors: sponsors),
+                SizedBox(height: st.pick(10, 6)),
+              ] else
+                SizedBox(height: st.pick(14, 8)),
               const PosterAppMark(),
             ],
           ),
@@ -767,9 +793,17 @@ class JerseysPoster extends StatelessWidget {
 
 /// Çapraz: zemin iki takımın rengine çapraz bölünür, büyük armalar.
 class SplitPoster extends StatelessWidget {
-  const SplitPoster({super.key, required this.info});
+  const SplitPoster({
+    super.key,
+    required this.info,
+    this.sponsors = const [],
+  });
 
   final MatchPosterInfo info;
+
+  /// Alt bilgi bandında, Lig Masası imzasının üstünde beyaz bantta
+  /// gösterilecek sponsorlar (alt bant bunun kadar uzar).
+  final List<Sponsor> sponsors;
 
   Widget _splitTeam(PosterSide s, double crest) => SizedBox(
     width: 190,
@@ -797,7 +831,10 @@ class SplitPoster extends StatelessWidget {
     final crest = st.pick(112, 84);
     return LayoutBuilder(
       builder: (context, box) {
-        final band = st.pick(140.0, 104.0);
+        final spH = PosterSponsorBand.heightOf(st, sponsors);
+        final band =
+            st.pick(140.0, 104.0) +
+            (spH > 0 ? spH + st.pick(14.0, 10.0) : 0);
         return Stack(
           fit: StackFit.expand,
           children: [
@@ -940,6 +977,10 @@ class SplitPoster extends StatelessWidget {
                       'TÜM SPORSEVERLER DAVETLİDİR',
                       size: st.pick(13, 11),
                     ),
+                    if (sponsors.isNotEmpty) ...[
+                      SizedBox(height: st.pick(8, 5)),
+                      PosterSponsorBand(sponsors: sponsors),
+                    ],
                     SizedBox(height: st.pick(8, 5)),
                     const PosterAppMark(),
                   ],
@@ -1251,9 +1292,13 @@ class TeamDayPoster extends StatelessWidget {
     required this.info,
     required this.homeSide,
     required this.slogan,
+    this.sponsors = const [],
   });
 
   final MatchPosterInfo info;
+
+  /// Sloganın altında beyaz bantta gösterilecek sponsorlar.
+  final List<Sponsor> sponsors;
 
   /// Afiş ev sahibinin mi (değilse deplasman takımının).
   final bool homeSide;
@@ -1390,6 +1435,10 @@ class TeamDayPoster extends StatelessWidget {
                   ),
                 ),
               ),
+              if (sponsors.isNotEmpty) ...[
+                SizedBox(height: st.pick(10, 6)),
+                PosterSponsorBand(sponsors: sponsors),
+              ],
               SizedBox(height: st.pick(10, 6)),
               const PosterAppMark(),
             ],
@@ -1432,13 +1481,45 @@ class PosterThumb extends StatelessWidget {
 Future<void> showMatchPosterShare({
   required BuildContext context,
   required MatchPosterInfo info,
-  required Widget classic,
+
+  /// Klasik afiş (seçilen sponsorlarla).
+  required Widget Function(List<Sponsor> sponsors) classic,
   required String fileSlug,
   required String leagueId,
   required List<String> imageUrls,
   required bool designsEnabled,
   bool managersEnabled = false,
+
+  /// Turnuvanın sponsorları: Sorumlular dışındaki tasarımlarda beyaz bantta
+  /// (varsayılan hepsi seçili; pencerede seçilir).
+  List<Sponsor> sponsors = const [],
 }) async {
+  // Sponsor seçimi tasarım değişse de korunur.
+  final sponsorSel = ValueNotifier<Set<String>>({
+    for (final s in sponsors) s.id,
+  });
+  List<Sponsor> visibleSponsors(Set<String> sel) => [
+    for (final s in sponsors)
+      if (sel.contains(s.id)) s,
+  ];
+  Widget? sponsorRow() => sponsors.isEmpty
+      ? null
+      : Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: PosterControlRow(
+            label: 'Sponsorlar',
+            child: PosterSponsorField(
+              selected: sponsorSel,
+              onChanged: (v) => sponsorSel.value = v,
+              sponsors: sponsors,
+            ),
+          ),
+        );
+  final sponsorLogos = [
+    for (final s in sponsors)
+      if (s.logoUrl.trim().isNotEmpty) s.logoUrl,
+  ];
+
   Future<bool?> preview(MatchPosterDesign d) async {
     final common = (
       fileName: d == MatchPosterDesign.classic
@@ -1449,6 +1530,7 @@ Future<void> showMatchPosterShare({
         info.home.logo,
         info.away.logo,
         ...imageUrls,
+        if (d != MatchPosterDesign.managers) ...sponsorLogos,
         if (d == MatchPosterDesign.managers)
           for (final m in [info.homeManager, info.awayManager])
             if ((m?.photo ?? '').trim().isNotEmpty)
@@ -1465,12 +1547,26 @@ Future<void> showMatchPosterShare({
         leagueId: leagueId,
         kind: PosterKind.match,
         formats: const [PosterFormat.post, PosterFormat.story],
-        poster: switch (d) {
-          MatchPosterDesign.jerseys => JerseysPoster(info: info),
-          MatchPosterDesign.split => SplitPoster(info: info),
-          MatchPosterDesign.managers => ManagersPoster(info: info),
-          _ => classic,
-        },
+        controls: d == MatchPosterDesign.managers ? null : sponsorRow(),
+        poster: d == MatchPosterDesign.managers
+            ? ManagersPoster(info: info)
+            : ValueListenableBuilder<Set<String>>(
+                valueListenable: sponsorSel,
+                builder: (_, sel, _) {
+                  final sp = visibleSponsors(sel);
+                  return switch (d) {
+                    MatchPosterDesign.jerseys => JerseysPoster(
+                      info: info,
+                      sponsors: sp,
+                    ),
+                    MatchPosterDesign.split => SplitPoster(
+                      info: info,
+                      sponsors: sp,
+                    ),
+                    _ => classic(sp),
+                  };
+                },
+              ),
       );
     }
     final pick = ValueNotifier<({bool home, String slogan})>((
@@ -1488,11 +1584,22 @@ Future<void> showMatchPosterShare({
         leagueId: leagueId,
         kind: PosterKind.match,
         formats: const [PosterFormat.post, PosterFormat.story],
-        controls: _TeamPosterControls(info: info, pick: pick),
-        poster: ValueListenableBuilder(
-          valueListenable: pick,
-          builder: (_, v, _) =>
-              TeamDayPoster(info: info, homeSide: v.home, slogan: v.slogan),
+        controls: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _TeamPosterControls(info: info, pick: pick),
+            ?sponsorRow(),
+          ],
+        ),
+        poster: ListenableBuilder(
+          listenable: Listenable.merge([pick, sponsorSel]),
+          builder: (_, _) => TeamDayPoster(
+            info: info,
+            homeSide: pick.value.home,
+            slogan: pick.value.slogan,
+            sponsors: visibleSponsors(sponsorSel.value),
+          ),
         ),
       );
     } finally {
@@ -1500,27 +1607,31 @@ Future<void> showMatchPosterShare({
     }
   }
 
-  if (!designsEnabled) {
-    await preview(MatchPosterDesign.classic);
-    return;
-  }
-  var selected = MatchPosterDesign.classic;
-  while (true) {
-    if (!context.mounted) return;
-    final d = await showDialog<MatchPosterDesign>(
-      context: context,
-      builder: (_) => _DesignPickerDialog(
-        info: info,
-        classic: classic,
-        leagueId: leagueId,
-        selected: selected,
-        managersEnabled: managersEnabled,
-      ),
-    );
-    if (d == null || !context.mounted) return;
-    selected = d;
-    final back = await preview(d);
-    if (back != true) return;
+  try {
+    if (!designsEnabled) {
+      await preview(MatchPosterDesign.classic);
+      return;
+    }
+    var selected = MatchPosterDesign.classic;
+    while (true) {
+      if (!context.mounted) return;
+      final d = await showDialog<MatchPosterDesign>(
+        context: context,
+        builder: (_) => _DesignPickerDialog(
+          info: info,
+          classic: classic(const []),
+          leagueId: leagueId,
+          selected: selected,
+          managersEnabled: managersEnabled,
+        ),
+      );
+      if (d == null || !context.mounted) return;
+      selected = d;
+      final back = await preview(d);
+      if (back != true) return;
+    }
+  } finally {
+    sponsorSel.dispose();
   }
 }
 
@@ -1565,7 +1676,7 @@ class _DesignPickerDialog extends StatefulWidget {
   final String leagueId;
   final MatchPosterDesign selected;
 
-  /// Sorumlular tasarımı (yeni; şimdilik yalnız admin).
+  /// Sorumlular tasarımı (sunucu anahtarı match_poster_managers_enabled).
   final bool managersEnabled;
 
   @override
