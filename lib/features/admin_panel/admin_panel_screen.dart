@@ -1323,6 +1323,11 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     });
     _loadTheme();
     _loadMatches();
+    // Tek seçim: ana sayfa (bant, Fikstür, Puan Durumu…) da bu turnuvaya
+    // geçer; panelden dönünce aynı turnuva açık kalır.
+    if (ActiveTournament.currentLeagueId.value != id) {
+      unawaited(ActiveTournament.choose(id));
+    }
   }
 
   Widget _tabs(int pre, int live, int post, int up, int enler) {
