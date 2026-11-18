@@ -18,6 +18,11 @@ class IdCardReader {
   IdCardReader._();
 
   static const supported = true;
+
+  /// Teşhis (yalnız admin): açıkken çipten DG11 de okunur ve DG1 / DG11
+  /// ham içeriği [lastDebug]'a yazılır (2026-11-18, Türkçe karakter testi).
+  static bool debugCapture = false;
+  static String? lastDebug;
   static const _channel = MethodChannel('ligmasasi/nfc');
 
   static Future<NfcState> nfcState() async {
@@ -286,6 +291,31 @@ class IdCardReader {
       final dg1 = await passport.readEfDG1();
       await step(0.95);
       final mrz = dg1.mrz;
+      if (debugCapture) {
+        final b = StringBuffer()
+          ..writeln('— DG1 (MRZ) —')
+          ..writeln('Soyad: ${mrz.lastName}')
+          ..writeln('Ad: ${mrz.firstName}')
+          ..writeln('İsteğe bağlı: ${mrz.optionalData}');
+        try {
+          final dg11 = await passport.readEfDG11();
+          b
+            ..writeln()
+            ..writeln('— DG11 —')
+            ..writeln('Tam ad (5F0E): ${dg11.nameOfHolder}')
+            ..writeln('Diğer adlar: ${dg11.otherNames.join(' | ')}')
+            ..writeln('Doğum yeri: ${dg11.placeOfBirth.join(' | ')}')
+            ..writeln(
+              'Kod noktaları: ${(dg11.nameOfHolder ?? '').runes.where((r) => r > 127).map((r) => 'U+${r.toRadixString(16).toUpperCase()}').join(' ')}',
+            );
+        } catch (e) {
+          b
+            ..writeln()
+            ..writeln('— DG11 okunamadı —')
+            ..writeln('$e');
+        }
+        lastDebug = b.toString();
+      }
       final tc = tcFromText([mrz.optionalData, mrz.optionalData2 ?? '']);
       if (tc == null) {
         throw const IdCardError('Kartta kimlik numarası bulunamadı.');

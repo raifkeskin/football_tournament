@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/services/app_session.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
 import '../../core/widgets/web_safe_image.dart';
@@ -324,6 +325,10 @@ class _IdentityVerifyScreenState extends State<IdentityVerifyScreen>
       _status = IdCardReader.placementHint;
       _progress = null;
     });
+    if (!mounted) return;
+    final isAdmin = AppSession.of(context).value.isAdmin;
+    IdCardReader.debugCapture = isAdmin;
+    IdCardReader.lastDebug = null;
     try {
       final card = await IdCardReader.readChip(
         key,
@@ -343,6 +348,9 @@ class _IdentityVerifyScreenState extends State<IdentityVerifyScreen>
           }
         },
       );
+      if (!mounted) return;
+      final dbg = IdCardReader.lastDebug;
+      if (isAdmin && dbg != null) await _showChipDebug(dbg);
       if (!mounted) return;
       await _afterCard(card);
     } on IdCardError catch (e) {
@@ -364,6 +372,30 @@ class _IdentityVerifyScreenState extends State<IdentityVerifyScreen>
       }
     }
   }
+
+  /// Teşhis (yalnız admin): çipten gelen DG1 / DG11 ham içeriği.
+  Future<void> _showChipDebug(String text) => showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Çip içeriği (yalnız admin)'),
+      content: SingleChildScrollView(
+        child: SelectableText(
+          text,
+          style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Clipboard.setData(ClipboardData(text: text)),
+          child: const Text('KOPYALA'),
+        ),
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('DEVAM'),
+        ),
+      ],
+    ),
+  );
 
   /// Esameden gelindiyse: seçilen profil ([c]) ya da yeni profil (null)
   /// takıma eklenir; ekran sonuçla kapanır.
