@@ -1825,20 +1825,26 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                                                       // Dakika / durum skorun
                                                       // hemen üstünde; skor
                                                       // yerinde kalır.
+                                                      // Kapsül genişliği skora
+                                                      // bağlı değil: yazısı kadar
+                                                      // genişler, ortalanır (büyük
+                                                      // yazı boyutunda "MS" kaybolmaz).
                                                       Positioned(
                                                         top: 2,
-                                                        left: -8,
-                                                        right: -8,
+                                                        left: -48,
+                                                        right: -48,
                                                         child: FractionalTranslation(
                                                           translation:
                                                               const Offset(
                                                                 0,
                                                                 -1,
                                                               ),
-                                                          child:
-                                                              _MatchPhaseLabel(
-                                                                match: m,
-                                                              ),
+                                                          child: Center(
+                                                            child:
+                                                                _MatchPhaseLabel(
+                                                                  match: m,
+                                                                ),
+                                                          ),
                                                         ),
                                                       ),
                                                     ],
