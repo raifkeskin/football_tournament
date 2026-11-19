@@ -1046,16 +1046,25 @@ class _MenuDrawer extends StatelessWidget {
                     ],
                   ),
                 ),
+                // En altta profil kartı ve Çıkış aynı satırda. Bildirim
+                // ayarları, Sorun Bildir ve Turnuva Kodu Gir Profil'de.
                 Padding(
                   padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
-                  child: loggedIn ? _userBlock(accent) : _loginButton(accent),
+                  child: loggedIn
+                      ? IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(child: _userBlock(accent)),
+                              const SizedBox(width: 8),
+                              _logoutTile(),
+                            ],
+                          ),
+                        )
+                      : _loginButton(accent),
                 ),
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
-                  child: _iconStrip(context, accent),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
+                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
                   child: Text(
                     'LigMasası '
                     '${(ErrorReporter.version ?? '').split('+').first}',
@@ -1071,6 +1080,41 @@ class _MenuDrawer extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// Yeni menü: profil kartının yanında Çıkış.
+  Widget _logoutTile() {
+    const red = Color(0xFFF87171);
+    return Material(
+      color: _surface,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onLogout,
+        child: Container(
+          width: 66,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+          ),
+          child: const Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.logout_rounded, color: red, size: 22),
+              SizedBox(height: 3),
+              Text(
+                'Çıkış',
+                style: TextStyle(
+                  color: red,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

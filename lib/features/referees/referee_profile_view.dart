@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../home/widgets/profile_extra_links.dart';
 import 'referee_service.dart';
 import 'referee_widgets.dart';
 
@@ -257,6 +258,7 @@ class _RefereeProfileViewState extends State<RefereeProfileView> {
                 style: TextStyle(color: kRefMuted),
               ),
             ),
+          const ProfileExtraLinks(padding: EdgeInsets.only(top: 18)),
           if (widget.onSignOut != null) ...[
             const SizedBox(height: 20),
             TextButton.icon(
