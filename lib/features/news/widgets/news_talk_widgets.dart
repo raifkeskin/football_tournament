@@ -10,6 +10,7 @@ import '../../../core/services/active_tournament.dart';
 import '../../tournament/models/league_extras.dart';
 import '../news_talk.dart';
 import '../../../core/services/app_accent.dart';
+import '../../../core/utils/string_utils.dart';
 
 const _card = Color(0xFF1E293B);
 const _tile = Color(0xFF0D1729);
@@ -1007,7 +1008,7 @@ class CommentAvatar extends StatelessWidget {
     final initials = [
       for (final p in parts.take(2))
         if (p.isNotEmpty) p.characters.first,
-    ].join().toUpperCase();
+    ].join().trUpper;
     final color = _colors[name.hashCode.abs() % _colors.length];
     return Container(
       width: 34,
@@ -1056,7 +1057,7 @@ class CommentAuthorLine extends StatelessWidget {
               borderRadius: BorderRadius.circular(4),
             ),
             child: Text(
-              c.authorTeam!.toUpperCase(),
+              c.authorTeam!.trUpper,
               style: TextStyle(
                 color: _accent(),
                 fontSize: 10,
@@ -1717,7 +1718,7 @@ class _PollChoice extends StatelessWidget {
           .take(2)
           .map((w) => w.isEmpty ? '' : w.characters.first)
           .join()
-          .toUpperCase();
+          .trUpper;
       mark = Container(
         width: 30,
         height: 30,

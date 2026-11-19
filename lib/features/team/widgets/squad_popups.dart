@@ -5,6 +5,7 @@ import '../../../core/utils/team_colors.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/web_safe_image.dart';
+import '../../../core/utils/string_utils.dart';
 
 /// Takımın oynadığı bir sezon (turnuvanın o yılki sezonu).
 class TeamSeasonOption {
@@ -94,7 +95,7 @@ class SquadPlayerAvatar extends StatelessWidget {
         .take(2)
         .map((w) => w.characters.first)
         .join()
-        .toUpperCase();
+        .trUpper;
     final url = photoUrl.trim();
     return Container(
       width: size,

@@ -10,6 +10,7 @@ import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../tournament/screens/tournament_hub_screen.dart';
 import '../services/live_draw_service.dart';
+import '../../../core/utils/string_utils.dart';
 
 const _bg = Color(0xFF0F172A);
 const _card = Color(0xFF131C2E);
@@ -31,7 +32,7 @@ class _DrawTeam {
       .split(RegExp(r'\s+'))
       .where((w) => w.isNotEmpty)
       .take(2)
-      .map((w) => w.characters.first.toUpperCase())
+      .map((w) => w.characters.first.trUpper)
       .join();
 }
 

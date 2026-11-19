@@ -22,6 +22,7 @@ import '../../tournament/screens/formation_tab.dart';
 import '../models/match.dart';
 import '../utils/season_match_settings.dart';
 import '../widgets/esame_scan.dart';
+import '../../../core/utils/string_utils.dart';
 
 /// Esame girişi (tam ekran): üstte İlk 11 ve Yedekler kutuları (tüm yuvalar
 /// aynı anda görünür), altta mevki sekmeli kadro. Oyuncu düğmeyle ya da
@@ -2174,7 +2175,7 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 6, 4, 3),
             child: Text(
-              positionLineLabels[g].toUpperCase(),
+              positionLineLabels[g].trUpper,
               style: const TextStyle(
                 color: _mid,
                 fontSize: 10.5,

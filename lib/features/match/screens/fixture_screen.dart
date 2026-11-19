@@ -1246,7 +1246,7 @@ class _MatchCard extends StatelessWidget {
                                 Padding(
                                   padding: const EdgeInsets.only(bottom: 4),
                                   child: Text(
-                                    match.cupLabel!.toUpperCase(),
+                                    match.cupLabel!.trUpper,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(

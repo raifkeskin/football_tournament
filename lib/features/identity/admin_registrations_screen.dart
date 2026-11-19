@@ -5,6 +5,7 @@ import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
 import '../player/widgets/player_card.dart' show showPlayerCard;
 import 'verified_badge.dart';
+import '../../core/utils/string_utils.dart';
 
 /// Kayıtlar (yalnız admin): uygulamadan açılan hesaplar, en yeni üstte.
 /// İstatistikler ekranının Kayıtlar sekmesinde gösterilir.
@@ -241,7 +242,7 @@ class _AdminRegistrationsViewState extends State<AdminRegistrationsView> {
               shape: BoxShape.circle,
             ),
             child: Text(
-              name.isEmpty ? '?' : name.characters.first.toUpperCase(),
+              name.isEmpty ? '?' : name.characters.first.trUpper,
               style: TextStyle(color: c, fontWeight: FontWeight.w900),
             ),
           ),

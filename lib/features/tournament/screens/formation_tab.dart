@@ -27,6 +27,7 @@ import '../../match/utils/season_match_settings.dart';
 import '../../match/widgets/minute_input_dialog.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/services/app_accent.dart';
+import '../../../core/utils/string_utils.dart';
 
 part 'live_pitch_screen.dart';
 
@@ -1778,7 +1779,7 @@ class _PlayerToken extends StatelessWidget {
         .take(2)
         .map((e) => e.characters.first)
         .join()
-        .toUpperCase();
+        .trUpper;
     final fallback = Container(
       alignment: Alignment.center,
       color: const Color(0xFFCBD5E1),

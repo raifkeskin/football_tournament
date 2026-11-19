@@ -6,6 +6,7 @@ import '../../core/services/app_session.dart';
 import '../match/models/match.dart';
 import '../match/screens/match_details_screen.dart';
 import 'referee_service.dart';
+import '../../core/utils/string_utils.dart';
 
 const kRefYellow = Color(0xFFFACC15);
 const kRefMuted = Color(0xFF94A3B8);
@@ -119,7 +120,7 @@ class RefereeMatchRow extends StatelessWidget {
                   Text(
                     d == null
                         ? ''
-                        : DateFormat('MMM', 'tr_TR').format(d).toUpperCase(),
+                        : DateFormat('MMM', 'tr_TR').format(d).trUpper,
                     style: const TextStyle(color: kRefMuted, fontSize: 10.5),
                   ),
                 ],
