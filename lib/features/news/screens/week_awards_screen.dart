@@ -1543,13 +1543,12 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
     });
   }
 
-  void _removeRow() {
-    final key = _open;
-    if (key == null) return;
+  /// Satırdaki "Çıkar": en bültenden çıkar (kart açılmadan).
+  void _removeKey(String key) {
+    if (_open != null || _locked) return;
     setState(() {
       _enabled = {..._enabled}..remove(key);
-      _open = null;
-      _snap = null;
+      if (_justSaved == key) _justSaved = null;
     });
   }
 
@@ -1783,8 +1782,20 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
                 ),
               ),
             ],
-            if (showAction) ...[
+            if (on && !_locked) ...[
               const SizedBox(width: 8),
+              TextButton(
+                onPressed: busy ? null : () => _removeKey(key),
+                style: TextButton.styleFrom(
+                  foregroundColor: kAdminDanger,
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+                child: const Text('Çıkar'),
+              ),
+            ],
+            if (showAction) ...[
+              const SizedBox(width: 6),
               on || _locked
                   ? OutlinedButton(
                       onPressed: onTap,
@@ -1884,15 +1895,6 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
                     size: 16,
                   ),
                   label: const Text('Fotosuz'),
-                ),
-              if (wasOn && !_locked)
-                TextButton(
-                  onPressed: _removeRow,
-                  style: TextButton.styleFrom(
-                    foregroundColor: kAdminDanger,
-                    visualDensity: VisualDensity.compact,
-                  ),
-                  child: const Text('Çıkar'),
                 ),
               const Spacer(),
               TextButton(
