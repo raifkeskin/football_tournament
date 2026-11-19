@@ -113,6 +113,10 @@ async function sendFcm(
   token: string,
   p: { title: string; body: string; url: string; tag?: string },
   attend?: AttendAction,
+  /** iPhone: normal bildirime "attend" kategorisi + anahtar eklenir; düğmeli
+   *  sürüm (AppDelegate) Geliyorum / Gelemiyorum gösterir, eski sürüm
+   *  kategoriyi tanımaz ve düz bildirim gösterir. */
+  iosAttend?: AttendAction & { api: string; key: string },
 ): Promise<boolean> {
   const access = await fcmAccessToken(sa);
   const sound = soundFor(p);
@@ -128,7 +132,19 @@ async function sendFcm(
         message: {
           token,
           notification: { title: p.title, body: p.body },
-          data: { url: p.url, tag: p.tag ?? "" },
+          data: {
+            url: p.url,
+            tag: p.tag ?? "",
+            ...(iosAttend
+              ? {
+                kind: "attend",
+                k: iosAttend.k,
+                poll: iosAttend.poll,
+                api: iosAttend.api,
+                key: iosAttend.key,
+              }
+              : {}),
+          },
           android: {
             priority: "high",
             ttl: "86400s",
@@ -141,7 +157,12 @@ async function sendFcm(
           // iOS (APNs): ses + aynı etiketli bildirim öncekinin yerine geçer.
           apns: {
             headers: p.tag ? { "apns-collapse-id": p.tag.slice(0, 64) } : {},
-            payload: { aps: { sound: sound ? `${sound}.wav` : "default" } },
+            payload: {
+              aps: {
+                sound: sound ? `${sound}.wav` : "default",
+                ...(iosAttend ? { category: "attend" } : {}),
+              },
+            },
           },
         },
       }),
@@ -180,7 +201,7 @@ Deno.serve(async (req) => {
 
   const { data: subs, error } = await supabase
     .from("push_subscriptions")
-    .select("id, user_id, endpoint, p256dh, auth, caps")
+    .select("id, user_id, endpoint, p256dh, auth, caps, platform")
     .in("user_id", ids);
   if (error) return Response.json({ error: error.message }, { status: 500 });
 
@@ -219,6 +240,9 @@ Deno.serve(async (req) => {
             s.endpoint.slice(4),
             { title: p.title, body: p.body ?? "", url: p.url ?? "/", tag: p.tag },
             a && (s.caps ?? []).includes("attend_actions") ? a : undefined,
+            a && s.platform === "ios"
+              ? { ...a, api: supaUrl, key: anonKey }
+              : undefined,
           );
           if (ok) sent++;
           else dead.push(s.id);
