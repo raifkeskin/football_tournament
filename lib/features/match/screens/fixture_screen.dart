@@ -1005,10 +1005,10 @@ class _MatchCard extends StatelessWidget {
     if (date != null) {
       final raw = (match.matchTime ?? '').trim();
       final parts = raw.split(':');
-      time = await showTimePicker(
+      time = await showAppTimeInput(
         context: context,
-        helpText: 'Maç Saati',
-        initialTime: parts.length >= 2
+        title: 'Maç Saati',
+        initial: parts.length >= 2
             ? TimeOfDay(
                 hour: int.tryParse(parts[0]) ?? 20,
                 minute: int.tryParse(parts[1]) ?? 0,

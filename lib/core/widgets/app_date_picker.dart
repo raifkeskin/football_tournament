@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'admin_form.dart';
 import 'admin_page.dart';
 
 const _months = [
@@ -280,4 +281,39 @@ Future<DateTime?> showAppDatePicker({
       },
     ),
   );
+}
+
+/// Uygulamanın standart saat girişi: maç takvimindeki gibi "SS:DD" yazılır
+/// (Material saat kadranı kullanılmaz). Vazgeçilirse null.
+Future<TimeOfDay?> showAppTimeInput({
+  required BuildContext context,
+  TimeOfDay? initial,
+  String title = 'Saat',
+}) async {
+  String two(int v) => v.toString().padLeft(2, '0');
+  final t = await showAdminTextInputDialog(
+    context: context,
+    title: title,
+    icon: Icons.schedule_rounded,
+    label: 'Saat (SS:DD)',
+    fieldIcon: Icons.schedule_rounded,
+    initialValue: initial == null
+        ? ''
+        : '${two(initial.hour)}:${two(initial.minute)}',
+    hint: '20:00',
+    keyboardType: TextInputType.datetime,
+    confirmLabel: 'TAMAM',
+    validator: (v) =>
+        parseAppTime(v) == null ? 'Saat formatı hatalı! (SS:DD)' : null,
+  );
+  return t == null ? null : parseAppTime(t);
+}
+
+/// "20:00", "9.30" → saat; geçersizse null.
+TimeOfDay? parseAppTime(String v) {
+  final m = RegExp(r'^(\d{1,2})[:.](\d{2})$').firstMatch(v.trim());
+  if (m == null) return null;
+  final h = int.parse(m.group(1)!), mi = int.parse(m.group(2)!);
+  if (h > 23 || mi > 59) return null;
+  return TimeOfDay(hour: h, minute: mi);
 }
