@@ -129,6 +129,9 @@ class NewsItem {
   /// Haftanın Enleri bülteni: haftanın 11'i ve sorumlunun seçtiği enler.
   bool get isWeekAwards => autoKind == 'week_awards' && autoData != null;
 
+  /// Turnuva anketi: soru ve 2–5 seçenek (auto_data), oylar [poll]'da.
+  bool get isPoll => autoKind == 'poll' && autoData != null;
+
   /// Turnuvanın Instagram hesabından aktarılan gönderi (instagram-sync).
   bool get isInstagram => autoKind == 'instagram';
 

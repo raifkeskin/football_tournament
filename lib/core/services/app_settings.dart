@@ -21,6 +21,8 @@ class AppSettings {
   static const _kSuspendedTab = 'suspended_tab_enabled';
   static const _kWeeklyPicks = 'weekly_picks_enabled';
   static const _kWeekAwards = 'week_awards_enabled';
+  static const _kPolls = 'polls_enabled';
+  static const _kPollsUsers = 'polls_users';
   static const _kPlayerPoster = 'player_poster_enabled';
   static const _kPlayerPosterUsers = 'player_poster_users';
   static const _kMyWeek = 'my_week_enabled';
@@ -117,6 +119,14 @@ class AppSettings {
   /// Haftanın Enleri bülteni herkese açık mı; kapalıyken yalnız admin
   /// hazırlar. Veritabanı da aynı kuralı uygular.
   static final weekAwardsEnabled = ValueNotifier<bool>(false);
+
+  /// Turnuva anketi herkese açık mı; kapalıyken yalnız admin ve deneme
+  /// hesapları ([pollsUsers]). Veritabanı da aynı kuralı uygular
+  /// (`polls_on()`, anket haberini okuma kuralı dahil).
+  static final pollsEnabled = ValueNotifier<bool>(false);
+
+  /// Anket kapalıyken de açık olan deneme hesapları (auth kullanıcı id'leri).
+  static final pollsUsers = ValueNotifier<Set<String>>({});
 
   /// Bireysel sezon afişi ve maç fotoğrafında "Bu benim" yıldızı herkese
   /// açık mı; kapalıyken yalnız admin görür.
@@ -282,6 +292,14 @@ class AppSettings {
           weeklyPicksEnabled.value = r['value'] == true;
         } else if (r['key'] == _kWeekAwards) {
           weekAwardsEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kPolls) {
+          pollsEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kPollsUsers) {
+          final v = r['value'];
+          pollsUsers.value = {
+            if (v is List)
+              for (final x in v) x.toString(),
+          };
         } else if (r['key'] == _kPlayerPoster) {
           playerPosterEnabled.value = r['value'] == true;
         } else if (r['key'] == _kPlayerPosterUsers) {
