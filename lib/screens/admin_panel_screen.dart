@@ -446,6 +446,17 @@ class AdminPanelWidget extends StatelessWidget {
                         offText: 'Kapalı · anahtar yalnız admin menüsünde',
                       ),
                       _SettingSwitch(
+                        setting: AppSettings.menuV2Enabled,
+                        save: AppSettings.setMenuV2Enabled,
+                        title: 'Yeni Menü + Ana Sayfa',
+                        onIcon: Icons.menu_open_rounded,
+                        offIcon: Icons.lock_outline_rounded,
+                        onText:
+                            'Açık · herkes yeni menüyü görür: turnuva seçimi '
+                            've özet menüde, bantta turnuva adı yalnız bilgi',
+                        offText: 'Kapalı · yalnız admin görür (deneme)',
+                      ),
+                      _SettingSwitch(
                         setting: AppSettings.fanLinkEnabled,
                         save: AppSettings.setFanLinkEnabled,
                         title: 'Taraftar → Futbolcu Bağlama',

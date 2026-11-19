@@ -31,6 +31,7 @@ import '../../news/widgets/news_talk_widgets.dart';
 import '../../tournament/models/league_extras.dart';
 import '../../../core/services/service_locator.dart';
 import '../../../core/services/app_settings.dart';
+import '../../../core/services/menu_v2.dart';
 import 'attendance_home_card.dart';
 import 'notif_invite_banner.dart';
 import '../../admin_panel/admin_panel_screen.dart';
@@ -1217,6 +1218,10 @@ class _HomeDashboardState extends State<HomeDashboard> {
               session,
               leagueId: widget.league.id,
             );
+            // Yeni menüde Yönetim Paneli menüde düğme: şerit yok.
+            if (MenuV2.on(isAdmin: session.isAdmin)) {
+              return const SizedBox.shrink();
+            }
             return AdminPanelStrip(leagueId: widget.league.id);
           },
         ),
@@ -1714,13 +1719,34 @@ class _HomeDashboardState extends State<HomeDashboard> {
     final isOwner =
         session.isAdmin || session.ownedLeagueIds.contains(widget.league.id);
 
+    // Turnuva özeti yan menüde de (yeni menü) görünür.
+    HomeSummary.publish((
+      leagueId: widget.league.id,
+      season: d.seasonName,
+      week: thisWeek,
+      teams: d.teams.length,
+      matches: d.matches.where((m) => m.status == MatchStatus.finished).length,
+      goals: d.totalGoals,
+      live: d.matches.where(_isLive).length,
+    ));
+    final menuV2 = MenuV2.on(isAdmin: session.isAdmin);
+    // Yeni menüde özet kartı yok; kendi takımı olmayan (taraftar, misafir)
+    // takımını ince karttan seçer. Panel yetkilisi yalnız takip ettiği
+    // takımı değiştirebilsin diye (seçtiyse) görür.
+    final showFollowCard =
+        menuV2 &&
+        !hasOwnTeam &&
+        (!AdminPanelAccess.visible(session) ||
+            (_followedTeamId != null && d.teams.containsKey(_followedTeamId)));
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (!hasOwnTeam) ...[
+        if (!hasOwnTeam && !menuV2) ...[
           _summaryCard(d, thisWeek, showFollow: true),
           const SizedBox(height: 12),
         ],
+        if (showFollowCard) ...[_followCard(d), const SizedBox(height: 12)],
         if (next != null) ...[
           _nextMatchCard(session, d, next),
           const SizedBox(height: 12),
@@ -2111,6 +2137,85 @@ class _HomeDashboardState extends State<HomeDashboard> {
             ),
           ],
         ],
+      ),
+    );
+  }
+
+  /// Yeni menü: kendi takımı olmayanın takım seçimi (özet kartının yerine
+  /// ince kart). Seçilince takımın adı ve "Değiştir".
+  Widget _followCard(_DashData d) {
+    final followed = _followedTeamId == null ? null : d.teams[_followedTeamId];
+    final accent = DashColors.accent();
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => _pickFollowedTeam(d),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+          decoration: BoxDecoration(
+            color: DashColors.surface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: accent.withValues(alpha: 0.45)),
+          ),
+          child: Row(
+            children: [
+              if (followed != null)
+                TeamBadge(
+                  name: followed.name,
+                  logoUrl: followed.logoUrl,
+                  color: followed.color,
+                  size: 30,
+                )
+              else
+                Icon(Icons.star_rounded, color: accent, size: 26),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      followed == null ? 'Takımını seç' : followed.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: _barlow(size: 14, weight: FontWeight.w800),
+                    ),
+                    Text(
+                      followed == null
+                          ? 'Maçları burada öne çıksın, bildirim gelsin'
+                          : 'Takip ettiğin takım',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: _barlow(size: 11.5, color: DashColors.muted),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: followed == null ? accent : null,
+                  borderRadius: BorderRadius.circular(999),
+                  border: followed == null
+                      ? null
+                      : Border.all(color: accent.withValues(alpha: 0.7)),
+                ),
+                child: Text(
+                  followed == null ? 'Seç' : 'Değiştir',
+                  style: _barlow(
+                    size: 12.5,
+                    weight: FontWeight.w800,
+                    color: followed == null ? DashColors.onAccent() : accent,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

@@ -6,7 +6,10 @@ import 'package:flutter/scheduler.dart';
 
 import '../app_navigator.dart';
 import '../services/active_tournament.dart';
+import '../services/app_session.dart';
+import '../services/app_settings.dart';
 import '../services/follows.dart';
+import '../services/menu_v2.dart';
 import 'app_logo.dart';
 import 'notification_bell.dart';
 import 'web_safe_image.dart';
@@ -67,6 +70,7 @@ class AppNameBand extends StatelessWidget {
                   LeagueSwitchScope.bandHidden,
                   LeagueSwitchScope.pageBand,
                   LeagueSwitchScope.tabAction,
+                  AppSettings.menuV2Enabled,
                 ]),
                 builder: (context, _) {
                   // Uygulama bandı da (yönetim paneli, takvim) seçili
@@ -778,14 +782,18 @@ class LeagueSwitchButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isAdmin = AppSession.of(context).value.isAdmin;
     return ListenableBuilder(
       listenable: Listenable.merge([
         ActiveTournament.myLeagues,
         LeagueSwitchScope.enabled,
+        AppSettings.menuV2Enabled,
       ]),
       builder: (context, _) {
+        // Yeni menüde turnuva seçimi yan menüde: bantta ad yalnız bilgi.
         if (ActiveTournament.myLeagues.value.length < 2 ||
-            !LeagueSwitchScope.enabled.value) {
+            !LeagueSwitchScope.enabled.value ||
+            MenuV2.on(isAdmin: isAdmin)) {
           return const SizedBox.shrink();
         }
         return GestureDetector(
@@ -964,6 +972,61 @@ class _LeagueDropdownRoute extends PopupRoute<String> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Yan menüdeki turnuva listesi (yeni menü): bant listesiyle aynı sıra ve
+/// satırlar (yıldızlılar önce, her grup alfabetik). Yıldıza basınca sıra
+/// yerinde kalır; liste yeniden açılınca güncellenir.
+class LeagueChoiceList extends StatefulWidget {
+  const LeagueChoiceList({super.key, required this.onPick});
+
+  final ValueChanged<String> onPick;
+
+  @override
+  State<LeagueChoiceList> createState() => _LeagueChoiceListState();
+}
+
+class _LeagueChoiceListState extends State<LeagueChoiceList> {
+  late final Set<String> _followed = {...Follows.leagues.value};
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<List<LeagueChoice>>(
+      valueListenable: ActiveTournament.myLeagues,
+      builder: (context, all, _) {
+        final leagues = [...all]
+          ..sort((a, b) {
+            final f = (_followed.contains(b.id) ? 1 : 0).compareTo(
+              _followed.contains(a.id) ? 1 : 0,
+            );
+            if (f != 0) return f;
+            return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+          });
+        final current = ActiveTournament.currentLeagueId.value;
+        final accent = AppAccent.band;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (i, l) in leagues.indexed) ...[
+              if (_followed.contains(l.id) && i == 0)
+                const _LeagueGroupHeader('Yıldızlı turnuvalar'),
+              if (!_followed.contains(l.id) &&
+                  _followed.isNotEmpty &&
+                  (i == 0 || _followed.contains(leagues[i - 1].id)))
+                const _LeagueGroupHeader('Diğer turnuvalar'),
+              _LeagueRow(
+                league: l,
+                selected: l.id == current,
+                accent: accent,
+                onTap: () => widget.onPick(l.id),
+              ),
+            ],
+          ],
+        );
+      },
     );
   }
 }
@@ -1241,6 +1304,7 @@ class _TournamentBand extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final menuV2 = MenuV2.on(isAdmin: AppSession.of(context).value.isAdmin);
     final Widget left =
         leading ??
         (actions != null
@@ -1299,7 +1363,8 @@ class _TournamentBand extends StatelessWidget {
                 behavior: HitTestBehavior.opaque,
                 onTap: () {
                   if (leading == null &&
-                      ActiveTournament.myLeagues.value.length > 1) {
+                      ActiveTournament.myLeagues.value.length > 1 &&
+                      !menuV2) {
                     showLeagueSwitcher();
                   }
                 },
