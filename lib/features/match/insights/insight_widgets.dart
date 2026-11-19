@@ -410,9 +410,9 @@ class _MomentSheetState extends State<_MomentSheet> {
       );
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Kaydedilemedi: ${friendlyErrorText(e)}')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Kaydedilemedi: ${friendlyErrorText(e)}')),
+        );
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -659,7 +659,7 @@ class _MomentSheetState extends State<_MomentSheet> {
                                     width: 28,
                                     child: Text(
                                       p.number,
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         color: kAdminAccent,
                                         fontWeight: FontWeight.w800,
                                       ),

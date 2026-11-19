@@ -7,6 +7,7 @@ import '../../core/widgets/admin_page.dart';
 import '../../core/widgets/web_safe_image.dart';
 import '../auth/widgets/phone_input.dart';
 import 'media_credit.dart';
+import '../../core/utils/string_utils.dart';
 
 /// Medya sekmesindeki künye etiketi ("Fotoğraf: Ekrem Ayyüz"). Turnuvanın o
 /// türden etkin künyesi yoksa hiçbir şey çizmez. Önce bellekteki/cihazdaki
@@ -253,7 +254,7 @@ class _MediaCreditCard extends StatelessWidget {
         .split(RegExp(r'\s+'))
         .where((w) => w.isNotEmpty)
         .take(2)
-        .map((w) => w.characters.first.toUpperCase())
+        .map((w) => w.characters.first.trUpper)
         .join();
 
     // Uygulamaların kendi simgeleri (telefon, WhatsApp, Instagram).

@@ -8,6 +8,7 @@ import '../../team/models/team.dart';
 import '../services/live_draw_service.dart';
 import '../utils/fixture_draw.dart';
 import 'live_draw_screen.dart';
+import '../../../core/widgets/app_date_picker.dart';
 
 /// Fikstür kurası önizlemesi: kura çekilir, haftalara dağıtılmış eşleşmeler
 /// gösterilir; "Yeniden Çek" ile tekrarlanır, "Kaydet" ile maçlar tarih/saat
@@ -199,16 +200,18 @@ class _FixtureDrawScreenState extends State<FixtureDrawScreen> {
       return;
     }
     final today = DateTime.now();
-    final date = await showDatePicker(
+    final date = await showAppDatePicker(
       context: context,
       initialDate: _liveAt ?? today,
-      firstDate: DateTime(today.year, today.month, today.day),
-      lastDate: today.add(const Duration(days: 60)),
+      firstYear: today.year,
+      lastYear: today.year + 1,
+      title: 'Kura Tarihi',
     );
     if (date == null || !mounted) return;
-    final time = await showTimePicker(
+    final time = await showAppTimeInput(
       context: context,
-      initialTime: TimeOfDay.fromDateTime(
+      title: 'Kura Saati',
+      initial: TimeOfDay.fromDateTime(
         _liveAt ?? today.add(const Duration(hours: 1)),
       ),
     );

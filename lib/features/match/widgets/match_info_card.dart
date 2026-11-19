@@ -8,10 +8,12 @@ import '../../media_credits/media_credit_card.dart';
 import '../../referees/referee_service.dart';
 import '../models/match.dart';
 import 'match_weather.dart';
+import '../../../core/widgets/admin_page.dart';
+import '../../../core/services/app_accent.dart';
 
 const _card = Color(0xFF1E293B);
 const _muted = Color(0xFF94A3B8);
-const _accent = Color(0xFF34D399);
+Color get _accent => AppAccent.light;
 
 /// Maç detayı › Bilgi sekmesi (Detay'ın solundaki kâğıt ikonu): tarih ve
 /// saha, maç saatinin havası, maçın ekibi (hakem, yayıncı, fotoğrafçı).
@@ -162,7 +164,7 @@ class _MatchInfoTabState extends State<MatchInfoTab>
                         : FilledButton(
                             onPressed: widget.onDirections,
                             style: FilledButton.styleFrom(
-                              backgroundColor: const Color(0xFF10B981),
+                              backgroundColor: kAdminAccent,
                               foregroundColor: const Color(0xFF04150F),
                               minimumSize: const Size(0, 36),
                               padding: const EdgeInsets.symmetric(

@@ -31,6 +31,27 @@ class FanRegistrationService {
     return (result ?? '').toString();
   }
 
+  /// Ad soyad turnuvadaki bir futbolcu profiliyle eşleşiyor mu (kayıtta
+  /// "Turnuvada futbolcu musunuz?" sorusu). Kapı kapalıysa false döner;
+  /// hata kaydı durdurmaz.
+  static Future<bool> matchesPlayer({
+    required String phone,
+    required String firstName,
+    required String lastName,
+  }) async {
+    try {
+      final result = await _client.rpc(
+        'fan_signup_player_check',
+        params: {'p_phone': phone, 'p_first': firstName, 'p_last': lastName},
+      );
+      return result == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// [playerAnswer]: kayıtta soru sorulduysa 'no' (Evet diyen futbolcu
+  /// kaydına geçer); sorulmadıysa null.
   static Future<String> register({
     required String phone,
     required String code,
@@ -38,6 +59,7 @@ class FanRegistrationService {
     required String firstName,
     required String lastName,
     required bool termsAccepted,
+    String? playerAnswer,
   }) async {
     final result = await _client.rpc(
       'register_fan',
@@ -52,6 +74,7 @@ class FanRegistrationService {
         'p_district_id': null,
         'p_terms_version': termsVersion,
         'p_terms_accepted': termsAccepted,
+        'p_player_answer': ?playerAnswer,
       },
     );
     return (result ?? '').toString();

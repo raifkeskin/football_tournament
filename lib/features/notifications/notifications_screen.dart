@@ -273,7 +273,7 @@ class _Tile extends StatelessWidget {
                   width: 8,
                   height: 8,
                   margin: const EdgeInsets.only(left: 8, top: 6),
-                  decoration: const BoxDecoration(
+                  decoration: BoxDecoration(
                     color: kAdminAccent,
                     shape: BoxShape.circle,
                   ),

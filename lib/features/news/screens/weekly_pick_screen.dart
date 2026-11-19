@@ -14,6 +14,7 @@ import '../../../core/widgets/custom_popup_selector.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../../core/widgets/youtube_player_page.dart';
 import '../../tournament/models/league.dart';
+import '../../../core/services/app_accent.dart';
 
 /// Haftanın Seçimi: kurucu başkan / bölge sorumlusu bir haftanın golünü,
 /// oyuncusunu ya da takımını seçer; seçim Haberler'de kendi kartıyla
@@ -910,7 +911,7 @@ class _WeeklyPickScreenState extends State<WeeklyPickScreen> {
                           : Colors.white.withValues(alpha: 0.08),
                     ),
                     labelStyle: TextStyle(
-                      color: on ? const Color(0xFF34D399) : kAdminMuted,
+                      color: on ? AppAccent.light : kAdminMuted,
                       fontSize: 12,
                       fontWeight: FontWeight.w800,
                     ),
@@ -934,7 +935,7 @@ class _WeeklyPickScreenState extends State<WeeklyPickScreen> {
             ),
           const SizedBox(height: 12),
           if (_loading)
-            const Padding(
+            Padding(
               padding: EdgeInsets.all(32),
               child: Center(
                 child: CircularProgressIndicator(color: kAdminAccent),
@@ -1215,9 +1216,9 @@ class _CandidateRow extends StatelessWidget {
                         style: IconButton.styleFrom(
                           backgroundColor: kAdminAccent.withValues(alpha: 0.15),
                         ),
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.play_arrow_rounded,
-                          color: Color(0xFF34D399),
+                          color: AppAccent.light,
                         ),
                       ),
             ],

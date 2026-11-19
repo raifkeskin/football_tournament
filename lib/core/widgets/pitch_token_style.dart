@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'admin_page.dart';
 
 /// Diziliş sahasında oyuncunun gösterimi: yuvarlak veya forma.
 /// Diziliş işareti: yuvarlak, forma ya da profil fotoğrafı.
@@ -139,7 +140,7 @@ class PitchTokenStyleToggle extends StatelessWidget {
                 vertical: compact ? 8 : 6,
               ),
               decoration: BoxDecoration(
-                color: sel ? const Color(0xFF10B981) : Colors.transparent,
+                color: sel ? kAdminAccent : Colors.transparent,
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Row(
@@ -220,7 +221,7 @@ class PitchStyleMenuButton extends StatelessWidget {
 
   final bool showPhoto;
 
-  static const _accent = Color(0xFF10B981);
+  static Color get _accent => kAdminAccent;
 
   static (String, String, Widget) _info(PitchTokenStyle v, {double s = 16}) =>
       switch (v) {
@@ -306,7 +307,7 @@ class PitchStyleMenuButton extends StatelessWidget {
                       ),
                     ),
                     if (v == cur)
-                      const Icon(Icons.check_rounded, color: _accent, size: 18),
+                      Icon(Icons.check_rounded, color: _accent, size: 18),
                   ],
                 ),
               ),

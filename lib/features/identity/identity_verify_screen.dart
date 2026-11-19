@@ -2003,13 +2003,8 @@ class _ChiplessDialogState extends State<_ChiplessDialog> {
   );
   String? _error;
 
-  /// "SIMSEK" -> "Simsek" (harfleri kullanıcı düzeltir).
-  static String _title(String s) => s
-      .toLowerCase()
-      .split(' ')
-      .where((w) => w.isNotEmpty)
-      .map((w) => w[0].toUpperCase() + w.substring(1))
-      .join(' ');
+  /// "OEZDEMIR" -> "Özdemir" (diğer Türkçe harfleri kullanıcı düzeltir).
+  static String _title(String s) => idNameCase(mrzToTurkish(s), turkish: false);
 
   @override
   void dispose() {

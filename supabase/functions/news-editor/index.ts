@@ -9,7 +9,7 @@
 //  * Deneme: {match_id, kind: "pre"|"post", model, dry_run: true} metni yazmadan döndürür.
 // deno-lint-ignore-file no-explicit-any
 
-import { createClient } from "jsr:@supabase/supabase-js@2";
+import { createClient } from "jsr:@supabase/supabase-js@2.118.0";
 import { refreshUsdTry } from "../_shared/ai_settings.ts";
 
 const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY") ?? "";
@@ -425,9 +425,24 @@ function check(out: { manset: string; spot: string; paragraflar: string[] }, pac
 
 // --- İstek -----------------------------------------------------------------
 
+async function approvalOn(): Promise<boolean> {
+  const { data: ap } = await admin.from("app_settings").select("value").eq("key", "news_approval_enabled").maybeSingle();
+  return ap?.value === true;
+}
+
+// Editör yazamadıysa bekleyen kısa haber hemen serbest kalır
+// (release_ai_held_news 5 dakika içinde onaya düşürür).
+async function release(news: any, res: Response): Promise<Response> {
+  if (news?.ai_hold_until) {
+    await admin.from("news").update({ ai_hold_until: new Date().toISOString() }).eq("id", news.id);
+  }
+  return res;
+}
+
 Deno.serve(async (req) => {
   if (!SECRET || req.headers.get("x-push-secret") !== SECRET) return json({ error: "yetkisiz" }, 401);
   if (!GEMINI_API_KEY) return json({ error: "GEMINI_API_KEY ayarlı değil." }, 500);
+  let heldId: string | null = null;
   try {
     const body = await req.json();
     const dry = body.dry_run === true;
@@ -438,10 +453,11 @@ Deno.serve(async (req) => {
 
     if (body.news_id) {
       const { data } = await admin.from("news").select(
-        "id, auto_kind, match_id, headline, article, deck, editor_meta",
+        "id, auto_kind, match_id, headline, article, deck, editor_meta, ai_hold_until",
       ).eq("id", body.news_id).maybeSingle();
       news = data;
       if (!news?.match_id) return json({ skipped: "haber yok" });
+      if (news.ai_hold_until && !dry) heldId = news.id;
       matchId = news.match_id;
       kind = news.auto_kind === "match_preview" ? "pre" : "post";
     }
@@ -450,12 +466,12 @@ Deno.serve(async (req) => {
       const { data: s } = await admin.from("app_private_settings").select("value")
         .eq("key", kind === "pre" ? "ai_news_pre_mode" : "ai_news_post_mode").maybeSingle();
       const mode = String(s?.value ?? "off");
-      if (mode !== "flash" && mode !== "pro") return json({ skipped: "kapalı" });
+      if (mode !== "flash" && mode !== "pro") return await release(news, json({ skipped: "kapalı" }));
       model = mode;
     }
 
     const built = await buildPack(matchId, kind);
-    if (!built) return json({ skipped: "pasif turnuva" });
+    if (!built) return dry ? json({ skipped: "pasif turnuva" }) : await release(news, json({ skipped: "pasif turnuva" }));
     // Hava durumu sık güncellenir; yeniden yazım tetiklemesin diye özetten çıkar.
     const { hava: _hava, ...stable } = built.pack;
     const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(stable) + model))
@@ -466,7 +482,7 @@ Deno.serve(async (req) => {
       if (meta?.hash === hash) return json({ skipped: "aynı veri" });
       const hasText = (news.headline ?? "") !== "" || (news.article ?? "") !== "";
       if (hasText && (!meta || meta.headline !== news.headline || meta.article !== news.article)) {
-        return json({ skipped: "elle düzenlenmiş" });
+        return await release(news, json({ skipped: "elle düzenlenmiş" }));
       }
     }
 
@@ -495,25 +511,30 @@ Deno.serve(async (req) => {
     if (err) {
       await admin.from("news").update({ editor_meta: { hash, error: err, at: new Date().toISOString() } }).eq("id", news.id);
       console.error("news-editor doğrulama", err);
-      return json({ skipped: "doğrulama", err });
+      return await release(news, json({ skipped: "doğrulama", err }));
     }
     const upd: any = {
       headline, deck, article,
       editor_meta: { hash, kind, model, headline, article, deck, at: new Date().toISOString() },
     };
-    // Maç sonrası yazı onaya düşer: kurucu / sorumlu inceler, onaylanmazsa
-    // 1 saat sonra kendiliğinden yayınlanır (haber onayı açıksa).
-    if (kind === "post") {
-      const { data: ap } = await admin.from("app_settings").select("value").eq("key", "news_approval_enabled").maybeSingle();
-      if (ap?.value === true && !(news.editor_meta?.hash)) {
+    // Maç sonrası: kısa skor haberi yayınlanmadan bu metni bekler
+    // (ai_hold_until). Metin gelince haber bir kez onaya düşer; onaylanmazsa
+    // 1 saat sonra kendiliğinden yayınlanır (haber onayı kapalıysa hemen).
+    // Zaten yayındaki haberin metni onaysız güncellenir (ikinci onay yok).
+    if (kind === "post" && news.ai_hold_until) {
+      upd.ai_hold_until = null;
+      if (await approvalOn()) {
         upd.is_published = false;
         upd.pending_until = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+      } else {
+        upd.is_published = true;
       }
     }
     await admin.from("news").update(upd).eq("id", news.id);
     return json({ ok: true, cost });
   } catch (e) {
     console.error("news-editor", (e as Error).message);
+    if (heldId) await admin.from("news").update({ ai_hold_until: new Date().toISOString() }).eq("id", heldId);
     return json({ error: (e as Error).message }, 500);
   }
 });

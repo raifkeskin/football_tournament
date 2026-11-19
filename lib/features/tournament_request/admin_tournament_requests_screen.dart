@@ -19,7 +19,8 @@ class AdminTournamentRequestsScreen extends StatefulWidget {
       _AdminTournamentRequestsScreenState();
 }
 
-const _statuses = <(String, String, Color)>[
+// Getter: vurgu rengi turnuva temasıyla değişebilir.
+List<(String, String, Color)> get _statuses => [
   ('new', 'Yeni', kRequestGold),
   ('contacted', 'Görüşüldü', Color(0xFF60A5FA)),
   ('offered', 'Teklif verildi', Color(0xFFA78BFA)),
@@ -30,8 +31,13 @@ const _statuses = <(String, String, Color)>[
 
 const _openStatuses = {'new', 'contacted', 'offered'};
 
+/// Liste sekmeleri. Kaldırılan (closed_at dolu) talepler yalnız Kapalı'da.
+enum _Filter { open, all, closed }
+
+bool _isClosed(Map<String, dynamic> r) => r['closed_at'] != null;
+
 /// Teklif sayfasından gelen cevap (tournament_offers.response).
-const _responses = <String, (String, Color)>{
+Map<String, (String, Color)> get _responses => {
   'accepted': ('Kabul edildi', kAdminAccent),
   'revision': ('Revize istendi', kRequestGold),
   'rejected': ('Reddedildi', Color(0xFFF87171)),
@@ -91,7 +97,7 @@ class _AdminTournamentRequestsScreenState
     extends State<AdminTournamentRequestsScreen> {
   List<Map<String, dynamic>> _rows = const [];
   bool _busy = true;
-  bool _onlyOpen = true;
+  _Filter _filter = _Filter.open;
   String? _error;
 
   @override
@@ -153,9 +159,14 @@ class _AdminTournamentRequestsScreenState
         ),
       );
     }
-    final rows = _onlyOpen
-        ? _rows.where((r) => _openStatuses.contains(r['status'])).toList()
-        : _rows;
+    final rows = switch (_filter) {
+      _Filter.open =>
+        _rows
+            .where((r) => !_isClosed(r) && _openStatuses.contains(r['status']))
+            .toList(),
+      _Filter.all => _rows.where((r) => !_isClosed(r)).toList(),
+      _Filter.closed => _rows.where(_isClosed).toList(),
+    };
     return AdminPageScaffold(
       title: 'Turnuva Talepleri',
       actions: [
@@ -176,19 +187,23 @@ class _AdminTournamentRequestsScreenState
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
             child: Row(
               children: [
-                for (final f in const [(true, 'Açık'), (false, 'Tümü')])
+                for (final f in const [
+                  (_Filter.open, 'Açık'),
+                  (_Filter.all, 'Tümü'),
+                  (_Filter.closed, 'Kapalı'),
+                ])
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: ChoiceChip(
                       label: Text(f.$2),
-                      selected: _onlyOpen == f.$1,
-                      onSelected: (_) => setState(() => _onlyOpen = f.$1),
+                      selected: _filter == f.$1,
+                      onSelected: (_) => setState(() => _filter = f.$1),
                     ),
                   ),
               ],
             ),
           ),
-          if (_busy) const LinearProgressIndicator(color: kAdminAccent),
+          if (_busy) LinearProgressIndicator(color: kAdminAccent),
           Expanded(
             child: _error != null
                 ? Center(
@@ -198,9 +213,11 @@ class _AdminTournamentRequestsScreenState
                     ),
                   )
                 : rows.isEmpty && !_busy
-                ? const Center(
+                ? Center(
                     child: Text(
-                      'Talep yok.',
+                      _filter == _Filter.closed
+                          ? 'Kaldırılan talep yok.'
+                          : 'Talep yok.',
                       style: TextStyle(color: Colors.white54),
                     ),
                   )
@@ -633,6 +650,37 @@ class _AdminTournamentRequestsScreenState
                   });
                 },
               ),
+              const SizedBox(height: 10),
+              if (_isClosed(r))
+                AdminSecondaryButton(
+                  label: 'GERİ AL',
+                  onPressed: () async {
+                    Navigator.pop(c);
+                    await _update(id, {'closed_at': null});
+                  },
+                )
+              else
+                AdminSecondaryButton(
+                  label: 'TALEBİ KALDIR',
+                  onPressed: () async {
+                    final ok = await showAdminConfirmDialog(
+                      context: c,
+                      title: 'Talebi kaldır',
+                      message:
+                          '${r['code']} listeden kaldırılır ve Kapalı '
+                          'sekmesine taşınır. Kayıt silinmez, oradan geri '
+                          'alabilirsin.',
+                      confirmLabel: 'KALDIR',
+                      cancelLabel: 'VAZGEÇ',
+                      icon: Icons.archive_outlined,
+                    );
+                    if (!ok || !c.mounted) return;
+                    Navigator.pop(c);
+                    await _update(id, {
+                      'closed_at': DateTime.now().toUtc().toIso8601String(),
+                    });
+                  },
+                ),
             ],
           ),
         ),

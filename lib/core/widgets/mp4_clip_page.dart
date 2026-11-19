@@ -9,6 +9,7 @@ import '../services/whatsapp_share.dart';
 import 'app_name_band.dart';
 import '../utils/orientation_lock.dart';
 import 'youtube_player_page.dart' show resetPlayerOrientation;
+import 'admin_page.dart';
 
 /// Kendi depomuzdaki (yayıncının teslim ettiği) MP4 kesiti tam ekran
 /// oynatır. [endSec] başlangıçtan büyükse o saniyede durur; değilse dosya
@@ -207,8 +208,8 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
             _c,
             allowScrubbing: true,
             padding: const EdgeInsets.fromLTRB(24, 10, 24, 12),
-            colors: const VideoProgressColors(
-              playedColor: Color(0xFF10B981),
+            colors: VideoProgressColors(
+              playedColor: kAdminAccent,
               bufferedColor: Colors.white24,
               backgroundColor: Colors.white12,
             ),
@@ -347,8 +348,8 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
                     _c,
                     allowScrubbing: true,
                     padding: const EdgeInsets.symmetric(vertical: 10),
-                    colors: const VideoProgressColors(
-                      playedColor: Color(0xFF10B981),
+                    colors: VideoProgressColors(
+                      playedColor: kAdminAccent,
                       bufferedColor: Colors.white24,
                       backgroundColor: Colors.white12,
                     ),

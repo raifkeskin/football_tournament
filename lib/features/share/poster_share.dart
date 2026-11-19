@@ -16,9 +16,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/services/instagram_share.dart';
 import '../../core/widgets/app_logo.dart';
 import '../../core/utils/in_app_browser.dart';
+import '../../core/utils/string_utils.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
 import 'poster_background.dart';
+import '../../core/services/app_accent.dart';
 
 /// Afişlerin hikâye boyutu (mantıksal); paylaşırken 3x çizilir → 1080×1920.
 /// Gönderi boyutu için [PosterFormat.post].
@@ -26,7 +28,6 @@ const kPosterSize = Size(360, 640);
 const _kPixelRatio = 3.0;
 
 const _kPrefFormat = 'poster_format';
-const _kPrefPlain = 'poster_plain';
 const _kPrefScorers = 'poster_scorers';
 
 /// Afişi önizleme popup'ında gösterir. Pencerede boyut (hikâye / gönderi),
@@ -46,6 +47,8 @@ const _kPrefScorers = 'poster_scorers';
 ///
 /// [formats]: afişin desteklediği boyutlar (birden fazlaysa sekme çıkar).
 /// [scorersOption]: "Gol atanlar" anahtarı gösterilsin mi.
+/// [rememberFormat]: false ise cihazda son seçilen boyut yerine her zaman
+/// [formats]'ın ilki (ör. puan durumu: Hikâye) seçili açılır.
 ///
 /// [backTitle] verilirse pencerenin üstünde geri oku ve bu başlık çıkar;
 /// geri okuna basılınca pencere kapanır ve `true` döner (ör. tasarım
@@ -68,6 +71,7 @@ Future<bool?> showPosterPreview({
   Widget Function(ImageProvider? photo, PhotoFrame frame)? photoPoster,
   String? photoUrl,
   List<String> photoChoices = const [],
+  String choicesTitle = 'FOTOĞRAFLAR',
   required String fileName,
   List<String> imageUrls = const [],
   String? shareText,
@@ -77,6 +81,7 @@ Future<bool?> showPosterPreview({
   String title = 'Afişi Paylaş',
   List<PosterFormat> formats = const [PosterFormat.story],
   bool scorersOption = false,
+  bool rememberFormat = true,
 }) {
   return showDialog<bool>(
     context: context,
@@ -87,6 +92,7 @@ Future<bool?> showPosterPreview({
       photoPoster: photoPoster,
       photoUrl: photoUrl,
       photoChoices: photoChoices,
+      choicesTitle: choicesTitle,
       fileName: fileName,
       imageUrls: imageUrls,
       shareText: shareText,
@@ -96,6 +102,7 @@ Future<bool?> showPosterPreview({
       title: title,
       formats: formats,
       scorersOption: scorersOption,
+      rememberFormat: rememberFormat,
     ),
   );
 }
@@ -125,11 +132,13 @@ class _PosterPreviewDialog extends StatefulWidget {
     required this.photoPoster,
     required this.photoUrl,
     this.photoChoices = const [],
+    this.choicesTitle = 'FOTOĞRAFLAR',
     required this.fileName,
     required this.imageUrls,
     required this.title,
     required this.formats,
     required this.scorersOption,
+    this.rememberFormat = true,
     this.shareText,
     this.leagueId,
     this.seasonId,
@@ -147,11 +156,18 @@ class _PosterPreviewDialog extends StatefulWidget {
   /// Hazır fotoğraflar (ör. profil + yıldızlanan maç fotoğrafları): küçük
   /// resim şeridi; dokununca afişe o gelir.
   final List<String> photoChoices;
+
+  /// Hazır fotoğraf ızgarasını açan düğmenin adı (ör. MAÇ FOTOĞRAFLARI).
+  final String choicesTitle;
   final String fileName;
   final List<String> imageUrls;
   final String title;
   final List<PosterFormat> formats;
   final bool scorersOption;
+
+  /// false: pencere her zaman [formats]'ın ilkiyle açılır (cihazda son
+  /// seçilen boyut kullanılmaz).
+  final bool rememberFormat;
   final String? shareText;
   final String? leagueId;
   final String? seasonId;
@@ -227,6 +243,93 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
     });
   }
 
+  bool get _hasChoices => widget.photoChoices.length > 1;
+
+  /// Hazır fotoğrafların tamamı ızgarada; dokunulan afişe gelir.
+  Future<void> _openChoices() async {
+    final urls = widget.photoChoices;
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppAccent.dialogFlat,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (ctx) => FractionallySizedBox(
+        heightFactor: 0.8,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 6, 4),
+              child: Row(
+                children: [
+                  Text(
+                    '${widget.choicesTitle} · ${urls.length}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                      letterSpacing: 0.8,
+                    ),
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    icon: const Icon(
+                      Icons.close_rounded,
+                      color: Colors.white70,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: GridView.builder(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 3,
+                  mainAxisSpacing: 6,
+                  crossAxisSpacing: 6,
+                ),
+                itemCount: urls.length,
+                itemBuilder: (_, i) {
+                  final url = urls[i];
+                  final on =
+                      url == _choice ||
+                      (_choice.isEmpty &&
+                          _picked == null &&
+                          url == (widget.photoUrl ?? '').trim());
+                  return GestureDetector(
+                    onTap: () => Navigator.pop(ctx, url),
+                    child: Container(
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: on ? kAdminAccent : Colors.transparent,
+                          width: 3,
+                        ),
+                      ),
+                      child: Image.network(
+                        url,
+                        fit: BoxFit.cover,
+                        cacheWidth: 300,
+                        errorBuilder: (_, _, _) =>
+                            const ColoredBox(color: Colors.white10),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (chosen != null && mounted) await _useChoice(chosen);
+  }
+
   PhotoFrame _frame = const PhotoFrame();
   double _zoomStart = 1;
 
@@ -269,15 +372,12 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
     }
   }
 
-  bool _plain = false;
   bool _scorers = true;
 
-  /// Turnuvanın afiş arka planı; yoksa afiş kendi zeminini çizer.
+  /// Turnuvanın afiş arka planı; yoksa afiş kendi zeminini (varsayılan
+  /// stadyum fotoğrafı) çizer. Fotoğraf / Sade seçimi kaldırıldı
+  /// (2026-11-17): afişler her zaman fotoğraflı.
   ImageProvider? _background;
-
-  /// Sade / Fotoğraf seçimi: maç afişlerinde yok (her zaman fotoğraflı).
-  bool get _plainOption =>
-      widget.kind != null && widget.kind != PosterKind.match;
 
   Future<void> _prepare() async {
     final (_, bgUrl, _) = await (
@@ -309,8 +409,6 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
     if (!mounted) return;
     setState(() {
       if (bg != null && ok) _background = bg;
-      // Maç afişleri her zaman fotoğraflı: turnuvanın zemini, yoksa stadyum.
-      if (widget.kind == PosterKind.match) _plain = false;
     });
   }
 
@@ -321,9 +419,10 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
       final f = PosterFormat.values
           .where((e) => e.name == p.getString(_kPrefFormat))
           .firstOrNull;
-      _plain = _plainOption && (p.getBool(_kPrefPlain) ?? false);
       _scorers = p.getBool(_kPrefScorers) ?? true;
-      if (f != null && widget.formats.contains(f)) _format = f;
+      if (widget.rememberFormat && f != null && widget.formats.contains(f)) {
+        _format = f;
+      }
     } catch (_) {
       // Tercih okunamazsa varsayılanlar kullanılır.
     }
@@ -335,7 +434,6 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
       if (widget.formats.length > 1) {
         await p.setString(_kPrefFormat, _format.name);
       }
-      if (_plainOption) await p.setBool(_kPrefPlain, _plain);
       if (widget.scorersOption) await p.setBool(_kPrefScorers, _scorers);
     } catch (_) {}
   }
@@ -453,8 +551,8 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
     }
   }
 
-  /// Pencerenin alt düğmeleri (İndir, Paylaş, Instagram): kartvizitteki
-  /// gibi renkli, yuvarlak köşeli uygulama ikonu ve altında yazı.
+  /// Pencerenin alt düğmeleri (İndir, Paylaş, Instagram): renkli
+  /// dikdörtgen, simge ve yazı içinde; satırı eşit paylaşırlar.
   Widget _actionButton({
     required String label,
     required Widget glyph,
@@ -464,44 +562,56 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
   }) {
     return Opacity(
       opacity: _busy && !busy ? 0.5 : 1,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: _busy ? null : onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 46,
-                height: 46,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  gradient: gradient,
-                  borderRadius: BorderRadius.circular(13),
-                ),
-                child: busy
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : glyph,
-              ),
-              const SizedBox(height: 6),
-              Text(
-                label,
-                maxLines: 1,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
-                ),
+      child: Material(
+        color: Colors.transparent,
+        child: Ink(
+          height: 48,
+          decoration: BoxDecoration(
+            gradient: gradient,
+            borderRadius: BorderRadius.circular(12),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.25),
+                blurRadius: 12,
+                offset: const Offset(0, 5),
               ),
             ],
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: _busy ? null : onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (busy)
+                    const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  else
+                    glyph,
+                  const SizedBox(width: 7),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -625,26 +735,20 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                   ),
                 ),
               if (widget.formats.length > 1) ...[
-                _segment<PosterFormat>(
-                  values: widget.formats,
-                  selected: _format,
-                  title: (f) => f.label,
-                  onChanged: (f) => _set(() => _format = f),
+                PosterControlRow(
+                  label: 'Boyut',
+                  child: _segment<PosterFormat>(
+                    values: widget.formats,
+                    selected: _format,
+                    title: (f) => f.label,
+                    onChanged: (f) => _set(() => _format = f),
+                  ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
               ],
               if (widget.controls != null) ...[
                 widget.controls!,
                 const SizedBox(height: 4),
-              ],
-              if (_plainOption) ...[
-                _segment<bool>(
-                  values: const [false, true],
-                  selected: _plain,
-                  title: (v) => v ? 'Sade' : 'Fotoğraf',
-                  onChanged: (v) => _set(() => _plain = v),
-                ),
-                const SizedBox(height: 6),
               ],
               if (widget.scorersOption)
                 SwitchListTile.adaptive(
@@ -706,11 +810,43 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
               if (widget.photoPoster != null) ...[
                 Row(
                   children: [
+                    if (_hasChoices) ...[
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: _busy ? null : _openChoices,
+                          icon: const Icon(Icons.grid_view_rounded, size: 18),
+                          label: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              '${widget.choicesTitle} (${widget.photoChoices.length})',
+                            ),
+                          ),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: kAdminAccent,
+                            foregroundColor: kAdminOnAccent,
+                            minimumSize: const Size.fromHeight(40),
+                            padding: const EdgeInsets.symmetric(horizontal: 10),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            textStyle: const TextStyle(
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
                     Expanded(
                       child: OutlinedButton.icon(
                         onPressed: _busy ? null : _pickPhoto,
                         icon: const Icon(Icons.photo_library_outlined),
-                        label: const Text('FOTOĞRAF SEÇ'),
+                        label: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            _hasChoices ? 'TELEFONDAN' : 'FOTOĞRAF SEÇ',
+                          ),
+                        ),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: Colors.white,
                           minimumSize: const Size.fromHeight(40),
@@ -726,7 +862,9 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                         ),
                       ),
                     ),
-                    if (_picked != null) ...[
+                    // Hazır fotoğraf listesi varsa profil fotoğrafına
+                    // oradan dönülür; üçüncü düğme sığmaz.
+                    if (_picked != null && !_hasChoices) ...[
                       const SizedBox(width: 8),
                       Expanded(
                         child: TextButton(
@@ -773,7 +911,7 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                       child: AspectRatio(
                         aspectRatio: size.width / size.height,
                         child: !done
-                            ? const Center(
+                            ? Center(
                                 child: CircularProgressIndicator(
                                   color: kAdminAccent,
                                 ),
@@ -805,13 +943,10 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                                           child: PosterOptions(
                                             style: PosterStyle(
                                               format: _format,
-                                              plain: _plain,
                                               showScorers: _scorers,
                                             ),
                                             child: PosterBackground(
-                                              image: _plain
-                                                  ? null
-                                                  : _background,
+                                              image: _background,
                                               child:
                                                   widget.photoPoster?.call(
                                                     _photo,
@@ -860,7 +995,7 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                     if (_notice!.gallery)
                       TextButton(
                         onPressed: () => Gal.open(),
-                        child: const Text(
+                        child: Text(
                           'GALERİDE AÇ',
                           style: TextStyle(
                             color: kAdminAccent,
@@ -889,7 +1024,7 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                                     ? Icons.check_rounded
                                     : Icons.download_rounded,
                                 color: Colors.white,
-                                size: 26,
+                                size: 20,
                               ),
                               busy: _saving,
                               onTap: _download,
@@ -900,13 +1035,14 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                               ),
                             ),
                           ),
+                          const SizedBox(width: 8),
                           Expanded(
                             child: _actionButton(
                               label: 'Paylaş',
                               glyph: const Icon(
                                 Icons.share_rounded,
                                 color: Colors.white,
-                                size: 24,
+                                size: 19,
                               ),
                               busy: _sharing,
                               onTap: _share,
@@ -917,6 +1053,7 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                               ),
                             ),
                           ),
+                          if (instagram) const SizedBox(width: 8),
                           if (instagram)
                             Expanded(
                               child: _actionButton(
@@ -924,7 +1061,7 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                                 glyph: const FaIcon(
                                   FontAwesomeIcons.instagram,
                                   color: Colors.white,
-                                  size: 24,
+                                  size: 19,
                                 ),
                                 busy: _instagramBusy,
                                 onTap: _shareInstagram,
@@ -952,6 +1089,37 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Afiş penceresinde etiketli seçim satırı: solda küçük büyük harfli
+/// etiket (Boyut, Tasarım, Sponsorlar), sağda seçenekler.
+class PosterControlRow extends StatelessWidget {
+  const PosterControlRow({super.key, required this.label, required this.child});
+
+  final String label;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        SizedBox(
+          width: 84,
+          child: Text(
+            label.trUpper,
+            maxLines: 1,
+            style: const TextStyle(
+              color: kAdminMuted,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.8,
+            ),
+          ),
+        ),
+        Expanded(child: child),
+      ],
     );
   }
 }

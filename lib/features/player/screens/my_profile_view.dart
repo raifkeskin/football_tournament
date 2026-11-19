@@ -335,10 +335,7 @@ class _MyProfileViewState extends State<MyProfileView> {
             mainAxisSize: MainAxisSize.min,
             children: [
               ListTile(
-                leading: const Icon(
-                  Icons.photo_camera_outlined,
-                  color: kAdminAccent,
-                ),
+                leading: Icon(Icons.photo_camera_outlined, color: kAdminAccent),
                 title: Text(
                   current.isEmpty ? 'Fotoğraf ekle' : 'Fotoğrafı değiştir',
                   style: const TextStyle(
@@ -350,7 +347,7 @@ class _MyProfileViewState extends State<MyProfileView> {
               ),
               if (current.isNotEmpty)
                 ListTile(
-                  leading: const Icon(Icons.crop_rounded, color: kAdminAccent),
+                  leading: Icon(Icons.crop_rounded, color: kAdminAccent),
                   title: const Text(
                     'Kadrajı düzenle',
                     style: TextStyle(
@@ -440,9 +437,7 @@ class _MyProfileViewState extends State<MyProfileView> {
       return _UnmatchedView(name: widget.displayName, phone: widget.phone);
     }
     if (_loading && _player == null) {
-      return const Center(
-        child: CircularProgressIndicator(color: kAdminAccent),
-      );
+      return Center(child: CircularProgressIndicator(color: kAdminAccent));
     }
     final player = _player;
     if (player == null) {
@@ -517,7 +512,7 @@ class _MyProfileViewState extends State<MyProfileView> {
     padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
     child: Text(
       text,
-      style: const TextStyle(
+      style: TextStyle(
         color: kAdminAccent,
         fontSize: 12,
         fontWeight: FontWeight.w800,
@@ -733,7 +728,7 @@ class _MyProfileViewState extends State<MyProfileView> {
                                 ),
                                 child: Text(
                                   r,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     color: kAdminAccent,
                                     fontSize: 11.5,
                                     fontWeight: FontWeight.w800,
@@ -797,7 +792,7 @@ class _MyProfileViewState extends State<MyProfileView> {
               child: FilledButton.icon(
                 style: FilledButton.styleFrom(
                   backgroundColor: kAdminAccent,
-                  foregroundColor: Colors.white,
+                  foregroundColor: kAdminOnAccent,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
                   ),
@@ -936,7 +931,7 @@ class _MyProfileViewState extends State<MyProfileView> {
           Expanded(
             child: Text(
               text,
-              style: const TextStyle(
+              style: TextStyle(
                 color: kAdminAccent,
                 fontSize: 11.5,
                 fontWeight: FontWeight.w800,
@@ -1239,7 +1234,7 @@ class _MyProfileViewState extends State<MyProfileView> {
       future: future,
       builder: (context, snap) {
         if (snap.connectionState != ConnectionState.done) {
-          return const Padding(
+          return Padding(
             padding: EdgeInsets.all(24),
             child: Center(
               child: CircularProgressIndicator(color: kAdminAccent),
@@ -1444,7 +1439,7 @@ class _MyProfileViewState extends State<MyProfileView> {
             children: [
               Row(
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Text(
                       'SIRADAKİ MAÇ',
                       style: TextStyle(
@@ -1711,7 +1706,7 @@ class _MyProfileViewState extends State<MyProfileView> {
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
           child: Row(
             children: [
-              const Icon(Icons.history_rounded, color: kAdminAccent),
+              Icon(Icons.history_rounded, color: kAdminAccent),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
@@ -1991,7 +1986,7 @@ class _UnmatchedView extends StatelessWidget {
             ),
             child: Text(
               n,
-              style: const TextStyle(
+              style: TextStyle(
                 color: kAdminAccent,
                 fontWeight: FontWeight.w800,
                 fontSize: 13,

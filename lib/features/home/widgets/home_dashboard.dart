@@ -48,6 +48,8 @@ import '../../identity/identity_service.dart';
 import '../../identity/verify_prompt_chip.dart';
 import '../../../core/utils/team_name.dart';
 import '../../../core/push/notification_prefs.dart';
+import '../../../core/services/app_accent.dart';
+import '../../../core/utils/string_utils.dart';
 
 /// Yeni tasarımın renk sistemi: temel renkler sabit, turnuva yalnızca ana ve
 /// vurgu rengini getirir, durum renkleri her turnuvada aynı.
@@ -67,8 +69,7 @@ class DashColors {
   static const red = Color(0xFFDC2626);
 
   /// Turnuvanın vurgu rengi (tema yoksa yeşil).
-  static Color accent() =>
-      ActiveTournament.theme.value?.secondary ?? const Color(0xFF10B981);
+  static Color accent() => AppAccent.band;
 
   /// Turnuvanın ana rengi (tema yoksa koyu yeşil).
   static Color primary() =>
@@ -390,6 +391,19 @@ class _HomeDashboardState extends State<HomeDashboard> {
     });
   }
 
+  /// Canlı maç bitti / skor değişti: pano (krallık, puan durumu) kısa
+  /// süre sonra tazelenir.
+  void _onLiveEnded() {
+    _localDebounce?.cancel();
+    _localDebounce = Timer(const Duration(seconds: 2), () {
+      final key = _loadedFor;
+      if (!mounted || key == null) return;
+      unawaited(
+        _revalidate(AppSession.of(context).value, key, fromDisk: false),
+      );
+    });
+  }
+
   @override
   void dispose() {
     _tick?.cancel();
@@ -522,6 +536,11 @@ class _HomeDashboardState extends State<HomeDashboard> {
     return false;
   }
 
+  /// Saklanan ham verinin biçim sürümü; [_fetchRaw] neyi okuduğu değişince
+  /// artırılır, telefondaki eski kopya bir kez yeniden indirilir.
+  /// 2: gol/asist liderlerinin aktif takımı (susp_roster).
+  static const _rawVersion = 2;
+
   /// Sunucuyla eşitler: sürüm saklanan veriyle aynıysa (açılışta tek küçük
   /// istek) null döner; değilse veriyi indirip saklar ve döndürür.
   static Future<Map<String, dynamic>?> _sync(
@@ -530,7 +549,12 @@ class _HomeDashboardState extends State<HomeDashboard> {
     AppSessionState session,
   ) async {
     final scopes = _versionScopes(_memCache[key]);
-    if (_memCache[key] != null && await VersionedCache.unchanged(key, scopes)) {
+    // Eski biçimde saklanmış kopya (ör. liderlerin güncel takımı yok) sürüm
+    // aynı olsa da yeniden indirilir.
+    final sameShape = _memCache[key]?['raw_v'] == _rawVersion;
+    if (_memCache[key] != null &&
+        sameShape &&
+        await VersionedCache.unchanged(key, scopes)) {
       _fetchedAt[key] = DateTime.now();
       return null;
     }
@@ -651,20 +675,27 @@ class _HomeDashboardState extends State<HomeDashboard> {
           .eq('is_active', true),
     ]);
     final suspended = (r[8] as List?) ?? const [];
+    // Cezalıların ve gol/asist liderlerinin bugünkü (aktif) takımı: transfer
+    // olan oyuncu eski takımıyla görünmesin.
+    final rosterIds = <String>{
+      for (final x in suspended) x['player_id'].toString(),
+      for (final e in (r[3] as List? ?? const [])) ...[
+        (e['player_id'] ?? '').toString(),
+        (e['assist_player_id'] ?? '').toString(),
+      ],
+    }..remove('');
     var suspRoster = const <dynamic>[];
-    if (suspended.isNotEmpty) {
+    if (rosterIds.isNotEmpty) {
       try {
         suspRoster = await _sb
             .from('season_team_players')
             .select('player_id, team_id')
             .eq('season_id', seasonId)
-            .eq('is_active', true)
-            .inFilter('player_id', [
-              for (final x in suspended) x['player_id'].toString(),
-            ]);
+            .eq('is_active', true);
       } catch (_) {}
     }
     return {
+      'raw_v': _rawVersion,
       'season': season,
       'season_teams': r[0],
       'groups': r[1],
@@ -725,11 +756,17 @@ class _HomeDashboardState extends State<HomeDashboard> {
         ),
     ];
 
+    // Oyuncunun sezondaki aktif takımı (transfer sonrası yeni takım).
+    final curTeam = <String, String>{
+      for (final r in (raw['susp_roster'] as List? ?? const []))
+        r['player_id'].toString(): r['team_id'].toString(),
+    };
     final scorerMap = <String, _Scorer>{};
     final assistMap = <String, _Scorer>{};
     var totalGoals = 0;
     void bump(Map<String, _Scorer> into, String pid, Map? p, String teamId) {
       if (pid.isEmpty) return;
+      teamId = curTeam[pid] ?? teamId;
       into
           .putIfAbsent(
             pid,
@@ -1395,7 +1432,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                   ? words.first.characters.first
                   : '${words.first.characters.first}${words.last.characters.first}')
               .replaceAll('i', 'İ')
-              .toUpperCase();
+              .trUpper;
     return Semantics(
       button: true,
       label: 'Profilim',
@@ -2204,15 +2241,19 @@ class _HomeDashboardState extends State<HomeDashboard> {
                   child: Column(
                     children: [
                       const SizedBox(height: 8),
-                      if (live || hasTime)
-                        Text(
-                          live
-                              ? '${m.homeScore} – ${m.awayScore}'
-                              : m.matchTime!.substring(0, 5),
-                          style: _condensed(
-                            size: 30,
-                            color: live ? Colors.white : accent,
+                      if (live)
+                        _LiveScore(
+                          match: m,
+                          onEnded: _onLiveEnded,
+                          builder: (h, a) => Text(
+                            '$h – $a',
+                            style: _condensed(size: 30, color: Colors.white),
                           ),
+                        )
+                      else if (hasTime)
+                        Text(
+                          m.matchTime!.substring(0, 5),
+                          style: _condensed(size: 30, color: accent),
                         )
                       else
                         Text('–', style: _condensed(size: 30)),
@@ -2469,7 +2510,17 @@ class _HomeDashboardState extends State<HomeDashboard> {
       center = Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text('${m.homeScore} – ${m.awayScore}', style: _condensed(size: 20)),
+          if (live)
+            _LiveScore(
+              match: m,
+              onEnded: _onLiveEnded,
+              builder: (h, a) => Text('$h – $a', style: _condensed(size: 20)),
+            )
+          else
+            Text(
+              '${m.homeScore} – ${m.awayScore}',
+              style: _condensed(size: 20),
+            ),
           Text(
             live ? '● CANLI' : 'BİTTİ',
             style: _barlow(
@@ -3099,4 +3150,75 @@ class _EsameMissingStripState extends State<_EsameMissingStrip> {
       ),
     );
   }
+}
+
+/// Canlı maçın skoru: maç detayındaki gibi anlık dinlenir (gol olunca ana
+/// sayfada hemen değişir). Maç biter ya da skor değişirse [onEnded] panonun
+/// geri kalanını tazeler.
+class _LiveScore extends StatefulWidget {
+  const _LiveScore({
+    required this.match,
+    required this.builder,
+    required this.onEnded,
+  });
+
+  final MatchModel match;
+  final Widget Function(int home, int away) builder;
+  final VoidCallback onEnded;
+
+  @override
+  State<_LiveScore> createState() => _LiveScoreState();
+}
+
+class _LiveScoreState extends State<_LiveScore> {
+  StreamSubscription<MatchModel>? _sub;
+  late int _h = widget.match.homeScore;
+  late int _a = widget.match.awayScore;
+  bool _first = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _listen();
+  }
+
+  @override
+  void didUpdateWidget(covariant _LiveScore old) {
+    super.didUpdateWidget(old);
+    if (old.match.id != widget.match.id) {
+      _sub?.cancel();
+      _h = widget.match.homeScore;
+      _a = widget.match.awayScore;
+      _listen();
+    }
+  }
+
+  void _listen() {
+    _sub = ServiceLocator.matchService.watchMatch(widget.match.id).listen((m) {
+      if (!mounted || m.id.isEmpty) return;
+      // İlk değer cihazdaki eski kopya olabilir: skoru geri götürmez.
+      final first = _first;
+      _first = false;
+      if (first && m.homeScore + m.awayScore < _h + _a) return;
+      final changed = m.homeScore != _h || m.awayScore != _a;
+      final ended =
+          m.status != MatchStatus.live && m.status != MatchStatus.halftime;
+      if (changed) {
+        setState(() {
+          _h = m.homeScore;
+          _a = m.awayScore;
+        });
+      }
+      if (changed || ended) widget.onEnded();
+    }, onError: (_) {});
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(_h, _a);
 }

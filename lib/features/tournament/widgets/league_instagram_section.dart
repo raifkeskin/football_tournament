@@ -396,7 +396,7 @@ class _LeagueInstagramSectionState extends State<LeagueInstagramSection> {
                         : s == null
                         ? TextButton(
                             onPressed: _busy ? null : _connect,
-                            child: const Text(
+                            child: Text(
                               'BAĞLA',
                               style: TextStyle(
                                 color: kAdminAccent,

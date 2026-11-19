@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/widgets/admin_page.dart';
+import '../identity/admin_registrations_screen.dart';
 
 const _card = Color(0xFF1E293B);
 const _muted = Color(0xFF94A3B8);
 const _soft = Color(0xFFE2E8F0);
-const _accent = Color(0xFF10B981);
+Color get _accent => kAdminAccent;
 
 /// Admin İstatistikler: kaynak kullanımı (trafik, depolama, Drive;
 /// admin_usage_stats), kayıtlı kullanıcılar, futbolcular, etkin cihazlar ve
@@ -22,9 +23,16 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
   late Future<Map<String, dynamic>> _future = _load();
   late Future<Map<String, dynamic>> _usage = _loadUsage();
 
+  /// Sekmeler: 0 Genel, 1 Kayıtlar, 2 Cihazlar.
+  int _tab = 0;
+  Map<String, dynamic>? _d;
+  int? _regCount;
+
   Future<Map<String, dynamic>> _load() async {
     final r = await Supabase.instance.client.rpc('admin_app_stats');
-    return Map<String, dynamic>.from(r as Map);
+    final d = Map<String, dynamic>.from(r as Map);
+    if (mounted) setState(() => _d = d);
+    return d;
   }
 
   Future<Map<String, dynamic>> _loadUsage() async {
@@ -71,10 +79,92 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final d = _d;
+    int total(String k) => ((d?['app_matrix'] as List?) ?? const []).fold<int>(
+      0,
+      (s, r) => s + (r is Map ? _num(r[k]) : 0),
+    );
+    final tabs = [
+      ('Genel', d == null ? null : _num(d['users'])),
+      ('Kayıtlar', _regCount),
+      ('Cihazlar', d == null ? null : total('android') + total('ios')),
+    ];
     // Diğer yönetim ekranları gibi: geri tuşu üst bantta, başlık altında.
     return AdminPageScaffold(
       title: 'İstatistikler',
-      body: FutureBuilder<Map<String, dynamic>>(
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
+            child: Row(
+              children: [
+                for (var i = 0; i < tabs.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 8),
+                  Expanded(child: _tabButton(i, tabs[i].$1, tabs[i].$2)),
+                ],
+              ],
+            ),
+          ),
+          Expanded(
+            child: IndexedStack(
+              index: _tab,
+              children: [
+                _statsTab(_general),
+                AdminRegistrationsView(
+                  onCount: (n) {
+                    if (mounted && n != _regCount) {
+                      setState(() => _regCount = n);
+                    }
+                  },
+                ),
+                _statsTab(_devices),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Sekme düğmesi: ad üstte, sayı alt satırda.
+  Widget _tabButton(int i, String label, int? count) {
+    final on = _tab == i;
+    return Material(
+      color: on ? _accent : _card,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => setState(() => _tab = i),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Column(
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  color: on ? Colors.white : _muted,
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              Text(
+                count == null ? '–' : '$count',
+                style: TextStyle(
+                  color: on ? Colors.white : _soft,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w900,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _statsTab(List<Widget> Function(Map<String, dynamic> d) build) =>
+      FutureBuilder<Map<String, dynamic>>(
         future: _future,
         builder: (context, snap) {
           if (snap.hasError) {
@@ -86,74 +176,373 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
             );
           }
           if (!snap.hasData) {
-            return const Center(
-              child: CircularProgressIndicator(color: _accent),
-            );
+            return Center(child: CircularProgressIndicator(color: _accent));
           }
-          final d = snap.data!;
-          int n(String k) => (d[k] as num?)?.toInt() ?? 0;
-          final versions = [
-            for (final v in (d['versions'] as List? ?? const []))
-              if (v is Map) v,
-          ];
-          final since = DateTime.tryParse(
-            (d['tracking_since'] ?? '').toString(),
-          )?.toLocal();
           return RefreshIndicator(
             color: _accent,
             onRefresh: _refresh,
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(14, 14, 14, 32),
-              children: [
-                FutureBuilder<Map<String, dynamic>>(
-                  future: _usage,
-                  builder: (context, u) => u.hasData
-                      ? _UsageSection(
-                          data: u.data!,
-                          collecting: _collecting,
-                          onCollect: _collect,
-                        )
-                      : const SizedBox.shrink(),
-                ),
-                _section('KULLANICILAR'),
-                _grid([
-                  ('Hesabı olan', n('users')),
-                  ('Son 24 saatte giriş', n('users_24h')),
-                  ('Son 7 günde giriş', n('users_7d')),
-                  ('Son 7 günde yeni', n('users_new_7d')),
-                ]),
-                _section('FUTBOLCULAR'),
-                _grid([
-                  ('Toplam kayıt', n('players')),
-                  ('Hesabına bağlı', n('players_linked')),
-                  ('Bildirim izni veren', n('push_devices')),
-                ]),
-                _section('CİHAZLAR (uygulamayı açan)'),
-                _grid([
-                  ('Son 24 saat', n('clients_1d')),
-                  ('Son 7 gün', n('clients_7d')),
-                  ('Son 30 gün', n('clients_30d')),
-                ]),
-                _section('SÜRÜM DAĞILIMI · son 30 gün'),
-                if (versions.isEmpty)
-                  const Text(
-                    'Henüz kayıt yok.',
-                    style: TextStyle(color: _muted),
-                  )
-                else
-                  ..._versionRows(versions),
-                const SizedBox(height: 14),
-                Text(
-                  'Sürüm kaydı bu sürümle başladı'
-                  '${since == null ? '' : ' (${since.day}.${since.month}.${since.year})'}; '
-                  'daha eski sürümler kendini bildirmez. Eski sürüm sayısı için '
-                  'Play Console ve App Store Connect istatistiklerine bakın.',
-                  style: const TextStyle(color: _muted, fontSize: 12.5),
-                ),
-              ],
+              padding: const EdgeInsets.fromLTRB(14, 6, 14, 32),
+              children: build(snap.data!),
             ),
           );
         },
+      );
+
+  List<Widget> _general(Map<String, dynamic> d) {
+    int n(String k) => (d[k] as num?)?.toInt() ?? 0;
+    return [
+      FutureBuilder<Map<String, dynamic>>(
+        future: _usage,
+        builder: (context, u) => u.hasData
+            ? _UsageSection(
+                data: u.data!,
+                collecting: _collecting,
+                onCollect: _collect,
+              )
+            : const SizedBox.shrink(),
+      ),
+      _section('KULLANICILAR'),
+      _grid([
+        ('Hesabı olan', n('users')),
+        ('Son 24 saatte giriş', n('users_24h')),
+        ('Son 7 günde giriş', n('users_7d')),
+        ('Son 7 günde yeni', n('users_new_7d')),
+      ]),
+      if (d['roles'] is Map) ...[
+        _section('HESAP TÜRLERİ'),
+        _grid([
+          ('Sorumlu', _num(d['roles']['manager'])),
+          ('Futbolcu', _num(d['roles']['player'])),
+          ('Taraftar', _num(d['roles']['fan'])),
+          ('Misafir', _num(d['roles']['guest'])),
+          ('Diğer (admin vb.)', _num(d['roles']['other'])),
+        ]),
+      ],
+      if (d['daily_new'] is List) ...[
+        _section('GÜNLÜK YENİ · son 14 gün'),
+        _dailyNew([
+          for (final r in d['daily_new'] as List)
+            if (r is Map) r,
+        ]),
+      ],
+      _section('FUTBOLCULAR'),
+      _grid([
+        ('Toplam kayıt', n('players')),
+        ('Hesabına bağlı', n('players_linked')),
+        ('Bildirim izni veren', n('push_devices')),
+      ]),
+    ];
+  }
+
+  List<Widget> _devices(Map<String, dynamic> d) {
+    int n(String k) => (d[k] as num?)?.toInt() ?? 0;
+    final matrix = [
+      for (final v in (d['app_matrix'] as List? ?? const []))
+        if (v is Map) v,
+    ];
+    final os = [
+      for (final v in (d['os'] as List? ?? const []))
+        if (v is Map) v,
+    ];
+    final since = DateTime.tryParse(
+      (d['tracking_since'] ?? '').toString(),
+    )?.toLocal();
+    return [
+      _section('UYGULAMAYI AÇAN CİHAZLAR'),
+      _grid([
+        ('Son 24 saat', n('clients_1d')),
+        ('Son 7 gün', n('clients_7d')),
+        ('Son 30 gün', n('clients_30d')),
+      ]),
+      _section('UYGULAMA SÜRÜMÜ · kayıtlı kişi'),
+      if (matrix.isEmpty)
+        const Text('Henüz kayıt yok.', style: TextStyle(color: _muted))
+      else
+        _matrix(matrix),
+      _section('TELEFON İŞLETİM SİSTEMİ'),
+      _osCards(os),
+      const SizedBox(height: 14),
+      Text(
+        'Her kayıtlı kişi (misafir hariç) bir kez, en son kullandığı telefondaki '
+        'sürümle sayılır; web sayılmaz. Sürüm kaydı'
+        '${since == null ? '' : ' ${since.day}.${since.month}.${since.year}'} '
+        'tarihinde başladı; o tarihten beri uygulamayı açmamış kişiler '
+        'görünmez. İşletim sistemi sürümü 1.0.8 (263) ve sonrasında bildirilir.',
+        style: const TextStyle(color: _muted, fontSize: 12.5),
+      ),
+    ];
+  }
+
+  /// Uygulama sürümü × Android / iOS (kişi sayısı); eski sürümler turuncu.
+  Widget _matrix(List<Map> rows) {
+    const head = TextStyle(
+      color: _muted,
+      fontSize: 12,
+      fontWeight: FontWeight.w800,
+    );
+    final latest = rows.isEmpty ? '' : '${rows.first['version']}';
+    final major = latest.split('+').first;
+    String label(String v) {
+      final p = v.split('+');
+      return p.length == 2 ? '${p[0]} (${p[1]})' : v;
+    }
+
+    int ta = 0, ti = 0;
+    for (final r in rows) {
+      ta += _num(r['android']);
+      ti += _num(r['ios']);
+    }
+    Widget row(String l, int a, int i, {bool bold = false, Color? color}) {
+      final st = TextStyle(
+        color: color ?? (bold ? Colors.white : _soft),
+        fontSize: 13.5,
+        fontWeight: bold ? FontWeight.w800 : FontWeight.w600,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      );
+      Widget c(int v, {bool b = false}) => SizedBox(
+        width: 58,
+        child: Text(
+          v == 0 ? '–' : '$v',
+          textAlign: TextAlign.right,
+          style: v == 0
+              ? st.copyWith(color: _muted)
+              : (b ? st.copyWith(fontWeight: FontWeight.w800) : st),
+        ),
+      );
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(
+          children: [
+            Expanded(child: Text(l, style: st)),
+            c(a),
+            c(i),
+            c(a + i, b: true),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      decoration: BoxDecoration(
+        color: _card,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        children: [
+          const Row(
+            children: [
+              Expanded(child: Text('Sürüm', style: head)),
+              SizedBox(
+                width: 58,
+                child: Text('Android', textAlign: TextAlign.right, style: head),
+              ),
+              SizedBox(
+                width: 58,
+                child: Text('iOS', textAlign: TextAlign.right, style: head),
+              ),
+              SizedBox(
+                width: 58,
+                child: Text('Toplam', textAlign: TextAlign.right, style: head),
+              ),
+            ],
+          ),
+          const Divider(color: Colors.white12, height: 10),
+          for (final r in rows)
+            row(
+              label('${r['version']}'),
+              _num(r['android']),
+              _num(r['ios']),
+              color: '${r['version']}'.split('+').first == major
+                  ? null
+                  : const Color(0xFFF5A25D),
+            ),
+          const Divider(color: Colors.white24, height: 10),
+          row('Toplam', ta, ti, bold: true),
+        ],
+      ),
+    );
+  }
+
+  /// İşletim sistemi ana sürümleri: Android ve iOS yan yana.
+  Widget _osCards(List<Map> os) {
+    Widget card(String platform, String title, Color color, String prefix) {
+      final rows = [
+        for (final r in os)
+          if (r['platform'] == platform) r,
+      ];
+      final known = [
+        for (final r in rows)
+          if (r['os'] != '?') r,
+      ];
+      final unknown = rows
+          .where((r) => r['os'] == '?')
+          .fold<int>(0, (s, r) => s + _num(r['users']));
+      return Container(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        decoration: BoxDecoration(
+          color: _card,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              title,
+              style: TextStyle(color: color, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 6),
+            for (final r in known)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '$prefix ${r['os']}',
+                        style: const TextStyle(color: _soft, fontSize: 13.5),
+                      ),
+                    ),
+                    Text(
+                      '${r['users']}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            if (unknown > 0)
+              Padding(
+                padding: const EdgeInsets.only(top: 3),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Bilinmiyor (eski sürüm)',
+                        style: TextStyle(color: _muted, fontSize: 12.5),
+                      ),
+                    ),
+                    Text(
+                      '$unknown',
+                      style: const TextStyle(
+                        color: _muted,
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: card('android', 'Android', const Color(0xFF34D399), 'Android'),
+        ),
+        const SizedBox(width: 8),
+        Expanded(child: card('ios', 'iOS', const Color(0xFF7FB4FF), 'iOS')),
+      ],
+    );
+  }
+
+  static int _num(dynamic v) => (v as num?)?.toInt() ?? 0;
+
+  /// Gün gün yeni hesaplar (role göre) ve ilk kez açılan cihazlar.
+  Widget _dailyNew(List<Map> rows) {
+    const cols = [
+      ('manager', 'Sor.'),
+      ('player', 'Fut.'),
+      ('fan', 'Tar.'),
+      ('guest', 'Mis.'),
+      ('devices', 'Cihaz'),
+    ];
+    const head = TextStyle(
+      color: _muted,
+      fontSize: 11.5,
+      fontWeight: FontWeight.w800,
+    );
+    Widget cell(String t, TextStyle st, {double w = 44}) => SizedBox(
+      width: w,
+      child: Text(t, textAlign: TextAlign.center, style: st),
+    );
+    final totals = {
+      for (final (k, _) in cols) k: rows.fold<int>(0, (s, r) => s + _num(r[k])),
+    };
+    Widget row(String label, int Function(String) v, {bool bold = false}) {
+      final st = TextStyle(
+        color: bold ? Colors.white : _soft,
+        fontSize: 13,
+        fontWeight: bold ? FontWeight.w800 : FontWeight.w600,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      );
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: Row(
+          children: [
+            Expanded(child: Text(label, style: st)),
+            for (final (k, _) in cols)
+              cell(
+                v(k) == 0 ? '·' : '${v(k)}',
+                v(k) == 0 ? st.copyWith(color: _muted) : st,
+              ),
+          ],
+        ),
+      );
+    }
+
+    const months = [
+      'Oca',
+      'Şub',
+      'Mar',
+      'Nis',
+      'May',
+      'Haz',
+      'Tem',
+      'Ağu',
+      'Eyl',
+      'Eki',
+      'Kas',
+      'Ara',
+    ];
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      decoration: BoxDecoration(
+        color: _card,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              const Expanded(child: Text('Gün', style: head)),
+              for (final (_, t) in cols) cell(t, head),
+            ],
+          ),
+          const Divider(color: Colors.white12, height: 10),
+          for (final r in rows)
+            row(() {
+              final dt = DateTime.tryParse((r['day'] ?? '').toString());
+              return dt == null ? '' : '${dt.day} ${months[dt.month - 1]}';
+            }(), (k) => _num(r[k])),
+          const Divider(color: Colors.white12, height: 10),
+          row('Toplam', (k) => totals[k] ?? 0, bold: true),
+          const SizedBox(height: 4),
+          const Text(
+            'Sor. = takım/bölge sorumlusu, kurucu · Mis. = misafir girişi · '
+            'Cihaz = uygulamayı o gün ilk kez açan cihaz. Hesap, bugünkü '
+            'rolüne göre sayılır.',
+            style: TextStyle(color: _muted, fontSize: 11.5),
+          ),
+        ],
       ),
     );
   }
@@ -205,60 +594,6 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
         ),
     ],
   );
-
-  List<Widget> _versionRows(List<Map> versions) {
-    final total = versions.fold<int>(
-      0,
-      (s, v) => s + ((v['devices'] as num?)?.toInt() ?? 0),
-    );
-    const names = {'android': 'Android', 'ios': 'iOS', 'web': 'Web'};
-    return [
-      for (final v in versions)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-            decoration: BoxDecoration(
-              color: _card,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Text(
-                      '${names[v['platform']] ?? v['platform']} · ${v['version']}',
-                      style: const TextStyle(
-                        color: _soft,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const Spacer(),
-                    Text(
-                      '${v['devices']} cihaz · ${v['users']} hesap',
-                      style: const TextStyle(color: _muted, fontSize: 12.5),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(3),
-                  child: LinearProgressIndicator(
-                    value: total == 0
-                        ? 0
-                        : ((v['devices'] as num?) ?? 0) / total,
-                    minHeight: 6,
-                    color: _accent,
-                    backgroundColor: Colors.white12,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-    ];
-  }
 }
 
 /// Kaynak kullanımı: bu ayın trafiği (önbelleksiz / önbellekli), depolama ve
@@ -336,7 +671,7 @@ class _UsageSection extends StatelessWidget {
                 onPressed: collecting ? null : onCollect,
                 style: TextButton.styleFrom(foregroundColor: _accent),
                 icon: collecting
-                    ? const SizedBox(
+                    ? SizedBox(
                         width: 14,
                         height: 14,
                         child: CircularProgressIndicator(

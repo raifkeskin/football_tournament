@@ -25,6 +25,10 @@ class SupabaseMatchService implements IMatchService {
       _mediaCache.remove(matchId);
       _localChanges.add(matchId);
     });
+    // Bu cihazdaki değişiklikten (esame / diziliş kaydı) sonra bellekteki
+    // esame bırakılır: o an dinleyen ekran yoksa sonradan açılan ekran eski
+    // listeyi görmesin (açık akışlar zaten yeniden okur).
+    _localChanges.stream.listen((id) => _rosterCache.remove(id.trim()));
   }
 
   final SupabaseClient _client;
@@ -1186,8 +1190,13 @@ class SupabaseMatchService implements IMatchService {
         .update({
           'status': status.name,
           'is_completed': false,
-          if (clearDate) ...{'match_date': null, 'match_time': null}
-          else ...{'match_date': ?matchDate, 'match_time': ?matchTime},
+          if (clearDate) ...{
+            'match_date': null,
+            'match_time': null,
+          } else ...{
+            'match_date': ?matchDate,
+            'match_time': ?matchTime,
+          },
         })
         .eq('id', matchId)
         .select('id');
@@ -1550,6 +1559,12 @@ class SupabaseMatchService implements IMatchService {
           .from('match_rosters')
           .select('match_id, player_id, team_id')
           .eq('season_id', seasonId),
+      // Oyuncunun bugünkü takımı (transfer olan yeni takımıyla görünsün).
+      _client
+          .from('season_team_players')
+          .select('player_id, team_id')
+          .eq('season_id', seasonId)
+          .eq('is_active', true),
     ]);
     _seasonRaw[seasonId] = _SeasonRaw(
       status: {
@@ -1559,6 +1574,10 @@ class SupabaseMatchService implements IMatchService {
       },
       events: [for (final e in fetched[1]) Map<String, dynamic>.from(e)],
       rosters: [for (final r in fetched[2]) Map<String, dynamic>.from(r)],
+      currentTeam: {
+        for (final r in fetched[3])
+          (r['player_id'] ?? '').toString(): (r['team_id'] ?? '').toString(),
+      },
     );
     return _recomputeSeasonStats(seasonId);
   }
@@ -1585,6 +1604,7 @@ class SupabaseMatchService implements IMatchService {
         for (final r in raw.rosters)
           if (played(mid(r))) r,
       ],
+      currentTeam: raw.currentTeam,
     );
     _statsCache[seasonId] = stats;
     return stats;
@@ -1624,6 +1644,7 @@ class SupabaseMatchService implements IMatchService {
     String seasonId,
     List<Map<String, dynamic>> events, {
     List<Map<String, dynamic>> rosters = const [],
+    Map<String, String> currentTeam = const {},
   }) async {
     // key: player_id
     final goals = <String, int>{};
@@ -1754,7 +1775,7 @@ class SupabaseMatchService implements IMatchService {
           id: PlayerStats.docId(playerPhone: key, tournamentId: seasonId),
           playerPhone: key,
           tournamentId: seasonId,
-          teamId: teamByPlayer[pid] ?? '',
+          teamId: currentTeam[pid] ?? teamByPlayer[pid] ?? '',
           matchesPlayed: matchesByPlayer[pid]?.length ?? 0,
           goals: goals[pid] ?? 0,
           assists: assists[pid] ?? 0,
@@ -2264,10 +2285,14 @@ class _SeasonRaw {
     required this.status,
     required this.events,
     required this.rosters,
+    this.currentTeam = const {},
   });
 
   /// Maç id → durum.
   final Map<String, String> status;
   final List<Map<String, dynamic>> events;
   final List<Map<String, dynamic>> rosters;
+
+  /// Oyuncu id → sezondaki aktif takımı.
+  final Map<String, String> currentTeam;
 }

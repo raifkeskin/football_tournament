@@ -112,7 +112,8 @@ with h as (
    where h.kind = 'goal' and h.status = 'approved'
      and lg.status = 'active' and coalesce(lg.is_active, true)
      and h.video_id !~ '^http'
-     and h.story_url is null and h.clip_tries < {tries}
+     and h.story_url is null and h.staged_story_url is null
+     and h.clip_tries < {tries}
      and m.status = 'finished'
      {extra}
    order by h.created_at desc
@@ -370,15 +371,56 @@ FMT_STD = 'bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[height<=1080]'
 FMT_HQ = 'bv*[height<=2160]+ba/b'
 
 
+# Mac'in video donanımı (VideoToolbox): libx264 'slow'dan kat kat hızlı.
+# Bit hızı eski CRF 17 dosyalarından biraz düşük (görünür fark yok,
+# 2026-11-15 karşılaştırması: SSIM 0,98).
+HW_ENCODE = True
+HW_RATE = {'story': '8M', 'wide': '10M'}
+
+
+def venc(kind, crf, preset):
+    if HW_ENCODE:
+        r = HW_RATE[kind]
+        return ['-c:v', 'h264_videotoolbox', '-profile:v', 'high',
+                '-b:v', r, '-maxrate', r, '-bufsize', r]
+    return ['-c:v', 'libx264', '-preset', preset, '-crf', crf]
+
+
+def run_parallel(cmds):
+    """Komutları aynı anda çalıştırır (hikâye + geniş video)."""
+    env = dict(os.environ, PATH=f"{BREW}:{os.environ.get('PATH', '')}")
+    procs = [subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              text=True, env=env) for cmd in cmds]
+    errs = []
+    for p in procs:
+        out, err = p.communicate()
+        if p.returncode != 0:
+            errs.append((err or out).strip()[-400:])
+    if errs:
+        raise RuntimeError(' | '.join(errs))
+
+
 def make(c, tmp, fmt=FMT_HQ, crf='17', preset='slow', zoom=1.18):
-    """zoom > 1: hikâyede maç görüntüsü yanlardan kırpılıp büyütülür."""
+    """zoom > 1: hikâyede maç görüntüsü yanlardan kırpılıp büyütülür.
+
+    Süreler c['_t'] içine yazılır (indirme / dönüştürme, saniye)."""
     s = max(0, int(c['start']) - LEAD)
     src = os.path.join(tmp, 'src.mp4')
-    run([f'{BREW}/yt-dlp', '-q', '--no-warnings', '--no-playlist',
-         '-f', fmt,
-         '--download-sections', f'*{hms(s)}-{hms(s + LENGTH)}',
-         '--force-keyframes-at-cuts', '--merge-output-format', 'mp4',
-         '-o', src, f"https://www.youtube.com/watch?v={c['video_id']}"])
+    t0 = time.time()
+    dl = [f'{BREW}/yt-dlp', '-q', '--no-warnings', '--no-playlist',
+          '-f', fmt,
+          '--download-sections', f'*{hms(s)}-{hms(s + LENGTH)}',
+          '--merge-output-format', 'mp4',
+          '-o', src, f"https://www.youtube.com/watch?v={c['video_id']}"]
+    try:
+        # Kesim noktası zorlanmadan (4K yeniden kodlanmaz); yayın kayıtlarında
+        # kareler sık, başlangıç aynı kareye denk geliyor.
+        run(dl)
+    except Exception:
+        if os.path.exists(src):
+            os.remove(src)
+        run(dl[:-3] + ['--force-keyframes-at-cuts'] + dl[-3:])
+    t1 = time.time()
     logos = {k: fetch(c.get(f'{k}_logo') if k != 'league' else c.get('league_logo'),
                       os.path.join(tmp, f'{k}.png'))
              for k in ('league', 'home', 'away')}
@@ -404,18 +446,21 @@ def make(c, tmp, fmt=FMT_HQ, crf='17', preset='slow', zoom=1.18):
     story_overlay(c, ov, logos, zoom)
     wide_overlay(ovw)
     story, wide = os.path.join(tmp, 'story.mp4'), os.path.join(tmp, 'wide.mp4')
-    run([f'{BREW}/ffmpeg', '-v', 'error', '-y', '-i', src, '-i', ov, '-filter_complex',
+    t2 = time.time()
+    run_parallel([[f'{BREW}/ffmpeg', '-v', 'error', '-y', '-i', src, '-i', ov, '-filter_complex',
          '[0:v]split[a][b];[a]scale=-2:1920,crop=1080:1920,gblur=sigma=40,eq=brightness=-0.18[bg];'
          f'[b]scale={round(1080 * zoom / 2) * 2}:-2:flags=lanczos,crop=1080:ih[fg];'
          # Büyütülen görüntü maç sonucu bandı (545) ile GOL! (1280) arasına.
          f"[bg][fg]overlay=0:{'(H-h)/2' if zoom == 1 else '545+(735-h)/2'}[v];"
          '[v][1:v]overlay=0:0,format=yuv420p[out]',
-         '-map', '[out]', '-map', '0:a?', '-c:v', 'libx264', '-preset', preset, '-crf', crf,
-         '-r', '30', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', story])
-    run([f'{BREW}/ffmpeg', '-v', 'error', '-y', '-i', src, '-i', ovw, '-filter_complex',
+         '-map', '[out]', '-map', '0:a?', *venc('story', crf, preset),
+         '-r', '30', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', story],
+        [f'{BREW}/ffmpeg', '-v', 'error', '-y', '-i', src, '-i', ovw, '-filter_complex',
          '[0:v]scale=1920:1080:flags=lanczos[v];[v][1:v]overlay=0:0,format=yuv420p[out]',
-         '-map', '[out]', '-map', '0:a?', '-c:v', 'libx264', '-preset', preset, '-crf', crf,
-         '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', wide])
+         '-map', '[out]', '-map', '0:a?', *venc('wide', crf, preset),
+         '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', wide]])
+    c['_t'] = {'indirme': round(t1 - t0), 'hazirlik': round(t2 - t1),
+               'donusturme': round(time.time() - t2)}
     return wide, story
 
 
@@ -656,30 +701,51 @@ def main():
     raw = psql(QUERY.format(tries=MAX_TRIES, extra=extra, limit=args.limit))
     clips = json.loads(raw) if raw else []
     if not clips:
+        release()
         return
     for i, c in enumerate(clips):
         if i:
             # YouTube art arda indirmeleri bot sanıp engelleyebiliyor.
             time.sleep(PAUSE_SEC)
         name = f"{c['minute']}' {c.get('scorer') or ''} · {short(c['home'])}-{short(c['away'])}"
+        t_start = time.time()
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 wide, story = make(c, tmp)
                 key = f"goals/{c['match_id']}/{c['id']}"
                 wide_url = upload(wide, f'{key}.mp4')
                 story_url = upload(story, f'{key}_story.mp4')
-                psql(f"update public.match_highlights set clip_url = {q(wide_url)}, "
-                     f"story_url = {q(story_url)}, clip_error = null where id = {q(c['id'])}")
+                # Önce bekleme alanına; maçın bütün golleri hazır olunca
+                # release_goal_clips() hepsini birlikte açar.
+                psql(f"update public.match_highlights set staged_clip_url = {q(wide_url)}, "
+                     f"staged_story_url = {q(story_url)}, clip_error = null where id = {q(c['id'])}")
                 try:
                     archive(c, wide, story)
                 except Exception as e:
                     log('arşiv kopyası yazılamadı:', e)
-            log('hazır:', name)
+            tt = c.get('_t') or {}
+            log('hazır:', name, f"[maç {c['match_id'][:8]}] indirme {tt.get('indirme')} sn, "
+                f"dönüştürme {tt.get('donusturme')} sn, toplam {round(time.time() - t_start)} sn")
         except Exception as e:
             msg = str(e)[-300:]
             log('HATA:', name, msg)
             psql(f"update public.match_highlights set clip_tries = clip_tries + 1, "
                  f"clip_error = {q(msg)} where id = {q(c['id'])}")
+        release()
+
+
+def release():
+    """Bütün golleri hazır (ya da 3 denemede hazırlanamamış) maçların
+    MP4'lerini birlikte yayına açar."""
+    try:
+        n = psql('select public.release_goal_clips()')
+        if n and n.strip() not in ('', '0'):
+            log('yayına açıldı:', n.strip(), 'gol videosu')
+    except subprocess.CalledProcessError as e:
+        # Komut satırında veritabanı adresi var; yalnız hata metni yazılır.
+        log('yayına açılamadı:', (e.stderr or '').strip()[-300:])
+    except Exception as e:
+        log('yayına açılamadı:', type(e).__name__)
 
 
 if __name__ == '__main__':

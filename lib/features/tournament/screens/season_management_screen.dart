@@ -36,7 +36,7 @@ import '../../../core/utils/reveal_search.dart';
 // Fikstür / Ana Sayfa ile ortak renkler
 const _bgDark = Color(0xFF0F172A);
 const _sheetBg = Color(0xFF1E293B);
-const _accent = Color(0xFF10B981);
+Color get _accent => kAdminAccent;
 const _forest = Color(0xFF064E3B);
 
 class SeasonManagementScreen extends StatelessWidget {
@@ -635,7 +635,8 @@ class SeasonManagementScreen extends StatelessWidget {
                                         'Uyar (onaysız oyuncu eklenebilir)',
                                       'block' =>
                                         'Onaysız oyuncu kadroya eklenemez',
-                                      _ => 'Kapalı (kimlik yalnız esamede aranır)',
+                                      _ =>
+                                        'Kapalı (kimlik yalnız esamede aranır)',
                                     },
                                   );
                                   if (v != null) {
@@ -907,9 +908,7 @@ class SeasonManagementScreen extends StatelessWidget {
             return _EmptyText('Hata: ${snapshot.error}');
           }
           if (!snapshot.hasData) {
-            return const Center(
-              child: CircularProgressIndicator(color: _accent),
-            );
+            return Center(child: CircularProgressIndicator(color: _accent));
           }
           final seasons = [
             for (final s in snapshot.data ?? const <Season>[])
@@ -1074,7 +1073,7 @@ class _SeasonGroupsScreenState extends State<SeasonGroupsScreen> {
             ListTile(
               title: Text(r.name, style: const TextStyle(color: Colors.white)),
               trailing: (current ?? '') == r.id
-                  ? const Icon(Icons.check_rounded, color: _accent)
+                  ? Icon(Icons.check_rounded, color: _accent)
                   : null,
               onTap: () => Navigator.of(sheetContext).pop(r.id),
             ),
@@ -1762,7 +1761,7 @@ class _SeasonGroupsScreenState extends State<SeasonGroupsScreen> {
     }
     final loaded = _groups;
     if (loaded == null) {
-      return const Center(child: CircularProgressIndicator(color: _accent));
+      return Center(child: CircularProgressIndicator(color: _accent));
     }
     final regionIds = {for (final r in _regions) r.id};
     final rid = widget.regionId;
@@ -1855,7 +1854,7 @@ class _SeasonGroupsScreenState extends State<SeasonGroupsScreen> {
       body: Column(
         children: [
           if (_busy)
-            const LinearProgressIndicator(
+            LinearProgressIndicator(
               minHeight: 2,
               color: _accent,
               backgroundColor: Colors.transparent,
@@ -2079,7 +2078,7 @@ class _TeamListScreenState extends State<TeamListScreen> {
                 Expanded(
                   child: Text(
                     _trUpper(title),
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: _accent,
                       fontSize: 12,
                       fontWeight: FontWeight.w800,
@@ -2126,7 +2125,7 @@ class _TeamListScreenState extends State<TeamListScreen> {
         heroTag: null,
         tooltip: _searchOpen ? 'Aramayı kapat' : 'Takım ara',
         backgroundColor: _accent,
-        foregroundColor: Colors.white,
+        foregroundColor: kAdminOnAccent,
         onPressed: _toggleSearch,
         child: Icon(_searchOpen ? Icons.close_rounded : Icons.search_rounded),
       ),
@@ -2138,9 +2137,7 @@ class _TeamListScreenState extends State<TeamListScreen> {
           }
           final o = snap.data;
           if (o == null) {
-            return const Center(
-              child: CircularProgressIndicator(color: _accent),
-            );
+            return Center(child: CircularProgressIndicator(color: _accent));
           }
           final q = _norm(_query);
           bool match(_TeamStanding t) => q.isEmpty || _norm(t.name).contains(q);
@@ -2184,7 +2181,7 @@ class _TeamListScreenState extends State<TeamListScreen> {
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(14),
-                        borderSide: const BorderSide(color: _accent),
+                        borderSide: BorderSide(color: _accent),
                       ),
                     ),
                     onChanged: (v) => setState(() => _query = v),
@@ -2540,7 +2537,7 @@ class _SaveButton extends StatelessWidget {
       onPressed: saving ? null : onPressed,
       style: FilledButton.styleFrom(
         backgroundColor: _accent,
-        foregroundColor: Colors.white,
+        foregroundColor: kAdminOnAccent,
         disabledBackgroundColor: _accent.withValues(alpha: 0.5),
         padding: const EdgeInsets.symmetric(vertical: 14),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
@@ -3020,7 +3017,7 @@ class _SeasonCardState extends State<_SeasonCard> {
                         color: _accent.withValues(alpha: 0.14),
                         borderRadius: BorderRadius.circular(14),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.calendar_month_outlined,
                         color: _accent,
                       ),
@@ -3043,8 +3040,7 @@ class _SeasonCardState extends State<_SeasonCard> {
                             spacing: 6,
                             runSpacing: 6,
                             children: [
-                              if (s.isDefault)
-                                const _Pill('Varsayılan', _accent),
+                              if (s.isDefault) _Pill('Varsayılan', _accent),
                               _Pill(statusText, statusColor),
                             ],
                           ),
@@ -3124,7 +3120,7 @@ class _SeasonCardState extends State<_SeasonCard> {
                 const SizedBox(height: 12),
                 Divider(color: Colors.white.withValues(alpha: 0.08), height: 1),
                 const SizedBox(height: 10),
-                const Row(
+                Row(
                   children: [
                     Expanded(
                       child: Text(
@@ -3257,7 +3253,7 @@ class _SplitRegionsHint extends StatelessWidget {
           borderRadius: BorderRadius.circular(16),
           border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
         ),
-        child: const Row(
+        child: Row(
           children: [
             Icon(Icons.add_location_alt_outlined, color: _accent),
             SizedBox(width: 12),
@@ -3423,7 +3419,7 @@ class _SeasonRegionsScreenState extends State<SeasonRegionsScreen> {
           body: snap.hasError
               ? _EmptyText('Hata: ${snap.error}')
               : o == null
-              ? const Center(child: CircularProgressIndicator(color: _accent))
+              ? Center(child: CircularProgressIndicator(color: _accent))
               : RefreshIndicator(
                   color: _accent,
                   onRefresh: () async => _reload(),
@@ -3705,10 +3701,7 @@ class _GroupCard extends StatelessWidget {
                       style: IconButton.styleFrom(
                         backgroundColor: Colors.white.withValues(alpha: 0.06),
                       ),
-                      icon: const Icon(
-                        Icons.group_add_outlined,
-                        color: _accent,
-                      ),
+                      icon: Icon(Icons.group_add_outlined, color: _accent),
                     ),
                   ],
                 ),
@@ -3833,7 +3826,7 @@ class _AddButton extends StatelessWidget {
       style: FilledButton.styleFrom(
         minimumSize: const Size.fromHeight(54),
         backgroundColor: _accent,
-        foregroundColor: Colors.white,
+        foregroundColor: kAdminOnAccent,
         disabledBackgroundColor: _accent.withValues(alpha: 0.4),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),

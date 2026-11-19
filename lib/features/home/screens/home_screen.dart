@@ -27,6 +27,7 @@ import '../widgets/home_news_card.dart';
 import '../widgets/home_dashboard.dart';
 import '../home_warmup.dart';
 import '../../../core/design_flags.dart';
+import '../../../core/widgets/admin_page.dart';
 
 /// Ana sayfa — günün maçları, tarih şeridi ve maç kartları.
 
@@ -464,7 +465,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                 url: l.logoUrl,
                                 size: 26,
                                 fallbackColor: isSelected
-                                    ? const Color(0xFF10B981)
+                                    ? kAdminAccent
                                     : Colors.white70,
                               ),
                         title: Text(
@@ -472,16 +473,14 @@ class _HomeScreenState extends State<HomeScreen> {
                           style: TextStyle(
                             color: isLocked
                                 ? Colors.white54
-                                : (isSelected
-                                      ? const Color(0xFF10B981)
-                                      : Colors.white),
+                                : (isSelected ? kAdminAccent : Colors.white),
                             fontWeight: isSelected
                                 ? FontWeight.bold
                                 : FontWeight.normal,
                           ),
                         ),
                         trailing: isSelected
-                            ? const Icon(Icons.check, color: Color(0xFF10B981))
+                            ? Icon(Icons.check, color: kAdminAccent)
                             : null,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(8),
@@ -693,7 +692,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                   TextButton.icon(
                                     onPressed: _openModernCalendar,
                                     style: TextButton.styleFrom(
-                                      foregroundColor: const Color(0xFF10B981),
+                                      foregroundColor: kAdminAccent,
                                       visualDensity: VisualDensity.compact,
                                       tapTargetSize:
                                           MaterialTapTargetSize.shrinkWrap,
@@ -1461,7 +1460,7 @@ class _TarihSeridi extends StatelessWidget {
   ];
   static const _gold = Color(0xFFE2B845);
   static const gold = _gold;
-  static const _green = Color(0xFF10B981);
+  static Color get _green => kAdminAccent;
 
   /// Şeridin ayı: "EKİM 2026", iki aya yayılınca "EKİM–KASIM 2026".
   static String ayBasligi(List<DateTime> tarihler) {

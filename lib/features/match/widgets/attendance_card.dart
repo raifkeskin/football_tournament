@@ -172,7 +172,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
                 ),
                 Text(
                   '● $going  ',
-                  style: const TextStyle(color: kAdminAccent, fontSize: 12),
+                  style: TextStyle(color: kAdminAccent, fontSize: 12),
                 ),
                 Text(
                   '● $not',
@@ -444,7 +444,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
 
   Widget _title({bool closed = false}) => Row(
     children: [
-      const Icon(Icons.how_to_reg_rounded, color: kAdminAccent, size: 18),
+      Icon(Icons.how_to_reg_rounded, color: kAdminAccent, size: 18),
       const SizedBox(width: 6),
       Expanded(
         child: Text.rich(
@@ -459,7 +459,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
           ),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
+          style: TextStyle(
             color: kAdminAccent,
             fontSize: 11.5,
             fontWeight: FontWeight.w800,
@@ -470,7 +470,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
       if (closed)
         const _Badge(text: 'Kapalı', color: kAdminMuted)
       else if (_busy)
-        const SizedBox(
+        SizedBox(
           width: 14,
           height: 14,
           child: CircularProgressIndicator(strokeWidth: 2, color: kAdminAccent),
@@ -518,7 +518,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
               onPressed: _busy ? null : onTap,
               style: ElevatedButton.styleFrom(
                 backgroundColor: kAdminAccent,
-                foregroundColor: Colors.white,
+                foregroundColor: kAdminOnAccent,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
                 ),

@@ -17,9 +17,12 @@ class AppSettings {
   static const _kIdentity = 'identity_verification_enabled';
   static const _kIdentityUsers = 'identity_verification_users';
   static const _kManualPlayerCreate = 'manual_player_create_enabled';
+  static const _kFanLink = 'fan_link_enabled';
   static const _kSuspendedTab = 'suspended_tab_enabled';
   static const _kWeeklyPicks = 'weekly_picks_enabled';
   static const _kWeekAwards = 'week_awards_enabled';
+  static const _kPolls = 'polls_enabled';
+  static const _kPollsUsers = 'polls_users';
   static const _kPlayerPoster = 'player_poster_enabled';
   static const _kPlayerPosterUsers = 'player_poster_users';
   static const _kMyWeek = 'my_week_enabled';
@@ -28,6 +31,10 @@ class AppSettings {
   static const _kRosterAdd = 'roster_add_shortcut_enabled';
   static const _kBiometricLogin = 'biometric_login_enabled';
   static const _kMatchPosterDesigns = 'match_poster_designs_enabled';
+  static const _kMatchPosterManagers = 'match_poster_managers_enabled';
+  static const _kMatchPosterSponsors = 'match_poster_sponsors_enabled';
+  static const _kStandingsPosterDesigns = 'standings_poster_designs_enabled';
+  static const _kTournamentTheme = 'tournament_theme_enabled';
   static const _kMatchInsights = 'match_insights_enabled';
   static const _kRegulations = 'regulations_enabled';
   static const _kLineupCutouts = 'lineup_cutouts_enabled';
@@ -40,6 +47,7 @@ class AppSettings {
   static const _kMatchBundle = 'match_bundle_enabled';
   static const _kMyWeekPoster = 'my_week_poster_enabled';
   static const _kTeamPoster = 'team_result_poster_enabled';
+  static const _kMatchDay = 'match_day_enabled';
   static const _kLivePitch = 'live_pitch_enabled';
   static const _kAdminPanel = 'admin_panel_enabled';
   static const _kIbraz = 'ibraz_enabled';
@@ -64,6 +72,8 @@ class AppSettings {
 
   /// SMS test modu: kod SMS yerine adminlerin Telegram'ına gider
   /// (`sms_otp_provider` = 'telegram'). Kapalıyken İletiMerkezi kullanılır.
+  /// Admin panelinden değiştirilmez (artık hep İletiMerkezi); yalnız
+  /// kayıt ekranlarındaki metin için okunur.
   static final smsOtpTestMode = ValueNotifier<bool>(true);
 
   /// Bir maça eklenebilecek en fazla fotoğraf (yayın ve albüm linki hariç).
@@ -92,6 +102,12 @@ class AppSettings {
   /// listeden seçer. Veritabanı da aynı kuralı uygular.
   static final manualPlayerCreateEnabled = ValueNotifier<bool>(true);
 
+  /// Taraftar ↔ futbolcu: kayıtta "Turnuvada futbolcu musunuz?" sorusu ve
+  /// menüde "Futbolcu Profilimi Bağla" (admin onaylı). Kapalıyken yalnız
+  /// fan_link_test_phones'taki numaralar; kapıyı sunucu uygular
+  /// (fan_signup_player_check, fan_link_status).
+  static final fanLinkEnabled = ValueNotifier<bool>(false);
+
   /// İstatistiklerdeki "Cezalı" sekmesi herkese açık mı; kapalıyken yalnız
   /// admin görür.
   static final suspendedTabEnabled = ValueNotifier<bool>(false);
@@ -103,6 +119,14 @@ class AppSettings {
   /// Haftanın Enleri bülteni herkese açık mı; kapalıyken yalnız admin
   /// hazırlar. Veritabanı da aynı kuralı uygular.
   static final weekAwardsEnabled = ValueNotifier<bool>(false);
+
+  /// Turnuva anketi herkese açık mı; kapalıyken yalnız admin ve deneme
+  /// hesapları ([pollsUsers]). Veritabanı da aynı kuralı uygular
+  /// (`polls_on()`, anket haberini okuma kuralı dahil).
+  static final pollsEnabled = ValueNotifier<bool>(false);
+
+  /// Anket kapalıyken de açık olan deneme hesapları (auth kullanıcı id'leri).
+  static final pollsUsers = ValueNotifier<Set<String>>({});
 
   /// Bireysel sezon afişi ve maç fotoğrafında "Bu benim" yıldızı herkese
   /// açık mı; kapalıyken yalnız admin görür.
@@ -129,6 +153,22 @@ class AppSettings {
   /// Maç afişinde Formalar / Çapraz / Takım tasarımları herkese açık mı
   /// (admin her zaman görür).
   static final matchPosterDesignsEnabled = ValueNotifier<bool>(false);
+
+  /// Maç afişinde "Sorumlular" tasarımı görünsün mü (kapalıyken admin dahil
+  /// kimse görmez).
+  static final matchPosterManagersEnabled = ValueNotifier<bool>(false);
+
+  /// Maç afişinde sponsor bandı ve sponsor seçimi herkese açık mı (admin her
+  /// zaman görür).
+  static final matchPosterSponsorsEnabled = ValueNotifier<bool>(false);
+
+  /// Puan durumu afişinde Çapraz / Hap tasarımları ve sponsor seçimi herkese
+  /// açık mı (admin her zaman görür).
+  static final standingsPosterDesignsEnabled = ValueNotifier<bool>(false);
+
+  /// Menüdeki "Turnuva Teması" anahtarı herkese görünsün mü (kapalıyken
+  /// yalnız admin).
+  static final tournamentThemeEnabled = ValueNotifier<bool>(false);
 
   /// Kadro/Diziliş olay ikonları, futbolcu puanı ve "Olay ekle" herkese
   /// açık mı (admin her zaman görür).
@@ -176,6 +216,10 @@ class AppSettings {
   /// "Bu hafta sen" kartında takım sorumlusuna takım afişi herkese açık mı
   /// (admin her zaman görür).
   static final teamPosterEnabled = ValueNotifier<bool>(false);
+
+  /// "Bu hafta sen" kartında BUGÜN sekmesi (maç günü kartı ve maç günü
+  /// afişleri) herkese açık mı (admin her zaman görür).
+  static final matchDayEnabled = ValueNotifier<bool>(false);
 
   /// Kadro sekmesinde tam ekran yatay saha (hızlı olay girişi) olay
   /// girebilen herkese açık mı (admin her zaman görür).
@@ -242,10 +286,20 @@ class AppSettings {
           };
         } else if (r['key'] == _kManualPlayerCreate) {
           manualPlayerCreateEnabled.value = r['value'] != false;
+        } else if (r['key'] == _kFanLink) {
+          fanLinkEnabled.value = r['value'] == true;
         } else if (r['key'] == _kWeeklyPicks) {
           weeklyPicksEnabled.value = r['value'] == true;
         } else if (r['key'] == _kWeekAwards) {
           weekAwardsEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kPolls) {
+          pollsEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kPollsUsers) {
+          final v = r['value'];
+          pollsUsers.value = {
+            if (v is List)
+              for (final x in v) x.toString(),
+          };
         } else if (r['key'] == _kPlayerPoster) {
           playerPosterEnabled.value = r['value'] == true;
         } else if (r['key'] == _kPlayerPosterUsers) {
@@ -276,6 +330,14 @@ class AppSettings {
           biometricLoginEnabled.value = r['value'] == true;
         } else if (r['key'] == _kMatchPosterDesigns) {
           matchPosterDesignsEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kMatchPosterManagers) {
+          matchPosterManagersEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kMatchPosterSponsors) {
+          matchPosterSponsorsEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kStandingsPosterDesigns) {
+          standingsPosterDesignsEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kTournamentTheme) {
+          tournamentThemeEnabled.value = r['value'] == true;
         } else if (r['key'] == _kMatchInsights) {
           matchInsightsEnabled.value = r['value'] == true;
         } else if (r['key'] == _kRegulations) {
@@ -300,6 +362,8 @@ class AppSettings {
           myWeekPosterEnabled.value = r['value'] == true;
         } else if (r['key'] == _kTeamPoster) {
           teamPosterEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kMatchDay) {
+          matchDayEnabled.value = r['value'] == true;
         } else if (r['key'] == _kLivePitch) {
           livePitchEnabled.value = r['value'] == true;
         } else if (r['key'] == _kAdminPanel) {
@@ -361,16 +425,6 @@ class AppSettings {
   }
 
   /// Yalnızca admin.
-  static Future<void> setSmsOtpTestMode(bool testMode) async {
-    await _sb.from('app_settings').upsert({
-      'key': _kSmsOtpProvider,
-      'value': testMode ? 'telegram' : 'iletimerkezi',
-      'updated_at': DateTime.now().toUtc().toIso8601String(),
-    });
-    smsOtpTestMode.value = testMode;
-  }
-
-  /// Yalnızca admin.
   static Future<void> setMatchPhotoLimit(int limit) async {
     await _sb.from('app_settings').upsert({
       'key': _kMatchPhotoLimit,
@@ -424,6 +478,35 @@ class AppSettings {
     });
     if (key == _kIbraz) ibrazEnabled.value = on;
     if (key == _kPasswordChange) passwordChangeEnabled.value = on;
+  }
+
+  /// Yalnızca admin.
+  static Future<void> setStandingsPosterDesignsEnabled(bool enabled) async {
+    await _sb.from('app_settings').upsert({
+      'key': _kStandingsPosterDesigns,
+      'value': enabled,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    standingsPosterDesignsEnabled.value = enabled;
+  }
+
+  /// Yalnızca admin.
+  static Future<void> setTournamentThemeEnabled(bool enabled) async {
+    await _sb.from('app_settings').upsert({
+      'key': _kTournamentTheme,
+      'value': enabled,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    tournamentThemeEnabled.value = enabled;
+  }
+
+  static Future<void> setFanLinkEnabled(bool enabled) async {
+    await _sb.from('app_settings').upsert({
+      'key': _kFanLink,
+      'value': enabled,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    fanLinkEnabled.value = enabled;
   }
 
   static Future<void> setManualPlayerCreateEnabled(bool enabled) async {

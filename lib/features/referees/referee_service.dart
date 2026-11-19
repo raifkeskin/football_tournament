@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/services/app_session.dart';
 import '../../core/services/app_settings.dart';
+import '../../core/utils/string_utils.dart';
 
 /// Hakem havuzundaki kayıt (`referees`); turnuva listesinde telefon ve
 /// hesap durumu yalnız turnuva yöneticisine gelir.
@@ -31,7 +32,7 @@ class Referee {
     return parts
         .where((p) => p.isNotEmpty)
         .take(2)
-        .map((p) => p[0].toUpperCase())
+        .map((p) => p[0].trUpper)
         .join();
   }
 

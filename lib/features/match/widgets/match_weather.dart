@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../core/utils/string_utils.dart';
 
 /// Maç saatindeki hava (match_weather; saatlik cron + match-weather edge
 /// function doldurur). Maça 5 gün kalandan başlama saatine kadar tahmin,
@@ -521,11 +522,9 @@ class _MatchWeatherPanelState extends State<MatchWeatherPanel> {
         children: [
           Row(
             children: [
-              Expanded(
-                child: Text(title.toUpperCase(), style: cap, maxLines: 1),
-              ),
+              Expanded(child: Text(title.trUpper, style: cap, maxLines: 1)),
               if (w.area.isNotEmpty)
-                Text(w.area.toUpperCase(), style: cap, maxLines: 1),
+                Text(w.area.trUpper, style: cap, maxLines: 1),
               const Icon(Icons.expand_less_rounded, color: _dim, size: 20),
             ],
           ),

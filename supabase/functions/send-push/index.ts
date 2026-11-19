@@ -80,10 +80,39 @@ function soundFor(p: { title: string; tag?: string }): string | null {
   return null;
 }
 
+/** Katılım sorgusu düğmeleri: kişisel anahtar + sorgu (bkz.
+ *  attendance_push_targets). */
+type AttendAction = { k: string; poll: string };
+
+/** Düğmeli yerel bildirimi gösterebilen uygulamaya yalnız veri gider;
+ *  bildirimi uygulama kendisi (Geliyorum / Gelemiyorum) gösterir. */
+function fcmAttendBody(
+  token: string,
+  p: { title: string; body: string; url: string; tag?: string },
+  a: AttendAction,
+) {
+  return {
+    message: {
+      token,
+      data: {
+        kind: "attend",
+        title: p.title,
+        body: p.body,
+        url: p.url,
+        tag: p.tag ?? "",
+        k: a.k,
+        poll: a.poll,
+      },
+      android: { priority: "high", ttl: "86400s" },
+    },
+  };
+}
+
 async function sendFcm(
   sa: ServiceAccount,
   token: string,
   p: { title: string; body: string; url: string; tag?: string },
+  attend?: AttendAction,
 ): Promise<boolean> {
   const access = await fcmAccessToken(sa);
   const sound = soundFor(p);
@@ -95,7 +124,7 @@ async function sendFcm(
         Authorization: `Bearer ${access}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({
+      body: JSON.stringify(attend ? fcmAttendBody(token, p, attend) : {
         message: {
           token,
           notification: { title: p.title, body: p.body },
@@ -151,16 +180,31 @@ Deno.serve(async (req) => {
 
   const { data: subs, error } = await supabase
     .from("push_subscriptions")
-    .select("id, endpoint, p256dh, auth")
+    .select("id, user_id, endpoint, p256dh, auth, caps")
     .in("user_id", ids);
   if (error) return Response.json({ error: error.message }, { status: 500 });
 
-  const message = JSON.stringify({
+  const base = {
     title: p.title,
     body: p.body ?? "",
     url: p.url ?? "/",
     tag: p.tag ?? undefined,
-  });
+  };
+  const message = JSON.stringify(base);
+
+  // Katılım sorgusu: kişiye özel anahtarla bildirimden cevap (kapı açıksa).
+  let attend: Record<string, AttendAction> = {};
+  const attendMatch = /^attend-([0-9a-f-]{36})$/i.exec(p.tag ?? "")?.[1];
+  if (attendMatch) {
+    const { data, error: e2 } = await supabase.rpc("attendance_push_targets", {
+      p_match_id: attendMatch,
+      p_user_ids: ids,
+    });
+    if (e2) console.error("attend targets", e2.message);
+    else attend = (data ?? {}) as Record<string, AttendAction>;
+  }
+  const supaUrl = Deno.env.get("SUPABASE_URL") ?? "";
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
 
   let sent = 0;
   const dead: string[] = [];
@@ -169,12 +213,13 @@ Deno.serve(async (req) => {
       if (s.endpoint.startsWith("fcm:")) {
         if (!fcmAccount) return;
         try {
-          const ok = await sendFcm(fcmAccount, s.endpoint.slice(4), {
-            title: p.title,
-            body: p.body ?? "",
-            url: p.url ?? "/",
-            tag: p.tag,
-          });
+          const a = attend[s.user_id];
+          const ok = await sendFcm(
+            fcmAccount,
+            s.endpoint.slice(4),
+            { title: p.title, body: p.body ?? "", url: p.url ?? "/", tag: p.tag },
+            a && (s.caps ?? []).includes("attend_actions") ? a : undefined,
+          );
           if (ok) sent++;
           else dead.push(s.id);
         } catch (e) {
@@ -185,7 +230,12 @@ Deno.serve(async (req) => {
       try {
         await webpush.sendNotification(
           { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
-          message,
+          attend[s.user_id]
+            ? JSON.stringify({
+              ...base,
+              attend: { ...attend[s.user_id], api: supaUrl, key: anonKey },
+            })
+            : message,
           { TTL: 60 * 60 * 24, urgency: "high" },
         );
         sent++;

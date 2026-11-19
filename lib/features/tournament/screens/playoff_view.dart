@@ -15,6 +15,7 @@ import '../../match/widgets/penalty_badge.dart';
 import '../../team/models/team.dart';
 import '../../team/utils/standings.dart';
 import '../models/league_format.dart';
+import '../../../core/utils/string_utils.dart';
 
 /// Oluşturulmuş kupa eşleşmeleri (`cup_brackets`).
 class CupBracket {
@@ -161,7 +162,7 @@ class _PlayoffViewState extends State<PlayoffView> {
   static const _line = Color(0xFF334155);
   static const _muted = Color(0xFF94A3B8);
   static const _gold = Color(0xFFFBBF24);
-  static const _green = Color(0xFF10B981);
+  static Color get _green => kAdminAccent;
   static const _red = Color(0xFFF87171);
 
   late final Stream<List<Map<String, dynamic>>> _matches = watchTableRows(
@@ -590,7 +591,7 @@ class _PlayoffViewState extends State<PlayoffView> {
               width: boxW,
               height: _headH,
               child: Text(
-                FormatCup.roundName(rounds[r].length * 2).toUpperCase(),
+                FormatCup.roundName(rounds[r].length * 2).trUpper,
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   color: _muted,

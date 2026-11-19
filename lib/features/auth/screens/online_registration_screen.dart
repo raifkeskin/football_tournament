@@ -172,7 +172,7 @@ class _AccountRequestFormState extends State<_AccountRequestForm> {
           decoration: adminCardDecoration(),
           child: Column(
             children: [
-              const Icon(
+              Icon(
                 Icons.mark_chat_read_outlined,
                 color: kAdminAccent,
                 size: 48,
@@ -303,7 +303,7 @@ class _AccountRequestFormState extends State<_AccountRequestForm> {
                           builder: (_) => const ForgotPasswordScreen(),
                         ),
                       ),
-                child: const Text(
+                child: Text(
                   'Hesabım var, şifremi unuttum',
                   style: TextStyle(
                     color: kAdminAccent,

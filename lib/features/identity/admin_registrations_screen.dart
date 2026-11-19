@@ -3,18 +3,34 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
+import '../player/widgets/player_card.dart' show showPlayerCard;
 import 'verified_badge.dart';
+import '../../core/utils/string_utils.dart';
 
 /// Kayıtlar (yalnız admin): uygulamadan açılan hesaplar, en yeni üstte.
-class AdminRegistrationsScreen extends StatefulWidget {
+/// İstatistikler ekranının Kayıtlar sekmesinde gösterilir.
+class AdminRegistrationsScreen extends StatelessWidget {
   const AdminRegistrationsScreen({super.key});
 
   @override
-  State<AdminRegistrationsScreen> createState() =>
-      _AdminRegistrationsScreenState();
+  Widget build(BuildContext context) => const AdminPageScaffold(
+    title: 'Kayıtlar',
+    body: AdminRegistrationsView(),
+  );
 }
 
-class _AdminRegistrationsScreenState extends State<AdminRegistrationsScreen> {
+/// Kayıt listesi (filtre çipleri + satırlar); [onCount] toplam kayıt sayısını
+/// bildirir (sekme başlığı için).
+class AdminRegistrationsView extends StatefulWidget {
+  const AdminRegistrationsView({super.key, this.onCount});
+
+  final ValueChanged<int>? onCount;
+
+  @override
+  State<AdminRegistrationsView> createState() => _AdminRegistrationsViewState();
+}
+
+class _AdminRegistrationsViewState extends State<AdminRegistrationsView> {
   List<Map<String, dynamic>> _items = const [];
   bool _loading = true;
   String? _error;
@@ -41,6 +57,7 @@ class _AdminRegistrationsScreenState extends State<AdminRegistrationsScreen> {
         _loading = false;
         _error = null;
       });
+      widget.onCount?.call(_items.length);
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -54,16 +71,26 @@ class _AdminRegistrationsScreenState extends State<AdminRegistrationsScreen> {
   static String _kindLabel(String k) => switch (k) {
     'player' => 'Futbolcu',
     'fan' => 'Taraftar',
-    'organizer' => 'Sorumlu',
+    'manager' => 'Takım Sorumlusu',
+    'owner' => 'Kurucu/Bölge',
     _ => 'Diğer',
   };
 
   static Color _kindColor(String k) => switch (k) {
     'player' => const Color(0xFF34D399),
     'fan' => const Color(0xFFA78BFA),
-    'organizer' => const Color(0xFFFBBF24),
+    'manager' => const Color(0xFF38BDF8),
+    'owner' => const Color(0xFFFBBF24),
     _ => kAdminMuted,
   };
+
+  /// Kişinin bütün rolleri (sunucu 'roles'; eski yanıtta 'kind').
+  static List<String> _roles(Map<String, dynamic> r) {
+    final v = r['roles'];
+    if (v is List && v.isNotEmpty) return [for (final e in v) e.toString()];
+    final k = (r['kind'] ?? '').toString();
+    return [k == 'organizer' ? 'owner' : k];
+  }
 
   static String _phone(String raw) => raw.length == 10
       ? '0 ${raw.substring(0, 3)} ${raw.substring(3, 6)} '
@@ -102,90 +129,101 @@ class _AdminRegistrationsScreenState extends State<AdminRegistrationsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Tümü her kişiyi bir kez sayar; rol çipleri süzgeçtir (bir kişi birden
+    // çok rolde olabilir, çiplerin toplamı Tümü'nden büyük olabilir).
     final shown = _filter == 'all'
         ? _items
         : [
             for (final r in _items)
-              if (r['kind'] == _filter) r,
+              if (_roles(r).contains(_filter)) r,
           ];
-    int count(String k) =>
-        k == 'all' ? _items.length : _items.where((r) => r['kind'] == k).length;
-    return AdminPageScaffold(
-      title: 'Kayıtlar',
-      body: RefreshIndicator(
-        onRefresh: _load,
-        child: _loading
-            ? const Center(child: CircularProgressIndicator())
-            : ListView(
-                padding: const EdgeInsets.fromLTRB(14, 10, 14, 32),
-                children: [
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        for (final f in const [
-                          ('all', 'Tümü'),
-                          ('player', 'Futbolcu'),
-                          ('fan', 'Taraftar'),
-                          ('organizer', 'Sorumlu'),
-                        ])
-                          Padding(
-                            padding: const EdgeInsets.only(right: 8),
-                            child: ChoiceChip(
-                              // Sekme adının altında o türdeki kayıt sayısı.
-                              label: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(f.$2),
-                                  Text(
-                                    '${count(f.$1)}',
-                                    style: const TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w900,
-                                    ),
+    int count(String k) => k == 'all'
+        ? _items.length
+        : _items.where((r) => _roles(r).contains(k)).length;
+    final multi = _items.where((r) => _roles(r).length > 1).length;
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 32),
+              children: [
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      for (final f in const [
+                        ('all', 'Tümü'),
+                        ('player', 'Futbolcu'),
+                        ('manager', 'Takım Sorumlusu'),
+                        ('owner', 'Kurucu/Bölge'),
+                        ('fan', 'Taraftar'),
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            // Sekme adının altında o türdeki kayıt sayısı.
+                            label: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(f.$2),
+                                Text(
+                                  '${count(f.$1)}',
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w900,
                                   ),
-                                ],
-                              ),
-                              selected: _filter == f.$1,
-                              onSelected: (_) => setState(() => _filter = f.$1),
+                                ),
+                              ],
                             ),
+                            selected: _filter == f.$1,
+                            onSelected: (_) => setState(() => _filter = f.$1),
                           ),
-                      ],
+                        ),
+                    ],
+                  ),
+                ),
+                if (multi > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6, left: 2),
+                    child: Text(
+                      '$multi kişi birden çok rolde',
+                      style: const TextStyle(color: kAdminMuted, fontSize: 12),
                     ),
                   ),
-                  const SizedBox(height: 8),
-                  if (_error != null)
-                    Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Text(
-                        _error!,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(color: kAdminMuted),
-                      ),
-                    )
-                  else if (shown.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 60),
-                      child: Text(
-                        'Kayıt yok.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(color: kAdminMuted),
-                      ),
-                    )
-                  else
-                    for (final r in shown) _row(r),
-                ],
-              ),
-      ),
+                const SizedBox(height: 8),
+                if (_error != null)
+                  Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      _error!,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: kAdminMuted),
+                    ),
+                  )
+                else if (shown.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 60),
+                    child: Text(
+                      'Kayıt yok.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: kAdminMuted),
+                    ),
+                  )
+                else
+                  for (final r in shown) _row(r),
+              ],
+            ),
     );
   }
 
   Widget _row(Map<String, dynamic> r) {
-    final kind = (r['kind'] ?? '').toString();
     final name = (r['name'] ?? '').toString().trim();
     final phone = (r['phone'] ?? '').toString();
-    final c = _kindColor(kind);
-    return Container(
+    final roles = _roles(r);
+    final c = _kindColor(roles.first);
+    final playerId = (r['player_id'] ?? '').toString();
+    final card = Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -204,7 +242,7 @@ class _AdminRegistrationsScreenState extends State<AdminRegistrationsScreen> {
               shape: BoxShape.circle,
             ),
             child: Text(
-              name.isEmpty ? '?' : name.characters.first.toUpperCase(),
+              name.isEmpty ? '?' : name.characters.first.trUpper,
               style: TextStyle(color: c, fontWeight: FontWeight.w900),
             ),
           ),
@@ -241,23 +279,40 @@ class _AdminRegistrationsScreenState extends State<AdminRegistrationsScreen> {
               ],
             ),
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: c.withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Text(
-              _kindLabel(kind),
-              style: TextStyle(
-                color: c,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              for (final k in roles)
+                Container(
+                  margin: const EdgeInsets.symmetric(vertical: 1.5),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _kindColor(k).withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    _kindLabel(k),
+                    style: TextStyle(
+                      color: _kindColor(k),
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+            ],
           ),
         ],
       ),
+    );
+    if (playerId.isEmpty) return card;
+    // Futbolcu: dokununca oyuncu kartı açılır.
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => showPlayerCard(context, playerKey: playerId),
+      child: card,
     );
   }
 }

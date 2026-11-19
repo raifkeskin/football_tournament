@@ -49,8 +49,10 @@ class IdCardKey {
   );
 }
 
-/// Çipten okunan kimlik bilgileri. Çipteki adlar Türkçe karakter içermez
-/// ("SIMSEK"); eşleştirme sunucuda Türkçe karakterler katlanarak yapılır.
+/// Çipten okunan kimlik bilgileri. Ad ve soyad büyük harflidir: çipin
+/// DG11'inden okunduysa Türkçe karakterlidir ("ŞİMŞEK", [turkish]), değilse
+/// DG1'deki harfsiz yazımdır ("SIMSEK"). Eşleştirme sunucuda Türkçe
+/// karakterler katlanarak yapılır.
 class IdCardData {
   const IdCardData({
     required this.firstName,
@@ -58,6 +60,7 @@ class IdCardData {
     required this.birthDate,
     required this.tc,
     this.chipless = false,
+    this.turkish = true,
   });
 
   final String firstName;
@@ -68,7 +71,66 @@ class IdCardData {
   /// Çip okunamadı; bilgiler arka yüzdeki satırlardan geldi (turuncu tik).
   final bool chipless;
 
+  /// Ad Türkçe karakterli kaynaktan mı geldi (DG11 ya da kullanıcı
+  /// düzeltmesi). false: DG1 harfsiz yazımı; I'nın i mi ı mı olduğu belli
+  /// değil.
+  final bool turkish;
+
   String get fullName => '$firstName $lastName'.trim();
+
+  /// Kayıt biçimi: "Bilge Kağan" / "Keskin".
+  String get firstNameTitle => idNameCase(firstName, turkish: turkish);
+  String get lastNameTitle => idNameCase(lastName, turkish: turkish);
+}
+
+/// Kimlikteki büyük harfli adı kayıt biçimine çevirir: her kelimenin ilk
+/// harfi büyük, kalanı küçük; Türkçe kurala göre (İ→i, I→ı). [turkish]
+/// false ise (DG1 harfsiz yazımı) I, i olarak küçültülür ("KESKIN" →
+/// "Keskin"); ı gerekiyorsa kullanıcı ya da sunucu sözlüğü düzeltir.
+String idNameCase(String s, {bool turkish = true}) {
+  String lower(String x) => turkish
+      ? x.replaceAll('I', 'ı').replaceAll('İ', 'i').toLowerCase()
+      : x.replaceAll('İ', 'i').toLowerCase();
+  String upper(String x) =>
+      x.replaceAll('i', 'İ').replaceAll('ı', 'I').toUpperCase();
+  return s
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((w) => w.isNotEmpty)
+      .map((w) {
+        final l = lower(w);
+        return upper(l.substring(0, 1)) + l.substring(1);
+      })
+      .join(' ');
+}
+
+/// DG1 / arka yüz yazımındaki OE ve UE'yi Ö ve Ü'ye çevirir ("OEZDEMIR" →
+/// "ÖZDEMIR"); Türkçe adlarda OE / UE harf dizisi geçmez.
+String mrzToTurkish(String s) => s.replaceAll('OE', 'Ö').replaceAll('UE', 'Ü');
+
+/// DG11 tam adı ("KESKİN<<RAİF", "ÖZDEMİR<<HAMZA<BERKAY") ad ve soyada
+/// ayrılır. Harfleri sadeleştirilince DG1'deki adla başlamıyorsa (yanlış
+/// alan / bozuk veri) null.
+({String first, String last})? dg11NameOf(
+  String? full, {
+  required String mrzFirst,
+  required String mrzLast,
+}) {
+  final raw = (full ?? '').trim();
+  final i = raw.indexOf('<<');
+  if (i <= 0) return null;
+  String clean(String x) =>
+      x.replaceAll('<', ' ').trim().replaceAll(RegExp(r'\s+'), ' ');
+  final last = clean(raw.substring(0, i));
+  final first = clean(raw.substring(i + 2));
+  if (first.isEmpty || last.isEmpty) return null;
+  bool same(String dg11, String mrz) {
+    final m = idFold(mrz.replaceAll('<', ' ').trim());
+    return m.isNotEmpty && idFold(dg11).startsWith(m);
+  }
+
+  if (!same(first, mrzFirst) || !same(last, mrzLast)) return null;
+  return (first: first, last: last);
 }
 
 enum NfcState { available, disabled, unsupported }
@@ -306,5 +368,10 @@ String idFold(String s) {
   for (final ch in s.trim().split('')) {
     b.write(map[ch] ?? ch.toUpperCase());
   }
-  return b.toString().replaceAll(RegExp(r'\s+'), ' ');
+  // DG1 / arka yüz Ö ve Ü'yü OE / UE yazabilir: ikisi de aynı sayılır.
+  return b
+      .toString()
+      .replaceAll('OE', 'O')
+      .replaceAll('UE', 'U')
+      .replaceAll(RegExp(r'\s+'), ' ');
 }

@@ -34,6 +34,7 @@ import '../../team/models/team.dart';
 import '../../../core/utils/team_name.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../../core/services/app_session.dart';
+import '../../../core/services/photo_save.dart';
 import '../widgets/match_schedule_dialog.dart';
 import '../../../core/services/app_settings.dart';
 import '../../../core/services/image_upload_service.dart';
@@ -44,6 +45,7 @@ import '../../../core/services/service_locator.dart';
 import 'admin_match_event_screen.dart';
 import '../../tournament/screens/formation_tab.dart';
 import '../../share/poster_background.dart';
+import '../../sponsors/sponsor.dart';
 import '../../share/player_season_poster.dart';
 import '../../share/lineup_poster.dart';
 import '../../share/match_poster.dart';
@@ -87,12 +89,16 @@ import '../../../core/services/video_link.dart';
 import '../../../core/widgets/youtube_player_page.dart'
     show
         openYoutubeClip,
+        openYoutubeExternally,
         openYoutubeInApp,
+        prefetchYoutubeEmbeddable,
+        youtubeOpensExternally,
         youtubePlayerOrigin,
         youtubeVideoId,
         YoutubePlayerFrame;
 import '../utils/season_match_settings.dart';
 import '../../team/screens/groups_screen.dart' show StandingsView;
+import '../../../core/services/app_accent.dart';
 
 // --- YARDIMCI WIDGETLAR ---
 
@@ -575,7 +581,7 @@ class _MatchFlowBarState extends State<_MatchFlowBar> {
           customBorder: const StadiumBorder(),
           onTap: _busy ? null : onTap,
           child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: header ? 12 : 14),
+            padding: EdgeInsets.symmetric(horizontal: header ? 10 : 14),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -608,11 +614,16 @@ class _MatchFlowBarState extends State<_MatchFlowBar> {
     );
 
     if (header) {
-      return pill(
-        label: next!.label,
-        icon: next.icon,
-        color: next.color,
-        onTap: () => _run(next.action),
+      // Orta sütun dar (118): düğme yazının uzunluğu kadar genişler, sığmazsa
+      // bütün olarak küçülür — harfler kenar çizgisinin üstüne taşmaz.
+      return FittedBox(
+        fit: BoxFit.scaleDown,
+        child: pill(
+          label: next!.label,
+          icon: next.icon,
+          color: next.color,
+          onTap: () => _run(next.action),
+        ),
       );
     }
     return Row(
@@ -1142,12 +1153,12 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                         const SizedBox(width: 8),
                         InkWell(
                           onTap: () => _openPitchLocation(context, location),
-                          child: const Padding(
+                          child: Padding(
                             padding: EdgeInsets.symmetric(vertical: 1),
                             child: Text(
                               'Yol tarifi ›',
                               style: TextStyle(
-                                color: Color(0xFF34D399),
+                                color: AppAccent.light,
                                 fontSize: 10.5,
                                 fontWeight: FontWeight.w800,
                                 shadows: _hdrShadow,
@@ -2004,7 +2015,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                                     controller: _tabController,
                                     dividerColor: Colors.transparent,
                                     indicatorSize: TabBarIndicatorSize.tab,
-                                    indicatorColor: const Color(0xFF10B981),
+                                    indicatorColor: kAdminAccent,
                                     indicatorWeight: 3,
                                     labelColor: Colors.white,
                                     unselectedLabelColor: Colors.white60,
@@ -2490,11 +2501,9 @@ class _MediaAdderDialogState extends State<_MediaAdderDialog> {
       margin: const EdgeInsets.only(top: 10),
       padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
       decoration: BoxDecoration(
-        color: const Color(0xFF10B981).withValues(alpha: 0.08),
+        color: kAdminAccent.withValues(alpha: 0.08),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: const Color(0xFF10B981).withValues(alpha: 0.35),
-        ),
+        border: Border.all(color: kAdminAccent.withValues(alpha: 0.35)),
       ),
       child: Row(
         children: [
@@ -2502,10 +2511,10 @@ class _MediaAdderDialogState extends State<_MediaAdderDialog> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'Otomatik eklensin',
                   style: TextStyle(
-                    color: Color(0xFF6EE7B7),
+                    color: AppAccent.light,
                     fontSize: 13,
                     fontWeight: FontWeight.w800,
                   ),
@@ -2530,7 +2539,7 @@ class _MediaAdderDialogState extends State<_MediaAdderDialog> {
           ),
           IconButton(
             tooltip: 'Başlığı kopyala',
-            icon: const Icon(Icons.copy_rounded, color: Color(0xFF6EE7B7)),
+            icon: Icon(Icons.copy_rounded, color: AppAccent.light),
             onPressed: () async {
               await Clipboard.setData(ClipboardData(text: _broadcastTitle));
               if (!mounted) return;
@@ -3919,41 +3928,7 @@ class _PhotoGalleryScreenState extends State<_PhotoGalleryScreen> {
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _downloading = true);
     try {
-      final res = await http.get(Uri.parse(url));
-      if (res.statusCode != 200) throw Exception('HTTP ${res.statusCode}');
-      final name = 'ligmasasi_${DateTime.now().millisecondsSinceEpoch}';
-      if (kIsWeb) {
-        await XFile.fromData(
-          res.bodyBytes,
-          mimeType: 'image/jpeg',
-          name: '$name.jpg',
-        ).saveTo('$name.jpg');
-        messenger.showSnackBar(
-          const SnackBar(content: Text('Fotoğraf indirildi.')),
-        );
-      } else {
-        if (!await Gal.hasAccess(toAlbum: false)) {
-          await Gal.requestAccess(toAlbum: false);
-        }
-        await Gal.putImageBytes(res.bodyBytes, name: name);
-        messenger.showSnackBar(
-          const SnackBar(content: Text('Fotoğraf galeriye kaydedildi.')),
-        );
-      }
-    } on GalException catch (e) {
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            e.type == GalExceptionType.accessDenied
-                ? 'Galeriye kaydetmek için fotoğraf izni gerekli.'
-                : 'Kaydedilemedi: ${e.type.message}',
-          ),
-        ),
-      );
-    } catch (_) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Fotoğraf indirilemedi.')),
-      );
+      await savePhotoToGallery(url, messenger);
     } finally {
       if (mounted) setState(() => _downloading = false);
     }
@@ -4161,16 +4136,30 @@ class _YoutubeVideoViewState extends State<_YoutubeVideoView> {
   YoutubePlayerController? _controller;
 
   @override
+  void initState() {
+    super.initState();
+    // Gömme izni arka planda sorulur; dokununca sonuç hazır olur.
+    prefetchYoutubeEmbeddable(widget.url);
+  }
+
+  @override
   void dispose() {
     _controller?.close();
     super.dispose();
   }
 
-  void _play(String? id) {
+  Future<void> _play(String? id) async {
     if (id == null) {
       _openYoutubeExternally(context, widget.url);
       return;
     }
+    // Kanal gömmeye izin vermiyor (sonuç sayfa açılınca soruldu): doğrudan
+    // YouTube'a gider, kullanıcı hata ekranı görmez.
+    if (await youtubeOpensExternally(widget.url)) {
+      if (mounted) await openYoutubeExternally(context, widget.url);
+      return;
+    }
+    if (!mounted) return;
     // Telefon uygulamasında oynatıcı, açılır panel/kaydırma alanı içinde
     // (WebView) donuk kalıyordu: tam ekran ayrı sayfada açılır.
     if (!kIsWeb) {
@@ -4409,6 +4398,29 @@ class _LiveStreamPanelState extends State<_LiveStreamPanel> {
                           color: Colors.white,
                           fontWeight: FontWeight.w800,
                           fontSize: 13.5,
+                        ),
+                      ),
+                    ),
+                    // Uygulama içinde oynamayan yayınlar için (kanal
+                    // gömmeye izin vermiyor) YouTube'a geçiş.
+                    TextButton.icon(
+                      onPressed: () =>
+                          openYoutubeExternally(context, stream.url),
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                      ),
+                      icon: const Icon(
+                        Icons.smart_display_rounded,
+                        color: Color(0xFFFF3B30),
+                        size: 20,
+                      ),
+                      label: const Text(
+                        "YouTube'da aç",
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12.5,
                         ),
                       ),
                     ),
@@ -5210,15 +5222,30 @@ class _LineupTabState extends State<_LineupTab>
           icon: Icons.lock_clock_rounded,
           onTap: () {},
         ),
-      if (canShare)
-        _SpeedDialAction(
-          label: 'Kadro Afişini Paylaş',
-          icon: Icons.ios_share_rounded,
-          onTap: () => _shareLineup(view),
-        ),
     ];
-    if (actions.isEmpty) return const SizedBox.shrink();
-    return _SpeedDialFab(key: ValueKey('lineup_fab_$view'), actions: actions);
+    if (!canShare) {
+      if (actions.isEmpty) return const SizedBox.shrink();
+      return _SpeedDialFab(key: ValueKey('lineup_fab_$view'), actions: actions);
+    }
+    // Afiş yalnız ilk 11 tamamlanınca (VS görünümüyle aynı kural).
+    return StreamBuilder<List<MatchRosterModel>>(
+      stream: _rosterStream(view),
+      initialData: _rosterLast[view],
+      builder: (context, snap) {
+        final xi = (snap.data ?? const []).where((r) => r.isStarting).length;
+        final all = [
+          ...actions,
+          if (xi >= _startingCount)
+            _SpeedDialAction(
+              label: 'Kadro Afişini Paylaş',
+              icon: Icons.ios_share_rounded,
+              onTap: () => _shareLineup(view),
+            ),
+        ];
+        if (all.isEmpty) return const SizedBox.shrink();
+        return _SpeedDialFab(key: ValueKey('lineup_fab_$view'), actions: all);
+      },
+    );
   }
 
   /// Olay ekle (puana etki eden anlar): yetkiliye, maç bittikten sonra.
@@ -7426,12 +7453,12 @@ class _MinutelessSummary extends StatelessWidget {
               storyUrl: c.storyUrl,
               title: r.name.isEmpty ? 'Gol' : r.name,
             ),
-            child: const Padding(
+            child: Padding(
               padding: EdgeInsets.all(2),
               child: Icon(
                 Icons.play_circle_fill_rounded,
                 size: 20,
-                color: Color(0xFF10B981),
+                color: kAdminAccent,
               ),
             ),
           ),
@@ -7674,7 +7701,7 @@ class _DetailEventTile extends StatelessWidget {
     final c = clip!;
     return Builder(
       builder: (context) => Material(
-        color: const Color(0xFF10B981).withValues(alpha: 0.18),
+        color: kAdminAccent.withValues(alpha: 0.18),
         child: InkWell(
           onTap: () => openYoutubeClip(
             context,
@@ -7685,13 +7712,13 @@ class _DetailEventTile extends StatelessWidget {
             storyUrl: c.storyUrl,
             title: title.isEmpty ? 'Gol' : "$minute' $title",
           ),
-          child: const SizedBox(
+          child: SizedBox(
             width: 38,
             child: Center(
               child: Icon(
                 Icons.play_arrow_rounded,
                 size: 26,
-                color: Color(0xFF34D399),
+                color: AppAccent.light,
               ),
             ),
           ),
@@ -8817,8 +8844,25 @@ Future<void> shareMatchPoster(
     }
     if (!context.mounted) return;
   }
-  // Sorumlular afişi (yeni; şimdilik yalnız admin): iki takımın sorumlusu.
-  final managersOn = session.isAdmin;
+  // Sorumlular afişi: sunucudaki anahtarla açılır (kapalıyken kimse
+  // görmez, admin dahil).
+  final managersOn = designs && AppSettings.matchPosterManagersEnabled.value;
+  // Turnuvanın sponsorları (Sorumlular dışındaki tasarımlarda beyaz bant;
+  // anahtar kapalıyken yalnız admin).
+  var sponsors = const <Sponsor>[];
+  if (designs &&
+      (session.isAdmin || AppSettings.matchPosterSponsorsEnabled.value)) {
+    // Cihazdaki son liste (ana sayfa şeridi günceller); yoksa sunucudan.
+    try {
+      sponsors =
+          (await SponsorFeed.cached(m.leagueId) ??
+                  await SponsorFeed.fetch(m.leagueId))
+              .sponsors;
+    } catch (_) {
+      // Okunamazsa afiş sponsorsuz.
+    }
+    if (!context.mounted) return;
+  }
   final managers = <String, PosterManager>{};
   if (managersOn) {
     try {
@@ -8855,6 +8899,7 @@ Future<void> shareMatchPoster(
     imageUrls: const [],
     designsEnabled: designs,
     managersEnabled: managersOn,
+    sponsors: sponsors,
     info: MatchPosterInfo(
       leagueName: leagueName,
       leagueLogo: leagueLogo,
@@ -8868,7 +8913,8 @@ Future<void> shareMatchPoster(
       homeManager: managers[m.homeTeamId],
       awayManager: managers[m.awayTeamId],
     ),
-    classic: MatchPoster(
+    classic: (sp) => MatchPoster(
+      sponsors: sp,
       leagueName: leagueName,
       leagueLogo: leagueLogo,
       groupName: groupName,
@@ -8930,7 +8976,7 @@ class _GoalScoreChip extends StatelessWidget {
       color: on ? const Color(0xFF273449) : null,
       border: Border(
         bottom: BorderSide(
-          color: on ? (color ?? const Color(0xFF10B981)) : Colors.transparent,
+          color: on ? (color ?? kAdminAccent) : Colors.transparent,
           width: 2,
         ),
       ),

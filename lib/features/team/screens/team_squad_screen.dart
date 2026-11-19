@@ -60,6 +60,7 @@ import '../../admin/services/approval_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 
 import '../../../core/utils/reveal_search.dart';
+import '../../../core/services/app_accent.dart';
 
 class TeamSquadScreen extends StatefulWidget {
   final String teamId;
@@ -538,7 +539,7 @@ Future<void> showSquadBulkUploadDialog({
                       ],
                       if (busy) ...[
                         const SizedBox(height: 14),
-                        const LinearProgressIndicator(color: kAdminAccent),
+                        LinearProgressIndicator(color: kAdminAccent),
                       ],
                       const SizedBox(height: 22),
                       AdminPrimaryButton(
@@ -675,10 +676,10 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                     icon: Icons.error_rounded,
                     color: Color(0xFFFBBF24),
                   )
-                : const Icon(
+                : Icon(
                     Icons.check_circle_rounded,
                     size: 21,
-                    color: Color(0xFF6EE7B7),
+                    color: AppAccent.light,
                   ),
           ],
         );
@@ -699,7 +700,7 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
           const SizedBox(width: 6),
           Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               color: _squadAccent,
               fontSize: 12,
               fontWeight: FontWeight.w800,
@@ -711,11 +712,8 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
     );
   }
 
-  Widget _infoBox(
-    String text, {
-    Color color = _squadAccent,
-    List<String> bold = const [],
-  }) {
+  Widget _infoBox(String text, {Color? color, List<String> bold = const []}) {
+    final tone = color ?? _squadAccent;
     // [bold] içindeki ifadeler kalın yazılır.
     final spans = <TextSpan>[];
     var rest = text;
@@ -745,9 +743,9 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
+        color: tone.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withValues(alpha: 0.35)),
+        border: Border.all(color: tone.withValues(alpha: 0.35)),
       ),
       child: Text.rich(
         TextSpan(children: spans),
@@ -959,7 +957,7 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Padding(
+                            Padding(
                               padding: EdgeInsets.only(top: 6, right: 8),
                               child: Icon(
                                 Icons.circle,
@@ -1557,8 +1555,8 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
           ),
           FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFF10B981),
-              foregroundColor: Colors.white,
+              backgroundColor: kAdminAccent,
+              foregroundColor: kAdminOnAccent,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10),
               ),
@@ -2151,7 +2149,7 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                       heroTag: null,
                       tooltip: 'Futbolcu ara',
                       backgroundColor: _squadAccent,
-                      foregroundColor: Colors.white,
+                      foregroundColor: kAdminOnAccent,
                       onPressed: () {
                         setState(() => _rosterSearchOpen = true);
                         revealSearchField(_rosterSearchFocus);
@@ -2476,7 +2474,7 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: _squadAccent),
+            borderSide: BorderSide(color: _squadAccent),
           ),
         ),
       ),
@@ -2655,7 +2653,7 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                     for (final p in pending) _idTarget(p, seasonId),
                   ]),
                   style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF10B981),
+                    backgroundColor: kAdminAccent,
                     foregroundColor: const Color(0xFF04130D),
                     padding: const EdgeInsets.symmetric(horizontal: 11),
                     minimumSize: const Size(0, 34),
@@ -4725,9 +4723,9 @@ class _FootballerLicenseScreenState extends State<FootballerLicenseScreen> {
   }
 
   Widget _serverList(bool isAdmin) {
-    const accent = Color(0xFF10B981);
+    final accent = kAdminAccent;
     if (_initial) {
-      return const Center(child: CircularProgressIndicator(color: accent));
+      return Center(child: CircularProgressIndicator(color: accent));
     }
     if (_error != null && _rows.isEmpty) {
       return Center(
@@ -4794,7 +4792,7 @@ class _FootballerLicenseScreenState extends State<FootballerLicenseScreen> {
           }
           final k = i - head;
           if (k >= _rows.length) {
-            return const Padding(
+            return Padding(
               padding: EdgeInsets.symmetric(vertical: 16),
               child: Center(
                 child: SizedBox(
@@ -4823,7 +4821,7 @@ class _FootballerLicenseScreenState extends State<FootballerLicenseScreen> {
   Widget build(BuildContext context) {
     final session = AppSession.of(context).value;
     final isAdmin = session.isAdmin;
-    const accent = Color(0xFF10B981);
+    final accent = kAdminAccent;
 
     return BandBackPage(
       subtitle: 'Lisans Yönetimi',
@@ -4840,7 +4838,7 @@ class _FootballerLicenseScreenState extends State<FootballerLicenseScreen> {
                 heroTag: null,
                 tooltip: 'Oyuncu ara',
                 backgroundColor: accent,
-                foregroundColor: Colors.white,
+                foregroundColor: kAdminOnAccent,
                 onPressed: () {
                   setState(() => _searchOpen = true);
                   revealSearchField(_searchFocus);
@@ -4886,7 +4884,7 @@ class _FootballerLicenseScreenState extends State<FootballerLicenseScreen> {
                             isDense: true,
                             hintText: 'Oyuncu ara',
                             hintStyle: const TextStyle(color: Colors.white54),
-                            prefixIcon: const Icon(Icons.search, color: accent),
+                            prefixIcon: Icon(Icons.search, color: accent),
                             suffixIcon: IconButton(
                               tooltip: 'Aramayı kapat',
                               icon: const Icon(
@@ -4914,7 +4912,7 @@ class _FootballerLicenseScreenState extends State<FootballerLicenseScreen> {
                             ),
                             focusedBorder: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(14),
-                              borderSide: const BorderSide(color: accent),
+                              borderSide: BorderSide(color: accent),
                             ),
                           ),
                           onChanged: _onSearch,
@@ -4938,7 +4936,7 @@ class _FootballerLicenseScreenState extends State<FootballerLicenseScreen> {
     ConsentStatus? consent,
     bool free = false,
   }) {
-    const accent = Color(0xFF10B981);
+    final accent = kAdminAccent;
     final photo = _normalizeUrl((p.photoUrl ?? '').trim());
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
@@ -4968,11 +4966,7 @@ class _FootballerLicenseScreenState extends State<FootballerLicenseScreen> {
                       )
                     : CircleAvatar(
                         backgroundColor: accent.withValues(alpha: 0.12),
-                        child: const Icon(
-                          Icons.person,
-                          size: 20,
-                          color: accent,
-                        ),
+                        child: Icon(Icons.person, size: 20, color: accent),
                       ),
               ),
               const SizedBox(width: 12),
@@ -5057,7 +5051,7 @@ class _FootballerLicenseScreenState extends State<FootballerLicenseScreen> {
 // Kadro listesi: özet kartı, mevki bölümleri, forma no rozeti
 // ---------------------------------------------------------------------------
 
-const _squadAccent = Color(0xFF10B981);
+Color get _squadAccent => kAdminAccent;
 const _squadMuted = Color(0xFF94A3B8);
 const _squadCard = Color(0xFF1E293B);
 
@@ -5146,7 +5140,7 @@ class _SquadSection extends StatelessWidget {
                         .replaceAll('i', 'İ')
                         .replaceAll('ı', 'I')
                         .toUpperCase(),
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: _squadAccent,
                       fontSize: 12,
                       fontWeight: FontWeight.w800,
@@ -5350,7 +5344,7 @@ class _SquadSummaryCard extends StatelessWidget {
                                       ),
                                     ),
                                     if (onPickSeason != null)
-                                      const Icon(
+                                      Icon(
                                         Icons.expand_more_rounded,
                                         size: 17,
                                         color: _squadAccent,
@@ -5507,7 +5501,7 @@ class _SquadSummaryCard extends StatelessWidget {
                             ),
                           ),
                         ],
-                        const Icon(
+                        Icon(
                           Icons.expand_more_rounded,
                           size: 18,
                           color: _squadAccent,
@@ -5711,7 +5705,7 @@ class _SeasonPlayerPickerState extends State<_SeasonPlayerPicker> {
                     color: kAdminAccent.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.person_search_rounded,
                     color: kAdminAccent,
                     size: 22,
@@ -5757,10 +5751,7 @@ class _SeasonPlayerPickerState extends State<_SeasonPlayerPicker> {
               decoration: InputDecoration(
                 hintText: 'Futbolcu adı (en az 3 harf)',
                 hintStyle: const TextStyle(color: Colors.white38),
-                prefixIcon: const Icon(
-                  Icons.search_rounded,
-                  color: kAdminAccent,
-                ),
+                prefixIcon: Icon(Icons.search_rounded, color: kAdminAccent),
                 suffixIcon: _searchController.text.isEmpty
                     ? null
                     : IconButton(
@@ -5784,7 +5775,7 @@ class _SeasonPlayerPickerState extends State<_SeasonPlayerPicker> {
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
-                  borderSide: const BorderSide(color: kAdminAccent),
+                  borderSide: BorderSide(color: kAdminAccent),
                 ),
                 disabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(14),
@@ -5832,7 +5823,7 @@ class _SeasonPlayerPickerState extends State<_SeasonPlayerPicker> {
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: kAdminAccent,
-                  foregroundColor: Colors.white,
+                  foregroundColor: kAdminOnAccent,
                   disabledBackgroundColor: Colors.white.withValues(alpha: 0.08),
                   disabledForegroundColor: Colors.white38,
                   shape: RoundedRectangleBorder(
@@ -5882,9 +5873,7 @@ class _SeasonPlayerPickerState extends State<_SeasonPlayerPicker> {
       );
     }
     if (_loading) {
-      return const Center(
-        child: CircularProgressIndicator(color: kAdminAccent),
-      );
+      return Center(child: CircularProgressIndicator(color: kAdminAccent));
     }
     if (_error != null) {
       return _PickerHint(

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../../core/services/service_locator.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../models/match.dart';
+import '../../../core/widgets/admin_page.dart';
 
 /// Hızlı skor girişi: skoru yazıp maçı "Bitti" yapar (fikstür kartı ve maç
 /// detayı ortak kullanır).
@@ -23,7 +24,7 @@ Future<void> showQuickScoreDialog(
   required String awayName,
   VoidCallback? onSaved,
 }) async {
-  const accent = Color(0xFF10B981);
+  final accent = kAdminAccent;
   final matchService = ServiceLocator.matchService;
   final hasScore =
       match.status == MatchStatus.finished ||
@@ -182,7 +183,7 @@ Future<void> showQuickScoreDialog(
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: accent, width: 2),
+                      borderSide: BorderSide(color: accent, width: 2),
                     ),
                   ),
                 ),
@@ -219,7 +220,7 @@ Future<void> showQuickScoreDialog(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Row(
+                    Row(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Icon(
@@ -322,6 +323,7 @@ Future<void> showQuickScoreDialog(
                       child: ElevatedButton(
                         style: ElevatedButton.styleFrom(
                           backgroundColor: accent,
+                          foregroundColor: kAdminOnAccent,
                           disabledBackgroundColor: accent.withValues(
                             alpha: 0.5,
                           ),
@@ -339,10 +341,10 @@ Future<void> showQuickScoreDialog(
                                   color: Colors.white,
                                 ),
                               )
-                            : const Text(
+                            : Text(
                                 'KAYDET',
                                 style: TextStyle(
-                                  color: Colors.white,
+                                  color: kAdminOnAccent,
                                   fontWeight: FontWeight.w800,
                                 ),
                               ),

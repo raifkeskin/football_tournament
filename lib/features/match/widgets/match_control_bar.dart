@@ -161,7 +161,10 @@ class _MatchControlBarState extends State<MatchControlBar> {
                 child: const Text('Reddet'),
               ),
               FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: kAdminAccent),
+                style: FilledButton.styleFrom(
+                  backgroundColor: kAdminAccent,
+                  foregroundColor: kAdminOnAccent,
+                ),
                 onPressed: () => Navigator.of(ctx).pop(true),
                 child: const Text('Onayla, devret'),
               ),
@@ -211,7 +214,7 @@ class _MatchControlBarState extends State<MatchControlBar> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.sports_rounded, color: kAdminAccent, size: 18),
+            Icon(Icons.sports_rounded, color: kAdminAccent, size: 18),
             const SizedBox(width: 6),
             const Flexible(
               child: Text(

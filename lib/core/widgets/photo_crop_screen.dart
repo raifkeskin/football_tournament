@@ -21,13 +21,27 @@ bool _picking = false;
 
 /// Galeriden tek fotoğraf. Galeri açıkken gelen ikinci dokunuş yeni istek
 /// açmaz (Android already_active / iOS multiple_request hatası); null döner.
-Future<XFile?> _pickFromGallery() async {
+/// iOS'ta fotoğraf iCloud'daysa ve indirilemiyorsa (ağ yok, "iPhone
+/// depolamasını optimize et") seçici invalid_image döner: kişiye söylenir.
+Future<XFile?> _pickFromGallery(BuildContext context) async {
   if (_picking) return null;
   _picking = true;
+  final messenger = ScaffoldMessenger.maybeOf(context);
   try {
     return await ImagePicker().pickImage(source: ImageSource.gallery);
   } on PlatformException catch (e) {
     if (e.code == 'already_active' || e.code == 'multiple_request') {
+      return null;
+    }
+    if (e.code == 'invalid_image') {
+      messenger?.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Fotoğraf açılamadı. iCloud\'da olabilir: internet bağlantını '
+            'kontrol et ya da başka bir fotoğraf seç.',
+          ),
+        ),
+      );
       return null;
     }
     rethrow;
@@ -38,7 +52,7 @@ Future<XFile?> _pickFromGallery() async {
 
 /// Galeriden seçer ve kadraj ekranını açar; vazgeçilirse null.
 Future<XFile?> pickAndCropPortraitPhoto(BuildContext context) async {
-  final picked = await _pickFromGallery();
+  final picked = await _pickFromGallery(context);
   if (picked == null) return null;
   final bytes = await picked.readAsBytes();
   if (!context.mounted) return null;
@@ -67,7 +81,7 @@ Future<XFile?> cropPortraitPhotoFromUrl(
 /// Yuvarlak profil resmi (ör. medya künyesi) için kare kadraj; galeriden
 /// seçer, vazgeçilirse null.
 Future<XFile?> pickAndCropAvatarPhoto(BuildContext context) async {
-  final picked = await _pickFromGallery();
+  final picked = await _pickFromGallery(context);
   if (picked == null) return null;
   final bytes = await picked.readAsBytes();
   if (!context.mounted) return null;
@@ -148,9 +162,12 @@ class _PhotoCropScreenState extends State<_PhotoCropScreen> {
   Offset _clamp(Offset o) {
     final w = _image!.width * _scale;
     final h = _image!.height * _scale;
+    // Resim çerçeveyi tam dolduruyorsa (frame - w) küsurat yüzünden çok
+    // küçük artı çıkabiliyor (5.7e-14); alt sınır üstten büyük olunca
+    // clamp hata veriyordu.
     return Offset(
-      o.dx.clamp(_frame.width - w, 0.0),
-      o.dy.clamp(_frame.height - h, 0.0),
+      o.dx.clamp(math.min(_frame.width - w, 0.0), 0.0),
+      o.dy.clamp(math.min(_frame.height - h, 0.0), 0.0),
     );
   }
 
@@ -267,7 +284,7 @@ class _PhotoCropScreenState extends State<_PhotoCropScreen> {
                     height: 18,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : const Text(
+                : Text(
                     'Kaydet',
                     style: TextStyle(
                       color: kAdminAccent,

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../tournament/models/league_format.dart';
+import '../../../core/widgets/admin_page.dart';
 
 /// Maçın eleme ayarı: beraberlik kuralı (null → lig maçı), kupa ve tur.
 class KnockoutValue {
@@ -29,7 +30,7 @@ class KnockoutFields extends StatelessWidget {
   final List<FormatCup> cups;
   final ValueChanged<KnockoutValue> onChanged;
 
-  static const _accent = Color(0xFF10B981);
+  static Color get _accent => kAdminAccent;
   static const rounds = [
     'Son 16',
     'Çeyrek Final',

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'attend_push.dart';
 import 'native_push.dart';
 import 'notification_prefs.dart';
 import 'push_bridge_stub.dart'
@@ -96,15 +97,31 @@ class PushService {
   }
 
   /// FCM belirteci: Web Push anahtarları yok, adres `fcm:<belirteç>`.
-  static Future<void> _saveNative(String token) => _sb.rpc(
-    'save_push_subscription',
-    params: {
-      'p_endpoint': 'fcm:$token',
-      'p_p256dh': '',
-      'p_auth': '',
-      'p_platform': NativePush.platform,
-    },
-  );
+  static Future<void> _saveNative(String token) async {
+    await _sb.rpc(
+      'save_push_subscription',
+      params: {
+        'p_endpoint': 'fcm:$token',
+        'p_p256dh': '',
+        'p_auth': '',
+        'p_platform': NativePush.platform,
+      },
+    );
+    // Bu sürüm katılım bildirimini düğmeli gösterebilir (Android).
+    if (AttendPush.supported) {
+      try {
+        await _sb.rpc(
+          'set_push_caps',
+          params: {
+            'p_endpoint': 'fcm:$token',
+            'p_caps': [AttendPush.cap],
+          },
+        );
+      } catch (e) {
+        debugPrint('push caps: $e');
+      }
+    }
+  }
 
   /// Uygulama açılışında: belirteç yenilenince kayıt güncellensin.
   static void initNative() {

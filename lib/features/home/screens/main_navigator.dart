@@ -8,6 +8,7 @@ import '../../auth/screens/login_screen.dart';
 import '../../../core/services/active_tournament.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/widgets/web_safe_image.dart';
+import '../../../core/services/app_accent.dart';
 import '../../../core/services/app_settings.dart';
 import '../../../core/services/league_access.dart';
 import '../../match/screens/broadcast_guide_screen.dart';
@@ -23,6 +24,7 @@ import '../../../core/design_flags.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/services/error_reporter.dart';
 import '../widgets/feedback_dialog.dart';
+import '../../fan_link/fan_link_service.dart';
 import '../../identity/identity_access.dart';
 import '../../team/screens/roster_add_screen.dart';
 import '../../identity/identity_service.dart';
@@ -331,8 +333,8 @@ class _MainNavigatorState extends State<MainNavigator> {
           valueListenable: LeagueAccess.dataEpoch,
           builder: (context, epoch, _) => KeyedSubtree(
             key: ValueKey('data_$epoch'),
-            // Ana sekmeler parmakla kaydırılır (Ana Sayfa → Maç Takvimi →
-            // Puan Durumu → Yayın Rehberi); Profil menüden açılır ve
+            // Ana sekmeler (Ana Sayfa → Maç Takvimi → Puan Durumu → Yayın
+            // Rehberi) alt çubuktan değişir; Profil menüden açılır ve
             // sekmelerin üstünde durur. Haberler ve İstatistik Turnuva
             // Sayfası'nda.
             // Klavye boşluğunu bu Scaffold zaten bırakıyor; içteki ekranların
@@ -489,8 +491,8 @@ class _BottomItem extends StatelessWidget {
   }
 }
 
-/// Kaydırılabilir ana sekmeler. Sayfalar açık kalır (sekmeye dönünce
-/// yeniden yüklenmez). İlk sekmede sağa kaydırmak yan menüyü açar.
+/// Ana sekmeler. Sayfalar açık kalır (sekmeye dönünce yeniden yüklenmez).
+/// Parmakla kaydırma kapalı; yan menü ekran kenarından ya da düğmeyle açılır.
 class _TabPager extends StatefulWidget {
   const _TabPager({
     required this.index,
@@ -570,7 +572,10 @@ class _TabPagerState extends State<_TabPager> {
       onNotification: _onScroll,
       child: PageView(
         controller: _controller,
-        physics: const ClampingScrollPhysics(),
+        // 2026-11-17: ana sekmeler arasında parmakla geçiş kapalı (kullanıcı
+        // isteği); sekme yalnız alt çubuk / menüden değişir. Ekranların
+        // kendi iç sekmeleri (ör. maç detayı) kaydırılmaya devam eder.
+        physics: const NeverScrollableScrollPhysics(),
         // Yandaki sekme önceden hazırlanır: kaydırınca boş ekran görünmez.
         allowImplicitScrolling: true,
         onPageChanged: _onPageChanged,
@@ -681,7 +686,7 @@ class _MenuDrawer extends StatelessWidget {
         final generic = LeagueSwitchScope.genericTab.value || theme == null;
         final t = generic ? null : theme;
         final primary = theme?.primary ?? const Color(0xFF064E3B);
-        final accent = theme?.secondary ?? const Color(0xFF10B981);
+        final accent = AppAccent.band;
         final logo = (t?.logoUrl ?? '').trim();
         return Drawer(
           backgroundColor: _ground,
@@ -720,7 +725,9 @@ class _MenuDrawer extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    _header(t, primary, accent, logo),
+                    // Başlık turnuvanın ana renginde; çizgisi ikinci renk
+                    // (vurgu ana renkten gelince başlıkta kaybolmasın).
+                    _header(t, primary, theme?.secondary ?? accent, logo),
                     const SizedBox(height: 12),
                     Expanded(
                       child: ListView(
@@ -735,6 +742,10 @@ class _MenuDrawer extends StatelessWidget {
                               !kIsWeb &&
                               IdentityAccess.visible(session))
                             _identityTile(context, accent),
+                          // Taraftar: kimlikle futbolcu profiline bağlanma
+                          // talebi (admin onaylı; kapıyı sunucu uygular).
+                          if (loggedIn && !kIsWeb && session.role == 'fan')
+                            _fanLinkTile(context, accent),
                           // Misafir de takip edebilir.
                           if (Follows.visible(context))
                             Padding(
@@ -758,6 +769,12 @@ class _MenuDrawer extends StatelessWidget {
                             ),
                           if (loggedIn && RosterAddAccess.visible(session))
                             _rosterAddTile(context),
+                          // Turnuva Teması: vurgu rengi seçili turnuvadan
+                          // (admin her zaman; diğerleri ayar açıksa).
+                          if (t != null &&
+                              (session.isAdmin ||
+                                  AppSettings.tournamentThemeEnabled.value))
+                            _themeTile(t),
                         ],
                       ),
                     ),
@@ -830,7 +847,7 @@ class _MenuDrawer extends StatelessWidget {
       if (t != null && onVideos != null)
         (
           Icons.play_arrow_rounded,
-          const Color(0xFF10B981),
+          kAdminAccent,
           onVideos!,
           videoCount > 0 ? 'Videolar ($videoCount)' : 'Videolar',
         ),
@@ -1019,6 +1036,88 @@ class _MenuDrawer extends StatelessWidget {
     );
   }
 
+  /// "Turnuva Teması" anahtarı: açıkken uygulamanın vurgu rengi seçili
+  /// turnuvanın renginden gelir; kapalıyken orijinal yeşil. Cihazda saklanır.
+  Widget _themeTile(TournamentTheme t) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: AppAccent.enabled,
+      builder: (context, on, _) {
+        final preview = AppAccent.fromTournament(t.primary, t.secondary);
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Material(
+            color: _surface,
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () => AppAccent.setEnabled(!on),
+              child: Container(
+                height: 58,
+                padding: const EdgeInsets.only(left: 10, right: 4),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.06),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 36,
+                      height: 36,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(10),
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [preview, t.secondary],
+                        ),
+                      ),
+                      child: Icon(
+                        Icons.palette_rounded,
+                        color: AppAccent.onColorFor(preview),
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Turnuva Teması',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            on ? 'Turnuva renkleri' : 'Orijinal renkler',
+                            style: const TextStyle(
+                              color: Colors.white54,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Switch.adaptive(
+                      value: on,
+                      activeTrackColor: preview,
+                      onChanged: AppAccent.setEnabled,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   /// Takım sorumlusu kısayolu: menü düğmelerinin altında, belirgin.
   Widget _rosterAddTile(BuildContext context) {
     const ink = Color(0xFF04221A);
@@ -1114,6 +1213,40 @@ class _MenuDrawer extends StatelessWidget {
     );
   }
 
+  /// Taraftar hesabı: "Futbolcu Profilimi Bağla". Kapı kapalıysa, hesap
+  /// zaten bağlıysa ya da durum okunamazsa görünmez; talep bekliyorsa
+  /// "Onay Bekliyor" yazar.
+  Widget _fanLinkTile(BuildContext context, Color accent) {
+    return ValueListenableBuilder<int>(
+      valueListenable: FanLinkService.changes,
+      builder: (context, _, _) => FutureBuilder<FanLinkStatus?>(
+        future: FanLinkService.status(),
+        builder: (context, snap) {
+          final st = snap.data;
+          if (st == null || !st.showTile) return const SizedBox.shrink();
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: _tile(
+              icon: Icons.link_rounded,
+              label: st.pending
+                  ? 'Profil Bağlama · Onay Bekliyor'
+                  : 'Futbolcu Profilimi Bağla',
+              colors: const [Color(0xFF38BDF8), kVerifiedBlue],
+              accent: accent,
+              selected: false,
+              onTap: () {
+                final nav = Navigator.of(context);
+                final ctx = nav.context;
+                nav.pop(); // çekmeceyi kapat
+                FanLinkService.start(ctx);
+              },
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   /// Giriş yapan kişi: kartına dokununca profil; altında çıkış.
   /// Profil kartı; profili kimlikle doğrulanmışsa tik ve "Doğrulanmış
   /// profil" yazısı.
@@ -1125,13 +1258,16 @@ class _MenuDrawer extends StatelessWidget {
       builder: (context, _, _) => FutureBuilder<bool>(
         future: IdentityService.isVerified(playerId),
         initialData: IdentityService.cached(playerId),
-        builder: (context, snap) =>
-            _userCard(accent, verified: snap.data == true),
+        builder: (context, snap) => _userCard(
+          accent,
+          verified: snap.data == true,
+          ibraz: IdentityService.isIbraz(playerId),
+        ),
       ),
     );
   }
 
-  Widget _userCard(Color accent, {required bool verified}) {
+  Widget _userCard(Color accent, {required bool verified, bool ibraz = false}) {
     final name = (session.displayName ?? '').trim();
     final photo = (session.photoUrl ?? '').trim();
     final selected = activeIndex == MainNavigator.profileTab;
@@ -1205,7 +1341,7 @@ class _MenuDrawer extends StatelessWidget {
                             ),
                             if (verified) ...[
                               const SizedBox(width: 5),
-                              const VerifiedBadge(size: 16),
+                              VerifiedBadge(size: 16, ibraz: ibraz),
                             ],
                           ],
                         ),

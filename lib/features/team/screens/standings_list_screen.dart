@@ -7,6 +7,7 @@ import '../../../core/widgets/web_safe_image.dart';
 import '../../tournament/models/league.dart';
 import '../../tournament/models/season.dart';
 import '../../tournament/screens/tournament_hub_screen.dart';
+import '../../../core/widgets/admin_page.dart';
 
 /// Menüdeki Puan Durumu: kişinin görebildiği aktif turnuvalar (misafire
 /// hepsi), her turnuva tek satır; birden fazla grup varsa sağda grup sayısı
@@ -202,15 +203,13 @@ class _RowCard extends StatelessWidget {
                             decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(999),
                               border: Border.all(
-                                color: const Color(
-                                  0xFF10B981,
-                                ).withValues(alpha: 0.5),
+                                color: kAdminAccent.withValues(alpha: 0.5),
                               ),
                             ),
                             child: Text(
                               '${row.groupCount} grup',
-                              style: const TextStyle(
-                                color: Color(0xFF10B981),
+                              style: TextStyle(
+                                color: kAdminAccent,
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,
                               ),

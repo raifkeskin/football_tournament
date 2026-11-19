@@ -9,6 +9,7 @@ import '../player/widgets/player_card.dart' show showPlayerCard;
 import '../tournament/models/league_extras.dart';
 import 'instagram_embed.dart';
 import 'videos.dart';
+import '../../core/utils/string_utils.dart';
 
 /// Maç detayı › Medya › Röportajlar: maç öncesi / maç anı / maç sonrası
 /// grupları. Yetkili her grubun sonunda "Video ekle" görür; diğerleri izler.
@@ -53,9 +54,7 @@ class _MatchInterviewsViewState extends State<MatchInterviewsView> {
       future: _f,
       builder: (context, snap) {
         if (!snap.hasData) {
-          return const Center(
-            child: CircularProgressIndicator(color: kAdminAccent),
-          );
+          return Center(child: CircularProgressIndicator(color: kAdminAccent));
         }
         final all = snap.data!;
         final groups = [
@@ -148,7 +147,7 @@ class _MatchInterviewsViewState extends State<MatchInterviewsView> {
       ),
       const SizedBox(width: 7),
       Text(
-        n > 0 ? '${k.label.toUpperCase()} · $n' : k.label.toUpperCase(),
+        n > 0 ? '${k.label.trUpper} · $n' : k.label.trUpper,
         style: TextStyle(
           color: k.color,
           fontSize: 12,
@@ -259,7 +258,7 @@ class _NewsVideosCardState extends State<NewsVideosCard> {
         : '${d['home']} – ${d['away']}';
     final kicker = item.autoKind == 'video'
         ? 'TURNUVA VİDEOSU'
-        : '${kind.label.toUpperCase()} RÖPORTAJLARI'
+        : '${kind.label.trUpper} RÖPORTAJLARI'
               '${item.week != null ? ' · ${item.week}. HAFTA' : ''}';
     return Container(
       clipBehavior: Clip.antiAlias,
@@ -459,7 +458,7 @@ class TournamentVideosScreen extends StatelessWidget {
             top: false,
             child: Column(
               children: [
-                const TabBar(
+                TabBar(
                   indicatorColor: kAdminAccent,
                   labelColor: Colors.white,
                   unselectedLabelColor: Colors.white60,
@@ -533,7 +532,7 @@ class _VideosTabState extends State<_VideosTab>
   String _caption(VideoItem v) => v.kind == VideoKind.tournament
       ? 'TURNUVA'
       : [
-          v.kind.label.toUpperCase(),
+          v.kind.label.trUpper,
           if (v.week != null) '${v.week}. HAFTA',
         ].join(' · ');
 
@@ -547,7 +546,7 @@ class _VideosTabState extends State<_VideosTab>
               heroTag: null,
               tooltip: 'Turnuva videosu ekle',
               backgroundColor: kAdminAccent,
-              foregroundColor: Colors.white,
+              foregroundColor: kAdminOnAccent,
               onPressed: () =>
                   showAddVideoDialog(context, seasonId: widget.seasonId),
               child: const Icon(Icons.add_rounded, size: 28),
@@ -557,7 +556,7 @@ class _VideosTabState extends State<_VideosTab>
         future: _f,
         builder: (context, snap) {
           if (!snap.hasData) {
-            return const Center(
+            return Center(
               child: CircularProgressIndicator(color: kAdminAccent),
             );
           }
@@ -735,7 +734,7 @@ class _TeamVideosTabState extends State<TeamVideosTab> {
       future: _f,
       builder: (context, snap) {
         if (!snap.hasData) {
-          return const Padding(
+          return Padding(
             padding: EdgeInsets.all(32),
             child: Center(
               child: CircularProgressIndicator(color: kAdminAccent),
@@ -771,7 +770,7 @@ class _TeamVideosTabState extends State<TeamVideosTab> {
               return VideoTile(
                 item: v,
                 caption: [
-                  v.kind.label.toUpperCase(),
+                  v.kind.label.trUpper,
                   if (v.week != null) '${v.week}. HAFTA',
                 ].join(' · '),
                 onTap: () => openVideoPlayer(context, list, i),

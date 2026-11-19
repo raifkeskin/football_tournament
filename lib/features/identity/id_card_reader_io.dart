@@ -290,13 +290,25 @@ class IdCardReader {
       if (tc == null) {
         throw const IdCardError('Kartta kimlik numarası bulunamadı.');
       }
+      // Türkçe karakterli ad DG11'de (5F0E, "SOYAD<<AD<AD2"); okunamazsa
+      // ya da DG1 ile uyuşmazsa DG1'deki harfsiz ada dönülür.
+      ({String first, String last})? tr;
+      try {
+        final dg11 = await passport.readEfDG11();
+        tr = dg11NameOf(
+          dg11.nameOfHolder,
+          mrzFirst: mrz.firstName,
+          mrzLast: mrz.lastName,
+        );
+      } catch (_) {}
       onProgress?.call(1);
       await nfc.disconnect(iosAlertMessage: 'Kimlik okundu');
       return IdCardData(
-        firstName: mrz.firstName.trim(),
-        lastName: mrz.lastName.trim(),
+        firstName: tr?.first ?? mrzToTurkish(mrz.firstName.trim()),
+        lastName: tr?.last ?? mrzToTurkish(mrz.lastName.trim()),
         birthDate: mrz.dateOfBirth,
         tc: tc,
+        turkish: tr != null,
       );
     }
 

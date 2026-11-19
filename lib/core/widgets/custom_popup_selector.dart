@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'admin_page.dart';
 
 class CustomPopupSelector<T> extends StatelessWidget {
   final String label;
@@ -159,16 +160,14 @@ class CustomPopupSelector<T> extends StatelessWidget {
                         title: Text(
                           labelBuilder(item),
                           style: TextStyle(
-                            color: isSelected
-                                ? const Color(0xFF10B981)
-                                : Colors.white,
+                            color: isSelected ? kAdminAccent : Colors.white,
                             fontWeight: isSelected
                                 ? FontWeight.bold
                                 : FontWeight.normal,
                           ),
                         ),
                         trailing: isSelected
-                            ? const Icon(Icons.check, color: Color(0xFF10B981))
+                            ? Icon(Icons.check, color: kAdminAccent)
                             : null,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(8),

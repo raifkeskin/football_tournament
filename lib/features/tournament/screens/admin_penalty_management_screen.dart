@@ -597,7 +597,7 @@ class _AdminPenaltyManagementScreenState
                       builder: (context, allowedSnap) {
                         if (allowedSnap.connectionState !=
                             ConnectionState.done) {
-                          return const Center(
+                          return Center(
                             child: CircularProgressIndicator(
                               color: kAdminAccent,
                             ),
@@ -1677,7 +1677,10 @@ class _PendingPenaltiesCardState extends State<_PendingPenaltiesCard> {
               const SizedBox(width: 10),
               Expanded(
                 child: FilledButton(
-                  style: FilledButton.styleFrom(backgroundColor: kAdminAccent),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: kAdminAccent,
+                    foregroundColor: kAdminOnAccent,
+                  ),
                   onPressed: busy ? null : () => _review(p, true),
                   child: busy
                       ? const SizedBox(

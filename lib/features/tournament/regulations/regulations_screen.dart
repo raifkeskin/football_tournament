@@ -8,6 +8,7 @@ import '../../../core/services/app_session.dart';
 import '../../../core/services/app_settings.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
+import '../../../core/utils/string_utils.dart';
 
 /// Turnuva talimatnamesi (statü): sezona bağlı serbest metin. "🏆" ile
 /// başlayan satırlar bölüm başlığı olur; ilk başlıktan önceki satırlar
@@ -241,7 +242,7 @@ class _RegulationsScreenState extends State<RegulationsScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      widget.leagueName.toUpperCase(),
+                      widget.leagueName.trUpper,
                       style: const TextStyle(
                         color: Color(0xFFE0A526),
                         fontWeight: FontWeight.w900,
@@ -322,6 +323,7 @@ class _RegulationsScreenState extends State<RegulationsScreen> {
                     label: const Text('Düzenle'),
                     style: FilledButton.styleFrom(
                       backgroundColor: kAdminAccent,
+                      foregroundColor: kAdminOnAccent,
                       minimumSize: const Size.fromHeight(46),
                     ),
                   ),

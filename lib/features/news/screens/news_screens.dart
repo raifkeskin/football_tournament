@@ -24,6 +24,10 @@ import '../widgets/result_news_cards.dart';
 import '../week_awards.dart';
 import '../widgets/week_awards_cards.dart';
 import 'news_feed_screen.dart';
+import '../polls/poll.dart';
+import '../polls/poll_card.dart';
+import '../../../core/services/app_accent.dart';
+import '../../../core/widgets/admin_page.dart' show kAdminOnAccent;
 
 const _bg = Color(0xFF0F172A);
 const _card = Color(0xFF1E293B);
@@ -46,8 +50,7 @@ String hhmm(DateTime t) {
   return '${l.hour.toString().padLeft(2, '0')}:${l.minute.toString().padLeft(2, '0')}';
 }
 
-Color _accent() =>
-    ActiveTournament.theme.value?.secondary ?? const Color(0xFF10B981);
+Color _accent() => AppAccent.band;
 
 TextStyle _cond(double size, {Color color = Colors.white}) => TextStyle(
   fontFamily: 'BarlowCondensed',
@@ -140,6 +143,7 @@ class NewsVisual extends StatelessWidget {
     if (!compact && item.isWeekAwards) {
       return WeekAwardsCover(data: WeekAwards.fromJson(item.autoData!));
     }
+    if (item.isPoll) return PollCover(item: item, compact: compact);
     if (item.imageUrls.isNotEmpty) {
       // Enler / seçim kartları 4:5: geniş kapakta kırpılmasın, ortada tam
       // görünsün.
@@ -518,10 +522,12 @@ class _NewsListBodyState extends State<NewsListBody> {
         if (!snap.hasData) {
           return Center(child: CircularProgressIndicator(color: accent));
         }
+        final polls = pollsVisible(AppSession.of(context).value);
         final items = snap.data!
             .where(
               (n) =>
                   n.liveDrawId == null &&
+                  (polls || !n.isPoll) &&
                   LeagueScope.allows(n.tournamentId) &&
                   n.tournamentId == widget.leagueId &&
                   (widget.seasonId == null || n.seasonId == widget.seasonId) &&
@@ -1012,7 +1018,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
   Widget _hero(NewsItem n, double top) {
     final urls = n.imageUrls;
     return SizedBox(
-      height: 250 + top,
+      height: 300 + top,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -1022,9 +1028,25 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
             PageView.builder(
               itemCount: urls.length,
               onPageChanged: (i) => setState(() => _page = i),
+              // Fotoğraf kırpılmaz (kafalar kesilmesin): tamamı sığar,
+              // boşluğu aynı fotoğrafın bulanık hâli doldurur.
               itemBuilder: (context, i) => GestureDetector(
                 onTap: () => openNewsGallery(context, urls, i),
-                child: WebSafeImage(url: urls[i], fit: BoxFit.cover),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ImageFiltered(
+                      imageFilter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                      child: WebSafeImage(url: urls[i], fit: BoxFit.cover),
+                    ),
+                    ColoredBox(color: Colors.black.withValues(alpha: 0.35)),
+                    // Alttaki 34 px'i küpür örter; fotoğraf onun üstünde biter.
+                    Padding(
+                      padding: EdgeInsets.only(top: top, bottom: 34),
+                      child: WebSafeImage(url: urls[i], fit: BoxFit.contain),
+                    ),
+                  ],
+                ),
               ),
             ),
           if (urls.length > 1)
@@ -1065,6 +1087,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
     ].join(' · ');
     void like() => _toggleLike();
     void share() => shareNews(n);
+    if (n.isPoll) return PollNewsCard(item: n, meta: meta);
     if (n.isDayPreview) {
       return DayPreviewNewsCard(
         item: n,
@@ -1909,7 +1932,10 @@ class _HeadlineSheetState extends State<_HeadlineSheet> {
                       ),
                     const Spacer(),
                     FilledButton(
-                      style: FilledButton.styleFrom(backgroundColor: accent),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: accent,
+                        foregroundColor: kAdminOnAccent,
+                      ),
                       onPressed: () {
                         final t = _ctrl.text.trim();
                         final b = _body.text.trim();

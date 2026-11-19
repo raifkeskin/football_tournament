@@ -131,7 +131,11 @@ class SuspendedPoster extends StatelessWidget {
       width: w,
       height: h,
       child: img == null
-          ? Icon(Icons.person_rounded, size: w * 0.9, color: const Color(0x66FFFFFF))
+          ? Icon(
+              Icons.person_rounded,
+              size: w * 0.9,
+              color: const Color(0x66FFFFFF),
+            )
           : Image(
               image: img,
               fit: BoxFit.contain,
@@ -156,7 +160,11 @@ class SuspendedPoster extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: Colors.white, width: 3),
         boxShadow: const [
-          BoxShadow(color: Color(0x80000000), blurRadius: 14, offset: Offset(0, 6)),
+          BoxShadow(
+            color: Color(0x80000000),
+            blurRadius: 14,
+            offset: Offset(0, 6),
+          ),
         ],
       ),
     ),
@@ -187,7 +195,11 @@ class SuspendedPoster extends StatelessWidget {
           posterTeamName(r.team),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: _cond(font, color: const Color(0xFFCBD5E1), w: FontWeight.w600),
+          style: _cond(
+            font,
+            color: const Color(0xFFCBD5E1),
+            w: FontWeight.w600,
+          ),
         ),
       ),
     ],
@@ -206,7 +218,10 @@ class SuspendedPoster extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
                 child: Align(
                   alignment: Alignment.topLeft,
-                  child: SizedBox(width: size.width * 0.62, child: _leagueTag(st)),
+                  child: SizedBox(
+                    width: size.width * 0.62,
+                    child: _leagueTag(st),
+                  ),
                 ),
               ),
             ),
@@ -256,7 +271,10 @@ class SuspendedPoster extends StatelessWidget {
               _teamLine(r, st.pick(28, 24), st.pick(18, 16)),
               const SizedBox(height: 10),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: const Color(0xFF1E293B),
                   borderRadius: BorderRadius.circular(8),

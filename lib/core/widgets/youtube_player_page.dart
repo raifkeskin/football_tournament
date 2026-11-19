@@ -80,6 +80,77 @@ String? youtubeVideoId(String url) {
   return id;
 }
 
+/// Video uygulama içinde (gömülü) oynatılabilir mi: YouTube oEmbed 200 →
+/// evet, 401/403 → kanal izin vermiyor. Sonuç 10 dakika hatırlanır; ağ
+/// hatasında / web'de tarayıcı engellerse null (bilinmiyor).
+final Map<String, (bool?, DateTime)> _embedOk = {};
+final Map<String, Future<bool?>> _embedAsk = {};
+
+Future<bool?> _youtubeEmbeddable(String videoId) {
+  final c = _embedOk[videoId];
+  if (c != null &&
+      c.$1 != null &&
+      DateTime.now().difference(c.$2) < const Duration(minutes: 10)) {
+    return Future.value(c.$1);
+  }
+  return _embedAsk[videoId] ??= () async {
+    bool? ok;
+    try {
+      final res = await http
+          .get(
+            Uri.parse(
+              'https://www.youtube.com/oembed?format=json&url='
+              '${Uri.encodeComponent('https://www.youtube.com/watch?v=$videoId')}',
+            ),
+          )
+          .timeout(const Duration(seconds: 6));
+      ok = switch (res.statusCode) {
+        200 => true,
+        401 || 403 => false,
+        _ => null,
+      };
+    } catch (_) {}
+    _embedOk[videoId] = (ok, DateTime.now());
+    _embedAsk.remove(videoId);
+    return ok;
+  }();
+}
+
+/// Maç detayı açılınca arka planda sorulur; düğmeye basıldığında sonuç hazır.
+void prefetchYoutubeEmbeddable(String url) {
+  final id = youtubeVideoId(url);
+  if (id != null) unawaited(_youtubeEmbeddable(id));
+}
+
+/// Kanal gömmeye izin vermiyorsa true (doğrudan YouTube'a gidilir). Sonuç
+/// hazır değilse en çok 2 sn beklenir; bilinmiyorsa uygulama içinde denenir.
+Future<bool> youtubeOpensExternally(String url) async {
+  final id = youtubeVideoId(url);
+  if (id == null) return false;
+  try {
+    final ok = await _youtubeEmbeddable(
+      id,
+    ).timeout(const Duration(seconds: 2), onTimeout: () => null);
+    return ok == false;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Linki YouTube uygulamasında (yoksa tarayıcıda) açar. Kanal canlı
+/// yayının uygulama içinde gösterilmesine izin vermediğinde (oynatıcı hata
+/// bildirmiyor) kullanıcı buradan izler.
+Future<void> openYoutubeExternally(BuildContext context, String url) async {
+  final uri = Uri.tryParse(url.trim());
+  final ok =
+      uri != null && await launchUrl(uri, mode: LaunchMode.externalApplication);
+  if (!ok && context.mounted) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('YouTube açılamadı.')));
+  }
+}
+
 /// Yayını uygulamanın içinde, tam ekran oynatır (kullanıcı YouTube'a
 /// gitmeden izler). Link YouTube'a ait değilse dışarıda açılır.
 /// [fullscreen]: telefonda doğrudan yatay tam ekranda başlar.
@@ -101,6 +172,12 @@ Future<void> openYoutubeInApp(
     }
     return;
   }
+  // Kanal uygulama içinde oynatmaya izin vermiyor: doğrudan YouTube.
+  if (await youtubeOpensExternally(url)) {
+    if (context.mounted) await openYoutubeExternally(context, url);
+    return;
+  }
+  if (!context.mounted) return;
   await Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(
       settings: const RouteSettings(name: 'YoutubePlayerPage'),
@@ -599,6 +676,17 @@ class _YoutubePlayerFrameState extends State<YoutubePlayerFrame> {
               title: Text(widget.title, style: const TextStyle(fontSize: 16)),
               actions: [
                 ...widget.actions,
+                // Kanal gömmeye izin vermeyince oynatıcı her zaman hata
+                // bildirmiyor (canlı yayın): YouTube'a geçiş hep açık.
+                if ((widget.youtubeUrl ?? '').trim().isNotEmpty)
+                  IconButton(
+                    tooltip: "YouTube'da aç",
+                    onPressed: _openExternally,
+                    icon: const Icon(
+                      Icons.smart_display_rounded,
+                      color: Color(0xFFFF3B30),
+                    ),
+                  ),
                 // Telefonda YouTube'un tam ekran düğmesi gizli; yerine bu.
                 if (!kIsWeb)
                   IconButton(

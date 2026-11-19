@@ -13,14 +13,16 @@ import '../../tournament/models/league_extras.dart';
 import '../../tournament/services/interfaces/i_league_service.dart';
 import '../widgets/result_news_cards.dart';
 import '../widgets/week_awards_cards.dart';
+import '../../../core/services/app_accent.dart';
+import '../polls/poll.dart';
+import '../polls/poll_card.dart';
 
 const _bgDark = Color(0xFF0F172A);
 const _card = Color(0xFF1E293B);
 const _muted = Color(0xFF94A3B8);
 const _heart = Color(0xFFF87171);
 
-Color _accent() =>
-    ActiveTournament.theme.value?.secondary ?? const Color(0xFF10B981);
+Color _accent() => AppAccent.band;
 
 /// Bir sezonun yayındaki haberleri, en yeni önce: tüm turnuvaya ait olanlar
 /// ve [regionId] verilirse o bölgeninkiler. Başlık çubuğu yok; Turnuva
@@ -158,9 +160,11 @@ class _NewsViewState extends State<NewsView> {
           return Center(child: CircularProgressIndicator(color: _accent()));
         }
         // Tüm turnuvanın ve (verildiyse) grubun bölgesinin haberleri.
+        final polls = pollsVisible(AppSession.of(context).value);
         final items = snap.data!
             .where(
               (n) =>
+                  (polls || !n.isPoll) &&
                   LeagueScope.allows(n.tournamentId) &&
                   (regionId == null ||
                       n.regionId == null ||
@@ -190,6 +194,13 @@ class _NewsViewState extends State<NewsView> {
                 key: _keys.putIfAbsent(n.id, GlobalKey.new),
                 drawId: n.liveDrawId!,
                 content: n.content,
+              );
+            }
+            if (n.isPoll) {
+              return PollNewsCard(
+                key: _keys.putIfAbsent(n.id, GlobalKey.new),
+                item: n,
+                meta: _timeAgo(n.createdAt),
               );
             }
             final liked = _likeOverride[n.id] ?? n.likedByMe;

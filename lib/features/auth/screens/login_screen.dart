@@ -469,7 +469,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _staff = false;
   bool _fan = false;
 
-  static const _green = Color(0xFF10B981);
+  static Color get _green => kAdminAccent;
 
   void _openRegistration() {
     // Yeni akış açıksa kayıt türü seçimi, değilse eski kayıt talebi.
@@ -507,7 +507,7 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: _green),
+        borderSide: BorderSide(color: _green),
       ),
     );
   }
@@ -754,7 +754,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       SizedBox(
                         height: 54,
                         child: _loading
-                            ? const Center(
+                            ? Center(
                                 child: SizedBox(
                                   width: 24,
                                   height: 24,
@@ -811,9 +811,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                           onPressed: () => _bioLogin(session),
                                           style: OutlinedButton.styleFrom(
                                             padding: EdgeInsets.zero,
-                                            side: const BorderSide(
-                                              color: _green,
-                                            ),
+                                            side: BorderSide(color: _green),
                                             shape: RoundedRectangleBorder(
                                               borderRadius:
                                                   BorderRadius.circular(14),

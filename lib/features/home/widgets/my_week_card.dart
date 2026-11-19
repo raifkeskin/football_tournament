@@ -1,10 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/services/service_locator.dart';
+import '../../match/models/match.dart';
 import '../../../core/services/app_session.dart';
 import '../../../core/services/app_settings.dart';
 import '../../../core/services/data_versions.dart';
 import '../../../core/services/image_upload_service.dart';
+import '../../../core/services/photo_save.dart';
 import '../../../core/utils/string_utils.dart';
 import '../../../core/utils/team_name.dart';
 import '../../../core/widgets/web_safe_image.dart';
@@ -12,10 +17,14 @@ import '../../../core/widgets/youtube_player_page.dart';
 import '../../match/widgets/youtube_find_sheet.dart';
 import '../../news/week_awards.dart';
 import '../../referees/referee_widgets.dart';
+import '../../share/match_day_posters.dart';
 import '../../share/match_player_poster.dart';
 import '../../share/poster_background.dart';
+import '../../share/player_season_poster.dart';
 import '../../share/poster_share.dart';
 import '../../share/team_result_poster.dart';
+import '../../../core/widgets/admin_page.dart';
+import '../../../core/services/app_accent.dart';
 
 /// Ana sayfada "Bu hafta sen": giriş yapan futbolcunun son maçı (son 7 gün,
 /// bu turnuvada) için kart. Üstte gol/asist manşeti (yoksa doğrudan maç
@@ -37,6 +46,11 @@ class MyWeekCard extends StatefulWidget {
   /// diğerleri my_week_poster_enabled açıksa).
   static bool posterFor(AppSessionState s) =>
       s.isAdmin || AppSettings.myWeekPosterEnabled.value;
+
+  /// BUGÜN sekmesi: futbolcunun bugün başlamamış maçları ve maç günü
+  /// afişleri (yeni özellik: admin her zaman, diğerleri match_day_enabled).
+  static bool matchDayFor(AppSessionState s) =>
+      s.isAdmin || AppSettings.matchDayEnabled.value;
 
   @override
   State<MyWeekCard> createState() => _MyWeekCardState();
@@ -64,6 +78,123 @@ class _Goal {
   final String? storyUrl;
 }
 
+/// BUGÜN sekmesindeki bir maç (my_today; her turnuvadan).
+class _Today {
+  const _Today({
+    required this.id,
+    required this.leagueId,
+    required this.leagueName,
+    required this.leagueLogo,
+    required this.week,
+    required this.date,
+    required this.time,
+    required this.pitch,
+    required this.homeId,
+    required this.awayId,
+    required this.homeName,
+    required this.awayName,
+    required this.homeLogo,
+    required this.awayLogo,
+    required this.myTeam,
+    required this.teamColor,
+    required this.pollOpen,
+    required this.answer,
+    required this.form,
+    required this.teamPlayed,
+    required this.teamPoints,
+    required this.played,
+    required this.goals,
+    required this.assists,
+    required this.teamPhoto,
+  });
+
+  final String id;
+  final String leagueId;
+  final String leagueName;
+  final String leagueLogo;
+  final int? week;
+  final DateTime date;
+
+  /// "22:15" (boş olabilir).
+  final String time;
+  final String pitch;
+  final String homeId;
+  final String awayId;
+  final String homeName;
+  final String awayName;
+  final String homeLogo;
+  final String awayLogo;
+  final String myTeam;
+  final Color teamColor;
+
+  /// Takımına katılım anketi açılmış mı; cevabı ('yes' / 'no' / null).
+  final bool pollOpen;
+  final String? answer;
+  final List<String> form;
+  final int teamPlayed;
+  final int teamPoints;
+  final int played;
+  final int goals;
+  final int assists;
+  final String teamPhoto;
+
+  /// Başlama anı (İstanbul saati; cihaz saat dilimi Türkiye varsayılır).
+  DateTime? get kickoff {
+    final p = time.split(':');
+    if (p.length < 2) return null;
+    final h = int.tryParse(p[0]);
+    final m = int.tryParse(p[1]);
+    if (h == null || m == null) return null;
+    return DateTime(date.year, date.month, date.day, h, m);
+  }
+
+  static Color _hex(Object? v) {
+    final s = (v ?? '').toString().replaceAll('#', '').trim();
+    final n = int.tryParse(s.length == 6 ? 'FF$s' : s, radix: 16);
+    return n == null ? const Color(0xFF0B5D1E) : Color(n);
+  }
+
+  static _Today? fromJson(Map<String, dynamic> j) {
+    final date = DateTime.tryParse((j['match_date'] ?? '').toString());
+    if (date == null) return null;
+    final home = j['home'] is Map ? j['home'] as Map : const {};
+    final away = j['away'] is Map ? j['away'] as Map : const {};
+    final poll = j['poll'] is Map ? j['poll'] as Map : null;
+    final season = j['season'] is Map ? j['season'] as Map : const {};
+    int n(Object? v) => (v as num?)?.toInt() ?? 0;
+    return _Today(
+      id: (j['id'] ?? '').toString(),
+      leagueId: (j['league_id'] ?? '').toString(),
+      leagueName: (j['league_name'] ?? '').toString(),
+      leagueLogo: (j['league_logo'] ?? '').toString(),
+      week: (j['week'] as num?)?.toInt(),
+      date: date,
+      time: (j['match_time'] ?? '').toString().trim(),
+      pitch: (j['pitch'] ?? '').toString(),
+      homeId: (home['id'] ?? '').toString(),
+      awayId: (away['id'] ?? '').toString(),
+      homeName: (home['name'] ?? '').toString(),
+      awayName: (away['name'] ?? '').toString(),
+      homeLogo: (home['logo_url'] ?? '').toString(),
+      awayLogo: (away['logo_url'] ?? '').toString(),
+      myTeam: (j['my_team'] ?? '').toString(),
+      teamColor: _hex(j['my_team_color']),
+      pollOpen: poll != null,
+      answer: poll?['answer']?.toString(),
+      form: [
+        if (j['form'] is List)
+          for (final x in j['form'] as List) x.toString(),
+      ],
+      teamPlayed: n(j['team_played']),
+      teamPoints: n(j['team_points']),
+      played: n(season['played']),
+      goals: n(season['goals']),
+      assists: n(season['assists']),
+      teamPhoto: (j['team_photo'] ?? '').toString(),
+    );
+  }
+}
+
 class _Week {
   const _Week({
     required this.id,
@@ -82,13 +213,30 @@ class _Week {
     required this.events,
     this.awards = const [],
     this.photos = const [],
+    this.photoTotal = 0,
     this.played = 0,
     this.wins = 0,
     this.seasonGoals = 0,
     this.seasonAssists = 0,
     this.rank,
     this.groups = 1,
+    this.cards = const [],
+    this.seasonYellows = 0,
+    this.seasonReds = 0,
+    this.banLeft = 0,
+    this.banNext = '',
   });
+
+  /// Bu maçta gördüğü kartlar (kırmızı mı, dakika etiketi).
+  final List<({bool red, String label})> cards;
+
+  /// Sezondaki sarı/kırmızı kart sayısı (sıfırsa şeritte gösterilmez).
+  final int seasonYellows;
+  final int seasonReds;
+
+  /// Süren onaylı ceza: kalan maç ve takımının sıradaki maçı.
+  final int banLeft;
+  final String banNext;
 
   /// Maç kimliği (karta dokununca maç detayı açılır).
   final String id;
@@ -121,8 +269,11 @@ class _Week {
   /// O hafta Haftanın Enleri'nde aldığı ödüller (ör. "HAFTANIN OYUNCUSU").
   final List<({String title, Color color, String mark})> awards;
 
-  /// Maçın fotoğrafları (albüm).
+  /// Maçın fotoğrafları (albüm; sunucudan en fazla 24, sıralı).
   final List<String> photos;
+
+  /// Maçtaki toplam fotoğraf sayısı ([photos] kısaltılmış olabilir).
+  final int photoTotal;
 
   int get goals => events.where((e) => !e.assist).length;
   int get assists => events.where((e) => e.assist).length;
@@ -136,9 +287,54 @@ class _MyWeekCardState extends State<MyWeekCard> {
   /// Turnuva + futbolcu → son yüklenen (ekrana dönüşte anında görünsün).
   static final Map<String, _Week?> _cache = {};
 
+  /// Futbolcu → bugünkü maçlar (BUGÜN sekmesi; turnuvadan bağımsız).
+  static final Map<String, List<_Today>> _todayCache = {};
+
   final _sb = Supabase.instance.client;
   String? _pid;
   _Week? _data;
+  List<_Today> _today = const [];
+
+  /// Geri sayım ve başlayan maçın sekmeden düşmesi için.
+  Timer? _ticker;
+
+  /// Başlamış bugünkü maçların canlı skoru (maç detayındaki gibi anlık):
+  /// maç kimliği → (ev, deplasman, durum). Biten maç [_ended]'e girer,
+  /// sekme GEÇEN MAÇ'a döner.
+  final Map<String, (int, int, MatchStatus)> _live = {};
+  final Map<String, StreamSubscription<MatchModel>> _liveSubs = {};
+  final Set<String> _ended = {};
+
+  void _ensureLive(_Today t) {
+    if (t.id.isEmpty || _liveSubs.containsKey(t.id) || _ended.contains(t.id)) {
+      return;
+    }
+    _liveSubs[t.id] = ServiceLocator.matchService.watchMatch(t.id).listen((m) {
+      if (!mounted || m.id.isEmpty) return;
+      if (m.status == MatchStatus.finished ||
+          m.status == MatchStatus.cancelled ||
+          m.status == MatchStatus.postponed) {
+        _liveSubs.remove(t.id)?.cancel();
+        setState(() {
+          _ended.add(t.id);
+          _live.remove(t.id);
+        });
+        final pid = _pid;
+        if (pid != null) _load(pid);
+        return;
+      }
+      final v = (m.homeScore, m.awayScore, m.status);
+      if (_live[t.id] != v) setState(() => _live[t.id] = v);
+    }, onError: (_) {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted && _today.isNotEmpty) setState(() {});
+    });
+  }
 
   @override
   void didChangeDependencies() {
@@ -147,8 +343,66 @@ class _MyWeekCardState extends State<MyWeekCard> {
     if (pid != _pid) {
       _pid = pid;
       _data = pid == null ? null : _cache['${widget.leagueId}|$pid'];
-      if (pid != null) _load(pid);
+      _today = pid == null ? const [] : (_todayCache[pid] ?? const []);
+      if (pid != null) {
+        _load(pid);
+        if (MyWeekCard.matchDayFor(AppSession.of(context).value)) {
+          _loadToday(pid);
+        }
+      }
     }
+  }
+
+  String _todayDiskKey(String pid) =>
+      '${VersionedCache.personalPrefix}my_today:$pid';
+
+  static List<_Today> _parseToday(Object? raw) => [
+    if (raw is List)
+      for (final r in raw)
+        if (r is Map) ?_Today.fromJson(Map<String, dynamic>.from(r)),
+  ];
+
+  /// Bugünkü maçlar: önce cihazdaki kopya, sonra tek istek (my_today).
+  Future<void> _loadToday(String pid) async {
+    if (_today.isEmpty) {
+      final saved = await VersionedCache.peek(_todayDiskKey(pid));
+      if (saved is List && mounted && _pid == pid && _today.isEmpty) {
+        final list = _parseToday(saved);
+        if (list.isNotEmpty) setState(() => _today = list);
+      }
+    }
+    try {
+      final raw = await _sb.rpc('my_today', params: {'p_player_id': pid});
+      final list = _parseToday(raw);
+      _todayCache[pid] = list;
+      if (raw is List && raw.isNotEmpty) {
+        VersionedCache.save(_todayDiskKey(pid), raw, null).ignore();
+      } else {
+        VersionedCache.remove(_todayDiskKey(pid)).ignore();
+      }
+      if (!mounted || _pid != pid) return;
+      setState(() => _today = list);
+    } catch (_) {
+      // İsteğe bağlı: okunamazsa sekme çıkmaz (ya da kopya kalır).
+    }
+  }
+
+  /// Bugün ve henüz başlamamış maçlar (başlama saati geçince düşer).
+  List<_Today> get _todayVisible {
+    if (!MyWeekCard.matchDayFor(AppSession.of(context).value)) return const [];
+    final now = DateTime.now();
+    return [
+      for (final t in _today)
+        if (t.date.year == now.year &&
+            t.date.month == now.month &&
+            t.date.day == now.day &&
+            (t.kickoff == null ||
+                now.isBefore(t.kickoff!) ||
+                // Başladı: maç sürerken (en çok 3 saat) canlı skorla kalır.
+                (!_ended.contains(t.id) &&
+                    now.difference(t.kickoff!) < const Duration(hours: 3))))
+          t,
+    ];
   }
 
   /// Cihazdaki kopya (kişinin kendi haftası; çıkışta silinir).
@@ -263,7 +517,26 @@ class _MyWeekCardState extends State<MyWeekCard> {
       ..sort((a, b) => _minute(a.label).compareTo(_minute(b.label)));
     final season = raw['season'] is Map ? raw['season'] as Map : const {};
     int stat(String k) => (season[k] as num?)?.toInt() ?? 0;
+    final cards = [
+      for (final c in _rows(raw['cards']))
+        (red: c['type'] == 'red_card', label: label(c)),
+    ]..sort((a, b) => _minute(a.label).compareTo(_minute(b.label)));
+    final ban = raw['ban'] is Map ? raw['ban'] as Map : const {};
+    final next = ban['next'] is Map ? ban['next'] as Map : const {};
+    final nextWeek = (next['week'] as num?)?.toInt();
+    final nextTeams = [
+      shortTeamName((next['home'] ?? '').toString()),
+      shortTeamName((next['away'] ?? '').toString()),
+    ].where((t) => t.isNotEmpty).join(' – ');
     return _Week(
+      cards: cards,
+      seasonYellows: stat('yellows'),
+      seasonReds: stat('reds'),
+      banLeft: (ban['left'] as num?)?.toInt() ?? 0,
+      banNext: [
+        if (nextWeek != null) '$nextWeek. Hafta',
+        if (nextTeams.isNotEmpty) nextTeams,
+      ].join(' · '),
       id: (m['id'] ?? '').toString(),
       week: wk,
       mineHome: myTeam == null
@@ -296,6 +569,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
       events: events,
       awards: awards,
       photos: _orderPhotos(media, myTeam: myTeam, starred: starred),
+      photoTotal: (raw['media_total'] as num?)?.toInt() ?? media.length,
     );
   }
 
@@ -342,52 +616,83 @@ class _MyWeekCardState extends State<MyWeekCard> {
     );
   }
 
-  final _pager = PageController();
   int _tab = 0;
+  final _todayPager = PageController();
+  int _todayIdx = 0;
 
   @override
   void dispose() {
-    _pager.dispose();
+    for (final sub in _liveSubs.values) {
+      sub.cancel();
+    }
+    _ticker?.cancel();
+    _todayPager.dispose();
     super.dispose();
   }
 
   static const _gold = Color(0xFFE2B845);
-  static const _green = Color(0xFF34D399);
+  static Color get _green => AppAccent.light;
 
   @override
   Widget build(BuildContext context) {
     final d = _data;
-    if (d == null) return const SizedBox.shrink();
-    // Alt alan yalnız gösterilecek bir şey varsa çıkar (sabit boş alan yok):
-    // o hafta ödül, gol/asist videosu, maçın fotoğrafları.
-    final clips = d.clips;
-    final pages = <(String, Widget, double)>[
-      if (d.awards.isNotEmpty)
-        ('ÖDÜLLER', _awardsPage(d), 54.0 + 35 * d.awards.take(3).length),
-      if (clips.isNotEmpty)
+    final today = _todayVisible;
+    if (d == null && today.isEmpty) return const SizedBox.shrink();
+    final session = AppSession.of(context).value;
+    // Sekmeler hep en üstte. BUGÜN (varsa) ilk; GEÇEN MAÇ son maçın
+    // manşeti (eski üst alan, aynen); sonra ödül, gol/asist videoları,
+    // fotoğraflar. Yalnız gösterilecek bir şey varsa çıkar.
+    final clips = d?.clips ?? const <_Goal>[];
+    final pages = <(String, Widget)>[
+      if (today.isNotEmpty)
+        (
+          today.any((t) => _live.containsKey(t.id)) ? '● CANLI' : 'BUGÜN',
+          _todayPage(today),
+        ),
+      if (d != null) ('GEÇEN MAÇ', _lastMatchPage(d)),
+      if (d != null && d.awards.isNotEmpty)
+        (
+          'ÖDÜLLER',
+          SizedBox(
+            height: 54.0 + 35 * d.awards.take(3).length,
+            child: _awardsPage(d),
+          ),
+        ),
+      if (d != null && clips.isNotEmpty)
         (
           d.goals > 0 && d.assists > 0
               ? 'GOL & ASİST'
               : d.goals > 0
               ? 'GOLLER'
               : 'ASİSTLER',
-          _clipsPage(clips),
-          86.0,
+          SizedBox(height: 86, child: _clipsPage(clips)),
         ),
-      if (d.photos.isNotEmpty) ('FOTOĞRAFLAR', _photosPage(d), 92.0),
+      if (d != null && d.photos.isNotEmpty)
+        ('FOTOĞRAFLAR', SizedBox(height: 92, child: _photosPage(d))),
     ];
-    final tab = pages.isEmpty ? 0 : _tab.clamp(0, pages.length - 1);
-    final pageHeight = pages.fold<double>(0, (h, p) => p.$3 > h ? p.$3 : h);
-    final strip = _seasonItems(d);
+    final tab = _tab.clamp(0, pages.length - 1);
+    final onToday = today.isNotEmpty && tab == 0;
+    final cur = onToday ? today[_todayIdx.clamp(0, today.length - 1)] : null;
+    final strip = cur != null
+        ? _todaySeasonItems(cur)
+        : (d == null ? const <(String, String)>[] : _seasonItems(d));
+    // Sezon kartları: yalnız sıfır olmayan renk gösterilir; ikisi de sıfırsa
+    // sütun hiç yok.
+    final stripCards = cur == null && d != null && strip.isNotEmpty
+        ? (d.seasonYellows, d.seasonReds)
+        : (0, 0);
+    void go(int i) {
+      if (i < 0 || i >= pages.length || i == tab) return;
+      setState(() => _tab = i);
+    }
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 14),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: const Color(0xFF10B981).withValues(alpha: 0.35),
-          ),
+          border: Border.all(color: kAdminAccent.withValues(alpha: 0.35)),
           gradient: const RadialGradient(
             center: Alignment.topLeft,
             radius: 1.6,
@@ -398,47 +703,72 @@ class _MyWeekCardState extends State<MyWeekCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: d.id.isEmpty
-                  ? null
-                  : () => openRefereeMatch(context, d.id),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      children: [
-                        const Text(
-                          'BU HAFTA SEN',
-                          style: TextStyle(
-                            color: _green,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 1.2,
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Row(
+                children: [
+                  Text(
+                    'BU HAFTA SEN',
+                    style: TextStyle(
+                      color: _green,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                  // Turnuva adı rozeti satırdaki tüm boş yeri kullanır
+                  // (eskiden Spacer ile yarı yarıya paylaşıp "..." oluyordu);
+                  // yine sığmazsa yazı küçülür, kesilmez.
+                  if (cur != null && cur.leagueName.isNotEmpty) ...[
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 3,
                           ),
-                        ),
-                        const Spacer(),
-                        if (d.week != null)
-                          Text(
-                            '${d.week}. Hafta',
-                            style: const TextStyle(
-                              color: Colors.white60,
-                              fontSize: 12,
+                          decoration: BoxDecoration(
+                            color: _gold,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              cur.leagueName.trUpper,
+                              maxLines: 1,
+                              softWrap: false,
+                              style: const TextStyle(
+                                fontFamily: 'BarlowCondensed',
+                                fontWeight: FontWeight.w800,
+                                fontSize: 12,
+                                letterSpacing: 0.4,
+                                color: Color(0xFF0B1322),
+                              ),
                             ),
                           ),
-                      ],
+                        ),
+                      ),
                     ),
-                    const SizedBox(height: 12),
-                    // Gol/asist varsa manşet; yoksa doğrudan maç sonucu.
-                    if (d.events.isNotEmpty) _headline(d) else _board(d),
-                    if (d.events.isNotEmpty && clips.isEmpty) ...[
-                      const SizedBox(height: 10),
-                      _minuteChips(d),
-                    ],
-                  ],
-                ),
+                    const SizedBox(width: 8),
+                  ] else
+                    const Spacer(),
+                  if (onToday)
+                    const Text(
+                      'Bugün',
+                      style: TextStyle(color: Colors.white60, fontSize: 12),
+                    )
+                  else if (d?.week != null)
+                    Text(
+                      '${d!.week}. Hafta',
+                      style: const TextStyle(
+                        color: Colors.white60,
+                        fontSize: 12,
+                      ),
+                    ),
+                ],
               ),
             ),
             if (pages.length > 1) ...[
@@ -451,17 +781,13 @@ class _MyWeekCardState extends State<MyWeekCard> {
                   itemCount: pages.length,
                   separatorBuilder: (_, _) => const SizedBox(width: 6),
                   itemBuilder: (_, i) => GestureDetector(
-                    onTap: () => _pager.animateToPage(
-                      i,
-                      duration: const Duration(milliseconds: 250),
-                      curve: Curves.easeOut,
-                    ),
+                    onTap: () => go(i),
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         color: i == tab
-                            ? const Color(0xFF10B981)
+                            ? kAdminAccent
                             : Colors.white.withValues(alpha: 0.08),
                         borderRadius: BorderRadius.circular(15),
                       ),
@@ -472,9 +798,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
                           fontWeight: FontWeight.w800,
                           fontSize: 13,
                           letterSpacing: 0.8,
-                          color: i == tab
-                              ? const Color(0xFF04211A)
-                              : Colors.white70,
+                          color: i == tab ? kAdminOnAccent : Colors.white70,
                         ),
                       ),
                     ),
@@ -482,25 +806,29 @@ class _MyWeekCardState extends State<MyWeekCard> {
                 ),
               ),
             ],
-            if (pages.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              SizedBox(
-                height: pageHeight,
-                child: PageView(
-                  controller: _pager,
-                  onPageChanged: (i) => setState(() => _tab = i),
-                  children: [
-                    for (final p in pages)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        child: p.$2,
-                      ),
-                  ],
+            const SizedBox(height: 12),
+            // Sayfa boyu içeriğe göre; yana kaydırınca sekme değişir.
+            GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onHorizontalDragEnd: pages.length < 2
+                  ? null
+                  : (e) {
+                      final v = e.primaryVelocity ?? 0;
+                      if (v < -200) go(tab + 1);
+                      if (v > 200) go(tab - 1);
+                    },
+              child: AnimatedSize(
+                duration: const Duration(milliseconds: 200),
+                alignment: Alignment.topCenter,
+                child: Padding(
+                  key: ValueKey(pages[tab].$1),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: pages[tab].$2,
                 ),
               ),
-            ],
+            ),
             if (pages.length > 1) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -511,9 +839,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
                       width: i == tab ? 16 : 6,
                       height: 6,
                       decoration: BoxDecoration(
-                        color: i == tab
-                            ? const Color(0xFF10B981)
-                            : Colors.white24,
+                        color: i == tab ? kAdminAccent : Colors.white24,
                         borderRadius: BorderRadius.circular(3),
                       ),
                     ),
@@ -561,11 +887,42 @@ class _MyWeekCardState extends State<MyWeekCard> {
                           ],
                         ),
                       ),
+                    if (stripCards.$1 > 0 || stripCards.$2 > 0)
+                      Expanded(
+                        child: Column(
+                          children: [
+                            SizedBox(
+                              height: 22,
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  if (stripCards.$1 > 0)
+                                    _cardCount(false, stripCards.$1),
+                                  if (stripCards.$1 > 0 && stripCards.$2 > 0)
+                                    const SizedBox(width: 8),
+                                  if (stripCards.$2 > 0)
+                                    _cardCount(true, stripCards.$2),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            const Text(
+                              'Kart',
+                              style: TextStyle(
+                                color: Colors.white60,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                   ],
                 ),
               ),
             ],
-            if (MyWeekCard.posterFor(AppSession.of(context).value))
+            if (cur != null)
+              _matchDayStrip(cur)
+            else if (d != null && MyWeekCard.posterFor(session))
               _posterStrip(d),
           ],
         ),
@@ -573,12 +930,343 @@ class _MyWeekCardState extends State<MyWeekCard> {
     );
   }
 
+  /// GEÇEN MAÇ: son maçın manşeti (gol/asist varsa) ya da sonucu; eski üst
+  /// alanın aynısı. Dokununca maç detayı.
+  Widget _lastMatchPage(_Week d) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTap: d.id.isEmpty ? null : () => openRefereeMatch(context, d.id),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (d.events.isNotEmpty) _headline(d) else _board(d),
+        if ((d.events.isNotEmpty && d.clips.isEmpty) || d.cards.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          _minuteChips(d),
+        ],
+        if (d.banLeft > 0) ...[const SizedBox(height: 10), _banBand(d)],
+      ],
+    ),
+  );
+
+  static const _yellow = Color(0xFFFACC15);
+  static const _red = Color(0xFFEF4444);
+
+  /// Küçük kart simgesi (sarı ya da kırmızı dikdörtgen).
+  Widget _cardMark(bool red, {double w = 9, double h = 13}) => Container(
+    width: w,
+    height: h,
+    decoration: BoxDecoration(
+      color: red ? _red : _yellow,
+      borderRadius: BorderRadius.circular(2),
+    ),
+  );
+
+  /// Sezon şeridindeki kart sayısı: simge + sayı.
+  Widget _cardCount(bool red, int n) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      _cardMark(red, w: 10, h: 14),
+      const SizedBox(width: 3),
+      Text(
+        '$n',
+        style: const TextStyle(
+          fontFamily: 'BarlowCondensed',
+          fontWeight: FontWeight.w800,
+          fontSize: 20,
+          height: 1,
+          color: Colors.white,
+        ),
+      ),
+    ],
+  );
+
+  /// Süren ceza: kırmızı bant, sıradaki maçı yazar.
+  Widget _banBand(_Week d) {
+    final title = d.banLeft > 1
+        ? 'Sonraki ${d.banLeft} maçta cezalısın'
+        : 'Sonraki maçta cezalısın';
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: _red.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: _red.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        children: [
+          _cardMark(true, w: 12, h: 17),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    color: Color(0xFFFECACA),
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                if (d.banNext.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    '${d.banNext} oynayamazsın',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Color(0xFFFCA5A5),
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// BUGÜN: bugünkü her maç bir sayfa (birden fazla turnuvada oynayan
+  /// için yana kaydırılır; turnuva adı başlıktaki sarı etikette).
+  Widget _todayPage(List<_Today> list) {
+    if (list.length == 1) return _todayBoard(list.first);
+    final idx = _todayIdx.clamp(0, list.length - 1);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          height: 168,
+          child: PageView(
+            controller: _todayPager,
+            onPageChanged: (i) => setState(() => _todayIdx = i),
+            children: [for (final t in list) _todayBoard(t)],
+          ),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            for (var i = 0; i < list.length; i++)
+              Container(
+                margin: const EdgeInsets.symmetric(horizontal: 2.5),
+                width: 5,
+                height: 5,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: i == idx ? _gold : Colors.white24,
+                ),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  String _countdown(_Today t) {
+    final k = t.kickoff;
+    if (k == null) return '';
+    final left = k.difference(DateTime.now());
+    if (left.isNegative) return '';
+    final h = left.inHours;
+    final m = left.inMinutes % 60;
+    return h > 0 ? '$h sa $m dk kaldı' : '$m dk kaldı';
+  }
+
+  Widget _todayBoard(_Today t) {
+    Widget team(String name, String logo) => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _crest(logo, 46),
+        const SizedBox(height: 5),
+        Text(
+          shortTeamName(name).trUpper,
+          maxLines: 2,
+          textAlign: TextAlign.center,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontFamily: 'BarlowCondensed',
+            fontWeight: FontWeight.w800,
+            fontSize: 13,
+            height: 1.05,
+            color: Colors.white,
+          ),
+        ),
+      ],
+    );
+    final cd = _countdown(t);
+    final k = t.kickoff;
+    if (k != null && !DateTime.now().isBefore(k)) _ensureLive(t);
+    final live = _live[t.id];
+    final answer = t.answer == 'yes'
+        ? 'Geliyorum ✓'
+        : t.answer == 'no'
+        ? 'Gelmiyorum'
+        : 'Cevap bekleniyor';
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: t.id.isEmpty ? null : () => openRefereeMatch(context, t.id),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.22),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                Expanded(child: team(t.homeName, t.homeLogo)),
+                if (live != null)
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        live.$3 == MatchStatus.halftime
+                            ? '● DEVRE ARASI'
+                            : '● CANLI',
+                        style: const TextStyle(
+                          fontFamily: 'BarlowCondensed',
+                          fontWeight: FontWeight.w800,
+                          fontSize: 12,
+                          letterSpacing: 1.4,
+                          color: Color(0xFFEF4444),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${live.$1} – ${live.$2}',
+                        style: const TextStyle(
+                          fontFamily: 'BarlowCondensed',
+                          fontWeight: FontWeight.w800,
+                          fontSize: 38,
+                          height: 1,
+                          color: Colors.white,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  )
+                else
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(
+                        'BUGÜN',
+                        style: TextStyle(
+                          fontFamily: 'BarlowCondensed',
+                          fontWeight: FontWeight.w800,
+                          fontSize: 11,
+                          letterSpacing: 1.8,
+                          color: _gold,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        t.time.isEmpty ? '--:--' : t.time,
+                        style: const TextStyle(
+                          fontFamily: 'BarlowCondensed',
+                          fontWeight: FontWeight.w800,
+                          fontSize: 38,
+                          height: 1,
+                          color: Colors.white,
+                        ),
+                      ),
+                      if (cd.isNotEmpty) ...[
+                        const SizedBox(height: 5),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Text(
+                            cd,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                              fontFeatures: [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                Expanded(child: team(t.awayName, t.awayLogo)),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  t.pitch,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white60, fontSize: 12),
+                ),
+              ),
+              const SizedBox(width: 8),
+              // Katılım yalnız maça anket açıldıysa.
+              if (t.pollOpen)
+                Text.rich(
+                  TextSpan(
+                    text: 'Katılım: ',
+                    children: [
+                      TextSpan(
+                        text: answer,
+                        style: TextStyle(
+                          color: t.answer == 'yes'
+                              ? _green
+                              : t.answer == 'no'
+                              ? const Color(0xFFEF6A5B)
+                              : _gold,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                  style: const TextStyle(color: Colors.white60, fontSize: 12),
+                )
+              else if (t.week != null)
+                Text(
+                  '${t.week}. hafta',
+                  style: const TextStyle(color: Colors.white60, fontSize: 12),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// BUGÜN sekmesinde sezon şeridi: o turnuvadaki maç, gol, asist; gol ve
+  /// asist yoksa takımın puanı.
+  List<(String, String)> _todaySeasonItems(_Today t) {
+    if (t.played <= 0) return const [];
+    return [
+      ('${t.played}', 'Maç'),
+      if (t.goals > 0) ('${t.goals}', 'Gol'),
+      if (t.assists > 0) ('${t.assists}', 'Asist'),
+      if (t.teamPoints > 0) ('${t.teamPoints}', 'Takım puanı'),
+    ].take(3).toList();
+  }
+
   /// Sezon şeridi: en çok üç kutu. Sıfır olan gösterilmez, yerini sıradaki
   /// alır (gol/asisti olmayan oyuncu galibiyet ve takım sırasını görür).
   List<(String, String)> _seasonItems(_Week d) {
     if (d.played <= 0) return const [];
     return [
-      ('${d.played}', 'Sezonda maç'),
+      ('${d.played}', 'Maç'),
       if (d.seasonGoals > 0) ('${d.seasonGoals}', 'Gol'),
       if (d.seasonAssists > 0) ('${d.seasonAssists}', 'Asist'),
       if (d.wins > 0) ('${d.wins}', 'Galibiyet'),
@@ -738,13 +1426,8 @@ class _MyWeekCardState extends State<MyWeekCard> {
     );
   }
 
-  /// Takım sorumlusunda tek PAYLAŞ: hangi afiş olduğu sorulur.
-  Future<void> _choosePoster(_Week d) async {
-    final session = AppSession.of(context).value;
-    final name = (session.displayName ?? '').trim().split(RegExp(r'\s+'));
-    final thumbPhoto = d.photos.isNotEmpty
-        ? d.photos.first
-        : (session.photoUrl ?? '').trim();
+  /// Hangi afiş? (Kendi afişim / Takım afişi) — maç sonu ve maç günü.
+  Future<String?> _askPosterKind(Widget meThumb, Widget teamThumb) async {
     Widget option(
       BuildContext ctx,
       Widget thumb,
@@ -784,7 +1467,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
         ),
       ),
     );
-    final picked = await showModalBottomSheet<String>(
+    return showModalBottomSheet<String>(
       context: context,
       backgroundColor: const Color(0xFF1E293B),
       shape: const RoundedRectangleBorder(
@@ -817,41 +1500,42 @@ class _MyWeekCardState extends State<MyWeekCard> {
                 ),
               ),
               const SizedBox(height: 14),
-              option(
-                ctx,
-                SizedBox(
-                  width: 46,
-                  height: 57.5,
-                  child: FittedBox(
-                    child: PosterOptions(
-                      style: const PosterStyle(format: PosterFormat.post),
-                      child: MatchPlayerPoster(
-                        data: _posterData(
-                          d,
-                          first: name.length > 1
-                              ? name
-                                    .sublist(0, name.length - 1)
-                                    .join(' ')
-                                    .trUpper
-                              : '',
-                          last: name.last.trUpper,
-                        ),
-                        photo: thumbPhoto.isEmpty
-                            ? null
-                            : NetworkImage(thumbPhoto),
-                      ),
-                    ),
-                  ),
-                ),
-                'Kendi afişim',
-                'me',
-              ),
-              option(ctx, _teamThumb(d), 'Takım afişi', 'team'),
+              option(ctx, meThumb, 'Kendi afişim', 'me'),
+              option(ctx, teamThumb, 'Takım afişi', 'team'),
             ],
           ),
         ),
       ),
     );
+  }
+
+  /// Takım sorumlusunda tek PAYLAŞ: hangi afiş olduğu sorulur.
+  Future<void> _choosePoster(_Week d) async {
+    final session = AppSession.of(context).value;
+    final name = (session.displayName ?? '').trim().split(RegExp(r'\s+'));
+    final thumbPhoto = d.photos.isNotEmpty
+        ? d.photos.first
+        : (session.photoUrl ?? '').trim();
+    final meThumb = SizedBox(
+      width: 46,
+      height: 57.5,
+      child: FittedBox(
+        child: PosterOptions(
+          style: const PosterStyle(format: PosterFormat.post),
+          child: MatchPlayerPoster(
+            data: _posterData(
+              d,
+              first: name.length > 1
+                  ? name.sublist(0, name.length - 1).join(' ').trUpper
+                  : '',
+              last: name.last.trUpper,
+            ),
+            photo: thumbPhoto.isEmpty ? null : NetworkImage(thumbPhoto),
+          ),
+        ),
+      ),
+    );
+    final picked = await _askPosterKind(meThumb, _teamThumb(d));
     if (!mounted || picked == null) return;
     if (picked == 'me') {
       await _openPoster(d);
@@ -979,7 +1663,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
                 borderRadius: BorderRadius.circular(10),
               ),
               child: _posterBusy
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 62,
                       height: 16,
                       child: Center(
@@ -988,18 +1672,18 @@ class _MyWeekCardState extends State<MyWeekCard> {
                           height: 16,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: Color(0xFF04211A),
+                            color: kAdminOnAccent,
                           ),
                         ),
                       ),
                     )
-                  : const Row(
+                  : Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
                           Icons.ios_share_rounded,
                           size: 16,
-                          color: Color(0xFF04211A),
+                          color: kAdminOnAccent,
                         ),
                         SizedBox(width: 6),
                         Text(
@@ -1009,7 +1693,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
                             fontWeight: FontWeight.w800,
                             fontSize: 14,
                             letterSpacing: 0.6,
-                            color: Color(0xFF04211A),
+                            color: kAdminOnAccent,
                           ),
                         ),
                       ],
@@ -1019,6 +1703,264 @@ class _MyWeekCardState extends State<MyWeekCard> {
         ),
       ),
     );
+  }
+
+  // ---------------- Maç günü afişleri (BUGÜN sekmesi) ----------------
+
+  MatchDayPosterData _mdData(_Today t) {
+    String full(String raw) => posterTeamName(raw);
+    return MatchDayPosterData(
+      leagueName: t.leagueName,
+      leagueLogo: t.leagueLogo,
+      week: t.week,
+      dateLabel: matchDayDateLabel(t.date),
+      dayLabel: matchDayName(t.date),
+      time: t.time,
+      pitch: t.pitch,
+      home: MatchDayPosterTeam(name: full(t.homeName), logo: t.homeLogo),
+      away: MatchDayPosterTeam(name: full(t.awayName), logo: t.awayLogo),
+      teamColor: t.teamColor,
+      season: t.played <= 0
+          ? const []
+          : [
+              ('${t.played}', 'MAÇ'),
+              if (t.goals > 0) ('${t.goals}', 'GOL'),
+              if (t.assists > 0) ('${t.assists}', 'ASİST'),
+            ],
+      form: t.form,
+      teamPlayed: t.teamPlayed,
+      teamPoints: t.teamPoints,
+    );
+  }
+
+  /// Takım afişi: admin her zaman; diğerleri o takımın sorumlusuysa.
+  bool _mdTeamFor(_Today t) {
+    if (t.myTeam.isEmpty) return false;
+    final s = AppSession.of(context).value;
+    if (s.isAdmin) return true;
+    return s.managedTeams.any((m) => m.teamId == t.myTeam);
+  }
+
+  Widget _mdThumb(_Today t, {required bool team}) {
+    final photo = team
+        ? t.teamPhoto
+        : (AppSession.of(context).value.photoUrl ?? '').trim();
+    final data = _mdData(t);
+    final img = photo.isEmpty ? null : NetworkImage(photo);
+    return SizedBox(
+      width: 46,
+      height: 57.5,
+      child: FittedBox(
+        child: PosterOptions(
+          style: const PosterStyle(format: PosterFormat.post),
+          child: team
+              ? MatchDayTeamPoster(data: data, photo: img)
+              : MatchDayTicketPoster(data: data, photo: img),
+        ),
+      ),
+    );
+  }
+
+  /// BUGÜN sekmesinin altında: maç günü afişlerinin küçük hâli + PAYLAŞ.
+  Widget _matchDayStrip(_Today t) {
+    final team = _mdTeamFor(t);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _posterBusy
+          ? null
+          : () async {
+              if (!team) return _openMatchDayPoster(t);
+              final picked = await _askPosterKind(
+                _mdThumb(t, team: false),
+                _mdThumb(t, team: true),
+              );
+              if (!mounted || picked == null) return;
+              if (picked == 'me') {
+                await _openMatchDayPoster(t);
+              } else {
+                await _openMatchDayTeamPoster(t);
+              }
+            },
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.25),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: _gold.withValues(alpha: 0.35)),
+        ),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: _mdThumb(t, team: false),
+            ),
+            if (team) ...[
+              const SizedBox(width: 6),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: _mdThumb(t, team: true),
+              ),
+            ],
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    team ? 'Maç günü afişlerin hazır' : 'Maç günü afişin hazır',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    team ? 'Kendi ve takım afişin' : 'Fotoğrafını seç, paylaş',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white60, fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+              decoration: BoxDecoration(
+                color: _green,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: _posterBusy
+                  ? SizedBox(
+                      width: 62,
+                      height: 16,
+                      child: Center(
+                        child: SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: kAdminOnAccent,
+                          ),
+                        ),
+                      ),
+                    )
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.ios_share_rounded,
+                          size: 16,
+                          color: kAdminOnAccent,
+                        ),
+                        SizedBox(width: 6),
+                        Text(
+                          'PAYLAŞ',
+                          style: TextStyle(
+                            fontFamily: 'BarlowCondensed',
+                            fontWeight: FontWeight.w800,
+                            fontSize: 14,
+                            letterSpacing: 0.6,
+                            color: kAdminOnAccent,
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Bilet afişi: fotoğraf sırası profil fotoğrafı (büyük boy), sonra
+  /// takım fotoğrafı; pencerede telefondan da seçilebilir.
+  Future<void> _openMatchDayPoster(_Today t) async {
+    final pid = _pid;
+    if (pid == null || _posterBusy) return;
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _posterBusy = true);
+    try {
+      Map? player;
+      try {
+        player = await _sb
+            .from('players')
+            .select('surname, photo_url')
+            .eq('id', pid)
+            .maybeSingle();
+      } catch (_) {}
+      if (!mounted) return;
+      final profileRaw = (player?['photo_url'] ?? '').toString().trim();
+      final choices = <String>[
+        if (profileRaw.isNotEmpty) SupabaseImageUploadService.hdUrl(profileRaw),
+        if (t.teamPhoto.isNotEmpty) t.teamPhoto,
+      ];
+      final data = _mdData(t);
+      final slug =
+          [
+                (player?['surname'] ?? '').toString().trim(),
+                if (t.week != null) '${t.week}_hafta',
+              ]
+              .where((x) => x.isNotEmpty)
+              .join('_')
+              .toLowerCase()
+              .replaceAll(RegExp(r'\s+'), '_');
+      setState(() => _posterBusy = false);
+      await showPosterPreview(
+        context: context,
+        title: 'Maç Günü Afişi',
+        fileName: 'mac_gunu_$slug',
+        formats: const [PosterFormat.story, PosterFormat.post],
+        imageUrls: [
+          t.leagueLogo,
+          t.homeLogo,
+          t.awayLogo,
+        ].where((u) => u.isNotEmpty).toList(),
+        photoPoster: (photo, frame) =>
+            MatchDayTicketPoster(data: data, photo: photo, frame: frame),
+        photoUrl: choices.isEmpty ? null : choices.first,
+        photoChoices: choices,
+      );
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Afiş açılamadı, tekrar dene.')),
+      );
+    } finally {
+      if (mounted) setState(() => _posterBusy = false);
+    }
+  }
+
+  /// Takım afişi: takımın son takım fotoğrafı (yoksa telefondan seçilir).
+  Future<void> _openMatchDayTeamPoster(_Today t) async {
+    if (_posterBusy) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final data = _mdData(t);
+      await showPosterPreview(
+        context: context,
+        title: 'Maç Günü Afişi',
+        fileName: 'mac_gunu_takim${t.week != null ? '_${t.week}_hafta' : ''}',
+        formats: const [PosterFormat.story, PosterFormat.post],
+        imageUrls: [
+          t.leagueLogo,
+          t.homeLogo,
+          t.awayLogo,
+        ].where((u) => u.isNotEmpty).toList(),
+        photoPoster: (photo, frame) =>
+            MatchDayTeamPoster(data: data, photo: photo, frame: frame),
+        photoUrl: t.teamPhoto.isEmpty ? null : t.teamPhoto,
+        photoChoices: [if (t.teamPhoto.isNotEmpty) t.teamPhoto],
+      );
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Afiş açılamadı, tekrar dene.')),
+      );
+    }
   }
 
   /// Afiş penceresi: dokununca turnuva, forma numarası, saha, ad ve maçın
@@ -1154,6 +2096,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
             MatchPlayerPoster(data: data, photo: photo, frame: frame),
         photoUrl: choices.isEmpty ? null : choices.first,
         photoChoices: choices,
+        choicesTitle: 'MAÇ FOTOĞRAFLARI',
       );
     } catch (e) {
       messenger.showSnackBar(
@@ -1359,30 +2302,60 @@ class _MyWeekCardState extends State<MyWeekCard> {
   }
 
   /// Videosu olmayan gol/asistlerin dakika rozetleri.
+  /// Videolu gollerin rozeti GOL & ASİST sekmesinde; kart rozetleri her zaman.
   Widget _minuteChips(_Week d) => Wrap(
     spacing: 6,
     runSpacing: 6,
     children: [
-      for (final e in d.events)
+      for (final c in d.cards)
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           decoration: BoxDecoration(
-            color: (e.assist ? _green : _gold).withValues(alpha: 0.16),
+            color: (c.red ? _red : _yellow).withValues(alpha: 0.16),
             borderRadius: BorderRadius.circular(99),
           ),
-          child: Text(
-            [
-              e.label,
-              e.assist ? 'Asist' : 'Gol',
-            ].where((t) => t.isNotEmpty).join(' '),
-            style: TextStyle(
-              fontFamily: 'BarlowCondensed',
-              color: e.assist ? _green : _gold,
-              fontSize: 14,
-              fontWeight: FontWeight.w700,
-            ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _cardMark(c.red),
+              if (c.label.isNotEmpty) ...[
+                const SizedBox(width: 6),
+                Text(
+                  c.label,
+                  style: TextStyle(
+                    fontFamily: 'BarlowCondensed',
+                    color: c.red
+                        ? const Color(0xFFFCA5A5)
+                        : const Color(0xFFFDE68A),
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
+      if (d.clips.isEmpty)
+        for (final e in d.events)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: (e.assist ? _green : _gold).withValues(alpha: 0.16),
+              borderRadius: BorderRadius.circular(99),
+            ),
+            child: Text(
+              [
+                e.label,
+                e.assist ? 'Asist' : 'Gol',
+              ].where((t) => t.isNotEmpty).join(' '),
+              style: TextStyle(
+                fontFamily: 'BarlowCondensed',
+                color: e.assist ? _green : _gold,
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
     ],
   );
 
@@ -1561,50 +2534,448 @@ class _MyWeekCardState extends State<MyWeekCard> {
     ),
   );
 
-  Widget _photosPage(_Week d) => ListView.separated(
-    scrollDirection: Axis.horizontal,
-    itemCount: d.photos.length,
-    separatorBuilder: (_, _) => const SizedBox(width: 6),
-    itemBuilder: (_, i) => GestureDetector(
-      onTap: () => _openPhotos(d.photos, i),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(10),
-        child: SizedBox(
-          width: 92,
-          child: WebSafeImage(url: d.photos[i], fit: BoxFit.cover),
-        ),
-      ),
-    ),
-  );
+  static const _photoShown = 5;
 
-  void _openPhotos(List<String> urls, int start) {
-    final page = PageController(initialPage: start);
-    Navigator.of(context)
-        .push(
-          MaterialPageRoute<void>(
-            builder: (_) => Scaffold(
-              backgroundColor: Colors.black,
-              appBar: AppBar(
-                backgroundColor: Colors.black,
-                iconTheme: const IconThemeData(color: Colors.white),
-              ),
-              body: PageView.builder(
-                controller: page,
-                itemCount: urls.length,
-                itemBuilder: (_, i) => InteractiveViewer(
-                  maxScale: 4,
-                  child: Center(
-                    child: WebSafeImage(
-                      url: urls[i],
-                      width: double.infinity,
-                      fit: BoxFit.contain,
+  /// İlk 5 fotoğraf; fazlası varsa son kutu "+N". Hangisine dokunulursa
+  /// dokunulsun maçın tüm fotoğrafları pencerede (ızgara) açılır.
+  Widget _photosPage(_Week d) {
+    final total = d.photoTotal > d.photos.length
+        ? d.photoTotal
+        : d.photos.length;
+    final shown = d.photos.take(_photoShown).toList();
+    final more = total - shown.length;
+    return ListView.separated(
+      scrollDirection: Axis.horizontal,
+      itemCount: shown.length + (more > 0 ? 1 : 0),
+      separatorBuilder: (_, _) => const SizedBox(width: 6),
+      itemBuilder: (_, i) {
+        if (i >= shown.length) {
+          return GestureDetector(
+            onTap: () => _openGallery(d),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: SizedBox(
+                width: 92,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (d.photos.length > shown.length)
+                      WebSafeImage(
+                        url: d.photos[shown.length],
+                        fit: BoxFit.cover,
+                      ),
+                    Container(
+                      color: Colors.black.withValues(alpha: 0.62),
+                      alignment: Alignment.center,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            '+$more',
+                            style: const TextStyle(
+                              fontFamily: 'BarlowCondensed',
+                              fontWeight: FontWeight.w800,
+                              fontSize: 26,
+                              height: 1,
+                              color: Colors.white,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          const Text(
+                            'TÜMÜ',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 10,
+                              letterSpacing: 1,
+                              color: Colors.white70,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
+                  ],
                 ),
               ),
             ),
+          );
+        }
+        return GestureDetector(
+          onTap: () => _openGallery(d),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: SizedBox(
+              width: 92,
+              child: WebSafeImage(url: shown[i], fit: BoxFit.cover),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// Maçın tüm fotoğrafları pencerede (ızgara). Futbolcu kendi
+  /// fotoğraflarını uzun basarak ya da tam ekranda üstteki yıldızla
+  /// "Bu benim" diye işaretler (maç detayındaki yıldızla aynı kayıt).
+  Future<void> _openGallery(_Week d) async {
+    final s = AppSession.of(context).value;
+    final pid = _pid;
+    var changed = false;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF0F1A2B),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (ctx) => FractionallySizedBox(
+        heightFactor: 0.85,
+        child: _MatchPhotoGallery(
+          matchId: d.id,
+          fallback: d.photos,
+          playerId: pid,
+          myTeam: d.mineHome == null
+              ? null
+              : (d.mineHome! ? d.homeId : d.awayId),
+          canStar: pid != null && playerPosterAllowed(s),
+          onStarChanged: () => changed = true,
+        ),
+      ),
+    );
+    // Yıldızlananlar kartta öne geçsin.
+    if (changed && mounted && pid != null) _load(pid);
+  }
+}
+
+/// "Maçın Fotoğrafları" penceresi: tüm fotoğraflar ızgarada (kartın
+/// sıralamasıyla: kendi takım fotoğrafı, yıldızlılar, eklenme sırası).
+/// [canStar] ise uzun basma ve tam ekrandaki yıldız "Bu benim" işaretler.
+class _MatchPhotoGallery extends StatefulWidget {
+  const _MatchPhotoGallery({
+    required this.matchId,
+    required this.fallback,
+    required this.playerId,
+    required this.myTeam,
+    required this.canStar,
+    required this.onStarChanged,
+  });
+
+  final String matchId;
+  final List<String> fallback;
+  final String? playerId;
+  final String? myTeam;
+  final bool canStar;
+  final VoidCallback onStarChanged;
+
+  @override
+  State<_MatchPhotoGallery> createState() => _MatchPhotoGalleryState();
+}
+
+class _MatchPhotoGalleryState extends State<_MatchPhotoGallery> {
+  static Color get _green => AppAccent.light;
+  static const _gold = Color(0xFFE2B845);
+
+  /// (id, url); id boşsa (okunamadı, kartdaki liste) yıldız yok.
+  List<({String id, String url})> _items = const [];
+  final _starred = <String>{};
+  bool _loading = true;
+
+  SupabaseClient get _sb => Supabase.instance.client;
+
+  @override
+  void initState() {
+    super.initState();
+    _items = [for (final u in widget.fallback) (id: '', url: u)];
+    _load();
+  }
+
+  Future<void> _load() async {
+    final pid = widget.playerId;
+    try {
+      final r = await Future.wait<dynamic>([
+        _sb
+            .from('match_media')
+            .select('id, url, media_type, team_id')
+            .eq('match_id', widget.matchId)
+            .inFilter('media_type', ['Önemli An', 'Takım Fotosu'])
+            .order('created_at'),
+        pid == null
+            ? Future<dynamic>.value(const [])
+            : _sb
+                  .from('player_photo_stars')
+                  .select('media_id')
+                  .eq('player_id', pid),
+      ]);
+      final media = [
+        for (final x in r[0] as List)
+          if (x is Map && (x['url'] ?? '').toString().trim().isNotEmpty)
+            Map<String, dynamic>.from(x),
+      ];
+      final stars = {
+        for (final x in r[1] as List)
+          if (x is Map) x['media_id'].toString(),
+      };
+      int rank(Map x) {
+        if (x['media_type'] == 'Takım Fotosu' &&
+            widget.myTeam != null &&
+            x['team_id']?.toString() == widget.myTeam) {
+          return 0;
+        }
+        if (stars.contains(x['id'].toString())) return 1;
+        return 2;
+      }
+
+      final items = [
+        for (var g = 0; g < 3; g++)
+          for (final x in media)
+            if (rank(x) == g)
+              (id: x['id'].toString(), url: x['url'].toString().trim()),
+      ];
+      if (!mounted) return;
+      setState(() {
+        if (items.isNotEmpty) _items = items;
+        _starred
+          ..clear()
+          ..addAll(stars);
+        _loading = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  bool _canStarItem(({String id, String url}) it) =>
+      widget.canStar && it.id.isNotEmpty;
+
+  Future<void> _toggle(String id) async {
+    final me = widget.playerId;
+    if (me == null || id.isEmpty) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final on = !_starred.contains(id);
+    setState(() => on ? _starred.add(id) : _starred.remove(id));
+    widget.onStarChanged();
+    try {
+      final t = _sb.from('player_photo_stars');
+      if (on) {
+        await t.insert({'player_id': me, 'media_id': id});
+      } else {
+        await t.delete().eq('player_id', me).eq('media_id', id);
+      }
+      messenger?.hideCurrentSnackBar();
+      messenger?.showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 2),
+          content: Text(
+            on
+                ? 'Fotoğraflarına eklendi; afişlerde seçebilirsin.'
+                : 'Fotoğraflarından çıkarıldı.',
+          ),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => on ? _starred.remove(id) : _starred.add(id));
+      messenger?.showSnackBar(
+        const SnackBar(content: Text('Kaydedilemedi, tekrar dene.')),
+      );
+    }
+  }
+
+  void _openViewer(int start) {
+    final page = PageController(initialPage: start);
+    var at = start;
+    var saving = false;
+    Navigator.of(context)
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => StatefulBuilder(
+              builder: (ctx, setLocal) {
+                final it = _items[at];
+                final on = _starred.contains(it.id);
+                return Scaffold(
+                  backgroundColor: Colors.black,
+                  appBar: AppBar(
+                    backgroundColor: Colors.black,
+                    iconTheme: const IconThemeData(color: Colors.white),
+                    title: Text(
+                      '${at + 1} / ${_items.length}',
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 15,
+                      ),
+                    ),
+                    actions: [
+                      IconButton(
+                        tooltip: 'İndir',
+                        onPressed: saving
+                            ? null
+                            : () async {
+                                final m = ScaffoldMessenger.of(ctx);
+                                setLocal(() => saving = true);
+                                await savePhotoToGallery(it.url, m);
+                                if (ctx.mounted) {
+                                  setLocal(() => saving = false);
+                                }
+                              },
+                        icon: saving
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.download_rounded, size: 26),
+                      ),
+                      if (_canStarItem(it))
+                        IconButton(
+                          tooltip: on ? 'Benim değil' : 'Bu benim',
+                          onPressed: () async {
+                            final f = _toggle(it.id);
+                            setLocal(() {});
+                            await f;
+                            if (ctx.mounted) setLocal(() {});
+                          },
+                          icon: Icon(
+                            on
+                                ? Icons.star_rounded
+                                : Icons.star_outline_rounded,
+                            color: on ? _gold : Colors.white,
+                            size: 28,
+                          ),
+                        ),
+                    ],
+                  ),
+                  body: PageView.builder(
+                    controller: page,
+                    itemCount: _items.length,
+                    onPageChanged: (i) => setLocal(() => at = i),
+                    itemBuilder: (_, i) => InteractiveViewer(
+                      maxScale: 4,
+                      child: Center(
+                        child: WebSafeImage(
+                          url: _items[i].url,
+                          width: double.infinity,
+                          fit: BoxFit.contain,
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
           ),
         )
-        .whenComplete(page.dispose);
+        .whenComplete(() {
+          page.dispose();
+          if (mounted) setState(() {});
+        });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 6, 0),
+          child: Row(
+            children: [
+              Text(
+                'MAÇIN FOTOĞRAFLARI',
+                style: TextStyle(
+                  color: _green,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.2,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                _loading ? '' : '${_items.length}',
+                style: const TextStyle(
+                  color: Colors.white60,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const Spacer(),
+              IconButton(
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.close_rounded, color: Colors.white70),
+              ),
+            ],
+          ),
+        ),
+        if (widget.canStar)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 0, 16, 6),
+            child: Text(
+              'Kendi fotoğrafına uzun bas, yıldızla; afişlerde seçebilirsin.',
+              style: TextStyle(color: Colors.white54, fontSize: 12),
+            ),
+          ),
+        if (_loading)
+          LinearProgressIndicator(
+            minHeight: 2,
+            color: _green,
+            backgroundColor: Colors.transparent,
+          ),
+        Expanded(
+          child: GridView.builder(
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 24),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 3,
+              mainAxisSpacing: 6,
+              crossAxisSpacing: 6,
+            ),
+            itemCount: _items.length,
+            itemBuilder: (_, i) {
+              final it = _items[i];
+              final on = _starred.contains(it.id);
+              return GestureDetector(
+                onTap: () => _openViewer(i),
+                onLongPress: _canStarItem(it) ? () => _toggle(it.id) : null,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      WebSafeImage(url: it.url, fit: BoxFit.cover),
+                      if (on) ...[
+                        DecoratedBox(
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: _gold, width: 2.5),
+                          ),
+                        ),
+                        const Positioned(
+                          top: 4,
+                          right: 4,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Colors.black54,
+                              shape: BoxShape.circle,
+                            ),
+                            child: Padding(
+                              padding: EdgeInsets.all(3),
+                              child: Icon(
+                                Icons.star_rounded,
+                                color: _gold,
+                                size: 18,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
   }
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -21,6 +22,7 @@ import '../../tournament/screens/formation_tab.dart';
 import '../models/match.dart';
 import '../utils/season_match_settings.dart';
 import '../widgets/esame_scan.dart';
+import '../../../core/utils/string_utils.dart';
 
 /// Esame girişi (tam ekran): üstte İlk 11 ve Yedekler kutuları (tüm yuvalar
 /// aynı anda görünür), altta mevki sekmeli kadro. Oyuncu düğmeyle ya da
@@ -85,6 +87,14 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
   /// Kadro sekmesinde yapılan diziliş düzenlemesi silinmesin diye korunur.
   Map<String, int> _savedSlots = {};
 
+  /// Kayıtlı esamenin ilk 11 satırları (saha yerleriyle): eksik ilk 11'e
+  /// eklenen oyuncu dizilişteki boş yere yerleşsin diye.
+  List<MatchRosterModel> _savedStarterRows = const [];
+
+  /// Az önce kutuya eklenen oyuncu: satırı kısa süre yeşil yanar.
+  String? _justAdded;
+  Timer? _justAddedTimer;
+
   /// Numarası yazılan oyuncu: satırı vurgulanır, klavyenin üstündeki
   /// şeritte adı görünür.
   String? _editingId;
@@ -117,7 +127,7 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
 
   static const _bg = Color(0xFF0F172A);
   static const _card = Color(0xFF1E293B);
-  static const _green = Color(0xFF10B981);
+  static Color get _green => kAdminAccent;
   static const _blue = Color(0xFF3B82F6);
   static const _gold = Color(0xFFFBBF24);
   static const _red = Color(0xFFF87171);
@@ -172,6 +182,7 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
   @override
   void dispose() {
     LeagueSwitchScope.setBandHidden(_bandRoute, false);
+    _justAddedTimer?.cancel();
     for (final c in _jersey.values) {
       c.dispose();
     }
@@ -202,6 +213,21 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
           r['is_captain'] == true,
         ),
     ]);
+  }
+
+  /// Kayıtlı esame doğrudan sunucudan. Ortak akışın önbelleği kayıttan
+  /// sonra (o an dinleyen ekran yoksa) eski kalabiliyordu; düzenleme ekranı
+  /// her zaman güncel hâlle açılmalı.
+  Future<List<MatchRosterModel>> _freshRosters() async {
+    final rows = await Supabase.instance.client
+        .from('match_rosters')
+        .select()
+        .eq('match_id', widget.match.id)
+        .eq('team_id', widget.teamId);
+    return [
+      for (final r in rows)
+        MatchRosterModel.fromMap(r, (r['id'] ?? '').toString()),
+    ];
   }
 
   /// Esameyi sunucudan yeniden yükler (yerel değişiklikler atılır).
@@ -268,7 +294,7 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
       final (sRes, players, rosters, penalties) = await (
         loadSeasonLimits(),
         _teamService.getEligiblePlayers(widget.teamId, widget.match.seasonId),
-        _matchService.watchMatchRosters(widget.match.id, widget.teamId).first,
+        _freshRosters(),
         loadPenalties(),
       ).wait;
 
@@ -287,6 +313,10 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
           for (final r in rosters)
             (r.playerId, r.isStarting, r.jerseyNumber, r.isCaptain),
         ]);
+        _savedStarterRows = [
+          for (final r in rosters)
+            if (r.isStarting) r,
+        ];
         _savedSlots = {
           for (final r in rosters)
             if (r.isStarting && r.slot != null) r.playerId: r.slot!,
@@ -639,6 +669,11 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
       _removeFromBoxes(id);
       list.insert(math.min(at ?? list.length, list.length), id);
       _dirty = true;
+      _justAdded = id;
+    });
+    _justAddedTimer?.cancel();
+    _justAddedTimer = Timer(const Duration(milliseconds: 1600), () {
+      if (mounted) setState(() => _justAdded = null);
     });
   }
 
@@ -831,27 +866,44 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
     if (!mounted) return false;
     setState(() => _isSaving = true);
     try {
-      // Saha yerleşimi: aynı ilk 11 ise olduğu gibi; tek oyuncu değiştiyse
-      // giren çıkanın yerine; daha fazlası değiştiyse yalnız kaleci (ilk
-      // sıradaki) sabit, gerisini diziliş ekranı yeniden dizer.
+      // Dizilişi Ayarla penceresinde (ya da Kadro sekmesinde) değişmiş saha
+      // yerleşimi sunucudan okunur; eski yerleşim yeni dizilişi ezmesin.
+      await _refreshSavedSlots();
+      // Saha yerleşimi (kayıtlı yerleşim tamsa): kalan oyuncular yerinde
+      // kalır, çıkanın yeri dizilişte boş yer olur, giren oyuncular boş
+      // yerlere sırayla geçer. Yerleşim yoksa / eksikse yalnız kaleci (ilk
+      // sıradaki) sabit, gerisini diziliş ekranı mevkiye göre dizer.
       final starters = _starters.toSet();
+      // Tam: kayıtlı ilk 11'in her oyuncusunun ayrı bir saha yeri var.
       final complete =
           _savedSlots.isNotEmpty &&
-          _savedSlots.keys.toSet().length == _savedSlots.length &&
+          _savedSlots.length == _savedStarterRows.length &&
           _savedSlots.values.toSet().length == _savedSlots.length;
       final slots = <String, int>{};
       if (complete) {
-        final out = _savedSlots.keys
-            .where((k) => !starters.contains(k))
+        final inn = _starters
+            .where((k) => !_savedSlots.containsKey(k))
             .toList();
-        final inn = starters.where((k) => !_savedSlots.containsKey(k)).toList();
-        if (out.isEmpty && inn.isEmpty) {
-          slots.addAll(_savedSlots);
-        } else if (out.length == 1 && inn.length == 1) {
-          slots.addAll(_savedSlots);
-          slots[inn.first] = slots.remove(out.first)!;
+        if (inn.isEmpty) {
+          slots.addAll({
+            for (final e in _savedSlots.entries)
+              if (starters.contains(e.key)) e.key: e.value,
+          });
+        } else {
+          slots.addAll(
+            await _fillEmptySlots(
+              base: [
+                for (final r in _savedStarterRows)
+                  if (starters.contains(r.playerId)) r,
+              ],
+              added: inn,
+            ),
+          );
         }
       }
+      // İlk 11 eksikken oyuncu eklendi (çıkan yok): eklenenler dizilişte
+      // görünen boş yerlere geçer, diğerleri yerinde kalır.
+      if (slots.isEmpty) slots.addAll(await _fillEmptySlots());
       if (slots.isEmpty && _starters.isNotEmpty) slots[_starters.first] = 0;
       final rosters = <MatchRosterModel>[
         for (final id in ids)
@@ -879,6 +931,10 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
       );
       _dirty = false;
       _savedSlots = slots.length == starters.length ? slots : {};
+      _savedStarterRows = [
+        for (final r in rosters)
+          if (r.isStarting) r,
+      ];
       _baseSig = _sigOf([
         for (final r in rosters)
           (r.playerId, r.isStarting, r.jerseyNumber, r.isCaptain),
@@ -897,6 +953,71 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
     }
   }
 
+  /// Sunucudaki güncel saha yerleşimini okur (diziliş penceresinin bekleyen
+  /// kaydı bittikten sonra). Okunamazsa eldeki yerleşimle devam edilir.
+  Future<void> _refreshSavedSlots() async {
+    try {
+      await FormationTab.pendingSave;
+      final list = await _freshRosters();
+      _savedStarterRows = [
+        for (final r in list)
+          if (r.isStarting) r,
+      ];
+      _savedSlots = {
+        for (final r in list)
+          if (r.isStarting && r.slot != null) r.playerId: r.slot!,
+      };
+    } catch (_) {
+      // Okunamazsa ekrandaki kayıtlı yerleşim kullanılır.
+    }
+  }
+
+  /// Kayıtlı ilk 11 eksikken yalnız oyuncu eklendiyse (çıkan yok):
+  /// eklenenlerin dizilişte görünen boş yerlere geldiği saha sırası.
+  /// Diziliş ekranıyla aynı oyuncu listesi ve kayıtlı diziliş kullanılır.
+  ///
+  /// [base] verilirse (kalan oyuncular, kayıtlı yerleriyle) [added] bu
+  /// tabandaki boş yerlere yerleşir.
+  Future<Map<String, int>> _fillEmptySlots({
+    List<MatchRosterModel>? base,
+    List<String>? added,
+  }) async {
+    final saved = base ?? _savedStarterRows;
+    final before = {for (final r in saved) r.playerId};
+    if (before.isEmpty || before.length >= _startingLimit) return const {};
+    if (base == null && !before.every(_starters.contains)) return const {};
+    final newcomers =
+        added ?? _starters.where((id) => !before.contains(id)).toList();
+    if (newcomers.isEmpty) return const {};
+    try {
+      final (players, row) = await (
+        ServiceLocator.teamService
+            .watchPlayers(
+              teamId: widget.teamId,
+              tournamentId: widget.match.seasonId,
+              matchId: widget.match.id,
+            )
+            .first
+            .timeout(const Duration(seconds: 8)),
+        Supabase.instance.client
+            .from('matches')
+            .select('home_formation, away_formation')
+            .eq('id', widget.match.id)
+            .maybeSingle(),
+      ).wait;
+      return esameSlotsFillingEmpty(
+        savedStarters: saved,
+        added: newcomers,
+        players: {for (final p in players) p.id: p},
+        formation: row?[widget.isHome ? 'home_formation' : 'away_formation']
+            ?.toString(),
+        slots: _startingLimit,
+      );
+    } catch (_) {
+      return const {};
+    }
+  }
+
   /// Diziliş penceresi. Diziliş kayıtlı esameden çizilir: kaydedilmemiş
   /// değişiklik varsa önce esame kaydedilir.
   Future<void> _openFormation() async {
@@ -912,6 +1033,32 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
     }
     if (!mounted) return;
     final home = widget.isHome;
+    // Pencere kayıtlı esameyi doğrudan sunucudan alır (ortak canlı akış
+    // kayıttan hemen sonra birkaç saniye eski listeyi verebiliyor).
+    List<MatchRosterModel>? fresh;
+    String? formation;
+    try {
+      final (rows, m) = await (
+        Supabase.instance.client
+            .from('match_rosters')
+            .select()
+            .eq('match_id', widget.match.id)
+            .eq('team_id', widget.teamId),
+        Supabase.instance.client
+            .from('matches')
+            .select('home_formation, away_formation')
+            .eq('id', widget.match.id)
+            .maybeSingle(),
+      ).wait;
+      fresh = [
+        for (final r in rows)
+          MatchRosterModel.fromMap(r, (r['id'] ?? '').toString()),
+      ];
+      formation = m?[home ? 'home_formation' : 'away_formation']?.toString();
+    } catch (_) {
+      // Okunamazsa pencere ortak akışla açılır.
+    }
+    if (!mounted) return;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -961,6 +1108,8 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
                 canEditAway: !home,
                 initialTeam: home ? 0 : 1,
                 singleTeam: true,
+                initialRosters: fresh,
+                initialFormation: formation,
               ),
             ),
           ],
@@ -1765,6 +1914,7 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
           );
         }
         final editing = id != null && id == _editingId;
+        final added = id != null && id == _justAdded;
         final quotaOver = id != null && over.contains(id);
         final row = Container(
           height: _slotH,
@@ -1776,6 +1926,8 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
                 ? Colors.white.withValues(alpha: 0.14)
                 : editing
                 ? _gold.withValues(alpha: 0.16)
+                : added
+                ? _green.withValues(alpha: 0.22)
                 : quotaOver
                 ? _red.withValues(alpha: 0.14)
                 : id == null
@@ -1785,6 +1937,8 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
             border: Border.all(
               color: editing
                   ? _gold
+                  : added
+                  ? _green
                   : quotaOver
                   ? _red.withValues(alpha: 0.7)
                   : Colors.transparent,
@@ -2021,7 +2175,7 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 6, 4, 3),
             child: Text(
-              positionLineLabels[g].toUpperCase(),
+              positionLineLabels[g].trUpper,
               style: const TextStyle(
                 color: _mid,
                 fontSize: 10.5,

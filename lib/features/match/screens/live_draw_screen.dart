@@ -10,12 +10,13 @@ import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../tournament/screens/tournament_hub_screen.dart';
 import '../services/live_draw_service.dart';
+import '../../../core/utils/string_utils.dart';
 
 const _bg = Color(0xFF0F172A);
 const _card = Color(0xFF131C2E);
 const _card2 = Color(0xFF1A2438);
 const _muted = Color(0xFF94A3B8);
-const _accent = Color(0xFF10B981);
+Color get _accent => kAdminAccent;
 const _live = Color(0xFFEF4444);
 const _gold = Color(0xFFFBBF24);
 
@@ -31,7 +32,7 @@ class _DrawTeam {
       .split(RegExp(r'\s+'))
       .where((w) => w.isNotEmpty)
       .take(2)
-      .map((w) => w.characters.first.toUpperCase())
+      .map((w) => w.characters.first.trUpper)
       .join();
 }
 
@@ -216,7 +217,7 @@ class _LiveDrawScreenState extends State<LiveDrawScreen> {
                       'Kura yüklenemedi, tekrar deneniyor…',
                       style: TextStyle(color: Colors.white70),
                     )
-                  : const CircularProgressIndicator(color: _accent),
+                  : CircularProgressIndicator(color: _accent),
             )
           : s.cancelled
           ? const Center(
@@ -507,7 +508,7 @@ class _LiveDrawScreenState extends State<LiveDrawScreen> {
               Container(
                 width: 46,
                 height: 46,
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   color: _accent,
                   shape: BoxShape.circle,
                 ),
@@ -556,7 +557,7 @@ class _LiveDrawScreenState extends State<LiveDrawScreen> {
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: _accent,
-                  foregroundColor: Colors.white,
+                  foregroundColor: kAdminOnAccent,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
                   ),

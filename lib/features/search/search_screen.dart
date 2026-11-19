@@ -14,6 +14,7 @@ import '../../core/widgets/app_name_band.dart';
 import '../../core/widgets/web_safe_image.dart';
 import '../player/widgets/player_card.dart';
 import '../team/screens/team_squad_screen.dart';
+import '../../core/services/app_accent.dart';
 
 /// Takım ve futbolcu araması. Ana sayfa bandındaki büyüteç doğrudan
 /// [SearchScreen]'i açar; orada bantta sağdaki X ana sayfaya döndürür. Yeni
@@ -69,7 +70,7 @@ class SearchScreen extends StatefulWidget {
 }
 
 class _SearchScreenState extends State<SearchScreen> {
-  static const _green = Color(0xFF34D399);
+  static Color get _green => AppAccent.light;
   static const _muted = Color(0xFF94A3B8);
   static const _kRecent = 'search_recent_v1';
 
@@ -284,7 +285,7 @@ class _SearchScreenState extends State<SearchScreen> {
           TextSpan(text: name.substring(0, i)),
           TextSpan(
             text: name.substring(i, i + q.length),
-            style: const TextStyle(color: _green),
+            style: TextStyle(color: _green),
           ),
           TextSpan(text: name.substring(i + q.length)),
         ],
@@ -363,12 +364,12 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
-  Widget _label(String t, {Color color = _green}) => Padding(
+  Widget _label(String t, {Color? color}) => Padding(
     padding: const EdgeInsets.fromLTRB(2, 12, 2, 8),
     child: Text(
       t,
       style: TextStyle(
-        color: color,
+        color: color ?? _green,
         fontSize: 12,
         fontWeight: FontWeight.w800,
         letterSpacing: 1.6,
@@ -379,7 +380,7 @@ class _SearchScreenState extends State<SearchScreen> {
   Widget _chip(String label, bool on, VoidCallback onTap) => Padding(
     padding: const EdgeInsets.only(right: 8),
     child: Material(
-      color: on ? const Color(0xFF10B981) : const Color(0xFF131D33),
+      color: on ? kAdminAccent : const Color(0xFF131D33),
       shape: StadiumBorder(
         side: BorderSide(
           color: on ? Colors.transparent : const Color(0xFF263248),
@@ -465,7 +466,7 @@ class _SearchScreenState extends State<SearchScreen> {
               Expanded(child: _label('SON ARAMALAR', color: _muted)),
               TextButton(
                 onPressed: _clearRecent,
-                child: const Text('Temizle', style: TextStyle(color: _green)),
+                child: Text('Temizle', style: TextStyle(color: _green)),
               ),
             ],
           ),
@@ -545,7 +546,7 @@ class _SearchScreenState extends State<SearchScreen> {
                   decoration: InputDecoration(
                     hintText: 'Turnuva, takım ya da futbolcu adı',
                     hintStyle: const TextStyle(color: _muted),
-                    prefixIcon: const Icon(Icons.search_rounded, color: _green),
+                    prefixIcon: Icon(Icons.search_rounded, color: _green),
                     suffixIcon: _ctrl.text.isEmpty
                         ? null
                         : IconButton(
@@ -571,7 +572,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(24),
-                      borderSide: const BorderSide(color: _green, width: 1.5),
+                      borderSide: BorderSide(color: _green, width: 1.5),
                     ),
                   ),
                 ),
