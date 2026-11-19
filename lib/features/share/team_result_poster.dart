@@ -861,7 +861,7 @@ class TeamResultPoster extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'MAÇ SONUCU${data.myScore >= data.oppScore ? ' · ${data.resultTag}' : ''}',
+                          'MAÇ SONUCU',
                           style: _cond(
                             3.1 * u,
                             color: _gold,
