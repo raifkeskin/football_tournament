@@ -1,4 +1,5 @@
 import '../../referees/referee_profile_view.dart';
+import '../../home/widgets/profile_extra_links.dart';
 import '../../referees/referee_service.dart';
 import '../../../core/widgets/app_name_band.dart';
 import 'dart:async';
@@ -329,7 +330,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ? Column(children: [Expanded(child: AdminPanelWidget())])
                       : (isRealUser
                             ? _buildLoggedInProfileBody(context, state, session)
-                            : const LoginScreen()), // Doğrulanmamışsa şifre ekranını (LoginScreen) çağır
+                            : LayoutBuilder(
+                                // Misafir: giriş ekranının altında Sorun
+                                // Bildir / Turnuva Kodu Gir (yeni menü);
+                                // klavye açıkken gizli.
+                                builder: (context, _) {
+                                  final keyboard =
+                                      View.of(context).viewInsets.bottom > 0;
+                                  return Column(
+                                    children: [
+                                      const Expanded(child: LoginScreen()),
+                                      if (!keyboard)
+                                        const ProfileExtraLinks(
+                                          bar: true,
+                                          padding: EdgeInsets.only(bottom: 4),
+                                        ),
+                                    ],
+                                  );
+                                },
+                              )), // Doğrulanmamışsa şifre ekranını (LoginScreen) çağır
                 ),
               ],
             ),
@@ -449,7 +468,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     return ListView(
       padding: const EdgeInsets.all(16),
-      children: [_staffInfoCard(context, state, phone, sessionValue)],
+      children: [
+        _staffInfoCard(context, state, phone, sessionValue),
+        const ProfileExtraLinks(padding: EdgeInsets.only(top: 14)),
+      ],
     );
   }
 

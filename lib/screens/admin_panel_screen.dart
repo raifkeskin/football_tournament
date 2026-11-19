@@ -15,6 +15,7 @@ import '../features/share/admin_poster_background_screen.dart';
 import '../features/sponsors/admin_sponsors_screen.dart';
 import '../features/media_credits/admin_media_credits_screen.dart';
 import '../features/tournament/screens/admin_penalty_management_screen.dart';
+import '../features/home/widgets/profile_extra_links.dart';
 import 'admin_pending_actions_screen.dart';
 import '../features/stats/admin_stats_screen.dart';
 import '../features/stats/admin_cutout_pending_screen.dart';
@@ -487,6 +488,8 @@ class AdminPanelWidget extends StatelessWidget {
                     ],
                   ),
                 ],
+                // Yeni menü: Sorun Bildir ve Turnuva Kodu Gir burada.
+                const ProfileExtraLinks(padding: EdgeInsets.only(top: 16)),
                 const SizedBox(height: 40),
               ],
             ),
