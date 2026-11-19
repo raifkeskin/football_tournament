@@ -49,6 +49,7 @@ import '../../identity/verify_prompt_chip.dart';
 import '../../../core/utils/team_name.dart';
 import '../../../core/push/notification_prefs.dart';
 import '../../../core/services/app_accent.dart';
+import '../../../core/utils/string_utils.dart';
 
 /// Yeni tasarımın renk sistemi: temel renkler sabit, turnuva yalnızca ana ve
 /// vurgu rengini getirir, durum renkleri her turnuvada aynı.
@@ -1431,7 +1432,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                   ? words.first.characters.first
                   : '${words.first.characters.first}${words.last.characters.first}')
               .replaceAll('i', 'İ')
-              .toUpperCase();
+              .trUpper;
     return Semantics(
       button: true,
       label: 'Profilim',

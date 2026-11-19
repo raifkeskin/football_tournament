@@ -15,6 +15,7 @@ import '../../match/widgets/penalty_badge.dart';
 import '../../team/models/team.dart';
 import '../../team/utils/standings.dart';
 import '../models/league_format.dart';
+import '../../../core/utils/string_utils.dart';
 
 /// Oluşturulmuş kupa eşleşmeleri (`cup_brackets`).
 class CupBracket {
@@ -590,7 +591,7 @@ class _PlayoffViewState extends State<PlayoffView> {
               width: boxW,
               height: _headH,
               child: Text(
-                FormatCup.roundName(rounds[r].length * 2).toUpperCase(),
+                FormatCup.roundName(rounds[r].length * 2).trUpper,
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   color: _muted,

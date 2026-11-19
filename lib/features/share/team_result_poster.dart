@@ -11,6 +11,7 @@ import '../team/models/team.dart';
 import '../team/utils/standings.dart';
 import 'poster_background.dart';
 import 'poster_share.dart';
+import '../../core/utils/string_utils.dart';
 
 /// Takımın maç sonucu afişi (takım sorumlusu "Bu hafta sen" kartından
 /// paylaşır). İki tasarım:
@@ -265,7 +266,7 @@ class TeamResultPoster extends StatelessWidget {
                       ConstrainedBox(
                         constraints: BoxConstraints(maxWidth: 46 * u),
                         child: Text(
-                          data.leagueName.toUpperCase(),
+                          data.leagueName.trUpper,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: _cond(3 * u, spacing: 0.1 * u),
@@ -401,7 +402,7 @@ class TeamResultPoster extends StatelessWidget {
           child: Align(
             alignment: left ? Alignment.centerLeft : Alignment.centerRight,
             child: Text(
-              name.toUpperCase(),
+              name.trUpper,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               textAlign: left ? TextAlign.left : TextAlign.right,
@@ -719,7 +720,7 @@ class TeamResultPoster extends StatelessWidget {
                       Flexible(
                         child: Text(
                           [
-                            data.leagueName.toUpperCase(),
+                            data.leagueName.trUpper,
                             if (data.week != null) '${data.week}. HAFTA',
                           ].join(' · '),
                           maxLines: 1,
@@ -747,7 +748,7 @@ class TeamResultPoster extends StatelessWidget {
   }
 
   Widget _colorsPanel(double u) {
-    String sh(String s) => s.toUpperCase();
+    String sh(String s) => s.trUpper;
     Widget sideName(String name, String logo, bool right) {
       final crest = PosterLogo(url: logo, name: name, size: 6.4 * u);
       final text = Flexible(
@@ -1183,7 +1184,7 @@ Future<bool> openTeamResultPoster(
           )
           .eq('match_id', matchId)
           .inFilter('event_type', ['goal', 'man_of_the_match'])
-          .order('minute'),
+          .order('minute', ascending: true),
     ),
     safe(sb.from('teams').select('first_color').eq('id', teamId).maybeSingle()),
     safe(
@@ -1261,7 +1262,15 @@ Future<bool> openTeamResultPoster(
   final mins = <String, List<String>>{};
   var ownGoals = 0;
   String? motm;
-  for (final e in events) {
+  // İlk atılan gol önce: dakika, sonra uzatma dakikası (dakikasızlar sonda).
+  int key(Map e) {
+    final n = (e['minute'] as num?)?.toInt() ?? 0;
+    final a = (e['added_minute'] as num?)?.toInt() ?? 0;
+    return n <= 0 ? 1 << 30 : n * 100 + a;
+  }
+
+  final sorted = [...events]..sort((a, b) => key(a).compareTo(key(b)));
+  for (final e in sorted) {
     final tid = (e['team_id'] ?? '').toString();
     final own = e['is_own_goal'] == true;
     if (e['event_type'] == 'man_of_the_match') {

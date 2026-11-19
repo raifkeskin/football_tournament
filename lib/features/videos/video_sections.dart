@@ -9,6 +9,7 @@ import '../player/widgets/player_card.dart' show showPlayerCard;
 import '../tournament/models/league_extras.dart';
 import 'instagram_embed.dart';
 import 'videos.dart';
+import '../../core/utils/string_utils.dart';
 
 /// Maç detayı › Medya › Röportajlar: maç öncesi / maç anı / maç sonrası
 /// grupları. Yetkili her grubun sonunda "Video ekle" görür; diğerleri izler.
@@ -146,7 +147,7 @@ class _MatchInterviewsViewState extends State<MatchInterviewsView> {
       ),
       const SizedBox(width: 7),
       Text(
-        n > 0 ? '${k.label.toUpperCase()} · $n' : k.label.toUpperCase(),
+        n > 0 ? '${k.label.trUpper} · $n' : k.label.trUpper,
         style: TextStyle(
           color: k.color,
           fontSize: 12,
@@ -257,7 +258,7 @@ class _NewsVideosCardState extends State<NewsVideosCard> {
         : '${d['home']} – ${d['away']}';
     final kicker = item.autoKind == 'video'
         ? 'TURNUVA VİDEOSU'
-        : '${kind.label.toUpperCase()} RÖPORTAJLARI'
+        : '${kind.label.trUpper} RÖPORTAJLARI'
               '${item.week != null ? ' · ${item.week}. HAFTA' : ''}';
     return Container(
       clipBehavior: Clip.antiAlias,
@@ -531,7 +532,7 @@ class _VideosTabState extends State<_VideosTab>
   String _caption(VideoItem v) => v.kind == VideoKind.tournament
       ? 'TURNUVA'
       : [
-          v.kind.label.toUpperCase(),
+          v.kind.label.trUpper,
           if (v.week != null) '${v.week}. HAFTA',
         ].join(' · ');
 
@@ -769,7 +770,7 @@ class _TeamVideosTabState extends State<TeamVideosTab> {
               return VideoTile(
                 item: v,
                 caption: [
-                  v.kind.label.toUpperCase(),
+                  v.kind.label.trUpper,
                   if (v.week != null) '${v.week}. HAFTA',
                 ].join(' · '),
                 onTap: () => openVideoPlayer(context, list, i),

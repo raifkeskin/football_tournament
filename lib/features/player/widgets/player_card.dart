@@ -677,7 +677,7 @@ class _PlayerCardState extends State<PlayerCard> {
                       child: VideoTile(
                         item: v,
                         caption: [
-                          v.kind.label.toUpperCase(),
+                          v.kind.label.trUpper,
                           if (v.week != null) '${v.week}. HAFTA',
                         ].join(' · '),
                         onTap: () => openVideoPlayer(context, list, i),

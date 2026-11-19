@@ -35,6 +35,7 @@ import '../match/models/match.dart';
 import '../match/screens/esame_edit_screen.dart';
 import '../match/screens/match_details_screen.dart';
 import '../../core/services/app_accent.dart';
+import '../../core/utils/string_utils.dart';
 
 /// Menüdeki Yönetim Paneli: admin, kurucu başkan, bölge sorumlusu.
 /// Ayar kapalıyken (admin_panel_enabled) yalnız admin görür.
@@ -1445,7 +1446,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
         .take(2)
         .map((w) => w[0])
         .join()
-        .toUpperCase();
+        .trUpper;
     final u = (url ?? '').trim();
     final fallback = Text(
       initials,
@@ -1519,7 +1520,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     final tag = [
       if (region.isNotEmpty) region,
       if (week != null) '$week. Hafta',
-    ].join(' · ').toUpperCase();
+    ].join(' · ').trUpper;
     Widget side(bool home) {
       final name = shortTeamName('${m[home ? 'home' : 'away'] ?? '-'}');
       return Expanded(
@@ -2026,7 +2027,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     final id = '${m['id']}';
     final names = _crew[id]?[kind] ?? const <String>[];
     return _cell(
-      kind.label.toUpperCase(),
+      kind.label.trUpper,
       names.isEmpty ? 'warn' : 'ok',
       names.isEmpty ? 'Atanmadı' : names.join(', '),
       names.isEmpty ? 'Ata' : 'Değiştir',
@@ -2140,7 +2141,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       final name = shortTeamName('${m[home ? 'home' : 'away'] ?? ''}');
       final done = xi >= need;
       return _cell(
-        name.toUpperCase(),
+        name.trUpper,
         done ? 'ok' : 'warn',
         done ? 'Esame $xi/$need' : (xi == 0 ? 'Esame yok' : 'İlk 11 $xi/$need'),
         done ? 'Düzenle' : 'Ekle',

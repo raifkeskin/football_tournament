@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'admin_form.dart';
 import 'admin_page.dart';
 import '../services/app_accent.dart';
+import '../utils/string_utils.dart';
 
 /// Filtre penceresindeki bir bölüm: az seçenekte yan yana düğmeler, çok
 /// seçenekte (ör. turnuva listesi) açılır liste.
@@ -241,7 +242,7 @@ class _FilterSheetState extends State<_FilterSheet> {
   Widget _caption(String text) => Padding(
     padding: const EdgeInsets.only(bottom: 6),
     child: Text(
-      text.toUpperCase(),
+      text.trUpper,
       style: const TextStyle(
         color: kAdminMuted,
         fontSize: 11,
