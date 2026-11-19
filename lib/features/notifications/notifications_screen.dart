@@ -4,6 +4,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/push/push_card.dart';
 import '../../core/services/notification_center.dart';
 import '../../core/widgets/admin_page.dart';
+import '../../core/widgets/app_name_band.dart';
+import 'notification_settings_screen.dart';
 import 'notification_router.dart';
 
 class _Item {
@@ -126,6 +128,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     }
     return AdminPageScaffold(
       title: 'Bildirimler',
+      // Sağ üstte çark: bildirim ayarları (her rol buradan ulaşır).
+      bandTrailing: BandIconButton(
+        icon: Icons.settings_rounded,
+        size: 34,
+        tooltip: 'Bildirim ayarları',
+        onTap: () => NotificationSettingsScreen.open(context),
+      ),
       actions: [
         if (items?.isNotEmpty ?? false)
           AdminBarAction(
