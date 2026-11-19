@@ -17,6 +17,8 @@ import '../../../core/widgets/custom_popup_selector.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import 'package:football_tournament/core/widgets/picked_image.dart';
 import 'week_awards_screen.dart';
+import '../polls/poll.dart';
+import '../polls/poll_editor_screen.dart';
 
 class AdminManageNewsScreen extends StatefulWidget {
   const AdminManageNewsScreen({
@@ -967,6 +969,23 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
                     color: Colors.white70,
                     onTap: () => _openNewsForm(item: doc),
                   ),
+                ] else if (doc.isPoll &&
+                    canCreatePolls(AppSession.of(context).value)) ...[
+                  const SizedBox(width: 6),
+                  AdminSmallAction(
+                    icon: Icons.edit_outlined,
+                    tooltip: 'Düzenle',
+                    color: Colors.white70,
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        settings: const RouteSettings(name: 'PollEditorScreen'),
+                        builder: (_) => PollEditorScreen(
+                          tournaments: _tournaments,
+                          edit: doc,
+                        ),
+                      ),
+                    ),
+                  ),
                 ] else if (doc.autoKind == 'week_awards' &&
                     (AppSession.of(context).value.isAdmin ||
                         AppSettings.weekAwardsEnabled.value)) ...[
@@ -1045,6 +1064,18 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
               MaterialPageRoute<void>(
                 settings: const RouteSettings(name: 'WeekAwardsScreen'),
                 builder: (_) => WeekAwardsScreen(tournaments: _tournaments),
+              ),
+            ),
+          ),
+        // Turnuva anketi: açılana dek admin ve deneme hesapları.
+        if (canCreatePolls(session))
+          AdminBarAction(
+            icon: Icons.how_to_vote_rounded,
+            tooltip: 'Anket Oluştur',
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                settings: const RouteSettings(name: 'PollEditorScreen'),
+                builder: (_) => PollEditorScreen(tournaments: _tournaments),
               ),
             ),
           ),

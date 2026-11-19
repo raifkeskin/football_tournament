@@ -24,6 +24,8 @@ import '../widgets/result_news_cards.dart';
 import '../week_awards.dart';
 import '../widgets/week_awards_cards.dart';
 import 'news_feed_screen.dart';
+import '../polls/poll.dart';
+import '../polls/poll_card.dart';
 import '../../../core/services/app_accent.dart';
 import '../../../core/widgets/admin_page.dart' show kAdminOnAccent;
 
@@ -141,6 +143,7 @@ class NewsVisual extends StatelessWidget {
     if (!compact && item.isWeekAwards) {
       return WeekAwardsCover(data: WeekAwards.fromJson(item.autoData!));
     }
+    if (item.isPoll) return PollCover(item: item, compact: compact);
     if (item.imageUrls.isNotEmpty) {
       // Enler / seçim kartları 4:5: geniş kapakta kırpılmasın, ortada tam
       // görünsün.
@@ -519,10 +522,12 @@ class _NewsListBodyState extends State<NewsListBody> {
         if (!snap.hasData) {
           return Center(child: CircularProgressIndicator(color: accent));
         }
+        final polls = pollsVisible(AppSession.of(context).value);
         final items = snap.data!
             .where(
               (n) =>
                   n.liveDrawId == null &&
+                  (polls || !n.isPoll) &&
                   LeagueScope.allows(n.tournamentId) &&
                   n.tournamentId == widget.leagueId &&
                   (widget.seasonId == null || n.seasonId == widget.seasonId) &&
@@ -1082,6 +1087,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
     ].join(' · ');
     void like() => _toggleLike();
     void share() => shareNews(n);
+    if (n.isPoll) return PollNewsCard(item: n, meta: meta);
     if (n.isDayPreview) {
       return DayPreviewNewsCard(
         item: n,

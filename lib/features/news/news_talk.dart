@@ -94,6 +94,8 @@ List<NewsReaction> newsReactionsFor(NewsItem n) {
   }
   // Haftanın Enleri: tribün tepkisi yok.
   if (n.isWeekAwards) return const [];
+  // Ankette tribün tepkisi yok: oy zaten tepki.
+  if (n.isPoll) return const [];
   if (n.isWeeklyPick) {
     return of([('👑', 'Hak etti'), ('🔥', 'Efsane'), ('🐐', 'GOAT')]);
   }

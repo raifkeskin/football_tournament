@@ -14,6 +14,8 @@ import '../../tournament/services/interfaces/i_league_service.dart';
 import '../widgets/result_news_cards.dart';
 import '../widgets/week_awards_cards.dart';
 import '../../../core/services/app_accent.dart';
+import '../polls/poll.dart';
+import '../polls/poll_card.dart';
 
 const _bgDark = Color(0xFF0F172A);
 const _card = Color(0xFF1E293B);
@@ -158,9 +160,11 @@ class _NewsViewState extends State<NewsView> {
           return Center(child: CircularProgressIndicator(color: _accent()));
         }
         // Tüm turnuvanın ve (verildiyse) grubun bölgesinin haberleri.
+        final polls = pollsVisible(AppSession.of(context).value);
         final items = snap.data!
             .where(
               (n) =>
+                  (polls || !n.isPoll) &&
                   LeagueScope.allows(n.tournamentId) &&
                   (regionId == null ||
                       n.regionId == null ||
@@ -190,6 +194,13 @@ class _NewsViewState extends State<NewsView> {
                 key: _keys.putIfAbsent(n.id, GlobalKey.new),
                 drawId: n.liveDrawId!,
                 content: n.content,
+              );
+            }
+            if (n.isPoll) {
+              return PollNewsCard(
+                key: _keys.putIfAbsent(n.id, GlobalKey.new),
+                item: n,
+                meta: _timeAgo(n.createdAt),
               );
             }
             final liked = _likeOverride[n.id] ?? n.likedByMe;

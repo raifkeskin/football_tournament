@@ -26,6 +26,10 @@ import '../home/widgets/unscheduled_matches_banner.dart';
 import '../identity/ibraz_pending_screen.dart';
 import '../news/screens/week_awards_screen.dart';
 import '../news/week_awards.dart';
+import '../news/polls/poll.dart';
+import '../news/polls/poll_card.dart' show pollTimeLeft;
+import '../news/polls/poll_editor_screen.dart';
+import '../tournament/models/league_extras.dart';
 import '../tournament/models/league.dart';
 import '../tournament/screens/admin_penalty_management_screen.dart';
 import '../news/news_talk.dart';
@@ -179,6 +183,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
   List<({int week, String regionId, String region, String? newsId})> _enler =
       const [];
   String _enlerKey = '';
+
+  /// Turnuvanın son anketleri (Enler sekmesinin üstünde).
+  List<NewsItem> _polls = const [];
 
   /// Yayınlanan bültenlerdeki enler ve Instagram bağlantıları (haber id → enler).
   Map<String, List<({String kind, String title, String url})>> _awardsOf =
@@ -487,6 +494,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     final key = '${s.leagueId}|${_regionId ?? ''}';
     if (!force && key == _enlerKey) return;
     _enlerKey = key;
+    unawaited(_loadPolls(s.leagueId));
     try {
       final seasons = await _sb
           .from('seasons')
@@ -580,6 +588,159 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     } catch (_) {
       _enlerKey = '';
     }
+  }
+
+  bool get _showPolls => canCreatePolls(AppSession.of(context).value);
+
+  Future<void> _loadPolls(String leagueId) async {
+    if (!_showPolls) return;
+    try {
+      final rows = await _sb
+          .from('news')
+          .select(
+            'id, season_id, region_id, week, content, is_published, created_at, '
+            'auto_data, poll, seasons!inner(league_id)',
+          )
+          .eq('auto_kind', 'poll')
+          .eq('seasons.league_id', leagueId)
+          .order('created_at', ascending: false)
+          .limit(6);
+      if (!mounted || _scope?.leagueId != leagueId) return;
+      setState(
+        () => _polls = [
+          for (final r in rows)
+            if (_regionId == null ||
+                r['region_id'] == null ||
+                r['region_id'] == _regionId)
+              NewsItem(
+                id: r['id'].toString(),
+                tournamentId: leagueId,
+                seasonId: (r['season_id'] ?? '').toString(),
+                regionId: r['region_id']?.toString(),
+                week: (r['week'] as num?)?.toInt(),
+                content: (r['content'] ?? '').toString(),
+                isPublished: r['is_published'] == true,
+                createdAt: DateTime.tryParse('${r['created_at']}'),
+                autoKind: 'poll',
+                autoData: r['auto_data'] is Map
+                    ? Map<String, dynamic>.from(r['auto_data'] as Map)
+                    : null,
+                poll: {
+                  if (r['poll'] is Map)
+                    for (final e in (r['poll'] as Map).entries)
+                      if (e.value is num)
+                        e.key.toString(): (e.value as num).toInt(),
+                },
+              ),
+        ],
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _newPoll() async {
+    final s = _scope;
+    if (s == null) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: 'PollEditorScreen'),
+        builder: (_) =>
+            PollEditorScreen(leagueId: s.leagueId, regionId: _regionId),
+      ),
+    );
+    _loadPolls(s.leagueId);
+  }
+
+  Widget _pollsCard() {
+    final open = _polls.where((p) => PollData.of(p)?.isOpen ?? false).length;
+    return _shell(
+      head: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 8),
+        child: Row(
+          children: [
+            const Icon(Icons.how_to_vote_rounded, color: _amber, size: 22),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                open == 0 ? 'Anketler' : 'Anketler · $open açık',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      children: [
+        for (final p in _polls)
+          Builder(
+            builder: (_) {
+              final d = PollData.of(p);
+              if (d == null) return const SizedBox.shrink();
+              final total = PollTally(p.poll, d.options).total;
+              final status = d.isOpen
+                  ? 'Açık · ${pollTimeLeft(d.closesAt!)} kaldı · $total oy'
+                  : 'Kapandı · $total oy';
+              return Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => openNewsDetail(context, p),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Row(
+                      children: [
+                        Icon(
+                          d.isOpen
+                              ? Icons.radio_button_checked_rounded
+                              : Icons.check_circle_outline_rounded,
+                          size: 18,
+                          color: d.isOpen ? _amber : _mid,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                d.question,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              Text(
+                                status,
+                                style: const TextStyle(
+                                  color: _mid,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          color: Colors.white38,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        if (_polls.isNotEmpty) const SizedBox(height: 8),
+        AdminPrimaryButton(
+          label: 'ANKET OLUŞTUR',
+          icon: Icons.add_rounded,
+          onPressed: _newPoll,
+        ),
+      ],
+    );
   }
 
   bool get _showEnler =>
@@ -940,7 +1101,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       live.length,
       post.length,
       up.length,
-      enler.length,
+      enler.length + (_showPolls ? 1 : 0),
     ];
     // Maçı olmayan sekme seçilemez; seçili sekme boşsa sırayla Canlı,
     // Maç öncesi, Maç sonu, Sıradaki, Enler'den dolu olana geçilir.
@@ -1012,13 +1173,18 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                           _empty(_error!)
                         else if (_scope == null)
                           _empty('Yönettiğin aktif bir turnuva yok.')
-                        else if (onEnler)
+                        else if (onEnler) ...[
+                          if (_showPolls)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: _pollsCard(),
+                            ),
                           for (final e in enler)
                             Padding(
                               padding: const EdgeInsets.only(bottom: 12),
                               child: _enlerCard(e),
-                            )
-                        else if (shown.isEmpty)
+                            ),
+                        ] else if (shown.isEmpty)
                           _empty(switch (_tab) {
                             0 => 'Bugün maç yok.',
                             1 => 'Şu an canlı maç yok.',
@@ -1338,7 +1504,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       'Canlı',
       'Maç sonu',
       'Sıradaki',
-      if (_showEnler) 'Enler',
+      if (_showEnler) _showPolls ? 'Enler · Anket' : 'Enler',
     ];
     final compact = labels.length > 3;
     return Container(
@@ -1353,7 +1519,10 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
             Expanded(
               child: GestureDetector(
                 // Maçı olmayan sekme görünür ama seçilemez.
-                onTap: counts[i] == 0 ? null : () => setState(() => _tab = i),
+                // Enler sekmesinde anket kartı hep var (sayı 0 olsa da).
+                onTap: counts[i] == 0 && !(i == 4 && _showPolls)
+                    ? null
+                    : () => setState(() => _tab = i),
                 child: Container(
                   height: 48,
                   alignment: Alignment.center,
