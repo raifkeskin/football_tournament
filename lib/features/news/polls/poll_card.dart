@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../core/services/app_accent.dart';
 import '../../../core/services/app_session.dart';
 import '../../../core/utils/string_utils.dart';
 import '../../../core/utils/team_colors.dart';
@@ -19,8 +20,11 @@ const _card = Color(0xFF1E293B);
 const _row = Color(0xFF26354D);
 const _muted = Color(0xFF94A3B8);
 const _soft = Color(0xFFE2E8F0);
-const _gold = Color(0xFFE2B845);
-const _goldInk = Color(0xFF1A1405);
+
+/// Anket vurgusu: turnuva teması açıksa turnuvanın rengi, değilse altın.
+Color get _gold =>
+    AppAccent.active ? AppAccent.color.value : const Color(0xFFE2B845);
+Color get _goldInk => AppAccent.onColorFor(_gold);
 const _night = Color(0xFF0C1424);
 
 TextStyle _cond(double size, {Color color = Colors.white}) => TextStyle(
@@ -421,10 +425,10 @@ class _PollNewsCardState extends State<PollNewsCard> {
             ),
             TextButton(
               onPressed: _toLogin,
-              child: const Text.rich(
+              child: Text.rich(
                 TextSpan(
                   text: 'Hesabın var mı? ',
-                  style: TextStyle(color: _muted),
+                  style: const TextStyle(color: _muted),
                   children: [
                     TextSpan(
                       text: 'Giriş yap',
@@ -606,7 +610,7 @@ class _OptionTile extends StatelessWidget {
                     ),
                   ),
                   if (busy)
-                    const SizedBox(
+                    SizedBox(
                       width: 18,
                       height: 18,
                       child: CircularProgressIndicator(
@@ -620,7 +624,7 @@ class _OptionTile extends StatelessWidget {
                       style: _cond(19, color: mine || lead ? _gold : _soft),
                     )
                   else if (mine)
-                    const Icon(Icons.check_circle_rounded, color: _gold),
+                    Icon(Icons.check_circle_rounded, color: _gold),
                 ],
               ),
             ),

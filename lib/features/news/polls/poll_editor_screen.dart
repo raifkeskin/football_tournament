@@ -6,6 +6,7 @@ import '../../../core/utils/string_utils.dart';
 import '../../../core/utils/team_name.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
+import '../../../core/widgets/app_date_picker.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../tournament/models/league.dart';
 import '../../tournament/models/league_extras.dart';
@@ -144,6 +145,7 @@ class _PollEditorScreenState extends State<PollEditorScreen> {
   bool _season = false;
   int? _week;
   final _question = TextEditingController();
+  final _questionFocus = FocusNode();
   bool _questionTouched = false;
   List<PollOption> _options = [];
   DateTime? _closes;
@@ -188,6 +190,7 @@ class _PollEditorScreenState extends State<PollEditorScreen> {
   @override
   void dispose() {
     _question.dispose();
+    _questionFocus.dispose();
     super.dispose();
   }
 
@@ -484,39 +487,81 @@ class _PollEditorScreenState extends State<PollEditorScreen> {
     });
   }
 
-  Future<void> _pickClose() async {
+  /// Kapanış günü: uygulamanın standart tarih penceresi (maç takvimindeki).
+  Future<void> _pickCloseDate() async {
     final now = DateTime.now();
     final init = _closes ?? _defaultClose();
-    final date = await showDatePicker(
+    final date = await showAppDatePicker(
       context: context,
       initialDate: init.isBefore(now) ? now : init,
-      firstDate: DateTime(now.year, now.month, now.day),
-      lastDate: now.add(const Duration(days: 120)),
+      firstYear: now.year,
+      lastYear: now.year + 1,
+      title: 'Kapanış Tarihi',
     );
     if (date == null || !mounted) return;
-    final time = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay.fromDateTime(init),
-    );
-    if (time == null || !mounted) return;
     setState(
       () => _closes = DateTime(
         date.year,
         date.month,
         date.day,
-        time.hour,
-        time.minute,
+        init.hour,
+        init.minute,
       ),
     );
   }
 
-  String get _closeLabel {
+  /// Kapanış saati: maç takvimindeki gibi SS:DD yazılır.
+  Future<void> _pickCloseTime() async {
+    final init = _closes ?? _defaultClose();
+    String two(int v) => v.toString().padLeft(2, '0');
+    final t = await showAdminTextInputDialog(
+      context: context,
+      title: 'Kapanış Saati',
+      icon: Icons.schedule_rounded,
+      label: 'Saat (SS:DD)',
+      fieldIcon: Icons.schedule_rounded,
+      initialValue: '${two(init.hour)}:${two(init.minute)}',
+      keyboardType: TextInputType.datetime,
+      confirmLabel: 'TAMAM',
+      validator: (v) =>
+          _parseTime(v) == null ? 'Saat formatı hatalı! (SS:DD)' : null,
+    );
+    final hm = t == null ? null : _parseTime(t);
+    if (hm == null || !mounted) return;
+    setState(
+      () => _closes = DateTime(init.year, init.month, init.day, hm.$1, hm.$2),
+    );
+  }
+
+  static (int, int)? _parseTime(String v) {
+    final m = RegExp(r'^(\d{1,2})[:.](\d{2})$').firstMatch(v.trim());
+    if (m == null) return null;
+    final h = int.parse(m.group(1)!), mi = int.parse(m.group(2)!);
+    if (h > 23 || mi > 59) return null;
+    return (h, mi);
+  }
+
+  String get _closeDateLabel {
     final at = _closes;
     if (at == null) return '';
     String two(int v) => v.toString().padLeft(2, '0');
-    const days = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
-    return '${days[at.weekday - 1]} ${two(at.day)}.${two(at.month)} · '
-        '${two(at.hour)}:${two(at.minute)}';
+    const days = [
+      'Pazartesi',
+      'Salı',
+      'Çarşamba',
+      'Perşembe',
+      'Cuma',
+      'Cumartesi',
+      'Pazar',
+    ];
+    return '${two(at.day)}.${two(at.month)}.${at.year} · ${days[at.weekday - 1]}';
+  }
+
+  String get _closeTimeLabel {
+    final at = _closes;
+    if (at == null) return '';
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${two(at.hour)}:${two(at.minute)}';
   }
 
   Future<void> _addOption() async {
@@ -637,7 +682,10 @@ class _PollEditorScreenState extends State<PollEditorScreen> {
         }
         final goals = [
           for (final g in d.goals)
-            if (g.playerId == person.id && g.teamId == team.id) g,
+            if (g.playerId == person.id &&
+                g.teamId == team.id &&
+                (_season || d.match(g.matchId)?.week == _week))
+              g,
         ];
         final goal = await _push<_PGoal>(
           _GoalPickPage(
@@ -675,12 +723,14 @@ class _PollEditorScreenState extends State<PollEditorScreen> {
   }
 
   /// Oyuncu (ya da [teamId] null ise takım) başına gol sayısı; haftalık
-  /// ankette yalnız o haftanın golleri sayılmaz, seçimde süzülür.
+  /// ankette yalnız o haftanın golleri.
   Map<String, int> _goalCounts(String? teamId) {
     final out = <String, int>{};
     for (final g in _data?.goals ?? const <_PGoal>[]) {
       final m = _data!.match(g.matchId);
       if (m == null || !_inRegion(m.region)) continue;
+      // Haftalık ankette yalnız o haftanın golleri.
+      if (!_season && m.week != _week) continue;
       if (teamId == null) {
         out[g.teamId] = (out[g.teamId] ?? 0) + 1;
       } else if (g.teamId == teamId) {
@@ -889,8 +939,24 @@ class _PollEditorScreenState extends State<PollEditorScreen> {
                         AdminFieldRow(
                           icon: Icons.help_outline_rounded,
                           label: 'Soru',
+                          onTap: () => _questionFocus.requestFocus(),
+                          trailing: IconButton(
+                            tooltip: 'Soruyu değiştir',
+                            onPressed: () {
+                              _questionFocus.requestFocus();
+                              _question.selection = TextSelection.collapsed(
+                                offset: _question.text.length,
+                              );
+                            },
+                            icon: Icon(
+                              Icons.edit_outlined,
+                              color: kAdminAccent,
+                              size: 20,
+                            ),
+                          ),
                           child: TextField(
                             controller: _question,
+                            focusNode: _questionFocus,
                             maxLength: 140,
                             minLines: 1,
                             maxLines: 3,
@@ -950,11 +1016,18 @@ class _PollEditorScreenState extends State<PollEditorScreen> {
                     child: AdminFieldGroup(
                       children: [
                         AdminSelectRow(
-                          icon: Icons.timer_outlined,
-                          label: 'Kapanış',
-                          value: _closeLabel,
-                          placeholder: 'Kapanış seç',
-                          onTap: _pickClose,
+                          icon: Icons.event_rounded,
+                          label: 'Kapanış tarihi',
+                          value: _closeDateLabel,
+                          placeholder: 'Tarih seç',
+                          onTap: _pickCloseDate,
+                        ),
+                        AdminSelectRow(
+                          icon: Icons.schedule_rounded,
+                          label: 'Kapanış saati',
+                          value: _closeTimeLabel,
+                          placeholder: 'Saat yaz',
+                          onTap: _pickCloseTime,
                         ),
                         if (!_editing)
                           AdminFieldRow(
@@ -976,15 +1049,6 @@ class _PollEditorScreenState extends State<PollEditorScreen> {
                             ),
                           ),
                       ],
-                    ),
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 6),
-                    child: Text(
-                      'Kayıtlı herkes (taraftar, futbolcu, sorumlu) oy verir; '
-                      'admin oy veremez. Sonuçlar oy verince görünür, anket '
-                      'kapanınca kazanan açıklanır.',
-                      style: TextStyle(color: kAdminMuted, fontSize: 12.5),
                     ),
                   ),
                 ],
@@ -1363,9 +1427,12 @@ class _GoalPickPageState extends State<_GoalPickPage> {
             (_filter == 2 && g.hasClip))
           g,
     ];
+    // Haftalık ankette yalnız o haftanın golleri (sezon süzgeci yok).
     final filters = [
-      if (widget.week != null) (0, '${widget.week}. hafta'),
-      (1, 'Tüm sezon'),
+      if (widget.week != null)
+        (0, '${widget.week}. hafta')
+      else
+        (1, 'Tüm sezon'),
       (2, 'Videolu'),
     ];
     return AdminPageScaffold(
@@ -1513,34 +1580,36 @@ class _MatchPickPageState extends State<_MatchPickPage> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            height: 52,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
-              children: [
-                for (final w in weeks)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 6),
-                    child: ChoiceChip(
-                      label: Text('$w. hafta'),
-                      selected: _week == w,
-                      showCheckmark: false,
-                      onSelected: (_) => setState(() => _week = w),
-                      labelStyle: TextStyle(
-                        color: _week == w ? kAdminOnAccent : Colors.white70,
-                        fontWeight: FontWeight.w700,
-                      ),
-                      selectedColor: kAdminAccent,
-                      backgroundColor: Colors.white.withValues(alpha: 0.06),
-                      side: BorderSide(
-                        color: Colors.white.withValues(alpha: 0.1),
+          // Haftalık ankette hafta zaten seçili: sekme yok.
+          if (widget.week == null)
+            SizedBox(
+              height: 52,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
+                children: [
+                  for (final w in weeks)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: ChoiceChip(
+                        label: Text('$w. hafta'),
+                        selected: _week == w,
+                        showCheckmark: false,
+                        onSelected: (_) => setState(() => _week = w),
+                        labelStyle: TextStyle(
+                          color: _week == w ? kAdminOnAccent : Colors.white70,
+                          fontWeight: FontWeight.w700,
+                        ),
+                        selectedColor: kAdminAccent,
+                        backgroundColor: Colors.white.withValues(alpha: 0.06),
+                        side: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.1),
+                        ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
-          ),
           Expanded(
             child: list.isEmpty
                 ? const Center(
