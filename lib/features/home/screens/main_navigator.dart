@@ -1002,8 +1002,18 @@ class _MenuDrawer extends StatelessWidget {
                         _identityTile(context, accent),
                       if (loggedIn && !kIsWeb && session.role == 'fan')
                         _fanLinkTile(context, accent),
+                      // Kadroya Futbolcu Ekle: diğer satırlarla aynı görünüm.
                       if (loggedIn && RosterAddAccess.visible(session))
-                        _rosterAddTile(context),
+                        _row(
+                          icon: Icons.person_add_alt_1_rounded,
+                          label: 'Kadroya Futbolcu Ekle',
+                          onTap: () {
+                            final nav = Navigator.of(context);
+                            final ctx = nav.context;
+                            nav.pop(); // çekmeceyi kapat
+                            RosterAddFlow.start(ctx);
+                          },
+                        ),
                       if (Follows.visible(context))
                         _row(
                           icon: Icons.star_rounded,
