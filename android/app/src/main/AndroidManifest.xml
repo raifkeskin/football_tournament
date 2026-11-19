@@ -90,6 +90,12 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/ig_share_paths" />
         </provider>
+        <!-- Katılım bildirimindeki Geliyorum / Gelemiyorum düğmeleri: yerel
+             bildirim eklentisi düğme olayını bu alıcıyla alır (yoksa düğmeye
+             basmak hiçbir şey yapmaz). -->
+        <receiver
+            android:exported="false"
+            android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver" />
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
         <meta-data

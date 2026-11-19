@@ -30,14 +30,17 @@ class AttendPush {
   /// Uygulama açıkken düğmeyle cevap verilince (ana sayfa kartı yenilenir).
   static void Function()? onAnswered;
 
+  // Sonuç ekranın üstünde kısa süre görünür (sessiz). Android kanal önemini
+  // sonradan değiştirmez: eski 'attend_result' (düşük önem) yerine yeni kanal.
   static const _resultChannel = AndroidNotificationDetails(
-    'attend_result',
+    'attend_result_v2',
     'Katılım cevabı',
     channelDescription: 'Bildirimden verilen katılım cevabının sonucu',
-    importance: Importance.low,
-    priority: Priority.low,
+    importance: Importance.high,
+    priority: Priority.high,
     playSound: false,
-    timeoutAfter: 6000,
+    enableVibration: false,
+    timeoutAfter: 10000,
   );
 
   static Future<void> _init() async {
