@@ -35,6 +35,7 @@ class AppSettings {
   static const _kMatchPosterSponsors = 'match_poster_sponsors_enabled';
   static const _kStandingsPosterDesigns = 'standings_poster_designs_enabled';
   static const _kTournamentTheme = 'tournament_theme_enabled';
+  static const _kMenuV2 = 'menu_v2_enabled';
   static const _kMatchInsights = 'match_insights_enabled';
   static const _kRegulations = 'regulations_enabled';
   static const _kLineupCutouts = 'lineup_cutouts_enabled';
@@ -169,6 +170,10 @@ class AppSettings {
   /// Menüdeki "Turnuva Teması" anahtarı herkese görünsün mü (kapalıyken
   /// yalnız admin).
   static final tournamentThemeEnabled = ValueNotifier<bool>(false);
+
+  /// Yeni menü + ana sayfa (turnuva seçimi ve özet menüde, Yönetim Paneli
+  /// menüde düğme) herkese açık mı (kapalıyken yalnız admin).
+  static final menuV2Enabled = ValueNotifier<bool>(false);
 
   /// Kadro/Diziliş olay ikonları, futbolcu puanı ve "Olay ekle" herkese
   /// açık mı (admin her zaman görür).
@@ -338,6 +343,8 @@ class AppSettings {
           standingsPosterDesignsEnabled.value = r['value'] == true;
         } else if (r['key'] == _kTournamentTheme) {
           tournamentThemeEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kMenuV2) {
+          menuV2Enabled.value = r['value'] == true;
         } else if (r['key'] == _kMatchInsights) {
           matchInsightsEnabled.value = r['value'] == true;
         } else if (r['key'] == _kRegulations) {
@@ -498,6 +505,16 @@ class AppSettings {
       'updated_at': DateTime.now().toUtc().toIso8601String(),
     });
     tournamentThemeEnabled.value = enabled;
+  }
+
+  /// Yalnızca admin.
+  static Future<void> setMenuV2Enabled(bool enabled) async {
+    await _sb.from('app_settings').upsert({
+      'key': _kMenuV2,
+      'value': enabled,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    menuV2Enabled.value = enabled;
   }
 
   static Future<void> setFanLinkEnabled(bool enabled) async {
