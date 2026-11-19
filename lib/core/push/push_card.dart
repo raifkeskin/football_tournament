@@ -28,14 +28,22 @@ class PushCard extends StatefulWidget {
 }
 
 class _PushCardState extends State<PushCard> {
+  /// Son bilinen abonelik: kart kaydırınca yeniden kurulduğunda (liste dışına
+  /// çıkıp geri gelince) önce bu çizilir; "Aç" bir an görünüp "Kapat"a
+  /// dönmez.
+  static bool? _lastSubscribed;
+
+  /// Aboneliği sunucuya yeniden yazma oturumda bir kez.
+  static bool _resynced = false;
+
   PushState _state = PushService.state();
-  bool _subscribed = false;
+  bool _subscribed = _lastSubscribed ?? false;
   bool _busy = false;
 
   @override
   void initState() {
     super.initState();
-    _refresh(resync: true);
+    _refresh(resync: !_resynced);
   }
 
   Future<void> _refresh({bool resync = false}) async {
@@ -43,7 +51,11 @@ class _PushCardState extends State<PushCard> {
     final state = PushService.state();
     final subscribed =
         state == PushState.granted && await PushService.isSubscribed();
-    if (resync && subscribed) await PushService.resync();
+    if (resync && subscribed) {
+      _resynced = true;
+      await PushService.resync();
+    }
+    _lastSubscribed = subscribed;
     if (!mounted) return;
     setState(() {
       _state = state;

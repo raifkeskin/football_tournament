@@ -1,23 +1,30 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-
-import '../../core/services/follows.dart';
-import '../follows/follow_list_screen.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/push/notification_prefs.dart';
 import '../../core/push/push_card.dart';
 import '../../core/services/app_session.dart';
-import '../../core/services/service_locator.dart';
+import '../../core/services/follows.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
 import '../../core/widgets/web_safe_image.dart';
-import '../tournament/models/league.dart';
+import '../follows/follow_list_screen.dart';
 
-/// Bildirim ayarları. Giriş yapmış kişi: hangi maçlar, bildirim türleri,
-/// haberler, cezalar (yöneticiye yönetim bildirimleri). Misafir: takip
-/// ettiği turnuvalar ve bu turnuvalarda hangi bildirimler. Kapatılan tür
-/// telefona gitmez, uygulama içi bildirimlerde yine görünür.
+/// Bildirimler: "Telefonuma ne gelsin?" Uygulama içindeki Bildirimler
+/// listesine her şey düşer; burada yalnız telefona gelenler seçilir.
+///
+/// - Maçlar için kademe: Kapalı · Yalnız sonuç · Tüm detaylar (maç başladı,
+///   goller, ilk yarı, sonuç). Futbolcu / sorumluda takımının maçları,
+///   grubundaki diğer maçlar ve turnuvanın tüm maçları; herkeste takip
+///   ettiği turnuva ve takımlar.
+/// - Takip edilen oyuncu: tek anahtar (gol, asist, kart, maçın oyuncusu).
+/// - Anketler ve Haberler: futbolcu / sorumluda açık, taraftarda kapalı
+///   başlar.
+/// - Kendiliğinden gelenler (ekranda satırı yok, ana anahtar açıksa): maç
+///   saati değişti, katılım sorusu, golünün videosu, Haftanın Enleri'ne
+///   seçildin, cezan, esame ve onaylar.
 class NotificationSettingsScreen extends StatefulWidget {
   const NotificationSettingsScreen({super.key});
 
@@ -33,13 +40,29 @@ class NotificationSettingsScreen extends StatefulWidget {
       _NotificationSettingsScreenState();
 }
 
+class _Item {
+  const _Item(this.kind, this.id, this.name, this.logo, {this.sub = ''});
+  final FollowKind kind;
+  final String id;
+  final String name;
+  final String logo;
+  final String sub;
+}
+
+const _levels = ['Kapalı', 'Yalnız sonuç', 'Tüm detaylar'];
+const _levelText = [
+  'Telefona gelmez',
+  'Maç bitince skor',
+  'Maç başladı · goller · ilk yarı · sonuç',
+];
+
 class _NotificationSettingsScreenState
     extends State<NotificationSettingsScreen> {
+  SupabaseClient get _sb => Supabase.instance.client;
+
   NotificationPrefs? _prefs;
-  List<({String leagueId, String league, String team})> _teams = const [];
-  Set<String> _leagues = const {};
-  late final Stream<List<League>> _allLeagues = ServiceLocator.leagueService
-      .watchLeagues();
+  List<_Item> _follows = const [];
+  bool _followsLoaded = false;
 
   @override
   void initState() {
@@ -48,31 +71,82 @@ class _NotificationSettingsScreenState
   }
 
   Future<void> _load() async {
-    unawaited(Follows.load(force: true));
     try {
-      final r = await Future.wait<Object>([
+      final (p, _) = await (
         NotificationPrefsService.load(),
-        NotificationPrefsService.followedTeams(),
-        NotificationPrefsService.followedLeagues(),
+        Follows.load(force: true),
+      ).wait;
+      if (!mounted) return;
+      setState(() => _prefs = p);
+    } catch (_) {
+      if (mounted) setState(() => _prefs = const NotificationPrefs());
+    }
+    await _loadFollowNames();
+  }
+
+  /// Takip edilenlerin adları ve logoları (Takip Listem'deki gibi).
+  Future<void> _loadFollowNames() async {
+    final leagues = Follows.leagues.value.toList();
+    final teams = Follows.teams.value.toList();
+    final players = Follows.players.value.toList();
+    String s(Object? v) => (v ?? '').toString().trim();
+    try {
+      final res = await Future.wait([
+        leagues.isEmpty
+            ? Future.value(const <Map<String, dynamic>>[])
+            : _sb
+                  .from('leagues')
+                  .select('id, name, logo_url')
+                  .inFilter('id', leagues),
+        teams.isEmpty
+            ? Future.value(const <Map<String, dynamic>>[])
+            : _sb
+                  .from('teams')
+                  .select('id, name, logo_url')
+                  .inFilter('id', teams),
+        players.isEmpty
+            ? Future.value(const <Map<String, dynamic>>[])
+            : _sb
+                  .from('players')
+                  .select('id, name, surname, photo_url')
+                  .inFilter('id', players),
       ]);
       if (!mounted) return;
       setState(() {
-        _prefs = r[0] as NotificationPrefs;
-        _teams = r[1] as List<({String leagueId, String league, String team})>;
-        _leagues = r[2] as Set<String>;
+        _follows = [
+          for (final r in res[0])
+            _Item(
+              FollowKind.league,
+              s(r['id']),
+              s(r['name']),
+              s(r['logo_url']),
+              sub: 'Turnuva · bütün maçlar',
+            ),
+          for (final r in res[1])
+            _Item(
+              FollowKind.team,
+              s(r['id']),
+              s(r['name']),
+              s(r['logo_url']),
+              sub: 'Takım',
+            ),
+          for (final r in res[2])
+            _Item(
+              FollowKind.player,
+              s(r['id']),
+              '${s(r['name'])} ${s(r['surname'])}'.trim(),
+              s(r['photo_url']),
+              sub: 'Futbolcu',
+            ),
+        ];
+        _followsLoaded = true;
       });
     } catch (_) {
-      if (mounted) {
-        setState(
-          () => _prefs = NotificationPrefsService.isGuest
-              ? NotificationPrefs.guest
-              : const NotificationPrefs(),
-        );
-      }
+      if (mounted) setState(() => _followsLoaded = true);
     }
   }
 
-  /// İyimser güncelleme: anahtar hemen döner, kayıt arkadan yapılır.
+  /// İyimser güncelleme: seçim hemen görünür, kayıt arkadan yapılır.
   Future<void> _update(NotificationPrefs next) async {
     final before = _prefs;
     setState(() => _prefs = next);
@@ -81,83 +155,356 @@ class _NotificationSettingsScreenState
     } catch (e) {
       if (!mounted) return;
       setState(() => _prefs = before);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Kaydedilemedi: $e')));
+      _snack('Kaydedilemedi. Tekrar deneyin.');
     }
   }
 
-  Future<void> _toggleLeague(String id, bool follow) async {
-    final before = _leagues;
-    setState(() => _leagues = {...before}..toggle(id, follow));
-    try {
-      await NotificationPrefsService.setFollowedLeague(id, follow);
-      // İlk takipte misafir varsayılanları kaydedilir.
-      final p = _prefs;
-      if (follow && p != null) await NotificationPrefsService.save(p);
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _leagues = before);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Kaydedilemedi: $e')));
-    }
+  Future<void> _setFollowLevel(_Item it, int level) async {
+    final ok = await Follows.setLevel(it.kind, it.id, level);
+    if (!ok && mounted) _snack('Kaydedilemedi. Tekrar deneyin.');
   }
 
-  /// Takip Listem açıkken: sayılar ve listeye geçiş; anahtar takip edilen
-  /// takımların bildirimini açar/kapatır.
-  Widget _followListRow(NotificationPrefs p) {
-    return ListenableBuilder(
-      listenable: Listenable.merge([
-        Follows.leagues,
-        Follows.teams,
-        Follows.players,
-      ]),
-      builder: (context, _) {
-        final parts = [
-          if (Follows.leagues.value.isNotEmpty)
-            '${Follows.leagues.value.length} turnuva',
-          if (Follows.teams.value.isNotEmpty)
-            '${Follows.teams.value.length} takım',
-          if (Follows.players.value.isNotEmpty)
-            '${Follows.players.value.length} futbolcu',
-        ];
-        return AdminFieldRow(
-          icon: Icons.star_rounded,
-          label: 'Takip ettiklerim',
-          onTap: () async {
-            await FollowListScreen.open(context);
-            _load();
-          },
-          trailing: Switch.adaptive(
-            value: p.scopeFollowed,
-            activeTrackColor: kAdminAccent,
-            onChanged: (v) => _update(p.copyWith(scopeFollowed: v)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                parts.isEmpty ? 'Henüz takip ettiğin yok' : parts.join(' · '),
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                ),
+  void _snack(String t) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
+
+  @override
+  Widget build(BuildContext context) {
+    final session = AppSession.of(context).value;
+    final p = _prefs;
+    final member =
+        session.user != null &&
+        (session.playerId != null ||
+            session.managedTeams.isNotEmpty ||
+            session.hasManagementPanel);
+    final staff = session.hasManagementPanel;
+    return AdminPageScaffold(
+      title: 'Bildirimler',
+      body: p == null
+          ? Center(child: CircularProgressIndicator(color: kAdminAccent))
+          : ListenableBuilder(
+              listenable: Follows.levels,
+              builder: (context, _) => ListView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                children: [
+                  const PushCard(showSettingsLink: false),
+                  const SizedBox(height: 12),
+                  _summary(p, member, staff),
+                  const SizedBox(height: 16),
+                  if (member) _myMatches(p, staff),
+                  _followed(),
+                  _tournament(p, member),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 4),
+                    child: Text(
+                      'Seninle ilgili önemli bildirimler (maç saati değişikliği, '
+                      'katılım sorusu, golünün videosu, Haftanın Enleri, ceza) '
+                      'telefon bildirimin açıksa kendiliğinden gelir.\n'
+                      'Maç dışı bildirimler 00:00–10:00 arası gelmez, sabah '
+                      'gelir. Kapattıkların telefona gelmez; uygulama içindeki '
+                      'Bildirimler listesinde 14 gün durur.',
+                      style: TextStyle(
+                        color: kAdminMuted,
+                        fontSize: 12,
+                        height: 1.45,
+                      ),
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(height: 2),
-              Text(
-                "Takip Listem'de düzenle ›",
-                style: TextStyle(
-                  color: kAdminAccent,
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
+            ),
+    );
+  }
+
+  // ---- Özet ----------------------------------------------------------------
+
+  Widget _summary(NotificationPrefs p, bool member, bool staff) {
+    final items = <String>[];
+    void lv(String name, int v) {
+      if (v > 0) items.add('$name: ${_levels[v].toLowerCase()}');
+    }
+
+    if (member) {
+      lv('Takımımın maçları', p.lvlMyTeam ?? 2);
+      lv('Grubumdaki diğer maçlar', p.lvlGroup ?? 0);
+      lv('Turnuvanın tüm maçları', p.lvlLeague ?? (staff ? 2 : 0));
+    }
+    for (final f in _follows) {
+      final v = Follows.levelOf(f.kind, f.id);
+      if (f.kind == FollowKind.player) {
+        if (v > 0) items.add('${f.name}: gol, asist, kart');
+      } else {
+        lv(f.name, v);
+      }
+    }
+    if (p.pollOn(member: member)) items.add('Anketler');
+    if (p.newsOn(member: member)) items.add('Haberler');
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1E293B),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+      ),
+      child: items.isEmpty
+          ? const Text(
+              'Telefonuna şu an seçtiğin bir şey gelmeyecek. Aşağıdan '
+              'istediklerini aç; hepsi uygulama içinde yine görünür.',
+              style: TextStyle(color: kAdminMuted, fontSize: 13, height: 1.4),
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Telefonuna şunlar gelecek',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
-              ),
-            ],
+                const SizedBox(height: 6),
+                for (final t in items)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 2),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: 6, right: 8),
+                          child: Icon(
+                            Icons.circle,
+                            size: 5,
+                            color: kAdminAccent,
+                          ),
+                        ),
+                        Expanded(
+                          child: Text(
+                            t,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+    );
+  }
+
+  // ---- Bölümler ------------------------------------------------------------
+
+  Widget _myMatches(NotificationPrefs p, bool staff) {
+    return AdminFormSection(
+      title: 'Maçlarım',
+      child: AdminFieldGroup(
+        children: [
+          _levelRow(
+            icon: Icons.sports_soccer_rounded,
+            label: 'Takımımın maçları',
+            hint: 'Oynadığın ya da sorumlusu olduğun takım',
+            value: p.lvlMyTeam ?? 2,
+            onChanged: (v) => _update(p.withLevels(myTeam: v)),
           ),
-        );
-      },
+          _levelRow(
+            icon: Icons.grid_view_rounded,
+            label: 'Grubumdaki diğer maçlar',
+            hint: 'Takımının grubundaki öteki maçlar',
+            value: p.lvlGroup ?? 0,
+            onChanged: (v) => _update(p.withLevels(group: v)),
+          ),
+          _levelRow(
+            icon: Icons.emoji_events_rounded,
+            label: 'Turnuvanın tüm maçları',
+            hint: 'Oynadığın turnuvadaki bütün maçlar',
+            value: p.lvlLeague ?? (staff ? 2 : 0),
+            onChanged: (v) => _update(p.withLevels(league: v)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _followed() {
+    return AdminFormSection(
+      title: 'Takip ettiklerim',
+      child: AdminFieldGroup(
+        children: [
+          if (!_followsLoaded)
+            Padding(
+              padding: const EdgeInsets.all(18),
+              child: Center(
+                child: CircularProgressIndicator(color: kAdminAccent),
+              ),
+            )
+          else if (_follows.isEmpty)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 14, 16, 6),
+              child: Text(
+                'Henüz takip ettiğin yok. Turnuva, takım ya da futbolcu '
+                'sayfasındaki yıldıza dokunarak takip edebilirsin.',
+                style: TextStyle(color: kAdminMuted, fontSize: 13),
+              ),
+            ),
+          for (final f in _follows)
+            f.kind == FollowKind.player
+                ? _playerRow(f)
+                : _levelRow(
+                    leading: _logo(f),
+                    label: f.name,
+                    hint: f.sub,
+                    value: Follows.levelOf(f.kind, f.id),
+                    onChanged: (v) => _setFollowLevel(f, v),
+                  ),
+          AdminFieldRow(
+            icon: Icons.star_outline_rounded,
+            label: 'Takip Listem',
+            onTap: () async {
+              await FollowListScreen.open(context);
+              if (!mounted) return;
+              await Follows.load(force: true);
+              await _loadFollowNames();
+            },
+            trailing: const Icon(
+              Icons.chevron_right_rounded,
+              color: Colors.white54,
+            ),
+            child: Text(
+              'Takip ettiklerini düzenle',
+              style: TextStyle(
+                color: kAdminAccent,
+                fontSize: 14.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _tournament(NotificationPrefs p, bool member) {
+    return AdminFormSection(
+      title: 'Turnuva',
+      child: AdminFieldGroup(
+        children: [
+          _switchRow(
+            icon: Icons.how_to_vote_rounded,
+            label: 'Anketler',
+            text: member
+                ? 'Anket açıldı · sonuç açıklandı'
+                : 'Takip ettiğin turnuvaların anketleri',
+            value: p.pollOn(member: member),
+            onChanged: (v) => _update(p.withLevels(poll: v)),
+          ),
+          _switchRow(
+            icon: Icons.article_rounded,
+            label: 'Haberler',
+            text: member
+                ? 'Turnuvanın haberleri'
+                : 'Takip ettiğin turnuvaların haberleri',
+            value: p.newsOn(member: member),
+            onChanged: (v) => _update(p.withLevels(news: v ? 'region' : 'off')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---- Satırlar ------------------------------------------------------------
+
+  Widget _logo(_Item f) => SizedBox(
+    width: 36,
+    height: 36,
+    child: f.logo.isEmpty
+        ? Icon(
+            f.kind == FollowKind.league
+                ? Icons.emoji_events_rounded
+                : Icons.shield_rounded,
+            color: kAdminMuted,
+          )
+        : WebSafeImage(url: f.logo, fit: BoxFit.contain),
+  );
+
+  Widget _levelRow({
+    IconData? icon,
+    Widget? leading,
+    required String label,
+    required String hint,
+    required int value,
+    required ValueChanged<int> onChanged,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          leading ??
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: kAdminAccent.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Icon(icon, color: kAdminAccent, size: 19),
+              ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                if (hint.isNotEmpty)
+                  Text(
+                    hint,
+                    style: const TextStyle(color: kAdminMuted, fontSize: 12),
+                  ),
+                const SizedBox(height: 8),
+                _LevelSegment(value: value, onChanged: onChanged),
+                const SizedBox(height: 4),
+                Text(
+                  _levelText[value.clamp(0, 2)],
+                  style: const TextStyle(color: kAdminMuted, fontSize: 11.5),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _playerRow(_Item f) {
+    final on = Follows.levelOf(f.kind, f.id) > 0;
+    return AdminFieldRow(
+      icon: Icons.person_rounded,
+      label: f.name,
+      onTap: () => _setFollowLevel(f, on ? 0 : 2),
+      trailing: Switch.adaptive(
+        value: on,
+        activeTrackColor: kAdminAccent,
+        onChanged: (v) => _setFollowLevel(f, v ? 2 : 0),
+      ),
+      child: Text(
+        on ? 'Maçta golü, asisti, kartı, maçın oyuncusu' : 'Telefona gelmez',
+        style: TextStyle(
+          color: on ? Colors.white : kAdminMuted,
+          fontSize: 13.5,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
     );
   }
 
@@ -181,303 +528,63 @@ class _NotificationSettingsScreenState
         text,
         style: const TextStyle(
           color: Colors.white,
-          fontSize: 15,
+          fontSize: 14.5,
           fontWeight: FontWeight.w700,
         ),
       ),
     );
   }
+}
+
+/// Kapalı · Yalnız sonuç · Tüm detaylar.
+class _LevelSegment extends StatelessWidget {
+  const _LevelSegment({required this.value, required this.onChanged});
+
+  final int value;
+  final ValueChanged<int> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    final session = AppSession.of(context).value;
-    final p = _prefs;
-    final guest = NotificationPrefsService.isGuest;
-    final manager = session.isAdmin || session.ownedLeagueIds.isNotEmpty;
-    return AdminPageScaffold(
-      title: 'Bildirimler',
-      body: p == null
-          ? Center(child: CircularProgressIndicator(color: kAdminAccent))
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-              children: [
-                const PushCard(showSettingsLink: false),
-                const SizedBox(height: 14),
-                if (guest) ..._guest(p) else ..._member(p, manager),
-                const SizedBox(height: 10),
-                const Text(
-                  'Kapattığınız bildirimler telefona gelmez; uygulama içi '
-                  'bildirimlerde 14 gün durur.',
-                  style: TextStyle(color: kAdminMuted, fontSize: 12),
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.3),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(
+        children: [
+          for (var i = 0; i < _levels.length; i++)
+            Expanded(
+              child: GestureDetector(
+                onTap: value == i ? null : () => onChanged(i),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  padding: const EdgeInsets.symmetric(vertical: 7),
+                  decoration: BoxDecoration(
+                    color: value == i
+                        ? (i == 0 ? const Color(0xFF3B4A63) : kAdminAccent)
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  alignment: Alignment.center,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      _levels[i],
+                      style: TextStyle(
+                        color: value == i
+                            ? (i == 0 ? Colors.white : kAdminOnAccent)
+                            : kAdminMuted,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
                 ),
-              ],
+              ),
             ),
+        ],
+      ),
     );
   }
-
-  List<Widget> _member(NotificationPrefs p, bool manager) {
-    final followed = _teams.isEmpty
-        ? 'Ana sayfadan "Takımımı takip et" ile seçilir'
-        : _teams.map((t) => t.team).join(', ');
-    return [
-      AdminFormSection(
-        title: 'Hangi maçlar',
-        child: AdminFieldGroup(
-          children: [
-            _switchRow(
-              icon: Icons.sports_soccer_rounded,
-              label: 'Takımımın maçları',
-              text: 'Oyuncusu ya da sorumlusu olduğum takım',
-              value: p.scopeMyTeam,
-              onChanged: (v) => _update(p.copyWith(scopeMyTeam: v)),
-            ),
-            if (Follows.visible(context))
-              _followListRow(p)
-            else
-              _switchRow(
-                icon: Icons.star_rounded,
-                label: 'Takip ettiğim takımlar',
-                text: followed,
-                value: p.scopeFollowed,
-                onChanged: (v) => _update(p.copyWith(scopeFollowed: v)),
-              ),
-            _switchRow(
-              icon: Icons.radio_button_checked_rounded,
-              label: 'Grubumdaki tüm maçlar',
-              text: 'Takımımın grubundaki diğer maçlar',
-              value: p.scopeGroup,
-              onChanged: (v) => _update(p.copyWith(scopeGroup: v)),
-            ),
-            _switchRow(
-              icon: Icons.emoji_events_rounded,
-              label: 'Turnuvanın tüm maçları',
-              text: 'Turnuvamdaki bütün maçlar',
-              value: p.scopeLeague,
-              onChanged: (v) => _update(p.copyWith(scopeLeague: v)),
-            ),
-          ],
-        ),
-      ),
-      ..._matchKinds(p, withReminder: true),
-      AdminFormSection(
-        title: 'Turnuva',
-        child: AdminFieldGroup(
-          children: [
-            AdminFieldRow(
-              icon: Icons.article_rounded,
-              label: 'Haberler',
-              child: _NewsChoice(
-                value: p.news,
-                onChanged: (v) => _update(p.copyWith(news: v)),
-              ),
-            ),
-            _switchRow(
-              icon: Icons.gavel_rounded,
-              label: 'Cezalarım',
-              text: 'Onaylanan ceza ve maç sayısı',
-              value: p.penalty,
-              onChanged: (v) => _update(p.copyWith(penalty: v)),
-            ),
-          ],
-        ),
-      ),
-      if (manager)
-        AdminFormSection(
-          title: 'Yönetim',
-          child: AdminFieldGroup(
-            children: [
-              _switchRow(
-                icon: Icons.balance_rounded,
-                label: 'Onay bekleyen cezalar',
-                text: 'Kart cezası girildiğinde',
-                value: p.adminPenalty,
-                onChanged: (v) => _update(p.copyWith(adminPenalty: v)),
-              ),
-            ],
-          ),
-        ),
-    ];
-  }
-
-  List<Widget> _matchKinds(NotificationPrefs p, {required bool withReminder}) {
-    return [
-      AdminFormSection(
-        title: withReminder ? 'Maç bildirimleri' : 'Takip ettiğim turnuvalarda',
-        child: AdminFieldGroup(
-          children: [
-            _switchRow(
-              icon: Icons.event_rounded,
-              label: 'Maç planlandı / saat değişti',
-              text: 'Tarih ve saat',
-              value: p.schedule,
-              onChanged: (v) => _update(p.copyWith(schedule: v)),
-            ),
-            if (withReminder)
-              const AdminFieldRow(
-                icon: Icons.alarm_rounded,
-                label: 'Maç hatırlatma',
-                trailing: Padding(
-                  padding: EdgeInsets.only(right: 8),
-                  child: Text(
-                    '2 saat önce',
-                    style: TextStyle(
-                      color: kAdminMuted,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-                child: Text(
-                  'Takımımın maçından önce',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            _switchRow(
-              icon: Icons.play_circle_outline_rounded,
-              label: 'Maç başladı / ilk yarı',
-              text: 'Başlama ve ilk yarı skoru',
-              value: p.live,
-              onChanged: (v) => _update(p.copyWith(live: v)),
-            ),
-            _switchRow(
-              icon: Icons.bolt_rounded,
-              label: 'Canlı gol',
-              text: 'Skor, dakika, golcü ve asist',
-              value: p.goal,
-              onChanged: (v) => _update(p.copyWith(goal: v)),
-            ),
-            _switchRow(
-              icon: Icons.sports_score_rounded,
-              label: 'Maç sonucu',
-              text: 'Maç bitince skor',
-              value: p.result,
-              onChanged: (v) => _update(p.copyWith(result: v)),
-            ),
-            if (!withReminder)
-              _switchRow(
-                icon: Icons.article_rounded,
-                label: 'Haberler',
-                text: 'Turnuva haberleri',
-                value: p.news != 'off',
-                onChanged: (v) =>
-                    _update(p.copyWith(news: v ? 'league' : 'off')),
-              ),
-          ],
-        ),
-      ),
-    ];
-  }
-
-  List<Widget> _guest(NotificationPrefs p) {
-    return [
-      AdminFormSection(
-        title: 'Takip ettiğim turnuvalar',
-        child: StreamBuilder<List<League>>(
-          stream: _allLeagues,
-          builder: (context, snap) {
-            final leagues = snap.data;
-            if (leagues == null) {
-              return Padding(
-                padding: EdgeInsets.all(16),
-                child: Center(
-                  child: CircularProgressIndicator(color: kAdminAccent),
-                ),
-              );
-            }
-            return AdminFieldGroup(
-              children: [
-                for (final l in leagues)
-                  AdminFieldRow(
-                    icon: Icons.emoji_events_rounded,
-                    label: _leagues.contains(l.id)
-                        ? 'Takip ediliyor'
-                        : 'Takip edilmiyor',
-                    onTap: () => _toggleLeague(l.id, !_leagues.contains(l.id)),
-                    trailing: Switch.adaptive(
-                      value: _leagues.contains(l.id),
-                      activeTrackColor: kAdminAccent,
-                      onChanged: (v) => _toggleLeague(l.id, v),
-                    ),
-                    child: Row(
-                      children: [
-                        if (l.logoUrl.isNotEmpty) ...[
-                          WebSafeImage(
-                            url: l.logoUrl,
-                            width: 26,
-                            height: 26,
-                            fit: BoxFit.contain,
-                          ),
-                          const SizedBox(width: 8),
-                        ],
-                        Expanded(
-                          child: Text(
-                            l.name,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            );
-          },
-        ),
-      ),
-      ..._matchKinds(p, withReminder: false),
-    ];
-  }
-}
-
-/// Haberler: Kapalı · Bölgem · Tüm turnuva.
-class _NewsChoice extends StatelessWidget {
-  const _NewsChoice({required this.value, required this.onChanged});
-
-  final String value;
-  final ValueChanged<String> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    const options = [
-      ('off', 'Kapalı'),
-      ('region', 'Bölgem'),
-      ('league', 'Tüm turnuva'),
-    ];
-    return Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      children: [
-        for (final (key, text) in options)
-          ChoiceChip(
-            label: Text(text),
-            selected: value == key,
-            onSelected: (_) => onChanged(key),
-            showCheckmark: false,
-            labelStyle: TextStyle(
-              color: value == key ? Colors.white : kAdminMuted,
-              fontWeight: FontWeight.w700,
-            ),
-            selectedColor: kAdminAccent.withValues(alpha: 0.25),
-            backgroundColor: Colors.black.withValues(alpha: 0.3),
-            side: BorderSide(
-              color: value == key
-                  ? kAdminAccent.withValues(alpha: 0.6)
-                  : Colors.white12,
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-extension on Set<String> {
-  void toggle(String id, bool on) => on ? add(id) : remove(id);
 }

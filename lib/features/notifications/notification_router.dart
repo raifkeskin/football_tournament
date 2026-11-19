@@ -19,6 +19,7 @@ import '../tournament/screens/admin_penalty_management_screen.dart';
 import '../../screens/admin_pending_actions_screen.dart';
 import '../tournament/screens/tournament_hub_screen.dart';
 import '../news/widgets/news_talk_widgets.dart';
+import '../../core/widgets/youtube_player_page.dart';
 
 /// Bildirimin açtığı ekran: maç bildirimleri maç detayını, haber Turnuva
 /// Sayfası'nın Haberler sekmesini, onay bekleyen ceza ceza onaylarını açar.
@@ -100,6 +101,9 @@ class NotificationRouter {
       // Hakem atanmadı: maç detayı, Hakem Ata penceresi açık.
       case 'referee':
         if (ref != null) await _openMatch(context, ref, openReferee: true);
+      // Gol videosu hazır: golün videosu açılır (Instagram / WhatsApp).
+      case 'clip':
+        if (ref != null) await _openClip(context, ref);
       case 'news':
         if (ref != null) await _openNews(context, ref);
       // Onaya düşen otomatik haber: turnuvanın onay bekleyen haberleri.
@@ -126,6 +130,42 @@ class NotificationRouter {
           ),
         );
     }
+  }
+
+  /// Gol videosu: [id] gol kesitinin kimliği (eski bildirimlerde maçın
+  /// kimliği; o zaman maç detayı açılır).
+  static Future<void> _openClip(BuildContext context, String id) async {
+    Map<String, dynamic>? row;
+    try {
+      row = await Supabase.instance.client
+          .from('match_highlights')
+          .select(
+            'video_id, start_sec, end_sec, clip_url, story_url, '
+            'players(name, surname)',
+          )
+          .eq('id', id)
+          .maybeSingle();
+    } catch (_) {}
+    if (!context.mounted) return;
+    final vid = (row?['video_id'] ?? '').toString();
+    if (row == null || vid.isEmpty) {
+      await _openMatch(context, id);
+      return;
+    }
+    final p = row['players'] as Map?;
+    final name = [
+      (p?['name'] ?? '').toString().trim(),
+      (p?['surname'] ?? '').toString().trim(),
+    ].where((e) => e.isNotEmpty).join(' ');
+    await openYoutubeClip(
+      context,
+      videoId: vid,
+      startSec: (row['start_sec'] as num?)?.toInt() ?? 0,
+      endSec: (row['end_sec'] as num?)?.toInt() ?? 0,
+      title: name.isEmpty ? 'Gol' : name,
+      clipUrl: row['clip_url']?.toString(),
+      storyUrl: row['story_url']?.toString(),
+    );
   }
 
   static Future<void> _openNewsReview(BuildContext context, String id) async {
