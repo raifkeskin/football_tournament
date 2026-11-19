@@ -5,6 +5,8 @@ import '../push/notification_prefs.dart';
 import '../push/push_prompt.dart';
 import 'app_session.dart';
 import 'app_settings.dart';
+import '../widgets/admin_form.dart';
+import '../widgets/admin_page.dart';
 
 enum FollowKind { league, team, player }
 
@@ -17,6 +19,15 @@ class Follows {
   static final leagues = ValueNotifier<Set<String>>(const {});
   static final teams = ValueNotifier<Set<String>>(const {});
   static final players = ValueNotifier<Set<String>>(const {});
+
+  /// Telefon kademesi: `tür:id` → 0 Kapalı · 1 Yalnız sonuç · 2 Tüm
+  /// detaylar (oyuncuda 0 / 2: kapalı / açık).
+  static final levels = ValueNotifier<Map<String, int>>(const {});
+
+  static String levelKey(FollowKind k, String id) => '${k.name}:$id';
+
+  static int levelOf(FollowKind k, String id) =>
+      levels.value[levelKey(k, id)] ?? 0;
 
   static SupabaseClient get _sb => Supabase.instance.client;
   static String? _loadedFor;
@@ -49,10 +60,34 @@ class Follows {
     _loadedFor = uid;
     try {
       final res = await Future.wait([
-        _sb.from('user_follows').select('kind, target_id').eq('user_id', uid),
-        _sb.from('followed_teams').select('team_id').eq('user_id', uid),
-        _sb.from('followed_leagues').select('league_id').eq('user_id', uid),
+        _sb
+            .from('user_follows')
+            .select('kind, target_id, push_level')
+            .eq('user_id', uid),
+        _sb
+            .from('followed_teams')
+            .select('team_id, push_level')
+            .eq('user_id', uid),
+        _sb
+            .from('followed_leagues')
+            .select('league_id, push_level')
+            .eq('user_id', uid),
       ]);
+      int lv(Object? v) => (v as num?)?.toInt() ?? 0;
+      final map = <String, int>{};
+      for (final r in res[1]) {
+        map['team:${r['team_id']}'] = lv(r['push_level']);
+      }
+      for (final r in res[0]) {
+        final k = r['kind'] == 'team' ? 'team' : 'player';
+        final key = '$k:${r['target_id']}';
+        final v = lv(r['push_level']);
+        if (v > (map[key] ?? -1)) map[key] = v;
+      }
+      for (final r in res[2]) {
+        map['league:${r['league_id']}'] = lv(r['push_level']);
+      }
+      levels.value = map;
       teams.value = {
         for (final r in res[0])
           if (r['kind'] == 'team') r['target_id'].toString(),
@@ -69,6 +104,42 @@ class Follows {
   }
 
   static bool isFollowing(FollowKind k, String id) => of(k).value.contains(id);
+
+  /// Takibin telefon kademesini kaydeder (eski "takımımı takip et" kaydı
+  /// dahil).
+  static Future<bool> setLevel(FollowKind k, String id, int level) async {
+    final uid = _sb.auth.currentUser?.id;
+    if (uid == null) return false;
+    final before = levels.value;
+    levels.value = {...before, levelKey(k, id): level};
+    try {
+      if (k == FollowKind.league) {
+        await _sb
+            .from('followed_leagues')
+            .update({'push_level': level})
+            .eq('user_id', uid)
+            .eq('league_id', id);
+      } else {
+        await _sb
+            .from('user_follows')
+            .update({'push_level': level})
+            .eq('user_id', uid)
+            .eq('kind', k == FollowKind.team ? 'team' : 'player')
+            .eq('target_id', id);
+        if (k == FollowKind.team) {
+          await _sb
+              .from('followed_teams')
+              .update({'push_level': level})
+              .eq('user_id', uid)
+              .eq('team_id', id);
+        }
+      }
+      return true;
+    } catch (_) {
+      levels.value = before;
+      return false;
+    }
+  }
 
   /// Takibi açar/kapatır; yeni durumu döner (hata: eski durum).
   static Future<bool> set(
@@ -195,7 +266,17 @@ class _FollowStarState extends State<FollowStar> {
           ),
         ),
       );
-    if (follow) PushPrompt.maybeShow(context, PushPromptReason.follow);
+    if (!follow || !mounted) return;
+    // Telefonuna ne gelsin? (varsayılan kapalı; seçerse kademe kaydedilir)
+    final level = await showFollowLevelPicker(
+      context,
+      kind: widget.kind,
+      current: Follows.levelOf(widget.kind, widget.id),
+    );
+    if (level != null && level > 0) {
+      await Follows.setLevel(widget.kind, widget.id, level);
+      if (mounted) PushPrompt.maybeShow(context, PushPromptReason.follow);
+    }
   }
 
   @override
@@ -255,4 +336,89 @@ class _FollowStarState extends State<FollowStar> {
       },
     );
   }
+}
+
+/// "Telefonuna ne gelsin?" penceresi: turnuva ve takımda Kapalı · Yalnız
+/// sonuç · Tüm detaylar; oyuncuda Gelsin / Gelmesin. Seçilen kademe (0–2)
+/// döner; kapatılırsa null.
+Future<int?> showFollowLevelPicker(
+  BuildContext context, {
+  required FollowKind kind,
+  int current = 0,
+}) {
+  final player = kind == FollowKind.player;
+  final options = player
+      ? const [
+          (2, 'Bildirim gelsin', 'Maçta golü, asisti, kartı, maçın oyuncusu'),
+          (0, 'Gelmesin', 'Telefona gelmez, uygulama içinde görünür'),
+        ]
+      : const [
+          (0, 'Kapalı', 'Telefona gelmez, uygulama içinde görünür'),
+          (1, 'Yalnız sonuç', 'Maç bitince skor'),
+          (2, 'Tüm detaylar', 'Maç başladı, goller, ilk yarı, sonuç'),
+        ];
+  return showAdminPopup<int>(
+    context: context,
+    builder: (ctx) => AdminDialogCloseOverlay(
+      onClose: () => Navigator.pop(ctx),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const AdminDialogHeader(
+              icon: Icons.notifications_active_outlined,
+              title: 'Telefonuna ne gelsin?',
+              subtitle: 'Sonra Bildirimler ekranından değiştirebilirsin.',
+            ),
+            for (final o in options) ...[
+              Material(
+                color: o.$1 == current
+                    ? kAdminAccent.withValues(alpha: 0.16)
+                    : Colors.white.withValues(alpha: 0.04),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  side: BorderSide(
+                    color: o.$1 == current
+                        ? kAdminAccent
+                        : Colors.white.withValues(alpha: 0.1),
+                  ),
+                ),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () => Navigator.pop(ctx, o.$1),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          o.$2,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          o.$3,
+                          style: const TextStyle(
+                            color: Color(0xFF94A3B8),
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+          ],
+        ),
+      ),
+    ),
+  );
 }

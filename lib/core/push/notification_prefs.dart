@@ -17,7 +17,29 @@ class NotificationPrefs {
     this.news = 'region',
     this.penalty = true,
     this.adminPenalty = true,
+    this.lvlMyTeam,
+    this.lvlGroup,
+    this.lvlLeague,
+    this.poll,
+    this.newsSet = false,
   });
+
+  /// Telefon kademesi: 0 Kapalı · 1 Yalnız sonuç · 2 Tüm detaylar. null:
+  /// role göre varsayılan (takımım 2, grubum 0, tüm turnuva sahipte 2).
+  final int? lvlMyTeam;
+  final int? lvlGroup;
+  final int? lvlLeague;
+
+  /// Anketler telefona; null: futbolcu/sorumluda açık, taraftarda kapalı.
+  final bool? poll;
+
+  /// [news] kişi tarafından seçildi mi (false: role göre varsayılan).
+  final bool newsSet;
+
+  /// Haberler telefona gelir mi ([member]: futbolcu / sorumlu).
+  bool newsOn({required bool member}) => newsSet ? news != 'off' : member;
+
+  bool pollOn({required bool member}) => poll ?? member;
 
   /// Misafirin varsayılanı: takip ettiği turnuvalarda yalnızca sonuçlar.
   static const guest = NotificationPrefs(
@@ -53,8 +75,13 @@ class NotificationPrefs {
       goal: b('k_goal', true),
       result: b('k_result', true),
       news: (r['k_news'] ?? 'region').toString(),
+      newsSet: r['k_news'] != null,
       penalty: b('k_penalty', true),
       adminPenalty: b('k_admin_penalty', true),
+      lvlMyTeam: (r['lvl_my_team'] as num?)?.toInt(),
+      lvlGroup: (r['lvl_group'] as num?)?.toInt(),
+      lvlLeague: (r['lvl_league'] as num?)?.toInt(),
+      poll: r['k_poll'] is bool ? r['k_poll'] as bool : null,
     );
   }
 
@@ -67,10 +94,40 @@ class NotificationPrefs {
     'k_live': live,
     'k_goal': goal,
     'k_result': result,
-    'k_news': news,
+    'k_news': newsSet ? news : null,
     'k_penalty': penalty,
     'k_admin_penalty': adminPenalty,
+    'lvl_my_team': lvlMyTeam,
+    'lvl_group': lvlGroup,
+    'lvl_league': lvlLeague,
+    'k_poll': poll,
   };
+
+  /// Kademe / anket / haber değişikliği (null bırakılanlar aynı kalır).
+  NotificationPrefs withLevels({
+    int? myTeam,
+    int? group,
+    int? league,
+    bool? poll,
+    String? news,
+  }) => NotificationPrefs(
+    scopeMyTeam: scopeMyTeam,
+    scopeFollowed: scopeFollowed,
+    scopeGroup: scopeGroup,
+    scopeLeague: scopeLeague,
+    schedule: schedule,
+    live: live,
+    goal: goal,
+    result: result,
+    news: news ?? this.news,
+    newsSet: news != null || newsSet,
+    penalty: penalty,
+    adminPenalty: adminPenalty,
+    lvlMyTeam: myTeam ?? lvlMyTeam,
+    lvlGroup: group ?? lvlGroup,
+    lvlLeague: league ?? lvlLeague,
+    poll: poll ?? this.poll,
+  );
 
   NotificationPrefs copyWith({
     bool? scopeMyTeam,
@@ -96,6 +153,11 @@ class NotificationPrefs {
     news: news ?? this.news,
     penalty: penalty ?? this.penalty,
     adminPenalty: adminPenalty ?? this.adminPenalty,
+    lvlMyTeam: lvlMyTeam,
+    lvlGroup: lvlGroup,
+    lvlLeague: lvlLeague,
+    poll: poll,
+    newsSet: news != null || newsSet,
   );
 }
 
