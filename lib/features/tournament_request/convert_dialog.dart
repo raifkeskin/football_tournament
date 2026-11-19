@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
+import '../../core/widgets/app_date_picker.dart';
 
 // Admin: ödemesi alınan talebi turnuvaya dönüştürür. Lig + ilk sezon
 // (+ gruplar) açılır, talep sahibi telefonuyla kurucu başkan olur.
@@ -87,13 +88,15 @@ class _ConvertDialogState extends State<_ConvertDialog> {
 
   Future<void> _pick({required bool start}) async {
     final now = DateTime.now();
-    final picked = await showDatePicker(
+    final picked = await showAppDatePicker(
       context: context,
       initialDate: start ? _start : _end,
-      firstDate: start ? DateTime(now.year - 1) : _start,
-      lastDate: DateTime(now.year + 3),
+      firstYear: now.year - 1,
+      lastYear: now.year + 3,
+      title: start ? 'Başlangıç Tarihi' : 'Bitiş Tarihi',
     );
     if (picked == null || !mounted) return;
+    if (!start && picked.isBefore(_start)) return;
     setState(() {
       if (start) {
         _start = picked;

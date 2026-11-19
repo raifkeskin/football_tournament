@@ -11,7 +11,7 @@ import '../../../core/widgets/web_safe_image.dart';
 import '../../tournament/models/league.dart';
 import '../../tournament/models/league_extras.dart';
 import 'poll.dart';
-import 'poll_card.dart' show PollThumb, playPollClip;
+import 'poll_card.dart' show PollNewsCard, PollThumb, playPollClip;
 
 /// Anket Oluştur / Düzenle. Tür seçilir (Maç, Takım, Oyuncu, Gol, Diğer),
 /// kapsam hafta ya da sezon; seçenekler türün seçicisinden eklenir:
@@ -513,32 +513,16 @@ class _PollEditorScreenState extends State<PollEditorScreen> {
   /// Kapanış saati: maç takvimindeki gibi SS:DD yazılır.
   Future<void> _pickCloseTime() async {
     final init = _closes ?? _defaultClose();
-    String two(int v) => v.toString().padLeft(2, '0');
-    final t = await showAdminTextInputDialog(
+    final t = await showAppTimeInput(
       context: context,
       title: 'Kapanış Saati',
-      icon: Icons.schedule_rounded,
-      label: 'Saat (SS:DD)',
-      fieldIcon: Icons.schedule_rounded,
-      initialValue: '${two(init.hour)}:${two(init.minute)}',
-      keyboardType: TextInputType.datetime,
-      confirmLabel: 'TAMAM',
-      validator: (v) =>
-          _parseTime(v) == null ? 'Saat formatı hatalı! (SS:DD)' : null,
+      initial: TimeOfDay.fromDateTime(init),
     );
-    final hm = t == null ? null : _parseTime(t);
-    if (hm == null || !mounted) return;
+    if (t == null || !mounted) return;
     setState(
-      () => _closes = DateTime(init.year, init.month, init.day, hm.$1, hm.$2),
+      () =>
+          _closes = DateTime(init.year, init.month, init.day, t.hour, t.minute),
     );
-  }
-
-  static (int, int)? _parseTime(String v) {
-    final m = RegExp(r'^(\d{1,2})[:.](\d{2})$').firstMatch(v.trim());
-    if (m == null) return null;
-    final h = int.parse(m.group(1)!), mi = int.parse(m.group(2)!);
-    if (h > 23 || mi > 59) return null;
-    return (h, mi);
   }
 
   String get _closeDateLabel {
@@ -770,19 +754,23 @@ class _PollEditorScreenState extends State<PollEditorScreen> {
       _snack('Kapanış en az 10 dakika sonra olmalı.');
       return;
     }
+    final data = <String, dynamic>{
+      'type': _type.key,
+      'scope': _season ? 'season' : 'week',
+      'week': _season ? null : _week,
+      'question': q,
+      'closes_at': closes.toUtc().toIso8601String(),
+      'options': [
+        for (var i = 0; i < _options.length; i++)
+          _options[i].withKey('${i + 1}').toJson(),
+      ],
+    };
+    // Önce kullanıcıların göreceği kart; yayın önizlemenin altındaki
+    // düğmeyle.
+    final go = await _preview(data);
+    if (go != true || !mounted) return;
     setState(() => _saving = true);
     try {
-      final data = <String, dynamic>{
-        'type': _type.key,
-        'scope': _season ? 'season' : 'week',
-        'week': _season ? null : _week,
-        'question': q,
-        'closes_at': closes.toUtc().toIso8601String(),
-        'options': [
-          for (var i = 0; i < _options.length; i++)
-            _options[i].withKey('${i + 1}').toJson(),
-        ],
-      };
       await PollService.publish(
         seasonId: sid,
         regionId: _regionId,
@@ -798,6 +786,63 @@ class _PollEditorScreenState extends State<PollEditorScreen> {
       setState(() => _saving = false);
       _snack(PollService.message(e));
     }
+  }
+
+  /// Önizleme: anket kartı kullanıcıların göreceği gibi (oy verilmemiş
+  /// hâli); altında YAYINLA / KAYDET. Yayınlanacaksa true.
+  Future<bool?> _preview(Map<String, dynamic> data) {
+    final league = widget.tournaments
+        .where((t) => t.id == _leagueId)
+        .firstOrNull;
+    final e = widget.edit;
+    final item = NewsItem(
+      id: e?.id ?? 'preview',
+      tournamentId: _leagueId ?? '',
+      seasonId: _seasonId ?? '',
+      regionId: _regionId,
+      week: _season ? null : _week,
+      content: data['question'].toString(),
+      isPublished: true,
+      createdAt: DateTime.now(),
+      autoKind: 'poll',
+      autoData: {
+        ...data,
+        'league_name': e?.autoData?['league_name'] ?? league?.name ?? '',
+        'league_logo': e?.autoData?['league_logo'] ?? league?.logoUrl ?? '',
+      },
+      poll: e?.poll ?? const {},
+    );
+    return showAdminPopup<bool>(
+      context: context,
+      builder: (ctx) => AdminDialogCloseOverlay(
+        onClose: () => Navigator.pop(ctx),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const AdminDialogHeader(
+              icon: Icons.visibility_outlined,
+              title: 'Önizleme',
+              subtitle: 'Anket haberlerde böyle görünecek.',
+            ),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
+                child: PollNewsCard(item: item, preview: true),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+              child: AdminPrimaryButton(
+                label: _editing ? 'KAYDET' : 'YAYINLA',
+                icon: Icons.how_to_vote_rounded,
+                onPressed: () => Navigator.pop(ctx, true),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   // ---- Görünüm -------------------------------------------------------------
@@ -848,8 +893,8 @@ class _PollEditorScreenState extends State<PollEditorScreen> {
     return AdminPageScaffold(
       title: _editing ? 'Anketi Düzenle' : 'Anket Oluştur',
       bottomBar: AdminPrimaryButton(
-        label: _editing ? 'KAYDET' : 'YAYINLA',
-        icon: Icons.how_to_vote_rounded,
+        label: _editing ? 'ÖNİZLE & KAYDET' : 'ÖNİZLE & YAYINLA',
+        icon: Icons.visibility_outlined,
         busy: _saving,
         onPressed: _loading || _seasonId == null ? null : _save,
       ),

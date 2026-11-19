@@ -167,10 +167,19 @@ void playPollClip(BuildContext context, PollOption o) {
 /// - Anketin sahibi: sonuçları baştan görür, erken kapatır, düzenler.
 /// - Kapanınca: kazanan öne çıkar, Instagram afişi paylaşılır.
 class PollNewsCard extends StatefulWidget {
-  const PollNewsCard({super.key, required this.item, this.meta = ''});
+  const PollNewsCard({
+    super.key,
+    required this.item,
+    this.meta = '',
+    this.preview = false,
+  });
 
   final NewsItem item;
   final String meta;
+
+  /// Yayın öncesi önizleme: sunucuya gidilmez, dokunulamaz, yönetim
+  /// düğmeleri yok; kayıtlı kullanıcının oy vermeden önceki görünümü.
+  final bool preview;
 
   @override
   State<PollNewsCard> createState() => _PollNewsCardState();
@@ -189,6 +198,10 @@ class _PollNewsCardState extends State<PollNewsCard> {
   @override
   void initState() {
     super.initState();
+    if (widget.preview) {
+      _mineLoaded = true;
+      return;
+    }
     _loadMine();
     if (_data.isOpen) {
       // Açıkken sayılar 20 sn'de bir, kalan süre dakikada bir yenilenir.
@@ -312,11 +325,12 @@ class _PollNewsCardState extends State<PollNewsCard> {
     final d = _data;
     final tally = PollTally(_counts ?? widget.item.poll, d.options);
     final open = d.isOpen;
-    final guest = session.user == null;
-    final admin = session.isAdmin;
-    final owner = canManagePoll(session, widget.item);
-    final canVote = open && !guest && !admin;
-    final showResults = !open || admin || owner || _mine != null;
+    final preview = widget.preview;
+    final guest = !preview && session.user == null;
+    final admin = !preview && session.isAdmin;
+    final owner = !preview && canManagePoll(session, widget.item);
+    final canVote = !preview && open && !guest && !admin;
+    final showResults = !preview && (!open || admin || owner || _mine != null);
     final pct = tally.percents;
     final tag = [
       'ANKET',
@@ -446,7 +460,7 @@ class _PollNewsCardState extends State<PollNewsCard> {
               Icons.lock_outline_rounded,
               'Admin oy veremez; sonuçlar sana açık.',
             )
-          else if (open && _mine == null && canVote)
+          else if (open && _mine == null && (canVote || preview))
             _note(
               Icons.touch_app_rounded,
               'Oy vermek için bir seçeneğe dokun. Oy verince sonuçlar görünür.',
@@ -456,7 +470,7 @@ class _PollNewsCardState extends State<PollNewsCard> {
               Icons.check_circle_rounded,
               'Oyun kaydedildi · kapanana dek değiştirebilirsin.',
             ),
-          if (!open && tally.total > 0) ...[
+          if (!open && tally.total > 0 && !preview) ...[
             const SizedBox(height: 6),
             SizedBox(
               height: 46,

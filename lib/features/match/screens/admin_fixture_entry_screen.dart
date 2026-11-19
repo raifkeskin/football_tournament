@@ -858,9 +858,10 @@ class _AdminFixtureEntryScreenState extends State<AdminFixtureEntryScreen> {
   }
 
   Future<void> _pickTime() async {
-    final picked = await showTimePicker(
+    final picked = await showAppTimeInput(
       context: context,
-      initialTime: _selectedTime,
+      title: 'Maç Saati',
+      initial: _selectedTime,
     );
     if (picked != null) setState(() => _selectedTime = picked);
   }

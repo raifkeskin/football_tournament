@@ -34,6 +34,7 @@ import '../../match/screens/match_details_screen.dart';
 import '../../share/player_season_poster.dart';
 import '../../videos/videos.dart';
 import 'player_positions_tab.dart';
+import '../../../core/widgets/app_date_picker.dart';
 
 // Uygulamanın ortak renkleri
 const _bgDark = Color(0xFF0F172A);
@@ -363,13 +364,16 @@ class _PlayerCardState extends State<PlayerCard> {
                               ),
                               tooltip: 'Takvimden seç',
                               onPressed: () async {
-                                final d = await showDatePicker(
+                                final d = await showAppDatePicker(
                                   context: ctx,
                                   initialDate: birth ?? DateTime(1985),
-                                  firstDate: DateTime(1930),
-                                  lastDate: DateTime.now(),
+                                  firstYear: 1930,
+                                  lastYear: DateTime.now().year,
+                                  title: 'Doğum Tarihi',
                                 );
-                                if (d == null) return;
+                                if (d == null || d.isAfter(DateTime.now())) {
+                                  return;
+                                }
                                 setD(() {
                                   birth = d;
                                   birthText.text = DateFormat(
