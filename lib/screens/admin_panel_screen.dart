@@ -44,7 +44,6 @@ class AdminPanelWidget extends StatelessWidget {
         baslik: 'Turnuva Yönetimi',
         renkler: const [Color(0xFFFCD34D), Color(0xFFD97706)],
         ikon: Icons.emoji_events_rounded,
-        resimYolu: 'assets/images/admin_tournament.jpg',
         onPressed: () {
           Navigator.push(
             context,
@@ -59,7 +58,6 @@ class AdminPanelWidget extends StatelessWidget {
         baslik: 'Takım Yönetimi',
         renkler: const [Color(0xFF2DD4BF), Color(0xFF0D9488)],
         ikon: Icons.shield_rounded,
-        resimYolu: 'assets/images/admin_team.jpg',
         onPressed: () {
           Navigator.push(
             context,
@@ -74,7 +72,6 @@ class AdminPanelWidget extends StatelessWidget {
         baslik: 'Lisans Yönetimi',
         renkler: const [Color(0xFF818CF8), Color(0xFF4F46E5)],
         ikon: Icons.assignment_ind_rounded,
-        resimYolu: 'assets/images/admin_license.jpg',
         onPressed: () {
           Navigator.push(
             context,
@@ -92,7 +89,6 @@ class AdminPanelWidget extends StatelessWidget {
           baslik: 'Fikstür Planlama',
           renkler: const [Color(0xFF60A5FA), Color(0xFF2563EB)],
           ikon: Icons.calendar_month_rounded,
-          resimYolu: 'assets/images/admin_fixture.jpg',
           onPressed: () {
             Navigator.push(
               context,
@@ -107,7 +103,6 @@ class AdminPanelWidget extends StatelessWidget {
         baslik: 'Ceza Yönetimi',
         renkler: const [Color(0xFFF87171), Color(0xFFDC2626)],
         ikon: Icons.gavel_rounded,
-        resimYolu: 'assets/images/admin_penalty.jpg',
         onPressed: () {
           Navigator.push(
             context,
@@ -124,7 +119,6 @@ class AdminPanelWidget extends StatelessWidget {
         baslik: 'Haber Yönetimi',
         renkler: const [Color(0xFFFB7185), Color(0xFFE11D48)],
         ikon: Icons.newspaper_rounded,
-        resimYolu: 'assets/admin/news_bg.jpg',
         onPressed: () {
           Navigator.push(
             context,
@@ -141,7 +135,6 @@ class AdminPanelWidget extends StatelessWidget {
           baslik: 'Sponsor Yönetimi',
           renkler: const [Color(0xFFFDE68A), Color(0xFFCA8A04)],
           ikon: Icons.handshake_rounded,
-          resimYolu: 'assets/images/admin_tournament.jpg',
           onPressed: () {
             Navigator.push(
               context,
@@ -158,7 +151,6 @@ class AdminPanelWidget extends StatelessWidget {
           baslik: 'Medya Künyesi',
           renkler: const [Color(0xFF7DD3FC), Color(0xFF0284C7)],
           ikon: Icons.photo_camera_rounded,
-          resimYolu: 'assets/images/admin_tournament.jpg',
           onPressed: () {
             Navigator.push(
               context,
@@ -176,7 +168,6 @@ class AdminPanelWidget extends StatelessWidget {
           baslik: 'Hakemler',
           renkler: const [Color(0xFFFDE047), Color(0xFFCA8A04)],
           ikon: Icons.sports_rounded,
-          resimYolu: 'assets/images/admin_tournament.jpg',
           onPressed: () {
             Navigator.push(
               context,
@@ -193,7 +184,6 @@ class AdminPanelWidget extends StatelessWidget {
           baslik: 'Afiş Arka Planı',
           renkler: const [Color(0xFFC4B5FD), Color(0xFF7C3AED)],
           ikon: Icons.wallpaper_rounded,
-          resimYolu: 'assets/anasayfa.jpg',
           onPressed: () {
             Navigator.push(
               context,
@@ -211,7 +201,6 @@ class AdminPanelWidget extends StatelessWidget {
           baslik: 'Saha Yönetimi',
           renkler: const [Color(0xFF4ADE80), Color(0xFF16A34A)],
           ikon: Icons.stadium_rounded,
-          resimYolu: 'assets/admin/pitch_bg.jpg',
           onPressed: () {
             Navigator.push(
               context,
@@ -230,7 +219,6 @@ class AdminPanelWidget extends StatelessWidget {
           baslik: 'Kimlik Yönetimi',
           renkler: const [Color(0xFF38BDF8), Color(0xFF1D9BF0)],
           ikon: Icons.verified_user_rounded,
-          resimYolu: 'assets/images/admin_team.jpg',
           onPressed: () {
             Navigator.push(
               context,
@@ -247,7 +235,6 @@ class AdminPanelWidget extends StatelessWidget {
           baslik: 'Yapay Zekâ Yönetimi',
           renkler: const [Color(0xFFA78BFA), Color(0xFF6D28D9)],
           ikon: Icons.auto_awesome_rounded,
-          resimYolu: 'assets/images/admin_fixture.jpg',
           onPressed: () {
             Navigator.push(
               context,
@@ -945,14 +932,12 @@ class _AdminMenuData {
 
   /// İkon kutusunun renk geçişi (yan menüdeki gibi her bölümün kendi rengi).
   final List<Color> renkler;
-  final String resimYolu;
   final VoidCallback onPressed;
 
   _AdminMenuData({
     required this.baslik,
     required this.ikon,
     required this.renkler,
-    required this.resimYolu,
     required this.onPressed,
   });
 }
