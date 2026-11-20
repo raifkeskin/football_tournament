@@ -37,6 +37,17 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // Test APK'sı (App Distribution) yalnız 64-bit ARM telefonlar için:
+        // `flutter build apk ... --target-platform android-arm64 -P testArm64Only=true`.
+        // Flutter varsayılan olarak tüm türleri ekler (ML Kit'in 32-bit ve
+        // x86_64 kütüphaneleri APK'yı ~60 MB büyütüyordu). Mağaza paketi (AAB)
+        // bu anahtarı almaz; tüm işlemci türleriyle kalır, sürüm numarası değişmez.
+        if (project.hasProperty("testArm64Only")) {
+            ndk {
+                abiFilters.clear()
+                abiFilters.add("arm64-v8a")
+            }
+        }
     }
 
     signingConfigs {
