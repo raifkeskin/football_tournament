@@ -35,6 +35,7 @@ import '../../player/widgets/player_card.dart';
 import '../../../core/services/app_session.dart';
 import '../../../core/widgets/list_filter.dart';
 import '../../../core/services/image_upload_service.dart';
+import '../photos/roster_photo_screen.dart';
 import '../models/team.dart';
 import '../services/interfaces/i_team_service.dart';
 import '../../../core/services/service_locator.dart';
@@ -2156,6 +2157,21 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                       },
                       child: const Icon(Icons.search_rounded, size: 20),
                     ),
+                  // Kadro fotoğrafları: kılavuzlu kamerayla turnuva fotoğrafı
+                  // (guided_photo_enabled; kapalıyken yalnız admin).
+                  if (canAdd && GuidedPhoto.on(isAdmin: isAdmin)) ...[
+                    const SizedBox(height: 12),
+                    AdminBarAction(
+                      icon: Icons.photo_camera_rounded,
+                      tooltip: 'Fotoğraf çek',
+                      onPressed: () => RosterPhotoScreen.open(
+                        context,
+                        seasonId: effectiveTournamentId,
+                        teamId: widget.teamId,
+                        teamName: titleTeam,
+                      ),
+                    ).fab(small: true),
+                  ],
                   if (!_rosterSearchOpen && canAdd) const SizedBox(height: 12),
                   if (canAdd)
                     AdminBarAction(

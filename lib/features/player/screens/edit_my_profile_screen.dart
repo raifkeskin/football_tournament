@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../self_photo.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -131,12 +132,15 @@ class _EditMyProfileScreenState extends State<EditMyProfileScreen> {
   }
 
   Future<void> _pickPhoto() async {
+    // Fotoğraf eklemek kapalıysa: turnuva sorumlusu ekler.
+    if (!await SelfPhoto.ensure(context) || !mounted) return;
     final picked = await pickAndCropPortraitPhoto(context);
     _setPhoto(picked);
   }
 
   /// Seçili ya da yüklü fotoğrafın kadrajını yeniden ayarlar.
   Future<void> _reframePhoto() async {
+    if (!await SelfPhoto.ensure(context) || !mounted) return;
     final current = (widget.player.photoUrl ?? '').trim();
     final XFile? picked;
     if (_photo != null) {

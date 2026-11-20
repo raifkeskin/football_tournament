@@ -1,5 +1,6 @@
 import Flutter
 import Photos
+import Vision
 import UIKit
 import UserNotifications
 
@@ -32,6 +33,85 @@ import UserNotifications
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "LigMasasiInstagram") {
       InstagramShare.register(messenger: registrar.messenger())
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "LigMasasiCutout") {
+      PersonMask.register(messenger: registrar.messenger())
+    }
+  }
+}
+
+/// Turnuva fotoğrafının anlık dekupesi: kişinin ön plan maskesi (Apple
+/// Vision, cihazda; fotoğraf telefondan çıkmaz). Maske 0–255 gri tonlu,
+/// satır satır yukarıdan aşağı; kırpma ve saydam PNG Dart tarafında yapılır.
+/// iOS 17+: Mac betiğiyle aynı istek (VNGenerateForegroundInstanceMaskRequest);
+/// daha eski sürümde kişi maskesi (VNGeneratePersonSegmentationRequest).
+enum PersonMask {
+  static func register(messenger: FlutterBinaryMessenger) {
+    let channel = FlutterMethodChannel(name: "ligmasasi/cutout", binaryMessenger: messenger)
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "personMask" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      guard let args = call.arguments as? [String: Any],
+            let bytes = args["bytes"] as? FlutterStandardTypedData else {
+        result(FlutterError(code: "args", message: "Görsel yok", details: nil))
+        return
+      }
+      DispatchQueue.global(qos: .userInitiated).async {
+        let out = mask(bytes.data)
+        DispatchQueue.main.async { result(out) }
+      }
+    }
+  }
+
+  private static func mask(_ data: Data) -> Any {
+    guard let ci = CIImage(data: data, options: [.applyOrientationProperty: true]) else {
+      return FlutterError(code: "image", message: "Görsel açılamadı", details: nil)
+    }
+    let handler = VNImageRequestHandler(ciImage: ci)
+    do {
+      if #available(iOS 17.0, *) {
+        let fg = VNGenerateForegroundInstanceMaskRequest()
+        try handler.perform([fg])
+        guard let obs = fg.results?.first else { return ["w": 0, "h": 0] }
+        let buf = try obs.generateScaledMaskForImage(forInstances: obs.allInstances, from: handler)
+        var out = bytes(of: buf)
+        out["instances"] = obs.allInstances.count
+        return out
+      }
+      let req = VNGeneratePersonSegmentationRequest()
+      req.qualityLevel = .accurate
+      req.outputPixelFormat = kCVPixelFormatType_OneComponent8
+      try handler.perform([req])
+      guard let obs = req.results?.first else { return ["w": 0, "h": 0] }
+      return bytes(of: obs.pixelBuffer)
+    } catch {
+      return FlutterError(code: "vision", message: error.localizedDescription, details: nil)
+    }
+  }
+
+  /// Tek kanallı maske (8 bit ya da 32 bit float) → 0–255 baytlar.
+  private static func bytes(of buf: CVPixelBuffer) -> [String: Any] {
+    CVPixelBufferLockBaseAddress(buf, .readOnly)
+    defer { CVPixelBufferUnlockBaseAddress(buf, .readOnly) }
+    let w = CVPixelBufferGetWidth(buf), h = CVPixelBufferGetHeight(buf)
+    let row = CVPixelBufferGetBytesPerRow(buf)
+    guard let base = CVPixelBufferGetBaseAddress(buf) else { return ["w": 0, "h": 0] }
+    let isFloat = CVPixelBufferGetPixelFormatType(buf) == kCVPixelFormatType_OneComponent32Float
+    var out = [UInt8](repeating: 0, count: w * h)
+    for y in 0..<h {
+      let line = base.advanced(by: y * row)
+      if isFloat {
+        let p = line.assumingMemoryBound(to: Float32.self)
+        for x in 0..<w {
+          out[y * w + x] = UInt8(max(0, min(255, (p[x] * 255).rounded())))
+        }
+      } else {
+        let p = line.assumingMemoryBound(to: UInt8.self)
+        for x in 0..<w { out[y * w + x] = p[x] }
+      }
+    }
+    return ["mask": FlutterStandardTypedData(bytes: Data(out)), "w": w, "h": h]
   }
 }
 

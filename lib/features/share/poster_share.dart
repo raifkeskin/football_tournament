@@ -6,7 +6,6 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:gal/gal.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
@@ -21,6 +20,7 @@ import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
 import 'poster_background.dart';
 import '../../core/services/app_accent.dart';
+import '../../core/widgets/brand_icons.dart';
 
 /// Afişlerin hikâye boyutu (mantıksal); paylaşırken 3x çizilir → 1080×1920.
 /// Gönderi boyutu için [PosterFormat.post].
@@ -1058,8 +1058,8 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                             Expanded(
                               child: _actionButton(
                                 label: 'Instagram',
-                                glyph: const FaIcon(
-                                  FontAwesomeIcons.instagram,
+                                glyph: const BrandIcon(
+                                  BrandIcons.instagram,
                                   color: Colors.white,
                                   size: 19,
                                 ),
