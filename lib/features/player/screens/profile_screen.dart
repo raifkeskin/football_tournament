@@ -1,4 +1,5 @@
 import '../../referees/referee_profile_view.dart';
+import '../self_photo.dart';
 import '../../home/widgets/profile_extra_links.dart';
 import '../../referees/referee_service.dart';
 import '../../../core/widgets/app_name_band.dart';
@@ -558,6 +559,9 @@ class _StaffHeaderCardState extends State<_StaffHeaderCard> {
       );
       return;
     }
+    // Fotoğraf eklemek kapalıysa (takım sorumlusu vb.): turnuva sorumlusu
+    // ekler. Kurucu başkan ve bölge sorumlusu her zaman ekler.
+    if (!await SelfPhoto.ensure(context) || !mounted) return;
     final controller = AppSession.of(context);
     final uid = Supabase.instance.client.auth.currentUser?.id;
     if (uid == null) return;
