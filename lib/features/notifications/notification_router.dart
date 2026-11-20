@@ -16,7 +16,6 @@ import '../home/widgets/attendance_home_card.dart';
 import '../home/widgets/home_dashboard.dart';
 import '../home/screens/main_navigator.dart';
 import '../../core/services/active_tournament.dart';
-import '../match/widgets/attendance_card.dart';
 import '../match/screens/match_details_screen.dart';
 import '../tournament/screens/admin_penalty_management_screen.dart';
 import '../../screens/admin_pending_actions_screen.dart';
@@ -73,8 +72,8 @@ class NotificationRouter {
     final path = uri.scheme == 'ligmasasi' ? uri.host : uri.path;
     final match = uri.queryParameters['m'];
     if (!path.contains('katilim') || match == null || match.isEmpty) return;
-    // Kadro sekmesi açılınca oyuncuya katılım durumu hemen sorulur.
-    AttendanceCard.promptMatchId = match;
+    // Katılım bağlantısı (WhatsApp): bildirimdeki gibi ana sayfada açık
+    // bilet kartı karşılar.
     _queue('attend-$match');
   }
 
@@ -97,17 +96,10 @@ class NotificationRouter {
       case 'live':
       case 'goal':
         if (ref != null) await _openMatch(context, ref);
-      // Katılım Durum Sorgulama: Kadro sekmesinde soru yok (oyuncu ana
-      // sayfadaki bilet kartından yanıtlar). WhatsApp kişisel bağlantısıyla
-      // gelen oyuncuya soru maçın Kadro sekmesinde sorulur; bildirime
-      // dokunan kişiyi ise ana sayfada açık bilet kartı karşılar.
+      // Katılım Durum Sorgulama (bildirim ya da WhatsApp bağlantısı):
+      // Kadro sekmesinde soru yok; ana sayfada açık bilet kartı karşılar.
       case 'attend':
-        if (ref == null) break;
-        if (AttendanceCard.promptMatchId == ref) {
-          await _openMatch(context, ref, tab: 1);
-        } else {
-          await _openAttendHome(context, ref);
-        }
+        if (ref != null) await _openAttendHome(context, ref);
       // Esame hatırlatması: maçın Kadro sekmesi.
       case 'esame':
         if (ref != null) await _openMatch(context, ref, tab: 1);

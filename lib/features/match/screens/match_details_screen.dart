@@ -24,7 +24,6 @@ import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
 import '../../tournament/models/league_extras.dart';
 import '../models/match.dart';
-import '../widgets/attendance_card.dart';
 import '../widgets/match_control_bar.dart';
 import '../widgets/penalty_badge.dart';
 import '../widgets/shootout_board.dart';
@@ -4882,24 +4881,9 @@ class _LineupTabState extends State<_LineupTab>
           _RosterInfoNote(hours: _openHours),
           const SizedBox(height: 10),
         ],
-        // Katılım anketi maç detayında görünmez (takım sorumlusu ana
-        // sayfadan yönetir, oyuncu ana sayfadan yanıtlar); yalnız WhatsApp
-        // kişisel bağlantısıyla gelen oyuncuya yanıt sorusu için çizilir.
-        if (AppSession.of(context).value.user != null &&
-            AttendanceCard.promptMatchId == m.id) ...[
-          AttendanceCard(
-            match: m,
-            teamId: m.homeTeamId,
-            teamName: widget.homeName,
-            rivalName: widget.awayName,
-          ),
-          AttendanceCard(
-            match: m,
-            teamId: m.awayTeamId,
-            teamName: widget.awayName,
-            rivalName: widget.homeName,
-          ),
-        ],
+        // Katılım anketi maç detayında görünmez: takım sorumlusu ana
+        // sayfadan yönetir, oyuncu (bildirimden ya da WhatsApp
+        // bağlantısından gelse de) ana sayfadaki bilet kartından yanıtlar.
         if (!top) ...[_viewSwitch(m), const SizedBox(height: 10)],
         // Diziliş listenin üstünde (ilk 11 yoksa çizilmez).
         if (widget.lineupOnTop) ...[
