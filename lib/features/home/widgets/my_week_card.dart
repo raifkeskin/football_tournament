@@ -1020,7 +1020,10 @@ class _MyWeekCardState extends State<MyWeekCard> {
         onTap: () => MainNavigator.tabRequest.value = MainNavigator.profileTab,
         child: SizedBox(
           height: 62,
+          // Satır şeridin tam yüksekliğini alır: fotoğraf ve ad dikeyde
+          // ortalı, solda (üst kenara yapışmaz).
           child: Stack(
+            fit: StackFit.expand,
             children: [
               Positioned.fill(
                 child: DecoratedBox(

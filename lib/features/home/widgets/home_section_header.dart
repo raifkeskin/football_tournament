@@ -33,7 +33,9 @@ class HomeSectionHeader extends StatelessWidget {
           borderRadius: BorderRadius.circular(10),
           gradient: LinearGradient(colors: [pd, p]),
         ),
+        // İçerik şeridin tam yüksekliğini alır: yazı dikeyde ortalı, solda.
         child: Stack(
+          fit: StackFit.expand,
           children: [
             // Alt çizgi ayrı çizilir (köşesi yuvarlak kutuda tek kenarlı
             // çerçeve kullanılamaz).
