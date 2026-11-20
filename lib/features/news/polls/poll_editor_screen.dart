@@ -732,6 +732,12 @@ class _PollEditorScreenState extends State<PollEditorScreen> {
   // ---- Kaydet --------------------------------------------------------------
 
   Future<void> _save() async {
+    // Düzenleme ekranı açıkken kapanmış olabilir; sunucu da reddeder.
+    final edit = widget.edit;
+    if (edit != null && !(PollData.of(edit)?.isOpen ?? false)) {
+      _snack('Kapanmış anket düzenlenemez.');
+      return;
+    }
     final sid = _seasonId;
     if (sid == null) return;
     final q = _question.text.trim();

@@ -491,18 +491,18 @@ class _PollNewsCardState extends State<PollNewsCard> {
               ),
             ),
           ],
-          if (owner) ...[
+          // Kapanmış anket düzenlenemez (sunucu da reddeder).
+          if (owner && open) ...[
             const SizedBox(height: 4),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                if (open)
-                  TextButton.icon(
-                    onPressed: _closeEarly,
-                    icon: const Icon(Icons.stop_circle_outlined, size: 18),
-                    label: const Text('Erken kapat'),
-                    style: TextButton.styleFrom(foregroundColor: _muted),
-                  ),
+                TextButton.icon(
+                  onPressed: _closeEarly,
+                  icon: const Icon(Icons.stop_circle_outlined, size: 18),
+                  label: const Text('Erken kapat'),
+                  style: TextButton.styleFrom(foregroundColor: _muted),
+                ),
                 TextButton.icon(
                   onPressed: _edit,
                   icon: const Icon(Icons.edit_outlined, size: 18),
