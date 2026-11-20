@@ -83,14 +83,21 @@ class AppNameBand extends StatelessWidget {
                     ActiveTournament.theme.value,
                     showName: LeagueSwitchScope.tabAction.value == null,
                   );
+                  // Sayfa banda kendi içeriğini verdiyse (ör. Turnuva Sayfası).
+                  final page = LeagueSwitchScope.pageBand.value;
                   // Yönetim panelinde turnuva kimliği yok: uygulama bandı.
                   // Giriş ekranı: rol kartlarının üstünde logo ve kısa tanıtım.
-                  if (genericScreens.value > 0) return _loginBand(top);
+                  // Giriş ekranının üstüne kendi bandı olan sayfa açıldıysa
+                  // (ör. Kayıt Ol) o sayfanın bandı hemen görünür: giriş
+                  // ekranı bandı ancak açılış geçişi bitince bıraktığı için
+                  // önce giriş bandı görünüyor, sonra bant kısalıp sayfa
+                  // yukarı kayıyordu.
+                  if (genericScreens.value > 0 && page == null) {
+                    return _loginBand(top);
+                  }
                   if (LeagueSwitchScope.bandHidden.value) {
                     return SizedBox(height: top);
                   }
-                  // Sayfa banda kendi içeriğini verdiyse (ör. Turnuva Sayfası).
-                  final page = LeagueSwitchScope.pageBand.value;
                   // Temasız sayfa bandı (ör. Bildirim ayarları): uygulama
                   // logosu ve adı (renk seçili turnuvanın), solda geri.
                   final pageTheme = page?.theme;
