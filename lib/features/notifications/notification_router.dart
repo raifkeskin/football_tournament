@@ -13,6 +13,9 @@ import '../../core/services/app_session.dart';
 import '../match/models/match.dart';
 import '../../core/push/attend_push.dart';
 import '../home/widgets/attendance_home_card.dart';
+import '../home/widgets/home_dashboard.dart';
+import '../home/screens/main_navigator.dart';
+import '../../core/services/active_tournament.dart';
 import '../match/widgets/attendance_card.dart';
 import '../match/screens/match_details_screen.dart';
 import '../tournament/screens/admin_penalty_management_screen.dart';
@@ -94,8 +97,18 @@ class NotificationRouter {
       case 'live':
       case 'goal':
         if (ref != null) await _openMatch(context, ref);
-      // Katılım Durum Sorgulama ve esame hatırlatması: maçın Kadro sekmesi.
+      // Katılım Durum Sorgulama: Kadro sekmesinde soru yok (oyuncu ana
+      // sayfadaki bilet kartından yanıtlar). WhatsApp kişisel bağlantısıyla
+      // gelen oyuncuya soru maçın Kadro sekmesinde sorulur; bildirime
+      // dokunan kişiyi ise ana sayfada açık bilet kartı karşılar.
       case 'attend':
+        if (ref == null) break;
+        if (AttendanceCard.promptMatchId == ref) {
+          await _openMatch(context, ref, tab: 1);
+        } else {
+          await _openAttendHome(context, ref);
+        }
+      // Esame hatırlatması: maçın Kadro sekmesi.
       case 'esame':
         if (ref != null) await _openMatch(context, ref, tab: 1);
       // Hakem atanmadı: maç detayı, Hakem Ata penceresi açık.
@@ -130,6 +143,38 @@ class NotificationRouter {
           ),
         );
     }
+  }
+
+  /// Katılım bildirimine dokunuldu: açık sayfalar kapanır, Ana Sayfa'ya
+  /// geçilir, maç başka turnuvadaysa o turnuva seçilir; bilet kartı açık
+  /// gelir (cevap verilmişse de değiştirebilsin) ve sayfa en üste kayar.
+  static Future<void> _openAttendHome(
+    BuildContext context,
+    String matchId,
+  ) async {
+    final home = ModalRoute.of(context);
+    if (home != null) Navigator.of(context).popUntil((r) => r == home);
+    MainNavigator.tabRequest.value = 0;
+    try {
+      final row = await Supabase.instance.client
+          .from('matches')
+          .select('league_id')
+          .eq('id', matchId)
+          .maybeSingle();
+      final league = (row?['league_id'] ?? '').toString();
+      if (league.isNotEmpty &&
+          league != ActiveTournament.currentLeagueId.value) {
+        await ActiveTournament.choose(league);
+      }
+    } catch (_) {
+      // Turnuva okunamadı: seçili turnuvanın kartı gösterilir.
+    }
+    AttendanceHomeCard.expanded.value = true;
+    AttendanceHomeCard.refresh.value++;
+    // Ana sayfa çizildikten sonra en üste (bilet kartı görünsün).
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => HomeDashboard.scrollTop.value++,
+    );
   }
 
   /// Gol videosu: [id] gol kesitinin kimliği (eski bildirimlerde maçın

@@ -310,6 +310,10 @@ class HomeDashboard extends StatefulWidget {
     await Future.wait([for (final u in urls) precacheWebSafeImage(context, u)]);
   }
 
+  /// Artırılınca ana sayfa en üste kayar (ör. katılım bildirimine
+  /// dokunulunca bilet kartı görünsün).
+  static final scrollTop = ValueNotifier<int>(0);
+
   @override
   State<HomeDashboard> createState() => _HomeDashboardState();
 }
@@ -358,9 +362,22 @@ class _HomeDashboardState extends State<HomeDashboard> {
   bool _followSynced = false;
   Timer? _tick;
 
+  final _scroll = ScrollController();
+
+  void _toTop() {
+    if (_scroll.hasClients && _scroll.offset > 0) {
+      _scroll.animateTo(
+        0,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    HomeDashboard.scrollTop.addListener(_toTop);
     _localWrites;
     // Başka ekranda değişen maç ana sayfada hemen görünsün.
     _localSub = SupabaseMatchService.localChanges.listen((_) {
@@ -408,6 +425,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
 
   @override
   void dispose() {
+    HomeDashboard.scrollTop.removeListener(_toTop);
+    _scroll.dispose();
     _tick?.cancel();
     _localSub?.cancel();
     _localDebounce?.cancel();
@@ -1231,6 +1250,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
             color: DashColors.accent(),
             onRefresh: _refresh,
             child: ListView(
+              controller: _scroll,
               padding: const EdgeInsets.only(bottom: 24),
               children: [
                 _greetingFor(session, data),
