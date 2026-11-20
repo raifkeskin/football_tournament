@@ -1,17 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/services/app_settings.dart';
-import '../../../core/services/image_upload_service.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
-import '../../../core/widgets/photo_crop_screen.dart';
 import '../../../core/widgets/web_safe_image.dart';
-import 'guided_camera_stub.dart'
-    if (dart.library.io) 'guided_camera_io.dart'
-    as cam;
+import '../widgets/team_page_tabs.dart';
+import 'league_photo_flow.dart';
 
 /// Kadroda "Fotoğraf Çek" (guided_photo_enabled): takım sorumlusu, kurucu
 /// başkan ve bölge sorumlusu (kapalıyken yalnız admin).
@@ -89,6 +85,9 @@ class _RosterPhotoScreenState extends State<RosterPhotoScreen> {
   String? _error;
   String? _busyId;
 
+  /// 0: çekilecekler (fotoğrafı olmayan / takımı değişen), 1: çekilmişler.
+  int _tab = 0;
+
   static const _amber = Color(0xFFFBBF24);
   static const _ok = Color(0xFF34D399);
 
@@ -123,68 +122,57 @@ class _RosterPhotoScreenState extends State<RosterPhotoScreen> {
     }
   }
 
-  /// Kılavuzlu kamera (telefon) ya da galeri (web) → kadraj → yükle → kaydet.
+  /// Kılavuzlu kamera (telefon) ya da galeri (web) → kadraj → yükle →
+  /// kaydet; sonra sıradaki çekilecek futbolcu önerilir.
   Future<void> _shoot(_Row r) async {
     if (_busyId != null) return;
     final messenger = ScaffoldMessenger.of(context);
-    XFile? cropped;
-    if (cam.guidedCameraSupported) {
-      final bytes = await cam.openGuidedCamera(context, name: r.fullName);
-      if (bytes == null || !mounted) return;
-      cropped = await cropPortraitPhoto(context, bytes);
-    } else {
-      cropped = await pickAndCropPortraitPhoto(context);
-    }
-    if (cropped == null || !mounted) return;
     setState(() => _busyId = r.id);
-    try {
-      final url = await SupabaseImageUploadService().uploadImage(
-        cropped,
-        folder: MediaFolder.players,
-      );
-      if ((url ?? '').trim().isEmpty) {
-        throw Exception('Fotoğraf yüklenemedi.');
-      }
-      final res = await _sb.rpc(
-        'set_player_league_photo',
-        params: {
-          'p_player_id': r.id,
-          'p_season_id': widget.seasonId,
-          'p_team_id': widget.teamId,
-          'p_photo_url': url,
-        },
-      );
-      final visible = res is Map && res['visible'] == true;
-      await _load();
-      if (!mounted) return;
-      final next = _rows.where((x) => x.needed && x.id != r.id).firstOrNull;
+    final ok = await LeaguePhotoFlow.shoot(
+      context,
+      playerId: r.id,
+      name: r.fullName,
+      seasonId: widget.seasonId,
+      teamId: widget.teamId,
+    );
+    if (!mounted) return;
+    setState(() => _busyId = null);
+    if (!ok) return;
+    await _load();
+    if (!mounted) return;
+    final next = _rows.where((x) => x.needed && x.id != r.id).firstOrNull;
+    if (next != null) {
       messenger.showSnackBar(
         SnackBar(
-          content: Text(
-            visible
-                ? '${r.fullName}: fotoğraf kaydedildi.'
-                : '${r.fullName}: kaydedildi; futbolcu fotoğraf izni '
-                      'verince görünür.',
+          content: Text('Sıradaki: ${next.fullName}'),
+          action: SnackBarAction(
+            label: 'ÇEK',
+            onPressed: () {
+              if (mounted) _shoot(next);
+            },
           ),
-          action: next == null
-              ? null
-              : SnackBarAction(
-                  label: 'SIRADAKİ',
-                  onPressed: () {
-                    if (mounted) _shoot(next);
-                  },
-                ),
         ),
       );
-    } on PostgrestException catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(e.message)));
-    } catch (e) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Fotoğraf kaydedilemedi.')),
-      );
-    } finally {
-      if (mounted) setState(() => _busyId = null);
     }
+  }
+
+  /// Uygun mevcut fotoğrafı turnuva fotoğrafı yapar (onaylı).
+  Future<void> _useExisting(_Row r) async {
+    final photo = (r.photo ?? '').trim();
+    if (_busyId != null || photo.isEmpty) return;
+    setState(() => _busyId = r.id);
+    final ok = await LeaguePhotoFlow.useExisting(
+      context,
+      playerId: r.id,
+      name: r.fullName,
+      seasonId: widget.seasonId,
+      teamId: widget.teamId,
+      photoUrl: photo,
+      jerseyOf: widget.teamName,
+    );
+    if (!mounted) return;
+    setState(() => _busyId = null);
+    if (ok) await _load();
   }
 
   (String, Color) _status(_Row r) {
@@ -205,7 +193,9 @@ class _RosterPhotoScreenState extends State<RosterPhotoScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final needed = _rows.where((r) => r.needed).length;
+    final todo = _rows.where((r) => r.needed).toList();
+    final done = _rows.where((r) => !r.needed).toList();
+    final shown = _tab == 0 ? todo : done;
     return AdminPageScaffold(
       title: 'Kadro Fotoğrafları',
       body: RefreshIndicator(
@@ -228,9 +218,8 @@ class _RosterPhotoScreenState extends State<RosterPhotoScreen> {
                   Expanded(
                     child: Text(
                       '${widget.teamName}: turnuva fotoğrafı formayla, '
-                      'kılavuzlu kamerayla çekilir. Fotoğrafı olmayanlar ve '
-                      'takımı değişenler üstte.'
-                      '${_loading ? '' : '\n$needed / ${_rows.length} futbolcunun fotoğrafı gerekiyor.'}',
+                      'kılavuzlu kamerayla çekilir. Uygun bir fotoğrafı '
+                      'olan futbolcuda "Mevcudu kullan" ile işaretlenir.',
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 13,
@@ -241,6 +230,17 @@ class _RosterPhotoScreenState extends State<RosterPhotoScreen> {
                   ),
                 ],
               ),
+            ),
+            const SizedBox(height: 12),
+            TeamPageTabBar(
+              filled: true,
+              index: _tab,
+              labels: [
+                'Çekilecek${_loading ? '' : ' (${todo.length})'}',
+                'Çekilmiş${_loading ? '' : ' (${done.length})'}',
+              ],
+              indicatorColor: kAdminAccent,
+              onChanged: (i) => setState(() => _tab = i),
             ),
             const SizedBox(height: 12),
             if (_loading)
@@ -266,8 +266,22 @@ class _RosterPhotoScreenState extends State<RosterPhotoScreen> {
                   style: TextStyle(color: kAdminMuted),
                 ),
               )
+            else if (shown.isEmpty)
+              Padding(
+                padding: const EdgeInsets.all(30),
+                child: Text(
+                  _tab == 0
+                      ? 'Kadronun bütün turnuva fotoğrafları tamam ✓'
+                      : 'Henüz turnuva fotoğrafı çekilmedi.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: _tab == 0 ? _ok : kAdminMuted,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              )
             else
-              for (final r in _rows) _tile(r),
+              for (final r in shown) _tile(r),
           ],
         ),
       ),
@@ -352,7 +366,32 @@ class _RosterPhotoScreenState extends State<RosterPhotoScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(width: 8),
+                if (!busy && !r.leaguePhoto && photo.isNotEmpty) ...[
+                  const SizedBox(width: 6),
+                  SizedBox(
+                    height: 38,
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: BorderSide(
+                          color: kAdminAccent.withValues(alpha: 0.6),
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                      ),
+                      onPressed: () => _useExisting(r),
+                      child: const Text(
+                        'Mevcudu\nkullan',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 11.5,
+                          height: 1.1,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(width: 6),
                 SizedBox(
                   height: 38,
                   child: busy

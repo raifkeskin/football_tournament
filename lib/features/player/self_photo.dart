@@ -4,6 +4,7 @@ import '../../core/services/app_session.dart';
 import '../../core/services/app_settings.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
+import '../team/photos/league_photo_flow.dart';
 
 /// Kişinin kendi profil fotoğrafını ekleyip ekleyemeyeceği. Sunucu aynı
 /// kuralı self_photo_allowed() ile uygular (eski sürümler de korunur); bu
@@ -17,9 +18,27 @@ class SelfPhoto {
       s.isLeagueOwner ||
       s.isRegionOwner;
 
-  /// İzin yoksa "Fotoğrafını turnuva sorumlusu ekler" der ve false döner.
-  static Future<bool> ensure(BuildContext context) async {
-    if (allowed(AppSession.of(context).value)) return true;
+  /// İzin yoksa false döner: futbolcu kendi turnuva fotoğrafını kılavuzlu
+  /// kamerayla çekebiliyorsa (self_guided_photo_enabled) o akış açılır
+  /// ([onSaved] kayıttan sonra), değilse "Fotoğrafını turnuva sorumlusu
+  /// ekler" denir.
+  static Future<bool> ensure(
+    BuildContext context, {
+    VoidCallback? onSaved,
+  }) async {
+    final s = AppSession.of(context).value;
+    if (allowed(s)) return true;
+    final pid = (s.playerId ?? '').trim();
+    if (pid.isNotEmpty && AppSettings.selfGuidedPhotoEnabled.value) {
+      final ok = await LeaguePhotoFlow.start(
+        context,
+        playerId: pid,
+        name: (s.displayName ?? '').trim(),
+      );
+      if (ok) onSaved?.call();
+      return false;
+    }
+    if (!context.mounted) return false;
     await showAdminInfoDialog(
       context: context,
       title: 'Profil Fotoğrafı',

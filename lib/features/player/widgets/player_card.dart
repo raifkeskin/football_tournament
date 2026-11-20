@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../team/photos/league_photo_flow.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -1862,6 +1863,29 @@ class _PlayerCardState extends State<PlayerCard> {
                         )
                       : const SizedBox.shrink(),
                 ),
+                // Turnuva fotoğrafı: sorumlular (kapı açıkken; admin her
+                // zaman) ve anahtar açıksa futbolcunun kendisi. Hangi
+                // turnuva için olduğu sorulur; kesin yetki sunucuda.
+                if (LeaguePhotoFlow.mayShow(
+                  AppSession.of(context).value,
+                  _cardPlayerId,
+                ))
+                  _headBtn(
+                    IconButton(
+                      tooltip: 'Turnuva fotoğrafı',
+                      onPressed: () => LeaguePhotoFlow.start(
+                        context,
+                        playerId: _cardPlayerId,
+                        name: widget.name,
+                        currentPhoto: _normalizeUrl(widget.photoUrl),
+                      ),
+                      icon: const Icon(
+                        Icons.photo_camera_rounded,
+                        color: Colors.white,
+                        size: 24,
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),

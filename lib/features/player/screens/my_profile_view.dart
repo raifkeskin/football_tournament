@@ -324,8 +324,11 @@ class _MyProfileViewState extends State<MyProfileView> {
   /// Karttaki fotoğrafa dokununca: fotoğrafı değiştir / kadrajı düzenle.
   Future<void> _photoMenu(String current) async {
     if (_photoBusy) return;
-    // Fotoğraf eklemek kapalıysa: turnuva sorumlusu ekler.
-    if (!await SelfPhoto.ensure(context) || !mounted) return;
+    // Fotoğraf eklemek kapalıysa: turnuva sorumlusu ekler (ya da anahtar
+    // açıksa kendi turnuva fotoğrafını kılavuzlu kamerayla çeker).
+    if (!await SelfPhoto.ensure(context, onSaved: _refreshPhoto) || !mounted) {
+      return;
+    }
     final choice = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: _surface,

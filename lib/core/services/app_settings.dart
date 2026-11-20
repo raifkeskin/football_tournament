@@ -41,6 +41,7 @@ class AppSettings {
   static const _kPanelPostpone = 'panel_postpone_enabled';
   static const _kSelfPhoto = 'self_photo_upload_enabled';
   static const _kGuidedPhoto = 'guided_photo_enabled';
+  static const _kSelfGuidedPhoto = 'self_guided_photo_enabled';
   static const _kMatchInsights = 'match_insights_enabled';
   static const _kRegulations = 'regulations_enabled';
   static const _kLineupCutouts = 'lineup_cutouts_enabled';
@@ -199,6 +200,10 @@ class AppSettings {
   /// Kadroda "Fotoğraf Çek" (kılavuzlu kamerayla turnuva fotoğrafı) takım
   /// sorumlusu, kurucu başkan ve bölge sorumlusuna açık mı (admin her zaman).
   static final guidedPhotoEnabled = ValueNotifier<bool>(false);
+
+  /// Futbolcu kendi turnuva fotoğrafını kılavuzlu kamerayla çekebilir mi
+  /// (sunucu da self_guided_photo_on() ile uygular; sürüm gerektirmez).
+  static final selfGuidedPhotoEnabled = ValueNotifier<bool>(false);
 
   /// Kadro/Diziliş olay ikonları, futbolcu puanı ve "Olay ekle" herkese
   /// açık mı (admin her zaman görür).
@@ -384,6 +389,8 @@ class AppSettings {
           selfPhotoUploadEnabled.value = r['value'] != false;
         } else if (r['key'] == _kGuidedPhoto) {
           guidedPhotoEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kSelfGuidedPhoto) {
+          selfGuidedPhotoEnabled.value = r['value'] == true;
         } else if (r['key'] == _kMatchInsights) {
           matchInsightsEnabled.value = r['value'] == true;
         } else if (r['key'] == _kRegulations) {
@@ -585,6 +592,16 @@ class AppSettings {
       'updated_at': DateTime.now().toUtc().toIso8601String(),
     });
     selfPhotoUploadEnabled.value = enabled;
+  }
+
+  /// Yalnızca admin.
+  static Future<void> setSelfGuidedPhotoEnabled(bool enabled) async {
+    await _sb.from('app_settings').upsert({
+      'key': _kSelfGuidedPhoto,
+      'value': enabled,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    selfGuidedPhotoEnabled.value = enabled;
   }
 
   /// Yalnızca admin.
