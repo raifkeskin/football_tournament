@@ -481,6 +481,31 @@ class AdminPanelWidget extends StatelessWidget {
                         offText: 'Kapalı · yalnız admin (deneme)',
                       ),
                       _SettingSwitch(
+                        setting: AppSettings.guidedPhotoEnabled,
+                        save: AppSettings.setGuidedPhotoEnabled,
+                        title: 'Kadroda Fotoğraf Çek',
+                        onIcon: Icons.photo_camera_rounded,
+                        offIcon: Icons.lock_outline_rounded,
+                        onText:
+                            'Açık · takım sorumlusu, kurucu başkan ve bölge '
+                            'sorumlusu kılavuzlu kamerayla turnuva fotoğrafı '
+                            'çeker',
+                        offText: 'Kapalı · yalnız admin (deneme)',
+                      ),
+                      _SettingSwitch(
+                        setting: AppSettings.selfPhotoUploadEnabled,
+                        save: AppSettings.setSelfPhotoUploadEnabled,
+                        title: 'Futbolcu Kendi Fotoğrafını Ekler',
+                        onIcon: Icons.add_a_photo_rounded,
+                        offIcon: Icons.no_photography_rounded,
+                        onText:
+                            'Açık · futbolcu ve taraftar kendi profil '
+                            'fotoğrafını ekleyebilir',
+                        offText:
+                            'Kapalı · "Fotoğrafını turnuva sorumlusu ekler" '
+                            'yazar; fotoğrafı sorumlu çeker',
+                      ),
+                      _SettingSwitch(
                         setting: AppSettings.fanLinkEnabled,
                         save: AppSettings.setFanLinkEnabled,
                         title: 'Taraftar → Futbolcu Bağlama',

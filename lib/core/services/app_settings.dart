@@ -39,6 +39,8 @@ class AppSettings {
   static const _kHomeV2 = 'home_v2_enabled';
   static const _kHomeV2Users = 'home_v2_users';
   static const _kPanelPostpone = 'panel_postpone_enabled';
+  static const _kSelfPhoto = 'self_photo_upload_enabled';
+  static const _kGuidedPhoto = 'guided_photo_enabled';
   static const _kMatchInsights = 'match_insights_enabled';
   static const _kRegulations = 'regulations_enabled';
   static const _kLineupCutouts = 'lineup_cutouts_enabled';
@@ -187,6 +189,16 @@ class AppSettings {
   /// Yönetim Paneli'nden maç erteleme / iptal / tarih belirleme kurucu
   /// başkan ve bölge sorumlusuna açık mı (admin her zaman).
   static final panelPostponeEnabled = ValueNotifier<bool>(false);
+
+  /// Futbolcu / taraftar kendi profil fotoğrafını ekleyebilir mi (sunucu da
+  /// self_photo_allowed() ile uygular). Kapalıyken fotoğraf düğmesi
+  /// "Fotoğrafını turnuva sorumlusu ekler" der. Admin, kurucu başkan ve bölge
+  /// sorumlusu her zaman ekler.
+  static final selfPhotoUploadEnabled = ValueNotifier<bool>(true);
+
+  /// Kadroda "Fotoğraf Çek" (kılavuzlu kamerayla turnuva fotoğrafı) takım
+  /// sorumlusu, kurucu başkan ve bölge sorumlusuna açık mı (admin her zaman).
+  static final guidedPhotoEnabled = ValueNotifier<bool>(false);
 
   /// Kadro/Diziliş olay ikonları, futbolcu puanı ve "Olay ekle" herkese
   /// açık mı (admin her zaman görür).
@@ -368,6 +380,10 @@ class AppSettings {
           };
         } else if (r['key'] == _kPanelPostpone) {
           panelPostponeEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kSelfPhoto) {
+          selfPhotoUploadEnabled.value = r['value'] != false;
+        } else if (r['key'] == _kGuidedPhoto) {
+          guidedPhotoEnabled.value = r['value'] == true;
         } else if (r['key'] == _kMatchInsights) {
           matchInsightsEnabled.value = r['value'] == true;
         } else if (r['key'] == _kRegulations) {
@@ -558,6 +574,27 @@ class AppSettings {
       'updated_at': DateTime.now().toUtc().toIso8601String(),
     });
     panelPostponeEnabled.value = enabled;
+  }
+
+  /// Yalnızca admin. Kapalıyken futbolcu / taraftar kendi fotoğrafını
+  /// ekleyemez (sunucu da uygular).
+  static Future<void> setSelfPhotoUploadEnabled(bool enabled) async {
+    await _sb.from('app_settings').upsert({
+      'key': _kSelfPhoto,
+      'value': enabled,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    selfPhotoUploadEnabled.value = enabled;
+  }
+
+  /// Yalnızca admin.
+  static Future<void> setGuidedPhotoEnabled(bool enabled) async {
+    await _sb.from('app_settings').upsert({
+      'key': _kGuidedPhoto,
+      'value': enabled,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    guidedPhotoEnabled.value = enabled;
   }
 
   static Future<void> setFanLinkEnabled(bool enabled) async {
