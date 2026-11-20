@@ -157,8 +157,9 @@ def prepare(version, build_no, notes):
     if v is None:
         v = call('POST', '/appStoreVersions', {'data': {
             'type': 'appStoreVersions',
+            # Kullanıcı tercihi (2026-11-13): onaylanınca otomatik yayın.
             'attributes': {'platform': 'IOS', 'versionString': version,
-                           'releaseType': 'MANUAL'},
+                           'releaseType': 'AFTER_APPROVAL'},
             'relationships': {'app': {'data': {'type': 'apps', 'id': aid}}},
         }})['data']
         print('Sürüm açıldı:', version)
