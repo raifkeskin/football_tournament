@@ -256,7 +256,9 @@ class FixturePoster extends StatelessWidget {
             spacing: 8,
             alignment: WrapAlignment.center,
             children: [
-              pill(d.dateText.trUpper, _goldHi),
+              // Tarihsiz gün (ör. ertelenen maç): tarih kapsülü yok.
+              if (d.dateText.trim().isNotEmpty)
+                pill(d.dateText.trUpper, _goldHi),
               if (d.pitchText.isNotEmpty)
                 pill(
                   d.pitchText.trUpper,

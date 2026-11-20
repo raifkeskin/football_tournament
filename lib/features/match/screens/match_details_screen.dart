@@ -1625,7 +1625,11 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                       ),
                       onPressed: () => openMatchPreviewVideo(m.id),
                     ),
-                  if (canManageLeague || managesHome || managesAway)
+                  // Ertelenen / iptal edilen maçın afişi yalnız admin.
+                  if ((canManageLeague || managesHome || managesAway) &&
+                      (session.isAdmin ||
+                          (m.status != MatchStatus.postponed &&
+                              m.status != MatchStatus.cancelled)))
                     IconButton(
                       tooltip: m.status == MatchStatus.finished
                           ? 'Maç sonucunu paylaş'
