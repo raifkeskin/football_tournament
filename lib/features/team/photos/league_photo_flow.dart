@@ -1,3 +1,6 @@
+import 'dart:math';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -5,10 +8,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/services/app_session.dart';
 import '../../../core/services/app_settings.dart';
 import '../../../core/services/image_upload_service.dart';
+import '../../../core/services/photo_cutouts.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/photo_crop_screen.dart';
 import '../../../core/widgets/web_safe_image.dart';
+import 'cutout_check_screen.dart';
 import 'guided_camera_stub.dart'
     if (dart.library.io) 'guided_camera_io.dart'
     as cam;
@@ -135,7 +140,8 @@ class LeaguePhotoFlow {
     );
   }
 
-  /// Kılavuzlu kamera (telefon) ya da galeri (web) → kadraj → kaydet.
+  /// Kılavuzlu kamera (telefon) ya da galeri (web) → kadraj → anlık dekupe
+  /// kontrolü (telefon; uygun değilse o an tekrar çekilir) → kaydet.
   static Future<bool> shoot(
     BuildContext context, {
     required String playerId,
@@ -143,25 +149,66 @@ class LeaguePhotoFlow {
     required String seasonId,
     required String teamId,
   }) async {
+    final session = AppSession.of(context);
+    final isAdmin = session.value.isAdmin;
     XFile? cropped;
+    Uint8List? cutout;
     if (cam.guidedCameraSupported) {
-      final bytes = await cam.openGuidedCamera(context, name: name);
-      if (bytes == null || !context.mounted) return false;
-      cropped = await cropPortraitPhoto(context, bytes);
+      if (instantCutoutSupported) warmUpInstantCutout();
+      Uint8List? shot;
+      var step = CutoutAction.retake;
+      while (true) {
+        if (step == CutoutAction.retake) {
+          shot = await cam.openGuidedCamera(context, name: name);
+          if (shot == null || !context.mounted) return false;
+          cropped = null;
+        }
+        final c = await cropPortraitPhoto(context, shot!);
+        if (!context.mounted) return false;
+        // Kadraj düzenlenirken vazgeçilirse önceki kadraj kalır.
+        if (c != null) cropped = c;
+        if (cropped == null) return false;
+        if (!instantCutoutSupported) break;
+        final jpeg = await cropped.readAsBytes();
+        if (!context.mounted) return false;
+        final d = await showCutoutCheck(
+          context,
+          jpeg: jpeg,
+          name: name,
+          isAdmin: isAdmin,
+        );
+        if (d == null || !context.mounted) return false;
+        if (d.action == CutoutAction.save) {
+          cutout = d.cutout;
+          break;
+        }
+        step = d.action;
+      }
     } else {
       cropped = await pickAndCropPortraitPhoto(context);
     }
     if (cropped == null || !context.mounted) return false;
     final messenger = ScaffoldMessenger.of(context);
-    final session = AppSession.of(context);
+    // Futbolcu kendi fotoğrafını kendi klasörüne yükler (players/self/<uid>).
+    final uid = _sb.auth.currentUser?.id;
+    final selfDir = session.value.playerId == playerId && uid != null
+        ? 'self/$uid'
+        : null;
     try {
       final url = await SupabaseImageUploadService().uploadImage(
         cropped,
         folder: MediaFolder.players,
+        subfolder: selfDir,
       );
       if ((url ?? '').trim().isEmpty) {
         throw Exception('Fotoğraf yüklenemedi.');
       }
+      final cutUrl = cutout == null
+          ? null
+          : await _uploadCutout(
+              cutout,
+              selfDir == null ? 'players/cutouts' : 'players/$selfDir/cutouts',
+            );
       return await _save(
         messenger,
         session,
@@ -170,6 +217,7 @@ class LeaguePhotoFlow {
         seasonId: seasonId,
         teamId: teamId,
         url: url!.trim(),
+        cutoutUrl: cutUrl,
       );
     } on PostgrestException catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
@@ -179,6 +227,28 @@ class LeaguePhotoFlow {
       );
     }
     return false;
+  }
+
+  /// Anlık dekupe (192×240 PNG). Yüklenemezse null: dekupe sonra Mac
+  /// betiğiyle hazırlanır.
+  static Future<String?> _uploadCutout(Uint8List png, String dir) async {
+    try {
+      final rand = Random().nextInt(0x7fffffff).toRadixString(16);
+      final path = '$dir/${DateTime.now().millisecondsSinceEpoch}_$rand.png';
+      final bucket = _sb.storage.from(SupabaseImageUploadService.bucket);
+      await bucket.uploadBinary(
+        path,
+        png,
+        fileOptions: const FileOptions(
+          contentType: 'image/png',
+          cacheControl: '31536000',
+        ),
+      );
+      return bucket.getPublicUrl(path);
+    } catch (e) {
+      debugPrint('Dekupe yüklenemedi: $e');
+      return null;
+    }
   }
 
   /// Uygun mevcut fotoğraf (ör. turnuvada çekilmiş, dekupeli): büyük
@@ -273,6 +343,7 @@ class LeaguePhotoFlow {
     required String seasonId,
     required String teamId,
     required String url,
+    String? cutoutUrl,
   }) async {
     final res = await _sb.rpc(
       'set_player_league_photo',
@@ -281,9 +352,14 @@ class LeaguePhotoFlow {
         'p_season_id': seasonId,
         'p_team_id': teamId,
         'p_photo_url': url,
+        'p_cutout_url': ?cutoutUrl,
       },
     );
     final visible = res is Map && res['visible'] == true;
+    // Dizilişte dekupe hemen görünsün (oturum başı okunan eşleşme).
+    if (cutoutUrl != null && res is Map && res['cutout'] == true) {
+      PhotoCutouts.put(url, cutoutUrl);
+    }
     // Kendi fotoğrafıysa üstteki kartlar da güncellensin.
     if (visible && session.value.playerId == playerId) {
       session.setPhotoUrl(url);
