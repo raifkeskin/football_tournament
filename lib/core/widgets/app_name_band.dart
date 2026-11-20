@@ -1541,6 +1541,11 @@ class _BandMenuButtonState extends State<BandMenuButton>
   @override
   Widget build(BuildContext context) {
     final isOpen = LeagueSwitchScope.drawerOpen.value;
+    // Turnuva Teması açıkken saha çizgili yuvarlak düğme (çerçeve turnuva
+    // renginde); kapalıyken (orijinal renkler) top. Tema değişince bütün
+    // ağaç yeniden çizilir (AppAccent).
+    final ring = _themedBandRing();
+    _controller.duration = Duration(milliseconds: ring != null ? 380 : 560);
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
@@ -1555,10 +1560,12 @@ class _BandMenuButtonState extends State<BandMenuButton>
             child: AnimatedBuilder(
               animation: _controller,
               builder: (context, _) => CustomPaint(
-                painter: _BallMenuPainter(
-                  progress: _controller.value,
-                  ballImage: _ballImage,
-                ),
+                painter: ring != null
+                    ? _PitchMenuPainter(progress: _controller.value, ring: ring)
+                    : _BallMenuPainter(
+                        progress: _controller.value,
+                        ballImage: _ballImage,
+                      ),
               ),
             ),
           ),
@@ -1586,6 +1593,7 @@ class BandIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ring = _themedBandRing();
     final button = Material(
       type: MaterialType.transparency,
       child: InkWell(
@@ -1601,13 +1609,19 @@ class BandIconButton extends StatelessWidget {
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: Colors.white.withValues(alpha: 0.08),
+            // Turnuva Teması açıkken kenar turnuva renginde (menü düğmesiyle
+            // aynı); kapalıyken yeşil.
             border: Border.all(
-              color: _BallMenuPainter.glow.withValues(alpha: 0.55),
+              color: ring != null
+                  ? ring.withValues(alpha: 0.85)
+                  : _BallMenuPainter.glow.withValues(alpha: 0.55),
               width: 1.2,
             ),
             boxShadow: [
               BoxShadow(
-                color: _BallMenuPainter.glow.withValues(alpha: 0.25),
+                color: (ring ?? _BallMenuPainter.glow).withValues(
+                  alpha: ring != null ? 0.3 : 0.25,
+                ),
                 blurRadius: 8,
               ),
             ],
@@ -1624,6 +1638,91 @@ class BandIconButton extends StatelessWidget {
         ? Semantics(label: label, button: true, child: button)
         : Tooltip(message: label, child: button);
   }
+}
+
+/// Turnuva Teması açıkken bant düğmelerinin çerçeve rengi: seçili
+/// turnuvanın ikinci rengi (bandın alt çizgisiyle aynı). Tema kapalıysa null
+/// (eski yeşil görünüm, menüde top).
+Color? _themedBandRing() {
+  if (!AppAccent.active) return null;
+  return ActiveTournament.theme.value?.secondary ?? Colors.white;
+}
+
+/// Turnuva Teması açıkken menü düğmesi: yuvarlak düğmede saha çizgisi
+/// (ortadaki çizgide santra yuvarlağı), çerçeve [ring] renginde. Açılırken
+/// üst ve alt çizgi X olur, orta çizgi kaybolur, yuvarlak santra noktasına
+/// küçülür.
+class _PitchMenuPainter extends CustomPainter {
+  const _PitchMenuPainter({required this.progress, required this.ring});
+
+  final double progress;
+  final Color ring;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final k = size.shortestSide / 40;
+    final c = size.center(Offset.zero);
+    final t = Curves.easeInOutCubic.transform(progress.clamp(0.0, 1.0));
+    final r = 20 * k - 0.8 * k;
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()..color = Colors.black.withValues(alpha: 0.22),
+    );
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6 * k
+        ..color = ring,
+    );
+    final stroke = 2.2 * k;
+    void line(double dy, double angle, double scale, double alpha) {
+      if (alpha <= 0 || scale <= 0) return;
+      // 18 birim boy (yuvarlak uçlar dahil).
+      final half = (9 * k - stroke / 2) * scale;
+      canvas.save();
+      canvas.translate(c.dx, c.dy + dy);
+      canvas.rotate(angle);
+      canvas.drawLine(
+        Offset(-half, 0),
+        Offset(half, 0),
+        Paint()
+          ..color = Colors.white.withValues(alpha: alpha)
+          ..strokeWidth = stroke
+          ..strokeCap = StrokeCap.round,
+      );
+      canvas.restore();
+    }
+
+    line(-6.5 * k * (1 - t), 0.785398 * t, 1, 1);
+    line(0, 0, 1 - t, 1 - t);
+    line(6.5 * k * (1 - t), -0.785398 * t, 1, 1);
+    // Santra yuvarlağı → turnuva renginde santra noktası.
+    if (t < 1) {
+      canvas.drawCircle(
+        c,
+        ui.lerpDouble(3.1 * k, 2.2 * k, t)!,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.8 * k
+          ..color = Colors.white.withValues(alpha: 1 - t),
+      );
+    }
+    if (t > 0) {
+      canvas.drawCircle(
+        c,
+        3.3 * k,
+        Paint()..color = Colors.black.withValues(alpha: 0.4 * t),
+      );
+      canvas.drawCircle(c, 2.6 * k, Paint()..color = ring.withValues(alpha: t));
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PitchMenuPainter oldDelegate) =>
+      progress != oldDelegate.progress || ring != oldDelegate.ring;
 }
 
 /// Topun dilimleri: üst kapak, orta kuşak, alt kapak. [progress] 0: top

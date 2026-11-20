@@ -948,6 +948,8 @@ class _MenuDrawer extends StatelessWidget {
                         accent: accent,
                         socials: socials,
                         onSocial: _open,
+                        // Talimatname kartın alt şeridinin en sağında.
+                        onRegulations: theme != null ? onRegulations : null,
                         onPick: (id) => onPickLeague?.call(id),
                       ),
                       if (sum != null) ...[
@@ -1006,12 +1008,6 @@ class _MenuDrawer extends StatelessWidget {
                               ? 'Videolar ($videoCount)'
                               : 'Videolar',
                           onTap: onVideos!,
-                        ),
-                      if (theme != null && onRegulations != null)
-                        _row(
-                          icon: Icons.gavel_rounded,
-                          label: 'Talimatname',
-                          onTap: onRegulations!,
                         ),
                       if (theme != null &&
                           (session.isAdmin ||
@@ -1993,6 +1989,7 @@ class _TournamentPicker extends StatefulWidget {
     required this.onPick,
     this.socials = const [],
     this.onSocial,
+    this.onRegulations,
   });
 
   final TournamentTheme? theme;
@@ -2005,12 +2002,44 @@ class _TournamentPicker extends StatefulWidget {
   final List<(IconData, Color, String, String)> socials;
   final ValueChanged<String>? onSocial;
 
+  /// Talimatname (yoksa null): şeridin en sağında; yeri yetmezse (ör. dört
+  /// hesap + küçük ekran / büyük yazı) yazısız, yalnız ikon.
+  final VoidCallback? onRegulations;
+
   @override
   State<_TournamentPicker> createState() => _TournamentPickerState();
 }
 
 class _TournamentPickerState extends State<_TournamentPicker> {
   bool _open = false;
+
+  static const _regStyle = TextStyle(
+    color: Colors.white,
+    fontSize: 12.5,
+    fontWeight: FontWeight.w700,
+  );
+
+  /// Şeritteki kare düğme (hesaplar, yalnız ikonlu Talimatname); [width]
+  /// null: içeriği kadar geniş (yazılı Talimatname).
+  Widget _square({
+    required VoidCallback onTap,
+    required Widget child,
+    double? width = 30,
+  }) {
+    return Material(
+      color: Colors.white.withValues(alpha: 0.1),
+      borderRadius: BorderRadius.circular(8),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: onTap,
+        child: SizedBox(
+          width: width,
+          height: 30,
+          child: Center(widthFactor: 1, child: child),
+        ),
+      ),
+    );
+  }
 
   void _toggle() {
     if (!_open) Follows.load();
@@ -2105,7 +2134,7 @@ class _TournamentPickerState extends State<_TournamentPicker> {
                   ),
                 ),
               ),
-              if (widget.socials.isNotEmpty)
+              if (widget.socials.isNotEmpty || widget.onRegulations != null)
                 Container(
                   padding: const EdgeInsets.fromLTRB(9, 6, 9, 7),
                   decoration: BoxDecoration(
@@ -2115,20 +2144,42 @@ class _TournamentPickerState extends State<_TournamentPicker> {
                       ),
                     ),
                   ),
-                  child: Row(
-                    children: [
-                      for (final (icon, color, url, label) in widget.socials)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 6),
-                          child: Material(
-                            color: Colors.white.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(8),
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(8),
-                              onTap: () => widget.onSocial?.call(url),
-                              child: SizedBox(
-                                width: 30,
-                                height: 30,
+                  child: LayoutBuilder(
+                    builder: (context, c) {
+                      final n = widget.socials.length;
+                      final reg = widget.onRegulations;
+                      // Hesaplar + en az 14 boşluk + yazılı Talimatname
+                      // sığıyorsa yazı görünür; sığmazsa yalnız ikon.
+                      var labeled = false;
+                      if (reg != null) {
+                        final tp = TextPainter(
+                          // Ekrandaki yazı tipiyle ölçülür.
+                          text: TextSpan(
+                            text: 'Talimatname',
+                            style: DefaultTextStyle.of(
+                              context,
+                            ).style.merge(_regStyle),
+                          ),
+                          maxLines: 1,
+                          textDirection: TextDirection.ltr,
+                          textScaler: MediaQuery.textScalerOf(context),
+                        )..layout();
+                        final chip = 8 + 16 + 6 + tp.width + 11;
+                        tp.dispose();
+                        final socialsW = n == 0 ? 0.0 : n * 30.0 + (n - 1) * 6;
+                        labeled =
+                            socialsW + (n == 0 ? 0 : 14) + chip <= c.maxWidth;
+                      }
+                      return Row(
+                        children: [
+                          for (final (i, (icon, color, url, label))
+                              in widget.socials.indexed)
+                            Padding(
+                              padding: EdgeInsets.only(
+                                right: i == n - 1 ? 0 : 6,
+                              ),
+                              child: _square(
+                                onTap: () => widget.onSocial?.call(url),
                                 child: Icon(
                                   icon,
                                   size: 17,
@@ -2137,9 +2188,44 @@ class _TournamentPickerState extends State<_TournamentPicker> {
                                 ),
                               ),
                             ),
-                          ),
-                        ),
-                    ],
+                          const Spacer(),
+                          if (reg != null)
+                            labeled
+                                ? _square(
+                                    onTap: reg,
+                                    child: const Padding(
+                                      padding: EdgeInsets.fromLTRB(8, 0, 11, 0),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.gavel_rounded,
+                                            size: 16,
+                                            color: Color(0xFFFBBF24),
+                                          ),
+                                          SizedBox(width: 6),
+                                          Text(
+                                            'Talimatname',
+                                            maxLines: 1,
+                                            style: _regStyle,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    width: null,
+                                  )
+                                : _square(
+                                    onTap: reg,
+                                    child: const Icon(
+                                      Icons.gavel_rounded,
+                                      size: 17,
+                                      color: Color(0xFFFBBF24),
+                                      semanticLabel: 'Talimatname',
+                                    ),
+                                  ),
+                        ],
+                      );
+                    },
                   ),
                 ),
             ],
