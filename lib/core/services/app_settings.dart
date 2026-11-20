@@ -35,6 +35,7 @@ class AppSettings {
   static const _kMatchPosterSponsors = 'match_poster_sponsors_enabled';
   static const _kStandingsPosterDesigns = 'standings_poster_designs_enabled';
   static const _kTournamentTheme = 'tournament_theme_enabled';
+  static const _kTournamentThemeDefault = 'tournament_theme_default_on';
   static const _kMenuV2 = 'menu_v2_enabled';
   static const _kHomeV2 = 'home_v2_enabled';
   static const _kHomeV2Users = 'home_v2_users';
@@ -176,6 +177,11 @@ class AppSettings {
   /// Menüdeki "Turnuva Teması" anahtarı herkese görünsün mü (kapalıyken
   /// yalnız admin).
   static final tournamentThemeEnabled = ValueNotifier<bool>(false);
+
+  /// Turnuva Teması anahtarına hiç dokunmamış kullanıcıda tema açık mı gelsin
+  /// (anahtar herkese açıkken). Kullanıcının menüdeki seçimi her zaman önce
+  /// gelir (2026-11-20).
+  static final tournamentThemeDefaultOn = ValueNotifier<bool>(false);
 
   /// Yeni menü + ana sayfa (turnuva seçimi ve özet menüde, Yönetim Paneli
   /// menüde düğme) herkese açık mı (kapalıyken yalnız admin).
@@ -373,6 +379,8 @@ class AppSettings {
           standingsPosterDesignsEnabled.value = r['value'] == true;
         } else if (r['key'] == _kTournamentTheme) {
           tournamentThemeEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kTournamentThemeDefault) {
+          tournamentThemeDefaultOn.value = r['value'] == true;
         } else if (r['key'] == _kMenuV2) {
           menuV2Enabled.value = r['value'] == true;
         } else if (r['key'] == _kHomeV2) {
@@ -551,6 +559,16 @@ class AppSettings {
       'updated_at': DateTime.now().toUtc().toIso8601String(),
     });
     tournamentThemeEnabled.value = enabled;
+  }
+
+  /// Yalnızca admin.
+  static Future<void> setTournamentThemeDefaultOn(bool enabled) async {
+    await _sb.from('app_settings').upsert({
+      'key': _kTournamentThemeDefault,
+      'value': enabled,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    tournamentThemeDefaultOn.value = enabled;
   }
 
   /// Yalnızca admin.

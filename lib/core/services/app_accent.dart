@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'active_tournament.dart';
+import 'app_settings.dart';
 
 /// Uygulamanın vurgu rengi (seçili sekme, ana düğme, pencere başlığı,
-/// onay kutusu…). Varsayılan yeşil; kullanıcı menüden "Turnuva Teması"nı
-/// açarsa seçili turnuvanın ana renginden türetilir (2026-11-17).
+/// onay kutusu…). Varsayılan yeşil; "Turnuva Teması" açıkken seçili
+/// turnuvanın ana renginden türetilir (2026-11-17). Anahtara hiç dokunmamış
+/// kullanıcıda açık/kapalı sunucudan gelir (tournament_theme_default_on);
+/// menüden yapılan seçim cihazda saklanır ve her zaman önce gelir.
 ///
 /// Okunabilirlik: renk koyu zeminde en az 3.2:1 karşıtlığa kadar açılır;
 /// ana renk renksizse (gri / siyah / beyaz) ikinci renk kullanılır. Vurgu
@@ -19,6 +22,18 @@ class AppAccent {
 
   /// Menüdeki "Turnuva Teması" anahtarı (bu cihazda saklanır).
   static final enabled = ValueNotifier<bool>(false);
+
+  /// Kullanıcının menüden yaptığı seçim; hiç dokunmadıysa null (sunucudaki
+  /// varsayılan geçerli).
+  static bool? _choice;
+
+  static bool get _defaultOn =>
+      AppSettings.tournamentThemeEnabled.value &&
+      AppSettings.tournamentThemeDefaultOn.value;
+
+  static void _syncDefault() {
+    if (_choice == null) enabled.value = _defaultOn;
+  }
 
   /// Etkin vurgu rengi.
   static final color = ValueNotifier<Color>(defaultColor);
@@ -70,14 +85,18 @@ class AppAccent {
     _started = true;
     try {
       final p = await SharedPreferences.getInstance();
-      enabled.value = p.getBool(_kPref) ?? false;
+      _choice = p.getBool(_kPref);
     } catch (_) {}
+    enabled.value = _choice ?? _defaultOn;
+    AppSettings.tournamentThemeEnabled.addListener(_syncDefault);
+    AppSettings.tournamentThemeDefaultOn.addListener(_syncDefault);
     ActiveTournament.theme.addListener(_recompute);
     enabled.addListener(_recompute);
     _recompute();
   }
 
   static Future<void> setEnabled(bool on) async {
+    _choice = on;
     enabled.value = on;
     try {
       final p = await SharedPreferences.getInstance();

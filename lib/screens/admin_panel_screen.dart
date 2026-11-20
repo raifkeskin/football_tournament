@@ -434,6 +434,17 @@ class AdminPanelWidget extends StatelessWidget {
                         offText: 'Kapalı · anahtar yalnız admin menüsünde',
                       ),
                       _SettingSwitch(
+                        setting: AppSettings.tournamentThemeDefaultOn,
+                        save: AppSettings.setTournamentThemeDefaultOn,
+                        title: 'Turnuva Teması varsayılan açık',
+                        onIcon: Icons.format_paint_rounded,
+                        offIcon: Icons.format_color_reset_rounded,
+                        onText:
+                            'Açık · anahtara dokunmamış herkeste tema açık '
+                            'gelir; isteyen menüden kapatır',
+                        offText: 'Kapalı · tema yalnız anahtarı açanlarda',
+                      ),
+                      _SettingSwitch(
                         setting: AppSettings.menuV2Enabled,
                         save: AppSettings.setMenuV2Enabled,
                         title: 'Yeni Menü + Ana Sayfa',
