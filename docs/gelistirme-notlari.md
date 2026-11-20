@@ -385,3 +385,11 @@ Uygulamada yapılan ve panele de dokunan değişiklikler buraya yazılır. Kulla
   - `season_team_players` yalnız is_active / created_at / updated_at tutuyor; **nereden geldiği ve transfer tarihi kaydı yok**.
 - **Gerekenler:** `player_transfers` tablosu (oyuncu, sezon, eski takım — boşsa serbest, yeni takım, tarih, yapan, onaylayan); tek bir transfer RPC'si (eski kadrodan çıkar + yeni kadroya ekle + kaydı yaz, transfer dönemi kontrolüyle); listede aynı turnuvadaki oyuncular takımıyla birlikte. Takım sorumlusu yaparsa mevcut kadro talebi gibi onaya düşer; eski takımın sorumlusuna bildirim. Transfer ekranı turnuva sayfasında (sezon + tarih sırası). Yeni özellik admin kapısı arkasında.
 - **Sıra:** önce önizleme (transfer ekranı + düğme), onaydan sonra kod. Haber kartı ayrı aşama.
+
+## 38. Erteleme nedeni — SONRA (2026-11-20)
+- **İstek:** Maç ertelenirken nedeni de seçilsin: Hava durumu, Saha, Takım talebi, Diğer (isteğe bağlı; Diğer'de kısa açıklama).
+- **Nerede seçilir:** Yönetim Paneli'ndeki "Maçı Ertele" penceresi (APK 296'da kuruldu, nedensiz) ve fikstürdeki uzun basma menüsündeki erteleme. İkisi aynı seçimi kullanır.
+- **Nerede görünür:** "ERTELENEN MAÇ" etiketinin yanında (fikstür kartı, maç detayı üst bilgisi), panelde tarih bekleyen ertelenenler listesinde; ertelenen maç bildirimi yapılırsa metninde ("Maç hava durumu nedeniyle ertelendi").
+- **Gerekenler:** `matches.postpone_reason` (metin, boş olabilir) + gerekirse kısa açıklama alanı; uygulamada pencere ve gösterim (yeni derleme). Eski sürümler alanı görmez, etkilenmez.
+- **Bağlı karar (bekliyor):** ertelenen maç bildirimi. Bugün "maç saati değişti" bildirimi yalnız oynanacak maçta gidiyor; ertelenen maça ve ertelenen maça yeni tarih verilince gitmiyor. Bu sunucu işi, derleme gerektirmez.
+- **Sıra:** sonraki aylık sürüm; önce pencere önizlemesi.
