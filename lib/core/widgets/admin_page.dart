@@ -49,8 +49,9 @@ class AdminPageScaffold extends StatelessWidget {
   /// Sayfanın altında kaydırmayla kaybolmayan sabit alan (ör. KAYDET).
   final Widget? bottomBar;
 
-  /// false: eski başlık çubuğu (giriş bandı açıkken görünen şifre / kayıt
-  /// ekranları; orada sayfa bandı gösterilmez).
+  /// false: eski başlık çubuğu (bantta sayfa adı yok). Giriş ekranının
+  /// üstünde açılan sayfalar da artık sayfa bandını kullanır: sayfa bandı
+  /// giriş bandının önüne geçer.
   final bool bandBack;
 
   @override
