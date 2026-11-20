@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
+import '../../core/widgets/brand_icons.dart';
 import '../../core/widgets/web_safe_image.dart';
 import '../auth/widgets/phone_input.dart';
 import 'media_credit.dart';
@@ -359,8 +359,8 @@ class _MediaCreditCard extends StatelessWidget {
                     padding: EdgeInsets.symmetric(horizontal: 14, vertical: 14),
                     child: Row(
                       children: [
-                        FaIcon(
-                          FontAwesomeIcons.youtube,
+                        BrandIcon(
+                          BrandIcons.youtube,
                           color: Color(0xFFFF0000),
                         ),
                         SizedBox(width: 12),
@@ -539,8 +539,8 @@ class _BrandIcon extends StatelessWidget {
 
   final IconData? icon;
 
-  /// Uygulama logosu (Font Awesome); [icon] yerine.
-  final FaIconData? brand;
+  /// Uygulama logosu (BrandIcons); [icon] yerine.
+  final IconData? brand;
   final Color? color;
   final Gradient? gradient;
 
@@ -557,7 +557,7 @@ class _BrandIcon extends StatelessWidget {
     ),
   );
   static const whatsapp = _BrandIcon(
-    brand: FontAwesomeIcons.whatsapp,
+    brand: BrandIcons.whatsapp,
     color: Color(0xFF25D366),
   );
   static const mail = _BrandIcon(
@@ -565,7 +565,7 @@ class _BrandIcon extends StatelessWidget {
     color: Color(0xFF1E88E5),
   );
   static const instagram = _BrandIcon(
-    brand: FontAwesomeIcons.instagram,
+    brand: BrandIcons.instagram,
     gradient: RadialGradient(
       center: Alignment(-0.6, 1.2),
       radius: 1.5,
@@ -592,7 +592,7 @@ class _BrandIcon extends StatelessWidget {
         borderRadius: BorderRadius.circular(11),
       ),
       child: brand != null
-          ? FaIcon(brand, color: Colors.white, size: size)
+          ? BrandIcon(brand!, color: Colors.white, size: size)
           : Icon(icon, color: Colors.white, size: size),
     );
   }

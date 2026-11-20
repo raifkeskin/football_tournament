@@ -1,0 +1,9 @@
+Font Awesome Free 7 (Brands) — https://fontawesome.com
+License: https://fontawesome.com/license/free
+- Icons: CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)
+- Fonts: SIL OFL 1.1 (https://openfontlicense.org)
+
+Bu dosya font_awesome_flutter 11.0.0 paketindeki
+lib/fonts/Font-Awesome-7-Brands-Regular-400.otf dosyasının kopyasıdır.
+Uygulamada yalnız YouTube, WhatsApp ve Instagram logoları kullanılır;
+derlemede yazı tipi bu üç simgeye küçültülür (icon tree shaking).
