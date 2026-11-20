@@ -29,6 +29,11 @@ class PhotoCutouts {
     }
   }
 
+  /// Cihazda üretilip kaydedilen dekupe: yeniden okumadan eşleşmeye eklenir.
+  static void put(String photoUrl, String cutoutUrl) {
+    map.value = {...map.value, photoUrl: cutoutUrl};
+  }
+
   /// Yeni özellik: admin her zaman, diğerleri ayar açıksa görür.
   static bool visible(BuildContext context) {
     try {
