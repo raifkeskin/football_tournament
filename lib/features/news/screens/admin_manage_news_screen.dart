@@ -970,6 +970,8 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
                     onTap: () => _openNewsForm(item: doc),
                   ),
                 ] else if (doc.isPoll &&
+                    // Kapanmış anket düzenlenemez (sunucu da reddeder).
+                    (PollData.of(doc)?.isOpen ?? false) &&
                     canCreatePolls(AppSession.of(context).value)) ...[
                   const SizedBox(width: 6),
                   AdminSmallAction(
