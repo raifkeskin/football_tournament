@@ -458,6 +458,29 @@ class AdminPanelWidget extends StatelessWidget {
                         offText: 'Kapalı · yalnız admin görür (deneme)',
                       ),
                       _SettingSwitch(
+                        setting: AppSettings.homeV2Enabled,
+                        save: AppSettings.setHomeV2Enabled,
+                        title: 'Yeni Ana Sayfa Görünümü',
+                        onIcon: Icons.view_agenda_rounded,
+                        offIcon: Icons.lock_outline_rounded,
+                        onText:
+                            'Açık · herkes kişisel şeritli "Bu hafta sen" '
+                            'kartını, sade selamlamayı ve şeritli bölüm '
+                            'başlıklarını görür',
+                        offText: 'Kapalı · admin ve deneme hesapları görür',
+                      ),
+                      _SettingSwitch(
+                        setting: AppSettings.panelPostponeEnabled,
+                        save: AppSettings.setPanelPostponeEnabled,
+                        title: 'Panelden Erteleme / İptal',
+                        onIcon: Icons.event_busy_rounded,
+                        offIcon: Icons.lock_outline_rounded,
+                        onText:
+                            'Açık · kurucu başkan ve bölge sorumlusu Yönetim '
+                            'Paneli\'nden maç erteler, iptal eder, tarih belirler',
+                        offText: 'Kapalı · yalnız admin (deneme)',
+                      ),
+                      _SettingSwitch(
                         setting: AppSettings.fanLinkEnabled,
                         save: AppSettings.setFanLinkEnabled,
                         title: 'Taraftar → Futbolcu Bağlama',
