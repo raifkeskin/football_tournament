@@ -493,6 +493,17 @@ class AdminPanelWidget extends StatelessWidget {
                         offText: 'Kapalı · yalnız admin (deneme)',
                       ),
                       _SettingSwitch(
+                        setting: AppSettings.selfGuidedPhotoEnabled,
+                        save: AppSettings.setSelfGuidedPhotoEnabled,
+                        title: 'Futbolcu Kendi Turnuva Fotoğrafını Çeker',
+                        onIcon: Icons.camera_front_rounded,
+                        offIcon: Icons.lock_outline_rounded,
+                        onText:
+                            'Açık · futbolcu kılavuzlu kamerayla kendi '
+                            'turnuva fotoğrafını çeker',
+                        offText: 'Kapalı · fotoğrafı yalnız sorumlular çeker',
+                      ),
+                      _SettingSwitch(
                         setting: AppSettings.selfPhotoUploadEnabled,
                         save: AppSettings.setSelfPhotoUploadEnabled,
                         title: 'Futbolcu Kendi Fotoğrafını Ekler',
