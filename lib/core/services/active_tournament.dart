@@ -201,7 +201,7 @@ class ActiveTournament {
       if (_isRealUser) {
         final uid = _sb.auth.currentUser!.id;
         final choices = await _loadMyLeagues();
-        if (gen == _generation) myLeagues.value = choices;
+        if (gen == _generation) _setLeagues(choices);
         // Bu oturumda baktığı açık turnuva; yoksa bantta seçtiği kendi
         // turnuvası; o da yoksa en yakın maçı olan kendi turnuvası.
         final pick = _sessionPick;
@@ -228,7 +228,7 @@ class ActiveTournament {
         final choices = guest
             ? await _loadMyLeagues(guest: true)
             : const <LeagueChoice>[];
-        if (gen == _generation) myLeagues.value = choices;
+        if (gen == _generation) _setLeagues(choices);
         if (guest) {
           id = prefs.getString(_kGuestLeague);
           // Henüz seçmediyse varsayılan sezonu olan turnuva (yoksa ilki):
@@ -302,7 +302,7 @@ class ActiveTournament {
 
     try {
       final choices = await _loadMyLeagues(guest: !realUser);
-      if (gen == _generation) myLeagues.value = choices;
+      if (gen == _generation) _setLeagues(choices);
     } catch (e) {
       debugPrint('Turnuva seçici listesi güncellenemedi: $e');
     }
@@ -327,7 +327,7 @@ class ActiveTournament {
       ]);
       final visible = ids(res[0]);
       own = ids(res[1]).toSet();
-      if (visible.length < 2) return const [];
+      if (visible.isEmpty) return const [];
       query = query.inFilter('id', visible);
     }
     final rows = await query.order('name');
@@ -346,8 +346,20 @@ class ActiveTournament {
       ...list.where((c) => c.isOwn),
       ...list.where((c) => !c.isOwn),
     ];
-    return sorted.length < 2 ? const [] : sorted;
+    return sorted;
   }
+
+  /// Bant seçicisinin listesi: tek turnuva varsa seçici görünmez (boş). Seçim
+  /// ise tam listeden ([_allLeagues]) yapılır; tek açık turnuvayı gören taraftar ve misafir
+  /// de o turnuvayla açılır (2026-11-20: liste boş sayılınca hiç turnuva
+  /// seçilmiyor, menüde turnuva kartı ve Turnuva Teması çıkmıyordu).
+  static void _setLeagues(List<LeagueChoice> all) {
+    _allLeagues = all;
+    myLeagues.value = all.length < 2 ? const [] : all;
+  }
+
+  /// Seçilebilir turnuvaların tamamı (tek turnuva da dahil).
+  static List<LeagueChoice> _allLeagues = const [];
 
   /// Misafir bir turnuvayı seçip baktığında: uygulama o turnuvaya bürünür.
   /// Giriş yapmış kişide tema kendi turnuvasında kalır.
@@ -379,7 +391,7 @@ class ActiveTournament {
       if (row == null && !_isRealUser) {
         final prefs = await SharedPreferences.getInstance();
         await prefs.remove(_kGuestLeague);
-        final fallback = await _defaultLeague(myLeagues.value);
+        final fallback = await _defaultLeague(_allLeagues);
         if (fallback != null && fallback != leagueId) {
           return _apply(fallback, gen: gen);
         }
