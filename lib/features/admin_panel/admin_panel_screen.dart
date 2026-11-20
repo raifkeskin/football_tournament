@@ -2051,6 +2051,15 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     final broken = emb == _Embed.disabled || emb == _Embed.missing;
     final time = '${m['time'] ?? ''}'.trim();
     final news = m['preview_news'] == true;
+    final newsCell = _cell(
+      'MAÇ ÖNÜ HABERİ',
+      news ? 'ok' : 'none',
+      news
+          ? 'Yayında'
+          : (_autoPreview ? 'Otomatik · maç günü 09:00' : 'Otomatik kapalı'),
+      news ? null : 'Oluştur',
+      news ? null : () => _createPreviewNews(id),
+    );
     return _shell(
       head: _head(
         m,
@@ -2103,26 +2112,20 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
           ),
         ),
         _pairDivider(),
-        _pair(
-          _cell(
-            'MAÇ ÖNÜ HABERİ',
-            news ? 'ok' : 'none',
-            news
-                ? 'Yayında'
-                : (_autoPreview
-                      ? 'Otomatik · maç günü 09:00'
-                      : 'Otomatik kapalı'),
-            news ? null : 'Oluştur',
-            news ? null : () => _createPreviewNews(id),
+        // Ertelenen maçın afişi yalnız admin: diğerlerinde yalnız haber.
+        if (postponed && !isAdmin)
+          newsCell
+        else
+          _pair(
+            newsCell,
+            _cell(
+              isAdmin ? 'MAÇ ÖNÜ AFİŞ / VİDEO' : 'MAÇ ÖNÜ AFİŞİ',
+              'none',
+              isAdmin ? 'Afiş / Video' : 'Afiş',
+              'Paylaş',
+              () => _share(m),
+            ),
           ),
-          _cell(
-            isAdmin ? 'MAÇ ÖNÜ AFİŞ / VİDEO' : 'MAÇ ÖNÜ AFİŞİ',
-            'none',
-            isAdmin ? 'Afiş / Video' : 'Afiş',
-            'Paylaş',
-            () => _share(m),
-          ),
-        ),
         _primary('Maçı Yönet', Icons.sports_rounded, () => _openMatch(id)),
       ],
     );
