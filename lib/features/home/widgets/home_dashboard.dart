@@ -38,6 +38,7 @@ import '../../admin_panel/admin_panel_screen.dart';
 import '../../match/screens/esame_edit_screen.dart';
 import '../../match/widgets/attendance_card.dart';
 import 'my_week_card.dart';
+import 'home_section_header.dart';
 import 'season_health_card.dart';
 import '../screens/main_navigator.dart';
 import 'overdue_results_banner.dart';
@@ -1232,7 +1233,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
             child: ListView(
               padding: const EdgeInsets.only(bottom: 24),
               children: [
-                _greeting(session, data),
+                _greetingFor(session, data),
                 // Yönetim Paneli açık olanlarda bu uyarılar panelde gösterilir.
                 if (!AdminPanelAccess.visible(session)) ...[
                   OverdueResultsBanner(leagueId: widget.league.id),
@@ -1284,6 +1285,79 @@ class _HomeDashboardState extends State<HomeDashboard> {
       style: _barlow(color: DashColors.muted),
     ),
   );
+
+  /// Yeni ana sayfa: futbolcunun "Bu hafta sen" kartı görünürken selamlama
+  /// ince satıra iner (ad ve fotoğraf kartın şeridinde); kart yokken bugünkü
+  /// selamlama.
+  Widget _greetingFor(AppSessionState session, _DashData? data) {
+    final loggedIn = session.user != null && !session.user!.isAnonymous;
+    if (!loggedIn ||
+        session.playerId == null ||
+        !HomeV2.on(isAdmin: session.isAdmin, uid: session.user?.id)) {
+      return _greeting(session, data);
+    }
+    return ValueListenableBuilder<String?>(
+      valueListenable: MyWeekCard.shownFor,
+      builder: (context, shown, _) => shown == widget.league.id
+          ? _slimGreeting(session, data)
+          : _greeting(session, data),
+    );
+  }
+
+  /// İnce selamlama: sezon (tek grupta bölge), grup seçici, kimlik çipi ve
+  /// cevaplanan katılımın küçük ikonu (eskiden fotoğrafın durduğu yerde).
+  Widget _slimGreeting(AppSessionState session, _DashData? data) {
+    final group = data == null ? null : _groupId(data);
+    final multi = data != null && data.groups.length > 1;
+    final sub = [
+      if (data != null && data.seasonName.isNotEmpty) data.seasonName,
+      if (group != null && !multi) data!.groupRegion[group] ?? '',
+    ].where((s) => s.isNotEmpty).join(' · ');
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 9, 16, 9),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            DashColors.primary(),
+            DashColors.ground.withValues(alpha: 0),
+          ],
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              sub,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: _barlow(
+                size: 12.5,
+                weight: FontWeight.w600,
+                color: Colors.white70,
+              ),
+            ),
+          ),
+          if (multi && group != null) ...[
+            const SizedBox(width: 10),
+            _groupPicker(data, group),
+          ],
+          const SizedBox(width: 10),
+          VerifyPromptChip(session: session),
+          ValueListenableBuilder<String?>(
+            valueListenable: AttendanceHomeCard.answered,
+            builder: (_, status, _) => status == null
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.only(left: 10),
+                    child: _attendanceIcon(status),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _greeting(AppSessionState session, _DashData? data) {
     final loggedIn = session.user != null && !session.user!.isAnonymous;
@@ -1960,6 +2034,11 @@ class _HomeDashboardState extends State<HomeDashboard> {
       );
 
   Widget _sectionHeader(String title, String action, VoidCallback onTap) {
+    // Yeni ana sayfa: turnuva renginde şeritli başlık.
+    final s = AppSession.of(context).value;
+    if (HomeV2.on(isAdmin: s.isAdmin, uid: s.user?.id)) {
+      return HomeSectionHeader(title: title, action: action, onTap: onTap);
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 18, 0, 8),
       child: Row(

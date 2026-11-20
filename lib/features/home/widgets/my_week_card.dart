@@ -25,6 +25,9 @@ import '../../share/poster_share.dart';
 import '../../share/team_result_poster.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/services/app_accent.dart';
+import '../../../core/services/active_tournament.dart';
+import '../../../core/services/menu_v2.dart';
+import '../screens/main_navigator.dart';
 
 /// Ana sayfada "Bu hafta sen": giriş yapan futbolcunun son maçı (son 7 gün,
 /// bu turnuvada) için kart. Üstte gol/asist manşeti (yoksa doğrudan maç
@@ -51,6 +54,10 @@ class MyWeekCard extends StatefulWidget {
   /// afişleri (yeni özellik: admin her zaman, diğerleri match_day_enabled).
   static bool matchDayFor(AppSessionState s) =>
       s.isAdmin || AppSettings.matchDayEnabled.value;
+
+  /// Kartın içerikle göründüğü turnuva (yoksa null). Yeni ana sayfada
+  /// selamlama, kart varken sadeleşir (ad ve fotoğraf kartın şeridinde).
+  static final shownFor = ValueNotifier<String?>(null);
 
   @override
   State<MyWeekCard> createState() => _MyWeekCardState();
@@ -627,18 +634,47 @@ class _MyWeekCardState extends State<MyWeekCard> {
     }
     _ticker?.cancel();
     _todayPager.dispose();
+    // Kart kalktı: başka kart görünmüyorsa selamlama eski hâline döner.
+    if (_shownOwner == this) {
+      _shownOwner = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_shownOwner == null) MyWeekCard.shownFor.value = null;
+      });
+    }
     super.dispose();
   }
 
   static const _gold = Color(0xFFE2B845);
   static Color get _green => AppAccent.light;
 
+  /// Görünür kartı son bildiren (ekran yenilenirken eski kart kalkıp yenisi
+  /// gelir; eskisinin kalkışı yenisinin bildirimini silmesin).
+  static Object? _shownOwner;
+
+  /// Kart görünürlüğünü selamlamaya bildirir (çizim bitince).
+  void _publishShown(bool shown) {
+    if (shown) {
+      _shownOwner = this;
+    } else if (_shownOwner == this) {
+      _shownOwner = null;
+    } else if (_shownOwner != null) {
+      return; // Başka bir kart görünüyor.
+    }
+    final v = shown ? widget.leagueId : null;
+    if (MyWeekCard.shownFor.value == v) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) MyWeekCard.shownFor.value = v;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final d = _data;
     final today = _todayVisible;
+    _publishShown(!(d == null && today.isEmpty));
     if (d == null && today.isEmpty) return const SizedBox.shrink();
     final session = AppSession.of(context).value;
+    final v2 = HomeV2.on(isAdmin: session.isAdmin, uid: session.user?.id);
     // Sekmeler hep en üstte. BUGÜN (varsa) ilk; GEÇEN MAÇ son maçın
     // manşeti (eski üst alan, aynen); sonra ödül, gol/asist videoları,
     // fotoğraflar. Yalnız gösterilecek bir şey varsa çıkar.
@@ -689,90 +725,108 @@ class _MyWeekCardState extends State<MyWeekCard> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: kAdminAccent.withValues(alpha: 0.35)),
-          gradient: const RadialGradient(
-            center: Alignment.topLeft,
-            radius: 1.6,
-            colors: [Color(0xFF14532D), Color(0xFF0F2A20), Color(0xFF1E293B)],
-            stops: [0, 0.45, 1],
-          ),
-        ),
+        padding: v2
+            ? const EdgeInsets.only(bottom: 14)
+            : const EdgeInsets.symmetric(vertical: 14),
+        clipBehavior: v2 ? Clip.antiAlias : Clip.none,
+        // Yeni ana sayfa: düz koyu zemin, üstte turnuva renginde kişisel
+        // şerit; eskisi yeşil ışıltılı zemin.
+        decoration: v2
+            ? BoxDecoration(
+                color: const Color(0xFF1A2438),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: kAdminAccent.withValues(alpha: 0.45)),
+              )
+            : BoxDecoration(
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: kAdminAccent.withValues(alpha: 0.35)),
+                gradient: const RadialGradient(
+                  center: Alignment.topLeft,
+                  radius: 1.6,
+                  colors: [
+                    Color(0xFF14532D),
+                    Color(0xFF0F2A20),
+                    Color(0xFF1E293B),
+                  ],
+                  stops: [0, 0.45, 1],
+                ),
+              ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              child: Row(
-                children: [
-                  Text(
-                    'BU HAFTA SEN',
-                    style: TextStyle(
-                      color: _green,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.2,
+            if (v2)
+              _band(session, onToday: onToday, cur: cur, week: d?.week)
+            else
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: Row(
+                  children: [
+                    Text(
+                      'BU HAFTA SEN',
+                      style: TextStyle(
+                        color: _green,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.2,
+                      ),
                     ),
-                  ),
-                  // Turnuva adı rozeti satırdaki tüm boş yeri kullanır
-                  // (eskiden Spacer ile yarı yarıya paylaşıp "..." oluyordu);
-                  // yine sığmazsa yazı küçülür, kesilmez.
-                  if (cur != null && cur.leagueName.isNotEmpty) ...[
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: _gold,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              cur.leagueName.trUpper,
-                              maxLines: 1,
-                              softWrap: false,
-                              style: const TextStyle(
-                                fontFamily: 'BarlowCondensed',
-                                fontWeight: FontWeight.w800,
-                                fontSize: 12,
-                                letterSpacing: 0.4,
-                                color: Color(0xFF0B1322),
+                    // Turnuva adı rozeti satırdaki tüm boş yeri kullanır
+                    // (eskiden Spacer ile yarı yarıya paylaşıp "..." oluyordu);
+                    // yine sığmazsa yazı küçülür, kesilmez.
+                    if (cur != null && cur.leagueName.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _gold,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                cur.leagueName.trUpper,
+                                maxLines: 1,
+                                softWrap: false,
+                                style: const TextStyle(
+                                  fontFamily: 'BarlowCondensed',
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 12,
+                                  letterSpacing: 0.4,
+                                  color: Color(0xFF0B1322),
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                  ] else
-                    const Spacer(),
-                  if (onToday)
-                    const Text(
-                      'Bugün',
-                      style: TextStyle(color: Colors.white60, fontSize: 12),
-                    )
-                  else if (d?.week != null)
-                    Text(
-                      '${d!.week}. Hafta',
-                      style: const TextStyle(
-                        color: Colors.white60,
-                        fontSize: 12,
+                      const SizedBox(width: 8),
+                    ] else
+                      const Spacer(),
+                    if (onToday)
+                      const Text(
+                        'Bugün',
+                        style: TextStyle(color: Colors.white60, fontSize: 12),
+                      )
+                    else if (d?.week != null)
+                      Text(
+                        '${d!.week}. Hafta',
+                        style: const TextStyle(
+                          color: Colors.white60,
+                          fontSize: 12,
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
-            ),
             if (pages.length > 1) ...[
-              const SizedBox(height: 10),
+              SizedBox(height: v2 ? 12 : 10),
               SizedBox(
                 height: 30,
                 child: ListView.separated(
@@ -925,6 +979,190 @@ class _MyWeekCardState extends State<MyWeekCard> {
             else if (d != null && MyWeekCard.posterFor(session))
               _posterStrip(d),
           ],
+        ),
+      ),
+    );
+  }
+
+  /// Yeni ana sayfa: kartın üstünde turnuva renginde kişisel şerit:
+  /// fotoğraf (yoksa baş harfler), ad, "BU HAFTA SEN · SANA ÖZEL"; sağda
+  /// hafta (bugün maçı varsa turnuva adı ya da "Bugün"). Dokununca Profil.
+  Widget _band(
+    AppSessionState session, {
+    required bool onToday,
+    _Today? cur,
+    int? week,
+  }) {
+    final t = ActiveTournament.theme.value;
+    final p = t?.primary ?? const Color(0xFF0F766E);
+    final pd = t?.primaryDark ?? const Color(0xFF064E3B);
+    final ring = t?.secondary ?? Colors.white;
+    final name = (session.displayName ?? '').trim();
+    final photo = (session.photoUrl ?? '').trim();
+    final words = name.split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+    final initials = words.isEmpty
+        ? '?'
+        : (words.length == 1
+                  ? words.first.characters.first
+                  : '${words.first.characters.first}'
+                        '${words.last.characters.first}')
+              .trUpper;
+    final league = (cur?.leagueName ?? '').trim();
+    final right = onToday
+        ? (league.isNotEmpty ? league.trUpper : 'Bugün')
+        : (week == null ? '' : '$week. Hafta');
+    final gold = onToday && league.isNotEmpty;
+    return Semantics(
+      button: true,
+      label: 'Profilim',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => MainNavigator.tabRequest.value = MainNavigator.profileTab,
+        child: SizedBox(
+          height: 62,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [pd, p, pd],
+                      stops: const [0, 0.6, 1],
+                    ),
+                  ),
+                ),
+              ),
+              // Sağ üstte silik halka (süs).
+              Positioned(
+                right: -18,
+                top: -26,
+                child: Container(
+                  width: 110,
+                  height: 110,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.06),
+                      width: 10,
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height: 2,
+                child: ColoredBox(color: ring),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 0, 14, 2),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      clipBehavior: Clip.antiAlias,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: const Color(0xFF334155),
+                        border: Border.all(color: ring, width: 2.5),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x59000000),
+                            blurRadius: 10,
+                            offset: Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: photo.isEmpty
+                          ? Text(
+                              initials,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            )
+                          : WebSafeImage(
+                              url: photo,
+                              width: 44,
+                              height: 44,
+                              fit: BoxFit.cover,
+                            ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'BU HAFTA SEN · SANA ÖZEL',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Color(0xD1FFFFFF),
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1.3,
+                            ),
+                          ),
+                          Text(
+                            name.isEmpty ? 'Profilim' : name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: 'BarlowCondensed',
+                              fontStyle: FontStyle.italic,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 20,
+                              height: 1.05,
+                              letterSpacing: 0.5,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (right.isNotEmpty) ...[
+                      const SizedBox(width: 8),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 140),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 9,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: gold
+                                ? _gold
+                                : Colors.black.withValues(alpha: 0.25),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              right,
+                              maxLines: 1,
+                              style: TextStyle(
+                                color: gold
+                                    ? const Color(0xFF0B1322)
+                                    : Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

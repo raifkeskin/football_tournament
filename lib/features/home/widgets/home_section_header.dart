@@ -1,0 +1,98 @@
+import 'package:flutter/material.dart';
+
+import '../../../core/services/active_tournament.dart';
+
+/// Yeni ana sayfa (home_v2) bölüm başlığı: turnuva renginde şerit (üst
+/// banttaki gibi koyu → ana renk geçişi, altta ikinci renkte çizgi); solda
+/// başlık, sağda "Tümü ›" gibi bağlantı.
+class HomeSectionHeader extends StatelessWidget {
+  const HomeSectionHeader({
+    super.key,
+    required this.title,
+    this.action,
+    this.onTap,
+  });
+
+  final String title;
+  final String? action;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = ActiveTournament.theme.value;
+    final p = t?.primary ?? const Color(0xFF0F766E);
+    final pd = t?.primaryDark ?? const Color(0xFF064E3B);
+    final s = t?.secondary ?? Colors.white;
+    final act = (action ?? '').trim();
+    return Padding(
+      padding: const EdgeInsets.only(top: 18, bottom: 8),
+      child: Container(
+        height: 36,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(10),
+          gradient: LinearGradient(colors: [pd, p]),
+        ),
+        child: Stack(
+          children: [
+            // Alt çizgi ayrı çizilir (köşesi yuvarlak kutuda tek kenarlı
+            // çerçeve kullanılamaz).
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: 2,
+              child: ColoredBox(color: s),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 6, 2),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFamily: 'BarlowCondensed',
+                        fontStyle: FontStyle.italic,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 16,
+                        letterSpacing: 0.8,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                  if (act.isNotEmpty && onTap != null)
+                    Material(
+                      color: Colors.black.withValues(alpha: 0.22),
+                      shape: const StadiumBorder(),
+                      child: InkWell(
+                        customBorder: const StadiumBorder(),
+                        onTap: onTap,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          child: Text(
+                            '$act ›',
+                            style: const TextStyle(
+                              fontFamily: 'Barlow',
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

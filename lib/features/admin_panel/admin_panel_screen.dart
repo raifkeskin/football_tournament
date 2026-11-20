@@ -39,6 +39,7 @@ import '../match/models/match.dart';
 import '../match/screens/esame_edit_screen.dart';
 import '../match/screens/match_details_screen.dart';
 import '../../core/services/app_accent.dart';
+import '../../core/services/menu_v2.dart';
 import '../../core/utils/string_utils.dart';
 
 /// Menüdeki Yönetim Paneli: admin, kurucu başkan, bölge sorumlusu.
@@ -1191,6 +1192,11 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                             3 => 'Planlanmış sıradaki maç yok.',
                             _ => 'Son 3 günde biten maç yok.',
                           })
+                        else if (_tab == 3 &&
+                            PanelPostpone.on(
+                              isAdmin: AppSession.of(context).value.isAdmin,
+                            ))
+                          ..._upGrouped(up)
                         else
                           for (final m in shown)
                             Padding(
@@ -1211,6 +1217,422 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
           ),
         ),
       ),
+    );
+  }
+
+  /// Sıradaki sekmesi (panelden erteleme açıkken): tarih bekleyen ertelenen
+  /// maçlar ayrı başlıkla en üstte, sonra sıradaki maçlar.
+  List<Widget> _upGrouped(List<Map<String, dynamic>> up) {
+    bool waiting(Map m) =>
+        m['status'] == 'postponed' && '${m['date'] ?? ''}'.trim().isEmpty;
+    final w = up.where(waiting).toList();
+    final rest = up.where((m) => !waiting(m)).toList();
+    Widget head(String t, Color c) => Padding(
+      padding: const EdgeInsets.fromLTRB(4, 2, 4, 8),
+      child: Text(
+        t,
+        style: TextStyle(
+          color: c,
+          fontSize: 12,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.8,
+        ),
+      ),
+    );
+    Widget card(Map m) =>
+        Padding(padding: const EdgeInsets.only(bottom: 12), child: _upCard(m));
+    return [
+      if (w.isNotEmpty) ...[
+        head('ERTELENEN MAÇLAR · TARİH BEKLİYOR (${w.length})', _amber),
+        for (final m in w) card(m),
+        if (rest.isNotEmpty) head('SIRADAKİ MAÇLAR', _mid),
+      ],
+      for (final m in rest) card(m),
+    ];
+  }
+
+  /// Maç durumu satırı (panel_postpone_enabled; kapalıyken yalnız admin):
+  /// oynanacak maçta Ertele / İptal et; ertelenen maçta Tarih Belirle (tarihi
+  /// varsa Tarihi değiştir) / Ertelemeyi kaldır. Yetki fikstürdeki uzun basma
+  /// menüsüyle aynı; panelde zaten yalnız yetkili olunan maçlar listelenir.
+  Widget _statusRow(Map m) {
+    final s = AppSession.of(context).value;
+    if (!PanelPostpone.on(isAdmin: s.isAdmin)) return const SizedBox.shrink();
+    final st = '${m['status']}';
+    if (st != 'notStarted' && st != 'postponed') {
+      return const SizedBox.shrink();
+    }
+    final undated = '${m['date'] ?? ''}'.trim().isEmpty;
+    final id = '${m['id']}';
+    Widget btn(
+      String label,
+      IconData icon,
+      Color color,
+      VoidCallback onTap, {
+      bool filled = false,
+    }) {
+      final text = FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          label,
+          maxLines: 1,
+          style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800),
+        ),
+      );
+      final shape = RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+      );
+      return Expanded(
+        child: SizedBox(
+          height: 40,
+          child: filled
+              ? FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: color,
+                    foregroundColor: AppAccent.onColorFor(color),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    shape: shape,
+                  ),
+                  onPressed: onTap,
+                  icon: Icon(icon, size: 18),
+                  label: text,
+                )
+              : OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: color,
+                    side: BorderSide(color: color.withValues(alpha: 0.6)),
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    shape: shape,
+                  ),
+                  onPressed: onTap,
+                  icon: Icon(icon, size: 18),
+                  label: text,
+                ),
+        ),
+      );
+    }
+
+    final buttons = st == 'postponed'
+        ? [
+            btn(
+              undated ? 'Tarih Belirle' : 'Tarihi değiştir',
+              Icons.event_rounded,
+              undated ? _green : Colors.white70,
+              () => _schedule(id),
+              filled: undated,
+            ),
+            const SizedBox(width: 8),
+            btn(
+              'Ertelemeyi kaldır',
+              Icons.undo_rounded,
+              Colors.white70,
+              () => _restoreMatch(m),
+            ),
+          ]
+        : [
+            btn(
+              'Ertele',
+              Icons.event_busy_rounded,
+              _amber,
+              () => _postponeMatch(m),
+            ),
+            const SizedBox(width: 8),
+            btn('İptal et', Icons.block_rounded, _red, () => _cancelMatch(m)),
+          ];
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'MAÇ DURUMU',
+            style: TextStyle(
+              color: _mid,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.8,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Row(children: buttons),
+        ],
+      ),
+    );
+  }
+
+  /// Ertele: yeni tarih belli mi sorulur. Maç önce tarihsiz ertelenir (o an
+  /// bildirim gitmez); tarih belliyse ardından tarih / saat / saha penceresi
+  /// açılır, vazgeçilirse maç tarih bekleyenlerde kalır. Alttaki uyarıdan
+  /// geri alınabilir.
+  Future<void> _postponeMatch(Map row) async {
+    final id = '${row['id']}';
+    final messenger = ScaffoldMessenger.of(context);
+    final choice = await _askPostpone(row);
+    if (choice == null || !mounted) return;
+    final prevDate = '${row['date'] ?? ''}'.trim();
+    final prevTime = '${row['time'] ?? ''}'.trim();
+    try {
+      await ServiceLocator.matchService.setMatchSchedulingStatus(
+        matchId: id,
+        status: MatchStatus.postponed,
+        clearDate: true,
+      );
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Maç ertelenemedi: $e')));
+      return;
+    }
+    if (choice == 'dated' && mounted) {
+      final m = await _model(id);
+      if (m != null && mounted) {
+        await showMatchScheduleDialog(context, match: m, onDataChanged: () {});
+      }
+    }
+    await _loadMatches();
+    if (!mounted) return;
+    messenger.showSnackBar(
+      SnackBar(
+        content: const Text('Maç ertelendi'),
+        action: SnackBarAction(
+          label: 'GERİ AL',
+          onPressed: () async {
+            try {
+              await ServiceLocator.matchService.setMatchSchedulingStatus(
+                matchId: id,
+                status: MatchStatus.notStarted,
+                matchDate: prevDate.isEmpty ? null : prevDate,
+                matchTime: prevTime.isEmpty ? null : prevTime,
+              );
+              if (mounted) await _loadMatches();
+            } catch (_) {}
+          },
+        ),
+      ),
+    );
+  }
+
+  /// "Maçı Ertele" penceresi: 'dated' (yeni tarih belli), 'undated' ya da
+  /// vazgeçilirse null.
+  Future<String?> _askPostpone(Map row) {
+    var dated = true;
+    return showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: const Color(0xFF13203A),
+      showDragHandle: true,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSt) {
+          Widget opt(bool v, String title, String sub) {
+            final on = dated == v;
+            return Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Material(
+                color: _card,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(
+                    color: on ? _green : _line,
+                    width: on ? 1.5 : 1,
+                  ),
+                ),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => setSt(() => dated = v),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          on
+                              ? Icons.radio_button_checked_rounded
+                              : Icons.radio_button_off_rounded,
+                          color: on ? _green : _mid,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                title,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                sub,
+                                style: const TextStyle(
+                                  color: _mid,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }
+
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'Maçı Ertele',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${row['home'] ?? ''} – ${row['away'] ?? ''}',
+                    style: const TextStyle(color: _mid, fontSize: 13),
+                  ),
+                  opt(
+                    true,
+                    'Yeni tarih belli',
+                    'Erteleyince tarih, saat ve saha penceresi açılır.',
+                  ),
+                  opt(
+                    false,
+                    'Tarih sonra belirlenecek',
+                    'Maç Sıradaki sekmesinde tarih bekleyenlerde durur.',
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SizedBox(
+                          height: 46,
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.white70,
+                              side: const BorderSide(color: _line),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            onPressed: () => Navigator.pop(ctx),
+                            child: const Text(
+                              'VAZGEÇ',
+                              style: TextStyle(fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: SizedBox(
+                          height: 46,
+                          child: FilledButton(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: _amber,
+                              foregroundColor: const Color(0xFF1A1405),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            onPressed: () =>
+                                Navigator.pop(ctx, dated ? 'dated' : 'undated'),
+                            child: const Text(
+                              'ERTELE',
+                              style: TextStyle(fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  /// İptal et: kırmızı onay; oynanmamış sayılır. Alttaki uyarıdan geri
+  /// alınabilir (iptal edilen maç panelde listelenmez).
+  Future<void> _cancelMatch(Map row) async {
+    final id = '${row['id']}';
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await showAdminConfirmDialog(
+      context: context,
+      title: 'Maçı İptal Et',
+      message:
+          '${row['home'] ?? ''} – ${row['away'] ?? ''} iptal edilsin mi? '
+          'Oynanmamış sayılır; puan durumuna ve istatistiğe yansımaz.',
+      confirmLabel: 'İPTAL ET',
+      cancelLabel: 'VAZGEÇ',
+      icon: Icons.block_rounded,
+    );
+    if (!ok) return;
+    try {
+      await ServiceLocator.matchService.setMatchSchedulingStatus(
+        matchId: id,
+        status: MatchStatus.cancelled,
+      );
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('Maç iptal edilemedi: $e')),
+      );
+      return;
+    }
+    await _loadMatches();
+    if (!mounted) return;
+    messenger.showSnackBar(
+      SnackBar(
+        content: const Text('Maç iptal edildi'),
+        action: SnackBarAction(
+          label: 'GERİ AL',
+          onPressed: () async {
+            try {
+              await ServiceLocator.matchService.setMatchSchedulingStatus(
+                matchId: id,
+                status: MatchStatus.notStarted,
+              );
+              if (mounted) await _loadMatches();
+            } catch (_) {}
+          },
+        ),
+      ),
+    );
+  }
+
+  /// Ertelemeyi kaldır: maç yeniden oynanacak (tarihi varsa o gün).
+  Future<void> _restoreMatch(Map row) async {
+    final id = '${row['id']}';
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ServiceLocator.matchService.setMatchSchedulingStatus(
+        matchId: id,
+        status: MatchStatus.notStarted,
+      );
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Değiştirilemedi: $e')));
+      return;
+    }
+    await _loadMatches();
+    if (!mounted) return;
+    messenger.showSnackBar(
+      const SnackBar(content: Text('Erteleme kaldırıldı · maç oynanacak')),
     );
   }
 
@@ -1932,7 +2354,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
   );
 
   /// Tamamlanmış maç: başlık + tek satır özet; "Ayrıntı" ile açılır.
-  Widget _summary(Map m, Widget head, String text) {
+  Widget _summary(Map m, Widget head, String text, {Widget? extra}) {
     final id = '${m['id']}';
     return _shell(
       head: head,
@@ -1942,6 +2364,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
           text,
           trailing: _link('Ayrıntı', () => setState(() => _expanded.add(id))),
         ),
+        ?extra,
       ],
     );
   }
@@ -1993,10 +2416,14 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
         children: [
           info(
             Icons.event_busy_rounded,
-            'Yeni tarih belirlenmedi · fikstürden tarih verince maç '
-            'günü panelde görünür',
+            PanelPostpone.on(isAdmin: AppSession.of(context).value.isAdmin)
+                ? 'Yeni tarih belirlenmedi · tarih verince maç günü '
+                      'panelde görünür'
+                : 'Yeni tarih belirlenmedi · fikstürden tarih verince maç '
+                      'günü panelde görünür',
             warn: true,
           ),
+          _statusRow(m),
         ],
       );
     }
@@ -2021,6 +2448,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
           ref.isEmpty ? 'Hakem atanmadı' : ref,
           warn: ref.isEmpty,
         ),
+        _statusRow(m),
       ],
     );
   }
@@ -2043,6 +2471,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
         m,
         _head(m, right: 'HAZIR ✓', rightColor: _greenText),
         'Esame, hakem, yayın, saat ve saha tamam',
+        extra: _statusRow(m),
       );
     }
     final isAdmin = AppSession.of(context).value.isAdmin;
@@ -2127,6 +2556,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
             ),
           ),
         _primary('Maçı Yönet', Icons.sports_rounded, () => _openMatch(id)),
+        _statusRow(m),
       ],
     );
   }

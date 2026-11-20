@@ -13,6 +13,27 @@ class MenuV2 {
       isAdmin || AppSettings.menuV2Enabled.value;
 }
 
+/// Yeni ana sayfa görünümü (home_v2_enabled): "Bu hafta sen" kartı
+/// kişisel şeritli, kart varken selamlama sade, bölüm başlıkları şeritli.
+/// Kapalıyken admin ve deneme listesi (home_v2_users) görür.
+class HomeV2 {
+  HomeV2._();
+
+  static bool on({required bool isAdmin, String? uid}) =>
+      isAdmin ||
+      AppSettings.homeV2Enabled.value ||
+      (uid != null && AppSettings.homeV2Users.value.contains(uid));
+}
+
+/// Yönetim Paneli'nden erteleme / iptal / tarih belirleme
+/// (panel_postpone_enabled): kapalıyken yalnız admin.
+class PanelPostpone {
+  PanelPostpone._();
+
+  static bool on({required bool isAdmin}) =>
+      isAdmin || AppSettings.panelPostponeEnabled.value;
+}
+
 /// Ana sayfanın hesapladığı turnuva özeti; yan menü gösterir (ayrı sorgu
 /// yok).
 typedef HomeSummaryData = ({
