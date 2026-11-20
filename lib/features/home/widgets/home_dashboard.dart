@@ -1733,9 +1733,12 @@ class _HomeDashboardState extends State<HomeDashboard> {
     // Yeni menüde özet kartı yok; kendi takımı olmayan (taraftar, misafir)
     // takımını ince karttan seçer. Panel yetkilisi yalnız takip ettiği
     // takımı değiştirebilsin diye (seçtiyse) görür.
+    // Futbolcu profili olan kişi (başka turnuvaya baksa da) görmez: zaten
+    // kendi takımı var.
     final showFollowCard =
         menuV2 &&
         !hasOwnTeam &&
+        session.playerId == null &&
         (!AdminPanelAccess.visible(session) ||
             (_followedTeamId != null && d.teams.containsKey(_followedTeamId)));
 
