@@ -1,6 +1,7 @@
 import Flutter
 import Photos
 import UIKit
+import UserNotifications
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -8,7 +9,22 @@ import UIKit
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
+    // Bildirim temsilcisi bu sınıf: FlutterAppDelegate çağrıları eklentilere
+    // (firebase_messaging) iletir; katılım düğmeleri burada yakalanır.
+    let center = UNUserNotificationCenter.current()
+    center.delegate = self
+    AttendActions.registerCategory(center)
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  override func userNotificationCenter(
+    _ center: UNUserNotificationCenter,
+    didReceive response: UNNotificationResponse,
+    withCompletionHandler completionHandler: @escaping () -> Void
+  ) {
+    if AttendActions.handle(response, completion: completionHandler) { return }
+    super.userNotificationCenter(
+      center, didReceive: response, withCompletionHandler: completionHandler)
   }
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
@@ -137,5 +153,89 @@ enum InstagramShare {
       x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)
     top.present(sheet, animated: true)
     return true
+  }
+}
+
+/// Katılım Durum Sorgulama bildirimindeki Geliyorum / Gelemiyorum düğmeleri.
+/// send-push bildirime "attend" kategorisini ve oyuncunun kişisel anahtarını
+/// koyar; düğme uygulamayı açmadan attendance_link_answer çağırır (oturum
+/// gerekmez), sonucu kısa bir bildirimle söyler.
+enum AttendActions {
+  static let category = "attend"
+  static let yes = "attend_yes"
+  static let no = "attend_no"
+
+  static func registerCategory(_ center: UNUserNotificationCenter) {
+    let cat = UNNotificationCategory(
+      identifier: category,
+      actions: [
+        UNNotificationAction(identifier: yes, title: "Geliyorum", options: []),
+        UNNotificationAction(identifier: no, title: "Gelemiyorum", options: []),
+      ],
+      intentIdentifiers: [],
+      options: []
+    )
+    center.getNotificationCategories { existing in
+      var all = existing.filter { $0.identifier != category }
+      all.insert(cat)
+      center.setNotificationCategories(all)
+    }
+  }
+
+  /// Düğmeyse cevabı gönderir ve true döner; değilse false (normal akış).
+  static func handle(
+    _ response: UNNotificationResponse, completion: @escaping () -> Void
+  ) -> Bool {
+    let action = response.actionIdentifier
+    guard action == yes || action == no else { return false }
+    let info = response.notification.request.content.userInfo
+    let token = info["k"] as? String ?? ""
+    let poll = info["poll"] as? String ?? ""
+    let api = info["api"] as? String ?? ""
+    let key = info["key"] as? String ?? ""
+    let body = response.notification.request.content.body
+    let status = action == yes ? "yes" : "no"
+    guard !token.isEmpty, !poll.isEmpty, !api.isEmpty, !key.isEmpty,
+          let url = URL(string: "\(api)/rest/v1/rpc/attendance_link_answer") else {
+      notify(ok: false, status: status, body: body, completion: completion)
+      return true
+    }
+    var req = URLRequest(url: url, timeoutInterval: 20)
+    req.httpMethod = "POST"
+    req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    req.setValue(key, forHTTPHeaderField: "apikey")
+    req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+    req.httpBody = try? JSONSerialization.data(withJSONObject: [
+      "p_token": token, "p_poll_id": poll, "p_status": status,
+    ])
+    // Uygulama arka planda kısa süre uyanık kalır; istek bitene dek.
+    var bg = UIBackgroundTaskIdentifier.invalid
+    bg = UIApplication.shared.beginBackgroundTask {
+      UIApplication.shared.endBackgroundTask(bg)
+    }
+    URLSession.shared.dataTask(with: req) { _, res, err in
+      let code = (res as? HTTPURLResponse)?.statusCode ?? 0
+      let ok = err == nil && code >= 200 && code < 300
+      notify(ok: ok, status: status, body: body) {
+        completion()
+        UIApplication.shared.endBackgroundTask(bg)
+      }
+    }.resume()
+    return true
+  }
+
+  private static func notify(
+    ok: Bool, status: String, body: String, completion: @escaping () -> Void
+  ) {
+    let c = UNMutableNotificationContent()
+    c.title = ok
+      ? (status == "yes" ? "Kaydedildi: Geliyorsun" : "Kaydedildi: Gelemiyorsun")
+      : "Cevap kaydedilemedi"
+    c.body = ok ? body : "Uygulamayı açıp tekrar dene."
+    let req = UNNotificationRequest(
+      identifier: "attend-result-\(UUID().uuidString)", content: c, trigger: nil)
+    UNUserNotificationCenter.current().add(req) { _ in
+      DispatchQueue.main.async { completion() }
+    }
   }
 }

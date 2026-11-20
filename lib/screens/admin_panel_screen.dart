@@ -15,6 +15,7 @@ import '../features/share/admin_poster_background_screen.dart';
 import '../features/sponsors/admin_sponsors_screen.dart';
 import '../features/media_credits/admin_media_credits_screen.dart';
 import '../features/tournament/screens/admin_penalty_management_screen.dart';
+import '../features/home/widgets/profile_extra_links.dart';
 import 'admin_pending_actions_screen.dart';
 import '../features/stats/admin_stats_screen.dart';
 import '../features/stats/admin_cutout_pending_screen.dart';
@@ -446,6 +447,40 @@ class AdminPanelWidget extends StatelessWidget {
                         offText: 'Kapalı · anahtar yalnız admin menüsünde',
                       ),
                       _SettingSwitch(
+                        setting: AppSettings.menuV2Enabled,
+                        save: AppSettings.setMenuV2Enabled,
+                        title: 'Yeni Menü + Ana Sayfa',
+                        onIcon: Icons.menu_open_rounded,
+                        offIcon: Icons.lock_outline_rounded,
+                        onText:
+                            'Açık · herkes yeni menüyü görür: turnuva seçimi '
+                            've özet menüde, bantta turnuva adı yalnız bilgi',
+                        offText: 'Kapalı · yalnız admin görür (deneme)',
+                      ),
+                      _SettingSwitch(
+                        setting: AppSettings.homeV2Enabled,
+                        save: AppSettings.setHomeV2Enabled,
+                        title: 'Yeni Ana Sayfa Görünümü',
+                        onIcon: Icons.view_agenda_rounded,
+                        offIcon: Icons.lock_outline_rounded,
+                        onText:
+                            'Açık · herkes kişisel şeritli "Bu hafta sen" '
+                            'kartını, sade selamlamayı ve şeritli bölüm '
+                            'başlıklarını görür',
+                        offText: 'Kapalı · admin ve deneme hesapları görür',
+                      ),
+                      _SettingSwitch(
+                        setting: AppSettings.panelPostponeEnabled,
+                        save: AppSettings.setPanelPostponeEnabled,
+                        title: 'Panelden Erteleme / İptal',
+                        onIcon: Icons.event_busy_rounded,
+                        offIcon: Icons.lock_outline_rounded,
+                        onText:
+                            'Açık · kurucu başkan ve bölge sorumlusu Yönetim '
+                            'Paneli\'nden maç erteler, iptal eder, tarih belirler',
+                        offText: 'Kapalı · yalnız admin (deneme)',
+                      ),
+                      _SettingSwitch(
                         setting: AppSettings.fanLinkEnabled,
                         save: AppSettings.setFanLinkEnabled,
                         title: 'Taraftar → Futbolcu Bağlama',
@@ -476,6 +511,8 @@ class AdminPanelWidget extends StatelessWidget {
                     ],
                   ),
                 ],
+                // Yeni menü: Sorun Bildir ve Turnuva Kodu Gir burada.
+                const ProfileExtraLinks(padding: EdgeInsets.only(top: 16)),
                 const SizedBox(height: 40),
               ],
             ),

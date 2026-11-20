@@ -35,6 +35,10 @@ class AppSettings {
   static const _kMatchPosterSponsors = 'match_poster_sponsors_enabled';
   static const _kStandingsPosterDesigns = 'standings_poster_designs_enabled';
   static const _kTournamentTheme = 'tournament_theme_enabled';
+  static const _kMenuV2 = 'menu_v2_enabled';
+  static const _kHomeV2 = 'home_v2_enabled';
+  static const _kHomeV2Users = 'home_v2_users';
+  static const _kPanelPostpone = 'panel_postpone_enabled';
   static const _kMatchInsights = 'match_insights_enabled';
   static const _kRegulations = 'regulations_enabled';
   static const _kLineupCutouts = 'lineup_cutouts_enabled';
@@ -169,6 +173,20 @@ class AppSettings {
   /// Menüdeki "Turnuva Teması" anahtarı herkese görünsün mü (kapalıyken
   /// yalnız admin).
   static final tournamentThemeEnabled = ValueNotifier<bool>(false);
+
+  /// Yeni menü + ana sayfa (turnuva seçimi ve özet menüde, Yönetim Paneli
+  /// menüde düğme) herkese açık mı (kapalıyken yalnız admin).
+  static final menuV2Enabled = ValueNotifier<bool>(false);
+
+  /// Yeni ana sayfa görünümü ("Bu hafta sen" kişisel şeritli kart, kart
+  /// varken sade selamlama, şeritli bölüm başlıkları) herkese açık mı;
+  /// kapalıyken admin ve [homeV2Users] (deneme hesapları) görür.
+  static final homeV2Enabled = ValueNotifier<bool>(false);
+  static final homeV2Users = ValueNotifier<Set<String>>({});
+
+  /// Yönetim Paneli'nden maç erteleme / iptal / tarih belirleme kurucu
+  /// başkan ve bölge sorumlusuna açık mı (admin her zaman).
+  static final panelPostponeEnabled = ValueNotifier<bool>(false);
 
   /// Kadro/Diziliş olay ikonları, futbolcu puanı ve "Olay ekle" herkese
   /// açık mı (admin her zaman görür).
@@ -338,6 +356,18 @@ class AppSettings {
           standingsPosterDesignsEnabled.value = r['value'] == true;
         } else if (r['key'] == _kTournamentTheme) {
           tournamentThemeEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kMenuV2) {
+          menuV2Enabled.value = r['value'] == true;
+        } else if (r['key'] == _kHomeV2) {
+          homeV2Enabled.value = r['value'] == true;
+        } else if (r['key'] == _kHomeV2Users) {
+          final v = r['value'];
+          homeV2Users.value = {
+            if (v is List)
+              for (final x in v) x.toString(),
+          };
+        } else if (r['key'] == _kPanelPostpone) {
+          panelPostponeEnabled.value = r['value'] == true;
         } else if (r['key'] == _kMatchInsights) {
           matchInsightsEnabled.value = r['value'] == true;
         } else if (r['key'] == _kRegulations) {
@@ -498,6 +528,36 @@ class AppSettings {
       'updated_at': DateTime.now().toUtc().toIso8601String(),
     });
     tournamentThemeEnabled.value = enabled;
+  }
+
+  /// Yalnızca admin.
+  static Future<void> setMenuV2Enabled(bool enabled) async {
+    await _sb.from('app_settings').upsert({
+      'key': _kMenuV2,
+      'value': enabled,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    menuV2Enabled.value = enabled;
+  }
+
+  /// Yalnızca admin.
+  static Future<void> setHomeV2Enabled(bool enabled) async {
+    await _sb.from('app_settings').upsert({
+      'key': _kHomeV2,
+      'value': enabled,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    homeV2Enabled.value = enabled;
+  }
+
+  /// Yalnızca admin.
+  static Future<void> setPanelPostponeEnabled(bool enabled) async {
+    await _sb.from('app_settings').upsert({
+      'key': _kPanelPostpone,
+      'value': enabled,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    panelPostponeEnabled.value = enabled;
   }
 
   static Future<void> setFanLinkEnabled(bool enabled) async {

@@ -316,11 +316,11 @@ class _FixtureViewState extends State<FixtureView> {
       groupName,
     ].where((e) => e.trim().isNotEmpty).join(' · ');
 
+    // Tarihi olmayan (ör. ertelenen) maçların gün başlığında tarih boş
+    // kalır ("Tarih belirsiz" yazılmaz).
     String dateText(String? ymd) {
       final d = DateTime.tryParse((ymd ?? '').trim());
-      return d == null
-          ? 'Tarih belirsiz'
-          : DateFormat('dd.MM.yyyy EEEE', 'tr_TR').format(d);
+      return d == null ? '' : DateFormat('dd.MM.yyyy EEEE', 'tr_TR').format(d);
     }
 
     // Gün + saha bazında gruplanır (sıralı maç listesi korunur).
@@ -383,9 +383,7 @@ class _FixtureViewState extends State<FixtureView> {
       // Yeni tasarımlarda gün başlığı "21 Kasım Cumartesi".
       String longDate(String? ymd) {
         final d = DateTime.tryParse((ymd ?? '').trim());
-        return d == null
-            ? 'Tarih belirsiz'
-            : DateFormat('d MMMM EEEE', 'tr_TR').format(d);
+        return d == null ? '' : DateFormat('d MMMM EEEE', 'tr_TR').format(d);
       }
 
       final data = FixturePosterData(

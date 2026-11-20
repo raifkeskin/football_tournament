@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/services/app_session.dart';
 import '../../../core/services/league_scope.dart';
+import '../../../core/services/menu_v2.dart';
 import '../../../core/services/service_locator.dart';
 import '../../match/screens/live_draw_screen.dart';
 import '../../news/news_article.dart';
@@ -8,6 +10,7 @@ import '../../news/screens/news_screens.dart';
 import '../../tournament/models/league_extras.dart';
 import '../home_warmup.dart';
 import 'home_dashboard.dart';
+import 'home_section_header.dart';
 
 /// Ana sayfadaki haberler (Kart Akışı): "HABERLER · Tümü ›" başlığı ve
 /// yana kaydırılan büyük fotoğraflı kartlar. Karta dokununca haber detayı,
@@ -77,6 +80,20 @@ class _HomeNewsStripState extends State<HomeNewsStrip> {
                 ),
               ),
             if (items.isNotEmpty) ...[
+              if (HomeV2.on(
+                isAdmin: AppSession.of(context).value.isAdmin,
+                uid: AppSession.of(context).value.user?.id,
+              ))
+                HomeSectionHeader(
+                  title: 'HABERLER',
+                  action: 'Tümü',
+                  onTap: () => openNewsList(
+                    context,
+                    leagueId: widget.leagueId,
+                    regionId: widget.regionId,
+                  ),
+                )
+              else
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 18, 0, 8),
                 child: Row(

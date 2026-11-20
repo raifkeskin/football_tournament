@@ -1,4 +1,5 @@
 import '../../identity/verified_badge.dart';
+import '../../home/widgets/profile_extra_links.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
@@ -484,6 +485,8 @@ class _MyProfileViewState extends State<MyProfileView> {
             const SizedBox(height: 18),
             _historyButton(history),
           ],
+          // Yeni menü: Sorun Bildir ve Turnuva Kodu Gir burada.
+          const ProfileExtraLinks(padding: EdgeInsets.only(top: 18)),
           if (widget.onSignOut != null) ...[
             const SizedBox(height: 24),
             OutlinedButton.icon(

@@ -36,17 +36,22 @@ class AdminPageScaffold extends StatelessWidget {
     this.actions,
     this.bottomBar,
     this.bandBack = true,
+    this.bandTrailing,
   });
 
   final String title;
   final Widget body;
   final List<AdminBarAction>? actions;
 
+  /// Üst bantta sağda duran düğme (ör. Bildirimler: ayarlar çarkı).
+  final Widget? bandTrailing;
+
   /// Sayfanın altında kaydırmayla kaybolmayan sabit alan (ör. KAYDET).
   final Widget? bottomBar;
 
-  /// false: eski başlık çubuğu (giriş bandı açıkken görünen şifre / kayıt
-  /// ekranları; orada sayfa bandı gösterilmez).
+  /// false: eski başlık çubuğu (bantta sayfa adı yok). Giriş ekranının
+  /// üstünde açılan sayfalar da artık sayfa bandını kullanır: sayfa bandı
+  /// giriş bandının önüne geçer.
   final bool bandBack;
 
   @override
@@ -55,6 +60,7 @@ class AdminPageScaffold extends StatelessWidget {
       final acts = actions ?? const <AdminBarAction>[];
       return BandBackPage(
         subtitle: title,
+        trailing: bandTrailing,
         child: Scaffold(
           backgroundColor: kAdminBg,
           body: SafeArea(top: false, child: body),

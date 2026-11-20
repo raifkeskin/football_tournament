@@ -6,7 +6,10 @@ import 'package:flutter/scheduler.dart';
 
 import '../app_navigator.dart';
 import '../services/active_tournament.dart';
+import '../services/app_session.dart';
+import '../services/app_settings.dart';
 import '../services/follows.dart';
+import '../services/menu_v2.dart';
 import 'app_logo.dart';
 import 'notification_bell.dart';
 import 'web_safe_image.dart';
@@ -67,6 +70,7 @@ class AppNameBand extends StatelessWidget {
                   LeagueSwitchScope.bandHidden,
                   LeagueSwitchScope.pageBand,
                   LeagueSwitchScope.tabAction,
+                  AppSettings.menuV2Enabled,
                 ]),
                 builder: (context, _) {
                   // Uygulama bandı da (yönetim paneli, takvim) seçili
@@ -79,14 +83,21 @@ class AppNameBand extends StatelessWidget {
                     ActiveTournament.theme.value,
                     showName: LeagueSwitchScope.tabAction.value == null,
                   );
+                  // Sayfa banda kendi içeriğini verdiyse (ör. Turnuva Sayfası).
+                  final page = LeagueSwitchScope.pageBand.value;
                   // Yönetim panelinde turnuva kimliği yok: uygulama bandı.
                   // Giriş ekranı: rol kartlarının üstünde logo ve kısa tanıtım.
-                  if (genericScreens.value > 0) return _loginBand(top);
+                  // Giriş ekranının üstüne kendi bandı olan sayfa açıldıysa
+                  // (ör. Kayıt Ol) o sayfanın bandı hemen görünür: giriş
+                  // ekranı bandı ancak açılış geçişi bitince bıraktığı için
+                  // önce giriş bandı görünüyor, sonra bant kısalıp sayfa
+                  // yukarı kayıyordu.
+                  if (genericScreens.value > 0 && page == null) {
+                    return _loginBand(top);
+                  }
                   if (LeagueSwitchScope.bandHidden.value) {
                     return SizedBox(height: top);
                   }
-                  // Sayfa banda kendi içeriğini verdiyse (ör. Turnuva Sayfası).
-                  final page = LeagueSwitchScope.pageBand.value;
                   // Temasız sayfa bandı (ör. Bildirim ayarları): uygulama
                   // logosu ve adı (renk seçili turnuvanın), solda geri.
                   final pageTheme = page?.theme;
@@ -778,14 +789,18 @@ class LeagueSwitchButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isAdmin = AppSession.of(context).value.isAdmin;
     return ListenableBuilder(
       listenable: Listenable.merge([
         ActiveTournament.myLeagues,
         LeagueSwitchScope.enabled,
+        AppSettings.menuV2Enabled,
       ]),
       builder: (context, _) {
+        // Yeni menüde turnuva seçimi yan menüde: bantta ad yalnız bilgi.
         if (ActiveTournament.myLeagues.value.length < 2 ||
-            !LeagueSwitchScope.enabled.value) {
+            !LeagueSwitchScope.enabled.value ||
+            MenuV2.on(isAdmin: isAdmin)) {
           return const SizedBox.shrink();
         }
         return GestureDetector(
@@ -964,6 +979,61 @@ class _LeagueDropdownRoute extends PopupRoute<String> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Yan menüdeki turnuva listesi (yeni menü): bant listesiyle aynı sıra ve
+/// satırlar (yıldızlılar önce, her grup alfabetik). Yıldıza basınca sıra
+/// yerinde kalır; liste yeniden açılınca güncellenir.
+class LeagueChoiceList extends StatefulWidget {
+  const LeagueChoiceList({super.key, required this.onPick});
+
+  final ValueChanged<String> onPick;
+
+  @override
+  State<LeagueChoiceList> createState() => _LeagueChoiceListState();
+}
+
+class _LeagueChoiceListState extends State<LeagueChoiceList> {
+  late final Set<String> _followed = {...Follows.leagues.value};
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<List<LeagueChoice>>(
+      valueListenable: ActiveTournament.myLeagues,
+      builder: (context, all, _) {
+        final leagues = [...all]
+          ..sort((a, b) {
+            final f = (_followed.contains(b.id) ? 1 : 0).compareTo(
+              _followed.contains(a.id) ? 1 : 0,
+            );
+            if (f != 0) return f;
+            return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+          });
+        final current = ActiveTournament.currentLeagueId.value;
+        final accent = AppAccent.band;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (i, l) in leagues.indexed) ...[
+              if (_followed.contains(l.id) && i == 0)
+                const _LeagueGroupHeader('Yıldızlı turnuvalar'),
+              if (!_followed.contains(l.id) &&
+                  _followed.isNotEmpty &&
+                  (i == 0 || _followed.contains(leagues[i - 1].id)))
+                const _LeagueGroupHeader('Diğer turnuvalar'),
+              _LeagueRow(
+                league: l,
+                selected: l.id == current,
+                accent: accent,
+                onTap: () => widget.onPick(l.id),
+              ),
+            ],
+          ],
+        );
+      },
     );
   }
 }
@@ -1241,6 +1311,7 @@ class _TournamentBand extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final menuV2 = MenuV2.on(isAdmin: AppSession.of(context).value.isAdmin);
     final Widget left =
         leading ??
         (actions != null
@@ -1299,7 +1370,8 @@ class _TournamentBand extends StatelessWidget {
                 behavior: HitTestBehavior.opaque,
                 onTap: () {
                   if (leading == null &&
-                      ActiveTournament.myLeagues.value.length > 1) {
+                      ActiveTournament.myLeagues.value.length > 1 &&
+                      !menuV2) {
                     showLeagueSwitcher();
                   }
                 },
@@ -1469,6 +1541,11 @@ class _BandMenuButtonState extends State<BandMenuButton>
   @override
   Widget build(BuildContext context) {
     final isOpen = LeagueSwitchScope.drawerOpen.value;
+    // Turnuva Teması açıkken saha çizgili yuvarlak düğme (çerçeve turnuva
+    // renginde); kapalıyken (orijinal renkler) top. Tema değişince bütün
+    // ağaç yeniden çizilir (AppAccent).
+    final ring = _themedBandRing();
+    _controller.duration = Duration(milliseconds: ring != null ? 380 : 560);
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
@@ -1483,10 +1560,12 @@ class _BandMenuButtonState extends State<BandMenuButton>
             child: AnimatedBuilder(
               animation: _controller,
               builder: (context, _) => CustomPaint(
-                painter: _BallMenuPainter(
-                  progress: _controller.value,
-                  ballImage: _ballImage,
-                ),
+                painter: ring != null
+                    ? _PitchMenuPainter(progress: _controller.value, ring: ring)
+                    : _BallMenuPainter(
+                        progress: _controller.value,
+                        ballImage: _ballImage,
+                      ),
               ),
             ),
           ),
@@ -1514,6 +1593,7 @@ class BandIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final ring = _themedBandRing();
     final button = Material(
       type: MaterialType.transparency,
       child: InkWell(
@@ -1529,13 +1609,19 @@ class BandIconButton extends StatelessWidget {
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             color: Colors.white.withValues(alpha: 0.08),
+            // Turnuva Teması açıkken kenar turnuva renginde (menü düğmesiyle
+            // aynı); kapalıyken yeşil.
             border: Border.all(
-              color: _BallMenuPainter.glow.withValues(alpha: 0.55),
+              color: ring != null
+                  ? ring.withValues(alpha: 0.85)
+                  : _BallMenuPainter.glow.withValues(alpha: 0.55),
               width: 1.2,
             ),
             boxShadow: [
               BoxShadow(
-                color: _BallMenuPainter.glow.withValues(alpha: 0.25),
+                color: (ring ?? _BallMenuPainter.glow).withValues(
+                  alpha: ring != null ? 0.3 : 0.25,
+                ),
                 blurRadius: 8,
               ),
             ],
@@ -1552,6 +1638,91 @@ class BandIconButton extends StatelessWidget {
         ? Semantics(label: label, button: true, child: button)
         : Tooltip(message: label, child: button);
   }
+}
+
+/// Turnuva Teması açıkken bant düğmelerinin çerçeve rengi: seçili
+/// turnuvanın ikinci rengi (bandın alt çizgisiyle aynı). Tema kapalıysa null
+/// (eski yeşil görünüm, menüde top).
+Color? _themedBandRing() {
+  if (!AppAccent.active) return null;
+  return ActiveTournament.theme.value?.secondary ?? Colors.white;
+}
+
+/// Turnuva Teması açıkken menü düğmesi: yuvarlak düğmede saha çizgisi
+/// (ortadaki çizgide santra yuvarlağı), çerçeve [ring] renginde. Açılırken
+/// üst ve alt çizgi X olur, orta çizgi kaybolur, yuvarlak santra noktasına
+/// küçülür.
+class _PitchMenuPainter extends CustomPainter {
+  const _PitchMenuPainter({required this.progress, required this.ring});
+
+  final double progress;
+  final Color ring;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final k = size.shortestSide / 40;
+    final c = size.center(Offset.zero);
+    final t = Curves.easeInOutCubic.transform(progress.clamp(0.0, 1.0));
+    final r = 20 * k - 0.8 * k;
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()..color = Colors.black.withValues(alpha: 0.22),
+    );
+    canvas.drawCircle(
+      c,
+      r,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6 * k
+        ..color = ring,
+    );
+    final stroke = 2.2 * k;
+    void line(double dy, double angle, double scale, double alpha) {
+      if (alpha <= 0 || scale <= 0) return;
+      // 18 birim boy (yuvarlak uçlar dahil).
+      final half = (9 * k - stroke / 2) * scale;
+      canvas.save();
+      canvas.translate(c.dx, c.dy + dy);
+      canvas.rotate(angle);
+      canvas.drawLine(
+        Offset(-half, 0),
+        Offset(half, 0),
+        Paint()
+          ..color = Colors.white.withValues(alpha: alpha)
+          ..strokeWidth = stroke
+          ..strokeCap = StrokeCap.round,
+      );
+      canvas.restore();
+    }
+
+    line(-6.5 * k * (1 - t), 0.785398 * t, 1, 1);
+    line(0, 0, 1 - t, 1 - t);
+    line(6.5 * k * (1 - t), -0.785398 * t, 1, 1);
+    // Santra yuvarlağı → turnuva renginde santra noktası.
+    if (t < 1) {
+      canvas.drawCircle(
+        c,
+        ui.lerpDouble(3.1 * k, 2.2 * k, t)!,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.8 * k
+          ..color = Colors.white.withValues(alpha: 1 - t),
+      );
+    }
+    if (t > 0) {
+      canvas.drawCircle(
+        c,
+        3.3 * k,
+        Paint()..color = Colors.black.withValues(alpha: 0.4 * t),
+      );
+      canvas.drawCircle(c, 2.6 * k, Paint()..color = ring.withValues(alpha: t));
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _PitchMenuPainter oldDelegate) =>
+      progress != oldDelegate.progress || ring != oldDelegate.ring;
 }
 
 /// Topun dilimleri: üst kapak, orta kuşak, alt kapak. [progress] 0: top

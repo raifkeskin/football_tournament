@@ -31,12 +31,14 @@ import '../../news/widgets/news_talk_widgets.dart';
 import '../../tournament/models/league_extras.dart';
 import '../../../core/services/service_locator.dart';
 import '../../../core/services/app_settings.dart';
+import '../../../core/services/menu_v2.dart';
 import 'attendance_home_card.dart';
 import 'notif_invite_banner.dart';
 import '../../admin_panel/admin_panel_screen.dart';
 import '../../match/screens/esame_edit_screen.dart';
 import '../../match/widgets/attendance_card.dart';
 import 'my_week_card.dart';
+import 'home_section_header.dart';
 import 'season_health_card.dart';
 import '../screens/main_navigator.dart';
 import 'overdue_results_banner.dart';
@@ -308,6 +310,10 @@ class HomeDashboard extends StatefulWidget {
     await Future.wait([for (final u in urls) precacheWebSafeImage(context, u)]);
   }
 
+  /// Artırılınca ana sayfa en üste kayar (ör. katılım bildirimine
+  /// dokunulunca bilet kartı görünsün).
+  static final scrollTop = ValueNotifier<int>(0);
+
   @override
   State<HomeDashboard> createState() => _HomeDashboardState();
 }
@@ -356,9 +362,22 @@ class _HomeDashboardState extends State<HomeDashboard> {
   bool _followSynced = false;
   Timer? _tick;
 
+  final _scroll = ScrollController();
+
+  void _toTop() {
+    if (_scroll.hasClients && _scroll.offset > 0) {
+      _scroll.animateTo(
+        0,
+        duration: const Duration(milliseconds: 300),
+        curve: Curves.easeOutCubic,
+      );
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    HomeDashboard.scrollTop.addListener(_toTop);
     _localWrites;
     // Başka ekranda değişen maç ana sayfada hemen görünsün.
     _localSub = SupabaseMatchService.localChanges.listen((_) {
@@ -406,6 +425,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
 
   @override
   void dispose() {
+    HomeDashboard.scrollTop.removeListener(_toTop);
+    _scroll.dispose();
     _tick?.cancel();
     _localSub?.cancel();
     _localDebounce?.cancel();
@@ -1217,6 +1238,10 @@ class _HomeDashboardState extends State<HomeDashboard> {
               session,
               leagueId: widget.league.id,
             );
+            // Yeni menüde Yönetim Paneli menüde düğme: şerit yok.
+            if (MenuV2.on(isAdmin: session.isAdmin)) {
+              return const SizedBox.shrink();
+            }
             return AdminPanelStrip(leagueId: widget.league.id);
           },
         ),
@@ -1225,9 +1250,10 @@ class _HomeDashboardState extends State<HomeDashboard> {
             color: DashColors.accent(),
             onRefresh: _refresh,
             child: ListView(
+              controller: _scroll,
               padding: const EdgeInsets.only(bottom: 24),
               children: [
-                _greeting(session, data),
+                _greetingFor(session, data),
                 // Yönetim Paneli açık olanlarda bu uyarılar panelde gösterilir.
                 if (!AdminPanelAccess.visible(session)) ...[
                   OverdueResultsBanner(leagueId: widget.league.id),
@@ -1279,6 +1305,79 @@ class _HomeDashboardState extends State<HomeDashboard> {
       style: _barlow(color: DashColors.muted),
     ),
   );
+
+  /// Yeni ana sayfa: futbolcunun "Bu hafta sen" kartı görünürken selamlama
+  /// ince satıra iner (ad ve fotoğraf kartın şeridinde); kart yokken bugünkü
+  /// selamlama.
+  Widget _greetingFor(AppSessionState session, _DashData? data) {
+    final loggedIn = session.user != null && !session.user!.isAnonymous;
+    if (!loggedIn ||
+        session.playerId == null ||
+        !HomeV2.on(isAdmin: session.isAdmin, uid: session.user?.id)) {
+      return _greeting(session, data);
+    }
+    return ValueListenableBuilder<String?>(
+      valueListenable: MyWeekCard.shownFor,
+      builder: (context, shown, _) => shown == widget.league.id
+          ? _slimGreeting(session, data)
+          : _greeting(session, data),
+    );
+  }
+
+  /// İnce selamlama: sezon (tek grupta bölge), grup seçici, kimlik çipi ve
+  /// cevaplanan katılımın küçük ikonu (eskiden fotoğrafın durduğu yerde).
+  Widget _slimGreeting(AppSessionState session, _DashData? data) {
+    final group = data == null ? null : _groupId(data);
+    final multi = data != null && data.groups.length > 1;
+    final sub = [
+      if (data != null && data.seasonName.isNotEmpty) data.seasonName,
+      if (group != null && !multi) data!.groupRegion[group] ?? '',
+    ].where((s) => s.isNotEmpty).join(' · ');
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 9, 16, 9),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            DashColors.primary(),
+            DashColors.ground.withValues(alpha: 0),
+          ],
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              sub,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: _barlow(
+                size: 12.5,
+                weight: FontWeight.w600,
+                color: Colors.white70,
+              ),
+            ),
+          ),
+          if (multi && group != null) ...[
+            const SizedBox(width: 10),
+            _groupPicker(data, group),
+          ],
+          const SizedBox(width: 10),
+          VerifyPromptChip(session: session),
+          ValueListenableBuilder<String?>(
+            valueListenable: AttendanceHomeCard.answered,
+            builder: (_, status, _) => status == null
+                ? const SizedBox.shrink()
+                : Padding(
+                    padding: const EdgeInsets.only(left: 10),
+                    child: _attendanceIcon(status),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _greeting(AppSessionState session, _DashData? data) {
     final loggedIn = session.user != null && !session.user!.isAnonymous;
@@ -1714,13 +1813,37 @@ class _HomeDashboardState extends State<HomeDashboard> {
     final isOwner =
         session.isAdmin || session.ownedLeagueIds.contains(widget.league.id);
 
+    // Turnuva özeti yan menüde de (yeni menü) görünür.
+    HomeSummary.publish((
+      leagueId: widget.league.id,
+      season: d.seasonName,
+      week: thisWeek,
+      teams: d.teams.length,
+      matches: d.matches.where((m) => m.status == MatchStatus.finished).length,
+      goals: d.totalGoals,
+      live: d.matches.where(_isLive).length,
+    ));
+    final menuV2 = MenuV2.on(isAdmin: session.isAdmin);
+    // Yeni menüde özet kartı yok; kendi takımı olmayan (taraftar, misafir)
+    // takımını ince karttan seçer. Panel yetkilisi yalnız takip ettiği
+    // takımı değiştirebilsin diye (seçtiyse) görür.
+    // Futbolcu profili olan kişi (başka turnuvaya baksa da) görmez: zaten
+    // kendi takımı var.
+    final showFollowCard =
+        menuV2 &&
+        !hasOwnTeam &&
+        session.playerId == null &&
+        (!AdminPanelAccess.visible(session) ||
+            (_followedTeamId != null && d.teams.containsKey(_followedTeamId)));
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (!hasOwnTeam) ...[
+        if (!hasOwnTeam && !menuV2) ...[
           _summaryCard(d, thisWeek, showFollow: true),
           const SizedBox(height: 12),
         ],
+        if (showFollowCard) ...[_followCard(d), const SizedBox(height: 12)],
         if (next != null) ...[
           _nextMatchCard(session, d, next),
           const SizedBox(height: 12),
@@ -1931,6 +2054,11 @@ class _HomeDashboardState extends State<HomeDashboard> {
       );
 
   Widget _sectionHeader(String title, String action, VoidCallback onTap) {
+    // Yeni ana sayfa: turnuva renginde şeritli başlık.
+    final s = AppSession.of(context).value;
+    if (HomeV2.on(isAdmin: s.isAdmin, uid: s.user?.id)) {
+      return HomeSectionHeader(title: title, action: action, onTap: onTap);
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 18, 0, 8),
       child: Row(
@@ -2111,6 +2239,85 @@ class _HomeDashboardState extends State<HomeDashboard> {
             ),
           ],
         ],
+      ),
+    );
+  }
+
+  /// Yeni menü: kendi takımı olmayanın takım seçimi (özet kartının yerine
+  /// ince kart). Seçilince takımın adı ve "Değiştir".
+  Widget _followCard(_DashData d) {
+    final followed = _followedTeamId == null ? null : d.teams[_followedTeamId];
+    final accent = DashColors.accent();
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () => _pickFollowedTeam(d),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+          decoration: BoxDecoration(
+            color: DashColors.surface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: accent.withValues(alpha: 0.45)),
+          ),
+          child: Row(
+            children: [
+              if (followed != null)
+                TeamBadge(
+                  name: followed.name,
+                  logoUrl: followed.logoUrl,
+                  color: followed.color,
+                  size: 30,
+                )
+              else
+                Icon(Icons.star_rounded, color: accent, size: 26),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      followed == null ? 'Takımını seç' : followed.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: _barlow(size: 14, weight: FontWeight.w800),
+                    ),
+                    Text(
+                      followed == null
+                          ? 'Maçları burada öne çıksın, bildirim gelsin'
+                          : 'Takip ettiğin takım',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: _barlow(size: 11.5, color: DashColors.muted),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: followed == null ? accent : null,
+                  borderRadius: BorderRadius.circular(999),
+                  border: followed == null
+                      ? null
+                      : Border.all(color: accent.withValues(alpha: 0.7)),
+                ),
+                child: Text(
+                  followed == null ? 'Seç' : 'Değiştir',
+                  style: _barlow(
+                    size: 12.5,
+                    weight: FontWeight.w800,
+                    color: followed == null ? DashColors.onAccent() : accent,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

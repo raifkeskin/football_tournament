@@ -15,6 +15,7 @@ class ListFilterSection {
     required this.defaultValue,
     this.hint,
     this.dropdown = false,
+    this.showCounts = true,
   });
 
   final String key;
@@ -25,6 +26,10 @@ class ListFilterSection {
   final String defaultValue;
   final String? hint;
   final bool dropdown;
+
+  /// false: seçeneklerin altında sayı yazmaz (sayısı hesaplanmayan bölüm;
+  /// "–" görünmesin).
+  final bool showCounts;
 
   String labelOf(String value) =>
       options.firstWhere((o) => o.$1 == value, orElse: () => options.first).$2;
@@ -89,7 +94,11 @@ class ListFilterBar extends StatelessWidget {
     this.title = 'Filtrele',
     this.unit = 'kayıt',
     this.trailing = const [],
+    this.sheetHeader = true,
   });
+
+  /// false: pencerenin üstünde başlık ve kayıt sayısı satırı yok.
+  final bool sheetHeader;
 
   /// Satırın sağına hizalanan düğmeler (ör. ara, ekle).
   final List<Widget> trailing;
@@ -138,6 +147,7 @@ class ListFilterBar extends StatelessWidget {
                   builder: (_) => _FilterSheet(
                     title: title,
                     unit: unit,
+                    header: sheetHeader,
                     sections: sections,
                     initial: {for (final s in list) s.key: _value(s)},
                     counts: counts,
@@ -187,6 +197,7 @@ class ListFilterBar extends StatelessWidget {
 
 class _FilterSheet extends StatefulWidget {
   const _FilterSheet({
+    this.header = true,
     required this.title,
     required this.unit,
     required this.sections,
@@ -196,6 +207,7 @@ class _FilterSheet extends StatefulWidget {
 
   final String title;
   final String unit;
+  final bool header;
   final List<ListFilterSection> Function(Map<String, String> values) sections;
   final Map<String, String> initial;
   final Future<ListFilterCounts> Function(Map<String, String> values) counts;
@@ -291,17 +303,18 @@ class _FilterSheetState extends State<_FilterSheet> {
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      Text(
-                        '${_counts?.of(s.key, o.$1) ?? '–'}',
-                        style: TextStyle(
-                          color: _v[s.key] == o.$1
-                              ? const Color(0xFF064E3B)
-                              : kAdminMuted,
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                          fontFeatures: const [FontFeature.tabularFigures()],
+                      if (s.showCounts)
+                        Text(
+                          '${_counts?.of(s.key, o.$1) ?? '–'}',
+                          style: TextStyle(
+                            color: _v[s.key] == o.$1
+                                ? const Color(0xFF064E3B)
+                                : kAdminMuted,
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
                         ),
-                      ),
                     ],
                   ),
                 ),
@@ -359,25 +372,27 @@ class _FilterSheetState extends State<_FilterSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  widget.title,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w800,
+          if (widget.header) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    widget.title,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
-              ),
-              Text(
-                '${_counts?.total ?? '–'} ${widget.unit}',
-                style: const TextStyle(color: kAdminMuted, fontSize: 12.5),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
+                Text(
+                  '${_counts?.total ?? '–'} ${widget.unit}',
+                  style: const TextStyle(color: kAdminMuted, fontSize: 12.5),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+          ],
           for (final s in widget.sections(_v)) ...[
             _caption(s.label),
             s.dropdown ? _dropdown(s) : _segments(s),
