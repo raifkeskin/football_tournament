@@ -3,8 +3,9 @@
 
 Kullanım: store_release_watch.py <sürüm> <derleme>   (ör. 1.0.8 257)
 
-- iOS: App Store Connect'te sürüm READY_FOR_SALE olunca (ve seçili derleme
-  <derleme> ise) admin'e Telegram. Ret gelirse de Telegram.
+- iOS: Apple onaylayınca (ACCEPTED / PROCESSING_FOR_APP_STORE / PENDING_*)
+  "iOS sürümü onaylandı", sürüm READY_FOR_SALE olunca (ve seçili derleme
+  <derleme> ise) "App Store'da yayında" Telegram'ı. Ret gelirse de Telegram.
 - Android: Play production kanalında <derleme> var VE Play Store sayfasındaki
   "Updated on" tarihi izleme başladığındaki tarihten farklıysa (= yeni sürüm
   mağazada yayında) admin'e Telegram. Play API inceleme durumunu vermediği
@@ -34,6 +35,8 @@ LABEL = 'com.ligmasasi.store-release-watch'
 CONF = os.path.expanduser('~/.config/football_tournament')
 ADMIN = 'dbda21cf-2015-43fb-87b1-cc3bf5a1e322'
 REJECTED = {'REJECTED', 'METADATA_REJECTED', 'INVALID_BINARY'}
+APPROVED = {'ACCEPTED', 'PENDING_DEVELOPER_RELEASE', 'PENDING_APPLE_RELEASE',
+            'PROCESSING_FOR_APP_STORE'}
 PLAY_PAGE = ('https://play.google.com/store/apps/details?id=com.ligmasasi.app'
              '&hl=en&gl=TR')
 
@@ -146,10 +149,18 @@ def main():
         print('ios:', version, state, 'derleme', sel, flush=True)
         if state == 'READY_FOR_SALE' and sel == build:
             set_latest('ios', build)
-            telegram(f"✅ iOS {version} ({build}) onaylandı ve App Store'da yayında. "
-                     "Uygulama içi güncelleme kartı açıldı.")
+            if st.get('ios_approved'):
+                telegram(f"📱 iOS {version} ({build}) App Store'da yayında. "
+                         "Uygulama içi güncelleme kartı açıldı.")
+            else:
+                telegram(f"✅ iOS sürümü onaylandı: {version} ({build}), App Store'da "
+                         "yayında. Uygulama içi güncelleme kartı açıldı.")
             st['ios_done'] = True
             st['ios_push'] = True
+        elif state in APPROVED and sel == build and not st.get('ios_approved'):
+            telegram(f"✅ iOS sürümü onaylandı: {version} ({build}). App Store'a "
+                     "çıkıyor; yayına girince ayrıca haber verilecek.")
+            st['ios_approved'] = True
         elif state in REJECTED:
             telegram(f"⚠️ iOS {version} ({build}) Apple tarafından reddedildi ({state}). "
                      "App Store Connect'e bakın.")
@@ -163,8 +174,9 @@ def main():
               'başlangıç', st['play_baseline'], flush=True)
         if in_prod and updated and updated != st['play_baseline']:
             set_latest('android', build)
-            telegram(f"✅ Android {version} ({build}) onaylandı ve Google Play'de yayında "
-                     f"(güncelleme tarihi {updated}). Uygulama içi güncelleme kartı açıldı.")
+            telegram(f"✅ Android sürümü onaylandı: {version} ({build}), Google Play'de "
+                     f"yayında (güncelleme tarihi {updated}). Uygulama içi güncelleme "
+                     "kartı açıldı.")
             st['android_done'] = True
             st['android_push'] = True
 

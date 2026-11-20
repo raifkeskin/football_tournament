@@ -5,7 +5,7 @@
   <key>ProgramArguments</key><array>
     <string>/usr/bin/python3</string><string>-I</string>
     <string>/Users/raifkeskin/football_tournament/tools/store_release_watch/store_release_watch.py</string>
-    <string>1.0.8</string><string>257</string>
+    <string>1.0.9</string><string>304</string>
   </array>
   <key>EnvironmentVariables</key><dict>
     <key>PATH</key><string>/opt/homebrew/bin:/usr/bin:/bin</string>
