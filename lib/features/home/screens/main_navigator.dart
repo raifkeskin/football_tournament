@@ -872,32 +872,33 @@ class _MenuDrawer extends StatelessWidget {
             summary.leagueId == ActiveTournament.currentLeagueId.value
         ? summary
         : null;
+    // Turnuvanın sosyal hesapları: turnuva kartının alt şeridinde.
     final socials = [
       if ((theme?.instagramUrl ?? '').isNotEmpty)
         (
           Icons.camera_alt_rounded,
-          const Color(0xFFE1306C),
+          const Color(0xFFF472B6),
           theme!.instagramUrl,
           'Instagram',
         ),
       if ((theme?.facebookUrl ?? '').isNotEmpty)
         (
           Icons.facebook,
-          const Color(0xFF1877F2),
+          const Color(0xFF60A5FA),
           theme!.facebookUrl,
           'Facebook',
         ),
       if ((theme?.youtubeUrl ?? '').isNotEmpty)
         (
           Icons.smart_display_rounded,
-          const Color(0xFFFF0000),
+          const Color(0xFFF87171),
           theme!.youtubeUrl,
           'YouTube',
         ),
       if ((theme?.websiteUrl ?? '').isNotEmpty)
         (
           Icons.language_rounded,
-          const Color(0xFF64748B),
+          const Color(0xFFCBD5E1),
           theme!.websiteUrl,
           'Web sitesi',
         ),
@@ -945,37 +946,10 @@ class _MenuDrawer extends StatelessWidget {
                         theme: theme,
                         season: sum?.season ?? '',
                         accent: accent,
+                        socials: socials,
+                        onSocial: _open,
                         onPick: (id) => onPickLeague?.call(id),
                       ),
-                      if (socials.isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            for (final (icon, color, url, label) in socials)
-                              Padding(
-                                padding: const EdgeInsets.only(right: 8),
-                                child: Material(
-                                  color: color,
-                                  shape: const CircleBorder(),
-                                  child: InkWell(
-                                    customBorder: const CircleBorder(),
-                                    onTap: () => _open(url),
-                                    child: SizedBox(
-                                      width: 30,
-                                      height: 30,
-                                      child: Icon(
-                                        icon,
-                                        size: 17,
-                                        color: Colors.white,
-                                        semanticLabel: label,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      ],
                       if (sum != null) ...[
                         const SizedBox(height: 10),
                         _summaryRow(sum),
@@ -2017,12 +1991,19 @@ class _TournamentPicker extends StatefulWidget {
     required this.season,
     required this.accent,
     required this.onPick,
+    this.socials = const [],
+    this.onSocial,
   });
 
   final TournamentTheme? theme;
   final String season;
   final Color accent;
   final ValueChanged<String> onPick;
+
+  /// (ikon, renk, bağlantı, ad): kartın altında ince çizgiyle ayrılmış
+  /// şeritte küçük kare düğmeler (kartın üstü listeyi açar).
+  final List<(IconData, Color, String, String)> socials;
+  final ValueChanged<String>? onSocial;
 
   @override
   State<_TournamentPicker> createState() => _TournamentPickerState();
@@ -2050,76 +2031,118 @@ class _TournamentPickerState extends State<_TournamentPicker> {
       children: [
         Material(
           color: Colors.black.withValues(alpha: 0.3),
+          clipBehavior: Clip.antiAlias,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
             side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
           ),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: canSwitch ? _toggle : null,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(9, 8, 8, 8),
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 38,
-                    height: 38,
-                    child: logo.isNotEmpty
-                        ? WebSafeImage(
-                            url: logo,
-                            width: 38,
-                            height: 38,
-                            fit: BoxFit.contain,
-                          )
-                        : const AppLogo(size: 36),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          t?.name ?? (canSwitch ? 'Turnuva seç' : kAppName),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontFamily: 'BarlowCondensed',
-                            fontWeight: FontWeight.w800,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              InkWell(
+                onTap: canSwitch ? _toggle : null,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(9, 8, 8, 8),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 38,
+                        height: 38,
+                        child: logo.isNotEmpty
+                            ? WebSafeImage(
+                                url: logo,
+                                width: 38,
+                                height: 38,
+                                fit: BoxFit.contain,
+                              )
+                            : const AppLogo(size: 36),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              t?.name ?? (canSwitch ? 'Turnuva seç' : kAppName),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontFamily: 'BarlowCondensed',
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white,
+                                fontSize: 18,
+                                height: 1.05,
+                              ),
+                            ),
+                            if (sub.isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                sub,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Color(0xBFFFFFFF),
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      if (canSwitch)
+                        AnimatedRotation(
+                          turns: _open ? 0.5 : 0,
+                          duration: const Duration(milliseconds: 200),
+                          child: const Icon(
+                            Icons.expand_more_rounded,
                             color: Colors.white,
-                            fontSize: 18,
-                            height: 1.05,
+                            size: 24,
+                            semanticLabel: 'Turnuva değiştir',
                           ),
                         ),
-                        if (sub.isNotEmpty) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            sub,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Color(0xBFFFFFFF),
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
+                    ],
                   ),
-                  if (canSwitch)
-                    AnimatedRotation(
-                      turns: _open ? 0.5 : 0,
-                      duration: const Duration(milliseconds: 200),
-                      child: const Icon(
-                        Icons.expand_more_rounded,
-                        color: Colors.white,
-                        size: 24,
-                        semanticLabel: 'Turnuva değiştir',
+                ),
+              ),
+              if (widget.socials.isNotEmpty)
+                Container(
+                  padding: const EdgeInsets.fromLTRB(9, 6, 9, 7),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      top: BorderSide(
+                        color: Colors.white.withValues(alpha: 0.12),
                       ),
                     ),
-                ],
-              ),
-            ),
+                  ),
+                  child: Row(
+                    children: [
+                      for (final (icon, color, url, label) in widget.socials)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: Material(
+                            color: Colors.white.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(8),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(8),
+                              onTap: () => widget.onSocial?.call(url),
+                              child: SizedBox(
+                                width: 30,
+                                height: 30,
+                                child: Icon(
+                                  icon,
+                                  size: 17,
+                                  color: color,
+                                  semanticLabel: label,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+            ],
           ),
         ),
         AnimatedSize(
