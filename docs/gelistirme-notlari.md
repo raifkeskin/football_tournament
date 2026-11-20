@@ -375,3 +375,13 @@ Uygulamada yapılan ve panele de dokunan değişiklikler buraya yazılır. Kulla
 - **Hemen kazanılan:** aynı TC'nin ikinci profile girilmesi engellenir; kendi kaydında eşleşme kolaylaşır. Yanlış girilen bekleyen TC admin tarafından silinebilir (görmeden).
 - **Mağaza:** TC zaten beyanlı, yeni veri türü yok. **KVKK:** aydınlatma metnine "TC'nizi turnuva yönetimi de girebilir, yalnız geri çevrilemez özet olarak saklanır" cümlesi (avukata sorulacak); "futbolcu TC'sini gönderdi" onay kutusu.
 - **Sıra:** 1.0.8 mağazaya çıktıktan sonra; önce form önizlemesi, onaydan sonra kod.
+
+## 37. Transfer ekranı, transfer kaydı ve "Transfer et" düğmesi — SONRA (2026-11-20)
+- **İstek:** İlk kadrolar verildikten sonra kadroya eklenen her oyuncu bir **transfer** olarak kaydedilsin ve bir **transfer ekranında** listelensin: nereden → nereye ve transfer tarihi. Boştaki oyuncu alındıysa "Serbest → GOP Autur" yazar; başka takımdan geldiyse "Eski takım → Yeni takım". İleride bu kayıtlar haber olarak da kullanılacak ("X, GOP Autur'a transfer oldu").
+- **"Transfer et" düğmesi (Kadroya Futbolcu Ekle):** Aynı turnuvada başka takımın kadrosundaki oyuncu, turnuvanın transfer tarihleri içindeyse listede takımıyla görünsün ve "Transfer et" düğmesi çıksın.
+- **Bugünkü sistem (2026-11-20):** Transfer dönemi kuralı hazır: `leagues.transfer_enabled` + `seasons.transfer_start_date / transfer_end_date`, kontrolü `roster_add_open()`. Ama:
+  - `roster_add_candidates` aynı sezonda başka takımda aktif olan oyuncuyu listeden **çıkarıyor**: transfer edilecek oyuncu bugün hiç görünmüyor.
+  - Oyuncuyu eski takımdan çıkarıp yeni takıma alan tek bir işlem yok (bugün eski takımdan çıkar + yeni takıma ekle ayrı ayrı).
+  - `season_team_players` yalnız is_active / created_at / updated_at tutuyor; **nereden geldiği ve transfer tarihi kaydı yok**.
+- **Gerekenler:** `player_transfers` tablosu (oyuncu, sezon, eski takım — boşsa serbest, yeni takım, tarih, yapan, onaylayan); tek bir transfer RPC'si (eski kadrodan çıkar + yeni kadroya ekle + kaydı yaz, transfer dönemi kontrolüyle); listede aynı turnuvadaki oyuncular takımıyla birlikte. Takım sorumlusu yaparsa mevcut kadro talebi gibi onaya düşer; eski takımın sorumlusuna bildirim. Transfer ekranı turnuva sayfasında (sezon + tarih sırası). Yeni özellik admin kapısı arkasında.
+- **Sıra:** önce önizleme (transfer ekranı + düğme), onaydan sonra kod. Haber kartı ayrı aşama.

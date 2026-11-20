@@ -548,9 +548,6 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
         ('other', 'Başka turnuvada'),
       ],
       defaultValue: 'all',
-      hint:
-          'Boşta: hiçbir turnuva kadrosunda değil. Başka turnuvada: başka '
-          'bir turnuvada oynuyor, bu turnuvaya da eklenebilir.',
     ),
     ListFilterSection(
       key: 'position',
@@ -563,13 +560,14 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
         ('Forvet', 'Forvet'),
       ],
       defaultValue: 'all',
-      hint: 'Tümü: mevkisi girilmemiş futbolcular da listelenir.',
+      showCounts: false,
     ),
     ListFilterSection(
       key: 'id',
       label: 'Kimlik',
       options: [('all', 'Hepsi'), ('ver', 'Kimliği onaylı')],
       defaultValue: 'all',
+      showCounts: false,
     ),
   ];
 
@@ -998,6 +996,8 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
             child: ListFilterBar(
               title: 'Futbolcuları filtrele',
               unit: 'futbolcu',
+              // Pencerede başlık ve sayı satırı yok (sade).
+              sheetHeader: false,
               trailing: topActions,
               sections: _sections,
               values: _filter,
