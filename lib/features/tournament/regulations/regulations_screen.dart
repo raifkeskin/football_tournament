@@ -1,3 +1,4 @@
+import 'package:football_tournament/core/services/season_category.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
@@ -125,13 +126,14 @@ class RegulationsShortcut {
     try {
       final rows = await Supabase.instance.client
           .from('seasons')
-          .select('id, name, regulations')
+          .select('id, name, regulations, is_active')
           .eq('league_id', leagueId)
+          .isFilter('deleted_at', null)
           .order('is_active', ascending: false)
-          .order('start_date', ascending: false)
-          .limit(1);
+          .order('start_date', ascending: false);
       if (_leagueId != leagueId || rows.isEmpty) return;
-      final row = rows.first;
+      // Birden çok aktif sezon (yaş kategorisi): seçili kategori.
+      final row = SeasonCategory.preferActive(leagueId, rows);
       current.value = RegulationsRef(
         leagueId: leagueId,
         seasonId: row['id'].toString(),

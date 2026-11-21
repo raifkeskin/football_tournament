@@ -94,48 +94,48 @@ class _HomeNewsStripState extends State<HomeNewsStrip> {
                   ),
                 )
               else
-              Padding(
-                padding: const EdgeInsets.fromLTRB(4, 18, 0, 8),
-                child: Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'HABERLER',
-                        style: TextStyle(
-                          fontFamily: 'Barlow',
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
-                          color: DashColors.muted,
-                          letterSpacing: 0.6,
-                        ),
-                      ),
-                    ),
-                    InkWell(
-                      onTap: () => openNewsList(
-                        context,
-                        leagueId: widget.leagueId,
-                        regionId: widget.regionId,
-                      ),
-                      borderRadius: BorderRadius.circular(8),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 4,
-                        ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 18, 0, 8),
+                  child: Row(
+                    children: [
+                      const Expanded(
                         child: Text(
-                          'Tümü ›',
+                          'HABERLER',
                           style: TextStyle(
                             fontFamily: 'Barlow',
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: accent,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: DashColors.muted,
+                            letterSpacing: 0.6,
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                      InkWell(
+                        onTap: () => openNewsList(
+                          context,
+                          leagueId: widget.leagueId,
+                          regionId: widget.regionId,
+                        ),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 4,
+                          ),
+                          child: Text(
+                            'Tümü ›',
+                            style: TextStyle(
+                              fontFamily: 'Barlow',
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: accent,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
               SizedBox(
                 height: 250,
                 child: PageView.builder(

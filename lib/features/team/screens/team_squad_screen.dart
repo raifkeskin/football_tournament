@@ -1,3 +1,4 @@
+import 'package:football_tournament/core/services/season_category.dart';
 import '../../identity/id_card_reader.dart';
 import '../../../core/utils/friendly_error.dart';
 import '../../identity/identity_access.dart';
@@ -1135,7 +1136,7 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
       final rows = await Supabase.instance.client
           .from('season_teams')
           .select(
-            'seasons!inner(id, season_year, start_date, is_default, '
+            'seasons!inner(id, name, season_year, start_date, is_default, '
             'deleted_at, leagues!inner(name, is_active))',
           )
           .eq('team_id', widget.teamId);
@@ -1153,7 +1154,11 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
             0;
         out[id] = TeamSeasonOption(
           id: id,
-          leagueName: (l['name'] ?? '').toString().trim(),
+          // Yaş kategorisi: "MASTERLAR LİGİ +40".
+          leagueName: SeasonCategory.withCategory(
+            (l['name'] ?? '').toString().trim(),
+            (s['name'] ?? '').toString(),
+          ),
           year: year,
           isDefault: s['is_default'] == true,
         );

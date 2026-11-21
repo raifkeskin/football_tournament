@@ -1,5 +1,6 @@
 import '../../../core/services/screen_trail.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import '../../../core/services/season_category.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show SystemNavigator;
 
@@ -952,6 +953,12 @@ class _MenuDrawer extends StatelessWidget {
                         onRegulations: theme != null ? onRegulations : null,
                         onPick: (id) => onPickLeague?.call(id),
                       ),
+                      if (theme != null)
+                        SeasonCategoryChips(
+                          leagueId: theme.leagueId,
+                          accent: accent,
+                          padding: const EdgeInsets.only(top: 8),
+                        ),
                       if (sum != null) ...[
                         const SizedBox(height: 10),
                         _summaryRow(sum),

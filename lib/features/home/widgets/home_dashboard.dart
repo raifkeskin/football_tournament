@@ -53,6 +53,7 @@ import '../../../core/push/notification_prefs.dart';
 import '../../../core/services/app_accent.dart';
 import '../../../core/utils/string_utils.dart';
 import '../../pro_scores/pro_scores.dart';
+import '../../../core/services/season_category.dart';
 
 /// Yeni tasarımın renk sistemi: temel renkler sabit, turnuva yalnızca ana ve
 /// vurgu rengini getirir, durum renkleri her turnuvada aynı.
@@ -379,6 +380,15 @@ class _HomeDashboardState extends State<HomeDashboard> {
   void initState() {
     super.initState();
     HomeDashboard.scrollTop.addListener(_toTop);
+    SeasonCategory.chosen.addListener(_onCategory);
+    // Birden çok kategorili turnuvada futbolcu kendi kategorisiyle açılır.
+    SeasonCategory.activeOf(widget.league.id).then((_) {
+      if (!mounted) return;
+      SeasonCategory.ensureDefault(
+        widget.league.id,
+        AppSession.of(context).value.playerId,
+      );
+    });
     _localWrites;
     // Başka ekranda değişen maç ana sayfada hemen görünsün.
     _localSub = SupabaseMatchService.localChanges.listen((_) {
@@ -424,8 +434,15 @@ class _HomeDashboardState extends State<HomeDashboard> {
     });
   }
 
+  /// Kategori (+40 / +47) değişince pano o sezonla yeniden yüklenir.
+  void _onCategory() {
+    if (!mounted) return;
+    setState(() => _loadedFor = null);
+  }
+
   @override
   void dispose() {
+    SeasonCategory.chosen.removeListener(_onCategory);
     HomeDashboard.scrollTop.removeListener(_toTop);
     _scroll.dispose();
     _tick?.cancel();
@@ -436,8 +453,11 @@ class _HomeDashboardState extends State<HomeDashboard> {
 
   String get _followKey => 'followed_team_${widget.league.id}';
 
-  String _cacheKey(AppSessionState session) =>
-      'dash_cache_${widget.league.id}_${session.user?.id ?? 'guest'}';
+  String _cacheKey(AppSessionState session) {
+    final cat = SeasonCategory.of(widget.league.id);
+    return 'dash_cache_${widget.league.id}_${session.user?.id ?? 'guest'}'
+        '${cat == null ? '' : '_$cat'}';
+  }
 
   void _ensureLoaded(AppSessionState session) {
     final key = _cacheKey(session);
@@ -622,13 +642,23 @@ class _HomeDashboardState extends State<HomeDashboard> {
     String leagueId,
     AppSessionState session,
   ) async {
-    final seasons = await _sb
-        .from('seasons')
-        .select('id, name, is_active, start_date')
-        .eq('league_id', leagueId)
-        .order('is_active', ascending: false)
-        .order('start_date', ascending: false)
-        .limit(1);
+    // Birden çok aktif sezon (yaş kategorisi) varsa seçili kategori.
+    final cat = SeasonCategory.of(leagueId);
+    final seasons = cat != null
+        ? await _sb
+              .from('seasons')
+              .select('id, name, is_active, start_date')
+              .eq('id', cat)
+              .limit(1)
+        : await _sb
+              .from('seasons')
+              .select('id, name, is_active, start_date')
+              .eq('league_id', leagueId)
+              .isFilter('deleted_at', null)
+              .order('is_active', ascending: false)
+              .order('start_date', ascending: false)
+              .order('name')
+              .limit(1);
     if (seasons.isEmpty) return {'season': null};
     final season = seasons.first;
     final seasonId = season['id'].toString();
@@ -1224,6 +1254,12 @@ class _HomeDashboardState extends State<HomeDashboard> {
           padding: EdgeInsets.only(top: top),
           // Bandın hemen altında dönen sponsor şeridi (sponsor yoksa boş).
           child: SponsorStrip(leagueId: widget.league.id),
+        ),
+        // Yaş kategorisi (+40 | +47): turnuvada birden çok aktif sezon varsa.
+        SeasonCategoryChips(
+          leagueId: widget.league.id,
+          accent: DashColors.accent(),
+          background: const Color(0xFF0F172A),
         ),
         // Profesyonel lig skorları: kayan şerit (admin; açılınca herkes).
         ValueListenableBuilder<bool>(
