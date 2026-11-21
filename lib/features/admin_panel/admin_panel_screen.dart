@@ -1,3 +1,4 @@
+import 'package:football_tournament/core/services/season_category.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -179,6 +180,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
 
   /// Seçili sekme; boşsa ekran maçı olan sekmeye geçer (önce Canlı).
   int _tab = 1;
+
+  /// Kişi sekmeyi kendisi seçti mi (seçmediyse canlı maç varken Canlı açılır).
+  bool _tabPicked = false;
 
   /// Tamamlanan haftalar (Haftanın Enleri sekmesi): hafta, bölge, bülten yayında mı.
   List<({int week, String regionId, String region, String? newsId})> _enler =
@@ -504,10 +508,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
           .isFilter('deleted_at', null)
           .order('start_date', ascending: false);
       if (seasons.isEmpty) return;
-      final season = seasons.firstWhere(
-        (x) => x['is_active'] == true,
-        orElse: () => seasons.first,
-      );
+      // Birden çok aktif sezon (yaş kategorisi): seçili kategori.
+      final season = SeasonCategory.preferActive(s.leagueId, seasons);
       final sid = season['id'].toString();
       final (matches, groups, news) = await (
         _sb
@@ -535,13 +537,15 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
         final e = stat.putIfAbsent((
           r,
           (m['week'] as num).toInt(),
-        ), () => [0, 0]);
+        ), () => [0, 0, 0]);
         final st = '${m['status']}';
         if (st == 'finished') {
           e[0]++;
         } else if (st != 'cancelled' && st != 'postponed') {
           e[1]++;
         }
+        // Başlamış maç (biten ya da canlı): yeni hafta oynanıyor mu.
+        if (st == 'finished' || st == 'live' || st == 'halftime') e[2]++;
       }
       final published = {
         for (final n in news)
@@ -582,6 +586,13 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
         final cur = latest[e.regionId];
         if (cur == null || e.week > cur.week) latest[e.regionId] = e;
       }
+      // Sonraki hafta oynanmaya başladıysa enler gösterilmez: Enler yalnız
+      // haftanın tüm maçları bittikten sonra, yeni hafta başlayana dek.
+      latest.removeWhere(
+        (r, e) => stat.entries.any(
+          (x) => x.key.$1 == r && x.key.$2 > e.week && x.value[2] > 0,
+        ),
+      );
       if (!mounted) return;
       // Bülten yayınlansa da kart bir sonraki hafta tamamlanana kadar
       // durur: enler buradan düzenlenir.
@@ -1106,6 +1117,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     ];
     // Maçı olmayan sekme seçilemez; seçili sekme boşsa sırayla Canlı,
     // Maç öncesi, Maç sonu, Sıradaki, Enler'den dolu olana geçilir.
+    // Canlı maç varken (sekme elle seçilmediyse) panel Canlı ile açılır.
+    if (!_tabPicked && counts[1] > 0) _tab = 1;
     if (counts[_tab] == 0) {
       for (final i in const [1, 0, 2, 3, 4]) {
         if (counts[i] > 0) {
@@ -1944,7 +1957,10 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                 // Enler sekmesinde anket kartı hep var (sayı 0 olsa da).
                 onTap: counts[i] == 0 && !(i == 4 && _showPolls)
                     ? null
-                    : () => setState(() => _tab = i),
+                    : () => setState(() {
+                        _tab = i;
+                        _tabPicked = true;
+                      }),
                 child: Container(
                   height: 48,
                   alignment: Alignment.center,
