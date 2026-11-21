@@ -449,9 +449,34 @@ class _DetailTab extends StatelessWidget {
       _ => 'İkinci sarıdan kırmızı',
     },
     'subst' => 'Oyuncu değişikliği',
-    'Var' => 'VAR · ${e.detail}',
+    'Var' => 'VAR · ${_varText(e.detail)}',
     _ => e.type,
   };
+
+  /// VAR kararının Türkçesi (API İngilizce yazar).
+  static String _varText(String d) {
+    final x = d.toLowerCase();
+    String why() => x.contains('offside')
+        ? ' (ofsayt)'
+        : x.contains('handball')
+        ? ' (el)'
+        : x.contains('foul')
+        ? ' (faul)'
+        : '';
+    if (x.contains('goal') &&
+        (x.contains('disallowed') || x.contains('cancelled'))) {
+      return 'Gol iptal${why()}';
+    }
+    if (x.contains('goal') && x.contains('confirmed')) return 'Gol onaylandı';
+    if (x.contains('penalty') && x.contains('confirmed')) {
+      return 'Penaltı verildi';
+    }
+    if (x.contains('penalty') && x.contains('cancelled')) {
+      return 'Penaltı iptal';
+    }
+    if (x.contains('card')) return 'Kart kararı değişti';
+    return d;
+  }
 
   static Widget icon(ProEvent e) {
     if (e.type == 'Goal') {
@@ -483,7 +508,7 @@ class _DetailTab extends StatelessWidget {
     final sub = e.type == 'Goal' && e.assist.isNotEmpty
         ? 'Asist: ${e.assist}'
         : e.type == 'subst' && e.assist.isNotEmpty
-        ? '⇄ ${e.assist}'
+        ? e.assist
         : label(e);
     final text = Flexible(
       child: Column(
@@ -503,7 +528,7 @@ class _DetailTab extends StatelessWidget {
           ),
           Text(
             sub,
-            maxLines: 1,
+            maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(color: kAdminMuted, fontSize: 11.5),
           ),
