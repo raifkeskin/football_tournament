@@ -1,3 +1,4 @@
+import 'package:football_tournament/core/services/season_category.dart';
 import 'package:flutter/foundation.dart';
 import '../../../../core/services/league_scope.dart';
 import '../../../../core/utils/table_feed.dart';
@@ -723,11 +724,8 @@ class SupabaseLeagueService implements ILeagueService {
     if (rows.isEmpty) {
       throw Exception('Turnuvanın sezonu yok; önce sezon eklenmeli.');
     }
-    final active = rows.firstWhere(
-      (s) => s['is_active'] == true,
-      orElse: () => rows.first,
-    );
-    return active['id'].toString();
+    // Birden çok aktif sezon (yaş kategorisi): seçili kategori.
+    return SeasonCategory.preferActive(leagueId, rows)['id'].toString();
   }
 
   NewsItem _newsFromRow(
@@ -1179,7 +1177,9 @@ class SupabaseLeagueService implements ILeagueService {
             'publish_until': publishUntil?.toUtc().toIso8601String(),
             'region_id': regionId,
             'link_url': linkUrl,
-            'headline': (headline ?? '').trim().isEmpty ? null : headline!.trim(),
+            'headline': (headline ?? '').trim().isEmpty
+                ? null
+                : headline!.trim(),
             'kicker': (kicker ?? '').isEmpty ? null : kicker,
           })
           .eq('id', id);

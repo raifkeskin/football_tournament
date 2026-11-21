@@ -173,8 +173,8 @@ class Season {
       ),
       verifiedIdMode: (v('verifiedIdMode', 'verified_id_mode') ?? 'any')
           .toString(),
-      verifiedIdRoster:
-          (v('verifiedIdRoster', 'verified_id_roster') ?? 'off').toString(),
+      verifiedIdRoster: (v('verifiedIdRoster', 'verified_id_roster') ?? 'off')
+          .toString(),
       requireVerifiedId: boolFrom(
         v('requireVerifiedId', 'require_verified_id'),
         fallback: false,

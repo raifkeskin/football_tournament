@@ -1,3 +1,4 @@
+import 'package:football_tournament/core/services/season_category.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -221,12 +222,8 @@ class _PollEditorScreenState extends State<PollEditorScreen> {
           _snack('Bu turnuvanın sezonu yok.');
           return;
         }
-        sid = seasons
-            .firstWhere(
-              (s) => s['is_active'] == true,
-              orElse: () => seasons.first,
-            )['id']
-            .toString();
+        // Birden çok aktif sezon (yaş kategorisi): seçili kategori.
+        sid = SeasonCategory.preferActive(leagueId, seasons)['id'].toString();
       }
       final (regions, groups, seasonTeams, matches) = await (
         _sb

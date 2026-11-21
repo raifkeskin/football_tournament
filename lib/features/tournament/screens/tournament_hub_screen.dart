@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../../../core/services/season_category.dart';
 
 import '../../../core/services/app_accent.dart';
 
@@ -320,7 +321,14 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
           ),
       ],
     );
-    if (picked != null) await _changeSeason(picked, groups);
+    if (picked != null) {
+      // Yaş kategorisi: seçim tüm ekranlarda ortak.
+      final s = seasons.where((x) => x.id == picked).firstOrNull;
+      if (s != null && s.isActive) {
+        SeasonCategory.choose(widget.leagueId, picked);
+      }
+      await _changeSeason(picked, groups);
+    }
   }
 
   static Color _color(String? hex, Color fallback) {

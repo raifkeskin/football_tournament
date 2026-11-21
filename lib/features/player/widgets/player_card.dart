@@ -1,3 +1,4 @@
+import 'package:football_tournament/core/services/season_category.dart';
 import 'dart:async';
 import '../../team/photos/league_photo_flow.dart';
 import 'dart:convert';
@@ -1295,7 +1296,11 @@ class _PlayerCardState extends State<PlayerCard> {
       current.add(
         _CurrentEntry(
           seasonId: sid,
-          leagueName: (league?['name'] ?? 'Turnuva').toString().trim(),
+          // Yaş kategorisi: "MASTERLAR LİGİ +40" (iki kategoride iki sekme).
+          leagueName: SeasonCategory.withCategory(
+            (league?['name'] ?? 'Turnuva').toString().trim(),
+            (row['name'] ?? '').toString(),
+          ),
           leagueLogo: (league?['logo_url'] ?? '').toString().trim(),
           teamId: tid,
           teamName: tid.isEmpty ? 'Boşta' : teamName[tid] ?? '',

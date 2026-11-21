@@ -150,9 +150,9 @@ class _LeagueFormatScreenState extends State<LeagueFormatScreen> {
       Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Kaydedilemedi: ${friendlyErrorText(e)}')));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Kaydedilemedi: ${friendlyErrorText(e)}')),
+        );
       }
     } finally {
       if (mounted) setState(() => _saving = false);

@@ -1,3 +1,4 @@
+import 'package:football_tournament/core/services/season_category.dart';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
@@ -251,10 +252,8 @@ class _WeeklyPickScreenState extends State<WeeklyPickScreen> {
         setState(() => _loading = false);
         return;
       }
-      final season = seasons.firstWhere(
-        (s) => s['is_active'] == true,
-        orElse: () => seasons.first,
-      );
+      // Birden çok aktif sezon (yaş kategorisi): seçili kategori.
+      final season = SeasonCategory.preferActive(leagueId, seasons);
       final sid = season['id'].toString();
       final (regions, groups, matches) = await (
         _sb
