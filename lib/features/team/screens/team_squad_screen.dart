@@ -56,6 +56,7 @@ import '../../../core/utils/team_colors.dart';
 import '../../videos/video_sections.dart' show TeamVideosTab;
 import '../widgets/team_page_tabs.dart';
 import '../widgets/squad_popups.dart';
+import '../widgets/team_adoption.dart';
 import '../../admin/services/approval_service.dart';
 
 import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
@@ -584,6 +585,29 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
   final Set<String> _playerPhotoFetchInFlight = {};
 
   bool _isTeamManager = false;
+
+  /// Kadronun uygulama katılımı (bandın şeridi); yetkisi olmayanda null.
+  TeamAdoption? _adoption;
+  String _adoptionKey = '';
+
+  /// Katılımı okur: önce bu oturumdaki önbellek, sonra sunucu. Görmeyecek
+  /// rolde istek atılmaz.
+  void _loadAdoption(String seasonId) {
+    final id = seasonId.trim();
+    if (id.isEmpty || !TeamAdoption.mayView(AppSession.of(context).value)) {
+      _adoptionKey = '';
+      if (_adoption != null) setState(() => _adoption = null);
+      return;
+    }
+    final key = '$id|${widget.teamId}';
+    _adoptionKey = key;
+    final cached = TeamAdoption.cached(id, widget.teamId);
+    if (!identical(cached, _adoption)) setState(() => _adoption = cached);
+    TeamAdoption.load(id, widget.teamId).then((a) {
+      if (!mounted || _adoptionKey != key) return;
+      setState(() => _adoption = a);
+    });
+  }
 
   /// Kadroda kimlik okut: onaylı oyuncular (kadro değişince ya da bir onay
   /// gelince yeniden okunur).
@@ -1955,6 +1979,7 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
   /// kadro yazma kuralıyla aynı: owns_season_team). Başka takımın sorumlusu
   /// ya da oyuncusu düzenleyemez. Admin ayrıca [build]'de.
   Future<void> _checkIfTeamManagerForTournament(String tournamentId) async {
+    _loadAdoption(tournamentId);
     final session = AppSession.of(context).value;
     final seasonId = tournamentId.trim();
     if (session.isAdmin || seasonId.isEmpty) {
@@ -2299,6 +2324,19 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                                             followTeamId: _ownTeam(context)
                                                 ? null
                                                 : widget.teamId,
+                                            adoption: _adoption,
+                                            onAdoptionTap: _adoption == null
+                                                ? null
+                                                : () {
+                                                    showTeamAdoptionDialog(
+                                                      context: context,
+                                                      data: _adoption!,
+                                                      title: titleTeam,
+                                                    );
+                                                    _loadAdoption(
+                                                      effectiveTournamentId,
+                                                    );
+                                                  },
                                             ageOf: (p) =>
                                                 _ageFromBirthDate(p.birthDate),
                                             // Paylaş şimdilik yalnızca admin ve
@@ -5206,7 +5244,14 @@ class _SquadSummaryCard extends StatelessWidget {
     this.secondColor,
     this.onShare,
     this.followTeamId,
+    this.adoption,
+    this.onAdoptionTap,
   });
+
+  /// Kadronun uygulama katılımı (yalnız yetkililere gelir); null ise şerit
+  /// yok.
+  final TeamAdoption? adoption;
+  final VoidCallback? onAdoptionTap;
 
   /// Takip yıldızı (Takip Listem); kendi takımında null.
   final String? followTeamId;
@@ -5470,6 +5515,8 @@ class _SquadSummaryCard extends StatelessWidget {
                 ],
               ),
             ),
+            if (adoption != null)
+              TeamAdoptionStrip(data: adoption!, onTap: onAdoptionTap),
             Material(
               color: const Color(0xFF0F172A).withValues(alpha: 0.55),
               child: InkWell(
