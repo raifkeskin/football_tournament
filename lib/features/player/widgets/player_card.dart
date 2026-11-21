@@ -1168,6 +1168,9 @@ class _PlayerCardState extends State<PlayerCard> {
     // Sezon başına oynadığı takım(lar); bu sezonun armaları için id ve logo.
     final teamsBySeason = <String, List<String>>{};
     final teamIdBySeason = <String, String>{};
+    // Yalnız aktif kadro kaydı: kadrodan çıkarılan oyuncu güncel sezonda
+    // "Boşta" görünür (arama ve esameyle aynı kural).
+    final activeTeamBySeason = <String, String>{};
     // Transfer döneminde aynı sezonda iki takımın kadrosunda olanlar için.
     final extraActiveTeams = <String, Set<String>>{};
     final teamName = <String, String>{};
@@ -1197,6 +1200,7 @@ class _PlayerCardState extends State<PlayerCard> {
         // Sezon içinde takım değiştirdiyse güncel (aktif) kayıt.
         if (l['is_active'] != false) {
           extraActiveTeams.putIfAbsent(sid, () => {}).add(tid);
+          activeTeamBySeason[sid] = tid;
         }
         if (l['is_active'] != false || !teamIdBySeason.containsKey(sid)) {
           teamIdBySeason[sid] = tid;
@@ -1287,14 +1291,14 @@ class _PlayerCardState extends State<PlayerCard> {
         continue;
       }
       final league = leagueById[(row['league_id'] ?? '').toString().trim()];
-      final tid = teamIdBySeason[sid] ?? '';
+      final tid = activeTeamBySeason[sid] ?? '';
       current.add(
         _CurrentEntry(
           seasonId: sid,
           leagueName: (league?['name'] ?? 'Turnuva').toString().trim(),
           leagueLogo: (league?['logo_url'] ?? '').toString().trim(),
           teamId: tid,
-          teamName: teamName[tid] ?? '',
+          teamName: tid.isEmpty ? 'Boşta' : teamName[tid] ?? '',
           teamLogo: teamLogo[tid] ?? '',
           sortKey: (row['start_date'] ?? row['name'] ?? '').toString(),
           totals: totalsBySeason[sid] ?? const _StatTotals(),
@@ -1395,9 +1399,15 @@ class _PlayerCardState extends State<PlayerCard> {
       // Kayıtlı ama maçı yok: yalnız aktif sezon ya da eski sezon istatistiği.
       final active = seasonById[sid]?['is_active'] == true;
       if (!active && !stats.fallbackSeasons.contains(sid)) continue;
+      // Aktif sezonda maçı yok ve kadrodan çıkarılmış: kariyerde o takım yok.
+      if (active &&
+          !stats.fallbackSeasons.contains(sid) &&
+          !activeTeamBySeason.containsKey(sid)) {
+        continue;
+      }
       addCareer(
         sid,
-        teamIdBySeason[sid] ?? '',
+        activeTeamBySeason[sid] ?? teamIdBySeason[sid] ?? '',
         totalsBySeason[sid] ?? const _StatTotals(),
       );
       for (final tid in extraActiveTeams[sid] ?? const <String>{}) {
