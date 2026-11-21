@@ -22,6 +22,7 @@ class AppSettings {
   static const _kWeeklyPicks = 'weekly_picks_enabled';
   static const _kWeekAwards = 'week_awards_enabled';
   static const _kPolls = 'polls_enabled';
+  static const _kProScores = 'pro_scores_enabled';
   static const _kPollsUsers = 'polls_users';
   static const _kPlayerPoster = 'player_poster_enabled';
   static const _kPlayerPosterUsers = 'player_poster_users';
@@ -132,6 +133,10 @@ class AppSettings {
   /// hesapları ([pollsUsers]). Veritabanı da aynı kuralı uygular
   /// (`polls_on()`, anket haberini okuma kuralı dahil).
   static final pollsEnabled = ValueNotifier<bool>(false);
+
+  /// Ana sayfada profesyonel lig skorları şeridi herkese açık mı; kapalıyken
+  /// yalnız admin görür.
+  static final proScoresEnabled = ValueNotifier<bool>(false);
 
   /// Anket kapalıyken de açık olan deneme hesapları (auth kullanıcı id'leri).
   static final pollsUsers = ValueNotifier<Set<String>>({});
@@ -335,6 +340,8 @@ class AppSettings {
           weekAwardsEnabled.value = r['value'] == true;
         } else if (r['key'] == _kPolls) {
           pollsEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kProScores) {
+          proScoresEnabled.value = r['value'] == true;
         } else if (r['key'] == _kPollsUsers) {
           final v = r['value'];
           pollsUsers.value = {
