@@ -1255,12 +1255,6 @@ class _HomeDashboardState extends State<HomeDashboard> {
           // Bandın hemen altında dönen sponsor şeridi (sponsor yoksa boş).
           child: SponsorStrip(leagueId: widget.league.id),
         ),
-        // Yaş kategorisi (+40 | +47): turnuvada birden çok aktif sezon varsa.
-        SeasonCategoryChips(
-          leagueId: widget.league.id,
-          accent: DashColors.accent(),
-          background: const Color(0xFF0F172A),
-        ),
         // Profesyonel lig skorları: kayan şerit (admin; açılınca herkes).
         ValueListenableBuilder<bool>(
           valueListenable: AppSettings.proScoresEnabled,

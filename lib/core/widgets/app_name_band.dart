@@ -10,6 +10,7 @@ import '../services/app_session.dart';
 import '../services/app_settings.dart';
 import '../services/follows.dart';
 import '../services/menu_v2.dart';
+import '../services/season_category.dart';
 import 'app_logo.dart';
 import 'notification_bell.dart';
 import 'web_safe_image.dart';
@@ -1389,7 +1390,37 @@ class _TournamentBand extends StatelessWidget {
                     ],
                     Flexible(
                       child: (subtitle ?? '').trim().isEmpty
-                          ? _BandTitle(_trUpper(theme.name))
+                          // Birden çok aktif sezon (yaş kategorisi): adın
+                          // altında seçilebilir kategori satırı.
+                          ? ValueListenableBuilder<int>(
+                              valueListenable: SeasonCategory.changes,
+                              builder: (context, _, _) =>
+                                  SeasonCategory.activeCached(
+                                        theme.leagueId,
+                                      ).length <
+                                      2
+                                  ? _BandTitle(_trUpper(theme.name))
+                                  : Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: Text(
+                                            _trUpper(theme.name),
+                                            maxLines: 1,
+                                            style: _BandTitle._style.copyWith(
+                                              fontSize: 15,
+                                              letterSpacing: 0.8,
+                                              height: 1.1,
+                                            ),
+                                          ),
+                                        ),
+                                        SeasonCategoryBandLine(
+                                          leagueId: theme.leagueId,
+                                        ),
+                                      ],
+                                    ),
+                            )
                           : Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [

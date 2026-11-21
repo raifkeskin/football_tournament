@@ -19,6 +19,9 @@ class SeasonCategory {
   /// turnuva id → seçilen sezon id.
   static final chosen = ValueNotifier<Map<String, String>>({});
 
+  /// Aktif sezon listesi ya da seçim değişti (bant yeniden çizilir).
+  static final changes = ValueNotifier<int>(0);
+
   static final Map<String, List<CategorySeason>> _active = {};
   static final Map<String, DateTime> _activeAt = {};
   static bool _loaded = false;
@@ -61,7 +64,7 @@ class SeasonCategory {
     try {
       final rows = await Supabase.instance.client
           .from('seasons')
-          .select('id, name, start_date')
+          .select('id, name, subtitle, start_date')
           .eq('league_id', leagueId)
           .eq('is_active', true)
           .isFilter('deleted_at', null)
@@ -69,10 +72,15 @@ class SeasonCategory {
           .order('name');
       final list = [
         for (final r in rows)
-          CategorySeason(id: '${r['id']}', name: '${r['name'] ?? ''}'),
+          CategorySeason(
+            id: '${r['id']}',
+            name: '${r['name'] ?? ''}',
+            subtitle: '${r['subtitle'] ?? ''}'.trim(),
+          ),
       ];
       _active[leagueId] = list;
       _activeAt[leagueId] = DateTime.now();
+      changes.value++;
       // Kayıtlı seçim artık doğrulanabilir: dinleyenler yeniden çizsin.
       if (chosen.value.containsKey(leagueId)) {
         chosen.value = Map.of(chosen.value);
@@ -98,6 +106,7 @@ class SeasonCategory {
   static Future<void> choose(String leagueId, String seasonId) async {
     if (chosen.value[leagueId] == seasonId) return;
     chosen.value = {...chosen.value, leagueId: seasonId};
+    changes.value++;
     if (GlobalFilter.leagueId.value == leagueId) {
       GlobalFilter.setSeason(seasonId);
     }
@@ -148,12 +157,115 @@ class SeasonCategory {
 }
 
 class CategorySeason {
-  const CategorySeason({required this.id, required this.name});
+  const CategorySeason({
+    required this.id,
+    required this.name,
+    this.subtitle = '',
+  });
 
   final String id;
   final String name;
 
-  String get label => SeasonCategory.labelOf(name);
+  /// Sezonun alt başlığı ("+47", "+47 Yaz Ligi"); yıl yazılmaz.
+  final String subtitle;
+
+  String get label =>
+      subtitle.isNotEmpty ? subtitle : SeasonCategory.labelOf(name);
+}
+
+/// Bantta turnuva adının altındaki kategori satırı ("+47 ▾"); dokununca
+/// kategoriler açılır. Turnuvada tek aktif sezon varsa hiç çizilmez.
+class SeasonCategoryBandLine extends StatelessWidget {
+  const SeasonCategoryBandLine({super.key, required this.leagueId});
+
+  final String leagueId;
+
+  Future<void> _pick(
+    BuildContext context,
+    List<CategorySeason> list,
+    String sel,
+  ) async {
+    final box = context.findRenderObject() as RenderBox?;
+    final overlay =
+        Navigator.of(context).overlay?.context.findRenderObject() as RenderBox?;
+    if (box == null || overlay == null) return;
+    final at = box.localToGlobal(Offset(0, box.size.height), ancestor: overlay);
+    final picked = await showMenu<String>(
+      context: context,
+      color: const Color(0xFF1E293B),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      position: RelativeRect.fromRect(
+        Rect.fromLTWH(at.dx, at.dy + 4, box.size.width, 0),
+        Offset.zero & overlay.size,
+      ),
+      items: [
+        for (final s in list)
+          PopupMenuItem<String>(
+            value: s.id,
+            child: Row(
+              children: [
+                Icon(
+                  s.id == sel
+                      ? Icons.radio_button_checked_rounded
+                      : Icons.radio_button_off_rounded,
+                  size: 18,
+                  color: s.id == sel ? Colors.white : Colors.white38,
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  s.label,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+    if (picked != null) await SeasonCategory.choose(leagueId, picked);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final list = SeasonCategory.activeCached(leagueId);
+    if (list.length < 2) return const SizedBox.shrink();
+    final sel =
+        SeasonCategory.of(leagueId, list.map((s) => s.id)) ?? list.first.id;
+    final cur = list.firstWhere((s) => s.id == sel, orElse: () => list.first);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _pick(context, list, sel),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
+                cur.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  height: 1.1,
+                  decoration: TextDecoration.none,
+                ),
+              ),
+            ),
+            const Icon(
+              Icons.expand_more_rounded,
+              size: 16,
+              color: Colors.white,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// Kategori çipleri (+40 | +47): turnuvanın birden çok aktif sezonu varsa
