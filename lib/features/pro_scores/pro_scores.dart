@@ -15,6 +15,7 @@ import '../../core/widgets/admin_page.dart';
 class ProMatch {
   const ProMatch({
     required this.id,
+    required this.leagueId,
     required this.leagueName,
     required this.kickoff,
     required this.status,
@@ -29,6 +30,7 @@ class ProMatch {
   });
 
   final int id;
+  final int leagueId;
   final String leagueName;
   final DateTime kickoff;
   final String status;
@@ -79,6 +81,7 @@ class ProMatch {
     int? n(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
     return ProMatch(
       id: n(r['fixture_id']) ?? 0,
+      leagueId: n(r['league_id']) ?? 0,
       leagueName: (r['league_name'] ?? '').toString(),
       kickoff: k,
       status: (r['status'] ?? 'NS').toString(),
@@ -346,7 +349,7 @@ class _ProScoresTickerState extends State<ProScoresTicker> {
                     padding: const EdgeInsets.symmetric(horizontal: 9),
                     color: live ? const Color(0xFFDC2626) : kAdminAccent,
                     child: Text(
-                      live ? 'CANLI' : 'SÜPER LİG',
+                      live ? 'CANLI' : 'BUGÜN',
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 10,
@@ -558,8 +561,20 @@ class _ProScoresScreenState extends State<ProScoresScreen> {
         valueListenable: ProScores.today,
         builder: (context, list, _) {
           final matches = list ?? const <ProMatch>[];
+          // Türkiye ligleri önce, sonra büyük 5 lig (bilinmeyen sona).
+          const order = [203, 204, 206, 2, 3, 848, 39, 140, 135, 78, 61];
+          int rank(int id) {
+            final i = order.indexOf(id);
+            return i < 0 ? order.length : i;
+          }
+
+          final sorted = [...matches]
+            ..sort((a, b) {
+              final c = rank(a.leagueId).compareTo(rank(b.leagueId));
+              return c != 0 ? c : a.kickoff.compareTo(b.kickoff);
+            });
           final byLeague = <String, List<ProMatch>>{};
-          for (final m in matches) {
+          for (final m in sorted) {
             (byLeague[m.leagueName] ??= []).add(m);
           }
           return RefreshIndicator(
