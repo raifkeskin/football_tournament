@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../app_navigator.dart';
 import 'global_filter.dart';
 
 /// Turnuvada aynı anda birden çok aktif sezon (yaş kategorisi: "2026
@@ -185,18 +186,25 @@ class SeasonCategoryBandLine extends StatelessWidget {
     List<CategorySeason> list,
     String sel,
   ) async {
+    // Bant gezginin (Navigator) üstünde çizilir: menü uygulamanın gezgini
+    // üzerinden açılır, konum gezginin katmanına göre hesaplanır.
+    final nav = appNavigatorKey.currentState;
     final box = context.findRenderObject() as RenderBox?;
-    final overlay =
-        Navigator.of(context).overlay?.context.findRenderObject() as RenderBox?;
-    if (box == null || overlay == null) return;
-    final at = box.localToGlobal(Offset(0, box.size.height), ancestor: overlay);
+    final overlay = nav?.overlay;
+    final overlayBox = overlay?.context.findRenderObject() as RenderBox?;
+    if (nav == null || overlay == null || box == null || overlayBox == null) {
+      return;
+    }
+    final at =
+        box.localToGlobal(Offset(0, box.size.height)) -
+        overlayBox.localToGlobal(Offset.zero);
     final picked = await showMenu<String>(
-      context: context,
+      context: overlay.context,
       color: const Color(0xFF1E293B),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       position: RelativeRect.fromRect(
         Rect.fromLTWH(at.dx, at.dy + 4, box.size.width, 0),
-        Offset.zero & overlay.size,
+        Offset.zero & overlayBox.size,
       ),
       items: [
         for (final s in list)
