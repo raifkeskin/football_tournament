@@ -9,6 +9,7 @@ import '../../core/services/app_settings.dart';
 import '../../core/utils/string_utils.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
+import 'pro_match_detail_screen.dart';
 
 /// Profesyonel lig maçı (sunucu `pro_matches`; API-Football'dan dakikada bir
 /// `pro_sync_tick` doldurur). Logo yok: takım rengi `pro_team_colors`.
@@ -27,7 +28,24 @@ class ProMatch {
     required this.homeGoals,
     required this.awayGoals,
     required this.events,
+    this.referee = '',
+    this.venue = '',
+    this.city = '',
+    this.round = '',
   });
+
+  final String referee;
+  final String venue;
+  final String city;
+
+  /// "Regular Season - 12" gibi; [weekText] okunur hâli.
+  final String round;
+
+  /// "12. Hafta" (bilinmiyorsa API'nin yazdığı).
+  String get weekText {
+    final m = RegExp(r'Regular Season - (\d+)').firstMatch(round);
+    return m == null ? round : '${m.group(1)}. Hafta';
+  }
 
   final int id;
   final int leagueId;
@@ -96,6 +114,10 @@ class ProMatch {
         for (final e in (r['events'] as List? ?? const []))
           if (e is Map) ProEvent.parse(e),
       ],
+      referee: (r['referee'] ?? '').toString(),
+      venue: (r['venue'] ?? '').toString(),
+      city: (r['city'] ?? '').toString(),
+      round: (r['round'] ?? '').toString(),
     );
   }
 }
@@ -484,7 +506,12 @@ class _ProScoresScreenState extends State<ProScoresScreen> {
     );
     return InkWell(
       borderRadius: BorderRadius.circular(14),
-      onTap: () => _showEvents(context, m),
+      onTap: () => Navigator.of(context).push(
+        MaterialPageRoute(
+          settings: const RouteSettings(name: 'ProMatchDetailScreen'),
+          builder: (_) => ProMatchDetailScreen(match: m),
+        ),
+      ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
         child: Row(
@@ -628,7 +655,7 @@ class _ProScoresScreenState extends State<ProScoresScreen> {
                   padding: EdgeInsets.only(top: 16),
                   child: Text(
                     'Skorlar maç sırasında birkaç dakikada bir güncellenir. '
-                    'Maça dokununca goller ve kartlar açılır.',
+                    'Maça dokununca olaylar, kadrolar ve istatistikler açılır.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: kAdminMuted, fontSize: 12),
                   ),
@@ -640,215 +667,4 @@ class _ProScoresScreenState extends State<ProScoresScreen> {
       ),
     );
   }
-}
-
-Future<void> _showEvents(BuildContext context, ProMatch m) {
-  String label(ProEvent e) => switch (e.type) {
-    'Goal' => switch (e.detail) {
-      'Penalty' => 'Penaltı golü',
-      'Own Goal' => 'Kendi kalesine',
-      'Missed Penalty' => 'Kaçan penaltı',
-      _ => 'Gol',
-    },
-    'Card' => switch (e.detail) {
-      'Yellow Card' => 'Sarı kart',
-      'Red Card' => 'Kırmızı kart',
-      _ => 'İkinci sarıdan kırmızı',
-    },
-    'subst' => 'Oyuncu değişikliği',
-    'Var' => 'VAR',
-    _ => e.type,
-  };
-  Widget icon(ProEvent e) {
-    if (e.type == 'Goal') {
-      return Icon(
-        Icons.sports_soccer_rounded,
-        size: 18,
-        color: e.detail == 'Missed Penalty' ? kAdminMuted : Colors.white,
-      );
-    }
-    if (e.type == 'Card') {
-      return Container(
-        width: 12,
-        height: 16,
-        decoration: BoxDecoration(
-          color: e.detail == 'Yellow Card'
-              ? const Color(0xFFFACC15)
-              : const Color(0xFFDC2626),
-          borderRadius: BorderRadius.circular(2),
-        ),
-      );
-    }
-    if (e.type == 'subst') {
-      return const Icon(Icons.swap_vert_rounded, size: 18, color: kAdminMuted);
-    }
-    return const Icon(Icons.tv_rounded, size: 16, color: kAdminMuted);
-  }
-
-  final events = [...m.events]
-    ..sort((a, b) {
-      final c = a.minute.compareTo(b.minute);
-      return c != 0 ? c : (a.extra ?? 0).compareTo(b.extra ?? 0);
-    });
-  return showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: const Color(0xFF0F172A),
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
-    ),
-    builder: (ctx) => ConstrainedBox(
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(ctx).height * 0.8,
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              m.leagueName.trUpper,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: kAdminMuted,
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 1,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    children: [
-                      ProTeamDot(teamId: m.homeId, size: 22),
-                      const SizedBox(height: 6),
-                      Text(
-                        m.homeName,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Column(
-                  children: [
-                    Text(
-                      m.notStarted ? '–' : m.scoreText,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 30,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    Text(
-                      m.statusText,
-                      style: TextStyle(
-                        color: m.isLive ? const Color(0xFFF87171) : kAdminMuted,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
-                Expanded(
-                  child: Column(
-                    children: [
-                      ProTeamDot(teamId: m.awayId, size: 22),
-                      const SizedBox(height: 6),
-                      Text(
-                        m.awayName,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            if (events.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                child: Text(
-                  m.notStarted
-                      ? 'Maç başlayınca goller ve kartlar burada görünür.'
-                      : 'Bu maçın olay ayrıntısı yok.',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: kAdminMuted),
-                ),
-              )
-            else
-              Flexible(
-                child: ListView(
-                  shrinkWrap: true,
-                  children: [
-                    for (final e in events)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        child: Row(
-                          textDirection: e.teamId == m.awayId
-                              ? TextDirection.rtl
-                              : TextDirection.ltr,
-                          children: [
-                            SizedBox(
-                              width: 44,
-                              child: Text(
-                                e.minuteText,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: kAdminAccent,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                            SizedBox(width: 24, child: Center(child: icon(e))),
-                            const SizedBox(width: 8),
-                            Flexible(
-                              child: Column(
-                                crossAxisAlignment: e.teamId == m.awayId
-                                    ? CrossAxisAlignment.end
-                                    : CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    e.player.isEmpty ? label(e) : e.player,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  Text(
-                                    [
-                                      label(e),
-                                      if (e.assist.isNotEmpty)
-                                        e.type == 'Goal'
-                                            ? 'asist ${e.assist}'
-                                            : e.assist,
-                                    ].join(' · '),
-                                    style: const TextStyle(
-                                      color: kAdminMuted,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-          ],
-        ),
-      ),
-    ),
-  );
 }

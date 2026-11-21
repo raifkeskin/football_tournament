@@ -2195,6 +2195,10 @@ class _PlayerToken extends StatelessWidget {
   }
 }
 
+/// Kadro sahasının çizimi; başka ekranlar da aynı sahayı kullanır
+/// (profesyonel maç detayı).
+class FullPitchPainter extends _FullPitchPainter {}
+
 class _FullPitchPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
