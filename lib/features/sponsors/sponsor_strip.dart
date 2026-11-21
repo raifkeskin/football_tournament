@@ -172,7 +172,7 @@ class SponsorStripTile extends StatelessWidget {
     final s = sponsor;
     return Container(
       color: Colors.white,
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+      padding: const EdgeInsets.fromLTRB(12, 3, 12, 3),
       // Şerit kendiliğinden döndüğü için sayfa noktaları gösterilmez.
       child: SizedBox(
         height: _SponsorMark.boxHeight,
@@ -254,8 +254,8 @@ class _SponsorMark extends StatelessWidget {
   /// ortasına hizalanır (başlığa binmeden).
   final double leadingWidth;
 
-  static const boxHeight = 48.0;
-  static const logoHeight = 40.0;
+  static const boxHeight = 36.0;
+  static const logoHeight = 30.0;
   static const logoMaxWidth = 84.0;
 
   TextStyle get _style => switch (sponsor.nameStyle) {
