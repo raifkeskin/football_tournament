@@ -18,6 +18,11 @@ const _card = Color(0xFF1E293B);
 class ProMatchDetailScreen extends StatefulWidget {
   const ProMatchDetailScreen({super.key, required this.match});
 
+  /// Testte: detay önbelleğini doldurur (sunucuya gitmeden çizim).
+  @visibleForTesting
+  static void debugSeed(int fixtureId, Map data) =>
+      _ProMatchDetailScreenState._cache[fixtureId] = data;
+
   final ProMatch match;
 
   @override
@@ -1369,6 +1374,8 @@ class _StatsTab extends StatelessWidget {
                                         ),
                                       )
                                     : Row(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
                                         children: [
                                           Expanded(
                                             flex: (hn * 100).round().clamp(
