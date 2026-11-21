@@ -113,11 +113,15 @@ class SuspendedPoster extends StatelessWidget {
               style: _cond(15, spacing: 1),
             ),
             if (data.subtitle.isNotEmpty)
-              Text(
-                data.subtitle.trUpper,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: _cond(12, color: Colors.white70, w: FontWeight.w600),
+              PosterSubtitleLines(
+                subtitle: data.subtitle,
+                gap: 1,
+                line: (t) => Text(
+                  t.trUpper,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: _cond(12, color: Colors.white70, w: FontWeight.w600),
+                ),
               ),
           ],
         ),

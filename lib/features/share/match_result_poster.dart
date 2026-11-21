@@ -226,16 +226,19 @@ class MatchResultPoster extends StatelessWidget {
               ),
               if (subtitle.trim().isNotEmpty) ...[
                 SizedBox(height: st.pick(5, 3)),
-                Text(
-                  subtitle.trim().trUpper,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: _cond(
-                    st.pick(14, 11.5),
-                    w: FontWeight.w700,
-                    color: _gold,
-                    spacing: 1.2,
-                    shadows: _shadow,
+                PosterSubtitleLines(
+                  subtitle: subtitle.trim(),
+                  line: (t) => Text(
+                    t.trUpper,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: _cond(
+                      st.pick(14, 11.5),
+                      w: FontWeight.w700,
+                      color: _gold,
+                      spacing: 1.2,
+                      shadows: _shadow,
+                    ),
                   ),
                 ),
               ],

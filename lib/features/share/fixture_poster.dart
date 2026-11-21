@@ -337,10 +337,13 @@ class FixturePoster extends StatelessWidget {
                 ),
                 if (subtitle.isNotEmpty) ...[
                   SizedBox(height: st.pick(3, 2)),
-                  Text(
-                    subtitle.trUpper,
-                    textAlign: TextAlign.center,
-                    style: _cond(st.pick(14, 12), color: _gold, spacing: 1.6),
+                  PosterSubtitleLines(
+                    subtitle: subtitle,
+                    line: (t) => Text(
+                      t.trUpper,
+                      textAlign: TextAlign.center,
+                      style: _cond(st.pick(14, 12), color: _gold, spacing: 1.6),
+                    ),
                   ),
                 ],
                 if (weekText.isNotEmpty) ...[

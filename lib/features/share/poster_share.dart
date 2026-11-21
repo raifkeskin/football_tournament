@@ -1366,3 +1366,55 @@ class PosterLogo extends StatelessWidget {
     );
   }
 }
+
+/// Afiş alt başlığı ve yaş kategorisi: "2026 Sezonu +47 Yaş Kategorisi ·
+/// 2. Hafta" → ("2026 Sezonu · 2. Hafta", "+47 Yaş Kategorisi"). Kategorisiz
+/// alt başlık aynen döner (ikinci değer boş).
+(String, String) posterSubtitleParts(String subtitle) {
+  var cat = '';
+  final out = <String>[];
+  for (final p in subtitle.split(' · ')) {
+    final m = RegExp(
+      r'^(\d{4} Sezonu)\s+(\+.+)$',
+      caseSensitive: false,
+    ).firstMatch(p.trim());
+    if (m != null && cat.isEmpty) {
+      out.add(m.group(1)!);
+      cat = m.group(2)!.trim();
+    } else {
+      out.add(p);
+    }
+  }
+  return (out.join(' · '), cat);
+}
+
+/// Afiş alt başlığı: kategori varsa ikinci satırda (uzun ad taşmasın).
+class PosterSubtitleLines extends StatelessWidget {
+  const PosterSubtitleLines({
+    super.key,
+    required this.subtitle,
+    required this.line,
+    this.align = CrossAxisAlignment.center,
+    this.gap = 2,
+  });
+
+  final String subtitle;
+  final Widget Function(String text) line;
+  final CrossAxisAlignment align;
+  final double gap;
+
+  @override
+  Widget build(BuildContext context) {
+    final (main, cat) = posterSubtitleParts(subtitle);
+    if (cat.isEmpty) return line(subtitle);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: align,
+      children: [
+        line(main),
+        SizedBox(height: gap),
+        line(cat),
+      ],
+    );
+  }
+}

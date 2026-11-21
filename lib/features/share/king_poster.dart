@@ -188,14 +188,21 @@ class _Head extends StatelessWidget {
                 style: _cond(st.pick(12, 11), spacing: 0.8),
               ),
               if (data.subtitle.isNotEmpty)
-                Text(
-                  data.subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: _cond(
-                    st.pick(10.5, 9.5),
-                    color: _muted,
-                    w: FontWeight.w600,
+                PosterSubtitleLines(
+                  subtitle: data.subtitle,
+                  align: center
+                      ? CrossAxisAlignment.center
+                      : CrossAxisAlignment.start,
+                  gap: 1,
+                  line: (t) => Text(
+                    t,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: _cond(
+                      st.pick(10.5, 9.5),
+                      color: _muted,
+                      w: FontWeight.w600,
+                    ),
                   ),
                 ),
             ],

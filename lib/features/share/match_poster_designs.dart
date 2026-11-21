@@ -793,11 +793,7 @@ class JerseysPoster extends StatelessWidget {
 
 /// Çapraz: zemin iki takımın rengine çapraz bölünür, büyük armalar.
 class SplitPoster extends StatelessWidget {
-  const SplitPoster({
-    super.key,
-    required this.info,
-    this.sponsors = const [],
-  });
+  const SplitPoster({super.key, required this.info, this.sponsors = const []});
 
   final MatchPosterInfo info;
 
@@ -833,8 +829,7 @@ class SplitPoster extends StatelessWidget {
       builder: (context, box) {
         final spH = PosterSponsorBand.heightOf(st, sponsors);
         final band =
-            st.pick(140.0, 104.0) +
-            (spH > 0 ? spH + st.pick(14.0, 10.0) : 0);
+            st.pick(140.0, 104.0) + (spH > 0 ? spH + st.pick(14.0, 10.0) : 0);
         return Stack(
           fit: StackFit.expand,
           children: [
