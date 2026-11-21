@@ -196,7 +196,24 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
       _groupsStream = ServiceLocator.leagueService.watchGroups(_seasonId!);
       _loadPlayoff(_seasonId!);
     }
+    SeasonCategory.chosen.addListener(_onCategory);
   }
+
+  List<Season> _lastSeasons = const [];
+  List<GroupModel> _lastGroups = const [];
+
+  /// Banttaki kategori (+40 / +47) değişince sayfa o sezona geçer.
+  void _onCategory() {
+    final c = SeasonCategory.chosen.value[widget.leagueId];
+    if (!mounted || c == null || c == _seasonId) return;
+    if (!_lastSeasons.any((s) => s.id == c)) return;
+    _changeSeason(c, _lastGroups);
+  }
+
+  static int _yearOf(Season s) =>
+      s.startDate?.year ??
+      int.tryParse(RegExp(r'\d{4}').firstMatch(s.name)?.group(0) ?? '') ??
+      0;
 
   /// Bu sayfanın rotası: bant içeriği (geri, turnuva kimliği, sezon) ona
   /// bağlanır.
@@ -204,6 +221,7 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
 
   @override
   void dispose() {
+    SeasonCategory.chosen.removeListener(_onCategory);
     LeagueSwitchScope.setPageBand(_route, null);
     _tabs.dispose();
     _fixtureShare.dispose();
@@ -220,6 +238,8 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
     List<GroupModel> groups,
   ) {
     _route = ModalRoute.of(context);
+    _lastSeasons = seasons;
+    _lastGroups = groups;
     if (league == null) return;
     final theme = TournamentTheme.fromRow({
       'id': league.id,
@@ -237,9 +257,10 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
         onBack: () => Navigator.of(context).maybePop(),
         trailing: season == null
             ? null
+            // Sağda yalnız yıl; aynı yılın kategorileri (+40 / +47) ortada.
             : _BandSeasonButton(
-                text: season.name,
-                canPick: seasons.length > 1,
+                text: '${_yearOf(season)}',
+                canPick: seasons.map(_yearOf).toSet().length > 1,
                 onTap: () => _pickSeason(seasons, groups),
               ),
       ),
@@ -278,7 +299,8 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
     });
   }
 
-  /// Sezon listesi: bandın altında, sağa yaslı açılır.
+  /// Yıl listesi: bandın altında, sağa yaslı açılır. Seçilen yılda birden
+  /// çok kategori varsa seçili kategori (yoksa ilk aktif) açılır.
   Future<void> _pickSeason(
     List<Season> seasons,
     List<GroupModel> groups,
@@ -287,7 +309,11 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
     final overlay =
         Navigator.of(context).overlay?.context.findRenderObject() as RenderBox?;
     if (band == null || overlay == null) return;
-    final picked = await showMenu<String>(
+    final years = seasons.map(_yearOf).toSet().toList()
+      ..sort((a, b) => b.compareTo(a));
+    final cur = seasons.where((s) => s.id == _seasonId).firstOrNull;
+    final curYear = cur == null ? null : _yearOf(cur);
+    final picked = await showMenu<int>(
       context: context,
       color: const Color(0xFF1E293B),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -296,21 +322,21 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
         Offset.zero & overlay.size,
       ),
       items: [
-        for (final s in seasons)
-          PopupMenuItem<String>(
-            value: s.id,
+        for (final y in years)
+          PopupMenuItem<int>(
+            value: y,
             child: Row(
               children: [
                 Icon(
-                  s.id == _seasonId
+                  y == curYear
                       ? Icons.radio_button_checked_rounded
                       : Icons.radio_button_off_rounded,
                   size: 18,
-                  color: s.id == _seasonId ? Colors.white : Colors.white38,
+                  color: y == curYear ? Colors.white : Colors.white38,
                 ),
                 const SizedBox(width: 10),
                 Text(
-                  s.name,
+                  '$y',
                   style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.w700,
@@ -321,14 +347,21 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
           ),
       ],
     );
-    if (picked != null) {
-      // Yaş kategorisi: seçim tüm ekranlarda ortak.
-      final s = seasons.where((x) => x.id == picked).firstOrNull;
-      if (s != null && s.isActive) {
-        SeasonCategory.choose(widget.leagueId, picked);
-      }
-      await _changeSeason(picked, groups);
-    }
+    if (picked == null || picked == curYear) return;
+    final ofYear = [
+      for (final s in seasons)
+        if (_yearOf(s) == picked) s,
+    ];
+    if (ofYear.isEmpty) return;
+    final chosen = SeasonCategory.of(widget.leagueId, [
+      for (final s in ofYear)
+        if (s.isActive) s.id,
+    ]);
+    final target =
+        chosen ??
+        ofYear.where((s) => s.isActive).firstOrNull?.id ??
+        ofYear.first.id;
+    await _changeSeason(target, groups);
   }
 
   static Color _color(String? hex, Color fallback) {

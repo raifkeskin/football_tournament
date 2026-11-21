@@ -743,17 +743,21 @@ Widget _crossHeader(
                 ),
               ),
               SizedBox(height: _xl(st, _X.subGap, lv)),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  subtitle.trUpper,
-                  maxLines: 1,
-                  style: _rubik(
-                    _xl(st, _X.subSize, lv),
-                    pal.sub,
-                    FontWeight.w800,
-                    ls: 0.5,
+              PosterSubtitleLines(
+                subtitle: subtitle,
+                align: CrossAxisAlignment.start,
+                line: (t) => FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    t.trUpper,
+                    maxLines: 1,
+                    style: _rubik(
+                      _xl(st, _X.subSize, lv),
+                      pal.sub,
+                      FontWeight.w800,
+                      ls: 0.5,
+                    ),
                   ),
                 ),
               ),
@@ -1226,17 +1230,21 @@ Widget _pillShell(
                                 ),
                               ),
                               SizedBox(height: st.pick(7, 5)),
-                              FittedBox(
-                                fit: BoxFit.scaleDown,
-                                alignment: Alignment.centerLeft,
-                                child: Text(
-                                  subtitle.trUpper,
-                                  maxLines: 1,
-                                  style: _rubik(
-                                    st.pick(13, 10.5),
-                                    Colors.white,
-                                    FontWeight.w700,
-                                    ls: 0.5,
+                              PosterSubtitleLines(
+                                subtitle: subtitle,
+                                align: CrossAxisAlignment.start,
+                                line: (t) => FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: Text(
+                                    t.trUpper,
+                                    maxLines: 1,
+                                    style: _rubik(
+                                      st.pick(13, 10.5),
+                                      Colors.white,
+                                      FontWeight.w700,
+                                      ls: 0.5,
+                                    ),
                                   ),
                                 ),
                               ),

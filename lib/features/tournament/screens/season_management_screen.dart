@@ -465,9 +465,9 @@ class SeasonManagementScreen extends StatelessWidget {
                             // Sezon adı başlangıç yılından otomatik gelir.
                             textRow(
                               Icons.short_text_rounded,
-                              'Alt Başlık',
+                              'Kategori Adı',
                               subtitleController,
-                              hint: 'Örn. Kış Ligi (isteğe bağlı)',
+                              hint: 'Örn. +40 Yaş Kategorisi (isteğe bağlı)',
                             ),
                             textRow(
                               Icons.flag_outlined,
