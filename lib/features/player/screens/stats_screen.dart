@@ -17,7 +17,6 @@ import '../../../core/utils/team_colors.dart';
 import '../../../core/services/app_session.dart';
 import '../../../core/services/app_settings.dart';
 import '../services/penalty_service.dart';
-import '../../../core/widgets/admin_form.dart';
 import '../../share/king_poster.dart';
 import '../../share/poster_background.dart';
 import '../../share/poster_share.dart';
@@ -294,6 +293,11 @@ class _MiniTeamLogo extends StatelessWidget {
 // ---------------------------------------------------------------------------
 
 Color get _accent => kAdminAccent;
+
+/// Krallık / cezalı afişinde bu cihazda son seçilen tasarım sekmesi.
+const _kKingDesignPref = 'king_poster_design';
+const _kSuspendedDesignPref = 'suspended_poster_design';
+String _suspendedPrefName(bool withPhoto) => withPhoto ? 'foto' : 'sade';
 const _card = Color(0xFF1E293B);
 const _muted = Color(0xFF94A3B8);
 const _gold = Color(0xFFFBBF24);
@@ -567,19 +571,9 @@ class _StatsTabsState extends State<_StatsTabs> {
   }
 
   Future<void> _share(_Category cat, List<_Ranked> rows) async {
-    final design = await showAdminOptionPicker<int>(
-      context: context,
-      title: '${cat.label} krallığı afişi',
-      items: const [1, 2],
-      labelBuilder: (d) => d == 1
-          ? 'Afiş 1 · Lider fotoğraflı liste'
-          : 'Afiş 2 · Fotoğraflı şeritler',
-      emptyText: '',
-    );
-    if (design == null || !mounted) return;
     final client = Supabase.instance.client;
     final groupId = widget.groupId;
-    final (league, season, groups) = await (
+    final (league, season, groups, savedDesign) = await (
       widget.leagueId == null
           ? Future<Map<String, dynamic>?>.value()
           : client
@@ -602,6 +596,12 @@ class _StatsTabsState extends State<_StatsTabs> {
                 .eq('season_id', widget.seasonId)
                 .isFilter('deleted_at', null)
                 .catchError((_) => <Map<String, dynamic>>[]),
+      PosterDesignTabs.saved(
+        _kKingDesignPref,
+        KingDesign.values,
+        (d) => d.slug,
+        KingDesign.leader,
+      ),
     ).wait;
     if (!mounted) return;
     // Sezonda tek grup varsa grup adı yazılmaz.
@@ -639,38 +639,49 @@ class _StatsTabsState extends State<_StatsTabs> {
       ],
     );
     final slug = cat.label.toLowerCase() == 'gol' ? 'gol' : 'asist';
-    await showPosterPreview(
-      context: context,
-      fileName: '${slug}_kralligi_afis$design',
-      title: '$title afişi',
-      formats: const [PosterFormat.post, PosterFormat.story],
-      imageUrls: [
-        data.leagueLogo,
-        for (final r in data.rows) ...[r.teamLogo, r.photoUrl],
-      ].where((u) => u.trim().isNotEmpty).toList(),
-      poster: design == 2 ? KingStripPoster(data: data) : null,
-      photoPoster: design == 1
-          ? (photo, frame) =>
-                KingPhotoPoster(data: data, photo: photo, frame: frame)
-          : null,
-      photoUrl: design == 1 ? data.rows.first.photoUrl : null,
-    );
+    // Tasarım pencerede sekme: Lider (fotoğraf seçilir) / Şerit.
+    final design = ValueNotifier(savedDesign);
+    final photoOn = ValueNotifier(savedDesign == KingDesign.leader);
+    void sync() => photoOn.value = design.value == KingDesign.leader;
+    design.addListener(sync);
+    try {
+      await showPosterPreview(
+        context: context,
+        fileName: '${slug}_kralligi',
+        fileNameOf: () => '${slug}_kralligi_${design.value.slug}',
+        title: '$title afişi',
+        formats: const [PosterFormat.post, PosterFormat.story],
+        imageUrls: [
+          data.leagueLogo,
+          for (final r in data.rows) ...[r.teamLogo, r.photoUrl],
+        ].where((u) => u.trim().isNotEmpty).toList(),
+        controls: PosterDesignTabs<KingDesign>(
+          value: design,
+          values: KingDesign.values,
+          label: (d) => d.label,
+          prefKey: _kKingDesignPref,
+          prefName: (d) => d.slug,
+        ),
+        poster: KingStripPoster(data: data),
+        photoPoster: (photo, frame) =>
+            KingPhotoPoster(data: data, photo: photo, frame: frame),
+        photoActive: photoOn,
+        photoUrl: data.rows.first.photoUrl,
+      );
+    } finally {
+      design.removeListener(sync);
+      design.dispose();
+      photoOn.dispose();
+    }
   }
 
   /// Cezalı afişi: tek kişide tekli, birden çok kişide liste afişi.
+  /// Fotoğraflı / fotoğrafsız pencerede sekme.
   Future<void> _shareSuspended(List<_Suspended> rows) async {
     if (rows.isEmpty) return;
-    final withPhoto = await showAdminOptionPicker<bool>(
-      context: context,
-      title: 'Afiş türü',
-      items: const [true, false],
-      labelBuilder: (v) => v ? 'Fotoğraflı' : 'Fotoğrafsız',
-      emptyText: '',
-    );
-    if (withPhoto == null || !mounted) return;
     final client = Supabase.instance.client;
     final groupId = widget.groupId;
-    final (league, season, groups) = await (
+    final (league, season, groups, savedPhoto) = await (
       widget.leagueId == null
           ? Future<Map<String, dynamic>?>.value()
           : client
@@ -693,6 +704,12 @@ class _StatsTabsState extends State<_StatsTabs> {
                 .eq('season_id', widget.seasonId)
                 .isFilter('deleted_at', null)
                 .catchError((_) => <Map<String, dynamic>>[]),
+      PosterDesignTabs.saved(
+        _kSuspendedDesignPref,
+        const [true, false],
+        _suspendedPrefName,
+        true,
+      ),
     ).wait;
     if (!mounted) return;
     final groupName = groups.length < 2
@@ -704,7 +721,19 @@ class _StatsTabsState extends State<_StatsTabs> {
                   '')
               .toString()
               .trim();
-    final data = SuspendedPosterData(
+    final posterRows = [
+      for (final r in rows)
+        SuspendedPosterRow(
+          photoUrl: r.player?.photoUrl ?? '',
+          name: r.name,
+          team: widget.teamById[r.teamId]?.name ?? '',
+          teamLogo: widget.teamById[r.teamId]?.logoUrl ?? '',
+          reason: r.reason,
+          remaining: r.remaining,
+          total: r.penalty.matchCount,
+        ),
+    ];
+    SuspendedPosterData dataOf(bool withPhoto) => SuspendedPosterData(
       leagueName: (league?['name'] ?? '').toString(),
       leagueLogo: (league?['logo_url'] ?? '').toString(),
       withPhoto: withPhoto,
@@ -712,30 +741,37 @@ class _StatsTabsState extends State<_StatsTabs> {
         (season?['name'] ?? '').toString().trim(),
         groupName,
       ].where((e) => e.isNotEmpty).join(' · '),
-      rows: [
-        for (final r in rows)
-          SuspendedPosterRow(
-            photoUrl: r.player?.photoUrl ?? '',
-            name: r.name,
-            team: widget.teamById[r.teamId]?.name ?? '',
-            teamLogo: widget.teamById[r.teamId]?.logoUrl ?? '',
-            reason: r.reason,
-            remaining: r.remaining,
-            total: r.penalty.matchCount,
-          ),
-      ],
+      rows: posterRows,
     );
-    await showPosterPreview(
-      context: context,
-      fileName: rows.length == 1 ? 'ceza_bildirimi' : 'cezalilar_listesi',
-      title: rows.length == 1 ? 'Ceza bildirimi' : 'Cezalılar listesi',
-      formats: const [PosterFormat.post, PosterFormat.story],
-      imageUrls: [
-        data.leagueLogo,
-        for (final r in data.rows) ...[r.teamLogo, if (withPhoto) r.photoUrl],
-      ].where((u) => u.trim().isNotEmpty).toList(),
-      poster: SuspendedPoster(data: data),
-    );
+    final withPhoto = ValueNotifier(savedPhoto);
+    final photoData = dataOf(true);
+    final plainData = dataOf(false);
+    try {
+      await showPosterPreview(
+        context: context,
+        fileName: rows.length == 1 ? 'ceza_bildirimi' : 'cezalilar_listesi',
+        title: rows.length == 1 ? 'Ceza bildirimi' : 'Cezalılar listesi',
+        formats: const [PosterFormat.post, PosterFormat.story],
+        imageUrls: [
+          photoData.leagueLogo,
+          for (final r in posterRows) ...[r.teamLogo, r.photoUrl],
+        ].where((u) => u.trim().isNotEmpty).toList(),
+        controls: PosterDesignTabs<bool>(
+          value: withPhoto,
+          values: const [true, false],
+          label: (v) => v ? 'Fotoğraflı' : 'Fotoğrafsız',
+          prefKey: _kSuspendedDesignPref,
+          prefName: _suspendedPrefName,
+        ),
+        poster: ValueListenableBuilder<bool>(
+          valueListenable: withPhoto,
+          builder: (_, v, _) =>
+              SuspendedPoster(data: v ? photoData : plainData),
+        ),
+      );
+    } finally {
+      withPhoto.dispose();
+    }
   }
 
   /// Turnuvada hiç maçın adamı seçilmediyse o sekme gösterilmez; Cezalı

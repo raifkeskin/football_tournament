@@ -63,6 +63,11 @@ const _kPrefScorers = 'poster_scorers';
 /// kullanılır, hiçbir yere kaydedilmez. Başlangıçta [photoUrl] (ör.
 /// oyuncunun profil fotoğrafı) kullanılır. Önizlemede fotoğraf sürüklenerek
 /// kaydırılır, iki parmakla yakınlaştırılır ([PhotoFrame]).
+///
+/// [photoActive] verilirse fotoğraf düğmeleri ve [photoPoster] yalnız
+/// değeri true iken kullanılır; false iken [poster] çizilir (ör. pencerede
+/// fotoğraflı / fotoğrafsız tasarım sekmesi). [fileNameOf] verilirse dosya
+/// adı paylaşım anında ondan okunur (seçili tasarımın adı).
 Future<bool?> showPosterPreview({
   required BuildContext context,
   String? backTitle,
@@ -82,6 +87,8 @@ Future<bool?> showPosterPreview({
   List<PosterFormat> formats = const [PosterFormat.story],
   bool scorersOption = false,
   bool rememberFormat = true,
+  ValueListenable<bool>? photoActive,
+  String Function()? fileNameOf,
 }) {
   return showDialog<bool>(
     context: context,
@@ -103,6 +110,8 @@ Future<bool?> showPosterPreview({
       formats: formats,
       scorersOption: scorersOption,
       rememberFormat: rememberFormat,
+      photoActive: photoActive,
+      fileNameOf: fileNameOf,
     ),
   );
 }
@@ -145,7 +154,15 @@ class _PosterPreviewDialog extends StatefulWidget {
     this.kind,
     this.backTitle,
     this.controls,
+    this.photoActive,
+    this.fileNameOf,
   });
+
+  /// false iken fotoğraf düğmeleri gizlenir ve [poster] çizilir.
+  final ValueListenable<bool>? photoActive;
+
+  /// Dosya adı (seçili tasarıma göre); yoksa [fileName].
+  final String Function()? fileNameOf;
 
   final String? backTitle;
   final Widget? controls;
@@ -210,7 +227,22 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    widget.photoActive?.addListener(_onPhotoActive);
+  }
+
+  void _onPhotoActive() {
+    if (mounted) setState(() {});
+  }
+
+  /// Fotoğraflı afiş şu an çiziliyor mu (tasarım sekmesine göre).
+  bool get _photoOn =>
+      widget.photoPoster != null && (widget.photoActive?.value ?? true);
+
+  @override
   void dispose() {
+    widget.photoActive?.removeListener(_onPhotoActive);
     _savedTimer?.cancel();
     super.dispose();
   }
@@ -456,7 +488,8 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
   }
 
   String get _name =>
-      '${widget.fileName}${_format == PosterFormat.post ? '_gonderi' : ''}';
+      '${widget.fileNameOf?.call() ?? widget.fileName}'
+      '${_format == PosterFormat.post ? '_gonderi' : ''}';
 
   Future<void> _share() async {
     setState(() {
@@ -766,8 +799,7 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                     ),
                   ),
                 ),
-              if (widget.photoPoster != null &&
-                  widget.photoChoices.length > 1) ...[
+              if (_photoOn && widget.photoChoices.length > 1) ...[
                 SizedBox(
                   height: 56,
                   child: ListView.separated(
@@ -807,7 +839,7 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                 ),
                 const SizedBox(height: 10),
               ],
-              if (widget.photoPoster != null) ...[
+              if (_photoOn) ...[
                 Row(
                   children: [
                     if (_hasChoices) ...[
@@ -919,8 +951,7 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                             : LayoutBuilder(
                                 builder: (context, box) => RawGestureDetector(
                                   gestures: {
-                                    if (widget.photoPoster != null &&
-                                        _photo != null)
+                                    if (_photoOn && _photo != null)
                                       _EagerScale:
                                           GestureRecognizerFactoryWithHandlers<
                                             _EagerScale
@@ -948,10 +979,12 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                                             child: PosterBackground(
                                               image: _background,
                                               child:
-                                                  widget.photoPoster?.call(
-                                                    _photo,
-                                                    _frame,
-                                                  ) ??
+                                                  (_photoOn
+                                                      ? widget.photoPoster!(
+                                                          _photo,
+                                                          _frame,
+                                                        )
+                                                      : null) ??
                                                   widget.poster ??
                                                   const SizedBox(),
                                             ),
@@ -1120,6 +1153,108 @@ class PosterControlRow extends StatelessWidget {
         ),
         Expanded(child: child),
       ],
+    );
+  }
+}
+
+/// Afiş penceresinde "Tasarım" satırı: kısa adlı sekmeler (ör. Lider /
+/// Şerit, Fotoğraflı / Fotoğrafsız). Seçim [value]'da tutulur; [prefKey]
+/// verilirse bu cihazda son seçilen sekme saklanır (okumak için [saved]).
+class PosterDesignTabs<T> extends StatelessWidget {
+  const PosterDesignTabs({
+    super.key,
+    required this.value,
+    required this.values,
+    required this.label,
+    this.prefKey,
+    this.prefName,
+  });
+
+  final ValueNotifier<T> value;
+  final List<T> values;
+  final String Function(T) label;
+  final String? prefKey;
+
+  /// Cihazda saklanan ad (varsayılan [label]).
+  final String Function(T)? prefName;
+
+  /// [key]'de saklanan sekme; yoksa ya da okunamazsa [fallback].
+  static Future<S> saved<S>(
+    String key,
+    List<S> values,
+    String Function(S) name,
+    S fallback,
+  ) async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      final v = p.getString(key);
+      return values.where((e) => name(e) == v).firstOrNull ?? fallback;
+    } catch (_) {
+      return fallback;
+    }
+  }
+
+  void _select(T v) {
+    value.value = v;
+    final key = prefKey;
+    if (key == null) return;
+    final n = (prefName ?? label)(v);
+    SharedPreferences.getInstance()
+        .then((p) => p.setString(key, n))
+        .catchError((_) => true);
+  }
+
+  Widget _tab(T v, bool selected) => Material(
+    color: Colors.transparent,
+    child: Ink(
+      decoration: BoxDecoration(
+        color: selected
+            ? kAdminAccent.withValues(alpha: 0.16)
+            : Colors.white.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: selected ? kAdminAccent : Colors.white.withValues(alpha: 0.12),
+        ),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => _select(v),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+          child: Text(
+            label(v),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: selected ? Colors.white : Colors.white70,
+              fontWeight: FontWeight.w800,
+              fontSize: 14,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<T>(
+      valueListenable: value,
+      builder: (context, current, _) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: PosterControlRow(
+          label: 'Tasarım',
+          child: Row(
+            children: [
+              for (var i = 0; i < values.length; i++) ...[
+                if (i > 0) const SizedBox(width: 8),
+                Expanded(child: _tab(values[i], values[i] == current)),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
