@@ -2327,12 +2327,16 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                                             adoption: _adoption,
                                             onAdoptionTap: _adoption == null
                                                 ? null
-                                                : () {
-                                                    showTeamAdoptionDialog(
+                                                : () async {
+                                                    await showTeamAdoptionDialog(
                                                       context: context,
                                                       data: _adoption!,
                                                       title: titleTeam,
+                                                      seasonId:
+                                                          effectiveTournamentId,
+                                                      teamId: widget.teamId,
                                                     );
+                                                    if (!mounted) return;
                                                     _loadAdoption(
                                                       effectiveTournamentId,
                                                     );
