@@ -52,6 +52,7 @@ import '../../../core/utils/team_name.dart';
 import '../../../core/push/notification_prefs.dart';
 import '../../../core/services/app_accent.dart';
 import '../../../core/utils/string_utils.dart';
+import '../../pro_scores/pro_scores.dart';
 
 /// Yeni tasarımın renk sistemi: temel renkler sabit, turnuva yalnızca ana ve
 /// vurgu rengini getirir, durum renkleri her turnuvada aynı.
@@ -1223,6 +1224,14 @@ class _HomeDashboardState extends State<HomeDashboard> {
           padding: EdgeInsets.only(top: top),
           // Bandın hemen altında dönen sponsor şeridi (sponsor yoksa boş).
           child: SponsorStrip(leagueId: widget.league.id),
+        ),
+        // Profesyonel lig skorları: kayan şerit (admin; açılınca herkes).
+        ValueListenableBuilder<bool>(
+          valueListenable: AppSettings.proScoresEnabled,
+          builder: (context, _, _) =>
+              ProScores.visibleFor(AppSession.of(context).value)
+              ? const ProScoresTicker()
+              : const SizedBox.shrink(),
         ),
         // Yönetim Paneli'ne geçiş: sponsor şeridinin altında ince şerit.
         ListenableBuilder(
