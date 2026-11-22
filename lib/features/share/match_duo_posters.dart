@@ -163,7 +163,7 @@ class _DuoPhotoAreaState extends State<_DuoPhotoArea> {
                         (f.align.x - delta.dx * kx).clamp(-1.0, 1.0),
                         (f.align.y - delta.dy * ky).clamp(-1.0, 1.0),
                       ),
-                      zoom: (_zoomStart * d.scale).clamp(0.5, 3.0),
+                      zoom: (_zoomStart * d.scale).clamp(0.3, 3.0),
                     ),
                   );
                 },

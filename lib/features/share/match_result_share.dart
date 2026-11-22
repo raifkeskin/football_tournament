@@ -174,7 +174,7 @@ Future<void> showMatchResultShare({
       photoChoices: photos,
       choicesTitle: 'MAÇ FOTOĞRAFLARI',
       photoActive: _PhotoActive(design),
-      minZoom: 0.5,
+      minZoom: 0.3,
       instagramPost: (ctx, png) =>
           _instagramPost(ctx, png: png, photos: photos, caption: caption),
     );
