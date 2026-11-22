@@ -543,7 +543,17 @@ class MatchCrossData {
     this.primary,
     this.secondary,
     this.sponsors = const [],
+    this.week,
+    this.homeScore,
+    this.awayScore,
   });
+
+  /// Hafta (fotoğraflı afişlerde "4. HAFTA").
+  final int? week;
+
+  /// Skor rakamları (fotoğraflı afişler ayrı çizer).
+  final int? homeScore;
+  final int? awayScore;
 
   final String leagueName;
   final String leagueLogo;
@@ -587,6 +597,9 @@ class MatchCrossData {
     primary: primary,
     secondary: secondary,
     sponsors: list,
+    week: week,
+    homeScore: homeScore,
+    awayScore: awayScore,
   );
 }
 

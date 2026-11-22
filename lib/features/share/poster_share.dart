@@ -89,6 +89,7 @@ Future<bool?> showPosterPreview({
   bool rememberFormat = true,
   ValueListenable<bool>? photoActive,
   String Function()? fileNameOf,
+  Future<void> Function(BuildContext context, Uint8List png)? instagramPost,
 }) {
   return showDialog<bool>(
     context: context,
@@ -112,6 +113,7 @@ Future<bool?> showPosterPreview({
       rememberFormat: rememberFormat,
       photoActive: photoActive,
       fileNameOf: fileNameOf,
+      instagramPost: instagramPost,
     ),
   );
 }
@@ -155,11 +157,17 @@ class _PosterPreviewDialog extends StatefulWidget {
     this.backTitle,
     this.controls,
     this.photoActive,
+    this.instagramPost,
     this.fileNameOf,
   });
 
   /// false iken fotoğraf düğmeleri gizlenir ve [poster] çizilir.
   final ValueListenable<bool>? photoActive;
+
+  /// Gönderi boyutunda Instagram düğmesi bunu çağırır (ör. afiş + maç
+  /// fotoğraflarıyla çoklu gönderi adımı); yoksa yalnız afiş açılır.
+  final Future<void> Function(BuildContext context, Uint8List png)?
+  instagramPost;
 
   /// Dosya adı (seçili tasarıma göre); yoksa [fileName].
   final String Function()? fileNameOf;
@@ -523,6 +531,10 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
     });
     try {
       final bytes = await _png();
+      if (_format == PosterFormat.post && widget.instagramPost != null) {
+        if (mounted) await widget.instagramPost!(context, bytes);
+        return;
+      }
       final ok = await InstagramShare.share(
         bytes,
         story: _format == PosterFormat.story,

@@ -14,6 +14,7 @@ import 'poster_background.dart';
 import 'poster_share.dart';
 
 part 'fixture_poster_designs.dart';
+part 'match_photo_posters.dart';
 
 /// Puan durumu afişinin tasarımı. [classic] bugünkü afiş
 /// ([StandingsPoster]); [cross] ve [pill] sponsorlu yeni tasarımlar.
