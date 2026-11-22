@@ -243,6 +243,22 @@ class _CarouselDialogState extends State<_CarouselDialog> {
     });
   }
 
+  /// Fotoğrafı tam ekran açar: kaydırarak diğerlerine geçilir, iki
+  /// parmakla yakınlaşır; "Seç / Çıkar" sıraya ekler ya da çıkarır.
+  Future<void> _zoom(String url) async {
+    await showDialog<void>(
+      context: context,
+      barrierColor: Colors.black,
+      builder: (_) => _PhotoViewer(
+        photos: widget.photos,
+        initial: widget.photos.indexOf(url),
+        order: (u) => _picked.contains(u) ? _picked.indexOf(u) + 2 : null,
+        toggle: _toggle,
+        full: () => _picked.length >= _max,
+      ),
+    );
+  }
+
   Future<void> _open() async {
     setState(() {
       _busy = true;
@@ -370,7 +386,7 @@ class _CarouselDialogState extends State<_CarouselDialog> {
               Image.network(
                 u,
                 fit: BoxFit.cover,
-                cacheWidth: 260,
+                cacheWidth: 360,
                 errorBuilder: (_, _, _) =>
                     const ColoredBox(color: Colors.white10),
               ),
@@ -380,6 +396,25 @@ class _CarouselDialogState extends State<_CarouselDialog> {
                 child: _picked.contains(u)
                     ? _badge('${_picked.indexOf(u) + 2}')
                     : _badge('', empty: true),
+              ),
+              // Büyüteç: tam ekran açar, oradan da seçilir.
+              Positioned(
+                left: 2,
+                bottom: 2,
+                child: IconButton(
+                  onPressed: _busy ? null : () => _zoom(u),
+                  visualDensity: VisualDensity.compact,
+                  style: IconButton.styleFrom(
+                    backgroundColor: Colors.black.withValues(alpha: 0.55),
+                    minimumSize: const Size(30, 30),
+                    padding: EdgeInsets.zero,
+                  ),
+                  icon: const Icon(
+                    Icons.zoom_in_rounded,
+                    color: Colors.white,
+                    size: 18,
+                  ),
+                ),
               ),
             ],
           ),
@@ -436,7 +471,7 @@ class _CarouselDialogState extends State<_CarouselDialog> {
               const SizedBox(height: 8),
               Expanded(
                 child: GridView.count(
-                  crossAxisCount: 4,
+                  crossAxisCount: 3,
                   mainAxisSpacing: 5,
                   crossAxisSpacing: 5,
                   childAspectRatio: 4 / 5,
@@ -587,6 +622,150 @@ class _CarouselDialogState extends State<_CarouselDialog> {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Tam ekran fotoğraf: yana kaydırarak gezilir, iki parmakla yakınlaşır;
+/// alttaki düğme fotoğrafı gönderiye ekler ya da çıkarır.
+class _PhotoViewer extends StatefulWidget {
+  const _PhotoViewer({
+    required this.photos,
+    required this.initial,
+    required this.order,
+    required this.toggle,
+    required this.full,
+  });
+
+  final List<String> photos;
+  final int initial;
+
+  /// Seçiliyse gönderideki sırası (afiş 1), değilse null.
+  final int? Function(String url) order;
+  final void Function(String url) toggle;
+
+  /// 9 fotoğraf seçildi mi.
+  final bool Function() full;
+
+  @override
+  State<_PhotoViewer> createState() => _PhotoViewerState();
+}
+
+class _PhotoViewerState extends State<_PhotoViewer> {
+  late final _page = PageController(
+    initialPage: widget.initial.clamp(0, 1 << 20),
+  );
+  late int _i = widget.initial.clamp(0, widget.photos.length - 1);
+
+  @override
+  void dispose() {
+    _page.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final url = widget.photos[_i];
+    final order = widget.order(url);
+    final safe = MediaQuery.paddingOf(context);
+    final blocked = order == null && widget.full();
+    return Dialog.fullscreen(
+      backgroundColor: Colors.black,
+      child: Stack(
+        children: [
+          PageView.builder(
+            controller: _page,
+            itemCount: widget.photos.length,
+            onPageChanged: (i) => setState(() => _i = i),
+            itemBuilder: (_, i) => InteractiveViewer(
+              maxScale: 4,
+              child: Center(
+                child: Image.network(
+                  widget.photos[i],
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) => const Icon(
+                    Icons.broken_image_outlined,
+                    color: Colors.white38,
+                    size: 48,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            top: safe.top + 8,
+            left: 8,
+            right: 8,
+            child: Row(
+              children: [
+                IconButton(
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close_rounded, color: Colors.white),
+                ),
+                const Spacer(),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.5),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '${_i + 1} / ${widget.photos.length}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                const SizedBox(width: 48),
+              ],
+            ),
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: safe.bottom + 20,
+            child: Center(
+              child: FilledButton.icon(
+                onPressed: blocked
+                    ? null
+                    : () => setState(() => widget.toggle(url)),
+                icon: Icon(
+                  order == null
+                      ? Icons.add_circle_outline_rounded
+                      : Icons.remove_circle_outline_rounded,
+                ),
+                label: Text(
+                  order == null
+                      ? (blocked ? '9 fotoğraf seçildi' : 'Seç')
+                      : '$order. sırada · Çıkar',
+                ),
+                style: FilledButton.styleFrom(
+                  backgroundColor: order == null
+                      ? kAdminAccent
+                      : Colors.black.withValues(alpha: 0.6),
+                  foregroundColor: Colors.white,
+                  side: order == null
+                      ? null
+                      : const BorderSide(color: Colors.white),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 14,
+                  ),
+                  textStyle: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
