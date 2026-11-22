@@ -390,7 +390,7 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
           (_frame.align.x - d.focalPointDelta.dx * k).clamp(-1.0, 1.0),
           (_frame.align.y - d.focalPointDelta.dy * k).clamp(-1.0, 1.0),
         ),
-        zoom: (_zoomStart * d.scale).clamp(widget.minZoom, 3.0),
+        zoom: (_zoomStart * d.scale).clamp(widget.minZoom, 3.0).toDouble(),
       );
     });
   }
@@ -1438,10 +1438,11 @@ class PosterSubtitleLines extends StatelessWidget {
   }
 }
 
-/// Kadrajlı fotoğraf: alanı kaplar (cover), [PhotoFrame.zoom] ile büyür;
-/// 1'in altına küçültülünce fotoğrafın tamamı görünür, kalan yeri aynı
-/// fotoğrafın bulanık ve koyulaştırılmış hali doldurur (boşluk kalmaz).
-class PosterZoomedPhoto extends StatelessWidget {
+/// Kadrajlı fotoğraf. zoom 1'de alanı kaplar (cover), büyütünce taşan kısım
+/// kayar; 1'in altında fotoğrafın kendisi küçülür (kırpılmış hali değil),
+/// en küçükte tamamı görünür ve kalan yeri aynı fotoğrafın bulanık hali
+/// doldurur. Konum [PhotoFrame.align] ile (taşan ya da boş kalan eksende).
+class PosterZoomedPhoto extends StatefulWidget {
   const PosterZoomedPhoto({
     super.key,
     required this.image,
@@ -1452,36 +1453,111 @@ class PosterZoomedPhoto extends StatelessWidget {
   final ImageProvider image;
   final PhotoFrame frame;
 
-  /// Alan ölçüsü (verilmezse alanı doldurur).
+  /// Alan ölçüsü (verilmezse yerleştiği alan).
   final Size? size;
 
   @override
+  State<PosterZoomedPhoto> createState() => _PosterZoomedPhotoState();
+}
+
+class _PosterZoomedPhotoState extends State<PosterZoomedPhoto> {
+  ImageStream? _stream;
+  ImageStreamListener? _listener;
+
+  /// Fotoğrafın en / boy oranı (çözülene dek bilinmiyor).
+  double? _aspect;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _resolve();
+  }
+
+  @override
+  void didUpdateWidget(PosterZoomedPhoto old) {
+    super.didUpdateWidget(old);
+    if (old.image != widget.image) {
+      _aspect = null;
+      _resolve();
+    }
+  }
+
+  void _resolve() {
+    final stream = widget.image.resolve(createLocalImageConfiguration(context));
+    if (stream.key == _stream?.key) return;
+    if (_listener != null) _stream?.removeListener(_listener!);
+    _listener = ImageStreamListener((info, _) {
+      final a = info.image.width / info.image.height;
+      if (mounted && a != _aspect) setState(() => _aspect = a);
+    }, onError: (_, _) {});
+    _stream = stream..addListener(_listener!);
+  }
+
+  @override
+  void dispose() {
+    if (_listener != null) _stream?.removeListener(_listener!);
+    super.dispose();
+  }
+
+  Widget _cover() => Image(
+    image: widget.image,
+    fit: BoxFit.cover,
+    alignment: widget.frame.align,
+    filterQuality: FilterQuality.high,
+    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+  );
+
+  @override
   Widget build(BuildContext context) {
-    Widget img({BoxFit fit = BoxFit.cover}) => Image(
-      image: image,
-      width: size?.width ?? double.infinity,
-      height: size?.height ?? double.infinity,
-      fit: fit,
-      alignment: frame.align,
-      filterQuality: FilterQuality.high,
-      errorBuilder: (_, _, _) => const SizedBox.shrink(),
-    );
-    final main = Transform.scale(
-      scale: frame.zoom,
-      alignment: frame.zoom < 1 ? Alignment.center : frame.align,
-      child: img(),
-    );
-    if (frame.zoom >= 1) return main;
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        ImageFiltered(
-          imageFilter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-          child: img(),
-        ),
-        const ColoredBox(color: Color(0x73000000)),
-        main,
-      ],
+    final f = widget.frame;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final s = widget.size ?? box.biggest;
+        final a = _aspect;
+        if (a == null || !s.width.isFinite || !s.height.isFinite) {
+          return SizedBox.fromSize(size: s, child: _cover());
+        }
+        // Kaplayan ölçü × zoom; kırpılmadan çizilir, alan dışı kesilir.
+        final cover = s.width / s.height > a
+            ? Size(s.width, s.width / a)
+            : Size(s.height * a, s.height);
+        final d = cover * f.zoom;
+        final left = (s.width - d.width) * (f.align.x + 1) / 2;
+        final top = (s.height - d.height) * (f.align.y + 1) / 2;
+        final gaps = d.width < s.width - 0.5 || d.height < s.height - 0.5;
+        return SizedBox.fromSize(
+          size: s,
+          child: ClipRect(
+            child: Stack(
+              children: [
+                if (gaps) ...[
+                  Positioned.fill(
+                    child: ImageFiltered(
+                      imageFilter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                      child: _cover(),
+                    ),
+                  ),
+                  const Positioned.fill(
+                    child: ColoredBox(color: Color(0x73000000)),
+                  ),
+                ],
+                Positioned(
+                  left: left,
+                  top: top,
+                  width: d.width,
+                  height: d.height,
+                  child: Image(
+                    image: widget.image,
+                    fit: BoxFit.fill,
+                    filterQuality: FilterQuality.high,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }
