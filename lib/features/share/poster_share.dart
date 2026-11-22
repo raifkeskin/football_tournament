@@ -90,6 +90,7 @@ Future<bool?> showPosterPreview({
   ValueListenable<bool>? photoActive,
   String Function()? fileNameOf,
   Future<void> Function(BuildContext context, Uint8List png)? instagramPost,
+  double minZoom = 1,
 }) {
   return showDialog<bool>(
     context: context,
@@ -114,6 +115,7 @@ Future<bool?> showPosterPreview({
       photoActive: photoActive,
       fileNameOf: fileNameOf,
       instagramPost: instagramPost,
+      minZoom: minZoom,
     ),
   );
 }
@@ -158,6 +160,7 @@ class _PosterPreviewDialog extends StatefulWidget {
     this.controls,
     this.photoActive,
     this.instagramPost,
+    this.minZoom = 1,
     this.fileNameOf,
   });
 
@@ -166,6 +169,10 @@ class _PosterPreviewDialog extends StatefulWidget {
 
   /// Gönderi boyutunda Instagram düğmesi bunu çağırır (ör. afiş + maç
   /// fotoğraflarıyla çoklu gönderi adımı); yoksa yalnız afiş açılır.
+  /// Fotoğrafın en çok ne kadar küçültülebileceği (1 = alanı kaplar; daha
+  /// küçükse afiş boşluğu kendisi doldurur, ör. bulanık fotoğraf).
+  final double minZoom;
+
   final Future<void> Function(BuildContext context, Uint8List png)?
   instagramPost;
 
@@ -383,7 +390,7 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
           (_frame.align.x - d.focalPointDelta.dx * k).clamp(-1.0, 1.0),
           (_frame.align.y - d.focalPointDelta.dy * k).clamp(-1.0, 1.0),
         ),
-        zoom: (_zoomStart * d.scale).clamp(1.0, 3.0),
+        zoom: (_zoomStart * d.scale).clamp(widget.minZoom, 3.0),
       );
     });
   }
@@ -1426,6 +1433,54 @@ class PosterSubtitleLines extends StatelessWidget {
         line(main),
         SizedBox(height: gap),
         line(cat),
+      ],
+    );
+  }
+}
+
+/// Kadrajlı fotoğraf: alanı kaplar (cover), [PhotoFrame.zoom] ile büyür;
+/// 1'in altına küçültülünce fotoğrafın tamamı görünür, kalan yeri aynı
+/// fotoğrafın bulanık ve koyulaştırılmış hali doldurur (boşluk kalmaz).
+class PosterZoomedPhoto extends StatelessWidget {
+  const PosterZoomedPhoto({
+    super.key,
+    required this.image,
+    required this.frame,
+    this.size,
+  });
+
+  final ImageProvider image;
+  final PhotoFrame frame;
+
+  /// Alan ölçüsü (verilmezse alanı doldurur).
+  final Size? size;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget img({BoxFit fit = BoxFit.cover}) => Image(
+      image: image,
+      width: size?.width ?? double.infinity,
+      height: size?.height ?? double.infinity,
+      fit: fit,
+      alignment: frame.align,
+      filterQuality: FilterQuality.high,
+      errorBuilder: (_, _, _) => const SizedBox.shrink(),
+    );
+    final main = Transform.scale(
+      scale: frame.zoom,
+      alignment: frame.zoom < 1 ? Alignment.center : frame.align,
+      child: img(),
+    );
+    if (frame.zoom >= 1) return main;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ImageFiltered(
+          imageFilter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+          child: img(),
+        ),
+        const ColoredBox(color: Color(0x73000000)),
+        main,
       ],
     );
   }

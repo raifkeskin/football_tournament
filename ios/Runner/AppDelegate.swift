@@ -166,12 +166,12 @@ enum InstagramShare {
   private static func shareMany(_ items: [Data], result: @escaping FlutterResult) {
     let images = items.prefix(10).compactMap { UIImage(data: $0) }
     guard !images.isEmpty else {
-      result(false)
+      result("none")
       return
     }
     PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
       guard status == .authorized || status == .limited else {
-        DispatchQueue.main.async { result(shareSheet(images)) }
+        DispatchQueue.main.async { result(shareSheet(images) ? "sheet" : "none") }
         return
       }
       var ids: [String] = []
@@ -189,9 +189,9 @@ enum InstagramShare {
              let url = URL(string: "instagram://library?LocalIdentifier=\(first)"),
              UIApplication.shared.canOpenURL(url) {
             UIApplication.shared.open(url)
-            result(true)
+            result("gallery")
           } else {
-            result(shareSheet(images))
+            result(shareSheet(images) ? "sheet" : "none")
           }
         }
       }

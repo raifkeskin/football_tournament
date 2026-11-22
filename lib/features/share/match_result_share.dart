@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:gal/gal.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -173,6 +174,7 @@ Future<void> showMatchResultShare({
       photoChoices: photos,
       choicesTitle: 'MAÇ FOTOĞRAFLARI',
       photoActive: _PhotoActive(design),
+      minZoom: 0.5,
       instagramPost: (ctx, png) =>
           _instagramPost(ctx, png: png, photos: photos, caption: caption),
     );
@@ -224,6 +226,7 @@ class _CarouselDialogState extends State<_CarouselDialog> {
   final _picked = <String>[];
   bool _busy = false;
   String? _error;
+  String? _notice;
 
   bool get _ios => defaultTargetPlatform == TargetPlatform.iOS;
 
@@ -256,13 +259,42 @@ class _CarouselDialogState extends State<_CarouselDialog> {
           return r.bodyBytes;
         }),
       );
-      final ok = await InstagramShare.shareMany([widget.png, ...photos]);
+      final r = await InstagramShare.shareMany([widget.png, ...photos]);
       if (!mounted) return;
-      if (ok) {
+      if (r == 'feed' || r == 'sheet') {
         Navigator.pop(context);
-      } else {
-        setState(() => _error = 'Instagram açılamadı.');
+        return;
       }
+      if (r == 'gallery') {
+        setState(
+          () => _notice =
+              'Görseller Fotoğraflar\'a kaydedildi. Instagram\'da diğer '
+              'fotoğrafları çoklu seçimle ekle, açıklamayı yapıştır.',
+        );
+        return;
+      }
+      // Android'de çoklu görseli alan gönderi ekranı yok (Instagram Reels'e
+      // açıyordu): fotoğraflar galeriye kaydedilir, gönderi ekranı afişle
+      // açılır; diğerleri Instagram'da çoklu seçimle eklenir.
+      if (photos.isNotEmpty) {
+        if (!await Gal.hasAccess()) await Gal.requestAccess();
+        final stamp = DateTime.now().millisecondsSinceEpoch;
+        for (final (i, b) in photos.indexed) {
+          await Gal.putImageBytes(b, name: 'ligmasasi_${stamp}_${i + 1}');
+        }
+      }
+      final ok = await InstagramShare.share(widget.png, story: false);
+      if (!mounted) return;
+      setState(() {
+        if (ok) {
+          _notice =
+              'Fotoğraflar galeriye kaydedildi. Instagram gönderisi afişle '
+              'açıldı: çoklu seçimle diğer fotoğrafları ekle, açıklamayı '
+              'yapıştır.';
+        } else {
+          _error = 'Instagram açılamadı.';
+        }
+      });
     } catch (e) {
       if (mounted) setState(() => _error = 'Hazırlanamadı: $e');
     } finally {
@@ -491,6 +523,13 @@ class _CarouselDialogState extends State<_CarouselDialog> {
                   height: 1.35,
                 ),
               ),
+              if (_notice != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  _notice!,
+                  style: TextStyle(color: kAdminAccent, fontSize: 12.5),
+                ),
+              ],
               if (_error != null) ...[
                 const SizedBox(height: 6),
                 Text(
