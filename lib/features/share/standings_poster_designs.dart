@@ -9,6 +9,7 @@ import '../../core/widgets/app_logo.dart';
 import '../sponsors/sponsor.dart';
 import '../team/utils/standings.dart';
 import 'fixture_poster.dart';
+import 'match_result_poster.dart' show PosterScorer;
 import 'poster_background.dart';
 import 'poster_share.dart';
 

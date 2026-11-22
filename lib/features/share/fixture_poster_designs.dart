@@ -521,3 +521,370 @@ class FixturePillPoster extends StatelessWidget {
     );
   }
 }
+
+// ---------------------------------------------------------------------------
+// Tek maç afişi: Çapraz çerçeve (maç günü ve maç sonucu)
+// ---------------------------------------------------------------------------
+
+/// Tek maçın Çapraz afişi verisi. [score] varsa afiş "MAÇ SONUCU" olur.
+class MatchCrossData {
+  const MatchCrossData({
+    required this.leagueName,
+    required this.leagueLogo,
+    required this.subtitle,
+    required this.dateText,
+    required this.pitchText,
+    required this.home,
+    required this.away,
+    required this.time,
+    this.score,
+    this.homeScorers = const [],
+    this.awayScorers = const [],
+    this.primary,
+    this.secondary,
+    this.sponsors = const [],
+  });
+
+  final String leagueName;
+  final String leagueLogo;
+
+  /// "2026 Sezonu · 5. Hafta" (büyük harfe afiş çevirir).
+  final String subtitle;
+
+  /// "22 Kasım Pazar" (boş olabilir).
+  final String dateText;
+  final String pitchText;
+  final PosterTeam home;
+  final PosterTeam away;
+
+  /// "20.30" (maç günü).
+  final String time;
+
+  /// "3 - 3" (biten maç).
+  final String? score;
+  final List<PosterScorer> homeScorers;
+  final List<PosterScorer> awayScorers;
+  final Color? primary;
+  final Color? secondary;
+  final List<Sponsor> sponsors;
+
+  bool get result => score != null;
+
+  String get title => result ? 'MAÇ\nSONUCU' : 'MAÇ\nGÜNÜ';
+
+  MatchCrossData withSponsors(List<Sponsor> list) => MatchCrossData(
+    leagueName: leagueName,
+    leagueLogo: leagueLogo,
+    subtitle: subtitle,
+    dateText: dateText,
+    pitchText: pitchText,
+    home: home,
+    away: away,
+    time: time,
+    score: score,
+    homeScorers: homeScorers,
+    awayScorers: awayScorers,
+    primary: primary,
+    secondary: secondary,
+    sponsors: list,
+  );
+}
+
+/// Tek maç Çapraz afişi: Haftanın Maçları çerçevesi; gün bandı, beyaz maç
+/// kartı (ortada saat ya da skor). Sonuçta "Gol atanlar" açıksa kartın
+/// altında iki sütun goller (takım başına, sola hizalı); kapalıysa yalnız
+/// skor. Maç gününde altta davet yazısı.
+class MatchCrossPoster extends StatelessWidget {
+  const MatchCrossPoster({super.key, required this.data});
+
+  final MatchCrossData data;
+
+  @override
+  Widget build(BuildContext context) {
+    final st = PosterOptions.of(context);
+    final pal = _CrossPalette.of(data.primary, data.secondary);
+    final sp = _SponsorMetrics(st, data.sponsors, pill: false);
+    final goals =
+        data.result &&
+        st.showScorers &&
+        (data.homeScorers.isNotEmpty || data.awayScorers.isNotEmpty);
+    const titleScale = 0.95;
+    final lv = _crossLevel(
+      st,
+      sp,
+      (_) => st.pick(goals ? 300.0 : 250.0, goals ? 200.0 : 170.0),
+      titleScale: titleScale,
+    );
+    return _crossShell(
+      st: st,
+      pal: pal,
+      lv: lv,
+      sp: sp,
+      header: _crossHeader(
+        st,
+        pal,
+        lv,
+        title: data.title,
+        titleStyle: GoogleFonts.russoOne(
+          color: Colors.white,
+          letterSpacing: 1,
+          height: 0.98,
+        ),
+        titleScale: titleScale,
+        subtitle: data.subtitle,
+        leagueLogo: data.leagueLogo,
+        leagueName: data.leagueName,
+      ),
+      // Sığmazsa bütün blok birlikte küçülür.
+      body: (box) => FittedBox(
+        fit: BoxFit.scaleDown,
+        child: SizedBox(
+          width: box.maxWidth,
+          child: _MatchCrossBody(data: data, pal: pal, goals: goals),
+        ),
+      ),
+    );
+  }
+}
+
+class _MatchCrossBody extends StatelessWidget {
+  const _MatchCrossBody({
+    required this.data,
+    required this.pal,
+    required this.goals,
+  });
+
+  final MatchCrossData data;
+  final _CrossPalette pal;
+  final bool goals;
+
+  static const _line = Color(0xFFE3E7EE);
+
+  /// Boşluklar bölünmez: ad ve dakikalar ayrı parçalar, sığmazsa dakikalar
+  /// adın başladığı hizadan alt satıra iner.
+  static String _nb(String s) => s.replaceAll(' ', ' ');
+
+  Widget _day(PosterStyle st) {
+    final size = st.pick(11.5, 9.5);
+    return Container(
+      height: st.pick(26, 20),
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: pal.head,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        children: [
+          if (data.dateText.trim().isNotEmpty)
+            Text(
+              data.dateText.trUpper,
+              maxLines: 1,
+              style: GoogleFonts.russoOne(
+                fontSize: size,
+                color: Colors.white,
+                letterSpacing: 0.8,
+                height: 1,
+              ),
+            ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              data.pitchText.trUpper,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.right,
+              style: _rubik(size - 1.5, pal.sub, FontWeight.w700, ls: 0.4),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _side(PosterStyle st, PosterTeam t) {
+    final crest = goals ? st.pick(78.0, 46.0) : st.pick(86.0, 58.0);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 12, 8, 10),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          PosterLogo(url: t.logo, name: t.name, size: crest),
+          const SizedBox(height: 7),
+          Text(
+            posterTeamName(t.name).trUpper,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: _rubik(
+              st.pick(13, 10.5),
+              pal.ink,
+              FontWeight.w700,
+            ).copyWith(height: 1.15),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _goalColumn(PosterStyle st, List<PosterScorer> list) {
+    final size = st.pick(12.0, 10.0);
+    final name = _rubik(size, pal.ink, FontWeight.w700).copyWith(height: 1.25);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 9),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final (i, s) in list.indexed) ...[
+            if (i > 0) const SizedBox(height: 5),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: EdgeInsets.only(top: size * 0.12),
+                  child: Icon(
+                    Icons.sports_soccer,
+                    size: size + 1,
+                    color: pal.ink,
+                  ),
+                ),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(text: _nb(s.name)),
+                        if (s.detail.isNotEmpty) ...[
+                          const TextSpan(text: ' '),
+                          TextSpan(
+                            text: _nb(s.detail),
+                            style: TextStyle(
+                              color: pal.g2,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    style: name,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final st = PosterOptions.of(context);
+    final mid = Container(
+      width: st.pick(96, 82),
+      color: data.result ? pal.g2 : pal.head,
+      alignment: Alignment.center,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            data.result ? 'MAÇ SONU' : 'SAAT',
+            style: _rubik(
+              st.pick(9, 7.5),
+              Colors.white.withValues(alpha: 0.72),
+              FontWeight.w700,
+              ls: 1.4,
+            ),
+          ),
+          SizedBox(height: st.pick(5, 4)),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              data.score ?? data.time,
+              maxLines: 1,
+              style: GoogleFonts.russoOne(
+                fontSize: st.pick(34, 26),
+                color: Colors.white,
+                letterSpacing: 0.5,
+                height: 1,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    final card = Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(10),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.25),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: _side(st, data.home)),
+                mid,
+                Expanded(child: _side(st, data.away)),
+              ],
+            ),
+          ),
+          if (goals) ...[
+            Container(height: 1, color: _line),
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(child: _goalColumn(st, data.homeScorers)),
+                  Container(width: 1, color: _line),
+                  Expanded(child: _goalColumn(st, data.awayScorers)),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _day(st),
+        SizedBox(height: st.pick(8, 6)),
+        card,
+        if (!data.result) ...[
+          SizedBox(height: st.pick(10, 7)),
+          Center(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.12),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                'TÜM SPORSEVERLER DAVETLİDİR',
+                style: _rubik(
+                  st.pick(11.5, 9.5),
+                  pal.sub,
+                  FontWeight.w800,
+                  ls: 1,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
