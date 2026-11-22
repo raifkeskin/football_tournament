@@ -23,6 +23,7 @@ import '../share/pre_match_video.dart';
 import '../videos/videos.dart';
 import '../home/widgets/overdue_results_banner.dart';
 import '../home/widgets/unassigned_referees_banner.dart';
+import 'bulk_assign_screen.dart';
 import '../home/widgets/unscheduled_matches_banner.dart';
 import '../identity/ibraz_pending_screen.dart';
 import '../news/screens/week_awards_screen.dart';
@@ -423,6 +424,15 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
   /// Sezon Medya sekmesi: kapalıysa ilgili alan kartta hiç görünmez.
   bool _liveOn = true, _bcastOn = true, _photoOn = true;
 
+  /// Aktif sezonlardan biri hakem bilgisi tutuyor mu (hepsi kapalıysa HAKEM
+  /// hücresi yok, "hazır" için hakem aranmaz).
+  bool _refOn = true;
+
+  /// Toplu hakem / saha atama ekranı (kapalıyken yalnız admin).
+  bool get _bulkOn =>
+      AppSession.of(context).value.isAdmin ||
+      AppSettings.bulkAssignEnabled.value;
+
   Future<void> _loadMatches() async {
     _loadIbraz();
     _loadApprovals();
@@ -464,7 +474,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
         final ss = await _sb
             .from('seasons')
             .select(
-              'live_stream_enabled, broadcaster_enabled, photographer_enabled',
+              'live_stream_enabled, broadcaster_enabled, '
+              'photographer_enabled, referees_tracked',
             )
             .eq('league_id', s.leagueId)
             .eq('is_active', true);
@@ -473,6 +484,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
           _liveOn = any('live_stream_enabled');
           _bcastOn = any('broadcaster_enabled');
           _photoOn = any('photographer_enabled');
+          _refOn = any('referees_tracked');
         }
       } catch (_) {}
       if (!mounted) return;
@@ -974,10 +986,28 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
   // ------------------------------------------- panel içi işlemler
 
   Future<void> _referee(String id) async {
+    if (_bulkOn) return _bulk(BulkAssignKind.referee, id);
     final m = await _model(id);
     if (m == null || !mounted) return;
     await showMatchRefereePicker(context, m);
     _loadMatches();
+  }
+
+  /// Toplu atama: turnuvanın maçları, bu maç işaretli gelir.
+  Future<void> _bulk(BulkAssignKind kind, String id) async {
+    final s = _scope;
+    if (s == null) return;
+    final changed = await openBulkAssign(
+      context,
+      leagueId: s.leagueId,
+      regionId: _regionId,
+      kind: kind,
+      preselect: {id},
+    );
+    if (changed) {
+      UnassignedRefereesBanner.refresh.value++;
+      _loadMatches();
+    }
   }
 
   Future<void> _schedule(String id) async {
@@ -2459,11 +2489,12 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
           pitch.isEmpty ? 'Saha belirlenmedi' : pitch,
           warn: pitch.isEmpty,
         ),
-        info(
-          Icons.sports_rounded,
-          ref.isEmpty ? 'Hakem atanmadı' : ref,
-          warn: ref.isEmpty,
-        ),
+        if (_refOn)
+          info(
+            Icons.sports_rounded,
+            ref.isEmpty ? 'Hakem atanmadı' : ref,
+            warn: ref.isEmpty,
+          ),
         _statusRow(m),
       ],
     );
@@ -2478,7 +2509,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     final ready =
         _n(m, 'xi_home') >= need &&
         _n(m, 'xi_away') >= need &&
-        referee.isNotEmpty &&
+        (referee.isNotEmpty || !_refOn) &&
         pitch.isNotEmpty &&
         '${m['time'] ?? ''}'.isNotEmpty &&
         (!_liveOn || _streamOk(m));
@@ -2529,13 +2560,14 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
             if (_bcastOn) _crewCell(m, MediaCreditKind.broadcast),
           ],
           [
-            _cell(
-              'HAKEM',
-              referee.isEmpty ? 'warn' : 'ok',
-              referee.isEmpty ? 'Atanmadı' : referee,
-              referee.isEmpty ? 'Ata' : 'Değiştir',
-              () => _referee(id),
-            ),
+            if (_refOn)
+              _cell(
+                'HAKEM',
+                referee.isEmpty ? 'warn' : 'ok',
+                referee.isEmpty ? 'Atanmadı' : referee,
+                referee.isEmpty ? 'Ata' : 'Değiştir',
+                () => _referee(id),
+              ),
             if (_photoOn) _crewCell(m, MediaCreditKind.photo),
           ],
         ]),
@@ -2552,8 +2584,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
             'SAHA',
             pitch.isEmpty ? 'warn' : 'ok',
             pitch.isEmpty ? 'Belirlenmedi' : pitch,
-            'Değiştir',
-            () => _schedule(id),
+            _bulkOn && pitch.isEmpty ? 'Ata' : 'Değiştir',
+            () => _bulkOn ? _bulk(BulkAssignKind.pitch, id) : _schedule(id),
           ),
         ),
         _pairDivider(),

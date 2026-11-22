@@ -12,6 +12,7 @@ class SeasonMatchSettings {
     this.aiClips = true,
     this.assistantReferees = true,
     this.rollingSubs = false,
+    this.refereesTracked = true,
   });
 
   /// `seasons.match_period_duration` = TEK DEVRE süresi.
@@ -30,6 +31,9 @@ class SeasonMatchSettings {
 
   /// `seasons.rolling_subs`: oyundan çıkan oyuncu tekrar girebilir mi.
   final bool rollingSubs;
+
+  /// `seasons.referees_tracked`: false ise sezonda Hakem Ata yok.
+  final bool refereesTracked;
 
   static final Map<String, Future<SeasonMatchSettings>> _futures = {};
   static final Map<String, SeasonMatchSettings> _cache = {};
@@ -60,7 +64,8 @@ class SeasonMatchSettings {
                   .select(
                     'match_period_duration, track_goal_minutes, '
                     'ai_esame_enabled, ai_clips_enabled, '
-                    'assistant_referees_enabled, rolling_subs',
+                    'assistant_referees_enabled, rolling_subs, '
+                    'referees_tracked',
                   )
                   .eq('id', sid)
                   .limit(1);
@@ -74,6 +79,7 @@ class SeasonMatchSettings {
           aiClips: res.first['ai_clips_enabled'] != false,
           assistantReferees: res.first['assistant_referees_enabled'] != false,
           rollingSubs: res.first['rolling_subs'] == true,
+          refereesTracked: res.first['referees_tracked'] != false,
         );
       } catch (_) {
         _futures.remove(sid); // hata kalıcı önbelleğe alınmasın
