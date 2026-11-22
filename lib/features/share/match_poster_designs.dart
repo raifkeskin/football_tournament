@@ -12,7 +12,6 @@ import '../../core/utils/team_name.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
 import '../sponsors/sponsor.dart';
-import 'match_result_poster.dart' show PosterScorer;
 import 'poster_background.dart';
 import 'poster_share.dart';
 import 'standings_poster_designs.dart' show PosterSponsorBand;
@@ -98,24 +97,7 @@ class MatchPosterInfo {
     required this.timeText,
     this.homeManager,
     this.awayManager,
-    this.homeScore,
-    this.awayScore,
-    this.homeScorers = const [],
-    this.awayScorers = const [],
   });
-
-  /// Biten maçta skor: afişler "VS" yerine skoru, "MAÇ GÜNÜ" yerine
-  /// "MAÇ SONUCU"nu ve (seçiliyse) gol atanları gösterir.
-  final int? homeScore;
-  final int? awayScore;
-  final List<PosterScorer> homeScorers;
-  final List<PosterScorer> awayScorers;
-
-  bool get finished => homeScore != null && awayScore != null;
-  String get scoreText => '${homeScore ?? 0} - ${awayScore ?? 0}';
-
-  /// Başlık: maç öncesi "MAÇ GÜNÜ", biten maçta "MAÇ SONUCU".
-  String get headline => finished ? 'MAÇ SONUCU' : 'MAÇ GÜNÜ';
 
   final PosterManager? homeManager;
   final PosterManager? awayManager;
@@ -499,7 +481,7 @@ class _InfoRows extends StatelessWidget {
     ].where((e) => e.trim().isNotEmpty).join(' ');
     final time = info.timeText.trim().isEmpty ? '--:--' : info.timeText.trim();
     final pitch = info.pitchName.trim().isEmpty
-        ? (info.finished ? '' : 'SAHA BELİRLENMEDİ')
+        ? 'SAHA BELİRLENMEDİ'
         : info.pitchName.trim().trUpper;
     Widget item(IconData icon, String text) => Row(
       mainAxisSize: MainAxisSize.min,
@@ -528,91 +510,30 @@ class _InfoRows extends StatelessWidget {
                 Icons.calendar_month_rounded,
                 date.isEmpty ? 'TARİH BELİRLENMEDİ' : date,
               ),
-              // Biten maçta saat yazmaz.
-              if (!info.finished) ...[
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  child: Container(
-                    width: 4,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: _gold,
-                      shape: BoxShape.circle,
-                    ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Container(
+                  width: 4,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: _gold,
+                    shape: BoxShape.circle,
                   ),
                 ),
-                item(Icons.schedule_rounded, time),
-              ],
+              ),
+              item(Icons.schedule_rounded, time),
             ],
           ),
         ),
-        if (pitch.isNotEmpty) ...[
-          SizedBox(height: st.pick(8, 5)),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: item(Icons.location_on_rounded, pitch),
-          ),
-        ],
+        SizedBox(height: st.pick(8, 5)),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: item(Icons.location_on_rounded, pitch),
+        ),
       ],
     );
   }
 }
-
-/// Biten maçta takımın gol atanları ("Kaya 12' 58'  ·  Ak 30'"); afişte
-/// "Gol atanlar" kapalıysa ya da gol yoksa boş.
-class _Scorers extends StatelessWidget {
-  const _Scorers(this.scorers, {required this.size, this.lines = 3});
-
-  final List<PosterScorer> scorers;
-  final double size;
-  final int lines;
-
-  static String _nb(String s) => s.replaceAll(' ', '\u00A0');
-
-  @override
-  Widget build(BuildContext context) {
-    final st = PosterOptions.of(context);
-    if (!st.showScorers || scorers.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: EdgeInsets.only(top: st.pick(5, 3)),
-      child: Text.rich(
-        TextSpan(
-          children: [
-            for (var i = 0; i < scorers.length; i++) ...[
-              if (i > 0) const TextSpan(text: '  ·  '),
-              TextSpan(text: _nb(scorers[i].name)),
-              if (scorers[i].detail.isNotEmpty)
-                TextSpan(
-                  text: '\u00A0${_nb(scorers[i].detail)}',
-                  style: const TextStyle(color: _gold),
-                ),
-            ],
-          ],
-        ),
-        maxLines: lines,
-        overflow: TextOverflow.ellipsis,
-        textAlign: TextAlign.center,
-        style: GoogleFonts.barlowCondensed(
-          fontSize: size,
-          fontWeight: FontWeight.w700,
-          color: const Color(0xFFE2E8F0),
-          height: 1.3,
-          shadows: _shadow,
-        ),
-      ),
-    );
-  }
-}
-
-/// "VS" ya da biten maçta skor ("3 - 1").
-Widget _vsOrScore(MatchPosterInfo info, TextStyle style, {double? scoreSize}) =>
-    Text(
-      info.finished ? info.scoreText : 'VS',
-      maxLines: 1,
-      style: info.finished && scoreSize != null
-          ? style.copyWith(fontSize: scoreSize, fontStyle: FontStyle.normal)
-          : style,
-    );
 
 /// İki yanında çizgi olan ortalı yazı.
 class _RuleText extends StatelessWidget {
@@ -788,7 +709,7 @@ class JerseysPoster extends StatelessWidget {
               FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
-                  info.headline,
+                  'MAÇ GÜNÜ',
                   style: _cond(st.pick(70, 46), italic: true, shadows: _shadow),
                 ),
               ),
@@ -813,21 +734,16 @@ class JerseysPoster extends StatelessWidget {
                 ),
               ),
               Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   for (final (i, s) in [h, a].indexed) ...[
                     if (i == 1)
-                      Padding(
-                        padding: EdgeInsets.only(top: st.pick(22, 16)),
-                        child: _vsOrScore(
-                          info,
-                          _cond(
-                            st.pick(40, 30),
-                            italic: true,
-                            color: _gold,
-                            shadows: _shadow,
-                          ),
-                          scoreSize: st.pick(56, 40),
+                      Text(
+                        'VS',
+                        style: _cond(
+                          st.pick(40, 30),
+                          italic: true,
+                          color: _gold,
+                          shadows: _shadow,
                         ),
                       ),
                     Expanded(
@@ -848,12 +764,6 @@ class JerseysPoster extends StatelessWidget {
                               style: _cond(st.pick(21, 16), shadows: _shadow),
                             ),
                           ),
-                          if (info.finished)
-                            _Scorers(
-                              i == 0 ? info.homeScorers : info.awayScorers,
-                              size: st.pick(13, 11),
-                              lines: st.isPost ? 2 : 3,
-                            ),
                         ],
                       ),
                     ),
@@ -862,10 +772,8 @@ class JerseysPoster extends StatelessWidget {
               ),
               SizedBox(height: st.pick(18, 8)),
               _InfoRows(info: info),
-              if (!info.finished) ...[
-                SizedBox(height: st.pick(16, 8)),
-                _RuleText('TÜM SPORSEVERLER DAVETLİDİR', size: st.pick(15, 12)),
-              ],
+              SizedBox(height: st.pick(16, 8)),
+              _RuleText('TÜM SPORSEVERLER DAVETLİDİR', size: st.pick(15, 12)),
               if (sponsors.isNotEmpty) ...[
                 SizedBox(height: st.pick(12, 7)),
                 PosterSponsorBand(sponsors: sponsors),
@@ -893,26 +801,24 @@ class SplitPoster extends StatelessWidget {
   /// gösterilecek sponsorlar (alt bant bunun kadar uzar).
   final List<Sponsor> sponsors;
 
-  Widget _splitTeam(PosterSide s, double crest, List<PosterScorer> goals) =>
-      SizedBox(
-        width: 190,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            PosterLogo(url: s.logo, name: s.name, size: crest, shadow: true),
-            const SizedBox(height: 6),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                s.shortLabel,
-                maxLines: 1,
-                style: _cond(30, italic: true, shadows: _shadow),
-              ),
-            ),
-            if (info.finished) _Scorers(goals, size: 13, lines: 2),
-          ],
+  Widget _splitTeam(PosterSide s, double crest) => SizedBox(
+    width: 190,
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        PosterLogo(url: s.logo, name: s.name, size: crest, shadow: true),
+        const SizedBox(height: 6),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            s.shortLabel,
+            maxLines: 1,
+            style: _cond(30, italic: true, shadows: _shadow),
+          ),
         ),
-      );
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -982,7 +888,7 @@ class SplitPoster extends StatelessWidget {
                       Text(
                         [
                           info.weekText,
-                          info.headline,
+                          'MAÇ GÜNÜ',
                         ].where((e) => e.isNotEmpty).join(' · '),
                         style: _cond(st.pick(13, 11), color: _gold),
                       ),
@@ -1007,40 +913,34 @@ class SplitPoster extends StatelessWidget {
                     children: [
                       Align(
                         alignment: Alignment.centerLeft,
-                        child: _splitTeam(h, crest, info.homeScorers),
+                        child: _splitTeam(h, crest),
                       ),
                       SizedBox(height: st.pick(4, 2)),
-                      // Biten maçta daire yerine skor hapı.
                       Container(
-                        width: info.finished ? null : st.pick(70, 56),
+                        width: st.pick(70, 56),
                         height: st.pick(70, 56),
-                        padding: info.finished
-                            ? const EdgeInsets.symmetric(horizontal: 22)
-                            : null,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
                           color: const Color(0xFF0C101A),
-                          shape: info.finished
-                              ? BoxShape.rectangle
-                              : BoxShape.circle,
-                          borderRadius: info.finished
-                              ? BorderRadius.circular(40)
-                              : null,
+                          shape: BoxShape.circle,
                           border: Border.all(color: _gold, width: 2.5),
                           boxShadow: const [
                             BoxShadow(color: Color(0x99000000), blurRadius: 16),
                           ],
                         ),
-                        child: _vsOrScore(
-                          info,
-                          _cond(st.pick(32, 25), italic: true, color: _gold),
-                          scoreSize: st.pick(40, 32),
+                        child: Text(
+                          'VS',
+                          style: _cond(
+                            st.pick(32, 25),
+                            italic: true,
+                            color: _gold,
+                          ),
                         ),
                       ),
                       SizedBox(height: st.pick(4, 2)),
                       Align(
                         alignment: Alignment.centerRight,
-                        child: _splitTeam(a, crest, info.awayScorers),
+                        child: _splitTeam(a, crest),
                       ),
                     ],
                   ),
@@ -1068,11 +968,10 @@ class SplitPoster extends StatelessWidget {
                   children: [
                     _InfoRows(info: info),
                     const Spacer(),
-                    if (!info.finished)
-                      _RuleText(
-                        'TÜM SPORSEVERLER DAVETLİDİR',
-                        size: st.pick(13, 11),
-                      ),
+                    _RuleText(
+                      'TÜM SPORSEVERLER DAVETLİDİR',
+                      size: st.pick(13, 11),
+                    ),
                     if (sponsors.isNotEmpty) ...[
                       SizedBox(height: st.pick(8, 5)),
                       PosterSponsorBand(sponsors: sponsors),
@@ -1138,9 +1037,7 @@ class ManagersPoster extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final st = PosterOptions.of(context);
-    final time = info.finished
-        ? info.scoreText
-        : (info.timeText.trim().isEmpty ? '--:--' : info.timeText.trim());
+    final time = info.timeText.trim().isEmpty ? '--:--' : info.timeText.trim();
     final when = [
       info.dateText,
       info.dayName.trUpper,
@@ -1177,7 +1074,7 @@ class ManagersPoster extends StatelessWidget {
                       Text(
                         [
                           info.weekText,
-                          info.headline,
+                          'MAÇ GÜNÜ',
                         ].where((e) => e.isNotEmpty).join(' · '),
                         style: _cond(st.pick(11, 10), color: _gold, spacing: 2),
                       ),
@@ -1195,11 +1092,10 @@ class ManagersPoster extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (!info.finished)
-                  Text(
-                    'VS',
-                    style: _cond(st.pick(46, 36), italic: true, color: _gold),
-                  ),
+                Text(
+                  'VS',
+                  style: _cond(st.pick(46, 36), italic: true, color: _gold),
+                ),
               ],
             ),
           ),
@@ -1452,7 +1348,7 @@ class TeamDayPoster extends StatelessWidget {
               _LeagueHead(info: info),
               SizedBox(height: st.pick(18, 6)),
               Text(
-                info.headline,
+                'MAÇ GÜNÜ',
                 style: _cond(st.pick(60, 40), italic: true, shadows: _shadow),
               ),
               SizedBox(height: st.pick(8, 2)),
@@ -1490,16 +1386,11 @@ class TeamDayPoster extends StatelessWidget {
                     Expanded(
                       child: Column(
                         children: [
-                          // Skor afişi paylaşan takımın tarafından ("3 - 1").
                           Text(
-                            !info.finished
-                                ? 'VS'
-                                : homeSide
-                                ? info.scoreText
-                                : '${info.awayScore} - ${info.homeScore}',
+                            'VS',
                             style: _cond(
-                              info.finished ? st.pick(40, 30) : st.pick(34, 26),
-                              italic: !info.finished,
+                              st.pick(34, 26),
+                              italic: true,
                               color: _gold,
                             ),
                           ),
@@ -1598,10 +1489,6 @@ Future<void> showMatchPosterShare({
   /// (varsayılan hepsi seçili; pencerede seçilir).
   List<Sponsor> sponsors = const [],
 }) async {
-  // Biten maç: sonuç afişi (başlık, dosya adı, "Gol atanlar" anahtarı).
-  final result = info.finished;
-  final title = result ? 'Maç Sonucunu Paylaş' : 'Maç Afişini Paylaş';
-  final prefix = result ? 'mac_sonucu' : 'mac';
   // Sponsor seçimi tasarım değişse de korunur.
   final sponsorSel = ValueNotifier<Set<String>>({
     for (final s in sponsors) s.id,
@@ -1631,8 +1518,8 @@ Future<void> showMatchPosterShare({
   Future<bool?> preview(MatchPosterDesign d) async {
     final common = (
       fileName: d == MatchPosterDesign.classic
-          ? '${prefix}_$fileSlug'
-          : '${prefix}_${d.name}_$fileSlug',
+          ? 'mac_$fileSlug'
+          : 'mac_${d.name}_$fileSlug',
       urls: [
         info.leagueLogo,
         info.home.logo,
@@ -1648,8 +1535,7 @@ Future<void> showMatchPosterShare({
     if (d != MatchPosterDesign.team) {
       return showPosterPreview(
         context: context,
-        title: title,
-        scorersOption: result,
+        title: 'Maç Afişini Paylaş',
         backTitle: designsEnabled ? d.label : null,
         fileName: common.fileName,
         imageUrls: common.urls,
@@ -1686,8 +1572,7 @@ Future<void> showMatchPosterShare({
     try {
       return await showPosterPreview(
         context: context,
-        title: title,
-        scorersOption: result,
+        title: 'Maç Afişini Paylaş',
         backTitle: d.label,
         fileName: common.fileName,
         imageUrls: common.urls,
@@ -1826,10 +1711,8 @@ class _DesignPickerDialogState extends State<_DesignPickerDialog> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  widget.info.finished
-                      ? 'Maç Sonucunu Paylaş'
-                      : 'Maç Afişini Paylaş',
+                const Text(
+                  'Maç Afişini Paylaş',
                   style: TextStyle(
                     color: Colors.white,
                     fontSize: 17,
