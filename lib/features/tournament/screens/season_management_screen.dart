@@ -14,6 +14,7 @@ import '../../match/models/match.dart';
 import '../../team/models/team.dart';
 import '../../../core/services/active_tournament.dart';
 import '../../../core/services/app_session.dart';
+import '../../../core/services/app_settings.dart';
 import '../../referees/referee_service.dart';
 import '../../../core/services/service_locator.dart';
 import '../../../core/utils/resilient_stream.dart';
@@ -106,6 +107,8 @@ class SeasonManagementScreen extends StatelessWidget {
     final isEdit = season != null;
     final messenger = ScaffoldMessenger.of(context);
     final isAdmin = AppSession.of(context).value.isAdmin;
+    // Hakem Bilgisi / Tüm Maçlar Aynı Sahada (kapalıyken yalnız admin).
+    final bulkOn = isAdmin || AppSettings.bulkAssignEnabled.value;
     // Kimlik doğrulama gizliyken anahtar yalnız erişimi olana (ya da açık
     // kalmışsa) görünür.
     final showIdentity =
@@ -196,6 +199,20 @@ class SeasonManagementScreen extends StatelessWidget {
     var verifiedIdRoster = season?.verifiedIdRoster ?? 'off';
     var goalkeeperAddAnytime = season?.goalkeeperAddAnytime ?? false;
     var rollingSubs = season?.rollingSubs ?? false;
+    var refereesTracked = season?.refereesTracked ?? true;
+    final oldPitchId = season?.singlePitchId;
+    var samePitch = oldPitchId != null;
+    String? pitchId = oldPitchId;
+    // Saha adları (id → ad); form açılırken arkada okunur.
+    final pitchNames = ValueNotifier<Map<String, String>>(const {});
+    if (bulkOn) {
+      _sb.from('pitches').select('id, name').order('name').then((rows) {
+        pitchNames.value = {
+          for (final r in rows as List)
+            '${(r as Map)['id']}': '${r['name'] ?? ''}',
+        };
+      }).catchError((_) {});
+    }
     // Lig Formatı kaydedilince satırda onay (popup açıkken alt mesaj
     // görünmüyor).
     var formatSaved = false;
@@ -316,10 +333,20 @@ class SeasonManagementScreen extends StatelessWidget {
             int.tryParse(numberOfPlayerChangesController.text.trim()) ?? 3,
       );
 
+      if (bulkOn && samePitch && pitchId == null) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Ortak sahayı seçin.')),
+        );
+        return;
+      }
       setSheetState(() => saving = true);
       try {
         final payload = Map<String, dynamic>.from(built.toJson());
         payload.remove('id');
+        if (bulkOn) {
+          payload['referees_tracked'] = refereesTracked;
+          payload['single_pitch_id'] = samePitch ? pitchId : null;
+        }
         payload['start_date'] = _dateOnly(startDate!);
         payload['end_date'] = _dateOnly(endDate!);
 
@@ -354,6 +381,18 @@ class SeasonManagementScreen extends StatelessWidget {
 
         SeasonMatchSettings.invalidate(seasonId);
 
+        // Ortak saha yeni seçildi / değişti: sahası boş maçlara da yazılsın mı?
+        var emptyPitch = 0;
+        if (bulkOn && samePitch && pitchId != oldPitchId && isEdit) {
+          try {
+            final n = await _sb.rpc(
+              'season_empty_pitch_count',
+              params: {'p_season_id': seasonId},
+            );
+            emptyPitch = n is int ? n : 0;
+          } catch (_) {}
+        }
+
         // Başarılı kayıtta sheet kapanır; kapanmış sheet'e setState yapılmaz.
         if (sheetContext.mounted) Navigator.of(sheetContext).pop();
         messenger.showSnackBar(
@@ -361,6 +400,32 @@ class SeasonManagementScreen extends StatelessWidget {
             content: Text(isEdit ? 'Güncellendi.' : 'Sezon oluşturuldu.'),
           ),
         );
+        if (emptyPitch > 0 && context.mounted) {
+          final ok = await showAdminConfirmDialog(
+            context: context,
+            title: 'Ortak Saha',
+            message:
+                'Sahası boş $emptyPitch maça da '
+                '${pitchNames.value[pitchId] ?? 'bu saha'} yazılsın mı?',
+            confirmLabel: 'YAZ',
+            cancelLabel: 'HAYIR',
+            destructive: false,
+            icon: Icons.stadium_outlined,
+          );
+          if (ok) {
+            try {
+              final n = await _sb.rpc(
+                'season_apply_single_pitch',
+                params: {'p_season_id': seasonId},
+              );
+              messenger.showSnackBar(
+                SnackBar(content: Text('$n maça saha yazıldı.')),
+              );
+            } catch (e) {
+              messenger.showSnackBar(SnackBar(content: Text('Hata: $e')));
+            }
+          }
+        }
       } catch (e) {
         messenger.showSnackBar(SnackBar(content: Text('Hata: $e')));
         if (sheetContext.mounted) setSheetState(() => saving = false);
@@ -573,9 +638,25 @@ class SeasonManagementScreen extends StatelessWidget {
                               trackGoalMinutes,
                               (v) => setSheetState(() => trackGoalMinutes = v),
                             ),
-                            if (RefereeService.enabledFor(
-                              AppSession.of(context).value,
-                            ))
+                            if (bulkOn &&
+                                RefereeService.enabledFor(
+                                  AppSession.of(context).value,
+                                ))
+                              switchRow(
+                                Icons.sports_outlined,
+                                'Hakem Bilgisi',
+                                refereesTracked
+                                    ? 'Maçlara hakem atanır, atanmayınca '
+                                          'uyarı çıkar'
+                                    : 'Hakem tutulmaz: uyarı ve Hakem Ata '
+                                          'gizlenir',
+                                refereesTracked,
+                                (v) => setSheetState(() => refereesTracked = v),
+                              ),
+                            if (refereesTracked &&
+                                RefereeService.enabledFor(
+                                  AppSession.of(context).value,
+                                ))
                               switchRow(
                                 Icons.flag_outlined,
                                 'Yan Hakem',
@@ -585,6 +666,46 @@ class SeasonManagementScreen extends StatelessWidget {
                                 assistantReferees,
                                 (v) =>
                                     setSheetState(() => assistantReferees = v),
+                              ),
+                            if (bulkOn)
+                              switchRow(
+                                Icons.stadium_outlined,
+                                'Tüm Maçlar Aynı Sahada',
+                                samePitch
+                                    ? 'Saha her maça kendiliğinden yazılır'
+                                    : 'Her maçın sahası ayrı seçilir',
+                                samePitch,
+                                (v) => setSheetState(() => samePitch = v),
+                              ),
+                            if (bulkOn && samePitch)
+                              ValueListenableBuilder<Map<String, String>>(
+                                valueListenable: pitchNames,
+                                builder: (_, names, _) => AdminSelectRow(
+                                  icon: Icons.place_outlined,
+                                  label: 'Ortak Saha',
+                                  value: pitchId == null
+                                      ? ''
+                                      : (names[pitchId] ?? ''),
+                                  placeholder: 'Saha seçin',
+                                  onTap: saving
+                                      ? null
+                                      : () async {
+                                          final v =
+                                              await showAdminOptionPicker<
+                                                String
+                                              >(
+                                                context: context,
+                                                title: 'Ortak Saha',
+                                                items: names.keys.toList(),
+                                                selected: pitchId,
+                                                labelBuilder: (k) =>
+                                                    names[k] ?? '',
+                                              );
+                                          if (v != null) {
+                                            setSheetState(() => pitchId = v);
+                                          }
+                                        },
+                                ),
                               ),
                             if (showIdentity)
                               AdminSelectRow(

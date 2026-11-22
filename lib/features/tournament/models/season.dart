@@ -31,6 +31,8 @@ class Season {
     this.verifiedIdRoster = 'off',
     this.goalkeeperAddAnytime = false,
     this.rollingSubs = false,
+    this.refereesTracked = true,
+    this.singlePitchId,
   });
 
   final String id;
@@ -88,6 +90,14 @@ class Season {
   /// Tekrar oyuna giriş: oyundan çıkan oyuncu yeniden girebilir (halısahada
   /// dönüşümlü değişiklik). Kapalıyken çıkan yedeklerde seçilemez (sunucu da).
   final bool rollingSubs;
+
+  /// `seasons.referees_tracked`: false ise sezonda hakem uyarısı / Hakem Ata
+  /// yok. Yalnız okunur; formda ayrıca yazılır (toJson'a girmez, eski
+  /// kayıt akışları sıfırlamasın).
+  final bool refereesTracked;
+
+  /// `seasons.single_pitch_id`: tüm maçlar bu sahada (yeni maça sunucu yazar).
+  final String? singlePitchId;
 
   factory Season.fromMap(Map<String, dynamic> map) {
     dynamic v(String camel, String snake) => map[camel] ?? map[snake];
@@ -184,6 +194,11 @@ class Season {
         fallback: false,
       ),
       rollingSubs: boolFrom(v('rollingSubs', 'rolling_subs'), fallback: false),
+      refereesTracked: boolFrom(
+        v('refereesTracked', 'referees_tracked'),
+        fallback: true,
+      ),
+      singlePitchId: nullableTrimmed(v('singlePitchId', 'single_pitch_id')),
       transferStartDate: _readDate(
         v('transferStartDate', 'transfer_start_date'),
       ),

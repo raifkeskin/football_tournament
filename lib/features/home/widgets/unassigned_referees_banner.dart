@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/services/app_session.dart';
+import '../../../core/services/app_settings.dart';
+import '../../admin_panel/bulk_assign_screen.dart';
 import '../../match/models/match.dart';
 import '../../match/screens/match_details_screen.dart';
 import '../../referees/referee_service.dart';
@@ -135,6 +137,17 @@ class _UnassignedRefereesBannerState extends State<UnassignedRefereesBanner> {
     await _load();
   }
 
+  /// Toplu atama ekranı: atanmamış maçlar işaretli gelir, tek düğmeyle atanır.
+  Future<void> _openBulk() async {
+    await openBulkAssign(
+      context,
+      leagueId: widget.leagueId,
+      kind: BulkAssignKind.referee,
+      preselect: {for (final u in _items) u.id},
+    );
+    await _load();
+  }
+
   Future<void> _openList() async {
     final picked = await showModalBottomSheet<_Unassigned>(
       context: context,
@@ -231,7 +244,11 @@ class _UnassignedRefereesBannerState extends State<UnassignedRefereesBanner> {
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
-          onTap: n == 1 ? () => _openMatch(_items.first) : _openList,
+          onTap:
+              AppSession.of(context).value.isAdmin ||
+                  AppSettings.bulkAssignEnabled.value
+              ? _openBulk
+              : (n == 1 ? () => _openMatch(_items.first) : _openList),
           child: Container(
             padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
             decoration: BoxDecoration(

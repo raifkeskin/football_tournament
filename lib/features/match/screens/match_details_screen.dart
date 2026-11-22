@@ -763,6 +763,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
   /// Hakem Ata: özellik açıksa (kapalıyken admin), başlamamış maçta.
   bool _canAssignReferees(MatchModel m) =>
       RefereeService.enabledFor(AppSession.of(context).value) &&
+      SeasonMatchSettings.cached(m.seasonId)?.refereesTracked != false &&
       (m.status == MatchStatus.notStarted || m.status == MatchStatus.postponed);
 
   bool _regionOwnerChecked = false;
