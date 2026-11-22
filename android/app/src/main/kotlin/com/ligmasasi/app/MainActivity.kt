@@ -76,6 +76,14 @@ class MainActivity : FlutterFragmentActivity() {
                             result.success(shareToInstagram(bytes, story, appId, video))
                         }
                     }
+                    "shareMany" -> {
+                        val list = call.argument<List<ByteArray>>("images")
+                        if (list.isNullOrEmpty()) {
+                            result.error("args", "Görsel yok", null)
+                        } else {
+                            result.success(shareManyToInstagram(list))
+                        }
+                    }
                     "whatsapp" -> {
                         val bytes = call.argument<ByteArray>("bytes")
                         if (bytes == null) {
@@ -154,6 +162,40 @@ class MainActivity : FlutterFragmentActivity() {
             }
             if (feed != null) intent.setClassName(IG, feed.activityInfo.name)
         }
+        return try {
+            startActivity(intent)
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        }
+    }
+
+    // Birden çok görseli (afiş + maç fotoğrafları, en çok 10) Instagram'ın
+    // gönderi ekranında çoklu gönderi olarak açar; sıra listedeki sıradır.
+    private fun shareManyToInstagram(images: List<ByteArray>): Boolean {
+        val dir = File(cacheDir, "ig_share").apply { mkdirs() }
+        dir.listFiles()?.forEach { it.delete() }
+        val stamp = System.currentTimeMillis()
+        val uris = ArrayList<Uri>()
+        images.take(10).forEachIndexed { i, bytes ->
+            // PNG imzası: afiş PNG, fotoğraflar JPEG.
+            val png = bytes.size > 4 && bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte()
+            val file = File(dir, "gonderi_${stamp}_${i + 1}.${if (png) "png" else "jpg"}")
+            file.writeBytes(bytes)
+            val uri = FileProvider.getUriForFile(this, "$packageName.igshare", file)
+            grantUriPermission(IG, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            uris.add(uri)
+        }
+        val intent = Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+            type = "image/*"
+            putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+            setPackage(IG)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        val feed = packageManager.queryIntentActivities(intent, 0).firstOrNull {
+            it.activityInfo.name.endsWith(".ShareHandlerActivity")
+        }
+        if (feed != null) intent.setClassName(IG, feed.activityInfo.name)
         return try {
             startActivity(intent)
             true
