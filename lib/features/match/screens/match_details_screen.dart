@@ -3036,7 +3036,10 @@ class _MediaAdderDialogState extends State<_MediaAdderDialog> {
       snack('Lütfen en az bir görsel seçin.');
       return;
     }
-    final files = _pickedFiles.take(limit - _photoCount).toList();
+    // Sınırsızda (0) hepsi; sınırlıda kalan yer kadar.
+    final files = limit > 0
+        ? _pickedFiles.take((limit - _photoCount).clamp(0, 1 << 20)).toList()
+        : _pickedFiles.toList();
     setState(() {
       _isUploading = true;
       _uploaded = 0;
