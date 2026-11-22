@@ -35,6 +35,7 @@ class AppSettings {
   static const _kMatchPosterManagers = 'match_poster_managers_enabled';
   static const _kMatchPosterSponsors = 'match_poster_sponsors_enabled';
   static const _kStandingsPosterDesigns = 'standings_poster_designs_enabled';
+  static const _kMatchCrossPoster = 'match_cross_poster_enabled';
   static const _kTournamentTheme = 'tournament_theme_enabled';
   static const _kTournamentThemeDefault = 'tournament_theme_default_on';
   static const _kMenuV2 = 'menu_v2_enabled';
@@ -178,6 +179,10 @@ class AppSettings {
   /// Puan durumu afişinde Çapraz / Hap tasarımları ve sponsor seçimi herkese
   /// açık mı (admin her zaman görür).
   static final standingsPosterDesignsEnabled = ValueNotifier<bool>(false);
+
+  /// Tek maç afişinde (maç günü + maç sonucu) Çapraz tasarım herkese açık mı
+  /// (kapalıyken yalnız admin; maç gününde eski Çapraz çıkar).
+  static final matchCrossPosterEnabled = ValueNotifier<bool>(false);
 
   /// Menüdeki "Turnuva Teması" anahtarı herkese görünsün mü (kapalıyken
   /// yalnız admin).
@@ -384,6 +389,8 @@ class AppSettings {
           matchPosterSponsorsEnabled.value = r['value'] == true;
         } else if (r['key'] == _kStandingsPosterDesigns) {
           standingsPosterDesignsEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kMatchCrossPoster) {
+          matchCrossPosterEnabled.value = r['value'] == true;
         } else if (r['key'] == _kTournamentTheme) {
           tournamentThemeEnabled.value = r['value'] == true;
         } else if (r['key'] == _kTournamentThemeDefault) {

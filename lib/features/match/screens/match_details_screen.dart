@@ -30,6 +30,7 @@ import '../widgets/shootout_board.dart';
 import 'esame_edit_screen.dart';
 import '../models/match_media.dart';
 import '../../team/models/team.dart';
+import '../../../core/utils/string_utils.dart';
 import '../../../core/utils/team_name.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../../core/services/app_session.dart';
@@ -52,6 +53,9 @@ import '../../share/match_poster_designs.dart';
 import '../insights/insight_widgets.dart';
 import '../insights/match_insights.dart';
 import '../../share/match_result_poster.dart';
+import '../../share/fixture_poster.dart' show PosterTeam;
+import '../../share/standings_poster_designs.dart';
+import '../../share/standings_poster_picker.dart';
 import '../../share/poster_share.dart';
 import '../../share/pre_match_video.dart';
 import '../../share/squad_poster.dart';
@@ -8662,10 +8666,15 @@ Future<(List<PosterScorer>, List<PosterScorer>)> _posterScorers(
       final sn = (p['surname'] ?? '').toString().trim();
       // Soyad ayrı sütunda değilse ad alanı "Ad Soyad" olabilir: son
       // kelime soyad sayılır.
+      // Afişte ad + soyadın baş harfi: "Hasan Fehmi G.".
       final parts = name.split(RegExp(r'\s+'));
-      firstNames['${p['id']}'] = sn.isEmpty && parts.length > 1
+      final first = sn.isEmpty && parts.length > 1
           ? parts.sublist(0, parts.length - 1).join(' ')
           : name;
+      final last = sn.isNotEmpty ? sn : (parts.length > 1 ? parts.last : '');
+      firstNames['${p['id']}'] = last.isEmpty
+          ? first
+          : '$first ${last.characters.first.trUpper}.';
     }
   }
   // taraf → oyuncu → dakikalar (null: dakikasız); aynı adlı iki oyuncu
@@ -8719,6 +8728,16 @@ Future<(List<PosterScorer>, List<PosterScorer>)> _posterScorers(
   return (build(sides[0]), build(sides[1]));
 }
 
+/// Sonuç afişinde son seçilen tasarım (Klasik / Çapraz) bu cihazda.
+const _kResultPosterPref = 'match_result_poster_design';
+
+Color? _posterHex(Object? v) {
+  final s = (v ?? '').toString().trim().replaceFirst('#', '');
+  if (s.length != 6) return null;
+  final n = int.tryParse(s, radix: 16);
+  return n == null ? null : Color(0xFF000000 | n);
+}
+
 /// Maç afişi / sonuç afişi paylaşımı (maç detayı ve Yönetim Paneli).
 Future<void> shareMatchPoster(
   BuildContext context, {
@@ -8730,17 +8749,20 @@ Future<void> shareMatchPoster(
 }) async {
   final messenger = ScaffoldMessenger.of(context);
   String leagueName = '', leagueLogo = '', groupName = '', seasonName = '';
+  Color? themePrimary, themeSecondary;
   var homeScorers = <PosterScorer>[], awayScorers = <PosterScorer>[];
   var pitchName = (m.pitchName ?? '').trim();
   try {
     final db = Supabase.instance.client;
     final league = await db
         .from('leagues')
-        .select('name, logo_url')
+        .select('name, logo_url, theme_primary, theme_secondary')
         .eq('id', m.leagueId)
         .maybeSingle();
     leagueName = (league?['name'] ?? '').toString().trim();
     leagueLogo = (league?['logo_url'] ?? '').toString().trim();
+    themePrimary = _posterHex(league?['theme_primary']);
+    themeSecondary = _posterHex(league?['theme_secondary']);
     final season = await db
         .from('seasons')
         .select('name')
@@ -8784,7 +8806,115 @@ Future<void> shareMatchPoster(
   final date = DateTime.tryParse((m.matchDate ?? '').trim());
   final rawTime = (m.matchTime ?? '').trim();
   final slug = '${homeName}_$awayName'.replaceAll(RegExp(r'\s+'), '_');
-  if (m.status == MatchStatus.finished) {
+  final finished = m.status == MatchStatus.finished;
+  // Çapraz tek maç afişi (Haftanın Maçları çerçevesi): admin ya da sunucu
+  // anahtarı açık. Kapalıyken eski afişler aynen.
+  final crossOn =
+      AppSession.of(context).value.isAdmin ||
+      AppSettings.matchCrossPosterEnabled.value;
+  MatchCrossData? crossData;
+  if (crossOn) {
+    warmStandingsPosterFonts();
+    final t = rawTime.length >= 5 ? rawTime.substring(0, 5) : rawTime;
+    crossData = MatchCrossData(
+      leagueName: leagueName,
+      leagueLogo: leagueLogo,
+      subtitle: [
+        seasonName,
+        groupName,
+        if (m.week != null) '${m.week}. Hafta',
+      ].where((e) => e.trim().isNotEmpty).join(' · '),
+      dateText: date == null
+          ? ''
+          : DateFormat('d MMMM EEEE', 'tr_TR').format(date),
+      pitchText: pitchName,
+      home: PosterTeam(name: homeName, logo: homeLogo),
+      away: PosterTeam(name: awayName, logo: awayLogo),
+      time: t.isEmpty ? '--.--' : t.replaceAll(':', '.'),
+      score: finished ? '${m.homeScore} - ${m.awayScore}' : null,
+      homeScorers: homeScorers,
+      awayScorers: awayScorers,
+      primary: themePrimary,
+      secondary: themeSecondary,
+    );
+  }
+  if (finished && crossData != null) {
+    final data = crossData;
+    var sponsors = const <Sponsor>[];
+    try {
+      sponsors =
+          (await SponsorFeed.cached(m.leagueId) ??
+                  await SponsorFeed.fetch(m.leagueId))
+              .sponsors;
+    } catch (_) {
+      // Okunamazsa afiş sponsorsuz.
+    }
+    final saved = await StandingsPick.savedDesign(_kResultPosterPref);
+    if (!context.mounted) return;
+    final pick = ValueNotifier(
+      StandingsPick(
+        design: saved == StandingsDesign.classic
+            ? StandingsDesign.classic
+            : StandingsDesign.cross,
+        selected: {for (final s in sponsors) s.id},
+      ),
+    );
+    try {
+      await showPosterPreview(
+        context: context,
+        title: 'Maç Sonucunu Paylaş',
+        fileName: 'mac_sonucu_$slug',
+        imageUrls: [
+          leagueLogo,
+          homeLogo,
+          awayLogo,
+          for (final s in sponsors)
+            if (s.logoUrl.trim().isNotEmpty) s.logoUrl,
+        ],
+        leagueId: m.leagueId,
+        kind: PosterKind.match,
+        formats: const [PosterFormat.post, PosterFormat.story],
+        scorersOption: true,
+        controls: StandingsPosterControls(
+          pick: pick,
+          sponsors: sponsors,
+          prefKey: _kResultPosterPref,
+          designs: const [StandingsDesign.classic, StandingsDesign.cross],
+        ),
+        poster: ValueListenableBuilder<StandingsPick>(
+          valueListenable: pick,
+          builder: (_, v, _) {
+            final sp = v.visible(sponsors);
+            if (v.design != StandingsDesign.classic) {
+              return MatchCrossPoster(data: data.withSponsors(sp));
+            }
+            return MatchResultPoster(
+              sponsors: sp,
+              leagueName: leagueName,
+              leagueLogo: leagueLogo,
+              subtitle: [
+                groupName,
+                seasonName,
+              ].where((e) => e.isNotEmpty).join(' · '),
+              week: m.week,
+              homeName: homeName,
+              homeLogo: homeLogo,
+              awayName: awayName,
+              awayLogo: awayLogo,
+              homeScore: m.homeScore,
+              awayScore: m.awayScore,
+              homeScorers: homeScorers,
+              awayScorers: awayScorers,
+            );
+          },
+        ),
+      );
+    } finally {
+      pick.dispose();
+    }
+    return;
+  }
+  if (finished) {
     await showPosterPreview(
       context: context,
       title: 'Maç Sonucunu Paylaş',
@@ -8894,6 +9024,9 @@ Future<void> shareMatchPoster(
     designsEnabled: designs,
     managersEnabled: managersOn,
     sponsors: sponsors,
+    cross: crossData == null
+        ? null
+        : (sp) => MatchCrossPoster(data: crossData!.withSponsors(sp)),
     info: MatchPosterInfo(
       leagueName: leagueName,
       leagueLogo: leagueLogo,

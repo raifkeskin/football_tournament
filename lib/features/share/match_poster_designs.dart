@@ -1488,6 +1488,10 @@ Future<void> showMatchPosterShare({
   /// Turnuvanın sponsorları: Sorumlular dışındaki tasarımlarda beyaz bantta
   /// (varsayılan hepsi seçili; pencerede seçilir).
   List<Sponsor> sponsors = const [],
+
+  /// Verilirse "Çapraz" bu afişle çizilir (Haftanın Maçları çerçevesi);
+  /// yoksa eski Çapraz ([SplitPoster]).
+  Widget Function(List<Sponsor> sponsors)? cross,
 }) async {
   // Sponsor seçimi tasarım değişse de korunur.
   final sponsorSel = ValueNotifier<Set<String>>({
@@ -1554,6 +1558,7 @@ Future<void> showMatchPosterShare({
                       info: info,
                       sponsors: sp,
                     ),
+                    MatchPosterDesign.split when cross != null => cross(sp),
                     MatchPosterDesign.split => SplitPoster(
                       info: info,
                       sponsors: sp,
@@ -1615,6 +1620,7 @@ Future<void> showMatchPosterShare({
         builder: (_) => _DesignPickerDialog(
           info: info,
           classic: classic(const []),
+          cross: cross?.call(const []),
           leagueId: leagueId,
           selected: selected,
           managersEnabled: managersEnabled,
@@ -1663,11 +1669,15 @@ class _DesignPickerDialog extends StatefulWidget {
     required this.classic,
     required this.leagueId,
     required this.selected,
+    this.cross,
     this.managersEnabled = false,
   });
 
   final MatchPosterInfo info;
   final Widget classic;
+
+  /// Yeni Çapraz afiş (yoksa eski [SplitPoster]).
+  final Widget? cross;
   final String leagueId;
   final MatchPosterDesign selected;
 
@@ -1687,7 +1697,7 @@ class _DesignPickerDialogState extends State<_DesignPickerDialog> {
   Widget _poster(MatchPosterDesign d) => switch (d) {
     MatchPosterDesign.classic => widget.classic,
     MatchPosterDesign.jerseys => JerseysPoster(info: widget.info),
-    MatchPosterDesign.split => SplitPoster(info: widget.info),
+    MatchPosterDesign.split => widget.cross ?? SplitPoster(info: widget.info),
     MatchPosterDesign.team => TeamDayPoster(
       info: widget.info,
       homeSide: true,
@@ -1772,7 +1782,10 @@ class _DesignPickerDialogState extends State<_DesignPickerDialog> {
                               ),
                             ),
                             Text(
-                              d.subtitle,
+                              d == MatchPosterDesign.split &&
+                                      widget.cross != null
+                                  ? 'Turnuva renkleri'
+                                  : d.subtitle,
                               style: const TextStyle(
                                 color: Colors.white60,
                                 fontSize: 11.5,
