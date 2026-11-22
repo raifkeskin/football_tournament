@@ -43,7 +43,6 @@ import '../../team/services/interfaces/i_team_service.dart';
 import '../../../core/services/service_locator.dart';
 import 'admin_match_event_screen.dart';
 import '../../tournament/screens/formation_tab.dart';
-import '../../share/poster_background.dart';
 import '../../sponsors/sponsor.dart';
 import '../../share/player_season_poster.dart';
 import '../../share/lineup_poster.dart';
@@ -8784,36 +8783,7 @@ Future<void> shareMatchPoster(
   final date = DateTime.tryParse((m.matchDate ?? '').trim());
   final rawTime = (m.matchTime ?? '').trim();
   final slug = '${homeName}_$awayName'.replaceAll(RegExp(r'\s+'), '_');
-  if (m.status == MatchStatus.finished) {
-    await showPosterPreview(
-      context: context,
-      title: 'Maç Sonucunu Paylaş',
-      fileName: 'mac_sonucu_$slug',
-      imageUrls: [leagueLogo, homeLogo, awayLogo],
-      leagueId: m.leagueId,
-      kind: PosterKind.match,
-      formats: const [PosterFormat.post, PosterFormat.story],
-      scorersOption: true,
-      poster: MatchResultPoster(
-        leagueName: leagueName,
-        leagueLogo: leagueLogo,
-        subtitle: [
-          groupName,
-          seasonName,
-        ].where((e) => e.isNotEmpty).join(' · '),
-        week: m.week,
-        homeName: homeName,
-        homeLogo: homeLogo,
-        awayName: awayName,
-        awayLogo: awayLogo,
-        homeScore: m.homeScore,
-        awayScore: m.awayScore,
-        homeScorers: homeScorers,
-        awayScorers: awayScorers,
-      ),
-    );
-    return;
-  }
+  final finished = m.status == MatchStatus.finished;
   final dayName = date == null ? '' : DateFormat('EEEE', 'tr_TR').format(date);
   final dateText = date == null
       ? ''
@@ -8906,22 +8876,46 @@ Future<void> shareMatchPoster(
       timeText: timeText,
       homeManager: managers[m.homeTeamId],
       awayManager: managers[m.awayTeamId],
+      homeScore: finished ? m.homeScore : null,
+      awayScore: finished ? m.awayScore : null,
+      homeScorers: homeScorers,
+      awayScorers: awayScorers,
     ),
-    classic: (sp) => MatchPoster(
-      sponsors: sp,
-      leagueName: leagueName,
-      leagueLogo: leagueLogo,
-      groupName: groupName,
-      week: m.week,
-      homeName: homeName,
-      homeLogo: homeLogo,
-      awayName: awayName,
-      awayLogo: awayLogo,
-      pitchName: pitchName,
-      dayName: dayName,
-      dateText: dateText,
-      timeText: timeText,
-    ),
+    // Biten maçta klasik = sonuç afişi; tasarımlar skoru gösterir.
+    classic: (sp) => finished
+        ? MatchResultPoster(
+            sponsors: sp,
+            leagueName: leagueName,
+            leagueLogo: leagueLogo,
+            subtitle: [
+              groupName,
+              seasonName,
+            ].where((e) => e.isNotEmpty).join(' · '),
+            week: m.week,
+            homeName: homeName,
+            homeLogo: homeLogo,
+            awayName: awayName,
+            awayLogo: awayLogo,
+            homeScore: m.homeScore,
+            awayScore: m.awayScore,
+            homeScorers: homeScorers,
+            awayScorers: awayScorers,
+          )
+        : MatchPoster(
+            sponsors: sp,
+            leagueName: leagueName,
+            leagueLogo: leagueLogo,
+            groupName: groupName,
+            week: m.week,
+            homeName: homeName,
+            homeLogo: homeLogo,
+            awayName: awayName,
+            awayLogo: awayLogo,
+            pitchName: pitchName,
+            dayName: dayName,
+            dateText: dateText,
+            timeText: timeText,
+          ),
   );
 }
 
