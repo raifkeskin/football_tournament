@@ -626,6 +626,7 @@ class SupabaseMatchService implements IMatchService {
         .update({
           'team_id': event.teamId,
           'is_own_goal': event.isOwnGoal,
+          'is_penalty': event.isPenalty,
           'minute': event.minute,
           'added_minute': event.addedMinute,
           'player_id': event.playerId,

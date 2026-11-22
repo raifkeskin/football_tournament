@@ -76,6 +76,10 @@ class _AdminMatchEventScreenState extends State<AdminMatchEventScreen> {
 
   bool get _editing => widget.event != null;
 
+  /// Düzenlenen olay atılmış gol (normal ya da penaltı): türü Gol ↔ Penaltı
+  /// arasında değiştirilebilir (penaltı golü normal gol girilmişse).
+  bool get _editingScoredGoal => widget.event?.eventType == 'goal';
+
   /// Kendi kalesine: seçili futbolcu ve takımı kalır, gol rakibe yazılır
   /// (form golün yazıldığı takımı tutar); asist olmaz.
   void _setOwnGoal(bool v) {
@@ -357,16 +361,21 @@ class _AdminMatchEventScreenState extends State<AdminMatchEventScreen> {
             playerId: player.playerId.trim().isEmpty
                 ? null
                 : player.playerId.trim(),
+            // Penaltı golünde asist yok.
             assistPlayerId: editing.eventType == 'goal'
-                ? (_isOwnGoal ? null : _selectedAssist?.playerId.trim())
+                ? (_isOwnGoal || _eventType == 'penalty'
+                      ? null
+                      : _selectedAssist?.playerId.trim())
                 : editing.assistPlayerId,
             subInPlayerId: editing.eventType == 'substitution'
                 ? _selectedSubIn?.playerId.trim()
                 : editing.subInPlayerId,
             isOwnGoal: editing.eventType == 'goal'
-                ? _isOwnGoal
+                ? _isOwnGoal && _eventType == 'goal'
                 : editing.isOwnGoal,
-            isPenalty: editing.isPenalty,
+            isPenalty: editing.eventType == 'goal'
+                ? _eventType == 'penalty'
+                : editing.isPenalty,
           ),
         );
         if (!mounted) return;
@@ -648,7 +657,7 @@ class _AdminMatchEventScreenState extends State<AdminMatchEventScreen> {
                   label: 'Olay Türü',
                   value: eventLabel,
                   placeholder: 'Seçiniz',
-                  onTap: _isLoading || _editing
+                  onTap: _isLoading || (_editing && !_editingScoredGoal)
                       ? null
                       : () async {
                           final picked = await _pick<String>(
@@ -656,13 +665,17 @@ class _AdminMatchEventScreenState extends State<AdminMatchEventScreen> {
                             selected: _eventType,
                             options: [
                               for (final o in _eventTypes)
-                                if ((o.value != 'man_of_the_match' ||
-                                        widget.match.status ==
-                                            MatchStatus.finished) &&
-                                    // VAR yalnız başlamış maçta.
-                                    (o.value != 'var_cancel' ||
-                                        widget.match.status !=
-                                            MatchStatus.notStarted))
+                                if (_editing
+                                    // Düzenlemede yalnız Gol ↔ Penaltı.
+                                    ? (o.value == 'goal' ||
+                                          o.value == 'penalty')
+                                    : (o.value != 'man_of_the_match' ||
+                                              widget.match.status ==
+                                                  MatchStatus.finished) &&
+                                          // VAR yalnız başlamış maçta.
+                                          (o.value != 'var_cancel' ||
+                                              widget.match.status !=
+                                                  MatchStatus.notStarted))
                                   o,
                             ],
                           );
