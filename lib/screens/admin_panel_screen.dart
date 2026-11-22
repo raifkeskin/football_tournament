@@ -765,7 +765,9 @@ class _PhotoLimitSettingState extends State<_PhotoLimitSetting> {
     final v = await showAdminOptionPicker<int>(
       context: context,
       title: 'Maç Başına Fotoğraf',
-      items: const [25, 50, 75, 100, 0],
+      // Sınırsız (0) listede yok: eski sürümler 0'da yükleyemiyordu; en
+      // çok 300 (sunucu 0'ı hâlâ sınırsız sayar).
+      items: const [25, 50, 75, 100, 200, 300],
       labelBuilder: (n) => n == 0 ? 'Sınırsız' : '$n fotoğraf',
       selected: AppSettings.matchPhotoLimit.value,
     );
