@@ -554,14 +554,15 @@ class _StatsTabsState extends State<_StatsTabs> {
     super.dispose();
   }
 
-  /// Sağ alttaki paylaş düğmesi: Gol / Asist'te, admin ve kurucu başkana.
+  /// Sağ alttaki paylaş düğmesi: Gol / Asist'te, admin, kurucu başkan ve
+  /// bölge sorumlusuna.
   void _syncShare(List<_Ranked> rows) {
     final a = widget.shareAction;
     if (a == null) return;
     final can =
         _king &&
         rows.isNotEmpty &&
-        AppSession.of(context).value.canManageLeague(widget.leagueId);
+        AppSession.of(context).value.canSharePosters(widget.leagueId);
     final cat = _visible[_cat];
     final top = rows.take(10).toList();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -873,10 +874,17 @@ class _StatsTabsState extends State<_StatsTabs> {
                   rows: _suspended,
                   teamById: widget.teamById,
                   mine: mine,
-                  onShareAll: AppSession.of(context).value.isAdmin
+                  // Cezalılar afişi: admin, kurucu ve bölge sorumlusu.
+                  onShareAll:
+                      AppSession.of(
+                        context,
+                      ).value.canSharePosters(widget.leagueId)
                       ? () => _shareSuspended(_suspended)
                       : null,
-                  onShareOne: AppSession.of(context).value.isAdmin
+                  onShareOne:
+                      AppSession.of(
+                        context,
+                      ).value.canSharePosters(widget.leagueId)
                       ? (r) => _shareSuspended([r])
                       : null,
                 )
