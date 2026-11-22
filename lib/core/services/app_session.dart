@@ -111,6 +111,12 @@ class AppSessionState {
       canManageLeague(leagueId) ||
       (regionId != null && ownedRegions.any((r) => r.id == regionId));
 
+  /// Turnuvanın afişlerini (krallık, cezalılar) paylaşabilir mi: admin,
+  /// kurucu ve o turnuvada bölgesi olan bölge sorumlusu.
+  bool canSharePosters(String? leagueId) =>
+      canManageLeague(leagueId) ||
+      (leagueId != null && ownedRegions.any((r) => r.leagueId == leagueId));
+
   /// Turnuvayı yönetebilir mi? Admin her turnuvayı, sahibi kendisininkini.
   bool canManageLeague(String? leagueId) =>
       isAdmin || (leagueId != null && ownedLeagueIds.contains(leagueId));
