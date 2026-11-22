@@ -13,22 +13,9 @@ const _kPhotoShadow = [
 
 /// Fotoğraf zemini (kadraj + yakınlaştırma); fotoğraf yoksa varsayılan
 /// stadyum fotoğrafı.
-Widget _photoLayer(ImageProvider? photo, PhotoFrame frame) {
-  return Positioned.fill(
-    child: Transform.scale(
-      scale: frame.zoom,
-      alignment: frame.align,
-      child: Image(
-        image: photo ?? kDefaultPosterPhoto,
-        fit: BoxFit.cover,
-        alignment: frame.align,
-        filterQuality: FilterQuality.high,
-        errorBuilder: (_, _, _) =>
-            const Image(image: kDefaultPosterPhoto, fit: BoxFit.cover),
-      ),
-    ),
-  );
-}
+Widget _photoLayer(ImageProvider? photo, PhotoFrame frame) => Positioned.fill(
+  child: PosterZoomedPhoto(image: photo ?? kDefaultPosterPhoto, frame: frame),
+);
 
 /// Dikey karartma: [from] ile [to] arasında (0–1, afiş yüksekliği).
 Widget _shade({

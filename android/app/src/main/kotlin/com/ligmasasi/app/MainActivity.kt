@@ -171,8 +171,11 @@ class MainActivity : FlutterFragmentActivity() {
     }
 
     // Birden çok görseli (afiş + maç fotoğrafları, en çok 10) Instagram'ın
-    // gönderi ekranında çoklu gönderi olarak açar; sıra listedeki sıradır.
-    private fun shareManyToInstagram(images: List<ByteArray>): Boolean {
+    // gönderi (feed) ekranında çoklu gönderi olarak açar; sıra listedeki
+    // sıradır. Hikâye / Reels / mesaj ekranlarına gönderilmez: çoklu görseli
+    // alan bir gönderi ekranı yoksa açmadan "none" döner (uygulama galeri
+    // yoluna geçer). Açıldıysa "feed".
+    private fun shareManyToInstagram(images: List<ByteArray>): String {
         val dir = File(cacheDir, "ig_share").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
         val stamp = System.currentTimeMillis()
@@ -192,15 +195,19 @@ class MainActivity : FlutterFragmentActivity() {
             setPackage(IG)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        val feed = packageManager.queryIntentActivities(intent, 0).firstOrNull {
-            it.activityInfo.name.endsWith(".ShareHandlerActivity")
-        }
-        if (feed != null) intent.setClassName(IG, feed.activityInfo.name)
+        val skip = listOf("story", "reel", "clips", "direct", "thread", "message", "chat")
+        val targets = packageManager.queryIntentActivities(intent, 0)
+            .map { it.activityInfo.name }
+            .filter { name -> skip.none { name.lowercase().contains(it) } }
+        val feed = targets.firstOrNull { it.endsWith(".ShareHandlerActivity") }
+            ?: targets.firstOrNull()
+            ?: return "none"
+        intent.setClassName(IG, feed)
         return try {
             startActivity(intent)
-            true
+            "feed"
         } catch (_: ActivityNotFoundException) {
-            false
+            "none"
         }
     }
 
