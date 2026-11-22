@@ -97,7 +97,6 @@ function formOf(tid: string, finished: any[], names: Map<string, string>, limit 
     return {
       hafta: m.week,
       rakip: names.get(home ? m.away_team_id : m.home_team_id) ?? "",
-      saha: home ? "ev" : "deplasman",
       skor: `${f}-${a}`,
       sonuc: f > a ? "G" : f === a ? "B" : "M",
     };
@@ -124,7 +123,7 @@ function formOf(tid: string, finished: any[], names: Map<string, string>, limit 
 
 async function buildPack(matchId: string, kind: "pre" | "post") {
   const { data: m, error } = await admin.from("matches").select(
-    "id, season_id, group_id, week, match_date, match_time, status, home_score, away_score, referee_name, home_team_id, away_team_id, pitches(name), seasons(name, match_period_duration, leagues(name, status, is_active))",
+    "id, season_id, group_id, week, match_date, match_time, status, home_score, away_score, home_pens, away_pens, referee_name, home_team_id, away_team_id, pitches(name), seasons(name, match_period_duration, leagues(name, status, is_active))",
   ).eq("id", matchId).maybeSingle();
   if (error || !m) throw new Error("Maç bulunamadı.");
   const league = (m as any).seasons?.leagues;
@@ -197,15 +196,16 @@ async function buildPack(matchId: string, kind: "pre" | "post") {
       tarih: dateText(m.match_date, m.match_time),
       saha: (m as any).pitches?.name ?? null,
       hakem: m.referee_name ?? null,
-      ev_sahibi: hn,
-      deplasman: an,
+      // Maçlar tek sahada oynanır: ev sahibi / deplasman ayrımı yok. Sıra
+      // yalnız skor yazımı içindir (skor: ilk takım - ikinci takım).
+      takimlar: [hn, an],
       devre_suresi_dk: dur,
     },
-    ev_sahibi_takim: {
+    takim_1: {
       ad: hn, puan_durumu_maci_oncesi: rowText(tableBefore.find((r) => r.id === hId)),
       ...formOf(hId, before, names),
     },
-    deplasman_takim: {
+    takim_2: {
       ad: an, puan_durumu_maci_oncesi: rowText(tableBefore.find((r) => r.id === aId)),
       ...formOf(aId, before, names),
     },
@@ -222,9 +222,7 @@ async function buildPack(matchId: string, kind: "pre" | "post") {
     .order("match_date", { ascending: false }).limit(5);
   pack.onceki_karsilasmalar = (h2h ?? []).map((x: any) => ({
     tarih: x.match_date,
-    ev: names.get(x.home_team_id) ?? (x.home_team_id === hId ? hn : an),
-    skor: `${x.home_score}-${x.away_score}`,
-    deplasman: names.get(x.away_team_id) ?? (x.away_team_id === hId ? hn : an),
+    sonuc: `${names.get(x.home_team_id) ?? (x.home_team_id === hId ? hn : an)} ${x.home_score}-${x.away_score} ${names.get(x.away_team_id) ?? (x.away_team_id === hId ? hn : an)}`,
   }));
 
   if (kind === "pre") {
@@ -242,7 +240,7 @@ async function buildPack(matchId: string, kind: "pre" | "post") {
         durum: w.description ?? null,
       };
     }
-    return { pack, season: m.season_id, matchRow: m, names };
+    return { pack, season: m.season_id, matchRow: m, names, closing: null as string | null };
   }
 
   // Maç sonrası: olaylar ve sonuç
@@ -303,10 +301,10 @@ async function buildPack(matchId: string, kind: "pre" | "post") {
       mac_sonrasi_sezon_golu: goalsAfter.get(id) ?? 0, sezon_asisti: assistsAfter.get(id) ?? 0,
     })),
   ];
-  pack.ev_sahibi_takim.seri_maci_sonrasi = formOf(hId, upto, names).seri;
-  pack.deplasman_takim.seri_maci_sonrasi = formOf(aId, upto, names).seri;
-  pack.ev_sahibi_takim.puan_durumu_maci_sonrasi = rowText(tableAfter.find((r) => r.id === hId));
-  pack.deplasman_takim.puan_durumu_maci_sonrasi = rowText(tableAfter.find((r) => r.id === aId));
+  pack.takim_1.seri_maci_sonrasi = formOf(hId, upto, names).seri;
+  pack.takim_2.seri_maci_sonrasi = formOf(aId, upto, names).seri;
+  pack.takim_1.puan_durumu_maci_sonrasi = rowText(tableAfter.find((r) => r.id === hId));
+  pack.takim_2.puan_durumu_maci_sonrasi = rowText(tableAfter.find((r) => r.id === aId));
   pack.puan_durumu_ilk3_maci_sonrasi = tableAfter.slice(0, 3).map((r) => ({ sira: r.sira, takim: r.n, puan: r.p, oynanan: r.o }));
   pack.gol_krallari_maci_sonrasi = topScorers(goalsAfter);
   pack.haftanin_diger_sonuclari = all
@@ -326,13 +324,69 @@ async function buildPack(matchId: string, kind: "pre" | "post") {
       tarih: dateText(x.match_date, x.match_time),
       saha: x.pitches?.name ?? null,
       rakip: names.get(opp) ?? "",
-      takimin_sahasi: x.home_team_id === tid ? "ev sahibi" : "deplasman",
       rakibin_durumu: rowText(tableAfter.find((r) => r.id === opp)),
     };
   };
-  pack.ev_sahibi_takim.sonraki_mac = next(hId);
-  pack.deplasman_takim.sonraki_mac = next(aId);
-  return { pack, season: m.season_id, matchRow: m, names };
+  pack.takim_1.sonraki_mac = next(hId);
+  pack.takim_2.sonraki_mac = next(aId);
+  return { pack, season: m.season_id, matchRow: m, names, closing: closingLine(m, hn, an, evs, all) };
+}
+
+// --- Kapanış cümlesi ---------------------------------------------------------
+// Maç sonrası haberinin son cümlesi: kazanan kutlanır, kaybeden mücadelesi
+// için tebrik edilir; beraberlikte iki takım birlikte. Aynı haftanın
+// haberlerinde farklı kalıp seçilir. Kırmızı kart ya da 3+ sarı gören takım
+// için "centilmence / sporun ruhuna yakışır" denmez.
+
+type Closing = { fair: "none" | "loser" | "both"; text: (a: string, b: string) => string };
+
+const WIN_LINES: Closing[] = [
+  { fair: "none", text: (w, l) => `Sahadan galibiyetle ayrılan ${w} takımını kutluyor, son düdüğe kadar mücadele eden ${l} takımını da tebrik ediyoruz.` },
+  { fair: "none", text: (w, l) => `Üç puanı hanesine yazdıran ${w} takımını tebrik ediyoruz; ${l} takımı da gösterdiği mücadeleyle alkışı fazlasıyla hak etti.` },
+  { fair: "none", text: (w, l) => `Galibiyetin sahibi ${w} takımını kutluyoruz; maç boyunca pes etmeden oynayan ${l} takımı da takdiri hak eden bir mücadele ortaya koydu.` },
+  { fair: "none", text: (w, l) => `Maçı kazanan ${w} takımına tebriklerimizi iletiyor, sahada büyük emek veren ${l} takımını da mücadelesinden dolayı kutluyoruz.` },
+  { fair: "loser", text: (w, l) => `Günün kazananı ${w} takımı oldu; ${l} takımı da centilmence mücadelesiyle sporun güzelliğini gösterdi.` },
+];
+
+const DRAW_LINES: Closing[] = [
+  { fair: "none", text: () => `Puanların paylaşıldığı maçta iki takımı da gösterdikleri mücadeleden dolayı tebrik ediyoruz.` },
+  { fair: "both", text: (a, b) => `Kazananı çıkmayan bu karşılaşmada ${a} ve ${b} takımlarını centilmence mücadelelerinden dolayı kutluyoruz.` },
+  { fair: "none", text: (a, b) => `Son düdüğe kadar süren mücadelede iki takım da alkışı hak etti; ${a} ve ${b} takımlarına tebrikler.` },
+  { fair: "none", text: () => `Beraberlikle biten maçta sahada emeğini ortaya koyan iki takımı da yürekten kutluyoruz.` },
+  { fair: "both", text: () => `İki takımın da sporun ruhuna yakışır mücadelesi, bu beraberliği değerli kıldı.` },
+];
+
+function closingLine(m: any, hn: string, an: string, evs: any[], all: any[]): string | null {
+  if (m.home_score == null || m.away_score == null || !hn || !an) return null;
+  const cards = (tid: string) => {
+    const mine = evs.filter((e) => e.team_id === tid);
+    return {
+      red: mine.filter((e) => e.event_type === "red_card").length,
+      yellow: mine.filter((e) => e.event_type === "yellow_card").length,
+    };
+  };
+  const fairOf = (tid: string) => {
+    const c = cards(tid);
+    return c.red === 0 && c.yellow < 3;
+  };
+  let diff = m.home_score - m.away_score;
+  if (diff === 0 && m.home_pens != null && m.away_pens != null) diff = m.home_pens - m.away_pens;
+  const draw = diff === 0;
+  const [a, b, aId, bId] = draw || diff > 0
+    ? [hn, an, m.home_team_id, m.away_team_id]
+    : [an, hn, m.away_team_id, m.home_team_id];
+  const ok = (c: Closing) =>
+    c.fair === "none" ||
+    (c.fair === "loser" && fairOf(bId)) ||
+    (c.fair === "both" && fairOf(aId) && fairOf(bId));
+  const pool = (draw ? DRAW_LINES : WIN_LINES).filter(ok);
+  // Haftanın maçları sırayla farklı kalıp alır; hafta değişince kayar.
+  const week = all
+    .filter((x) => x.week === m.week)
+    .sort((x, y) => `${x.match_date ?? ""} ${x.match_time ?? ""} ${x.id}`.localeCompare(`${y.match_date ?? ""} ${y.match_time ?? ""} ${y.id}`));
+  const pos = Math.max(0, week.findIndex((x) => x.id === m.id));
+  const idx = ((m.week ?? 0) + pos) % pool.length;
+  return pool[idx].text(a, b);
 }
 
 // --- Gemini ----------------------------------------------------------------
@@ -346,6 +400,8 @@ Kurallar:
 - Manşet normal cümle düzeninde yazılır (tamamı büyük harf olmaz), en çok 110 karakter.
 - Takım renkleri, lakap, kadro, taraftar, tarihçe gibi veride olmayan hiçbir bilgiyi ekleme (örneğin takım adından renk çıkarma).
 - Yapay zekâdan söz etme.
+- Maçlar tek sahada oynanır; "ev sahibi", "deplasman", "konuk", "evinde", "kendi sahasında", "dış saha" gibi ev/deplasman ifadeleri KULLANMA. Yalnız takım adlarını yaz. 'takimlar' sırası yalnız skor yazımı içindir (skor: ilk takım - ikinci takım).
+- Maç sonrası haberinde tebrik, kutlama ya da kapanış/temenni cümlesi yazma; o cümle ayrıca eklenir.
 - Maç sonrası haberinde son paragrafa iki takımın sonraki maçını (tarih, rakip, rakibin durumu) kısaca ekle; veri yoksa ekleme.
 - Maç öncesi haberde 'hava' verisi varsa sıcaklık, rüzgâr ve yağış ihtimalini maçın oynanacağı koşullar olarak bir cümleyle an; yoksa hava durumundan söz etme.
 - Maç öncesi haberde sonuç tahmini yapma; iki takımın durumunu, formunu, önceki karşılaşmalarını, gol yarışını ve maçın yerini/zamanını anlat.
@@ -506,7 +562,11 @@ Deno.serve(async (req) => {
     const o = attempt.out;
     const headline = o.manset.trim().slice(0, 140);
     const deck = o.spot.trim().slice(0, 600);
-    const article = o.paragraflar.map((p) => p.trim()).filter(Boolean).join("\n\n").slice(0, 4000);
+    const paras = o.paragraflar.map((p) => p.trim()).filter(Boolean);
+    if (kind === "post" && built.closing && paras.length) {
+      paras[paras.length - 1] = `${paras[paras.length - 1]} ${built.closing}`;
+    }
+    const article = paras.join("\n\n").slice(0, 4000);
     if (dry) return json({ headline, deck, article, check: err, cost, inTok, outTok, model, pack: body.include_pack ? built.pack : undefined });
     if (err) {
       await admin.from("news").update({ editor_meta: { hash, error: err, at: new Date().toISOString() } }).eq("id", news.id);
