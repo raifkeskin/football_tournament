@@ -9,6 +9,7 @@ import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
 import '../sponsors/sponsor.dart';
 import 'poster_background.dart';
+import 'poster_design_dropdown.dart';
 import 'poster_share.dart';
 import 'standings_poster_designs.dart';
 import 'standings_poster_picker.dart' show PosterSponsorField;
@@ -132,11 +133,32 @@ Future<void> showMatchResultShare({
       kind: PosterKind.match,
       formats: const [PosterFormat.post, PosterFormat.story],
       scorersOption: true,
-      controls: _ResultControls(
-        design: design,
-        sponsorSel: sponsorSel,
-        sponsors: sponsors,
-        thumb: (d) => build(d, const [], firstPhoto, const PhotoFrame()),
+      controls: PosterDesignDropdown<MatchResultDesign>(
+        value: design,
+        onChanged: _saveDesign,
+        items: [
+          for (final d in MatchResultDesign.values)
+            PosterDesignItem(
+              value: d,
+              label: d.label,
+              subtitle: d.subtitle,
+              photo: d.photo,
+              thumb: () => build(d, const [], firstPhoto, const PhotoFrame()),
+            ),
+        ],
+        whenClosed: (d) => d.photo || sponsors.isEmpty
+            ? const SizedBox.shrink()
+            : Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: PosterControlRow(
+                  label: 'Sponsorlar',
+                  child: PosterSponsorField(
+                    selected: sponsorSel,
+                    onChanged: (v) => sponsorSel.value = v,
+                    sponsors: sponsors,
+                  ),
+                ),
+              ),
       ),
       poster: ListenableBuilder(
         listenable: Listenable.merge([design, sponsorSel]),
@@ -157,217 +179,6 @@ Future<void> showMatchResultShare({
   } finally {
     design.dispose();
     sponsorSel.dispose();
-  }
-}
-
-BoxDecoration _field(bool on) => BoxDecoration(
-  color: on
-      ? kAdminAccent.withValues(alpha: 0.16)
-      : Colors.white.withValues(alpha: 0.04),
-  borderRadius: BorderRadius.circular(12),
-  border: Border.all(
-    color: on ? kAdminAccent : Colors.white.withValues(alpha: 0.12),
-  ),
-);
-
-Widget _photoTag() => Container(
-  margin: const EdgeInsets.only(left: 6),
-  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-  decoration: BoxDecoration(
-    color: const Color(0xFFF2C14E),
-    borderRadius: BorderRadius.circular(4),
-  ),
-  child: const Text(
-    'FOTO',
-    style: TextStyle(
-      color: Color(0xFF0B1430),
-      fontSize: 8.5,
-      fontWeight: FontWeight.w900,
-      letterSpacing: 0.8,
-    ),
-  ),
-);
-
-class _ResultControls extends StatefulWidget {
-  const _ResultControls({
-    required this.design,
-    required this.sponsorSel,
-    required this.sponsors,
-    required this.thumb,
-  });
-
-  final ValueNotifier<MatchResultDesign> design;
-  final ValueNotifier<Set<String>> sponsorSel;
-  final List<Sponsor> sponsors;
-
-  /// Listede tasarımın küçük önizlemesi (gönderi boyutunda çizilir).
-  final Widget Function(MatchResultDesign d) thumb;
-
-  @override
-  State<_ResultControls> createState() => _ResultControlsState();
-}
-
-class _ResultControlsState extends State<_ResultControls> {
-  bool _open = false;
-
-  Widget _thumb(MatchResultDesign d) => ClipRRect(
-    borderRadius: BorderRadius.circular(6),
-    child: SizedBox(
-      width: 36,
-      height: 45,
-      child: FittedBox(
-        fit: BoxFit.cover,
-        child: SizedBox.fromSize(
-          size: PosterFormat.post.size,
-          child: PosterOptions(
-            style: const PosterStyle(format: PosterFormat.post),
-            child: widget.thumb(d),
-          ),
-        ),
-      ),
-    ),
-  );
-
-  Widget _list(MatchResultDesign current) => Container(
-    margin: const EdgeInsets.only(top: 6),
-    padding: const EdgeInsets.all(4),
-    decoration: BoxDecoration(
-      color: Colors.white.withValues(alpha: 0.03),
-      borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
-    ),
-    child: Column(
-      children: [
-        for (final d in MatchResultDesign.values)
-          Material(
-            color: d == current
-                ? kAdminAccent.withValues(alpha: 0.14)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(10),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(10),
-              onTap: () {
-                widget.design.value = d;
-                _saveDesign(d);
-                setState(() => _open = false);
-              },
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                child: Row(
-                  children: [
-                    _thumb(d),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Text(
-                                d.label,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 13.5,
-                                ),
-                              ),
-                              if (d.photo) _photoTag(),
-                            ],
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            d.subtitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: kAdminMuted,
-                              fontSize: 11,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Icon(
-                      d == current
-                          ? Icons.radio_button_checked_rounded
-                          : Icons.radio_button_off_rounded,
-                      size: 18,
-                      color: d == current ? kAdminAccent : Colors.white38,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-      ],
-    ),
-  );
-
-  @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<MatchResultDesign>(
-      valueListenable: widget.design,
-      builder: (context, d, _) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          PosterControlRow(
-            label: 'Tasarım',
-            child: Material(
-              color: Colors.transparent,
-              child: Ink(
-                decoration: _field(_open),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () => setState(() => _open = !_open),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-                    child: Row(
-                      children: [
-                        Text(
-                          d.label,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 14,
-                          ),
-                        ),
-                        if (d.photo) _photoTag(),
-                        const Spacer(),
-                        AnimatedRotation(
-                          turns: _open ? 0.5 : 0,
-                          duration: const Duration(milliseconds: 180),
-                          child: const Icon(
-                            Icons.keyboard_arrow_down_rounded,
-                            color: Colors.white70,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          AnimatedSize(
-            duration: const Duration(milliseconds: 180),
-            alignment: Alignment.topCenter,
-            child: _open ? _list(d) : const SizedBox(width: double.infinity),
-          ),
-          if (!d.photo && widget.sponsors.isNotEmpty && !_open) ...[
-            const SizedBox(height: 8),
-            PosterControlRow(
-              label: 'Sponsorlar',
-              child: PosterSponsorField(
-                selected: widget.sponsorSel,
-                onChanged: (v) => widget.sponsorSel.value = v,
-                sponsors: widget.sponsors,
-              ),
-            ),
-          ],
-          const SizedBox(height: 8),
-        ],
-      ),
-    );
   }
 }
 

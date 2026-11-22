@@ -49,6 +49,7 @@ import '../../sponsors/sponsor.dart';
 import '../../share/player_season_poster.dart';
 import '../../share/lineup_poster.dart';
 import '../../share/match_poster.dart';
+import '../../share/match_duo_posters.dart' show DuoPhotoChoice;
 import '../../share/match_poster_designs.dart';
 import '../insights/insight_widgets.dart';
 import '../insights/match_insights.dart';
@@ -8735,6 +8736,120 @@ Color? _posterHex(Object? v) {
   return n == null ? null : Color(0xFF000000 | n);
 }
 
+/// Maç öncesi iki fotoğraflı afişlerin hazır fotoğrafları. Takım
+/// fotoğrafları maç tarihine göre en yeniden eskiye; tekli fotoğraflarda
+/// önce takım sorumlusu, sonra fotoğrafı olan aktif oyuncular (fotoğraf
+/// izni olmayanın fotoğrafı zaten boştur).
+Future<MatchDuoChoices> _matchDuoChoices(MatchModel m) async {
+  final db = Supabase.instance.client;
+  final ids = [m.homeTeamId, m.awayTeamId];
+  final team = {for (final id in ids) id: <(String, String, DuoPhotoChoice)>[]};
+  final solo = {for (final id in ids) id: <DuoPhotoChoice>[]};
+  final people = {for (final id in ids) id: <DuoPhotoChoice>[]};
+  await Future.wait([
+    () async {
+      try {
+        final rows = await db
+            .from('match_media')
+            .select('url, team_id, created_at, matches(match_date)')
+            .inFilter('team_id', ids)
+            .eq('media_type', 'Takım Fotosu');
+        for (final r in rows) {
+          final url = (r['url'] ?? '').toString().trim();
+          final tid = (r['team_id'] ?? '').toString();
+          if (url.isEmpty || !team.containsKey(tid)) continue;
+          final match = r['matches'] is Map ? r['matches'] as Map : const {};
+          final day = (match['match_date'] ?? '').toString();
+          final d = DateTime.tryParse(day);
+          team[tid]!.add((
+            day,
+            (r['created_at'] ?? '').toString(),
+            DuoPhotoChoice(
+              url,
+              label: d == null ? '' : DateFormat('d MMM', 'tr_TR').format(d),
+            ),
+          ));
+        }
+      } catch (_) {
+        // Takım fotoğrafları gelmezse telefondan seçilir.
+      }
+    }(),
+    () async {
+      try {
+        final rows = await db.rpc(
+          'match_poster_managers',
+          params: {'p_season_id': m.seasonId, 'p_team_ids': ids},
+        );
+        for (final r in rows as List) {
+          final tid = (r['team_id'] ?? '').toString();
+          final photo = (r['photo_url'] ?? '').toString().trim();
+          if (photo.isEmpty || !solo.containsKey(tid)) continue;
+          solo[tid]!.add(
+            DuoPhotoChoice(
+              SupabaseImageUploadService.hdUrl(photo),
+              label: (r['name'] ?? '').toString(),
+            ),
+          );
+        }
+      } catch (_) {
+        // Sorumlu fotoğrafı yoksa oyuncular.
+      }
+    }(),
+    () async {
+      try {
+        final rows = await db
+            .from('season_team_players')
+            .select('team_id, players(name, surname, photo_url)')
+            .eq('season_id', m.seasonId)
+            .eq('is_active', true)
+            .inFilter('team_id', ids);
+        for (final r in rows) {
+          final tid = (r['team_id'] ?? '').toString();
+          final p = r['players'] is Map ? r['players'] as Map : const {};
+          final photo = (p['photo_url'] ?? '').toString().trim();
+          if (photo.isEmpty || !people.containsKey(tid)) continue;
+          people[tid]!.add(
+            DuoPhotoChoice(
+              SupabaseImageUploadService.hdUrl(photo),
+              label: '${p['name'] ?? ''} ${p['surname'] ?? ''}'.trim(),
+            ),
+          );
+        }
+      } catch (_) {
+        // Oyuncu fotoğrafları gelmezse telefondan seçilir.
+      }
+    }(),
+  ]);
+  List<DuoPhotoChoice> teamOf(String id) {
+    final list = team[id]!
+      ..sort((a, b) {
+        final c = b.$1.compareTo(a.$1);
+        return c != 0 ? c : b.$2.compareTo(a.$2);
+      });
+    final seen = <String>{};
+    return [
+      for (final e in list)
+        if (seen.add(e.$3.url)) e.$3,
+    ];
+  }
+
+  List<DuoPhotoChoice> soloOf(String id) {
+    final list = people[id]!..sort((a, b) => a.label.compareTo(b.label));
+    final seen = <String>{};
+    return [
+      for (final c in [...solo[id]!, ...list])
+        if (seen.add(c.url)) c,
+    ];
+  }
+
+  return MatchDuoChoices(
+    teamHome: teamOf(m.homeTeamId),
+    teamAway: teamOf(m.awayTeamId),
+    soloHome: soloOf(m.homeTeamId),
+    soloAway: soloOf(m.awayTeamId),
+  );
+}
+
 /// Maç afişi / sonuç afişi paylaşımı (maç detayı ve Yönetim Paneli).
 Future<void> shareMatchPoster(
   BuildContext context, {
@@ -9036,6 +9151,14 @@ Future<void> shareMatchPoster(
     }
     if (!context.mounted) return;
   }
+  // Yeni pencerede iki fotoğraflı tasarımların hazır fotoğrafları: takım
+  // fotoğrafları (en yeni maçınki başta) ve tekli (sorumlu + fotoğraflı
+  // oyuncular).
+  MatchDuoChoices? duo;
+  if (crossOn && designs) {
+    duo = await _matchDuoChoices(m);
+    if (!context.mounted) return;
+  }
   PosterSide side(String id, String name, String logo) => PosterSide.of(
     id: id,
     name: name,
@@ -9067,7 +9190,11 @@ Future<void> shareMatchPoster(
       timeText: timeText,
       homeManager: managers[m.homeTeamId],
       awayManager: managers[m.awayTeamId],
+      longDateText: date == null
+          ? ''
+          : DateFormat('d MMMM EEEE', 'tr_TR').format(date),
     ),
+    duo: duo,
     classic: (sp) => MatchPoster(
       sponsors: sp,
       leagueName: leagueName,
