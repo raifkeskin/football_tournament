@@ -514,9 +514,12 @@ class _CarouselDialogState extends State<_CarouselDialog> {
                     ? 'Açıklama panoya kopyalanır. Görseller Fotoğraflar\'a '
                           'kaydedilir; Instagram afişle açılır, diğer '
                           'fotoğrafları çoklu seçimle ekleyip müziği ve '
-                          'açıklamayı ekleyerek paylaşırsın.'
+                          'açıklamayı ekleyerek paylaşırsın. Afiş kesilmesin '
+                          'diye Instagram\'da "Oran"a dokunup 4:5\'i seç.'
                     : 'Açıklama panoya kopyalanır. Instagram\'da müziği '
-                          'ekleyip açıklamayı yapıştırarak paylaşırsın.',
+                          'ekleyip açıklamayı yapıştırarak paylaşırsın. Afiş '
+                          'kesilmesin diye "Oran"a dokunup 4:5\'i seç '
+                          '(Instagram kare açar).',
                 style: const TextStyle(
                   color: kAdminMuted,
                   fontSize: 11.5,
