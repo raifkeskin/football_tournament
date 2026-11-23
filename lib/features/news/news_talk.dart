@@ -331,6 +331,21 @@ class NewsTalkService {
     ];
   }
 
+  /// Maç tahmini verenler (admin, kurucu, bölge sorumlusu): seçim, ad,
+  /// takım, zaman.
+  static Future<List<Map<String, dynamic>>> predictionPeople(
+    String newsId,
+  ) async {
+    final r = await _sb.rpc(
+      'news_prediction_people',
+      params: {'p_news_id': newsId},
+    );
+    return [
+      for (final e in (r as List? ?? const []))
+        if (e is Map) Map<String, dynamic>.from(e),
+    ];
+  }
+
   /// 'published' ya da 'pending' döner; küfürde hata.
   static Future<String> add(String newsId, String body) async {
     final r = await _sb.rpc(
