@@ -1048,6 +1048,20 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
 
   Widget _hero(NewsItem n, double top) {
     final urls = n.imageUrls;
+    // Hafta özeti: Instagram gönderisindeki sayfalar (sonuçlar + her maç).
+    if (n.isWeekResults &&
+        (AppSession.of(context).value.isAdmin ||
+            AppSettings.weekCarouselEnabled.value)) {
+      final w = MediaQuery.sizeOf(context).width;
+      return SizedBox(
+        height: WeekResultsPages.heightFor(w, top),
+        child: WeekResultsPages(
+          news: n,
+          topInset: top,
+          fallback: NewsVisual(item: n),
+        ),
+      );
+    }
     return SizedBox(
       height: 300 + top,
       child: Stack(

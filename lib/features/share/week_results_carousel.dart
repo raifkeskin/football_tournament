@@ -805,3 +805,151 @@ class _WeekCarouselDialogState extends State<_WeekCarouselDialog> {
     );
   }
 }
+
+/// Haber detayında hafta özeti: Instagram gönderisindeki sayfalar (1. sayfa
+/// haftanın sonuçları, sonra her maçın sonuç afişi) yana kaydırılarak.
+/// Yüklenemezse [fallback] gösterilir.
+class WeekResultsPages extends StatefulWidget {
+  const WeekResultsPages({
+    super.key,
+    required this.news,
+    required this.fallback,
+    this.topInset = 0,
+  });
+
+  final NewsItem news;
+  final Widget fallback;
+
+  /// Üstteki bant / durum çubuğu payı.
+  final double topInset;
+
+  /// Sayfaların yüksekliği (genişliğe göre 4:5 + paylar).
+  /// Üst pay: geri düğmesi bandı sayfanın üstüne binmesin.
+  static const _topGap = 48.0;
+
+  static double heightFor(double width, double topInset) =>
+      topInset + _topGap + (width - 24).clamp(200.0, 480.0) * 5 / 4 + 44;
+
+  static final _cache = <String, _Data>{};
+
+  @override
+  State<WeekResultsPages> createState() => _WeekResultsPagesState();
+}
+
+class _WeekResultsPagesState extends State<WeekResultsPages> {
+  static const _style = PosterStyle(format: PosterFormat.post);
+
+  _Data? _d;
+  bool _failed = false;
+  int _page = 0;
+  final _pc = PageController();
+
+  @override
+  void dispose() {
+    _pc.dispose();
+    super.dispose();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _d = WeekResultsPages._cache[widget.news.id];
+    if (_d == null) _prepare();
+  }
+
+  Future<void> _prepare() async {
+    try {
+      warmStandingsPosterFonts();
+      final d = await _load(widget.news);
+      await GoogleFonts.pendingFonts();
+      if (!mounted) return;
+      await Future.wait([
+        for (final u in d.images)
+          precacheImage(NetworkImage(u), context, onError: (_, _) {}),
+      ]);
+      WeekResultsPages._cache[widget.news.id] = d;
+      if (mounted) setState(() => _d = d);
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = _d;
+    if (_failed) return widget.fallback;
+    if (d == null) {
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          widget.fallback,
+          const Center(child: CircularProgressIndicator()),
+        ],
+      );
+    }
+    final count = d.matches.length + 1;
+    final size = _style.format.size;
+    return ColoredBox(
+      color: const Color(0xFF0B1220),
+      child: Column(
+        children: [
+          SizedBox(height: widget.topInset + WeekResultsPages._topGap),
+          Expanded(
+            child: PageView.builder(
+              controller: _pc,
+              itemCount: count,
+              onPageChanged: (i) => setState(() => _page = i),
+              itemBuilder: (_, i) {
+                final poster = i == 0
+                    ? FixtureCrossPoster(data: d.week.withSponsors(d.sponsors))
+                    : MatchCrossPoster(
+                        data: d.matches[i - 1].$2.withSponsors(d.sponsors),
+                      );
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Center(
+                    child: AspectRatio(
+                      aspectRatio: size.width / size.height,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: FittedBox(
+                          child: SizedBox.fromSize(
+                            size: size,
+                            child: PosterOptions(style: _style, child: poster),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          // Sayfa noktaları; altındaki 34 px'i küpür örter.
+          SizedBox(
+            height: 44,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 34),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (var i = 0; i < count; i++)
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      margin: const EdgeInsets.symmetric(horizontal: 3),
+                      width: i == _page ? 16 : 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: i == _page ? Colors.white : Colors.white30,
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
