@@ -30,7 +30,6 @@ import '../widgets/shootout_board.dart';
 import 'esame_edit_screen.dart';
 import '../models/match_media.dart';
 import '../../team/models/team.dart';
-import '../../../core/utils/string_utils.dart';
 import '../../../core/utils/team_name.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../../core/services/app_session.dart';
@@ -68,6 +67,7 @@ import 'package:football_tournament/core/widgets/picked_image.dart';
 import '../../../core/services/photo_cutouts.dart';
 import '../utils/match_clock.dart';
 import '../utils/minute_label.dart';
+import '../utils/poster_scorers.dart';
 import '../widgets/minute_input_dialog.dart';
 import '../services/match_detail_bundle.dart';
 import '../services/match_highlight_service.dart';
@@ -8641,97 +8641,12 @@ Future<void> openMatchMoments(
   }
 }
 
-Future<(List<PosterScorer>, List<PosterScorer>)> _posterScorers(
-  MatchModel m,
-) async {
-  final db = Supabase.instance.client;
-  final rows = await db
-      .from('match_events')
-      .select(
-        'team_id, minute, added_minute, player_id, is_own_goal, is_penalty',
-      )
-      .eq('match_id', m.id)
-      .eq('event_type', 'goal');
-  // Maç süresini aşan dakika maç detayındaki gibi uzatma yazılır (70+1').
-  await MatchClock.ensureLoaded();
-  final fullTime = MatchClock.periodOf(m.seasonId) * 2;
-  // match_events'te ad yok: adlar (soyad değil) oyunculardan okunur.
-  final ids = {
-    for (final r in rows)
-      if ((r['player_id'] ?? '').toString().isNotEmpty) '${r['player_id']}',
-  };
-  final firstNames = <String, String>{};
-  if (ids.isNotEmpty) {
-    for (final p
-        in await db
-            .from('players')
-            .select('id, name, surname')
-            .inFilter('id', ids.toList())) {
-      final name = (p['name'] ?? '').toString().trim();
-      final sn = (p['surname'] ?? '').toString().trim();
-      // Soyad ayrı sütunda değilse ad alanı "Ad Soyad" olabilir: son
-      // kelime soyad sayılır.
-      // Afişte ad + soyadın baş harfi: "Hasan Fehmi G.".
-      final parts = name.split(RegExp(r'\s+'));
-      final first = sn.isEmpty && parts.length > 1
-          ? parts.sublist(0, parts.length - 1).join(' ')
-          : name;
-      final last = sn.isNotEmpty ? sn : (parts.length > 1 ? parts.last : '');
-      firstNames['${p['id']}'] = last.isEmpty
-          ? first
-          : '$first ${last.characters.first.trUpper}.';
-    }
-  }
-  // taraf → oyuncu → dakikalar (null: dakikasız); aynı adlı iki oyuncu
-  // karışmasın diye oyuncu kimliğiyle tutulur.
-  final sides = [<String, List<String?>>{}, <String, List<String?>>{}];
-  final labels = <String, String>{};
-  final firstMinute = <String, int>{};
-  for (final r in rows) {
-    final own = r['is_own_goal'] == true;
-    final team = (r['team_id'] ?? '').toString();
-    var home = team == m.homeTeamId;
-    if (own) home = !home;
-    final pid = (r['player_id'] ?? '').toString();
-    final fn = firstNames[pid] ?? '';
-    final label = fn.isEmpty ? 'Gol' : fn;
-    final key = '$pid|$own';
-    labels[key] = own ? '$label (K.K.)' : label;
-    final minute = r['minute'] is num ? (r['minute'] as num).toInt() : null;
-    final pen = r['is_penalty'] == true && !own;
-    (sides[home ? 0 : 1][key] ??= []).add(
-      minute == null
-          ? (pen ? '(P)' : null)
-          : '${minuteLabel(minute, readAddedMinute(r), fullTime: fullTime)}'
-                '${pen ? ' (P)' : ''}',
+Future<(List<PosterScorer>, List<PosterScorer>)> _posterScorers(MatchModel m) =>
+    posterScorers(
+      matchId: m.id,
+      seasonId: m.seasonId,
+      homeTeamId: m.homeTeamId,
     );
-    if (minute != null) {
-      firstMinute[key] = minute < (firstMinute[key] ?? 999)
-          ? minute
-          : firstMinute[key]!;
-    }
-  }
-  List<PosterScorer> build(Map<String, List<String?>> side) {
-    final names = side.keys.toList()
-      ..sort(
-        (a, b) => (firstMinute[a] ?? 999).compareTo(firstMinute[b] ?? 999),
-      );
-    return [
-      for (final n in names)
-        (
-          name: labels[n]!,
-          detail: side[n]!.any((x) => x != null && x.contains("'"))
-              ? side[n]!.whereType<String>().join(' ')
-              : [
-                  if (side[n]!.length > 1) '×${side[n]!.length}',
-                  if (side[n]!.contains('(P)')) '(P)',
-                ].join(' '),
-        ),
-    ];
-  }
-
-  return (build(sides[0]), build(sides[1]));
-}
 
 Color? _posterHex(Object? v) {
   final s = (v ?? '').toString().trim().replaceFirst('#', '');
