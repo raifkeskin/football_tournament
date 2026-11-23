@@ -609,65 +609,47 @@ class _ProScoresScreenState extends State<ProScoresScreen> {
     };
   }
 
-  static const _chipW = 52.0;
-  static const _chipGap = 6.0;
-
-  // Şerit 3 gün öncesinden başlar; açılışta bugün görünür olsun.
-  final _stripCtrl = ScrollController(
-    initialScrollOffset: 2 * (_chipW + _chipGap),
-  );
-
-  /// 3 gün öncesinden 6 gün sonrasına gün seçici.
+  /// Dün · Bugün · Yarın (ücretsiz paket yalnız bu üç günü verir).
   Widget _dayStrip() {
     final t = _today();
     final days = [
-      for (var i = -3; i <= 6; i++) DateTime(t.year, t.month, t.day + i),
+      for (var i = -1; i <= 1; i++) DateTime(t.year, t.month, t.day + i),
     ];
-    return SizedBox(
-      height: 58,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
-        controller: _stripCtrl,
-        itemCount: days.length,
-        separatorBuilder: (_, _) => const SizedBox(width: _chipGap),
-        itemBuilder: (_, i) {
-          final d = days[i];
-          final sel = d == _day;
-          return InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: () => _pick(d),
-            child: Container(
-              width: _chipW,
-              decoration: BoxDecoration(
-                color: sel ? kAdminAccent : const Color(0xFF1E293B),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              alignment: Alignment.center,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    _dayWord(d),
-                    style: TextStyle(
-                      color: sel ? Colors.white : kAdminMuted,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  Text(
-                    '${d.day}',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+      child: Row(
+        children: [
+          for (var i = 0; i < days.length; i++) ...[
+            if (i > 0) const SizedBox(width: 6),
+            Expanded(child: _dayChip(days[i])),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _dayChip(DateTime d) {
+    final sel = d == _day;
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: () => _pick(d),
+      child: Container(
+        height: 44,
+        decoration: BoxDecoration(
+          color: sel ? kAdminAccent : const Color(0xFF1E293B),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        alignment: Alignment.center,
+        child: Text(
+          '${_dayWord(d)} · ${d.day} ${_mo[d.month - 1]}',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: sel ? Colors.white : kAdminMuted,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
       ),
     );
   }
@@ -684,7 +666,6 @@ class _ProScoresScreenState extends State<ProScoresScreen> {
   @override
   void dispose() {
     _timer?.cancel();
-    _stripCtrl.dispose();
     super.dispose();
   }
 
