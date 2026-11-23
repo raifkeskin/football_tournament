@@ -1439,8 +1439,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
             // Tek grupta grup adı yazılmaz; bölge varsa bölge yazılır.
             if (group != null && !multi) data!.groupRegion[group] ?? '',
           ].where((s) => s.isNotEmpty).join(' · ');
+    // Yalnız bilgi satırı: ad ve sezon tek satırda, dar.
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+      padding: const EdgeInsets.fromLTRB(16, 7, 16, 7),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
@@ -1452,28 +1453,26 @@ class _HomeDashboardState extends State<HomeDashboard> {
         ),
       ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  loggedIn && fullName.isNotEmpty
-                      ? 'Merhaba, $fullName'
-                      : 'Hoş geldin',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: _barlow(size: 18, weight: FontWeight.w800),
-                ),
-                if (sub.isNotEmpty)
-                  Text(
-                    sub,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: _barlow(size: 12, color: Colors.white70),
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: loggedIn && fullName.isNotEmpty
+                        ? 'Merhaba, $fullName'
+                        : 'Hoş geldin',
+                    style: _barlow(size: 14, weight: FontWeight.w800),
                   ),
-              ],
+                  if (sub.isNotEmpty)
+                    TextSpan(
+                      text: '  ·  $sub',
+                      style: _barlow(size: 12, color: Colors.white70),
+                    ),
+                ],
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ),
           // Çok gruplu sezonda rozet grup seçicinin altında.
@@ -1585,8 +1584,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
       child: GestureDetector(
         onTap: () => MainNavigator.tabRequest.value = MainNavigator.profileTab,
         child: Container(
-          width: 40,
-          height: 40,
+          width: 32,
+          height: 32,
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
@@ -1597,7 +1596,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
           child: photo.isEmpty
               ? Text(
                   initials,
-                  style: _barlow(size: 14, weight: FontWeight.w800),
+                  style: _barlow(size: 12, weight: FontWeight.w800),
                 )
               : WebSafeImage(url: photo, fit: BoxFit.cover),
         ),

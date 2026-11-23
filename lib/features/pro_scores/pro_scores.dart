@@ -306,11 +306,12 @@ class _ProScoresTickerState extends State<ProScoresTicker> {
           const SizedBox(width: 5),
           Text(m.homeName, style: name),
           const SizedBox(width: 6),
+          // Başlamamış maçta saat iki takımın ortasında.
           Text(
-            m.notStarted ? '-' : m.scoreText,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 13,
+            m.notStarted ? m.statusText : m.scoreText,
+            style: TextStyle(
+              color: m.notStarted ? kAdminMuted : Colors.white,
+              fontSize: m.notStarted ? 12 : 13,
               fontWeight: FontWeight.w900,
             ),
           ),
@@ -318,15 +319,17 @@ class _ProScoresTickerState extends State<ProScoresTicker> {
           Text(m.awayName, style: name),
           const SizedBox(width: 5),
           ProTeamDot(teamId: m.awayId),
-          const SizedBox(width: 6),
-          Text(
-            m.statusText,
-            style: TextStyle(
-              color: m.isLive ? const Color(0xFFF87171) : kAdminMuted,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w800,
+          if (!m.notStarted) ...[
+            const SizedBox(width: 6),
+            Text(
+              m.statusText,
+              style: TextStyle(
+                color: m.isLive ? const Color(0xFFF87171) : kAdminMuted,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );
