@@ -4,6 +4,7 @@ import 'core/services/screen_trail.dart';
 import 'core/services/keyboard_dismiss_observer.dart';
 import 'core/app_navigator.dart';
 import 'core/utils/orientation_lock.dart';
+import 'features/pro_scores/pro_standings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -67,6 +68,7 @@ void main() async {
   // Son turnuva teması hemen; kişiye göre güncel tema arkadan.
   await ActiveTournament.init(guestChosen: GuestMode.chosen);
   await AppAccent.init();
+  await ProStandings.init();
 
   // Uygulama (Android/iOS): Firebase Cloud Messaging ile telefon bildirimi.
   if (NativePush.supported) {
