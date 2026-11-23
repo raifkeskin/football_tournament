@@ -226,7 +226,7 @@ def story_overlay(c, out, logos, zoom=1.0):
 
     # Turnuva logosu + adı
     logo(logos['league'], W / 2, 90, 110, shadow=True)
-    ctext(152, (c['league'] or '').upper(), font('BarlowCondensed-ExtraBold.ttf', 34), GOLD)
+    ctext(152, tr_upper(c['league']), font('BarlowCondensed-ExtraBold.ttf', 34), GOLD)
 
     # Maç sonucu bandı: iki takımın renginde, çapraz bölünmüş; skor beyaz kartta.
     y0, y1 = 210, 520
@@ -244,7 +244,7 @@ def story_overlay(c, out, logos, zoom=1.0):
     d.line([(W / 2 + 60, y0), (W / 2 - 60, y1)], fill=(255, 255, 255, 120), width=4)
     logo(logos['home'], 200, y0 + 125, 170, shadow=True)
     logo(logos['away'], W - 200, y0 + 125, 170, shadow=True)
-    for name, cx in ((short(c['home']).upper(), 200), (short(c['away']).upper(), W - 200)):
+    for name, cx in ((tr_upper(short(c['home'])), 200), (tr_upper(short(c['away'])), W - 200)):
         size = 36
         while size > 22 and d.textlength(name, font=font('BarlowCondensed-ExtraBold.ttf', size)) > 330:
             size -= 2
@@ -266,7 +266,7 @@ def story_overlay(c, out, logos, zoom=1.0):
 
     # GOL! + dakika + golcü; asist varsa altında küçük satır (herkes aynı
     # hikâyeyi paylaşır, asist yapanın adı da görünür).
-    assist = (c.get('assist') or '').upper() if c.get('scorer') else ''
+    assist = tr_upper(c.get('assist')) if c.get('scorer') else ''
     minute = f"{c['minute']}+{c['added']}'" if c.get('added') else f"{c['minute']}'"
     ctext(1282, 'GOL!', font('BarlowCondensed-ExtraBoldItalic.ttf', 128), GOLD)
     who = f"{minute}  {c['scorer']}" if c.get('scorer') else f"{minute}  {short(c['team'])}"
