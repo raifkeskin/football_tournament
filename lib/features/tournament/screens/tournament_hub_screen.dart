@@ -564,10 +564,10 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
     final seasonId = _seasonId;
     switch (_current) {
       case TournamentHubTab.standings:
-        // Afişi futbolcu, takım sorumlusu ve yetkililer paylaşır; misafir
-        // düğmeyi görür, basınca kayıt penceresi açılır; taraftarda yok.
+        // Afişi girişli herkes (taraftar dahil) paylaşır; misafir düğmeyi
+        // görür, basınca kayıt penceresi açılır.
         if (group == null || seasonId == null) return null;
-        switch (memberPosterAccess(context, leagueId: widget.leagueId)) {
+        switch (loggedInPosterAccess(context)) {
           case PosterAccess.hidden:
             return null;
           case PosterAccess.signup:

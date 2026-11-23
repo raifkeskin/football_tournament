@@ -43,6 +43,11 @@ PosterAccess memberPosterAccess(
   return ok ? PosterAccess.share : PosterAccess.hidden;
 }
 
+/// Girişli herkesin (taraftar dahil) paylaşabildiği afişler: misafir kayda
+/// yönlenir.
+PosterAccess loggedInPosterAccess(BuildContext context) =>
+    isGuest(context) ? PosterAccess.signup : PosterAccess.share;
+
 /// Misafir paylaş / beğen / yorum gibi bir düğmeye bastığında açılan kayıt
 /// penceresi. "Kayıt ol" ve "Giriş yap" giriş ekranını açar (misafir modu
 /// kapanır). Kayıtlı kullanıcıda hiçbir şey yapmadan `false` döner; böylece
