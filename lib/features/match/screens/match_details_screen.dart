@@ -1508,15 +1508,8 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
         final bool managesAway =
             session.managesTeam(m.seasonId, m.awayTeamId) ||
             session.teamId == m.awayTeamId;
-        // Maç afişi: yetkililer + maçtaki takımların futbolcu / sorumluları.
-        final PosterAccess posterAccess =
-            (canManageLeague || managesHome || managesAway)
-            ? PosterAccess.share
-            : memberPosterAccess(
-                context,
-                leagueId: m.leagueId,
-                teamIds: [m.homeTeamId, m.awayTeamId],
-              );
+        // Maç afişi: girişli herkes (taraftar dahil); misafir kayıt penceresi.
+        final PosterAccess posterAccess = loggedInPosterAccess(context);
         // Dizilişte oyuna giren oyuncu yalnız canlı maçta ve yalnız
         // yetkiliye (admin, kurucu, gözlemci, takım sorumlusu) sahada
         // görünür; diğerleri ve maç bitince herkes ilk 11'i görür.
@@ -1643,8 +1636,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                       onPressed: () => openMatchPreviewVideo(m.id),
                     ),
                   // Ertelenen / iptal edilen maçın afişi yalnız admin.
-                  // Misafir düğmeyi görür → kayıt penceresi; taraftar ve
-                  // başka takımın futbolcusu görmez.
+                  // Misafir düğmeyi görür → kayıt penceresi.
                   if (posterAccess != PosterAccess.hidden &&
                       (session.isAdmin ||
                           (m.status != MatchStatus.postponed &&

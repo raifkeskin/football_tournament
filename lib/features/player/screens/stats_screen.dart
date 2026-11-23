@@ -561,7 +561,7 @@ class _StatsTabsState extends State<_StatsTabs> {
     final a = widget.shareAction;
     if (a == null) return;
     final access = _king && rows.isNotEmpty
-        ? memberPosterAccess(context, leagueId: widget.leagueId)
+        ? loggedInPosterAccess(context)
         : PosterAccess.hidden;
     final cat = _visible[_cat];
     final top = rows.take(10).toList();
@@ -878,20 +878,14 @@ class _StatsTabsState extends State<_StatsTabs> {
                   rows: _suspended,
                   teamById: widget.teamById,
                   mine: mine,
-                  // Cezalılar afişi: yetkililer + futbolcu / takım sorumlusu;
-                  // misafir kayıt penceresi; taraftar yok.
-                  onShareAll: switch (memberPosterAccess(
-                    context,
-                    leagueId: widget.leagueId,
-                  )) {
+                  // Cezalılar afişi: girişli herkes (taraftar dahil); misafir
+                  // kayıt penceresi.
+                  onShareAll: switch (loggedInPosterAccess(context)) {
                     PosterAccess.hidden => null,
                     PosterAccess.signup => () => signupGate(context),
                     PosterAccess.share => () => _shareSuspended(_suspended),
                   },
-                  onShareOne: switch (memberPosterAccess(
-                    context,
-                    leagueId: widget.leagueId,
-                  )) {
+                  onShareOne: switch (loggedInPosterAccess(context)) {
                     PosterAccess.hidden => null,
                     PosterAccess.signup => (_) => signupGate(context),
                     PosterAccess.share => (r) => _shareSuspended([r]),
