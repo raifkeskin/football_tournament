@@ -806,8 +806,9 @@ class _WeekCarouselDialogState extends State<_WeekCarouselDialog> {
   }
 }
 
-/// Haber detayında hafta özeti: Instagram gönderisindeki sayfalar (1. sayfa
-/// haftanın sonuçları, sonra her maçın sonuç afişi) yana kaydırılarak.
+/// Haber detayında hafta özeti: Instagram gönderisindeki sayfalar (önce
+/// haftanın sonuçları, maç çoksa birkaç sayfaya bölünür; sonra her maçın
+/// sonuç afişi) yana kaydırılarak. Gönderiden biraz basık (boşluklar az).
 /// Yüklenemezse [fallback] gösterilir.
 class WeekResultsPages extends StatefulWidget {
   const WeekResultsPages({
@@ -823,12 +824,19 @@ class WeekResultsPages extends StatefulWidget {
   /// Üstteki bant / durum çubuğu payı.
   final double topInset;
 
-  /// Sayfaların yüksekliği (genişliğe göre 4:5 + paylar).
-  /// Üst pay: geri düğmesi bandı sayfanın üstüne binmesin.
-  static const _topGap = 48.0;
+  /// Sayfa ölçüsü (afiş birimi): gönderi genişliği, daha kısa boy.
+  static const _size = Size(360, 392);
+
+  /// Sonuç sayfası başına en çok maç.
+  static const _perPage = 4;
+
+  static const _topGap = 8.0;
 
   static double heightFor(double width, double topInset) =>
-      topInset + _topGap + (width - 24).clamp(200.0, 480.0) * 5 / 4 + 44;
+      topInset +
+      _topGap +
+      (width - 24).clamp(200.0, 480.0) * _size.height / _size.width +
+      44;
 
   static final _cache = <String, _Data>{};
 
@@ -845,16 +853,16 @@ class _WeekResultsPagesState extends State<WeekResultsPages> {
   final _pc = PageController();
 
   @override
-  void dispose() {
-    _pc.dispose();
-    super.dispose();
-  }
-
-  @override
   void initState() {
     super.initState();
     _d = WeekResultsPages._cache[widget.news.id];
     if (_d == null) _prepare();
+  }
+
+  @override
+  void dispose() {
+    _pc.dispose();
+    super.dispose();
   }
 
   Future<void> _prepare() async {
@@ -887,8 +895,16 @@ class _WeekResultsPagesState extends State<WeekResultsPages> {
         ],
       );
     }
-    final count = d.matches.length + 1;
-    final size = _style.format.size;
+    final weekPages = d.week
+        .withSponsors(d.sponsors)
+        .pages(WeekResultsPages._perPage);
+    final posters = <Widget>[
+      for (final w in weekPages) FixtureCrossPoster(data: w),
+      for (final m in d.matches)
+        MatchCrossPoster(data: m.$2.withSponsors(d.sponsors)),
+    ];
+    final count = posters.length;
+    const size = WeekResultsPages._size;
     return ColoredBox(
       color: const Color(0xFF0B1220),
       child: Column(
@@ -899,30 +915,26 @@ class _WeekResultsPagesState extends State<WeekResultsPages> {
               controller: _pc,
               itemCount: count,
               onPageChanged: (i) => setState(() => _page = i),
-              itemBuilder: (_, i) {
-                final poster = i == 0
-                    ? FixtureCrossPoster(data: d.week.withSponsors(d.sponsors))
-                    : MatchCrossPoster(
-                        data: d.matches[i - 1].$2.withSponsors(d.sponsors),
-                      );
-                return Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  child: Center(
-                    child: AspectRatio(
-                      aspectRatio: size.width / size.height,
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: FittedBox(
-                          child: SizedBox.fromSize(
-                            size: size,
-                            child: PosterOptions(style: _style, child: poster),
+              itemBuilder: (_, i) => Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Center(
+                  child: AspectRatio(
+                    aspectRatio: size.width / size.height,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: FittedBox(
+                        child: SizedBox.fromSize(
+                          size: size,
+                          child: PosterOptions(
+                            style: _style,
+                            child: posters[i],
                           ),
                         ),
                       ),
                     ),
                   ),
-                );
-              },
+                ),
+              ),
             ),
           ),
           // Sayfa noktaları; altındaki 34 px'i küpür örter.
