@@ -534,13 +534,16 @@ class PhotoBugPoster extends _PhotoPoster {
                   child: PosterLogo(url: t.logo, name: t.name, size: 20),
                 ),
                 Expanded(
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      posterTeamName(t.name).trUpper,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: _cond(12.5, Colors.white, ls: 0.5),
+                  child: Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        posterTeamName(t.name).trUpper,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: _cond(12.5, Colors.white, ls: 0.5),
+                      ),
                     ),
                   ),
                 ),
@@ -610,40 +613,56 @@ class PhotoBugPoster extends _PhotoPoster {
           ],
           stops: goals ? const [0, 0.26, 0.66, 1] : const [0, 0.26, 0.8, 1],
         ),
+        // Rozet en uzun takım adı kadar genişler (en az 160, en çok afiş
+        // genişliğinin ~%80'i; daha uzun ad yine kısaltılır).
         Positioned(
           top: 12,
           left: 12,
-          width: 160,
-          child: Container(
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              color: const Color(0xDB060E22),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
-              boxShadow: const [
-                BoxShadow(color: Color(0x59000000), blurRadius: 16),
-              ],
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minWidth: 160,
+              maxWidth: st.format.size.width * 0.8,
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                bugRow(data.home, '$h', h > a, true),
-                bugRow(data.away, '$a', a > h, false),
-                Container(
-                  color: pal.g2,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 3,
+            child: IntrinsicWidth(
+              child: Container(
+                clipBehavior: Clip.antiAlias,
+                decoration: BoxDecoration(
+                  color: const Color(0xDB060E22),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.14),
                   ),
-                  child: Text(
-                    [
-                      'MAÇ SONUCU',
-                      weekText,
-                    ].where((e) => e.isNotEmpty).join(' · '),
-                    style: _rubik(7.5, Colors.white, FontWeight.w800, ls: 1.6),
-                  ),
+                  boxShadow: const [
+                    BoxShadow(color: Color(0x59000000), blurRadius: 16),
+                  ],
                 ),
-              ],
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    bugRow(data.home, '$h', h > a, true),
+                    bugRow(data.away, '$a', a > h, false),
+                    Container(
+                      color: pal.g2,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 3,
+                      ),
+                      child: Text(
+                        [
+                          'MAÇ SONUCU',
+                          weekText,
+                        ].where((e) => e.isNotEmpty).join(' · '),
+                        style: _rubik(
+                          7.5,
+                          Colors.white,
+                          FontWeight.w800,
+                          ls: 1.6,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
