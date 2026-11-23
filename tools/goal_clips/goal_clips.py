@@ -11,6 +11,10 @@ Onaylı gol kesitleri (match_highlights, YouTube aralığı) için:
      (Lig / N. Hafta / Maç).
 Pasif turnuvaların maçları taranmaz.
 
+Hızlı yol (fast_scan.py): maç biten yayın bilgisayara iner, goller oradan
+bulunur ve kesitler yerel dosyadan (beklemesiz) hazırlanır; YouTube'un
+~13 saatlik işleme beklemesi yaşanmaz. Tam yayın sonra Drive'a taşınır.
+
 Kullanım: goal_clips.py [--match <id>] [--limit N]
 Veritabanı: ~/.config/football_tournament/db.env (yazdırılmaz).
 Yükleme: admin.env'deki admin hesabıyla (clips deposuna yalnız admin yazar).
@@ -407,6 +411,13 @@ def make(c, tmp, fmt=FMT_HQ, crf='17', preset='slow', zoom=1.18):
     s = max(0, int(c['start']) - LEAD)
     src = os.path.join(tmp, 'src.mp4')
     t0 = time.time()
+    local = fast_scan.local_source(c.get('video_id'))
+    if local:
+        # Hızlı yol: indirilmiş tam yayından (kesim saniyesi tam olsun diye
+        # donanımla yeniden kodlanır; asıl dönüştürme aşağıda).
+        run([f'{BREW}/ffmpeg', '-v', 'error', '-y', '-ss', str(s), '-i', local,
+             '-t', str(LENGTH), '-c:v', 'h264_videotoolbox', '-b:v', '25M',
+             '-c:a', 'aac', '-b:a', '192k', src])
     dl = [f'{BREW}/yt-dlp', '-q', '--no-warnings', '--no-playlist',
           '-f', fmt,
           '--download-sections', f'*{hms(s)}-{hms(s + LENGTH)}',
@@ -415,7 +426,8 @@ def make(c, tmp, fmt=FMT_HQ, crf='17', preset='slow', zoom=1.18):
     try:
         # Kesim noktası zorlanmadan (4K yeniden kodlanmaz); yayın kayıtlarında
         # kareler sık, başlangıç aynı kareye denk geliyor.
-        run(dl)
+        if not local:
+            run(dl)
     except Exception:
         if os.path.exists(src):
             os.remove(src)
@@ -696,17 +708,32 @@ def main():
     ap.add_argument('--match')
     ap.add_argument('--limit', type=int, default=8)
     args = ap.parse_args()
+    # Hızlı yol: maç biten yayınları indirip golleri bulur (bkz. fast_scan).
+    if not args.match:
+        try:
+            fast_scan.run_all()
+        except Exception as e:
+            log('hızlı yol:', str(e)[-300:])
     extra = f'and h.match_id = {q(args.match)}' if args.match else \
         "and h.created_at > now() - interval '21 days'"
-    raw = psql(QUERY.format(tries=MAX_TRIES, extra=extra, limit=args.limit))
+    # Yerel tam yayından hazırlananlar sınırsız ve beklemesiz; YouTube'dan
+    # inenler en çok --limit tane, aralarında bekleme.
+    raw = psql(QUERY.format(tries=MAX_TRIES, extra=extra, limit=max(args.limit, 60)))
     clips = json.loads(raw) if raw else []
+    clips.sort(key=lambda c: not fast_scan.local_source(c.get('video_id')))
+    remote = [c for c in clips if not fast_scan.local_source(c.get('video_id'))]
+    clips = [c for c in clips if fast_scan.local_source(c.get('video_id'))] + remote[:args.limit]
     if not clips:
         release()
+        finish_streams()
         return
-    for i, c in enumerate(clips):
-        if i:
+    prev_remote = False
+    for c in clips:
+        is_remote = not fast_scan.local_source(c.get('video_id'))
+        if is_remote and prev_remote:
             # YouTube art arda indirmeleri bot sanıp engelleyebiliyor.
             time.sleep(PAUSE_SEC)
+        prev_remote = is_remote
         name = f"{c['minute']}' {c.get('scorer') or ''} · {short(c['home'])}-{short(c['away'])}"
         t_start = time.time()
         try:
@@ -732,6 +759,14 @@ def main():
             psql(f"update public.match_highlights set clip_tries = clip_tries + 1, "
                  f"clip_error = {q(msg)} where id = {q(c['id'])}")
         release()
+    finish_streams()
+
+
+def finish_streams():
+    try:
+        fast_scan.finish()
+    except Exception as e:
+        log('tam yayın temizliği:', str(e)[-300:])
 
 
 def release():
@@ -747,6 +782,11 @@ def release():
     except Exception as e:
         log('yayına açılamadı:', type(e).__name__)
 
+
+# fast_scan bu modülü 'goal_clips' adıyla kullanır (betik olarak çalışırken
+# ikinci kopya yüklenmesin).
+sys.modules.setdefault('goal_clips', sys.modules[__name__])
+import fast_scan  # noqa: E402
 
 if __name__ == '__main__':
     lock = os.path.join(tempfile.gettempdir(), 'ligmasasi_goal_clips.lock')

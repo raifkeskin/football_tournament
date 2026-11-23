@@ -1,0 +1,710 @@
+"""Hızlı yol: maç bitince yayını bilgisayara indirip golleri bulur (2026-11-23).
+
+Neden: YouTube canlı yayın kaydını bitişten sonra ~12-14 saat "post_live"
+(işleniyor) durumunda tutuyor; bu sürede Gemini YouTube linkini okuyamıyor
+(403) ve yt-dlp aralık indiremiyor. Yayın parça parça (--live-from-start)
+tamamen inebiliyor.
+
+Akış (goal_clips.py her çalışmada çağırır):
+  1. Uygun maç: highlights_auto_eligible + uygulamada başlama (ve gerekiyorsa
+     2. yarı) saati kayıtlı + henüz analiz yok / hata. YouTube yayını sürüyorsa
+     beklenir.
+  2. Önce 480p iner (Gemini); analiz sürerken 1080p (kesitler) iner.
+  3. Gol aralıkları (uygulamadaki saatlerden, ±150 sn) 480p'den kesilip Gemini
+     Files API ile analiz edilir; sunucu fonksiyonunun (video-highlights)
+     kayıtları birebir yazılır: match_highlight_jobs, match_highlights,
+     ai_usage_log, highlight_attempt_log. Bütçe sınırları aynı.
+  4. MP4'ler goal_clips.make() ile bu yerel dosyadan (beklemesiz) hazırlanır.
+  5. Maçın bütün kesitleri bitince 1080p dosya Drive'daki "Tam Yayınlar"
+     klasörüne taşınır, yerel kopyalar silinir; Drive'da 2 günden eski tam
+     yayınlar silinir.
+Bir şey ters giderse iş 'error' olur; sunucunun otomatik (YouTube) yolu
+yedek olarak devralır. Maç başına en çok 2 deneme.
+
+Gemini anahtarı: ~/.config/football_tournament/gemini.key (yazdırılmaz).
+"""
+from __future__ import annotations
+
+import concurrent.futures as cf
+import datetime
+import glob
+import json
+import os
+import re
+import shutil
+import subprocess
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+import goal_clips as g
+
+CACHE = os.path.expanduser('~/Library/Caches/LigMasasi/streams')
+KEY_FILE = os.path.join(g.CFG, 'gemini.key')
+API = 'https://generativelanguage.googleapis.com'
+FMT_FULL = 'bv*[height<=1080]+ba/b'
+FMT_LOW = 'bv*[height<=480][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=480]+ba/b[height<=480]'
+NARROW = 150          # uygulamadaki saat gerçek düdükten ~1 dk geç basılıyor
+RETRY_WINDOW = 300    # bulunamayan gol: ±5 dk
+CLIP_SEC = 20
+MAX_TRIES = 2
+KEEP_DRIVE_SEC = 2 * 24 * 3600
+VIDEO_TOKENS_PER_SEC = 66   # düşük çözünürlük, 1 kare/sn
+AUDIO_TOKENS_PER_SEC = 32
+PRICE = {'input': 0.5, 'audio': 1.0, 'output': 3.0}   # $ / 1M (sunucuyla aynı)
+CONFIDENCE = {'yuksek': 'high', 'orta': 'medium', 'dusuk': 'low'}
+MODELS = {'flash': 'gemini-flash-latest', 'pro': 'gemini-pro-latest'}
+
+GOALS_SCHEMA = {
+    'type': 'OBJECT',
+    'properties': {
+        'goller': {
+            'type': 'ARRAY',
+            'items': {
+                'type': 'OBJECT',
+                'properties': {
+                    'olay_no': {'type': 'INTEGER', 'nullable': True},
+                    'atan_takim': {'type': 'STRING', 'nullable': True},
+                    'mac_dakikasi': {'type': 'STRING', 'nullable': True},
+                    'gol_ani': {'type': 'STRING'},
+                    'baslangic': {'type': 'STRING', 'nullable': True},
+                    'bitis': {'type': 'STRING', 'nullable': True},
+                    'aciklama': {'type': 'STRING', 'nullable': True},
+                    'guven': {'type': 'STRING', 'enum': ['yuksek', 'orta', 'dusuk']},
+                },
+                'required': ['gol_ani', 'guven'],
+            },
+        },
+    },
+    'required': ['goller'],
+}
+
+
+# --- yardımcılar ---------------------------------------------------------------
+
+def _key():
+    try:
+        return open(KEY_FILE).read().strip()
+    except OSError:
+        return ''
+
+
+def _sh(cmd, timeout=None):
+    env = dict(os.environ, PATH=f"{g.BREW}:{os.environ.get('PATH', '')}")
+    r = subprocess.run(cmd, capture_output=True, text=True, env=env, timeout=timeout)
+    if r.returncode != 0:
+        raise RuntimeError((r.stderr or r.stdout).strip()[-400:])
+    return r.stdout
+
+
+def youtube_id(url):
+    u = (url or '').strip()
+    if re.fullmatch(r'[\w-]{11}', u):
+        return u
+    try:
+        p = urllib.parse.urlparse(u if '://' in u else f'https://{u}')
+    except ValueError:
+        return None
+    host = (p.hostname or '').lower()
+    vid = None
+    if host.endswith('youtu.be'):
+        vid = p.path.strip('/').split('/')[0]
+    elif 'youtube.com' in host or 'youtube-nocookie.com' in host:
+        vid = urllib.parse.parse_qs(p.query).get('v', [None])[0]
+        seg = [s for s in p.path.split('/') if s]
+        if not vid and len(seg) >= 2 and seg[0] in ('live', 'embed', 'shorts', 'v'):
+            vid = seg[1]
+    return vid if vid and re.fullmatch(r'[\w-]{11}', vid) else None
+
+
+def to_sec(v):
+    if isinstance(v, (int, float)):
+        return int(round(v))
+    if not isinstance(v, str) or not v.strip():
+        return None
+    try:
+        parts = [float(x) for x in v.strip().split(':')]
+    except ValueError:
+        return None
+    s = 0.0
+    for x in parts:
+        s = s * 60 + x
+    return int(round(s))
+
+
+def fmt(sec):
+    sec = int(sec)
+    return f'{sec // 60:02d}:{sec % 60:02d}'
+
+
+def _dir(video_id):
+    return os.path.join(CACHE, video_id)
+
+
+def _meta(video_id):
+    try:
+        return json.load(open(os.path.join(_dir(video_id), 'meta.json')))
+    except (OSError, ValueError):
+        return {}
+
+
+def _save_meta(video_id, meta):
+    os.makedirs(_dir(video_id), exist_ok=True)
+    with open(os.path.join(_dir(video_id), 'meta.json'), 'w') as f:
+        json.dump(meta, f)
+
+
+def local_source(video_id):
+    """MP4 kesitleri için indirilmiş 1080p dosya (yoksa None)."""
+    p = os.path.join(_dir(video_id or ''), 'full.mp4')
+    return p if video_id and os.path.exists(p) else None
+
+
+def _attempt(match_id, stage, status, error):
+    g.psql("insert into public.highlight_attempt_log (match_id, auto, stage, status, error) values "
+           f"({g.q(match_id)}, true, {g.q(stage)}, {status if status is not None else 'null'}, "
+           f"{g.q(error) if error is not None else 'null'})")
+
+
+# --- Gemini --------------------------------------------------------------------
+
+def _req(url, data=None, headers=None, method=None, timeout=600):
+    h = {'x-goog-api-key': _key(), **(headers or {})}
+    r = urllib.request.Request(url, data=data, headers=h, method=method)
+    try:
+        with urllib.request.urlopen(r, timeout=timeout) as resp:
+            return resp.headers, resp.read()
+    except urllib.error.HTTPError as e:
+        body = e.read().decode(errors='replace')
+        try:
+            msg = json.loads(body)['error']['message']
+        except Exception:
+            msg = body[:200]
+        raise RuntimeError(f'Gemini: {msg}') from None
+
+
+def _upload(path):
+    data = open(path, 'rb').read()
+    hd, _ = _req(f'{API}/upload/v1beta/files',
+                 json.dumps({'file': {'display_name': os.path.basename(path)}}).encode(),
+                 {'X-Goog-Upload-Protocol': 'resumable', 'X-Goog-Upload-Command': 'start',
+                  'X-Goog-Upload-Header-Content-Length': str(len(data)),
+                  'X-Goog-Upload-Header-Content-Type': 'video/mp4',
+                  'Content-Type': 'application/json'})
+    _, body = _req(hd['x-goog-upload-url'], data,
+                   {'X-Goog-Upload-Command': 'upload, finalize', 'X-Goog-Upload-Offset': '0'})
+    f = json.loads(body)['file']
+    t = time.time()
+    while f.get('state') != 'ACTIVE':
+        if f.get('state') == 'FAILED' or time.time() - t > 600:
+            raise RuntimeError('Gemini: dosya işlenemedi')
+        time.sleep(2)
+        f = json.loads(_req(f"{API}/v1beta/{f['name']}")[1])
+    return f
+
+
+def _ask(model, file, prompt, seconds):
+    body = {
+        'contents': [{'role': 'user', 'parts': [
+            {'fileData': {'fileUri': file['uri'], 'mimeType': 'video/mp4'}},
+            {'text': prompt}]}],
+        'generationConfig': {
+            'temperature': 0.2, 'mediaResolution': 'MEDIA_RESOLUTION_LOW',
+            'responseMimeType': 'application/json', 'responseSchema': GOALS_SCHEMA,
+            'thinkingConfig': {'thinkingLevel': 'medium'}},
+    }
+    _, out = _req(f'{API}/v1beta/models/{model}:generateContent', json.dumps(body).encode(),
+                  {'Content-Type': 'application/json'})
+    out = json.loads(out)
+    meta = out.get('usageMetadata', {})
+    if int(meta.get('promptTokenCount', 0)) < min(1500, seconds * 20):
+        raise RuntimeError(f"Gemini: video okunmadı ({model}, {meta.get('promptTokenCount', 0)} birim)")
+    det = {}
+    for d in meta.get('promptTokensDetails', []):
+        det[d.get('modality')] = det.get(d.get('modality'), 0) + d.get('tokenCount', 0)
+    text_t = det.get('TEXT', 0) + det.get('IMAGE', 0)
+    video_t = det.get('VIDEO', 0) if det else int(meta.get('promptTokenCount', 0))
+    audio_t = det.get('AUDIO', 0)
+    out_t = int(meta.get('candidatesTokenCount', 0)) + int(meta.get('thoughtsTokenCount', 0))
+    cost = ((text_t + video_t) * PRICE['input'] + audio_t * PRICE['audio'] + out_t * PRICE['output']) / 1e6
+    text = ''.join(p.get('text', '') for p in out['candidates'][0]['content']['parts'])
+    usage = {'text': text_t, 'video': video_t, 'audio': audio_t, 'output': out_t, 'cost': cost}
+    return json.loads(text or '{}'), usage
+
+
+def _estimate(seconds):
+    return (seconds * (VIDEO_TOKENS_PER_SEC * PRICE['input'] + AUDIO_TOKENS_PER_SEC * PRICE['audio'])
+            + 4000 * PRICE['output']) / 1e6
+
+
+def _prompt(home, away, goals):
+    lines = [
+        'Bu bir amatör futbol maçı videosunun kısa bir parçasıdır. Görevin bu parçadaki GOLLERİ bulmak.',
+        '', f'Ev sahibi: {home}', f'Deplasman: {away}', '',
+        'GOLÜ NASIL TESPİT EDECEKSİN',
+        '1. Ekranda skor tabelası varsa, skorun değiştiği an bir goldür; golün',
+        '   atıldığı asıl ana geri git (tabela genelde birkaç saniye sonra güncellenir).',
+        '2. Golü görüntüden doğrula: topun ağlara gitmesi, sevinç, oyunun orta',
+        '   sahadan yeniden başlaması. Spiker varsa anlatımı da kullan.',
+        "3. Görmediğin bir golü uydurma; emin değilsen guven 'dusuk' olsun.", '',
+        'TÜM ZAMANLARI BU PARÇANIN BAŞINDAN İTİBAREN (DD:ss) yaz.', '',
+        'Maç raporuna göre bu parçada şu goller var (dakika maç dakikasıdır, video zamanı değil):',
+    ]
+    for gl in goals:
+        extra = ' (kendi kalesine)' if gl['own'] else ' (penaltı)' if gl['pen'] else ''
+        added = f"+{gl['added']}" if gl['added'] else ''
+        lines.append(f"- olay_no {gl['no']}: {gl['minute']}{added}' {gl['team_name']}"
+                     f"{' – ' + gl['player'] if gl['player'] else ''}{extra}")
+    lines += [
+        "Bu golleri videoda bul ve her biri için olay_no'yu yaz. Eşleştirmeyi",
+        'zamana ve takıma göre yap: spikerin söylediği oyuncu rapordakinden',
+        "farklı olsa da o gol aynı goldür, olay_no'yu yine yaz (raporu esas al).",
+        "Raporda olmayan bir gol görürsen olay_no'yu boş bırakarak ekle.", '',
+        'Her gol için:',
+        '- gol_ani: topun çizgiyi geçtiği an',
+        '- baslangic: golle sonuçlanan atağın başı (~10 sn önce)',
+        '- bitis: sevinç başladıktan ~5 sn sonra',
+        '- atan_takim: golü atan takımın adı (yukarıdaki adlardan biri)',
+        '- mac_dakikasi: tabelada okunuyorsa maç süresi, yoksa boş',
+        "- aciklama: kısa Türkçe açıklama; olay_no verdiysen oyuncu adı yazma",
+        '- guven: yuksek | orta | dusuk',
+    ]
+    return '\n'.join(lines)
+
+
+# --- adaylar -------------------------------------------------------------------
+
+CANDIDATES = """
+select coalesce(json_agg(x order by x.updated_at), '[]') from (
+  select m.id, m.season_id, m.home_team_id, m.away_team_id, m.updated_at,
+         extract(epoch from m.kickoff_at)::bigint as ko,
+         extract(epoch from m.second_half_at)::bigint as sh,
+         coalesce(nullif(s.match_period_duration, 0), 45) as period,
+         s.ai_clips_auto_publish is not false as auto_publish,
+         th.name as home, ta.name as away,
+         (select mm.url from public.match_media mm
+           where mm.match_id = m.id and mm.media_type = 'Maç Yayın Linki'
+           order by mm.created_at desc limit 1) as url
+    from public.matches m
+    join public.seasons s on s.id = m.season_id
+    join public.leagues l on l.id = m.league_id
+    join public.teams th on th.id = m.home_team_id
+    join public.teams ta on ta.id = m.away_team_id
+    left join public.match_highlight_jobs j on j.match_id = m.id
+   where public.highlights_auto_eligible(m.id)
+     and l.status is distinct from 'passive' and coalesce(l.is_active, true)
+     and m.kickoff_at is not null
+     and (j.match_id is null or j.status = 'error')
+   limit 6
+) x
+"""
+
+
+def _goals(match_id, home_id, home, away):
+    raw = g.psql(f"""
+select coalesce(json_agg(x order by x.minute, coalesce(x.added, 0), x.created_at), '[]') from (
+  select e.id, e.minute, nullif(e.added_minute, 0) as added, e.team_id, e.player_id,
+         e.is_own_goal as own, e.is_penalty as pen, e.created_at,
+         trim(coalesce(p.name, '') || ' ' || coalesce(p.surname, '')) as player
+    from public.match_events e left join public.players p on p.id = e.player_id
+   where e.match_id = {g.q(match_id)} and e.event_type = 'goal') x""")
+    goals = json.loads(raw or '[]')
+    for i, gl in enumerate(goals):
+        gl['no'] = i + 1
+        gl['team_name'] = home if gl['team_id'] == home_id else away
+    return goals
+
+
+def _windows(goals, period, ko, sh, narrow):
+    raw = []
+    for gl in goals:
+        extra = (gl['added'] or 0) * 60
+        if gl['minute'] > period:
+            centre = sh + (gl['minute'] - period) * 60 + extra
+        else:
+            centre = ko + gl['minute'] * 60 + extra
+        raw.append({'start': max(0, centre - narrow), 'end': centre + narrow, 'goals': [gl]})
+    raw.sort(key=lambda w: w['start'])
+    merged = []
+    for w in raw:
+        if merged and w['start'] <= merged[-1]['end']:
+            merged[-1]['end'] = max(merged[-1]['end'], w['end'])
+            merged[-1]['goals'] += w['goals']
+        else:
+            merged.append(dict(w, goals=list(w['goals'])))
+    return merged
+
+
+# --- bir maç ---------------------------------------------------------------------
+
+def _ytdlp(video_id, name, f):
+    """Bir biçimi arka planda indirir (Popen). Aynı yayından iki indirme aynı
+    anda yapılınca YouTube 403 verebiliyor: sırayla çağrılır."""
+    d = _dir(video_id)
+    os.makedirs(d, exist_ok=True)
+    return subprocess.Popen(
+        [f'{g.BREW}/yt-dlp', '-q', '--no-warnings', '--no-playlist', '--live-from-start',
+         '-f', f, '--merge-output-format', 'mp4', '-o', os.path.join(d, name),
+         f'https://www.youtube.com/watch?v={video_id}'],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+        env=dict(os.environ, PATH=f"{g.BREW}:{os.environ.get('PATH', '')}"))
+
+
+def _wait(proc, video_id, name, f, retry=True):
+    out, err = proc.communicate(timeout=3600)
+    if proc.returncode == 0 and os.path.exists(os.path.join(_dir(video_id), name)):
+        return
+    if retry:
+        time.sleep(20)
+        return _wait(_ytdlp(video_id, name, f), video_id, name, f, retry=False)
+    raise RuntimeError(f'indirme ({name}): ' + (err or out).strip()[-300:])
+
+
+def _download_low(video_id):
+    if not os.path.exists(os.path.join(_dir(video_id), 'low.mp4')):
+        _wait(_ytdlp(video_id, 'low.mp4', FMT_LOW), video_id, 'low.mp4', FMT_LOW)
+
+
+def _cut(src, start, end, out):
+    # 480p yeniden kodlanır (donanımla, hızlı): kesim saniyesi tam olsun.
+    _sh([f'{g.BREW}/ffmpeg', '-v', 'error', '-y', '-ss', str(start), '-i', src,
+         '-t', str(end - start), '-c:v', 'h264_videotoolbox', '-b:v', '700k',
+         '-c:a', 'aac', '-b:a', '64k', '-movflags', '+faststart', out])
+
+
+def scan_match(m, model, limits, spent):
+    """Bir maçı analiz eder; highlights satırlarını yazar. Dönen: maliyet."""
+    mid, vid = m['id'], m['video_id']
+    t0 = time.time()
+    goals = _goals(mid, m['home_team_id'], m['home'], m['away'])
+    period, ko, sh = int(m['period']), m['ko_sec'], m['sh_sec']
+    duration = m.get('duration') or 0
+    covered = []
+    for gl in goals:
+        c = (sh + (gl['minute'] - period) * 60) if gl['minute'] > period else ko + gl['minute'] * 60
+        if c >= 15 and (not duration or c <= duration - 5):
+            covered.append(gl)
+    windows = _windows(covered, period, ko, sh, NARROW) if covered else []
+    planned = sum(_estimate(w['end'] - w['start']) for w in windows)
+    if planned > limits['perMatch']:
+        raise RuntimeError(f"Tahmini maliyet ({planned:.2f} $) maç başı sınırı aşıyor.")
+    if spent + planned > limits['monthly']:
+        raise RuntimeError(f"Aylık YZ bütçesi doldu ({spent:.2f} / {limits['monthly']:.2f} $).")
+
+    g.psql(f"""
+insert into public.match_highlight_jobs (match_id, status, video_id, mode, model, found, error,
+  cost_usd, kickoff_sec, second_half_sec, requested_by, started_at, finished_at, scan_count)
+values ({g.q(mid)}, 'running', {g.q(vid)}, 'events', {g.q(model)}, null, null, 0, {ko},
+  {sh if sh is not None else 'null'}, null, now(), null, 0)
+on conflict (match_id) do update set status = 'running', video_id = excluded.video_id,
+  mode = 'events', model = excluded.model, found = null, error = null, cost_usd = 0,
+  kickoff_sec = excluded.kickoff_sec, second_half_sec = excluded.second_half_sec,
+  requested_by = null, started_at = now(), finished_at = null""")
+    _attempt(mid, 'start', None, 'bilgisayar: tam yayın indirildi')
+
+    low = os.path.join(_dir(vid), 'low.mp4')
+    usages = []
+
+    def scan(ws):
+        def one(i_w):
+            i, w = i_w
+            part = os.path.join(_dir(vid), f"w{w['start']}_{w['end']}.mp4")
+            _cut(low, w['start'], w['end'], part)
+            f = _upload(part)
+            try:
+                data, usage = _ask(model, f, _prompt(m['home'], m['away'], w['goals']),
+                                   w['end'] - w['start'])
+            finally:
+                try:
+                    _req(f"{API}/v1beta/{f['name']}", method='DELETE')
+                except Exception:
+                    pass
+                os.remove(part)
+            usages.append(usage)
+            return w, (data.get('goller') or [])
+        with cf.ThreadPoolExecutor(6) as ex:
+            return list(ex.map(one, enumerate(ws)))
+
+    rows, used, seen = [], set(), []
+
+    def side_of(gl):
+        if gl['own']:
+            return m['away_team_id'] if gl['team_id'] == m['home_team_id'] else m['home_team_id']
+        return gl['team_id']
+
+    def collect(results):
+        for w, found in results:
+            for f in found:
+                rel = to_sec(f.get('gol_ani'))
+                if rel is None:
+                    continue
+                goal = w['start'] + rel
+                if goal < w['start'] - 30 or goal > w['end'] + 30:
+                    continue
+                if any(abs(s - goal) < 20 for s in seen):
+                    continue
+                seen.append(goal)
+                st = to_sec(f.get('baslangic'))
+                st = None if st is None else w['start'] + st
+                if st is None or st > goal - 3 or st < goal - 30:
+                    st = goal - 12
+                st = max(0, max(st, goal - 12))
+                tn = (f.get('atan_takim') or '').lower()
+                found_team = (m['home_team_id'] if tn and tn in m['home'].lower() else
+                              m['away_team_id'] if tn and tn in m['away'].lower() else None)
+                ev = None
+                if f.get('olay_no') is not None:
+                    ev = next((x for x in covered if x['no'] == f['olay_no'] and x['id'] not in used), None)
+                if ev is None:
+                    free = [x for x in w['goals'] if x['id'] not in used]
+                    same = [x for x in free if found_team and side_of(x) == found_team]
+                    ev = same[0] if same else (free[0] if len(free) == 1 and not found_team else None)
+                if ev:
+                    used.add(ev['id'])
+                team = side_of(ev) if ev else found_team
+                minute = ev['minute'] if ev else None
+                if minute is None:
+                    try:
+                        minute = int(str(f.get('mac_dakikasi') or '').split(':')[0])
+                    except ValueError:
+                        minute = None
+                rows.append({
+                    'match_id': mid, 'kind': 'goal', 'match_event_id': ev['id'] if ev else None,
+                    'team_id': team, 'player_id': ev['player_id'] if ev else None,
+                    'minute': minute, 'added_minute': ev['added'] if ev else None,
+                    'video_id': vid, 'start_sec': st, 'end_sec': st + CLIP_SEC,
+                    'description': (f.get('aciklama') or '').strip() or None,
+                    'confidence': CONFIDENCE.get(f.get('guven') or ''),
+                    'status': 'approved' if m['auto_publish'] else 'pending', 'source': 'ai'})
+
+    try:
+        if windows:
+            collect(scan(windows))
+        missing = [x for x in covered if x['id'] not in used]
+        if missing:
+            retry = _windows(missing, period, ko, sh, RETRY_WINDOW)
+            extra = sum(_estimate(w['end'] - w['start']) for w in retry)
+            if sum(u['cost'] for u in usages) + extra <= limits['perMatch']:
+                collect(scan(retry))
+            missing = [x for x in covered if x['id'] not in used]
+    except Exception:
+        _log_usage(mid, model, usages)
+        raise
+    cost = sum(u['cost'] for u in usages)
+    needs_review = bool(covered) and (len(covered) - len(missing)) * 2 < len(covered)
+    _log_usage(mid, model, usages)
+    g.psql(f"""
+begin;
+delete from public.match_highlights where match_id = {g.q(mid)} and source = 'ai' and reviewed_by is null;
+insert into public.match_highlights (match_id, kind, match_event_id, team_id, player_id, minute,
+  added_minute, video_id, start_sec, end_sec, description, confidence, status, source)
+select match_id, kind, match_event_id, team_id, player_id, minute, added_minute, video_id,
+       start_sec, end_sec, description, confidence, status, source
+  from json_to_recordset({g.q(json.dumps(rows))}::json) as x(match_id uuid, kind text,
+       match_event_id uuid, team_id uuid, player_id uuid, minute int, added_minute int,
+       video_id text, start_sec int, end_sec int, description text, confidence text,
+       status text, source text);
+update public.match_highlight_jobs set status = 'done', found = {len(rows)}, missing = {len(missing)},
+  needs_review = {'true' if needs_review else 'false'}, cost_usd = {cost:.5f}, finished_at = now()
+ where match_id = {g.q(mid)};
+commit;""")
+    _attempt(mid, 'done', 200, f'{len(rows)} kesit, {len(missing)} eksik (bilgisayar, '
+                               f'{round(time.time() - t0)} sn)')
+    if needs_review:
+        g.psql(f"select public.highlights_review_notify({g.q(mid)}, "
+               f"{g.q(f'{len(covered)} golden {len(covered) - len(missing)} tanesi yayında bulundu; kesitleri kontrol edin.')})")
+    return cost, len(rows), len(missing)
+
+
+def _log_usage(mid, model, usages):
+    for u in usages:
+        g.psql("insert into public.ai_usage_log (match_id, model, purpose, text_tokens, video_tokens, "
+               f"audio_tokens, output_tokens, cost_usd) values ({g.q(mid)}, {g.q(model)}, 'goals', "
+               f"{u['text']}, {u['video']}, {u['audio']}, {u['output']}, {u['cost']:.5f})")
+    del usages[:]
+
+
+def _settings():
+    raw = g.psql("select coalesce(json_object_agg(key, value), '{}') from public.app_private_settings "
+                 "where key in ('ai_model_id_clips', 'ai_model_clips', 'ai_clip_max_usd_per_match', "
+                 "'ai_clip_monthly_usd')")
+    s = json.loads(raw or '{}')
+
+    def num(k, d):
+        try:
+            v = float(s.get(k))
+            return v if v > 0 else d
+        except (TypeError, ValueError):
+            return d
+    model = str(s.get('ai_model_id_clips') or '').strip() or \
+        MODELS.get(str(s.get('ai_model_clips') or '').strip(), MODELS['flash'])
+    return model, {'perMatch': num('ai_clip_max_usd_per_match', 0.5),
+                   'monthly': num('ai_clip_monthly_usd', 5)}
+
+
+def run_all():
+    """Uygun maçları indirir ve analiz eder (goal_clips.py çağırır)."""
+    if not _key():
+        return
+    _recover_stale()
+    try:
+        cands = json.loads(g.psql(CANDIDATES) or '[]')
+    except Exception as e:
+        g.log('hızlı yol: adaylar okunamadı:', str(e)[-200:])
+        return
+    for m in cands:
+        vid = youtube_id(m.get('url'))
+        if not vid:
+            continue
+        meta = _meta(vid)
+        if meta.get('tries', 0) >= MAX_TRIES or meta.get('done'):
+            continue
+        try:
+            info = json.loads(_sh([f'{g.BREW}/yt-dlp', '-j', '--skip-download', '--no-warnings',
+                                   '--no-playlist', f'https://www.youtube.com/watch?v={vid}'], timeout=120))
+        except Exception as e:
+            g.log('hızlı yol: yayın bilgisi alınamadı', m['id'][:8], str(e)[-150:])
+            continue
+        if info.get('live_status') in ('is_live', 'is_upcoming'):
+            continue   # yayın sürüyor: sonraki çalışmada
+        start = info.get('release_timestamp') or info.get('timestamp')
+        if not start:
+            continue
+        goals_after_half = int(g.psql(
+            f"select count(*) from public.match_events where match_id = {g.q(m['id'])} "
+            f"and event_type = 'goal' and minute > {int(m['period'])}") or 0)
+        if goals_after_half and m.get('sh') is None:
+            continue   # 2. yarı saati yok: sunucunun yolu (başlangıç tespiti) halleder
+        m.update(video_id=vid, ko_sec=int(m['ko']) - int(start),
+                 sh_sec=(int(m['sh']) - int(start)) if m.get('sh') else None,
+                 duration=info.get('duration'))
+        meta.update(match_id=m['id'], tries=meta.get('tries', 0) + 1, started=time.time())
+        _save_meta(vid, meta)
+        name = f"{g.short(m['home'])}-{g.short(m['away'])}"
+        full_proc = None
+        try:
+            t0 = time.time()
+            _download_low(vid)
+            t_dl = round(time.time() - t0)
+            # Kesitler için 1080p, analiz sürerken arka planda iner.
+            if not os.path.exists(os.path.join(_dir(vid), 'full.mp4')):
+                full_proc = _ytdlp(vid, 'full.mp4', FMT_FULL)
+            model, limits = _settings()
+            spent = float(g.psql("select coalesce(sum(cost_usd), 0) from public.ai_usage_log "
+                                 "where created_at >= date_trunc('month', now() at time zone 'UTC') "
+                                 "at time zone 'UTC'") or 0)
+            t1 = time.time()
+            cost, found, missing = scan_match(m, model, limits, spent)
+            t_an = round(time.time() - t1)
+            meta.update(done=True, finished=time.time())
+            _save_meta(vid, meta)
+            g.log(f'hızlı yol: {name} 480p indirme {t_dl} sn, analiz {t_an} sn, '
+                  f'{found} gol ({missing} eksik), {cost:.3f} $')
+            if full_proc:
+                try:
+                    _wait(full_proc, vid, 'full.mp4', FMT_FULL)
+                    g.log(f'hızlı yol: {name} 1080p hazır ({round(time.time() - t0)} sn)')
+                except Exception as e:
+                    # Kesitler YouTube'dan (eski yol) hazırlanır.
+                    g.log('hızlı yol: 1080p inmedi:', str(e)[-200:])
+        except Exception as e:
+            if full_proc and full_proc.poll() is None:
+                full_proc.kill()
+            msg = f'bilgisayar: {str(e)[-300:]}'
+            g.log('hızlı yol HATA:', name, msg)
+            try:
+                g.psql(f"update public.match_highlight_jobs set status = 'error', error = {g.q(msg)}, "
+                       f"finished_at = now() where match_id = {g.q(m['id'])} and status = 'running'")
+                _attempt(m['id'], 'run', None, msg)
+            except Exception:
+                pass
+            if meta.get('tries', 0) >= MAX_TRIES:
+                shutil.rmtree(_dir(vid), ignore_errors=True)
+                _save_meta(vid, meta)
+
+
+def _recover_stale():
+    """Yarım kalan (bilgisayar kapandı) işleri hataya çevirir: sunucu devralır."""
+    for meta_file in glob.glob(os.path.join(CACHE, '*', 'meta.json')):
+        try:
+            meta = json.load(open(meta_file))
+        except (OSError, ValueError):
+            continue
+        if meta.get('done') or not meta.get('started') or time.time() - meta['started'] < 3600:
+            continue
+        try:
+            g.psql("update public.match_highlight_jobs set status = 'error', "
+                   "error = 'bilgisayar: iş yarım kaldı', finished_at = now() "
+                   f"where match_id = {g.q(meta['match_id'])} and status = 'running' "
+                   "and started_at < now() - interval '1 hour'")
+        except Exception:
+            pass
+
+
+# --- bitirme: Drive'a taşı, temizle ------------------------------------------------
+
+def finish():
+    """Bütün kesitleri biten maçların tam yayını Drive'a taşınır; yerel dosyalar
+    silinir. Drive'da 2 günden eski tam yayınlar silinir."""
+    for d in glob.glob(os.path.join(CACHE, '*')):
+        vid = os.path.basename(d)
+        meta = _meta(vid)
+        if not meta.get('done'):
+            # Başarısız ya da süren iş: deneme sayısı (meta) 3 gün tutulur,
+            # sonra silinir (meta yoksa klasörün tarihine bakılır).
+            try:
+                age = time.time() - (meta.get('started') or os.path.getmtime(d))
+            except OSError:
+                continue
+            if age > 3 * 24 * 3600:
+                shutil.rmtree(d, ignore_errors=True)
+            continue
+        try:
+            left = int(g.psql(
+                "select count(*) from public.match_highlights where kind = 'goal' "
+                f"and video_id = {g.q(vid)} and status = 'approved' "
+                "and story_url is null and staged_story_url is null "
+                f"and clip_tries < {g.MAX_TRIES}") or 0)
+        except Exception:
+            continue
+        # Onay bekleyen (otomatik yayın kapalı) kesitler için dosya en çok
+        # 2 gün bekler; onaylananlar bu sürede yerelden hazırlanır.
+        pending = int(g.psql("select count(*) from public.match_highlights where kind = 'goal' "
+                             f"and video_id = {g.q(vid)} and status = 'pending'") or 0)
+        if left or (pending and time.time() - meta.get('finished', 0) < KEEP_DRIVE_SEC):
+            continue
+        full = os.path.join(d, 'full.mp4')
+        if os.path.exists(full) and g.DRIVE_ROOTS:
+            try:
+                info = json.loads(g.psql(
+                    "select json_build_object('l', l.name, 'h', th.name, 'a', ta.name, "
+                    "'d', m.match_date, 'fh', m.home_score, 'fa', m.away_score) "
+                    "from public.matches m join public.leagues l on l.id = m.league_id "
+                    "join public.teams th on th.id = m.home_team_id "
+                    "join public.teams ta on ta.id = m.away_team_id "
+                    f"where m.id = {g.q(meta.get('match_id'))}"))
+                folder = os.path.join(g.DRIVE_ROOTS[0], 'Tam Yayınlar', info['l'] or 'Lig')
+                os.makedirs(folder, exist_ok=True)
+                name = (f"{g.short(info['h'])} {info['fh']}-{info['fa']} {g.short(info['a'])} "
+                        f"({info['d']}).mp4").replace('/', '-')
+                shutil.move(full, os.path.join(folder, name))
+                g.log('tam yayın Drive\'a taşındı:', name)
+            except Exception as e:
+                g.log('tam yayın taşınamadı:', str(e)[-200:])
+                continue
+        shutil.rmtree(d, ignore_errors=True)
+    _clean_drive()
+
+
+def _clean_drive():
+    now = time.time()
+    for root in g.DRIVE_ROOTS:
+        base = os.path.join(root, 'Tam Yayınlar')
+        for path in glob.glob(os.path.join(base, '*', '*.mp4')):
+            try:
+                if now - os.path.getmtime(path) > KEEP_DRIVE_SEC:
+                    os.remove(path)
+                    g.log('Drive\'dan silindi (2 gün):', os.path.basename(path))
+            except OSError:
+                pass
