@@ -60,7 +60,9 @@ class ProStanding {
       gd: _i(r['gd']),
       points: _i(r['points']),
       c1: a,
-      c2: _hex(r['c2']) ?? (_hex(r['c1']) == null ? const Color(0xFF94A3B8) : a),
+      c2:
+          _hex(r['c2']) ??
+          (_hex(r['c1']) == null ? const Color(0xFF94A3B8) : a),
     );
   }
 }
@@ -68,21 +70,35 @@ class ProStanding {
 /// Gösterilen ligler (API-Football lig id'leri; sunucuda
 /// `pro_standings_leagues` aynı id'lerle).
 class ProLeague {
-  const ProLeague(this.id, this.name, this.country);
+  const ProLeague(this.id, this.name, this.country, {this.always = true});
   final int id;
   final String name;
   final String country;
+
+  /// false: yalnız sunucuda tablosu varsa listelenir (sonradan eklenen
+  /// lig sürüm istemesin).
+  final bool always;
 }
 
 class ProStandings {
   ProStandings._();
 
   static const leagues = [
+    ProLeague(203, 'Süper Lig', 'Türkiye', always: false),
+    ProLeague(2, 'Şampiyonlar Ligi', 'UEFA'),
+    ProLeague(3, 'Avrupa Ligi', 'UEFA', always: false),
+    ProLeague(848, 'Konferans Ligi', 'UEFA', always: false),
     ProLeague(39, 'Premier Lig', 'İngiltere'),
     ProLeague(140, 'La Liga', 'İspanya'),
     ProLeague(135, 'Serie A', 'İtalya'),
     ProLeague(78, 'Bundesliga', 'Almanya'),
     ProLeague(61, 'Ligue 1', 'Fransa'),
+  ];
+
+  /// Listelenecek ligler: sabitler + tablosu gelen isteğe bağlılar.
+  static List<ProLeague> get shownLeagues => [
+    for (final l in leagues)
+      if (l.always || (table.value?[l.id]?.isNotEmpty ?? false)) l,
   ];
 
   /// Lig id → sıralı tablo. Null: henüz okunmadı.
@@ -167,7 +183,7 @@ class ProStandingsSection extends StatelessWidget {
             ),
           ),
         ),
-        for (final l in ProStandings.leagues)
+        for (final l in ProStandings.shownLeagues)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Material(
@@ -246,7 +262,7 @@ class ProStandingsScreen extends StatefulWidget {
 }
 
 class _ProStandingsScreenState extends State<ProStandingsScreen> {
-  late int _league = widget.leagueId ?? ProStandings.leagues.first.id;
+  late int _league = widget.leagueId ?? ProStandings.shownLeagues.first.id;
 
   @override
   void initState() {
@@ -266,8 +282,10 @@ class _ProStandingsScreenState extends State<ProStandingsScreen> {
     fontWeight: FontWeight.w800,
   );
 
-  Widget _cell(String t, TextStyle s, {double w = 26}) =>
-      SizedBox(width: w, child: Text(t, textAlign: TextAlign.center, style: s));
+  Widget _cell(String t, TextStyle s, {double w = 26}) => SizedBox(
+    width: w,
+    child: Text(t, textAlign: TextAlign.center, style: s),
+  );
 
   Widget _header() => Padding(
     padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
@@ -355,7 +373,7 @@ class _ProStandingsScreenState extends State<ProStandingsScreen> {
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
               children: [
-                for (final l in ProStandings.leagues)
+                for (final l in ProStandings.shownLeagues)
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: ChoiceChip(
@@ -367,9 +385,7 @@ class _ProStandingsScreenState extends State<ProStandingsScreen> {
                       backgroundColor: const Color(0xFF1E293B),
                       side: BorderSide.none,
                       labelStyle: TextStyle(
-                        color: l.id == _league
-                            ? Colors.white
-                            : Colors.white70,
+                        color: l.id == _league ? Colors.white : Colors.white70,
                         fontSize: 12.5,
                         fontWeight: FontWeight.w700,
                       ),
