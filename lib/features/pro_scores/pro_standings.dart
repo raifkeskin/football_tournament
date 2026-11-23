@@ -132,7 +132,7 @@ class ProStandings {
             'league_id, position, team_name, short_name, played, won, '
             'draw, lost, gd, points, c1, c2',
           )
-          .order('position');
+          .order('position', ascending: true);
       final map = <int, List<ProStanding>>{};
       for (final r in rows) {
         final s = ProStanding.parse(r);
