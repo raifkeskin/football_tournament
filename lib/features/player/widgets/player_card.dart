@@ -1,3 +1,4 @@
+import '../../auth/signup_gate.dart';
 import 'package:football_tournament/core/services/season_category.dart';
 import 'dart:async';
 import '../../team/photos/league_photo_flow.dart';
@@ -1850,11 +1851,24 @@ class _PlayerCardState extends State<PlayerCard> {
                   ),
                 // Sezon afişi: futbolcu kendi profilinde, yöneticiler her
                 // profilde.
-                if (canShowPlayerPoster(context, _cardPlayerId))
+                if (canShowPlayerPoster(context, _cardPlayerId) ||
+                    (_cardPlayerId.isNotEmpty && isGuest(context)))
                   _headBtn(
                     IconButton(
                       tooltip: 'Sezon afişini paylaş',
-                      onPressed: _openSeasonPoster,
+                      onPressed: () async {
+                        if (await signupGate(
+                          context,
+                          title: 'Sezon afişi için kayıt ol',
+                          message:
+                              'Bu senin profilinse kayıt ol: profilin '
+                              'hesabına bağlanır, sezon afişini ve gol '
+                              'videolarını paylaşırsın.',
+                        )) {
+                          return;
+                        }
+                        _openSeasonPoster();
+                      },
                       icon: const Icon(
                         Icons.ios_share_rounded,
                         color: Colors.white,

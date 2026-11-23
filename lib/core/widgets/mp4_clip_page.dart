@@ -10,6 +10,7 @@ import 'app_name_band.dart';
 import '../utils/orientation_lock.dart';
 import 'youtube_player_page.dart' show resetPlayerOrientation;
 import 'admin_page.dart';
+import '../../features/auth/signup_gate.dart';
 
 /// Kendi depomuzdaki (yayıncının teslim ettiği) MP4 kesiti tam ekran
 /// oynatır. [endSec] başlangıçtan büyükse o saniyede durur; değilse dosya
@@ -93,6 +94,10 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
 
   /// Hikâye MP4'ünü indirip Instagram hikâyesinde ya da WhatsApp'ta açar.
   Future<void> _share(String target) async {
+    // Misafir: paylaşım kayıt ister.
+    if (_c.value.isPlaying && isGuest(context)) await _c.pause();
+    if (!mounted || await signupGate(context)) return;
+    if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     final origin = WhatsAppShare.originOf(context);
     setState(() => _sharing = target);
@@ -365,7 +370,9 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
                               Expanded(
                                 child: _ShareButton(
                                   label: 'Instagram',
-                                  icon: Icons.camera_alt_outlined,
+                                  icon: isGuest(context)
+                                      ? Icons.lock_rounded
+                                      : Icons.camera_alt_outlined,
                                   color: const Color(0xFFD62976),
                                   busy: _sharing == 'ig',
                                   onPressed: _sharing == null
@@ -378,7 +385,9 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
                             Expanded(
                               child: _ShareButton(
                                 label: 'WhatsApp',
-                                icon: Icons.chat_rounded,
+                                icon: isGuest(context)
+                                    ? Icons.lock_rounded
+                                    : Icons.chat_rounded,
                                 color: const Color(0xFF1DA851),
                                 busy: _sharing == 'wa',
                                 onPressed: _sharing == null

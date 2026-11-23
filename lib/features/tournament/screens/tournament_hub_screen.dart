@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../../auth/signup_gate.dart';
 import 'package:flutter/material.dart';
 import '../../../core/services/season_category.dart';
 
@@ -563,11 +564,11 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
     final seasonId = _seasonId;
     switch (_current) {
       case TournamentHubTab.standings:
-        // Afişi yalnızca giriş yapmış kullanıcılar paylaşabilir.
-        if (group == null ||
-            seasonId == null ||
-            AppSession.of(context).value.user == null) {
-          return null;
+        // Afişi giriş yapmış kullanıcılar paylaşır; misafir düğmeyi görür,
+        // basınca kayıt penceresi açılır.
+        if (group == null || seasonId == null) return null;
+        if (isGuest(context)) {
+          return fab(() => signupGate(context));
         }
         return fab(
           () => shareGroupStandings(
