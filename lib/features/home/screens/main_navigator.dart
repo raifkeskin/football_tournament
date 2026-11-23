@@ -1,3 +1,4 @@
+import '../../pro_scores/pro_standings.dart';
 import '../../../core/services/screen_trail.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import '../../../core/services/season_category.dart';
@@ -820,6 +821,8 @@ class _MenuDrawer extends StatelessWidget {
                               (session.isAdmin ||
                                   AppSettings.tournamentThemeEnabled.value))
                             _themeTile(t),
+                          if (ProStandings.visibleFor(session))
+                            _proStandingsTile(),
                         ],
                       ),
                     ),
@@ -1020,6 +1023,8 @@ class _MenuDrawer extends StatelessWidget {
                           (session.isAdmin ||
                               AppSettings.tournamentThemeEnabled.value))
                         _themeTile(theme),
+                      if (ProStandings.visibleFor(session))
+                        _proStandingsTile(),
                     ],
                   ),
                 ),
@@ -1551,6 +1556,24 @@ class _MenuDrawer extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  /// "Profesyonel Ligler" anahtarı: açıkken Puan Durumu'nda turnuvaların
+  /// altında büyük 5 ligin puan durumu. Cihazda saklanır, varsayılan kapalı.
+  Widget _proStandingsTile() {
+    return ValueListenableBuilder<bool>(
+      valueListenable: ProStandings.shown,
+      builder: (context, on, _) => _row(
+        icon: Icons.public_rounded,
+        label: 'Profesyonel Ligler',
+        onTap: () => ProStandings.setShown(!on),
+        trailing: Switch.adaptive(
+          value: on,
+          activeTrackColor: kAdminAccent,
+          onChanged: ProStandings.setShown,
         ),
       ),
     );

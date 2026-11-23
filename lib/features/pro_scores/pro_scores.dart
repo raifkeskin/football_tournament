@@ -10,6 +10,7 @@ import '../../core/utils/string_utils.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
 import 'pro_match_detail_screen.dart';
+import 'pro_standings.dart';
 
 /// Profesyonel lig maçı (sunucu `pro_matches`; API-Football'dan dakikada bir
 /// `pro_sync_tick` doldurur). Logo yok: takım rengi `pro_team_colors`.
@@ -585,8 +586,17 @@ class _ProScoresScreenState extends State<ProScoresScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final session = AppSession.of(context).value;
     return AdminPageScaffold(
       title: 'Profesyonel Ligler',
+      actions: [
+        if (ProStandings.visibleFor(session))
+          AdminBarAction(
+            icon: Icons.leaderboard_rounded,
+            tooltip: 'Puan Durumu',
+            onPressed: () => ProStandingsScreen.open(context),
+          ),
+      ],
       body: ValueListenableBuilder<List<ProMatch>?>(
         valueListenable: ProScores.today,
         builder: (context, list, _) {
@@ -611,7 +621,7 @@ class _ProScoresScreenState extends State<ProScoresScreen> {
             color: kAdminAccent,
             onRefresh: () => ProScores.refresh(force: true),
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 32),
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, kAdminFabClearance),
               children: [
                 if (list != null && matches.isEmpty)
                   const Padding(

@@ -8,6 +8,8 @@ import '../../tournament/models/league.dart';
 import '../../tournament/models/season.dart';
 import '../../tournament/screens/tournament_hub_screen.dart';
 import '../../../core/widgets/admin_page.dart';
+import '../../../core/services/app_session.dart';
+import '../../pro_scores/pro_standings.dart';
 
 /// Menüdeki Puan Durumu: kişinin görebildiği aktif turnuvalar (misafire
 /// hepsi), her turnuva tek satır; birden fazla grup varsa sağda grup sayısı
@@ -117,18 +119,30 @@ class _StandingsListScreenState extends State<StandingsListScreen> {
                 if (rows == null) {
                   return const Center(child: CircularProgressIndicator());
                 }
-                if (rows.isEmpty) {
-                  return const Center(
-                    child: Text(
-                      'Görüntülenecek turnuva yok.',
-                      style: TextStyle(color: Colors.white54),
-                    ),
-                  );
-                }
-                return ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(14, 14, 14, 120),
-                  itemCount: rows.length,
-                  itemBuilder: (context, i) => _RowCard(row: rows[i]),
+                return ValueListenableBuilder<bool>(
+                  valueListenable: ProStandings.shown,
+                  builder: (context, proOn, _) {
+                    // Menüdeki "Profesyonel Ligler" anahtarı açıksa
+                    // turnuvaların altında beş büyük lig.
+                    final pro =
+                        proOn &&
+                        ProStandings.visibleFor(AppSession.of(context).value);
+                    if (rows.isEmpty && !pro) {
+                      return const Center(
+                        child: Text(
+                          'Görüntülenecek turnuva yok.',
+                          style: TextStyle(color: Colors.white54),
+                        ),
+                      );
+                    }
+                    return ListView.builder(
+                      padding: const EdgeInsets.fromLTRB(14, 14, 14, 120),
+                      itemCount: rows.length + (pro ? 1 : 0),
+                      itemBuilder: (context, i) => i < rows.length
+                          ? _RowCard(row: rows[i])
+                          : const ProStandingsSection(),
+                    );
+                  },
                 );
               },
             );
