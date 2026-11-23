@@ -86,6 +86,7 @@ class _WeekGoalsStripState extends State<WeekGoalsStrip> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           HomeSectionHeader(
+            topGap: 6,
             title: 'HAFTANIN GOLLERİ',
             action: '${goals.length} gol',
             onTap: () => openGoalStories(context, goals: goals),

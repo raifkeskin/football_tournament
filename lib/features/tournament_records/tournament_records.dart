@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../home/widgets/home_section_header.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -202,10 +204,16 @@ class _TournamentInfoCardState extends State<TournamentInfoCard> {
       ),
     );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          HomeSectionHeader(
+            topGap: 10,
+            title: 'TURNUVANIN ENLERİ',
+            action: 'Tümü',
+            onTap: _open,
+          ),
           Material(
             color: _card,
             borderRadius: BorderRadius.circular(16),
@@ -277,24 +285,6 @@ class _TournamentInfoCardState extends State<TournamentInfoCard> {
                         ],
                       ),
                     ],
-                    const SizedBox(height: 10),
-                    const Divider(height: 1, color: Colors.white12),
-                    const SizedBox(height: 9),
-                    const Row(
-                      children: [
-                        Text(
-                          'TURNUVANIN ENLERİ',
-                          style: TextStyle(
-                            color: _gold,
-                            fontWeight: FontWeight.w900,
-                            fontSize: 13.5,
-                            letterSpacing: 0.8,
-                          ),
-                        ),
-                        Spacer(),
-                        Icon(Icons.chevron_right_rounded, color: _gold),
-                      ],
-                    ),
                   ],
                 ),
               ),
