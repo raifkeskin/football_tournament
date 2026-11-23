@@ -246,7 +246,7 @@ class _FixtureBody extends StatelessWidget {
 
   Widget _matchRow(PosterMatch m, TextStyle nameStyle) {
     final s = spec;
-    final mid = m.postponed ? 'ERT.' : (m.score ?? m.time);
+    final mid = m.postponed ? m.offText : (m.score ?? m.time);
     final midSize = m.postponed ? s.midSize - 2 : s.midSize;
     final home = _side(m.homeName, m.homeLogo, true, nameStyle);
     final away = _side(m.awayName, m.awayLogo, false, nameStyle);

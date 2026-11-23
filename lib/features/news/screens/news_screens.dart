@@ -28,6 +28,7 @@ import '../polls/poll.dart';
 import '../polls/poll_card.dart';
 import '../../../core/services/app_accent.dart';
 import '../../../core/widgets/admin_page.dart' show kAdminOnAccent;
+import '../../share/week_results_carousel.dart';
 
 const _bg = Color(0xFF0F172A);
 const _card = Color(0xFF1E293B);
@@ -775,6 +776,12 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
     if (_pending || NewsArticle.of(n) == null) return shareNews(n);
     final ig = await _ig;
     if (!mounted) return;
+    // Hafta özeti → çoklu gönderi (yetkili; kapı kapalıyken yalnız admin).
+    final session = AppSession.of(context).value;
+    final carousel =
+        n.isWeekResults &&
+        session.canManageLeague(n.tournamentId) &&
+        (session.isAdmin || AppSettings.weekCarouselEnabled.value);
     Widget option(
       IconData icon,
       Color color,
@@ -824,6 +831,14 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
                   'Dikey küpür',
                   'story',
                 ),
+              if (ig && carousel)
+                option(
+                  Icons.view_carousel_outlined,
+                  const Color(0xFF962FBF),
+                  'Instagram gönderisi',
+                  'Haftanın sonuçları + her maç ayrı sayfa',
+                  'carousel',
+                ),
               option(
                 Icons.link,
                 const Color(0xFF475569),
@@ -837,6 +852,18 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
       ),
     );
     if (!mounted || choice == null) return;
+    if (choice == 'carousel') {
+      final a = _current(n);
+      await showWeekResultsCarousel(
+        context,
+        news: n,
+        caption: [
+          a.headline.trim(),
+          ...a.paragraphs.map((e) => e.trim()),
+        ].where((e) => e.isNotEmpty).join('\n\n'),
+      );
+      return;
+    }
     if (choice == 'link') {
       await Clipboard.setData(ClipboardData(text: newsLink(n)));
       if (!mounted) return;

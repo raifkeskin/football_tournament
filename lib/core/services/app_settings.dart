@@ -37,6 +37,7 @@ class AppSettings {
   static const _kStandingsPosterDesigns = 'standings_poster_designs_enabled';
   static const _kMatchCrossPoster = 'match_cross_poster_enabled';
   static const _kBulkAssign = 'bulk_assign_enabled';
+  static const _kWeekCarousel = 'week_carousel_enabled';
   static const _kTournamentTheme = 'tournament_theme_enabled';
   static const _kTournamentThemeDefault = 'tournament_theme_default_on';
   static const _kMenuV2 = 'menu_v2_enabled';
@@ -188,6 +189,10 @@ class AppSettings {
   /// Toplu hakem / saha atama ve sezonda "Hakem Bilgisi" / "Tüm Maçlar Aynı
   /// Sahada" ayarları herkese açık mı (kapalıyken yalnız admin).
   static final bulkAssignEnabled = ValueNotifier<bool>(false);
+
+  /// Hafta özeti haberinden Instagram çoklu gönderisi (haftanın sonuçları +
+  /// her maçın Çapraz sonuç afişi) herkese açık mı (kapalıyken yalnız admin).
+  static final weekCarouselEnabled = ValueNotifier<bool>(false);
 
   /// Menüdeki "Turnuva Teması" anahtarı herkese görünsün mü (kapalıyken
   /// yalnız admin).
@@ -398,6 +403,8 @@ class AppSettings {
           matchCrossPosterEnabled.value = r['value'] == true;
         } else if (r['key'] == _kBulkAssign) {
           bulkAssignEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kWeekCarousel) {
+          weekCarouselEnabled.value = r['value'] == true;
         } else if (r['key'] == _kTournamentTheme) {
           tournamentThemeEnabled.value = r['value'] == true;
         } else if (r['key'] == _kTournamentThemeDefault) {
