@@ -436,6 +436,10 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
   Future<void> _loadMatches() async {
     _loadIbraz();
     _loadApprovals();
+    // Uyarı sekmesindeki kartlar da maç listesiyle birlikte yenilenir.
+    OverdueResultsBanner.refresh.value++;
+    UnassignedRefereesBanner.refresh.value++;
+    UnscheduledMatchesBanner.refresh.value++;
     final s = _scope;
     if (s == null) {
       if (mounted) setState(() => _loading = false);
@@ -1004,10 +1008,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       kind: kind,
       preselect: {id},
     );
-    if (changed) {
-      UnassignedRefereesBanner.refresh.value++;
-      _loadMatches();
-    }
+    if (changed) _loadMatches();
   }
 
   Future<void> _schedule(String id) async {

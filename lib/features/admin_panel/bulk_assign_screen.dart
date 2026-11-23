@@ -3,6 +3,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
+import '../home/widgets/unassigned_referees_banner.dart';
+import '../home/widgets/unscheduled_matches_banner.dart';
 import '../referees/admin_referees_screen.dart';
 import '../referees/referee_service.dart';
 
@@ -246,6 +248,9 @@ class _BulkAssignScreenState extends State<BulkAssignScreen> {
           'p_value': value,
         },
       );
+      // Panel / ana sayfa uyarıları (hakemsiz, stadsız) hemen yenilensin.
+      UnassignedRefereesBanner.refresh.value++;
+      UnscheduledMatchesBanner.refresh.value++;
       if (!mounted) return;
       setState(() {
         for (final m in _rows ?? const <_Row>[]) {
