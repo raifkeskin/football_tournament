@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../auth/signup_gate.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/player_stats.dart';
 import '../widgets/player_card.dart';
@@ -559,15 +560,18 @@ class _StatsTabsState extends State<_StatsTabs> {
   void _syncShare(List<_Ranked> rows) {
     final a = widget.shareAction;
     if (a == null) return;
-    final can =
-        _king &&
-        rows.isNotEmpty &&
-        AppSession.of(context).value.canSharePosters(widget.leagueId);
+    final access = _king && rows.isNotEmpty
+        ? memberPosterAccess(context, leagueId: widget.leagueId)
+        : PosterAccess.hidden;
     final cat = _visible[_cat];
     final top = rows.take(10).toList();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      a.value = can ? () => _share(cat, top) : null;
+      a.value = switch (access) {
+        PosterAccess.hidden => null,
+        PosterAccess.signup => () => signupGate(context),
+        PosterAccess.share => () => _share(cat, top),
+      };
     });
   }
 
@@ -874,19 +878,24 @@ class _StatsTabsState extends State<_StatsTabs> {
                   rows: _suspended,
                   teamById: widget.teamById,
                   mine: mine,
-                  // Cezalılar afişi: admin, kurucu ve bölge sorumlusu.
-                  onShareAll:
-                      AppSession.of(
-                        context,
-                      ).value.canSharePosters(widget.leagueId)
-                      ? () => _shareSuspended(_suspended)
-                      : null,
-                  onShareOne:
-                      AppSession.of(
-                        context,
-                      ).value.canSharePosters(widget.leagueId)
-                      ? (r) => _shareSuspended([r])
-                      : null,
+                  // Cezalılar afişi: yetkililer + futbolcu / takım sorumlusu;
+                  // misafir kayıt penceresi; taraftar yok.
+                  onShareAll: switch (memberPosterAccess(
+                    context,
+                    leagueId: widget.leagueId,
+                  )) {
+                    PosterAccess.hidden => null,
+                    PosterAccess.signup => () => signupGate(context),
+                    PosterAccess.share => () => _shareSuspended(_suspended),
+                  },
+                  onShareOne: switch (memberPosterAccess(
+                    context,
+                    leagueId: widget.leagueId,
+                  )) {
+                    PosterAccess.hidden => null,
+                    PosterAccess.signup => (_) => signupGate(context),
+                    PosterAccess.share => (r) => _shareSuspended([r]),
+                  },
                 )
               : _Board(
                   key: ValueKey(_cat),

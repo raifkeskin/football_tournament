@@ -15,6 +15,7 @@ import 'dart:math';
 import 'package:excel/excel.dart' hide Border, TextSpan;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import '../../auth/signup_gate.dart';
 
 import '../../../core/services/follows.dart';
 
@@ -2348,22 +2349,28 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                                                   },
                                             ageOf: (p) =>
                                                 _ageFromBirthDate(p.birthDate),
-                                            // Paylaş şimdilik yalnızca admin ve
-                                            // turnuva sahibine açık.
-                                            onShare:
-                                                allPlayers.isEmpty ||
-                                                    !AppSession.of(
-                                                      context,
-                                                    ).value.canManageLeague(
-                                                      effectiveTournamentId,
-                                                    )
+                                            // Paylaş: yetkililer + takımın
+                                            // futbolcu / sorumluları; misafir
+                                            // kayıt penceresi; taraftar yok.
+                                            onShare: allPlayers.isEmpty
                                                 ? null
-                                                : () => _shareSquadPoster(
-                                                    teamName: titleTeam,
-                                                    tournamentId:
+                                                : switch (memberPosterAccess(
+                                                    context,
+                                                    leagueId:
                                                         effectiveTournamentId,
-                                                    players: allPlayers,
-                                                  ),
+                                                    teamIds: [widget.teamId],
+                                                  )) {
+                                                    PosterAccess.hidden => null,
+                                                    PosterAccess.signup =>
+                                                      () => signupGate(context),
+                                                    PosterAccess.share =>
+                                                      () => _shareSquadPoster(
+                                                        teamName: titleTeam,
+                                                        tournamentId:
+                                                            effectiveTournamentId,
+                                                        players: allPlayers,
+                                                      ),
+                                                  },
                                           ),
                                     ),
                                   ),
