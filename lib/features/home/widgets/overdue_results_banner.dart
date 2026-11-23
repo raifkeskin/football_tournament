@@ -37,9 +37,12 @@ class _Overdue {
 /// Sonuçlar girilince kendiliğinden kaybolur. Diğer kullanıcılar için hiç
 /// istek atılmaz.
 class OverdueResultsBanner extends StatefulWidget {
-  const OverdueResultsBanner({super.key, required this.leagueId});
+  const OverdueResultsBanner({super.key, required this.leagueId, this.onCount});
 
   final String leagueId;
+
+  /// Görünen kayıt sayısı değişince (gizliyse 0); panel uyarı sekmesi.
+  final ValueChanged<int>? onCount;
 
   /// Ana sayfa yenilenince uyarı da yeniden okunur.
   static final refresh = ValueNotifier<int>(0);
@@ -249,8 +252,18 @@ class _OverdueResultsBannerState extends State<OverdueResultsBanner> {
     if (picked != null && mounted) await _openMatch(picked);
   }
 
+  int? _reported;
+
   @override
   Widget build(BuildContext context) {
+    final shown = _canSee ? _items.length : 0;
+    if (shown != _reported) {
+      _reported = shown;
+      final cb = widget.onCount;
+      if (cb != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => cb(shown));
+      }
+    }
     if (!_canSee || _items.isEmpty) return const SizedBox.shrink();
     final n = _items.length;
     return Padding(

@@ -47,9 +47,16 @@ class _Unscheduled {
 /// "N maçta tarih/stad girilmedi" uyarısı (oynanacak hafta); maça dokununca
 /// maç detayı açılır (Tarih Gir / Stad Seç). Girilince kendiliğinden kaybolur.
 class UnscheduledMatchesBanner extends StatefulWidget {
-  const UnscheduledMatchesBanner({super.key, required this.leagueId});
+  const UnscheduledMatchesBanner({
+    super.key,
+    required this.leagueId,
+    this.onCount,
+  });
 
   final String leagueId;
+
+  /// Görünen kayıt sayısı değişince (gizliyse 0); panel uyarı sekmesi.
+  final ValueChanged<int>? onCount;
 
   static final refresh = ValueNotifier<int>(0);
 
@@ -152,8 +159,18 @@ class _UnscheduledMatchesBannerState extends State<UnscheduledMatchesBanner> {
     if (picked != null && mounted) await _openMatch(picked);
   }
 
+  int? _reported;
+
   @override
   Widget build(BuildContext context) {
+    final shown = _canSee ? _items.length : 0;
+    if (shown != _reported) {
+      _reported = shown;
+      final cb = widget.onCount;
+      if (cb != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => cb(shown));
+      }
+    }
     if (!_canSee || _items.isEmpty) return const SizedBox.shrink();
     final n = _items.length;
     return Padding(
