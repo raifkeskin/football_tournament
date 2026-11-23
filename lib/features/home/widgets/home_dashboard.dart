@@ -31,6 +31,8 @@ import '../../news/widgets/news_talk_widgets.dart';
 import '../../tournament/models/league_extras.dart';
 import '../../../core/services/service_locator.dart';
 import '../../../core/services/app_settings.dart';
+import '../../tournament_records/tournament_records.dart';
+import '../../week_goals/week_goals_strip.dart';
 import '../../../core/services/menu_v2.dart';
 import 'attendance_home_card.dart';
 import 'notif_invite_banner.dart';
@@ -1310,6 +1312,12 @@ class _HomeDashboardState extends State<HomeDashboard> {
                 AttendanceHomeCard(leagueId: widget.league.id),
                 if (session.playerId != null && MyWeekCard.enabledFor(session))
                   MyWeekCard(leagueId: widget.league.id),
+                // Futbolcuda "Bu hafta sen"in altında; diğerlerinde en üstte.
+                WeekGoalsStrip(leagueId: widget.league.id),
+                TournamentInfoCard(
+                  seasonId: data?.seasonId,
+                  leagueName: widget.league.name,
+                ),
                 content,
               ],
             ),

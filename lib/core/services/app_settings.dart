@@ -38,6 +38,7 @@ class AppSettings {
   static const _kMatchCrossPoster = 'match_cross_poster_enabled';
   static const _kBulkAssign = 'bulk_assign_enabled';
   static const _kWeekCarousel = 'week_carousel_enabled';
+  static const _kWeekGoals = 'week_goals_enabled';
   static const _kTournamentTheme = 'tournament_theme_enabled';
   static const _kTournamentThemeDefault = 'tournament_theme_default_on';
   static const _kMenuV2 = 'menu_v2_enabled';
@@ -193,6 +194,10 @@ class AppSettings {
   /// Hafta özeti haberinden Instagram çoklu gönderisi (haftanın sonuçları +
   /// her maçın Çapraz sonuç afişi) herkese açık mı (kapalıyken yalnız admin).
   static final weekCarouselEnabled = ValueNotifier<bool>(false);
+
+  /// Ana sayfada Haftanın Golleri (hikâye akışı, beğeni / yorum) ve
+  /// Turnuvanın Enleri herkese açık mı (kapalıyken yalnız admin).
+  static final weekGoalsEnabled = ValueNotifier<bool>(false);
 
   /// Menüdeki "Turnuva Teması" anahtarı herkese görünsün mü (kapalıyken
   /// yalnız admin).
@@ -405,6 +410,8 @@ class AppSettings {
           bulkAssignEnabled.value = r['value'] == true;
         } else if (r['key'] == _kWeekCarousel) {
           weekCarouselEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kWeekGoals) {
+          weekGoalsEnabled.value = r['value'] == true;
         } else if (r['key'] == _kTournamentTheme) {
           tournamentThemeEnabled.value = r['value'] == true;
         } else if (r['key'] == _kTournamentThemeDefault) {

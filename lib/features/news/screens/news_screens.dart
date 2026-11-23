@@ -29,6 +29,7 @@ import '../polls/poll_card.dart';
 import '../../../core/services/app_accent.dart';
 import '../../../core/widgets/admin_page.dart' show kAdminOnAccent;
 import '../../share/week_results_carousel.dart';
+import '../../auth/signup_gate.dart';
 
 const _bg = Color(0xFF0F172A);
 const _card = Color(0xFF1E293B);
@@ -773,6 +774,9 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
   /// Paylaş: görsel + link (önerilen), Instagram hikâyesi, linki kopyala.
   /// Küpürü olmayan ya da onay bekleyen haber doğrudan metin paylaşılır.
   Future<void> _shareMenu(NewsItem n) async {
+    // Misafir: paylaşım kayıt ister.
+    if (await signupGate(context)) return;
+    if (!mounted) return;
     if (_pending || NewsArticle.of(n) == null) return shareNews(n);
     final ig = await _ig;
     if (!mounted) return;
@@ -1113,7 +1117,11 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
       if (n.regionName.isNotEmpty) n.regionName,
     ].join(' · ');
     void like() => _toggleLike();
-    void share() => shareNews(n);
+    Future<void> share() async {
+      if (await signupGate(context)) return;
+      await shareNews(n);
+    }
+
     if (n.isPoll) return PollNewsCard(item: n, meta: meta);
     if (n.isDayPreview) {
       return DayPreviewNewsCard(

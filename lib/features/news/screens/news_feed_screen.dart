@@ -1,3 +1,4 @@
+import '../../auth/signup_gate.dart';
 import '../../videos/video_sections.dart';
 import 'package:flutter/material.dart';
 import '../../match/screens/live_draw_screen.dart';
@@ -125,7 +126,10 @@ class _NewsViewState extends State<NewsView> {
     }
   }
 
-  Future<void> _share(NewsItem n) => shareNews(n);
+  Future<void> _share(NewsItem n) async {
+    if (await signupGate(context)) return;
+    await shareNews(n);
+  }
 
   Future<void> _openInstagram(NewsItem n) async {
     final link = n.externalLink;

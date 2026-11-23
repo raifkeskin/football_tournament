@@ -9,6 +9,7 @@ import '../../../core/utils/team_colors.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../../core/widgets/youtube_player_page.dart';
+import '../../auth/signup_gate.dart';
 import '../../auth/screens/login_screen.dart';
 import '../../tournament/models/league_extras.dart';
 import '../screens/news_screens.dart' show NewsListBody;
@@ -475,7 +476,10 @@ class _PollNewsCardState extends State<PollNewsCard> {
             SizedBox(
               height: 46,
               child: FilledButton.icon(
-                onPressed: () => showPollPoster(context, widget.item),
+                onPressed: () async {
+                  if (await signupGate(context)) return;
+                  if (context.mounted) showPollPoster(context, widget.item);
+                },
                 style: FilledButton.styleFrom(
                   backgroundColor: _gold,
                   foregroundColor: _goldInk,
