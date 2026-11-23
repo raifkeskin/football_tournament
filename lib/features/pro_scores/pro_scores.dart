@@ -173,6 +173,72 @@ class ProScores {
   static bool visibleFor(AppSessionState s) =>
       s.isAdmin || AppSettings.proScoresEnabled.value;
 
+  /// Maç takviminde gün seçici: admin her zaman; diğerleri
+  /// `pro_week_enabled` açıkken.
+  static bool weekVisibleFor(AppSessionState s) =>
+      s.isAdmin || AppSettings.proWeekEnabled.value;
+
+  /// Bugün dışındaki günlerin maçları (gün başı → liste); oturumda önbellek.
+  static final Map<DateTime, List<ProMatch>> _days = {};
+  static final Map<DateTime, DateTime> _dayLoadedAt = {};
+
+  static List<ProMatch>? cachedDay(DateTime day) => _days[day];
+
+  /// [day] (gün başı, cihaz saati) maçları; 5 dk içinde yeniden okunmaz.
+  static Future<List<ProMatch>> loadDay(
+    DateTime day, {
+    bool force = false,
+  }) async {
+    final last = _dayLoadedAt[day];
+    final hit = _days[day];
+    if (!force &&
+        hit != null &&
+        last != null &&
+        DateTime.now().difference(last) < const Duration(minutes: 5)) {
+      return hit;
+    }
+    try {
+      final sb = Supabase.instance.client;
+      final (rows, _) = await (
+        sb
+            .from('pro_matches')
+            .select()
+            .gte('kickoff', day.toUtc().toIso8601String())
+            .lt(
+              'kickoff',
+              DateTime(
+                day.year,
+                day.month,
+                day.day + 1,
+              ).toUtc().toIso8601String(),
+            )
+            .order('kickoff', ascending: true),
+        _loadColors(),
+      ).wait;
+      final list = [for (final r in rows) ?ProMatch.parse(r)];
+      _days[day] = list;
+      _dayLoadedAt[day] = DateTime.now();
+      return list;
+    } catch (_) {
+      return hit ?? const [];
+    }
+  }
+
+  static Future<void> _loadColors() async {
+    if (_colors.isNotEmpty) return;
+    final colors = await Supabase.instance.client
+        .from('pro_team_colors')
+        .select('team_id, c1, c2');
+    _colors = {
+      for (final c in colors)
+        if (_hex(c['c1']) != null)
+          (c['team_id'] as num).toInt(): (
+            _hex(c['c1'])!,
+            _hex(c['c2']) ?? _hex(c['c1'])!,
+          ),
+    };
+  }
+
   static (Color, Color) colorsOf(int? teamId) =>
       _colors[teamId] ?? (const Color(0xFF64748B), const Color(0xFF94A3B8));
 
@@ -487,6 +553,125 @@ class ProScoresScreen extends StatefulWidget {
 class _ProScoresScreenState extends State<ProScoresScreen> {
   Timer? _timer;
 
+  /// Seçili gün (gün başı); bugün dışında [_dayList] gösterilir.
+  late DateTime _day = _today();
+  List<ProMatch>? _dayList;
+
+  static DateTime _today() {
+    final n = DateTime.now();
+    return DateTime(n.year, n.month, n.day);
+  }
+
+  bool get _isToday => _day == _today();
+
+  Future<void> _pick(DateTime d) async {
+    setState(() {
+      _day = d;
+      _dayList = ProScores.cachedDay(d);
+    });
+    if (d == _today()) return;
+    final list = await ProScores.loadDay(d);
+    if (mounted && _day == d) setState(() => _dayList = list);
+  }
+
+  Future<void> _reload() async {
+    if (_isToday) return ProScores.refresh(force: true);
+    final d = _day;
+    final list = await ProScores.loadDay(d, force: true);
+    if (mounted && _day == d) setState(() => _dayList = list);
+  }
+
+  static const _wd = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
+  static const _mo = [
+    'Ocak',
+    'Şubat',
+    'Mart',
+    'Nisan',
+    'Mayıs',
+    'Haziran',
+    'Temmuz',
+    'Ağustos',
+    'Eylül',
+    'Ekim',
+    'Kasım',
+    'Aralık',
+  ];
+
+  String _dayWord(DateTime d) {
+    final diff = DateTime.utc(d.year, d.month, d.day)
+        .difference(DateTime.utc(_today().year, _today().month, _today().day))
+        .inDays;
+    return switch (diff) {
+      0 => 'Bugün',
+      1 => 'Yarın',
+      -1 => 'Dün',
+      _ => _wd[d.weekday - 1],
+    };
+  }
+
+  static const _chipW = 52.0;
+  static const _chipGap = 6.0;
+
+  // Şerit 3 gün öncesinden başlar; açılışta bugün görünür olsun.
+  final _stripCtrl = ScrollController(
+    initialScrollOffset: 2 * (_chipW + _chipGap),
+  );
+
+  /// 3 gün öncesinden 6 gün sonrasına gün seçici.
+  Widget _dayStrip() {
+    final t = _today();
+    final days = [
+      for (var i = -3; i <= 6; i++) DateTime(t.year, t.month, t.day + i),
+    ];
+    return SizedBox(
+      height: 58,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+        controller: _stripCtrl,
+        itemCount: days.length,
+        separatorBuilder: (_, _) => const SizedBox(width: _chipGap),
+        itemBuilder: (_, i) {
+          final d = days[i];
+          final sel = d == _day;
+          return InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => _pick(d),
+            child: Container(
+              width: _chipW,
+              decoration: BoxDecoration(
+                color: sel ? kAdminAccent : const Color(0xFF1E293B),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              alignment: Alignment.center,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    _dayWord(d),
+                    style: TextStyle(
+                      color: sel ? Colors.white : kAdminMuted,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  Text(
+                    '${d.day}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
@@ -499,6 +684,7 @@ class _ProScoresScreenState extends State<ProScoresScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    _stripCtrl.dispose();
     super.dispose();
   }
 
@@ -599,8 +785,14 @@ class _ProScoresScreenState extends State<ProScoresScreen> {
       ],
       body: ValueListenableBuilder<List<ProMatch>?>(
         valueListenable: ProScores.today,
-        builder: (context, list, _) {
+        builder: (context, todayList, _) {
+          final week = ProScores.weekVisibleFor(session);
+          final isToday = !week || _isToday;
+          final list = isToday ? todayList : _dayList;
           final matches = list ?? const <ProMatch>[];
+          final dayLabel = isToday
+              ? 'BUGÜN'
+              : '${_day.day} ${_mo[_day.month - 1]} ${_dayWord(_day)}'.trUpper;
           // Türkiye ligleri önce, sonra büyük 5 lig (bilinmeyen sona).
           const order = [203, 204, 206, 2, 3, 848, 39, 140, 135, 78, 61];
           int rank(int id) {
@@ -617,17 +809,22 @@ class _ProScoresScreenState extends State<ProScoresScreen> {
           for (final m in sorted) {
             (byLeague[m.leagueName] ??= []).add(m);
           }
-          return RefreshIndicator(
+          final body = RefreshIndicator(
             color: kAdminAccent,
-            onRefresh: () => ProScores.refresh(force: true),
+            onRefresh: _reload,
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, kAdminFabClearance),
+              padding: const EdgeInsets.fromLTRB(
+                14,
+                12,
+                14,
+                kAdminFabClearance,
+              ),
               children: [
                 if (list != null && matches.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 40),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 40),
                     child: Text(
-                      'Bugün maç yok.',
+                      isToday ? 'Bugün maç yok.' : 'Bu gün maç yok.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: kAdminMuted),
                     ),
@@ -636,7 +833,7 @@ class _ProScoresScreenState extends State<ProScoresScreen> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(4, 6, 4, 8),
                     child: Text(
-                      '${e.key.trUpper} · BUGÜN',
+                      '${e.key.trUpper} · $dayLabel',
                       style: const TextStyle(
                         color: kAdminMuted,
                         fontSize: 12,
@@ -675,6 +872,13 @@ class _ProScoresScreenState extends State<ProScoresScreen> {
                 ),
               ],
             ),
+          );
+          if (!week) return body;
+          return Column(
+            children: [
+              _dayStrip(),
+              Expanded(child: body),
+            ],
           );
         },
       ),
