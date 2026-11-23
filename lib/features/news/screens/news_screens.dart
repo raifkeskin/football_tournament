@@ -784,7 +784,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
     final session = AppSession.of(context).value;
     final carousel =
         n.isWeekResults &&
-        session.canManageLeague(n.tournamentId) &&
+        session.canSharePosters(n.tournamentId) &&
         (session.isAdmin || AppSettings.weekCarouselEnabled.value);
     Widget option(
       IconData icon,

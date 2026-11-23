@@ -481,7 +481,7 @@ class _FixtureViewState extends State<FixtureView> {
     final canShare =
         league != null &&
         matches.isNotEmpty &&
-        AppSession.of(context).value.canManageLeague(_leagueId);
+        AppSession.of(context).value.canSharePosters(_leagueId);
     final VoidCallback? share = !canShare
         ? null
         : () => _shareFixturePoster(
@@ -520,12 +520,12 @@ class _FixtureViewState extends State<FixtureView> {
     final selectedDay = days.contains(_day)
         ? _day
         : (days.isEmpty ? null : days.first);
-    // Günün Maçları Reels videosu: şimdilik yalnız admin; günün bütün
+    // Günün Maçları Reels videosu: admin, kurucu, bölge sorumlusu; günün bütün
     // maçları oynanınca kalkar.
     final VoidCallback? video =
         selectedDay != null &&
             dayStatus[selectedDay] != _FixtureDayStrip.done &&
-            AppSession.of(context).value.isAdmin
+            AppSession.of(context).value.canSharePosters(_leagueId)
         ? () => openDayPreviewVideo(_leagueId, selectedDay)
         : null;
     WidgetsBinding.instance.addPostFrameCallback((_) {

@@ -15,6 +15,34 @@ bool isGuest(BuildContext context) {
   }
 }
 
+/// Afiş paylaşım düğmesinin durumu.
+/// - share: paylaşabilir.
+/// - signup: misafir; düğme görünür, basınca kayıt penceresi.
+/// - hidden: girişli ama yetkisiz (ör. taraftar); düğme yok.
+enum PosterAccess { share, signup, hidden }
+
+/// Futbolcu / takım sorumlusu afişleri: misafir kayda yönlenir; yetkililer
+/// (admin, kurucu, turnuvada bölgesi olan sorumlu) her zaman paylaşır.
+/// [teamIds] verilirse yalnız o takımların futbolcusu ve sorumlusu; verilmezse
+/// herhangi bir futbolcu ya da takım sorumlusu. Taraftar paylaşamaz.
+PosterAccess memberPosterAccess(
+  BuildContext context, {
+  required String? leagueId,
+  Iterable<String?>? teamIds,
+}) {
+  if (isGuest(context)) return PosterAccess.signup;
+  final s = AppSession.of(context).value;
+  if (s.canSharePosters(leagueId)) return PosterAccess.share;
+  final ok = teamIds == null
+      ? (s.playerId != null || s.managedTeams.isNotEmpty)
+      : teamIds.any(
+          (t) =>
+              t != null &&
+              (t == s.teamId || s.managedTeams.any((m) => m.teamId == t)),
+        );
+  return ok ? PosterAccess.share : PosterAccess.hidden;
+}
+
 /// Misafir paylaş / beğen / yorum gibi bir düğmeye bastığında açılan kayıt
 /// penceresi. "Kayıt ol" ve "Giriş yap" giriş ekranını açar (misafir modu
 /// kapanır). Kayıtlı kullanıcıda hiçbir şey yapmadan `false` döner; böylece

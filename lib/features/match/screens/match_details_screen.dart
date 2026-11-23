@@ -7,6 +7,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../auth/signup_gate.dart';
+
 import '../../player/widgets/player_card.dart';
 
 import 'package:flutter/services.dart';
@@ -1506,6 +1508,15 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
         final bool managesAway =
             session.managesTeam(m.seasonId, m.awayTeamId) ||
             session.teamId == m.awayTeamId;
+        // Maç afişi: yetkililer + maçtaki takımların futbolcu / sorumluları.
+        final PosterAccess posterAccess =
+            (canManageLeague || managesHome || managesAway)
+            ? PosterAccess.share
+            : memberPosterAccess(
+                context,
+                leagueId: m.leagueId,
+                teamIds: [m.homeTeamId, m.awayTeamId],
+              );
         // Dizilişte oyuna giren oyuncu yalnız canlı maçta ve yalnız
         // yetkiliye (admin, kurucu, gözlemci, takım sorumlusu) sahada
         // görünür; diğerleri ve maç bitince herkes ilk 11'i görür.
@@ -1620,8 +1631,9 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                       icon: const Icon(Icons.undo_rounded, color: Colors.white),
                       onPressed: () => _runPhaseAction(m, 'undo'),
                     ),
-                  // Maç önü Reels videosu: şimdilik yalnız admin.
-                  if (session.isAdmin && m.status == MatchStatus.notStarted)
+                  // Maç önü Reels videosu: admin, kurucu, bölge sorumlusu.
+                  if (session.canSharePosters(m.leagueId) &&
+                      m.status == MatchStatus.notStarted)
                     IconButton(
                       tooltip: 'Maç önü videosu',
                       icon: const Icon(
@@ -1631,7 +1643,9 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                       onPressed: () => openMatchPreviewVideo(m.id),
                     ),
                   // Ertelenen / iptal edilen maçın afişi yalnız admin.
-                  if ((canManageLeague || managesHome || managesAway) &&
+                  // Misafir düğmeyi görür → kayıt penceresi; taraftar ve
+                  // başka takımın futbolcusu görmez.
+                  if (posterAccess != PosterAccess.hidden &&
                       (session.isAdmin ||
                           (m.status != MatchStatus.postponed &&
                               m.status != MatchStatus.cancelled)))
@@ -1643,13 +1657,15 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                         Icons.ios_share_rounded,
                         color: Colors.white,
                       ),
-                      onPressed: () => _shareMatchPoster(
-                        m: m,
-                        homeName: homeName,
-                        awayName: awayName,
-                        homeLogo: homeLogo,
-                        awayLogo: awayLogo,
-                      ),
+                      onPressed: posterAccess == PosterAccess.signup
+                          ? () => signupGate(context)
+                          : () => _shareMatchPoster(
+                              m: m,
+                              homeName: homeName,
+                              awayName: awayName,
+                              homeLogo: homeLogo,
+                              awayLogo: awayLogo,
+                            ),
                     ),
                 ],
               ),
