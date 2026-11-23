@@ -24,6 +24,7 @@ class AppSettings {
   static const _kPolls = 'polls_enabled';
   static const _kProScores = 'pro_scores_enabled';
   static const _kProStandings = 'pro_standings_enabled';
+  static const _kProWeek = 'pro_week_enabled';
   static const _kPollsUsers = 'polls_users';
   static const _kPlayerPoster = 'player_poster_enabled';
   static const _kPlayerPosterUsers = 'player_poster_users';
@@ -146,6 +147,10 @@ class AppSettings {
   /// Profesyonel ligler puan durumu (menüde anahtar + Puan Durumu bölümü)
   /// herkese açık mı; kapalıyken yalnız admin görür.
   static final proStandingsEnabled = ValueNotifier<bool>(false);
+
+  /// Profesyonel ligler maç takviminde haftalık gün seçici herkese açık mı;
+  /// kapalıyken yalnız admin görür (diğerleri yalnız bugünü görür).
+  static final proWeekEnabled = ValueNotifier<bool>(false);
 
   /// Anket kapalıyken de açık olan deneme hesapları (auth kullanıcı id'leri).
   static final pollsUsers = ValueNotifier<Set<String>>({});
@@ -369,6 +374,8 @@ class AppSettings {
           proScoresEnabled.value = r['value'] == true;
         } else if (r['key'] == _kProStandings) {
           proStandingsEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kProWeek) {
+          proWeekEnabled.value = r['value'] == true;
         } else if (r['key'] == _kPollsUsers) {
           final v = r['value'];
           pollsUsers.value = {
