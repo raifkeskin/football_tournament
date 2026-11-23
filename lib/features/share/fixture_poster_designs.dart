@@ -49,6 +49,51 @@ class FixturePosterData {
   String get title => results ? 'MAÇ\nSONUÇLARI' : 'HAFTANIN\nMAÇLARI';
 
   int get matchCount => days.fold(0, (n, d) => n + d.matches.length);
+
+  /// Maçlar sayfalara bölünür (sayfa başı en çok [max] maç, sayfalar
+  /// dengeli); gün başlıkları her sayfada tekrar eder, bay geçenler son
+  /// sayfada. Birden çok sayfada alt başlığa "1/2" eklenir.
+  List<FixturePosterData> pages(int max) {
+    final n = matchCount;
+    if (n <= max) return [this];
+    final count = (n / max).ceil();
+    final per = (n / count).ceil();
+    final out = <List<PosterDay>>[[]];
+    var used = 0;
+    for (final d in days) {
+      var rest = d.matches;
+      while (rest.isNotEmpty) {
+        if (used == per) {
+          out.add([]);
+          used = 0;
+        }
+        final take = math.min(per - used, rest.length);
+        out.last.add(
+          PosterDay(
+            dateText: d.dateText,
+            pitchText: d.pitchText,
+            matches: rest.sublist(0, take),
+          ),
+        );
+        rest = rest.sublist(take);
+        used += take;
+      }
+    }
+    return [
+      for (final (i, ds) in out.indexed)
+        FixturePosterData(
+          leagueName: leagueName,
+          leagueLogo: leagueLogo,
+          subtitle: '$subtitle · ${i + 1}/${out.length}',
+          results: results,
+          days: ds,
+          byes: i == out.length - 1 ? byes : const [],
+          primary: primary,
+          secondary: secondary,
+          sponsors: sponsors,
+        ),
+    ];
+  }
 }
 
 /// Fikstür ölçüleri. Maçlar sığmazsa genişlik aynı kalır, satırlar alçalır.
@@ -647,6 +692,8 @@ class MatchCrossPoster extends StatelessWidget {
         subtitle: data.subtitle,
         leagueLogo: data.leagueLogo,
         leagueName: data.leagueName,
+        // Arma sağ üst köşeye yaklaşır (Lig Masası satırının hizası).
+        logoLift: true,
       ),
       // Sığmazsa bütün blok birlikte küçülür.
       body: (box) => FittedBox(

@@ -727,8 +727,12 @@ Widget _crossHeader(
   required String leagueLogo,
   required String leagueName,
   double titleScale = 1,
+  bool logoLift = false,
 }) {
   final logo = _xl(st, _X.logo, lv);
+  // Arma sütunu Lig Masası satırına kadar yukarı ve köşeye kayar (yalnız
+  // çizimde; yerleşim değişmez).
+  final lift = logoLift ? st.pick(24, 18) + _xl(st, _X.markGap, lv) : 0.0;
   return SizedBox(
     height: _crossHeaderH(st, lv, titleScale: titleScale),
     child: Row(
@@ -767,25 +771,28 @@ Widget _crossHeader(
           ),
         ),
         const SizedBox(width: 10),
-        SizedBox(
-          width: _xl(st, _X.logoCol, lv),
-          child: Column(
-            children: [
-              PosterLogo(url: leagueLogo, name: leagueName, size: logo),
-              SizedBox(height: lv == 0 ? 4 : 2),
-              Text(
-                _twoLines(leagueName),
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                style: _cond(
-                  _xl(st, _X.nameSize, lv),
-                  Colors.white,
-                  italic: true,
-                  ls: 0.4,
-                  height: 1.05,
+        Transform.translate(
+          offset: Offset(logoLift ? 6 : 0, -lift),
+          child: SizedBox(
+            width: _xl(st, _X.logoCol, lv),
+            child: Column(
+              children: [
+                PosterLogo(url: leagueLogo, name: leagueName, size: logo),
+                SizedBox(height: lv == 0 ? 4 : 2),
+                Text(
+                  _twoLines(leagueName),
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  style: _cond(
+                    _xl(st, _X.nameSize, lv),
+                    Colors.white,
+                    italic: true,
+                    ls: 0.4,
+                    height: 1.05,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ],
