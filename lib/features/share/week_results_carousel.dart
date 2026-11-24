@@ -839,6 +839,40 @@ class WeekResultsPages extends StatefulWidget {
       44;
 
   static final _cache = <String, _Data>{};
+  static final _pending = <String, Future<_Data?>>{};
+
+  /// Sayfalar çizime hazır mı (veri + fontlar + resimler).
+  static bool isReady(NewsItem n) => _cache.containsKey(n.id);
+
+  /// Veriyi, fontları ve resimleri önceden hazırlar; kapak, detay ve
+  /// dokunma anı aynı işi paylaşır (aynı haber için tek yükleme).
+  /// Yüklenemezse null.
+  static Future<bool> warm(BuildContext context, NewsItem n) async =>
+      await _warm(context, n) != null;
+
+  static Future<_Data?> _warm(BuildContext context, NewsItem n) {
+    final hit = _cache[n.id];
+    if (hit != null) return Future.value(hit);
+    return _pending[n.id] ??= () async {
+      try {
+        warmStandingsPosterFonts();
+        final d = await _load(n);
+        await GoogleFonts.pendingFonts();
+        if (context.mounted) {
+          await Future.wait([
+            for (final u in d.images)
+              precacheImage(NetworkImage(u), context, onError: (_, _) {}),
+          ]);
+        }
+        _cache[n.id] = d;
+        return d;
+      } catch (_) {
+        return null;
+      } finally {
+        _pending.remove(n.id);
+      }
+    }();
+  }
 
   @override
   State<WeekResultsPages> createState() => _WeekResultsPagesState();
@@ -856,8 +890,12 @@ class _WeekResultsPagesState extends State<WeekResultsPages> {
   void initState() {
     super.initState();
     _d = WeekResultsPages._cache[widget.news.id];
+    _instant = _d != null;
     if (_d == null) _prepare();
   }
+
+  /// Açılışta hazırsa sayfalar doğrudan görünür; değilse içeri süzülür.
+  late final bool _instant;
 
   @override
   void dispose() {
@@ -866,35 +904,18 @@ class _WeekResultsPagesState extends State<WeekResultsPages> {
   }
 
   Future<void> _prepare() async {
-    try {
-      warmStandingsPosterFonts();
-      final d = await _load(widget.news);
-      await GoogleFonts.pendingFonts();
-      if (!mounted) return;
-      await Future.wait([
-        for (final u in d.images)
-          precacheImage(NetworkImage(u), context, onError: (_, _) {}),
-      ]);
-      WeekResultsPages._cache[widget.news.id] = d;
-      if (mounted) setState(() => _d = d);
-    } catch (_) {
-      if (mounted) setState(() => _failed = true);
-    }
+    final d = await WeekResultsPages._warm(context, widget.news);
+    if (!mounted) return;
+    setState(() => d == null ? _failed = true : _d = d);
   }
 
   @override
   Widget build(BuildContext context) {
     final d = _d;
     if (_failed) return widget.fallback;
-    if (d == null) {
-      return Stack(
-        fit: StackFit.expand,
-        children: [
-          widget.fallback,
-          const Center(child: CircularProgressIndicator()),
-        ],
-      );
-    }
+    // Hazır değilken haberin fotoğrafı / yükleme simgesi gösterilmez:
+    // aynı zeminde boş çerçeve; ilk sayfa içine yumuşakça belirir.
+    if (d == null) return const ColoredBox(color: Color(0xFF0B1220));
     final weekPages = d.week
         .withSponsors(d.sponsors)
         .pages(WeekResultsPages._perPage);
@@ -911,7 +932,11 @@ class _WeekResultsPagesState extends State<WeekResultsPages> {
         children: [
           SizedBox(height: widget.topInset + WeekResultsPages._topGap),
           Expanded(
-            child: PageView.builder(
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: _instant ? 1 : 0, end: 1),
+              duration: const Duration(milliseconds: 220),
+              builder: (_, v, child) => Opacity(opacity: v, child: child),
+              child: PageView.builder(
               controller: _pc,
               itemCount: count,
               onPageChanged: (i) => setState(() => _page = i),
@@ -935,6 +960,7 @@ class _WeekResultsPagesState extends State<WeekResultsPages> {
                   ),
                 ),
               ),
+            ),
             ),
           ),
           // Sayfa noktaları; altındaki 34 px'i küpür örter.
@@ -962,6 +988,88 @@ class _WeekResultsPagesState extends State<WeekResultsPages> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Haber kartlarında hafta özetinin kapağı: 1. sayfa (haftanın sonuçları)
+/// kırpılmadan kutuya sığar; boşluğu aynı afişin bulanık hâli doldurur.
+/// [padding] afişin duracağı alanı daraltır (ör. altta başlık yazısı).
+/// Yüklenene kadar / yüklenemezse [fallback].
+class WeekResultsCover extends StatefulWidget {
+  const WeekResultsCover({
+    super.key,
+    required this.news,
+    required this.fallback,
+    this.padding = EdgeInsets.zero,
+    this.alignment = Alignment.center,
+  });
+
+  final NewsItem news;
+  final Widget fallback;
+  final EdgeInsets padding;
+  final Alignment alignment;
+
+  @override
+  State<WeekResultsCover> createState() => _WeekResultsCoverState();
+}
+
+class _WeekResultsCoverState extends State<WeekResultsCover> {
+  static const _style = PosterStyle(format: PosterFormat.post);
+
+  _Data? _d;
+
+  @override
+  void initState() {
+    super.initState();
+    _d = WeekResultsPages._cache[widget.news.id];
+    if (_d == null) _prepare();
+  }
+
+  Future<void> _prepare() async {
+    final d = await WeekResultsPages._warm(context, widget.news);
+    if (mounted && d != null) setState(() => _d = d);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = _d;
+    if (d == null) return widget.fallback;
+    const size = WeekResultsPages._size;
+    final first = d.week
+        .withSponsors(d.sponsors)
+        .pages(WeekResultsPages._perPage)
+        .first;
+    Widget poster() => SizedBox.fromSize(
+      size: size,
+      child: PosterOptions(
+        style: _style,
+        child: FixtureCrossPoster(data: first),
+      ),
+    );
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        // Zemin: afişin bulanık, koyulaştırılmış hâli.
+        ClipRect(
+          child: ImageFiltered(
+            imageFilter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+            child: FittedBox(fit: BoxFit.cover, child: poster()),
+          ),
+        ),
+        ColoredBox(color: Colors.black.withValues(alpha: 0.45)),
+        Padding(
+          padding: widget.padding,
+          child: FittedBox(
+            fit: BoxFit.contain,
+            alignment: widget.alignment,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: poster(),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

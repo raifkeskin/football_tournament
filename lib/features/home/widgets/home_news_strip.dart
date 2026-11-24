@@ -7,6 +7,7 @@ import '../../../core/services/service_locator.dart';
 import '../../match/screens/live_draw_screen.dart';
 import '../../news/news_article.dart';
 import '../../news/screens/news_screens.dart';
+import '../../share/week_results_carousel.dart';
 import '../../tournament/models/league_extras.dart';
 import '../home_warmup.dart';
 import 'home_dashboard.dart';
@@ -198,7 +199,16 @@ class _StripCard extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            NewsVisual(item: item),
+            // Hafta özeti: 1. sayfa kapak; detay da hazır açılır.
+            if (weekPagesOn(context, item))
+              WeekResultsCover(
+                news: item,
+                fallback: NewsVisual(item: item),
+                padding: const EdgeInsets.fromLTRB(8, 8, 8, 84),
+                alignment: Alignment.topCenter,
+              )
+            else
+              NewsVisual(item: item),
             const DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
