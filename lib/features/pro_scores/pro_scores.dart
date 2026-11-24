@@ -658,6 +658,8 @@ class _ProScoresScreenState extends State<ProScoresScreen> {
   void initState() {
     super.initState();
     ProScores.refresh(force: true);
+    // Lig başlığındaki "Puan Durumu ›" için (10 dk önbellek).
+    ProStandings.refresh();
     _timer = Timer.periodic(const Duration(minutes: 1), (_) {
       if (ProScores.busy) ProScores.refresh(force: true);
     });
@@ -786,9 +788,9 @@ class _ProScoresScreenState extends State<ProScoresScreen> {
               final c = rank(a.leagueId).compareTo(rank(b.leagueId));
               return c != 0 ? c : a.kickoff.compareTo(b.kickoff);
             });
-          final byLeague = <String, List<ProMatch>>{};
+          final byLeague = <int, List<ProMatch>>{};
           for (final m in sorted) {
-            (byLeague[m.leagueName] ??= []).add(m);
+            (byLeague[m.leagueId] ??= []).add(m);
           }
           final body = RefreshIndicator(
             color: kAdminAccent,
@@ -811,25 +813,22 @@ class _ProScoresScreenState extends State<ProScoresScreen> {
                     ),
                   ),
                 for (final e in byLeague.entries) ...[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 6, 4, 8),
-                    child: Text(
-                      '${e.key.trUpper} · $dayLabel',
-                      style: const TextStyle(
-                        color: kAdminMuted,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1,
-                      ),
-                    ),
-                  ),
+                  const SizedBox(height: 4),
                   Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    clipBehavior: Clip.antiAlias,
                     decoration: BoxDecoration(
                       color: const Color(0xFF1E293B),
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Column(
                       children: [
+                        _ProLeagueHeader(
+                          leagueId: e.key,
+                          fallbackName: e.value.first.leagueName,
+                          dayLabel: dayLabel,
+                          standings: ProStandings.visibleFor(session),
+                        ),
                         for (var i = 0; i < e.value.length; i++) ...[
                           if (i > 0)
                             Divider(
@@ -863,6 +862,140 @@ class _ProScoresScreenState extends State<ProScoresScreen> {
           );
         },
       ),
+    );
+  }
+}
+
+/// Maç takviminde lig başlığı: lig renginde kısaltma rozeti, ad, ülke · gün;
+/// puan durumu varsa sağda "Puan Durumu ›" ve başlığa dokununca tablo açılır.
+class _ProLeagueHeader extends StatelessWidget {
+  const _ProLeagueHeader({
+    required this.leagueId,
+    required this.fallbackName,
+    required this.dayLabel,
+    required this.standings,
+  });
+
+  final int leagueId;
+  final String fallbackName;
+  final String dayLabel;
+  final bool standings;
+
+  // Lig id → (kısaltma, renk, ad, ülke).
+  static const _meta = <int, (String, Color, String, String)>{
+    203: ('SL', Color(0xFFE30A17), 'Süper Lig', 'Türkiye'),
+    204: ('1L', Color(0xFFB91C1C), '1. Lig', 'Türkiye'),
+    206: ('TK', Color(0xFFDC2626), 'Türkiye Kupası', 'Türkiye'),
+    2: ('ŞL', Color(0xFF1D3B8F), 'Şampiyonlar Ligi', 'UEFA'),
+    3: ('AL', Color(0xFFF26B1D), 'Avrupa Ligi', 'UEFA'),
+    848: ('KL', Color(0xFF16A34A), 'Konferans Ligi', 'UEFA'),
+    39: ('PL', Color(0xFF5B2A86), 'Premier Lig', 'İngiltere'),
+    140: ('LL', Color(0xFFEE2523), 'La Liga', 'İspanya'),
+    135: ('SA', Color(0xFF0A5BC4), 'Serie A', 'İtalya'),
+    78: ('BL', Color(0xFFD20515), 'Bundesliga', 'Almanya'),
+    61: ('L1', Color(0xFF1E3A8A), 'Ligue 1', 'Fransa'),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final m = _meta[leagueId];
+    final color = m?.$2 ?? kAdminAccent;
+    final code =
+        m?.$1 ??
+        (fallbackName.isEmpty ? '?' : fallbackName.characters.first.trUpper);
+    final name = m?.$3 ?? fallbackName;
+    final sub = [if (m != null) m.$4, dayLabel].join(' · ');
+    return ValueListenableBuilder<Map<int, List<ProStanding>>?>(
+      valueListenable: ProStandings.table,
+      builder: (context, table, _) {
+        final hasTable = standings && (table?[leagueId]?.isNotEmpty ?? false);
+        return InkWell(
+          onTap: hasTable
+              ? () => ProStandingsScreen.open(context, leagueId: leagueId)
+              : null,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  color.withValues(alpha: 0.32),
+                  color.withValues(alpha: 0.06),
+                ],
+              ),
+              border: Border(
+                left: BorderSide(color: color, width: 3),
+                bottom: BorderSide(color: Colors.white.withValues(alpha: 0.06)),
+              ),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 30,
+                  height: 30,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: color,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    code,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      Text(
+                        sub,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: kAdminMuted,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.4,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (hasTable) ...[
+                  const SizedBox(width: 8),
+                  const Text(
+                    'Puan Durumu',
+                    style: TextStyle(
+                      color: Colors.white70,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    color: Colors.white70,
+                    size: 20,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

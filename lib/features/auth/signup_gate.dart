@@ -48,6 +48,16 @@ PosterAccess memberPosterAccess(
 PosterAccess loggedInPosterAccess(BuildContext context) =>
     isGuest(context) ? PosterAccess.signup : PosterAccess.share;
 
+/// Misafir bir takımın sayfasını açmak isteyince: kayıt penceresi. Kayıtlı
+/// kullanıcıda `false` (sayfa açılır); misafirde `true` (açılmaz).
+Future<bool> teamSignupGate(BuildContext context) => signupGate(
+  context,
+  title: 'Takımı görmek için kayıt ol',
+  message:
+      'Takımların kadrosu, fikstürü ve istatistikleri kayıtlı kullanıcılara '
+      'açık. Ücretsiz kayıt ol, takımını takip et.',
+);
+
 /// Misafir paylaş / beğen / yorum gibi bir düğmeye bastığında açılan kayıt
 /// penceresi. "Kayıt ol" ve "Giriş yap" giriş ekranını açar (misafir modu
 /// kapanır). Kayıtlı kullanıcıda hiçbir şey yapmadan `false` döner; böylece

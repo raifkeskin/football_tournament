@@ -56,6 +56,7 @@ import '../../../core/services/app_accent.dart';
 import '../../../core/utils/string_utils.dart';
 import '../../pro_scores/pro_scores.dart';
 import '../../../core/services/season_category.dart';
+import '../../auth/signup_gate.dart';
 
 /// Yeni tasarımın renk sistemi: temel renkler sabit, turnuva yalnızca ana ve
 /// vurgu rengini getirir, durum renkleri her turnuvada aynı.
@@ -992,8 +993,14 @@ class _HomeDashboardState extends State<HomeDashboard> {
   }
 
   /// Takım logosuna / satırına dokununca takımın sayfası.
-  void _openTeam(String seasonId, String id, String name, String logo) {
+  Future<void> _openTeam(
+    String seasonId,
+    String id,
+    String name,
+    String logo,
+  ) async {
     if (id.isEmpty) return;
+    if (await teamSignupGate(context) || !mounted) return;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 'TeamSquadScreen'),
