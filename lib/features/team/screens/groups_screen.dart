@@ -21,6 +21,7 @@ import '../../../core/services/app_settings.dart';
 import '../../../core/utils/string_utils.dart';
 import '../../tournament/models/league_format.dart';
 import '../../../core/widgets/admin_page.dart';
+import '../../auth/signup_gate.dart';
 
 /// Bir turnuva + sezon + grubun puan durumu. Başlık çubuğu ve grup sekmesi
 /// yok; Turnuva Sayfası'nın Puan Durumu sekmesinde gösterilir.
@@ -543,7 +544,10 @@ class _GroupStandingsTableState extends State<_GroupStandingsTable> {
                 rankDelta: rankBefore.containsKey(rows[i].teamId)
                     ? rankBefore[rows[i].teamId]! - i
                     : 0,
-                onTap: () {
+                onTap: () async {
+                  if (await teamSignupGate(context) || !context.mounted) {
+                    return;
+                  }
                   Navigator.push(
                     context,
                     MaterialPageRoute(

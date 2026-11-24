@@ -15,6 +15,7 @@ import '../../core/widgets/web_safe_image.dart';
 import '../player/widgets/player_card.dart';
 import '../team/screens/team_squad_screen.dart';
 import '../../core/services/app_accent.dart';
+import '../auth/signup_gate.dart';
 
 /// Takım ve futbolcu araması. Ana sayfa bandındaki büyüteç doğrudan
 /// [SearchScreen]'i açar; orada bantta sağdaki X ana sayfaya döndürür. Yeni
@@ -199,7 +200,7 @@ class _SearchScreenState extends State<SearchScreen> {
     }
   }
 
-  void _open(_Hit h) {
+  Future<void> _open(_Hit h) async {
     _remember(_ctrl.text);
     if (h.player) {
       showPlayerCard(context, playerKey: h.id);
@@ -218,6 +219,7 @@ class _SearchScreenState extends State<SearchScreen> {
       return;
     }
     if (h.seasonId.isEmpty) return;
+    if (await teamSignupGate(context) || !mounted) return;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 'TeamSquadScreen'),

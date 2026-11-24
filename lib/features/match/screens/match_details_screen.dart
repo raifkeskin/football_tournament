@@ -275,19 +275,22 @@ class _TeamInfo extends StatelessWidget {
       behavior: HitTestBehavior.opaque,
       onTap: teamId.isEmpty
           ? null
-          : () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                settings: const RouteSettings(name: 'TeamSquadScreen'),
-                builder: (_) => TeamSquadScreen(
-                  teamId: teamId,
-                  tournamentId: seasonId,
-                  teamName: name,
-                  teamLogoUrl: logoUrl,
-                  initialFirstColor: firstColor,
-                  initialSecondColor: secondColor,
+          : () async {
+              if (await teamSignupGate(context) || !context.mounted) return;
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  settings: const RouteSettings(name: 'TeamSquadScreen'),
+                  builder: (_) => TeamSquadScreen(
+                    teamId: teamId,
+                    tournamentId: seasonId,
+                    teamName: name,
+                    teamLogoUrl: logoUrl,
+                    initialFirstColor: firstColor,
+                    initialSecondColor: secondColor,
+                  ),
                 ),
-              ),
-            ),
+              );
+            },
       child: _content(),
     );
   }
