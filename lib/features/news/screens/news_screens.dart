@@ -73,8 +73,23 @@ String newsAgo(DateTime? t) {
   return '${d.inDays} gün önce';
 }
 
-void openNewsDetail(BuildContext context, NewsItem item) {
-  Navigator.of(context).push(
+/// Hafta özeti haberinde sayfalar (Instagram gönderisi) gösterilir mi.
+bool weekPagesOn(BuildContext context, NewsItem n) =>
+    n.isWeekResults &&
+    (AppSession.of(context).value.isAdmin ||
+        AppSettings.weekCarouselEnabled.value);
+
+Future<void> openNewsDetail(BuildContext context, NewsItem item) async {
+  // Hafta özeti: sayfalar hazır değilse en çok yarım saniye beklenir; detay
+  // ilk sayfayla açılsın, yükleme görünmesin.
+  if (weekPagesOn(context, item) && !WeekResultsPages.isReady(item)) {
+    await WeekResultsPages.warm(context, item).timeout(
+      const Duration(milliseconds: 500),
+      onTimeout: () => false,
+    );
+    if (!context.mounted) return;
+  }
+  await Navigator.of(context).push(
     MaterialPageRoute<void>(
       settings: const RouteSettings(name: 'NewsDetailScreen'),
       builder: (_) => NewsDetailScreen(item: item),
@@ -594,7 +609,16 @@ class _Featured extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SizedBox(height: 170, child: NewsVisual(item: item)),
+              SizedBox(
+                height: 170,
+                child: weekPagesOn(context, item)
+                    ? WeekResultsCover(
+                        news: item,
+                        fallback: NewsVisual(item: item),
+                        padding: const EdgeInsets.all(8),
+                      )
+                    : NewsVisual(item: item),
+              ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
                 child: Column(
@@ -1049,9 +1073,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
   Widget _hero(NewsItem n, double top) {
     final urls = n.imageUrls;
     // Hafta özeti: Instagram gönderisindeki sayfalar (sonuçlar + her maç).
-    if (n.isWeekResults &&
-        (AppSession.of(context).value.isAdmin ||
-            AppSettings.weekCarouselEnabled.value)) {
+    if (weekPagesOn(context, n)) {
       final w = MediaQuery.sizeOf(context).width;
       return SizedBox(
         height: WeekResultsPages.heightFor(w, top),
