@@ -38,6 +38,11 @@ class _BasketPlayerScreenState extends State<BasketPlayerScreen> {
           int sum(String k) =>
               rows.fold(0, (s, r) => s + ((r[k] as num?)?.toInt() ?? 0));
           final games = sum('games');
+          String pct(String made, String att) {
+            final t = sum(att);
+            return t == 0 ? '–' : '%${(sum(made) * 100 / t).round()}';
+          }
+
           String avg(String k) =>
               games == 0 ? '0.0' : (sum(k) / games).toStringAsFixed(1);
           return ListView(
@@ -58,6 +63,22 @@ class _BasketPlayerScreenState extends State<BasketPlayerScreen> {
                   _stat('MAÇ', '$games', 'toplam'),
                   _stat('SAYI', '${sum('points')}', 'toplam'),
                   _stat('ÜÇLÜK', '${sum('threes')}', 'toplam'),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  _stat('2S', pct('fg2_made', 'fg2_att'), 'isabet'),
+                  _stat('3S', pct('threes', 'fg3_att'), 'isabet'),
+                  _stat('SA', pct('free_throws', 'ft_att'), 'isabet'),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  _stat('TÇ', '${sum('steals')}', 'top çalma'),
+                  _stat('BLK', '${sum('blocks')}', 'blok'),
+                  _stat('TK', '${sum('turnovers')}', 'top kaybı'),
                 ],
               ),
               const SizedBox(height: 18),

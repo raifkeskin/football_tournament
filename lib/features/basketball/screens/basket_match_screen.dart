@@ -10,9 +10,10 @@ import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../match/models/match.dart';
 import '../services/basketball_service.dart';
-import 'basket_live_entry_screen.dart';
+import 'basket_court_entry_screen.dart';
 import 'basket_player_screen.dart';
 import '../widgets/basket_lineup_view.dart';
+import '../widgets/basket_team_stats.dart';
 
 /// Basketbol maç detayı: skor bandı, çeyrek skorları, Akış / Kutu Skor /
 /// Kadrolar. Futbolun MatchDetailsScreen'i basketbol turnuvasında bunu açar.
@@ -38,6 +39,8 @@ class BasketMatchData {
     required this.status,
     this.homeStarters = const [],
     this.awayStarters = const [],
+    this.homeOnCourt = const [],
+    this.awayOnCourt = const [],
   });
 
   final MatchModel match;
@@ -55,6 +58,44 @@ class BasketMatchData {
 
   List<BasketStarter> startersOf(String teamId) =>
       teamId == match.homeTeamId ? homeStarters : awayStarters;
+
+  /// Sahadaki 5 (kayıtlı); boşsa ilk 5, o da yoksa forma sırasıyla ilk 5.
+  List<String> homeOnCourt;
+  List<String> awayOnCourt;
+
+  List<String> onCourtOf(String teamId) {
+    final saved = teamId == match.homeTeamId ? homeOnCourt : awayOnCourt;
+    final ids = {for (final p in playersOf(teamId)) p.id};
+    final valid = [
+      for (final id in saved)
+        if (ids.contains(id)) id,
+    ];
+    if (valid.isNotEmpty) return valid;
+    final st = [
+      for (final s in startersOf(teamId))
+        if (ids.contains(s.playerId)) s.playerId,
+    ];
+    if (st.isNotEmpty) return st;
+    return [for (final p in playersOf(teamId).take(5)) p.id];
+  }
+
+  int countOf(String playerId, Set<String> types) => events
+      .where((e) => e.playerId == playerId && types.contains(e.type))
+      .length;
+
+  int teamCountOf(String teamId, Set<String> types) =>
+      events.where((e) => e.teamId == teamId && types.contains(e.type)).length;
+
+  int rebounds(String playerId) => countOf(playerId, BasketEventType.rebounds);
+
+  /// (isabet, deneme) — atış türü 1 / 2 / 3; oyuncu ya da takım.
+  (int, int) shooting(int kind, {String? playerId, String? teamId}) {
+    final (made, miss) = BasketEventType.shots[kind]!;
+    int c(String t) =>
+        playerId != null ? countOf(playerId, {t}) : teamCountOf(teamId!, {t});
+    final m = c(made);
+    return (m, m + c(miss));
+  }
 
   static Future<BasketMatchData> load(MatchModel m) async {
     final sb = Supabase.instance.client;
@@ -78,6 +119,8 @@ class BasketMatchData {
       quarter: meta.quarter,
       homeStarters: meta.homeStarters,
       awayStarters: meta.awayStarters,
+      homeOnCourt: meta.homeOnCourt,
+      awayOnCourt: meta.awayOnCourt,
       status: ((res[5] as Map?)?['status'] ?? m.status.name).toString(),
     );
   }
@@ -125,7 +168,7 @@ class BasketMatchData {
 
 class _BasketMatchScreenState extends State<BasketMatchScreen>
     with SingleTickerProviderStateMixin {
-  late final TabController _tabs = TabController(length: 4, vsync: this);
+  late final TabController _tabs = TabController(length: 5, vsync: this);
   BasketMatchData? _data;
   Object? _error;
   Timer? _poll;
@@ -197,9 +240,7 @@ class _BasketMatchScreenState extends State<BasketMatchScreen>
   Future<void> _openEntry() async {
     final d = _data;
     if (d == null) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => BasketLiveEntryScreen(data: d)),
-    );
+    await BasketCourtEntryScreen.open(context, d);
     _load();
   }
 
@@ -250,6 +291,7 @@ class _BasketMatchScreenState extends State<BasketMatchScreen>
                   controller: _tabs,
                   children: [
                     _Feed(data: d),
+                    BasketTeamStats(data: d),
                     _BoxScore(data: d),
                     BasketLineupView(
                       data: d,
@@ -538,6 +580,9 @@ class _TabStrip extends StatelessWidget {
       ),
       child: TabBar(
         controller: controller,
+        // Beş sekme: dar ekranda kayar.
+        isScrollable: true,
+        tabAlignment: TabAlignment.start,
         dividerColor: Colors.transparent,
         indicatorSize: TabBarIndicatorSize.tab,
         indicatorPadding: const EdgeInsets.all(4),
@@ -551,6 +596,7 @@ class _TabStrip extends StatelessWidget {
         labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
         tabs: const [
           Tab(text: 'Akış', height: 40),
+          Tab(text: 'İstatistik', height: 40),
           Tab(text: 'Kutu Skor', height: 40),
           Tab(text: 'Diziliş', height: 40),
           Tab(text: 'Kadrolar', height: 40),
@@ -669,7 +715,11 @@ class _EventBadge extends StatelessWidget {
       'pt1' => ('+1', const Color(0xFF22C55E)),
       'pt2' => ('+2', const Color(0xFF22C55E)),
       'pt3' => ('+3', const Color(0xFFF59E0B)),
-      'rebound' => ('R', const Color(0xFF38BDF8)),
+      'miss1' || 'miss2' || 'miss3' => ('✗', const Color(0xFF94A3B8)),
+      'rebound' || 'oreb' || 'dreb' => ('R', const Color(0xFF38BDF8)),
+      'turnover' => ('TK', const Color(0xFFFB923C)),
+      'steal' => ('TÇ', const Color(0xFF2DD4BF)),
+      'block' => ('B', const Color(0xFFE879F9)),
       'assist' => ('A', const Color(0xFFA78BFA)),
       'foul' => ('F', const Color(0xFFF87171)),
       _ => ('M', const Color(0xFF94A3B8)),
@@ -731,11 +781,12 @@ class BoxScoreTable extends StatelessWidget {
   final BasketTeam? team;
   final String teamId;
 
+  static const _nameW = 128.0;
+
   @override
   Widget build(BuildContext context) {
     final d = data;
     final players = d.playersOf(teamId);
-    const cols = ['SAY', 'RİB', 'AST', 'F'];
     const head = TextStyle(
       color: Colors.white54,
       fontSize: 11,
@@ -746,12 +797,74 @@ class BoxScoreTable extends StatelessWidget {
       fontSize: 13,
       fontFeatures: [FontFeature.tabularFigures()],
     );
-    Widget cell(String v, {TextStyle style = num}) => SizedBox(
-      width: 40,
+    // (başlık, genişlik, oyuncu değeri)
+    String shot(int k, String? pid) {
+      final (m, a) = pid == null
+          ? d.shooting(k, teamId: teamId)
+          : d.shooting(k, playerId: pid);
+      return '$m/$a';
+    }
+
+    int teamSum(int Function(String) f) =>
+        players.fold(0, (s, p) => s + f(p.id));
+    final cols = <(String, double, String Function(String?))>[
+      (
+        'SAY',
+        40,
+        (pid) => pid == null ? '${d.score(teamId)}' : '${d.playerPoints(pid)}',
+      ),
+      ('2S', 46, (pid) => shot(2, pid)),
+      ('3S', 46, (pid) => shot(3, pid)),
+      ('SA', 46, (pid) => shot(1, pid)),
+      (
+        'RİB',
+        38,
+        (pid) => pid == null ? '${teamSum(d.rebounds)}' : '${d.rebounds(pid)}',
+      ),
+      for (final (h, t) in const [
+        ('AST', BasketEventType.assist),
+        ('TK', BasketEventType.turnover),
+        ('TÇ', BasketEventType.steal),
+        ('BLK', BasketEventType.block),
+        ('F', BasketEventType.foul),
+      ])
+        (
+          h,
+          38,
+          (pid) => pid == null
+              ? '${teamSum((id) => d.countOf(id, {t}))}'
+              : '${d.countOf(pid, {t})}',
+        ),
+    ];
+    final tableW = cols.fold(0.0, (s, c) => s + c.$2);
+
+    Widget cell(String v, double w, {TextStyle style = num}) => SizedBox(
+      width: w,
       child: Text(v, textAlign: TextAlign.center, style: style),
     );
-    int total(String type) =>
-        players.fold(0, (s, p) => s + d.count(p.id, type));
+
+    Widget statsRow(String? pid, {bool header = false, bool total = false}) =>
+        Row(
+          children: [
+            for (final c in cols)
+              cell(
+                header ? c.$1 : c.$3(pid),
+                c.$2,
+                style: header
+                    ? head
+                    : c.$1 == 'SAY' || total
+                    ? num.copyWith(fontWeight: FontWeight.w900)
+                    : c.$1 == 'F' &&
+                          pid != null &&
+                          d.countOf(pid, {BasketEventType.foul}) >=
+                              d.rules.playerFoulLimit
+                    ? num.copyWith(color: const Color(0xFFF87171))
+                    : num,
+              ),
+          ],
+        );
+
+    const rowH = 34.0;
     return Container(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
       decoration: BoxDecoration(
@@ -759,6 +872,7 @@ class BoxScoreTable extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
       ),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
@@ -773,72 +887,100 @@ class BoxScoreTable extends StatelessWidget {
                   ),
                 ),
               ),
-              for (final c in cols) cell(c, style: head),
             ],
           ),
-          const Divider(color: Colors.white10),
-          for (final p in players)
-            InkWell(
-              onTap: () => BasketPlayerScreen.open(context, p),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Row(
+          const SizedBox(height: 6),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Sabit ad sütunu.
+              SizedBox(
+                width: _nameW,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    SizedBox(
-                      width: 26,
-                      child: Text(
-                        '${p.jersey ?? ''}',
-                        style: const TextStyle(
-                          color: Colors.white54,
-                          fontWeight: FontWeight.w700,
+                    const SizedBox(height: rowH),
+                    for (final p in players)
+                      SizedBox(
+                        height: rowH,
+                        child: InkWell(
+                          onTap: () => BasketPlayerScreen.open(context, p),
+                          child: Row(
+                            children: [
+                              SizedBox(
+                                width: 24,
+                                child: Text(
+                                  '${p.jersey ?? ''}',
+                                  style: const TextStyle(
+                                    color: Colors.white54,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                              Expanded(
+                                child: Text(
+                                  p.shortName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(color: Colors.white),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                    Expanded(
-                      child: Text(
-                        p.shortName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white),
+                    const SizedBox(
+                      height: rowH,
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'TOPLAM',
+                          style: TextStyle(
+                            color: Colors.white70,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 12,
+                          ),
+                        ),
                       ),
-                    ),
-                    cell(
-                      '${d.playerPoints(p.id)}',
-                      style: num.copyWith(fontWeight: FontWeight.w800),
-                    ),
-                    cell('${d.count(p.id, 'rebound')}'),
-                    cell('${d.count(p.id, 'assist')}'),
-                    cell(
-                      '${d.count(p.id, 'foul')}',
-                      style: d.count(p.id, 'foul') >= d.rules.playerFoulLimit
-                          ? num.copyWith(color: const Color(0xFFF87171))
-                          : num,
                     ),
                   ],
                 ),
               ),
-            ),
-          const Divider(color: Colors.white10),
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'TOPLAM',
-                  style: TextStyle(
-                    color: Colors.white70,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 12,
+              // Kayan istatistik sütunları.
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: SizedBox(
+                    width: tableW,
+                    child: Column(
+                      children: [
+                        SizedBox(
+                          height: rowH,
+                          child: statsRow(null, header: true),
+                        ),
+                        for (final p in players)
+                          SizedBox(height: rowH, child: statsRow(p.id)),
+                        Container(
+                          height: rowH,
+                          decoration: const BoxDecoration(
+                            border: Border(
+                              top: BorderSide(color: Colors.white10),
+                            ),
+                          ),
+                          child: statsRow(null, total: true),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-              cell(
-                '${d.score(teamId)}',
-                style: num.copyWith(fontWeight: FontWeight.w900),
-              ),
-              cell('${total('rebound')}'),
-              cell('${total('assist')}'),
-              cell('${total('foul')}'),
             ],
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'SAY sayı · 2S/3S/SA isabet/deneme · RİB ribaund · AST asist · '
+            'TK top kaybı · TÇ top çalma · BLK blok · F faul',
+            style: TextStyle(color: Colors.white38, fontSize: 10),
           ),
         ],
       ),

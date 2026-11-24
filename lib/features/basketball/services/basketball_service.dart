@@ -7,10 +7,25 @@ abstract final class BasketEventType {
   static const pt1 = 'pt1';
   static const pt2 = 'pt2';
   static const pt3 = 'pt3';
+  static const miss1 = 'miss1';
+  static const miss2 = 'miss2';
+  static const miss3 = 'miss3';
+
+  /// Türü belirsiz (eski) ribaund; yeni girişler oreb / dreb.
   static const rebound = 'rebound';
+  static const oreb = 'oreb';
+  static const dreb = 'dreb';
   static const assist = 'assist';
+  static const turnover = 'turnover';
+  static const steal = 'steal';
+  static const block = 'block';
   static const foul = 'foul';
   static const timeout = 'timeout';
+
+  static const rebounds = {rebound, oreb, dreb};
+
+  /// Atış türü → (isabet, kaçan).
+  static const shots = {2: (pt2, miss2), 3: (pt3, miss3), 1: (pt1, miss1)};
 
   static int points(String t) => switch (t) {
     pt1 => 1,
@@ -23,8 +38,16 @@ abstract final class BasketEventType {
     pt1 => 'Serbest atış',
     pt2 => '2 sayı',
     pt3 => '3 sayı',
+    miss1 => 'Serbest atış kaçtı',
+    miss2 => '2 sayı kaçtı',
+    miss3 => '3 sayı kaçtı',
     rebound => 'Ribaund',
+    oreb => 'Hücum ribaundu',
+    dreb => 'Savunma ribaundu',
     assist => 'Asist',
+    turnover => 'Top kaybı',
+    steal => 'Top çalma',
+    block => 'Blok',
     foul => 'Faul',
     timeout => 'Mola',
     _ => t,
@@ -152,11 +175,23 @@ class BasketMeta {
     this.quarter = 0,
     this.homeStarters = const [],
     this.awayStarters = const [],
+    this.homeOnCourt = const [],
+    this.awayOnCourt = const [],
   });
 
   final int quarter;
   final List<BasketStarter> homeStarters;
   final List<BasketStarter> awayStarters;
+
+  /// Sahadaki 5 (sıra = mevki yuvası); boşsa ilk 5'ten başlar.
+  final List<String> homeOnCourt;
+  final List<String> awayOnCourt;
+
+  static List<String> _ids(dynamic v) => [
+    if (v is List)
+      for (final x in v)
+        if (x != null) x.toString(),
+  ];
 
   static List<BasketStarter> _list(dynamic v) => [
     if (v is List)
@@ -174,6 +209,8 @@ class BasketMeta {
     quarter: (r?['current_quarter'] as num?)?.toInt() ?? 0,
     homeStarters: _list(r?['home_starters']),
     awayStarters: _list(r?['away_starters']),
+    homeOnCourt: _ids(r?['home_on_court']),
+    awayOnCourt: _ids(r?['away_on_court']),
   );
 }
 
@@ -258,7 +295,12 @@ class BasketLeaderRow {
     required this.rebounds,
     required this.assists,
     required this.fouls,
+    this.steals = 0,
+    this.blocks = 0,
   });
+
+  final int steals;
+  final int blocks;
 
   final BasketPlayer player;
   final BasketTeam? team;
@@ -308,7 +350,10 @@ class BasketballService {
   static Future<BasketMeta> meta(String matchId) async {
     final r = await _sb
         .from('basket_match_meta')
-        .select('current_quarter, home_starters, away_starters')
+        .select(
+          'current_quarter, home_starters, away_starters, '
+          'home_on_court, away_on_court',
+        )
         .eq('match_id', matchId)
         .maybeSingle();
     return BasketMeta.fromMap(r);
@@ -325,6 +370,18 @@ class BasketballService {
       home ? 'home_starters' : 'away_starters': [
         for (final s in starters) {'player_id': s.playerId, 'pos': s.pos},
       ],
+    });
+  }
+
+  /// Sahadaki 5'i kaydeder (değişiklikte).
+  static Future<void> saveOnCourt(
+    String matchId, {
+    required bool home,
+    required List<String> ids,
+  }) async {
+    await _sb.from('basket_match_meta').upsert({
+      'match_id': matchId,
+      home ? 'home_on_court' : 'away_on_court': ids,
     });
   }
 
@@ -642,6 +699,8 @@ class BasketballService {
             rebounds: n(s['rebounds']),
             assists: n(s['assists']),
             fouls: n(s['fouls']),
+            steals: n(s['steals']),
+            blocks: n(s['blocks']),
           ),
     ];
   }

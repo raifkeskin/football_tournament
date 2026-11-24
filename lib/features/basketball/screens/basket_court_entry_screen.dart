@@ -1,0 +1,1117 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../../../core/utils/orientation_lock.dart';
+import '../../../core/widgets/admin_page.dart';
+import '../../../core/widgets/app_name_band.dart';
+import '../services/basketball_service.dart';
+import 'basket_match_screen.dart';
+
+/// Basketbol tam ekran canlı giriş (yatay): sahada iki takımın 5'i, iki
+/// yanda yedekler. Oyuncuya dokun → büyük düğmeler (isabet / kaçan atış,
+/// ribaund, asist, top kaybı, top çalma, blok, faul, değiştir). İsabetten
+/// sonra asisti yapan takım arkadaşına dokunulur. Değişiklik: yedeğe dokun
+/// ve sahadakini seç, ya da yedeği sahadakinin üstüne sürükle. Her
+/// kayıttan sonra altta GERİ AL.
+class BasketCourtEntryScreen extends StatefulWidget {
+  const BasketCourtEntryScreen({super.key, required this.data});
+
+  final BasketMatchData data;
+
+  static Future<void> open(BuildContext context, BasketMatchData data) =>
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          fullscreenDialog: true,
+          builder: (_) => BasketCourtEntryScreen(data: data),
+        ),
+      );
+
+  @override
+  State<BasketCourtEntryScreen> createState() => _BasketCourtEntryScreenState();
+}
+
+enum _Mode { none, assist, pickBench, pickCourt }
+
+class _Undo {
+  const _Undo(this.label, this.run);
+
+  final String label;
+  final Future<void> Function() run;
+}
+
+class _BasketCourtEntryScreenState extends State<BasketCourtEntryScreen> {
+  BasketMatchData get d => widget.data;
+  ModalRoute<dynamic>? _route;
+  bool _busy = false;
+
+  /// Sahadaki 5 (yuva sırası: PG, SG, SF, PF, C).
+  late final Map<String, List<String>> _court = {
+    d.match.homeTeamId: d.onCourtOf(d.match.homeTeamId),
+    d.match.awayTeamId: d.onCourtOf(d.match.awayTeamId),
+  };
+
+  _Mode _mode = _Mode.none;
+
+  /// Asist bekleyen isabet (atan oyuncu).
+  BasketPlayer? _shooter;
+
+  /// Değişiklik: çıkacak (sahadaki) ya da girecek (yedek) oyuncu.
+  BasketPlayer? _subPick;
+
+  /// Seçili oyuncu (düğme paneli açık).
+  BasketPlayer? _selected;
+
+  final List<_Undo> _undo = [];
+
+  static const _awayColor = Color(0xFF3B82F6);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _route = ModalRoute.of(context);
+        LeagueSwitchScope.setBandHidden(_route, true);
+      }
+    });
+    if (!kIsWeb) {
+      SystemChrome.setPreferredOrientations(const [
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    }
+  }
+
+  @override
+  void dispose() {
+    LeagueSwitchScope.setBandHidden(_route, false);
+    if (!kIsWeb) {
+      OrientationLock.backToPortrait();
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    }
+    super.dispose();
+  }
+
+  // --------------------------------------------------------------------------
+  // Yardımcılar
+  // --------------------------------------------------------------------------
+
+  int get _q => d.quarter < 1 ? 1 : d.quarter;
+  bool get _started => d.quarter >= 1;
+  bool _home(String teamId) => teamId == d.match.homeTeamId;
+
+  Color _colorOf(String teamId) {
+    final t = _home(teamId) ? d.home : d.away;
+    final v = (t?.color ?? '').trim();
+    if (RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(v)) {
+      final c = Color(int.parse('FF${v.substring(1)}', radix: 16));
+      // Çok koyu renk koyu sahada kaybolmasın.
+      if (c.computeLuminance() > 0.04) return c;
+    }
+    return _home(teamId) ? kAdminAccent : _awayColor;
+  }
+
+  BasketPlayer? _player(String id) {
+    for (final p in d.players) {
+      if (p.id == id) return p;
+    }
+    return null;
+  }
+
+  List<BasketPlayer> _bench(String teamId) {
+    final on = _court[teamId]!.toSet();
+    return [
+      for (final p in d.playersOf(teamId))
+        if (!on.contains(p.id)) p,
+    ];
+  }
+
+  int _fouls(String pid) => d.countOf(pid, {BasketEventType.foul});
+  bool _fouledOut(String pid) => _fouls(pid) >= d.rules.playerFoulLimit;
+
+  void _toast(String text) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(text), duration: const Duration(seconds: 2)),
+      );
+  }
+
+  Future<T?> _run<T>(Future<T> Function() f) async {
+    if (_busy) return null;
+    setState(() => _busy = true);
+    try {
+      return await f();
+    } catch (_) {
+      if (mounted) _toast('Kaydedilemedi, tekrar deneyin.');
+      return null;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _clearMode() => setState(() {
+    _mode = _Mode.none;
+    _shooter = null;
+    _subPick = null;
+  });
+
+  // --------------------------------------------------------------------------
+  // Kayıt
+  // --------------------------------------------------------------------------
+
+  Future<void> _ensureStarted() async {
+    if (_started) return;
+    await BasketballService.setQuarter(d.match.id, 1);
+    await BasketballService.setMatchStatus(d.match.id, 'live');
+    d.quarter = 1;
+    d.status = 'live';
+  }
+
+  Future<BasketEvent?> _add(
+    String teamId,
+    String type, {
+    BasketPlayer? player,
+  }) => _run(() async {
+    await _ensureStarted();
+    final e = await BasketballService.addEvent(
+      matchId: d.match.id,
+      teamId: teamId,
+      playerId: player?.id,
+      type: type,
+      quarter: _q,
+    );
+    d.events = [...d.events, e];
+    _undo.add(
+      _Undo(
+        [
+          BasketEventType.label(type),
+          if (player != null) player.shortName,
+          if (player == null) (_home(teamId) ? d.home : d.away)?.name ?? '',
+        ].join(' · '),
+        () async {
+          await BasketballService.deleteEvent(e.id);
+          d.events = [
+            for (final x in d.events)
+              if (x.id != e.id) x,
+          ];
+        },
+      ),
+    );
+    return e;
+  });
+
+  Future<void> _action(BasketPlayer p, String type) async {
+    setState(() => _selected = null);
+    final e = await _add(p.teamId, type, player: p);
+    if (e == null || !mounted) return;
+    // İsabetli 2 / 3 sayıdan sonra asist sorulur.
+    if (type == BasketEventType.pt2 || type == BasketEventType.pt3) {
+      final mates = _court[p.teamId]!.where((id) => id != p.id);
+      if (mates.isNotEmpty) {
+        setState(() {
+          _mode = _Mode.assist;
+          _shooter = p;
+        });
+      }
+    }
+    if (type == BasketEventType.foul && _fouledOut(p.id)) {
+      setState(() {
+        _mode = _Mode.pickBench;
+        _subPick = p;
+      });
+      _toast(
+        '${p.fullName} ${d.rules.playerFoulLimit}. faulünü yaptı: '
+        'yerine girecek yedeği seçin.',
+      );
+    }
+  }
+
+  Future<void> _swap(String teamId, String outId, String inId) async {
+    final list = _court[teamId]!;
+    final i = list.indexOf(outId);
+    if (i < 0) return;
+    final before = [...list];
+    final after = [...list]..[i] = inId;
+    final ok = await _run(() async {
+      await BasketballService.saveOnCourt(
+        d.match.id,
+        home: _home(teamId),
+        ids: after,
+      );
+      return true;
+    });
+    if (ok != true || !mounted) return;
+    setState(() {
+      _court[teamId] = after;
+      _clearModeSilently();
+    });
+    final pin = _player(inId);
+    final pout = _player(outId);
+    _undo.add(
+      _Undo(
+        'Değişiklik · ${pin?.shortName ?? ''} ↔ ${pout?.shortName ?? ''}',
+        () async {
+          await BasketballService.saveOnCourt(
+            d.match.id,
+            home: _home(teamId),
+            ids: before,
+          );
+          _court[teamId] = before;
+        },
+      ),
+    );
+  }
+
+  void _clearModeSilently() {
+    _mode = _Mode.none;
+    _shooter = null;
+    _subPick = null;
+  }
+
+  Future<void> _undoLast() async {
+    if (_undo.isEmpty) return;
+    final u = _undo.removeLast();
+    await _run(u.run);
+    if (mounted) setState(_clearModeSilently);
+  }
+
+  // --------------------------------------------------------------------------
+  // Dokunuşlar
+  // --------------------------------------------------------------------------
+
+  void _onCourtTap(BasketPlayer p) {
+    switch (_mode) {
+      case _Mode.assist:
+        final s = _shooter;
+        if (s != null && p.teamId == s.teamId && p.id != s.id) {
+          _clearMode();
+          _add(p.teamId, BasketEventType.assist, player: p);
+          return;
+        }
+        _clearMode();
+      case _Mode.pickCourt:
+        final inn = _subPick;
+        if (inn != null && p.teamId == inn.teamId) {
+          _swap(p.teamId, p.id, inn.id);
+          return;
+        }
+        _clearMode();
+        return;
+      case _Mode.pickBench:
+        _clearMode();
+      case _Mode.none:
+        break;
+    }
+    setState(() => _selected = p);
+  }
+
+  void _onBenchTap(BasketPlayer p) {
+    final out = _subPick;
+    if (_mode == _Mode.pickBench && out != null && out.teamId == p.teamId) {
+      _swap(p.teamId, out.id, p.id);
+      return;
+    }
+    setState(() {
+      _selected = null;
+      _mode = _Mode.pickCourt;
+      _subPick = p;
+      _shooter = null;
+    });
+  }
+
+  Future<void> _timeout() async {
+    final team = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: const Color(0xFF0F172A),
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.all(14),
+              child: Text(
+                'Mola hangi takımın?',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+            for (final (t, id) in [
+              (d.home, d.match.homeTeamId),
+              (d.away, d.match.awayTeamId),
+            ])
+              ListTile(
+                leading: TeamCrest(team: t, size: 28),
+                title: Text(
+                  t?.name ?? '',
+                  style: const TextStyle(color: Colors.white),
+                ),
+                trailing: Text(
+                  '${d.teamCountOf(id, {BasketEventType.timeout})} mola',
+                  style: const TextStyle(color: Colors.white54),
+                ),
+                onTap: () => Navigator.pop(c, id),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (team != null) await _add(team, BasketEventType.timeout);
+  }
+
+  Future<bool> _confirm(String text, {bool cancel = true}) async {
+    final r = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        backgroundColor: const Color(0xFF1E293B),
+        content: Text(text, style: const TextStyle(color: Colors.white)),
+        actions: [
+          if (cancel)
+            TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('Vazgeç'),
+            ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: Text(cancel ? 'Evet' : 'Tamam'),
+          ),
+        ],
+      ),
+    );
+    return r == true;
+  }
+
+  Future<void> _primary() async {
+    if (!_started) {
+      await _run(_ensureStarted);
+      return;
+    }
+    final next = _q + 1;
+    final ot = next > d.rules.quarters;
+    if (!await _confirm(
+      '${d.rules.quarterLabel(next)}${ot ? ' (uzatma)' : ''} başlasın mı?',
+    )) {
+      return;
+    }
+    await _run(() async {
+      await BasketballService.setQuarter(d.match.id, next);
+      d.quarter = next;
+    });
+  }
+
+  Future<void> _finish() async {
+    final hs = d.score(d.match.homeTeamId);
+    final as = d.score(d.match.awayTeamId);
+    if (hs == as) {
+      await _confirm(
+        'Skor eşit ($hs–$as). Basketbolda beraberlik yok: uzatma oynanır.',
+        cancel: false,
+      );
+      return;
+    }
+    if (!await _confirm('Maç $hs–$as bitsin mi?')) return;
+    await _run(() async {
+      await BasketballService.setMatchStatus(d.match.id, 'finished');
+      d.status = 'finished';
+    });
+  }
+
+  // --------------------------------------------------------------------------
+  // Çizim
+  // --------------------------------------------------------------------------
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF0B1120),
+      body: SafeArea(
+        child: Stack(
+          children: [
+            Column(
+              children: [
+                _topBar(),
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _benchColumn(d.match.homeTeamId),
+                      Expanded(child: _courtArea()),
+                      _benchColumn(d.match.awayTeamId),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (_mode != _Mode.none) _banner(),
+            if (_mode == _Mode.none && _undo.isNotEmpty && _selected == null)
+              _undoBar(),
+            if (_selected != null) _panel(_selected!),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _topBar() {
+    final h = d.match.homeTeamId;
+    final a = d.match.awayTeamId;
+    Widget fouls(String teamId) {
+      final f = d.teamFouls(teamId, _q);
+      final bonus = f >= d.rules.teamFoulLimit;
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: BoxDecoration(
+          color: bonus ? const Color(0xFF7F1D1D) : Colors.white10,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Text(
+          bonus ? 'F$f · BONUS' : 'F$f',
+          style: TextStyle(
+            color: bonus ? const Color(0xFFFCA5A5) : Colors.white60,
+            fontSize: 11,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      );
+    }
+
+    Widget team(String teamId, {required bool right}) {
+      final t = _home(teamId) ? d.home : d.away;
+      return Expanded(
+        child: Row(
+          mainAxisAlignment: right
+              ? MainAxisAlignment.start
+              : MainAxisAlignment.end,
+          children: [
+            if (right) ...[fouls(teamId), const SizedBox(width: 6)],
+            Flexible(
+              child: Text(
+                t?.shortName ?? t?.name ?? '',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: _colorOf(teamId),
+                  fontWeight: FontWeight.w900,
+                  fontSize: 14,
+                ),
+              ),
+            ),
+            if (!right) ...[const SizedBox(width: 6), fouls(teamId)],
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      height: 50,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      color: const Color(0xFF111827),
+      child: Row(
+        children: [
+          IconButton(
+            tooltip: 'Kapat',
+            onPressed: () => Navigator.of(context).maybePop(),
+            icon: const Icon(Icons.close_rounded, color: Colors.white70),
+          ),
+          team(h, right: false),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  '${d.score(h)} – ${d.score(a)}',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 20,
+                    fontWeight: FontWeight.w900,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+                Text(
+                  d.isFinished
+                      ? 'MAÇ SONU'
+                      : _started
+                      ? d.rules.quarterLabel(_q)
+                      : 'BAŞLAMADI',
+                  style: TextStyle(
+                    color: d.isLive ? const Color(0xFFF87171) : Colors.white54,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          team(a, right: true),
+          const SizedBox(width: 6),
+          TextButton(
+            onPressed: _busy ? null : _timeout,
+            style: TextButton.styleFrom(foregroundColor: Colors.white70),
+            child: const Text('MOLA'),
+          ),
+          const SizedBox(width: 4),
+          FilledButton(
+            onPressed: _busy || d.isFinished ? null : _primary,
+            style: FilledButton.styleFrom(
+              backgroundColor: kAdminAccent,
+              foregroundColor: kAdminOnAccent,
+              visualDensity: VisualDensity.compact,
+            ),
+            child: Text(
+              !_started
+                  ? 'BAŞLAT'
+                  : d.isFinished
+                  ? 'BİTTİ'
+                  : 'SONRAKİ ÇEYREK',
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+          ),
+          if (_started && !d.isFinished)
+            IconButton(
+              tooltip: 'Maçı bitir',
+              onPressed: _busy ? null : _finish,
+              icon: const Icon(Icons.flag_rounded, color: Colors.white70),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _benchColumn(String teamId) {
+    final bench = _bench(teamId);
+    final color = _colorOf(teamId);
+    final picking = (_mode == _Mode.pickBench && _subPick?.teamId == teamId);
+    return Container(
+      width: 104,
+      color: picking ? color.withValues(alpha: 0.12) : const Color(0xFF0F172A),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(6, 8, 6, 60),
+        children: [
+          Text(
+            'YEDEKLER',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: color,
+              fontSize: 10.5,
+              fontWeight: FontWeight.w900,
+              letterSpacing: 0.8,
+            ),
+          ),
+          const SizedBox(height: 6),
+          for (final p in bench)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Draggable<BasketPlayer>(
+                data: p,
+                feedback: Material(
+                  color: Colors.transparent,
+                  child: _benchChip(p, color, dragging: true),
+                ),
+                childWhenDragging: Opacity(
+                  opacity: 0.3,
+                  child: _benchChip(p, color),
+                ),
+                child: GestureDetector(
+                  onTap: _busy ? null : () => _onBenchTap(p),
+                  child: _benchChip(
+                    p,
+                    color,
+                    selected: _mode == _Mode.pickCourt && _subPick?.id == p.id,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _benchChip(
+    BasketPlayer p,
+    Color color, {
+    bool selected = false,
+    bool dragging = false,
+  }) {
+    final out = _fouledOut(p.id);
+    return Container(
+      width: 92,
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+      decoration: BoxDecoration(
+        color: selected
+            ? color.withValues(alpha: 0.35)
+            : const Color(0xFF1E293B),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: selected ? color : Colors.white10,
+          width: selected ? 2 : 1,
+        ),
+        boxShadow: dragging
+            ? const [BoxShadow(color: Colors.black54, blurRadius: 8)]
+            : null,
+      ),
+      child: Row(
+        children: [
+          Text(
+            '${p.jersey ?? ''}',
+            style: TextStyle(
+              color: out ? const Color(0xFFF87171) : color,
+              fontWeight: FontWeight.w900,
+              fontSize: 13,
+            ),
+          ),
+          const SizedBox(width: 5),
+          Expanded(
+            child: Text(
+              p.surname,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: out ? Colors.white38 : Colors.white,
+                fontSize: 11.5,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Yuva yerleri (sol yarı saha, ev sahibi); deplasman aynalanır.
+  static const _slots = [
+    Offset(0.40, 0.50), // PG
+    Offset(0.31, 0.17), // SG
+    Offset(0.31, 0.83), // SF
+    Offset(0.15, 0.30), // PF
+    Offset(0.12, 0.70), // C
+  ];
+
+  Widget _courtArea() {
+    return LayoutBuilder(
+      builder: (context, box) {
+        final w = box.maxWidth;
+        final h = box.maxHeight;
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: Padding(
+                padding: const EdgeInsets.all(6),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: CustomPaint(painter: _FullCourtPainter()),
+                ),
+              ),
+            ),
+            for (final teamId in [d.match.homeTeamId, d.match.awayTeamId])
+              for (var i = 0; i < _court[teamId]!.length && i < 5; i++)
+                if (_player(_court[teamId]![i]) case final p?)
+                  Positioned(
+                    left:
+                        (_home(teamId) ? _slots[i].dx : 1 - _slots[i].dx) * w -
+                        42,
+                    top: _slots[i].dy * h - 34,
+                    width: 84,
+                    child: DragTarget<BasketPlayer>(
+                      onWillAcceptWithDetails: (det) =>
+                          det.data.teamId == teamId && !_busy,
+                      onAcceptWithDetails: (det) =>
+                          _swap(teamId, p.id, det.data.id),
+                      builder: (context, cand, _) => GestureDetector(
+                        onTap: _busy ? null : () => _onCourtTap(p),
+                        child: _token(p, hovered: cand.isNotEmpty),
+                      ),
+                    ),
+                  ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _token(BasketPlayer p, {bool hovered = false}) {
+    final color = _colorOf(p.teamId);
+    final pts = d.playerPoints(p.id);
+    final f = _fouls(p.id);
+    final out = _fouledOut(p.id);
+    final assistTarget =
+        _mode == _Mode.assist &&
+        _shooter != null &&
+        _shooter!.teamId == p.teamId &&
+        _shooter!.id != p.id;
+    final subTarget =
+        (_mode == _Mode.pickCourt && _subPick?.teamId == p.teamId) ||
+        (_mode == _Mode.pickBench && _subPick?.id == p.id);
+    final ring = hovered || assistTarget || subTarget
+        ? Colors.white
+        : Colors.white70;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          width: hovered || assistTarget || subTarget ? 50 : 44,
+          height: hovered || assistTarget || subTarget ? 50 : 44,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: out ? const Color(0xFF7F1D1D) : color,
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: ring,
+              width: hovered || assistTarget || subTarget ? 3 : 2,
+            ),
+            boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 6)],
+          ),
+          child: Text(
+            '${p.jersey ?? ''}',
+            style: TextStyle(
+              color: color.computeLuminance() > 0.6 && !out
+                  ? Colors.black
+                  : Colors.white,
+              fontWeight: FontWeight.w900,
+              fontSize: 16,
+            ),
+          ),
+        ),
+        const SizedBox(height: 2),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.65),
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Text(
+            p.surname,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        Text(
+          '$pts SAY · F$f',
+          style: TextStyle(
+            color: out ? const Color(0xFFFCA5A5) : Colors.white,
+            fontSize: 9.5,
+            fontWeight: FontWeight.w800,
+            shadows: const [Shadow(color: Colors.black, blurRadius: 3)],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _banner() {
+    final String text;
+    switch (_mode) {
+      case _Mode.assist:
+        text = 'ASİST: takım arkadaşına dokun';
+      case _Mode.pickCourt:
+        text = '${_subPick?.shortName ?? ''} kimin yerine? Sahadakine dokun';
+      case _Mode.pickBench:
+        text = '${_subPick?.shortName ?? ''} yerine girecek yedeğe dokun';
+      case _Mode.none:
+        text = '';
+    }
+    return Positioned(
+      left: 0,
+      right: 0,
+      bottom: 10,
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1E293B),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: kAdminAccent),
+            boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 10)],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                text,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(width: 10),
+              TextButton(
+                onPressed: _clearMode,
+                child: Text(_mode == _Mode.assist ? 'ASİST YOK' : 'VAZGEÇ'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _undoBar() {
+    final last = _undo.last;
+    return Positioned(
+      left: 0,
+      right: 0,
+      bottom: 10,
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1E293B),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: Colors.white24),
+            boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 10)],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.check_circle,
+                color: Color(0xFF22C55E),
+                size: 18,
+              ),
+              const SizedBox(width: 8),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 320),
+                child: Text(
+                  last.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white),
+                ),
+              ),
+              const SizedBox(width: 6),
+              TextButton.icon(
+                onPressed: _busy ? null : _undoLast,
+                icon: const Icon(Icons.undo_rounded, size: 18),
+                label: const Text('GERİ AL'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Oyuncu düğme paneli.
+  Widget _panel(BasketPlayer p) {
+    final color = _colorOf(p.teamId);
+    final out = _fouledOut(p.id);
+    final (m2, a2) = d.shooting(2, playerId: p.id);
+    final (m3, a3) = d.shooting(3, playerId: p.id);
+    final (m1, a1) = d.shooting(1, playerId: p.id);
+    final buttons = <(String, String?, Color)>[
+      ('2 ✓', BasketEventType.pt2, const Color(0xFF22C55E)),
+      ('2 ✗', BasketEventType.miss2, const Color(0xFF94A3B8)),
+      ('3 ✓', BasketEventType.pt3, const Color(0xFFF59E0B)),
+      ('3 ✗', BasketEventType.miss3, const Color(0xFF94A3B8)),
+      ('SA ✓', BasketEventType.pt1, const Color(0xFF22C55E)),
+      ('SA ✗', BasketEventType.miss1, const Color(0xFF94A3B8)),
+      ('HÜCUM\nRİBAUNDU', BasketEventType.oreb, const Color(0xFF38BDF8)),
+      ('SAVUNMA\nRİBAUNDU', BasketEventType.dreb, const Color(0xFF38BDF8)),
+      ('ASİST', BasketEventType.assist, const Color(0xFFA78BFA)),
+      ('TOP\nKAYBI', BasketEventType.turnover, const Color(0xFFFB923C)),
+      ('TOP\nÇALMA', BasketEventType.steal, const Color(0xFF2DD4BF)),
+      ('BLOK', BasketEventType.block, const Color(0xFFE879F9)),
+      ('FAUL', BasketEventType.foul, const Color(0xFFF87171)),
+      ('DEĞİŞTİR', null, Colors.white),
+    ];
+    return Positioned.fill(
+      child: GestureDetector(
+        onTap: () => setState(() => _selected = null),
+        child: Container(
+          color: Colors.black54,
+          alignment: Alignment.center,
+          child: GestureDetector(
+            onTap: () {},
+            child: Container(
+              width: 560,
+              constraints: const BoxConstraints(maxWidth: 640),
+              margin: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+              decoration: BoxDecoration(
+                color: const Color(0xFF0F172A),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: color.withValues(alpha: 0.7)),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      CircleAvatar(
+                        radius: 15,
+                        backgroundColor: color,
+                        child: Text(
+                          '${p.jersey ?? ''}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          '${p.fullName}  ·  ${d.playerPoints(p.id)} SAY  ·  '
+                          '2S $m2/$a2  3S $m3/$a3  SA $m1/$a1  ·  '
+                          'F${_fouls(p.id)}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () => setState(() => _selected = null),
+                        icon: const Icon(
+                          Icons.close_rounded,
+                          color: Colors.white54,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (out)
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 6),
+                      child: Text(
+                        'Faul sınırına ulaştı: oyundan çıkmalı.',
+                        style: TextStyle(color: Color(0xFFFCA5A5)),
+                      ),
+                    ),
+                  const SizedBox(height: 6),
+                  GridView.count(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    crossAxisCount: 7,
+                    mainAxisSpacing: 8,
+                    crossAxisSpacing: 8,
+                    childAspectRatio: 1.25,
+                    children: [
+                      for (final (label, type, c) in buttons)
+                        Material(
+                          color: c.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(12),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: _busy
+                                ? null
+                                : type == null
+                                ? () => setState(() {
+                                    _selected = null;
+                                    _mode = _Mode.pickBench;
+                                    _subPick = p;
+                                    _shooter = null;
+                                  })
+                                : () => _action(p, type),
+                            child: Center(
+                              child: Text(
+                                label,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: c,
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: label.length <= 4 ? 18 : 11,
+                                  height: 1.1,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Yatay tam saha: parke, orta çizgi + çember, iki boyalı alan, üçlük
+/// çizgileri, potalar.
+class _FullCourtPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()
+        ..shader = const LinearGradient(
+          colors: [Color(0xFFB7793F), Color(0xFFC98C4F), Color(0xFFB7793F)],
+        ).createShader(Offset.zero & size),
+    );
+    final plank = Paint()
+      ..color = Colors.black.withValues(alpha: 0.06)
+      ..strokeWidth = 1;
+    for (var y = 0.0; y < h; y += h / 10) {
+      canvas.drawLine(Offset(0, y), Offset(w, y), plank);
+    }
+    final line = Paint()
+      ..color = Colors.white.withValues(alpha: 0.85)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+    final m = h * 0.04;
+    canvas.drawRect(Rect.fromLTRB(m, m, w - m, h - m), line);
+    canvas.drawLine(Offset(w / 2, m), Offset(w / 2, h - m), line);
+    canvas.drawCircle(Offset(w / 2, h / 2), h * 0.14, line);
+    for (final left in [true, false]) {
+      final baseX = left ? m : w - m;
+      final dir = left ? 1.0 : -1.0;
+      final keyLen = w * 0.15;
+      final keyH = h * 0.34;
+      final keyRect = Rect.fromLTRB(
+        left ? baseX : baseX - keyLen,
+        (h - keyH) / 2,
+        left ? baseX + keyLen : baseX,
+        (h + keyH) / 2,
+      );
+      canvas.drawRect(
+        keyRect,
+        Paint()..color = kAdminAccent.withValues(alpha: 0.3),
+      );
+      canvas.drawRect(keyRect, line);
+      canvas.drawCircle(Offset(baseX + dir * keyLen, h / 2), keyH / 2, line);
+      // Üçlük: köşelerde düz, ortada yay.
+      final hoop = Offset(baseX + dir * w * 0.045, h / 2);
+      final r3 = h * 0.42;
+      final top = h / 2 - r3;
+      final bottom = h / 2 + r3;
+      final cornerX = hoop.dx;
+      canvas.drawLine(Offset(baseX, top), Offset(cornerX, top), line);
+      canvas.drawLine(Offset(baseX, bottom), Offset(cornerX, bottom), line);
+      canvas.drawArc(
+        Rect.fromCircle(center: hoop, radius: r3),
+        left ? -1.5708 : 1.5708,
+        3.14159,
+        false,
+        line,
+      );
+      canvas.drawCircle(
+        hoop,
+        h * 0.025,
+        Paint()
+          ..color = const Color(0xFFEA580C)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
