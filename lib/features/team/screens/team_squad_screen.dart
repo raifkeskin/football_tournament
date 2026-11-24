@@ -2362,7 +2362,10 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                                                   )) {
                                                     PosterAccess.hidden => null,
                                                     PosterAccess.signup =>
-                                                      () => signupGate(context),
+                                                      () => signupGate(
+                                                        context,
+                                                        kind: GateKind.poster,
+                                                      ),
                                                     PosterAccess.share =>
                                                       () => _shareSquadPoster(
                                                         teamName: titleTeam,

@@ -569,7 +569,7 @@ class _StatsTabsState extends State<_StatsTabs> {
       if (!mounted) return;
       a.value = switch (access) {
         PosterAccess.hidden => null,
-        PosterAccess.signup => () => signupGate(context),
+        PosterAccess.signup => () => signupGate(context, kind: GateKind.poster),
         PosterAccess.share => () => _share(cat, top),
       };
     });
@@ -882,12 +882,18 @@ class _StatsTabsState extends State<_StatsTabs> {
                   // kayıt penceresi.
                   onShareAll: switch (loggedInPosterAccess(context)) {
                     PosterAccess.hidden => null,
-                    PosterAccess.signup => () => signupGate(context),
+                    PosterAccess.signup => () => signupGate(
+                      context,
+                      kind: GateKind.poster,
+                    ),
                     PosterAccess.share => () => _shareSuspended(_suspended),
                   },
                   onShareOne: switch (loggedInPosterAccess(context)) {
                     PosterAccess.hidden => null,
-                    PosterAccess.signup => (_) => signupGate(context),
+                    PosterAccess.signup => (_) => signupGate(
+                      context,
+                      kind: GateKind.poster,
+                    ),
                     PosterAccess.share => (r) => _shareSuspended([r]),
                   },
                 )

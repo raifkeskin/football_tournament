@@ -13,6 +13,7 @@ import '../services/app_session.dart';
 import '../services/app_settings.dart';
 import 'app_name_band.dart';
 import 'mp4_clip_page.dart';
+import '../../features/auth/signup_gate.dart';
 
 const youtubePlayerOrigin = 'https://ligmasasi.com';
 
@@ -255,7 +256,11 @@ Future<void> openYoutubeClip(
   String title = 'Gol',
   String? clipUrl,
   String? storyUrl,
-}) {
+}) async {
+  // Misafir gol videosunu izleyemez: ortak kayıt penceresi.
+  if (await signupGate(context, kind: GateKind.video) || !context.mounted) {
+    return;
+  }
   // Gol kesitinin MP4 hâli (Mac'te üretilir): YouTube yerine dosya oynar,
   // hikâye MP4'ü Instagram'da paylaşılabilir. Yeni özellik: önce yalnız
   // admin.
@@ -267,7 +272,7 @@ Future<void> openYoutubeClip(
       } catch (_) {}
     }
     if (allowed) {
-      return Navigator.of(context, rootNavigator: true).push(
+      await Navigator.of(context, rootNavigator: true).push(
         MaterialPageRoute<void>(
           settings: const RouteSettings(name: 'Mp4ClipPage'),
           fullscreenDialog: true,
@@ -275,12 +280,13 @@ Future<void> openYoutubeClip(
               Mp4ClipPage(url: clipUrl!, title: title, storyUrl: storyUrl),
         ),
       );
+      return;
     }
   }
   // Yayıncının teslim ettiği kesit: video_id alanında kendi depomuzdaki MP4
   // adresi (http…) durur; YouTube yerine yerel oynatıcı.
   if (videoId.startsWith('http')) {
-    return Navigator.of(context, rootNavigator: true).push(
+    await Navigator.of(context, rootNavigator: true).push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 'Mp4ClipPage'),
         fullscreenDialog: true,
@@ -292,8 +298,9 @@ Future<void> openYoutubeClip(
         ),
       ),
     );
+    return;
   }
-  return Navigator.of(context, rootNavigator: true).push(
+  await Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(
       settings: const RouteSettings(name: 'YoutubeClipPage'),
       fullscreenDialog: true,

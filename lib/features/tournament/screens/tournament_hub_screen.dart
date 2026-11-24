@@ -571,7 +571,7 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
           case PosterAccess.hidden:
             return null;
           case PosterAccess.signup:
-            return fab(() => signupGate(context));
+            return fab(() => signupGate(context, kind: GateKind.poster));
           case PosterAccess.share:
             break;
         }

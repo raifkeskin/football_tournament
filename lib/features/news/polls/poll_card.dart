@@ -477,7 +477,7 @@ class _PollNewsCardState extends State<PollNewsCard> {
               height: 46,
               child: FilledButton.icon(
                 onPressed: () async {
-                  if (await signupGate(context)) return;
+                  if (await signupGate(context, kind: GateKind.poster)) return;
                   if (context.mounted) showPollPoster(context, widget.item);
                 },
                 style: FilledButton.styleFrom(
