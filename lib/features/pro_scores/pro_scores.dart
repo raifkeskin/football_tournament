@@ -215,7 +215,11 @@ class ProScores {
             .order('kickoff', ascending: true),
         _loadColors(),
       ).wait;
-      final list = [for (final r in rows) ?ProMatch.parse(r)];
+      final list = [
+        for (final r in rows)
+          if (ProMatch.parse(r) case final m?)
+            if (AppSettings.proLeagueOn(m.leagueId)) m,
+      ];
       _days[day] = list;
       _dayLoadedAt[day] = DateTime.now();
       return list;
@@ -285,7 +289,11 @@ class ProScores {
               ),
         };
       }
-      today.value = [for (final r in rows) ?ProMatch.parse(r)];
+      today.value = [
+        for (final r in rows)
+          if (ProMatch.parse(r) case final m?)
+            if (AppSettings.proLeagueOn(m.leagueId)) m,
+      ];
     } catch (_) {
       // Okunamazsa son bilinen hâl kalır.
     }

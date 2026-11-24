@@ -24,6 +24,7 @@ import '../features/identity/admin_identity_screen.dart';
 import '../features/tournament_request/admin_tournament_requests_screen.dart';
 import '../features/referees/admin_referees_screen.dart';
 import '../features/referees/referee_service.dart';
+import '../features/pro_scores/pro_leagues_admin_screen.dart';
 
 /// Yönetim paneli. Admin tüm kartları görür; kurucu başkan ve bölge
 /// sorumlusu yalnızca yetkili oldukları kartları (veriler ekranlarda kendi
@@ -424,6 +425,33 @@ class AdminPanelWidget extends StatelessWidget {
                         offText:
                             'Ücretsiz · dün–yarın takvimi, puan durumu büyük 5 '
                             'lig + Şampiyonlar Ligi',
+                      ),
+                      ListTile(
+                        leading: const Icon(
+                          Icons.sports_soccer_rounded,
+                          color: Colors.white70,
+                        ),
+                        title: const Text(
+                          'Profesyonel Ligler',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                          ),
+                        ),
+                        subtitle: const Text(
+                          'Gösterilen ligler; kapalı lig için istek gitmez',
+                          style: TextStyle(color: Colors.white54, fontSize: 12),
+                        ),
+                        trailing: const Icon(
+                          Icons.chevron_right_rounded,
+                          color: Colors.white54,
+                        ),
+                        tileColor: Colors.white.withValues(alpha: 0.05),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        onTap: () => ProLeaguesAdminScreen.open(context),
                       ),
                       const _PhotoLimitSetting(),
                       const _QuietHoursSetting(),
