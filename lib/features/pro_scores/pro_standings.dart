@@ -85,6 +85,7 @@ class ProStandings {
 
   static const leagues = [
     ProLeague(203, 'Süper Lig', 'Türkiye', always: false),
+    ProLeague(204, '1. Lig', 'Türkiye', always: false),
     ProLeague(2, 'Şampiyonlar Ligi', 'UEFA'),
     ProLeague(3, 'Avrupa Ligi', 'UEFA', always: false),
     ProLeague(848, 'Konferans Ligi', 'UEFA', always: false),

@@ -411,6 +411,20 @@ class AdminPanelWidget extends StatelessWidget {
                             'Kapalı · futbolcu uygulamadan kayıt olur, listeden '
                             'seçilir (admin ekleyebilir)',
                       ),
+                      _SettingSwitch(
+                        setting: AppSettings.proPlanEnabled,
+                        save: AppSettings.setProPlanEnabled,
+                        title: 'Profesyonel Paket (API-Football Pro)',
+                        onIcon: Icons.workspace_premium_rounded,
+                        offIcon: Icons.sports_soccer_outlined,
+                        onText:
+                            'Pro · Süper Lig, 1. Lig, Avrupa ve Konferans Ligi '
+                            'puan durumu, 7 günlük takvim. Paket satın '
+                            'alınmadıysa ücretsiz düzen sürer.',
+                        offText:
+                            'Ücretsiz · dün–yarın takvimi, puan durumu büyük 5 '
+                            'lig + Şampiyonlar Ligi',
+                      ),
                       const _PhotoLimitSetting(),
                       const _QuietHoursSetting(),
                       _SettingSwitch(

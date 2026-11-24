@@ -25,6 +25,7 @@ class AppSettings {
   static const _kProScores = 'pro_scores_enabled';
   static const _kProStandings = 'pro_standings_enabled';
   static const _kProWeek = 'pro_week_enabled';
+  static const _kProPlan = 'pro_plan_enabled';
   static const _kPollsUsers = 'polls_users';
   static const _kPlayerPoster = 'player_poster_enabled';
   static const _kPlayerPosterUsers = 'player_poster_users';
@@ -151,6 +152,10 @@ class AppSettings {
   /// Profesyonel ligler maç takviminde haftalık gün seçici herkese açık mı;
   /// kapalıyken yalnız admin görür (diğerleri yalnız bugünü görür).
   static final proWeekEnabled = ValueNotifier<bool>(false);
+
+  /// API-Football Pro paketi kullanılıyor mu (yalnız admin panelinde).
+  /// Sunucu buna göre puan durumu, haftalık takvim ve istek sınırını açar.
+  static final proPlanEnabled = ValueNotifier<bool>(false);
 
   /// Anket kapalıyken de açık olan deneme hesapları (auth kullanıcı id'leri).
   static final pollsUsers = ValueNotifier<Set<String>>({});
@@ -376,6 +381,8 @@ class AppSettings {
           proStandingsEnabled.value = r['value'] == true;
         } else if (r['key'] == _kProWeek) {
           proWeekEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kProPlan) {
+          proPlanEnabled.value = r['value'] == true;
         } else if (r['key'] == _kPollsUsers) {
           final v = r['value'];
           pollsUsers.value = {
@@ -512,6 +519,16 @@ class AppSettings {
     });
     privateLeaguesEnabled.value = enabled;
     LeagueAccess.bump();
+  }
+
+  /// Yalnızca admin. Profesyonel lig verisi için API-Football Pro paketi.
+  static Future<void> setProPlanEnabled(bool enabled) async {
+    await _sb.from('app_settings').upsert({
+      'key': _kProPlan,
+      'value': enabled,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    proPlanEnabled.value = enabled;
   }
 
   /// Yalnızca admin.
