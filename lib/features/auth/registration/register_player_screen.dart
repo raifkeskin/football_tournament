@@ -530,8 +530,8 @@ class _RegisterPlayerScreenState extends State<RegisterPlayerScreen> {
               const SizedBox(height: 12),
               const Text(
                 'Profilin onaysız açılır; kimliğini turnuva yetkilisine '
-                'gösterdiğinde onaylanır. Sonra ana sayfadan da kimliğini '
-                'okutabilirsin.',
+                'gösterdiğinde onaylanır. İstediğin zaman profilinden '
+                'kimliğini okutabilirsin.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: kAdminMuted,
