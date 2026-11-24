@@ -1,5 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../basketball_gate.dart';
+
 /// Basketbol olay türleri (basket_match_events.event_type).
 abstract final class BasketEventType {
   static const pt1 = 'pt1';
@@ -420,8 +422,67 @@ class BasketballService {
         ),
       );
     }
-    list.sort((a, b) => (a.jersey ?? 999).compareTo(b.jersey ?? 999));
-    return list;
+    // Basketbol mevkisi ayrı tablodan (futbol mevkisi players'ta kalır).
+    final pos = await basketPositions([for (final p in list) p.id]);
+    final out = [
+      for (final p in list)
+        BasketPlayer(
+          id: p.id,
+          teamId: p.teamId,
+          name: p.name,
+          surname: p.surname,
+          jersey: p.jersey,
+          position:
+              pos[p.id] ??
+              (BasketPos.isBasket(p.position) ? p.position : null),
+          photoUrl: p.photoUrl,
+          height: p.height,
+        ),
+    ]..sort((a, b) => (a.jersey ?? 999).compareTo(b.jersey ?? 999));
+    return out;
+  }
+
+  /// Oyuncuların basketbol mevkileri (basket_player_info).
+  static Future<Map<String, String>> basketPositions(List<String> ids) async {
+    if (ids.isEmpty) return {};
+    final rows = await _sb
+        .from('basket_player_info')
+        .select('player_id, position')
+        .inFilter('player_id', ids);
+    return {
+      for (final r in rows)
+        if (r['position'] != null)
+          r['player_id'].toString(): r['position'].toString(),
+    };
+  }
+
+  static Future<void> saveBasketPosition(String playerId, String? pos) async {
+    await _sb.from('basket_player_info').upsert({
+      'player_id': playerId,
+      'position': BasketPos.isBasket(pos) ? pos : null,
+    });
+  }
+
+  static final _seasonSport = <String, bool>{};
+
+  /// Sezon basketbol turnuvasının mı? Kapı kapalıyken sorgu yok (false).
+  static Future<bool> isBasketballSeason(String? seasonId) async {
+    final id = (seasonId ?? '').trim();
+    if (id.isEmpty || !BasketballGate.on) return false;
+    final hit = _seasonSport[id];
+    if (hit != null) return hit;
+    try {
+      final r = await _sb
+          .from('seasons')
+          .select('leagues(sport)')
+          .eq('id', id)
+          .maybeSingle();
+      final v = (r?['leagues'] as Map?)?['sport'] == 'basketball';
+      _seasonSport[id] = v;
+      return v;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// Puan durumu (grup): yalnız biten maçlar. Kurallar sezondan.
