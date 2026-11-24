@@ -870,6 +870,10 @@ class _MyWeekCardState extends State<MyWeekCard> {
     // manşeti (eski üst alan, aynen); sonra ödül, gol/asist videoları,
     // fotoğraflar. Yalnız gösterilecek bir şey varsa çıkar. Birden fazla
     // turnuvada her sekme turnuva etiketli satırlar / bölümler (alt alta).
+    // Seçili satırda "Afiş bu maç için" (satırlar yalnız kendi sekmesinde
+    // görünür; bugünkü maç ve afişi açık olanlarda).
+    _tagToday = manyToday && MyWeekCard.matchDayFor(session);
+    _tagWeek = manyWeeks && MyWeekCard.posterFor(session);
     final withAwards = [
       for (final w in weeks)
         if (w.awards.isNotEmpty) w,
@@ -933,10 +937,14 @@ class _MyWeekCardState extends State<MyWeekCard> {
     ];
     final tab = _tab.clamp(0, pages.length - 1);
     final onToday = today.isNotEmpty && tab == 0;
+    final onLast = pages[tab].$1 == 'GEÇEN MAÇ';
     final cur = onToday ? today[_todayIdx.clamp(0, today.length - 1)] : null;
     final strip = cur != null
         ? _todaySeasonItems(cur)
         : (d == null ? const <(String, String)>[] : _seasonItems(d));
+    final mdPoster =
+        cur != null && _isToday(cur) && MyWeekCard.matchDayFor(session);
+    final resultPoster = MyWeekCard.posterFor(session);
     // Şerit hangi turnuvanın sezonu: birden fazla turnuva varken yazılır.
     final stripLeague = cur != null
         ? (manyToday ? cur.leagueName : '')
@@ -1232,12 +1240,23 @@ class _MyWeekCardState extends State<MyWeekCard> {
               ],
               // Maç günü afişleri yalnız bugünkü maçta (BU HAFTA'da ileri
               // tarihli maç seçiliyken afiş şeridi yok).
-              if (cur != null)
-                (_isToday(cur) && MyWeekCard.matchDayFor(session)
-                    ? _matchDayStrip(cur)
-                    : const SizedBox.shrink())
-              else if (d != null && MyWeekCard.posterFor(session))
-                _posterStrip(d),
+              // Afiş yalnız iki sekmede: BUGÜN / BU HAFTA'da bugünkü maçın
+              // maç günü afişi, GEÇEN MAÇ'ta maç sonu afişi. Birden fazla
+              // maç varsa seçili satırın maçı (şeritte adı yazar).
+              if (cur != null && mdPoster)
+                _matchDayStrip(
+                  cur,
+                  matchLabel: manyToday
+                      ? _pairLabel(cur.homeName, cur.awayName)
+                      : null,
+                )
+              else if (onLast && d != null && resultPoster)
+                _posterStrip(
+                  d,
+                  matchLabel: manyWeeks
+                      ? _pairLabel(d.homeName, d.awayName)
+                      : null,
+                ),
             ],
           ),
         ),
@@ -1422,6 +1441,33 @@ class _MyWeekCardState extends State<MyWeekCard> {
 
   /// Çoklu turnuvada seçili GEÇEN MAÇ satırı (şerit ve afiş onu izler).
   int _weekIdx = 0;
+
+  /// Seçili satırda afiş etiketi gösterilsin mi (build'de hesaplanır).
+  bool _tagToday = false;
+  bool _tagWeek = false;
+
+  String _pairLabel(String home, String away) =>
+      '${shortTeamName(home)} – ${shortTeamName(away)}';
+
+  /// Seçili satırın altında: afiş bu maç için.
+  Widget _posterTag() => const Padding(
+    padding: EdgeInsets.only(top: 7),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [
+        Icon(Icons.check_circle_rounded, size: 14, color: _gold),
+        SizedBox(width: 4),
+        Text(
+          'Afiş bu maç için',
+          style: TextStyle(
+            color: _gold,
+            fontSize: 11.5,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ],
+    ),
+  );
 
   String _nameOf(_Week w) => w.leagueName.isNotEmpty
       ? w.leagueName
@@ -1698,6 +1744,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
             awayLogo: t.awayLogo,
             center: center,
           ),
+          if (selected && _tagToday && _isToday(t)) _posterTag(),
         ],
       ),
     );
@@ -1790,6 +1837,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
             ),
           ],
           if (d.banLeft > 0) ...[const SizedBox(height: 8), _banBand(d)],
+          if (selected && _tagWeek) _posterTag(),
         ],
       ),
     );
@@ -2491,7 +2539,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
 
   /// Kartın altında: afişin küçük hâli + "Paylaş". Takım sorumlusunda iki
   /// küçük görüntü (kendi + takım) ve tek PAYLAŞ; basınca seçim sorulur.
-  Widget _posterStrip(_Week d) {
+  Widget _posterStrip(_Week d, {String? matchLabel}) {
     final session = AppSession.of(context).value;
     final thumbPhoto = d.photos.isNotEmpty
         ? d.photos.first
@@ -2560,10 +2608,19 @@ class _MyWeekCardState extends State<MyWeekCard> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    team ? 'Kendi ve takım afişin' : 'Fotoğrafını seç, paylaş',
+                    matchLabel ??
+                        (team
+                            ? 'Kendi ve takım afişin'
+                            : 'Fotoğrafını seç, paylaş'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: Colors.white60, fontSize: 12),
+                    style: TextStyle(
+                      color: matchLabel == null ? Colors.white60 : _gold,
+                      fontSize: 12,
+                      fontWeight: matchLabel == null
+                          ? FontWeight.w400
+                          : FontWeight.w700,
+                    ),
                   ),
                 ],
               ),
@@ -2675,7 +2732,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
   }
 
   /// BUGÜN sekmesinin altında: maç günü afişlerinin küçük hâli + PAYLAŞ.
-  Widget _matchDayStrip(_Today t) {
+  Widget _matchDayStrip(_Today t, {String? matchLabel}) {
     final team = _mdTeamFor(t);
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
@@ -2733,10 +2790,19 @@ class _MyWeekCardState extends State<MyWeekCard> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    team ? 'Kendi ve takım afişin' : 'Fotoğrafını seç, paylaş',
+                    matchLabel ??
+                        (team
+                            ? 'Kendi ve takım afişin'
+                            : 'Fotoğrafını seç, paylaş'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white60, fontSize: 12),
+                    style: TextStyle(
+                      color: matchLabel == null ? Colors.white60 : _gold,
+                      fontSize: 12,
+                      fontWeight: matchLabel == null
+                          ? FontWeight.w400
+                          : FontWeight.w700,
+                    ),
                   ),
                 ],
               ),
