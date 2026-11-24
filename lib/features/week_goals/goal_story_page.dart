@@ -15,13 +15,24 @@ import 'week_goals_service.dart';
 /// Haftanın Golleri tam ekran: Instagram hikâyesi gibi. Üstte ilerleme
 /// çizgileri; sağa dokun / sola kaydır → sonraki, sola dokun → önceki,
 /// basılı tut → dur, aşağı kaydır → kapat. Sağda beğen, yorum, paylaş
-/// (misafirde kilitli; basınca kayıt penceresi).
+/// (misafirde kilitli; basınca kayıt penceresi). Misafir hikâyeyi açmak
+/// isteyince kayıt penceresi çıkar, hikâye açılmaz.
 Future<void> openGoalStories(
   BuildContext context, {
   required List<WeekGoal> goals,
   int initial = 0,
-}) {
-  return Navigator.of(context, rootNavigator: true).push(
+}) async {
+  if (await signupGate(
+        context,
+        title: 'Golleri izlemek için kayıt ol',
+        message:
+            'Haftanın gollerini izle, beğen, yorum yaz ve Instagram\'da '
+            'paylaş. Ücretsiz kayıt ol.',
+      ) ||
+      !context.mounted) {
+    return;
+  }
+  await Navigator.of(context, rootNavigator: true).push(
     PageRouteBuilder<void>(
       settings: const RouteSettings(name: 'GoalStoryPage'),
       opaque: true,
