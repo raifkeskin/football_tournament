@@ -6,6 +6,7 @@ import '../../core/services/app_session.dart';
 import '../../core/services/app_settings.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
+import 'pro_scores.dart' show ProTeamDot;
 
 /// Profesyonel lig puan durumu satırı (sunucu `pro_standings`;
 /// football-data.org'dan `pro_standings_tick` doldurur). Logo yok: renk
@@ -22,6 +23,7 @@ class ProStanding {
     required this.gd,
     required this.points,
     required this.c1,
+    this.logo = '',
     required this.c2,
   });
 
@@ -35,6 +37,7 @@ class ProStanding {
   final int gd;
   final int points;
   final Color c1;
+  final String logo;
   final Color c2;
 
   static Color? _hex(Object? v) {
@@ -60,6 +63,7 @@ class ProStanding {
       gd: _i(r['gd']),
       points: _i(r['points']),
       c1: a,
+      logo: (r['logo'] ?? '').toString(),
       c2:
           _hex(r['c2']) ??
           (_hex(r['c1']) == null ? const Color(0xFF94A3B8) : a),
@@ -149,7 +153,7 @@ class ProStandings {
           .from('pro_standings')
           .select(
             'league_id, position, team_name, short_name, played, won, '
-            'draw, lost, gd, points, c1, c2',
+            'draw, lost, gd, points, c1, c2, logo',
           )
           .order('position', ascending: true);
       final map = <int, List<ProStanding>>{};
@@ -325,18 +329,21 @@ class _ProStandingsScreenState extends State<ProStandingsScreen> {
           w: 24,
         ),
         const SizedBox(width: 8),
-        Container(
-          width: 12,
-          height: 12,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            gradient: LinearGradient(
-              colors: [s.c1, s.c1, s.c2, s.c2],
-              stops: const [0, 0.5, 0.5, 1],
+        if (s.logo.isNotEmpty && ProTeamDot.logosFor(context))
+          ProTeamDot(teamId: null, logoUrl: s.logo)
+        else
+          Container(
+            width: 12,
+            height: 12,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                colors: [s.c1, s.c1, s.c2, s.c2],
+                stops: const [0, 0.5, 0.5, 1],
+              ),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
             ),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
           ),
-        ),
         const SizedBox(width: 8),
         Expanded(
           child: Text(

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -315,13 +316,30 @@ class ProScores {
 
 /// İki renkli takım noktası (logo yerine).
 class ProTeamDot extends StatelessWidget {
-  const ProTeamDot({super.key, required this.teamId, this.size = 12});
+  const ProTeamDot({
+    super.key,
+    required this.teamId,
+    this.size = 12,
+    this.logoUrl,
+  });
 
   final int? teamId;
   final double size;
 
-  @override
-  Widget build(BuildContext context) {
+  /// Amblem adresi (puan durumu); verilmezse takım numarasından kurulur.
+  final String? logoUrl;
+
+  /// Amblemler: admin her zaman; diğerleri `pro_logos_enabled` açıkken.
+  static bool logosFor(BuildContext context) {
+    if (AppSettings.proLogosEnabled.value) return true;
+    try {
+      return AppSession.of(context).value.isAdmin;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Widget _dot() {
     final (a, b) = ProScores.colorsOf(teamId);
     return Container(
       width: size,
@@ -333,6 +351,32 @@ class ProTeamDot extends StatelessWidget {
           stops: const [0, 0.5, 0.5, 1],
         ),
         border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final url = (logoUrl ?? '').isNotEmpty
+        ? logoUrl!
+        : (teamId != null && teamId! > 0)
+        ? 'https://media.api-sports.io/football/teams/$teamId.png'
+        : '';
+    if (url.isEmpty || !logosFor(context)) return _dot();
+    // Amblem noktadan biraz büyük çizilir (küçük boyda seçilsin).
+    final s = size < 20 ? size + 6 : size;
+    return SizedBox(
+      width: s,
+      height: s,
+      child: CachedNetworkImage(
+        imageUrl: url,
+        width: s,
+        height: s,
+        fit: BoxFit.contain,
+        memCacheWidth: (s * 3).round(),
+        fadeInDuration: Duration.zero,
+        placeholder: (_, _) => Center(child: _dot()),
+        errorWidget: (_, _, _) => Center(child: _dot()),
       ),
     );
   }

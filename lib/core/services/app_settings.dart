@@ -27,6 +27,7 @@ class AppSettings {
   static const _kProWeek = 'pro_week_enabled';
   static const _kProPlan = 'pro_plan_enabled';
   static const _kProLeagues = 'pro_leagues';
+  static const _kProLogos = 'pro_logos_enabled';
   static const _kPollsUsers = 'polls_users';
   static const _kPlayerPoster = 'player_poster_enabled';
   static const _kPlayerPosterUsers = 'player_poster_users';
@@ -161,6 +162,10 @@ class AppSettings {
   /// Açık profesyonel ligler (API-Football lig id). Kapalı lig uygulamada
   /// görünmez, sunucu onun için istek atmaz. Okunana dek boş = hepsi açık.
   static final proLeagues = ValueNotifier<Set<int>>(<int>{});
+
+  /// Profesyonel takım amblemleri herkese açık mı; kapalıyken yalnız admin
+  /// görür (diğerlerinde iki renkli nokta). Şikâyette sürümsüz kapatılır.
+  static final proLogosEnabled = ValueNotifier<bool>(false);
 
   /// [leagueId] gösterilsin mi (ayar okunmadıysa hepsi).
   static bool proLeagueOn(int leagueId) =>
@@ -392,6 +397,8 @@ class AppSettings {
           proWeekEnabled.value = r['value'] == true;
         } else if (r['key'] == _kProPlan) {
           proPlanEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kProLogos) {
+          proLogosEnabled.value = r['value'] == true;
         } else if (r['key'] == _kProLeagues) {
           final v = r['value'];
           proLeagues.value = {
