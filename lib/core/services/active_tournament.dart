@@ -414,6 +414,21 @@ class ActiveTournament {
   /// Seçili turnuvanın sporu.
   static String get currentSport => theme.value?.sport ?? Sport.football;
 
+  /// Bir turnuvanın sporu (kişinin listesindeki turnuvalardan; bilinmiyorsa
+  /// futbol). Ekran yönlendirmesi bununla yapılır: kapı kapalıyken basketbol
+  /// turnuvası listede olmadığı için her şey futbol açılır.
+  static String sportOf(String? leagueId) {
+    if (leagueId == null || leagueId.isEmpty) return Sport.football;
+    if (theme.value?.leagueId == leagueId) return currentSport;
+    for (final c in _allLeagues) {
+      if (c.id == leagueId) return c.sport;
+    }
+    return Sport.football;
+  }
+
+  static bool isBasketball(String? leagueId) =>
+      sportOf(leagueId) == Sport.basketball;
+
   /// Menüdeki Futbol | Basketbol seçimi: o spordaki turnuvaya geçer (kendi
   /// turnuvası önce). Turnuva yoksa false.
   static Future<bool> chooseSport(String sport) async {
