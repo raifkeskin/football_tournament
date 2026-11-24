@@ -1316,7 +1316,10 @@ class _HomeDashboardState extends State<HomeDashboard> {
                 ),
                 AttendanceHomeCard(leagueId: widget.league.id),
                 if (session.playerId != null && MyWeekCard.enabledFor(session))
-                  MyWeekCard(leagueId: widget.league.id),
+                  MyWeekCard(
+                    leagueId: widget.league.id,
+                    nextActions: (id) => _nextActions(session, data, id),
+                  ),
                 // Futbolcuda "Bu hafta sen"in altında; diğerlerinde en üstte.
                 WeekGoalsStrip(leagueId: widget.league.id),
                 TournamentInfoCard(
@@ -1895,7 +1898,11 @@ class _HomeDashboardState extends State<HomeDashboard> {
           const SizedBox(height: 12),
         ],
         if (showFollowCard) ...[_followCard(d), const SizedBox(height: 12)],
-        if (next != null) ...[
+        // Futbolcu sıradaki maçlarını Bu hafta sen › BU HAFTA'da görür.
+        if (next != null &&
+            !(session.playerId != null &&
+                MyWeekCard.enabledFor(session) &&
+                MyWeekCard.upcomingFor(session))) ...[
           _nextMatchCard(session, d, next),
           const SizedBox(height: 12),
         ],
@@ -2373,11 +2380,19 @@ class _HomeDashboardState extends State<HomeDashboard> {
     );
   }
 
-  Widget _nextMatchCard(AppSessionState session, _DashData d, MatchModel m) {
+  /// Sıradaki maçın esame durumu ve sorumlusu olunan takım (Sıradaki Maç
+  /// kartı ve Bu hafta sen'in BU HAFTA sekmesi ortak).
+  ({
+    String esame,
+    bool esameOpen,
+    String? managedTeamId,
+    String myName,
+    String rivalName,
+  })
+  _esameInfo(AppSessionState session, _DashData d, MatchModel m) {
     final home = d.teams[m.homeTeamId];
     final away = d.teams[m.awayTeamId];
     final kickoff = _kickoff(m);
-    final live = _isLive(m);
     final hasTime = RegExp(
       r'^\d{1,2}:\d{2}',
     ).hasMatch((m.matchTime ?? '').trim());
@@ -2403,7 +2418,6 @@ class _HomeDashboardState extends State<HomeDashboard> {
               session.managesTeam(m.seasonId, m.awayTeamId)
         ? m.awayTeamId
         : null;
-    final managesThis = managedTeamId != null;
     final myName = (managedTeamId == m.homeTeamId ? home : away)?.name ?? '';
     final rivalName = (managedTeamId == m.homeTeamId ? away : home)?.name ?? '';
 
@@ -2419,6 +2433,30 @@ class _HomeDashboardState extends State<HomeDashboard> {
       esameOpen = true;
       esame = '';
     }
+    return (
+      esame: esame,
+      esameOpen: esameOpen,
+      managedTeamId: managedTeamId,
+      myName: myName,
+      rivalName: rivalName,
+    );
+  }
+
+  Widget _nextMatchCard(AppSessionState session, _DashData d, MatchModel m) {
+    final home = d.teams[m.homeTeamId];
+    final away = d.teams[m.awayTeamId];
+    final kickoff = _kickoff(m);
+    final live = _isLive(m);
+    final hasTime = RegExp(
+      r'^\d{1,2}:\d{2}',
+    ).hasMatch((m.matchTime ?? '').trim());
+    final info = _esameInfo(session, d, m);
+    final esame = info.esame;
+    final esameOpen = info.esameOpen;
+    final managedTeamId = info.managedTeamId;
+    final managesThis = managedTeamId != null;
+    final myName = info.myName;
+    final rivalName = info.rivalName;
 
     Widget side(_TeamInfo? t) => Expanded(
       child: GestureDetector(
@@ -2680,6 +2718,106 @@ class _HomeDashboardState extends State<HomeDashboard> {
             ),
         ],
       ),
+    );
+  }
+
+  /// Bu hafta sen › BU HAFTA: seçili maçın altında esame / katılım. Takım
+  /// sorumlusu: Esame + katılım anketi (Sıradaki Maç kartındakinin aynısı);
+  /// futbolcu: esamenin ne zaman açılacağı. Maç bu turnuvada değilse ya da
+  /// gösterilecek bir şey yoksa null.
+  Widget? _nextActions(AppSessionState session, _DashData? d, String id) {
+    if (d == null) return null;
+    MatchModel? m;
+    for (final x in d.matches) {
+      if (x.id == id) {
+        m = x;
+        break;
+      }
+    }
+    if (m == null ||
+        m.status == MatchStatus.finished ||
+        m.status == MatchStatus.cancelled) {
+      return null;
+    }
+    final match = m;
+    final info = _esameInfo(session, d, match);
+    final managedTeamId = info.managedTeamId;
+    final accent = DashColors.accent();
+    if (managedTeamId == null) {
+      if (info.esameOpen) return null;
+      return Row(
+        children: [
+          const Icon(
+            Icons.lock_clock_rounded,
+            size: 16,
+            color: DashColors.muted,
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              info.esame,
+              style: _barlow(
+                size: 12.5,
+                weight: FontWeight.w700,
+                color: DashColors.muted,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(right: 4),
+                child: _cardButton(
+                  label: 'Esame',
+                  icon: info.esameOpen
+                      ? Icons.assignment_outlined
+                      : Icons.lock_clock_rounded,
+                  accent: accent,
+                  onPressed: info.esameOpen
+                      ? () => _esameChoice(match, managedTeamId, info.myName)
+                      : null,
+                ),
+              ),
+            ),
+            _HomePollButton(
+              key: ValueKey('wk-poll-${match.id}-$managedTeamId'),
+              matchId: match.id,
+              teamId: managedTeamId,
+              accent: accent,
+              onOpenRoster: () => _pollSheet(
+                match,
+                managedTeamId,
+                info.myName,
+                info.rivalName,
+              ),
+            ),
+          ],
+        ),
+        if (info.esameOpen)
+          _EsameMissingStrip(
+            key: ValueKey('wk-esame-${match.id}-$managedTeamId'),
+            matchId: match.id,
+            teamId: managedTeamId,
+            seasonId: match.seasonId,
+            onTap: () => _esameChoice(match, managedTeamId, info.myName),
+          )
+        else ...[
+          const SizedBox(height: 8),
+          Text(
+            info.esame,
+            textAlign: TextAlign.center,
+            style: _barlow(size: 12, color: DashColors.muted),
+          ),
+        ],
+      ],
     );
   }
 

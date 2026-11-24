@@ -36,9 +36,18 @@ import '../screens/main_navigator.dart';
 /// fotoğrafları. Kartın boyu içeriğe göre; sabit boş alan yok.
 /// Yeni özellik: admin her zaman, diğerleri my_week_enabled açıksa.
 class MyWeekCard extends StatefulWidget {
-  const MyWeekCard({super.key, required this.leagueId});
+  const MyWeekCard({super.key, required this.leagueId, this.nextActions});
 
   final String leagueId;
+
+  /// BU HAFTA sekmesinde seçili maçın altında esame / katılım düğmeleri
+  /// (ana sayfa verir; maç o turnuvada değilse null döner).
+  final Widget? Function(String matchId)? nextActions;
+
+  /// BU HAFTA sekmesi: bugün + önümüzdeki 7 günün maçları (bütün
+  /// turnuvalar); açıkken futbolcuda ayrı Sıradaki Maç kartı çıkmaz.
+  static bool upcomingFor(AppSessionState s) =>
+      s.isAdmin || AppSettings.myWeekUpcomingEnabled.value;
 
   /// Kart ana sayfada görünsün mü (selamlamadaki profil kısayolu da aynı
   /// anahtarla açılır).
@@ -366,15 +375,20 @@ class _MyWeekCardState extends State<MyWeekCard> {
       if (pid != null) {
         _load(pid);
         if (_multi) _loadOthers(pid);
-        if (MyWeekCard.matchDayFor(AppSession.of(context).value)) {
+        if (MyWeekCard.matchDayFor(AppSession.of(context).value) ||
+            _upcoming) {
           _loadToday(pid);
         }
       }
     }
   }
 
-  String _todayDiskKey(String pid) =>
-      '${VersionedCache.personalPrefix}my_today:$pid';
+  /// BU HAFTA kipi (bugün + 7 gün; my_week_matches).
+  bool get _upcoming => MyWeekCard.upcomingFor(AppSession.of(context).value);
+
+  String _todayDiskKey(String pid) => _upcoming
+      ? '${VersionedCache.personalPrefix}my_week_matches:$pid'
+      : '${VersionedCache.personalPrefix}my_today:$pid';
 
   static List<_Today> _parseToday(Object? raw) => [
     if (raw is List)
@@ -392,7 +406,10 @@ class _MyWeekCardState extends State<MyWeekCard> {
       }
     }
     try {
-      final raw = await _sb.rpc('my_today', params: {'p_player_id': pid});
+      final raw = await _sb.rpc(
+        _upcoming ? 'my_week_matches' : 'my_today',
+        params: {'p_player_id': pid},
+      );
       final list = _parseToday(raw);
       _todayCache[pid] = list;
       if (raw is List && raw.isNotEmpty) {
@@ -409,13 +426,22 @@ class _MyWeekCardState extends State<MyWeekCard> {
 
   /// Bugün ve henüz başlamamış maçlar (başlama saati geçince düşer).
   List<_Today> get _todayVisible {
-    if (!MyWeekCard.matchDayFor(AppSession.of(context).value)) return const [];
+    final upcoming = _upcoming;
+    if (!upcoming &&
+        !MyWeekCard.matchDayFor(AppSession.of(context).value)) {
+      return const [];
+    }
     final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
     return [
       for (final t in _today)
-        if (t.date.year == now.year &&
-            t.date.month == now.month &&
-            t.date.day == now.day &&
+        if ((upcoming
+                ? !DateTime(
+                    t.date.year,
+                    t.date.month,
+                    t.date.day,
+                  ).isBefore(today)
+                : _isToday(t)) &&
             (t.kickoff == null ||
                 now.isBefore(t.kickoff!) ||
                 // Başladı: maç sürerken (en çok 3 saat) canlı skorla kalır.
@@ -803,8 +829,17 @@ class _MyWeekCardState extends State<MyWeekCard> {
       ?_data,
       if (multi) ..._others,
     ];
+    // BU HAFTA'da tarih sırası (eşitse seçili turnuva önce); BUGÜN'de
+    // seçili turnuva önce.
+    final byDate = _upcoming;
     final today = [..._todayVisible]
       ..sort((a, b) {
+        if (byDate) {
+          final ka = a.kickoff ?? a.date;
+          final kb = b.kickoff ?? b.date;
+          final c = ka.compareTo(kb);
+          if (c != 0) return c;
+        }
         final sa = a.leagueId == widget.leagueId ? 0 : 1;
         final sb = b.leagueId == widget.leagueId ? 0 : 1;
         return sa.compareTo(sb);
@@ -814,7 +849,8 @@ class _MyWeekCardState extends State<MyWeekCard> {
     final session = AppSession.of(context).value;
     final v2 = HomeV2.on(isAdmin: session.isAdmin, uid: session.user?.id);
     final manyWeeks = weeks.length > 1;
-    final manyToday = multi && today.length > 1;
+    final upcoming = _upcoming;
+    final manyToday = (multi || upcoming) && today.length > 1;
     // Seçili satırın maçı: sezon şeridi ve afiş onu izler.
     final d = weeks.isEmpty ? null : weeks[_weekIdx.clamp(0, weeks.length - 1)];
     // Sekmeler hep en üstte. BUGÜN (varsa) ilk; GEÇEN MAÇ son maçın
@@ -831,8 +867,10 @@ class _MyWeekCardState extends State<MyWeekCard> {
         (
           today.any((t) => _live.containsKey(t.id))
               ? '● CANLI'
+              : upcoming
+              ? (manyToday ? 'BU HAFTA · ${today.length}' : 'BU HAFTA')
               : (manyToday ? 'BUGÜN · ${today.length}' : 'BUGÜN'),
-          manyToday ? _todayList(today) : _todayPage(today),
+          _todayTab(today, many: manyToday),
         ),
       if (weeks.isNotEmpty)
         (
@@ -924,7 +962,12 @@ class _MyWeekCardState extends State<MyWeekCard> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (v2)
-              _band(session, onToday: onToday, cur: cur, week: d?.week)
+              _band(
+                session,
+                right: onToday
+                    ? (today.any(_isToday) ? 'Bugün' : 'Bu hafta')
+                    : (d?.week == null ? '' : '${d!.week}. Hafta'),
+              )
             else
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -1158,8 +1201,12 @@ class _MyWeekCardState extends State<MyWeekCard> {
                 ),
               ),
             ],
+            // Maç günü afişleri yalnız bugünkü maçta (BU HAFTA'da ileri
+            // tarihli maç seçiliyken afiş şeridi yok).
             if (cur != null)
-              _matchDayStrip(cur)
+              (_isToday(cur) && MyWeekCard.matchDayFor(session)
+                  ? _matchDayStrip(cur)
+                  : const SizedBox.shrink())
             else if (d != null && MyWeekCard.posterFor(session))
               _posterStrip(d),
           ],
@@ -1173,9 +1220,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
   /// hafta (bugün maçı varsa turnuva adı ya da "Bugün"). Dokununca Profil.
   Widget _band(
     AppSessionState session, {
-    required bool onToday,
-    _Today? cur,
-    int? week,
+    required String right,
   }) {
     final t = ActiveTournament.theme.value;
     final p = t?.primary ?? const Color(0xFF0F766E);
@@ -1193,7 +1238,6 @@ class _MyWeekCardState extends State<MyWeekCard> {
               .trUpper;
     // Turnuva adı şeritte yazılmaz (üst bantta var; adı sıkıştırıyordu);
     // turnuvalar kart içindeki satırlarda etiketlenir.
-    final right = onToday ? 'Bugün' : (week == null ? '' : '$week. Hafta');
     return Semantics(
       button: true,
       label: 'Profilim',
@@ -1472,6 +1516,43 @@ class _MyWeekCardState extends State<MyWeekCard> {
     );
   }
 
+  /// BUGÜN / BU HAFTA sekmesi: tek maçta büyük kutu, fazlasında satırlar;
+  /// altında seçili maçın esame / katılım düğmeleri (ana sayfadan).
+  Widget _todayTab(List<_Today> list, {required bool many}) {
+    final sel = list[_todayIdx.clamp(0, list.length - 1)];
+    final actions = _upcoming ? widget.nextActions?.call(sel.id) : null;
+    final body = many ? _todayList(list) : _todayPage(list);
+    if (actions == null) return body;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [body, const SizedBox(height: 10), actions],
+    );
+  }
+
+  /// Satır başındaki gün etiketi (bugün vurgulu).
+  Widget _dayChip(_Today t) {
+    final today = _isToday(t);
+    return Container(
+      margin: const EdgeInsets.only(bottom: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      decoration: BoxDecoration(
+        color: today ? kAdminAccent : Colors.white.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(5),
+      ),
+      child: Text(
+        _dayLabel(t),
+        style: TextStyle(
+          fontFamily: 'BarlowCondensed',
+          fontWeight: FontWeight.w800,
+          fontSize: 11.5,
+          letterSpacing: 0.8,
+          color: today ? kAdminOnAccent : Colors.white,
+        ),
+      ),
+    );
+  }
+
   /// BUGÜN, birden fazla maç: hepsi alt alta (turnuva etiketli).
   Widget _todayList(List<_Today> list) {
     final sel = _todayIdx.clamp(0, list.length - 1);
@@ -1534,11 +1615,11 @@ class _MyWeekCardState extends State<MyWeekCard> {
                 color: Colors.white,
               ),
             ),
-            if (cd.isNotEmpty)
+            if ((_isToday(t) ? cd : _dateText(t)).isNotEmpty)
               FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
-                  cd,
+                  _isToday(t) ? cd : _dateText(t),
                   maxLines: 1,
                   style: const TextStyle(
                     color: Colors.white70,
@@ -1564,7 +1645,16 @@ class _MyWeekCardState extends State<MyWeekCard> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          _leagueLabel(t.leagueName, trailing: info),
+          if (_upcoming)
+            Row(
+              children: [
+                _dayChip(t),
+                const SizedBox(width: 6),
+                Expanded(child: _leagueLabel(t.leagueName, trailing: info)),
+              ],
+            )
+          else
+            _leagueLabel(t.leagueName, trailing: info),
           _pairRow(
             homeName: t.homeName,
             homeLogo: t.homeLogo,
@@ -1801,11 +1891,65 @@ class _MyWeekCardState extends State<MyWeekCard> {
     );
   }
 
+  static bool _isToday(_Today t) {
+    final n = DateTime.now();
+    return t.date.year == n.year && t.date.month == n.month && t.date.day == n.day;
+  }
+
+  static const _dayNames = [
+    'PAZARTESİ',
+    'SALI',
+    'ÇARŞAMBA',
+    'PERŞEMBE',
+    'CUMA',
+    'CUMARTESİ',
+    'PAZAR',
+  ];
+  static const _monthNames = [
+    'Ocak',
+    'Şubat',
+    'Mart',
+    'Nisan',
+    'Mayıs',
+    'Haziran',
+    'Temmuz',
+    'Ağustos',
+    'Eylül',
+    'Ekim',
+    'Kasım',
+    'Aralık',
+  ];
+
+  /// Gün etiketi: BUGÜN, YARIN ya da gün adı.
+  static String _dayLabel(_Today t) {
+    final n = DateTime.now();
+    final d = DateTime(t.date.year, t.date.month, t.date.day);
+    final diff = d.difference(DateTime(n.year, n.month, n.day)).inDays;
+    if (diff == 0) return 'BUGÜN';
+    if (diff == 1) return 'YARIN';
+    return _dayNames[d.weekday - 1];
+  }
+
+  static String _dateText(_Today t) =>
+      '${t.date.day} ${_monthNames[t.date.month - 1]}';
+
   String _countdown(_Today t) {
     final k = t.kickoff;
     if (k == null) return '';
     final left = k.difference(DateTime.now());
     if (left.isNegative) return '';
+    if (!_isToday(t)) {
+      final days = DateTime(k.year, k.month, k.day)
+          .difference(DateTime.now().copyWith(
+            hour: 0,
+            minute: 0,
+            second: 0,
+            millisecond: 0,
+            microsecond: 0,
+          ))
+          .inDays;
+      return days <= 1 ? 'Yarın' : '$days gün kaldı';
+    }
     final h = left.inHours;
     final m = left.inMinutes % 60;
     return h > 0 ? '$h sa $m dk kaldı' : '$m dk kaldı';
@@ -1891,9 +2035,11 @@ class _MyWeekCardState extends State<MyWeekCard> {
                   Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Text(
-                        'BUGÜN',
-                        style: TextStyle(
+                      Text(
+                        _isToday(t)
+                            ? 'BUGÜN'
+                            : '${_dayLabel(t)} · ${_dateText(t).trUpper}',
+                        style: const TextStyle(
                           fontFamily: 'BarlowCondensed',
                           fontWeight: FontWeight.w800,
                           fontSize: 11,
