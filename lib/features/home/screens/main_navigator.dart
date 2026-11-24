@@ -1731,18 +1731,18 @@ class _MenuDrawer extends StatelessWidget {
     );
   }
 
-  /// Kimlik Doğrulama: admin, kurucu başkan, bölge sorumlusu ve takım
-  /// sorumlusu her zaman görür (başkalarının kimliğini okutur); diğerleri
-  /// "Profilini Doğrula" olarak, yalnız kendi profili onaylı değilken
+  /// Kimlik Doğrulama: admin ve (aktif turnuvada) kurucu başkan / bölge
+  /// sorumlusu her zaman görür (başkalarının kimliğini okutur). Takım
+  /// sorumlusu kadrosundakileri kadro ekranından doğrular. Diğerleri
+  /// "Kimliğini Doğrula" olarak, yalnız kendi profili onaylı değilken
   /// (kendisi ya da yönetici onaylayınca kaybolur). Akış ikisinde de aynı.
   Widget _identityTile(BuildContext context, Color accent) {
-    final verifiesOthers =
-        session.hasManagementPanel || session.managedTeams.isNotEmpty;
+    final verifiesOthers = session.hasManagementPanel;
     Widget tile() => Padding(
       padding: EdgeInsets.only(bottom: v2 ? 0 : 8),
       child: _tile(
         icon: Icons.verified_rounded,
-        label: verifiesOthers ? 'Kimlik Doğrulama' : 'Profilini Doğrula',
+        label: verifiesOthers ? 'Kimlik Doğrulama' : 'Kimliğini Doğrula',
         colors: const [Color(0xFF38BDF8), kVerifiedBlue],
         accent: accent,
         selected: false,
