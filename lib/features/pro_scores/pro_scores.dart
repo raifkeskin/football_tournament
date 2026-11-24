@@ -613,8 +613,23 @@ class _ProScoresScreenState extends State<ProScoresScreen> {
   Widget _dayStrip() {
     final t = _today();
     final days = [
-      for (var i = -1; i <= 1; i++) DateTime(t.year, t.month, t.day + i),
+      for (var i = -1; i <= (AppSettings.proPlanEnabled.value ? 6 : 1); i++)
+        DateTime(t.year, t.month, t.day + i),
     ];
+    // Pro pakette 8 gün: kaydırılan dar düğmeler (gün adı + tarih).
+    if (days.length > 3) {
+      return SizedBox(
+        height: 56,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+          itemCount: days.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 6),
+          itemBuilder: (_, i) =>
+              SizedBox(width: 66, child: _dayChip(days[i], compact: true)),
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
       child: Row(
@@ -628,7 +643,7 @@ class _ProScoresScreenState extends State<ProScoresScreen> {
     );
   }
 
-  Widget _dayChip(DateTime d) {
+  Widget _dayChip(DateTime d, {bool compact = false}) {
     final sel = d == _day;
     return InkWell(
       borderRadius: BorderRadius.circular(12),
@@ -641,12 +656,15 @@ class _ProScoresScreenState extends State<ProScoresScreen> {
         ),
         alignment: Alignment.center,
         child: Text(
-          '${_dayWord(d)} · ${d.day} ${_mo[d.month - 1]}',
-          maxLines: 1,
+          compact
+              ? '${_dayWord(d)}\n${d.day} ${_mo[d.month - 1].substring(0, 3)}'
+              : '${_dayWord(d)} · ${d.day} ${_mo[d.month - 1]}',
+          textAlign: TextAlign.center,
+          maxLines: compact ? 2 : 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
             color: sel ? Colors.white : kAdminMuted,
-            fontSize: 12.5,
+            fontSize: compact ? 11.5 : 12.5,
             fontWeight: FontWeight.w800,
           ),
         ),
