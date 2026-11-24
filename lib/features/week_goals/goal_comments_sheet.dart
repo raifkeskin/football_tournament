@@ -63,6 +63,7 @@ class _CommentsSheetState extends State<_CommentsSheet> {
     if (body.isEmpty || _sending) return;
     if (await signupGate(
       context,
+      kind: GateKind.social,
       title: 'Yorum yazmak için kayıt ol',
       message: 'Gollere yorum yaz, beğen ve gol videolarını paylaş.',
     )) {
@@ -293,6 +294,7 @@ class _CommentsSheetState extends State<_CommentsSheet> {
                             FocusManager.instance.primaryFocus?.unfocus();
                             await signupGate(
                               context,
+                              kind: GateKind.social,
                               title: 'Yorum yazmak için kayıt ol',
                               message:
                                   'Gollere yorum yaz, beğen ve gol '

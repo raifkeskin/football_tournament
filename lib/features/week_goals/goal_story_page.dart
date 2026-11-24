@@ -24,10 +24,15 @@ Future<void> openGoalStories(
 }) async {
   if (await signupGate(
         context,
-        title: 'Golleri izlemek için kayıt ol',
-        message:
-            'Haftanın gollerini izle, beğen, yorum yaz ve Instagram\'da '
-            'paylaş. Ücretsiz kayıt ol.',
+        kind: GateKind.goals,
+        hero: GateGoalsHero(
+          count: goals.length,
+          week: goals.isEmpty ? null : goals.first.week,
+          names: {
+            for (final g in goals)
+              if (g.scorer.isNotEmpty) g.scorer,
+          }.toList(),
+        ),
       ) ||
       !context.mounted) {
     return;
@@ -182,6 +187,7 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
   Future<void> _like(WeekGoal g) async {
     if (await signupGate(
       context,
+      kind: GateKind.social,
       title: 'Beğenmek için kayıt ol',
       message: 'Golleri beğen, yorum yaz ve gol videolarını paylaş.',
     )) {

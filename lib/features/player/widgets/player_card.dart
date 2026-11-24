@@ -3,6 +3,7 @@ import 'package:football_tournament/core/services/season_category.dart';
 import 'dart:async';
 import '../../team/photos/league_photo_flow.dart';
 import 'dart:convert';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -102,6 +103,8 @@ Future<void> showPlayerCard(
   // (yetkili sorguyla, aynı anda).
   final session = AppSession.of(context).value;
   final seesFullBirth = session.isAdmin || session.playerId == key;
+  // Misafir: kart bulanık açılır, ortasında kayıt penceresi.
+  final guest = isGuest(context);
   Future<List<Map<String, dynamic>>> load() async {
     final client = Supabase.instance.client;
     final rowsF = client
@@ -168,7 +171,11 @@ Future<void> showPlayerCard(
               }
               final r = rows.first;
               String str(String k) => (r[k] ?? '').toString().trim();
-              return PlayerCard(
+              final fullName = [
+                str('name'),
+                str('surname'),
+              ].where((e) => e.isNotEmpty).join(' ');
+              final card = PlayerCard(
                 playerPhone: key,
                 playerId: str('id'),
                 name: [
@@ -188,6 +195,35 @@ Future<void> showPlayerCard(
                 weight: (r['weight'] as num?)?.toInt(),
                 seasons: const [],
                 initialSeasonId: '',
+              );
+              if (!guest) return card;
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  IgnorePointer(
+                    child: ImageFiltered(
+                      imageFilter: ImageFilter.blur(sigmaX: 9, sigmaY: 9),
+                      child: card,
+                    ),
+                  ),
+                  const ColoredBox(color: Color(0x40000000)),
+                  Center(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 24,
+                      ),
+                      child: SignupGateBody(
+                        kind: GateKind.player,
+                        card: true,
+                        title: fullName.isEmpty ? null : fullName,
+                        message:
+                            'Oyuncu kartları kayıtlı üyelere açık: goller, '
+                            'asistler, maçlar ve sezon istatistikleri.',
+                      ),
+                    ),
+                  ),
+                ],
               );
             },
           ),
@@ -1859,6 +1895,7 @@ class _PlayerCardState extends State<PlayerCard> {
                       onPressed: () async {
                         if (await signupGate(
                           context,
+                          kind: GateKind.profile,
                           title: 'Sezon afişi için kayıt ol',
                           message:
                               'Bu senin profilinse kayıt ol: profilin '

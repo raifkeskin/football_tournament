@@ -353,6 +353,7 @@ class _ClaimCard extends StatelessWidget {
               ),
               onPressed: () => signupGate(
                 context,
+                kind: GateKind.profile,
                 title: 'Profilini sahiplen',
                 message:
                     'Kayıt olurken kimliğinle turnuvadaki profilin bulunur; '

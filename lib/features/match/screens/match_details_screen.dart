@@ -276,7 +276,6 @@ class _TeamInfo extends StatelessWidget {
       onTap: teamId.isEmpty
           ? null
           : () async {
-              if (await teamSignupGate(context) || !context.mounted) return;
               Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   settings: const RouteSettings(name: 'TeamSquadScreen'),
@@ -1653,7 +1652,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                         color: Colors.white,
                       ),
                       onPressed: posterAccess == PosterAccess.signup
-                          ? () => signupGate(context)
+                          ? () => signupGate(context, kind: GateKind.poster)
                           : () => _shareMatchPoster(
                               m: m,
                               homeName: homeName,
@@ -8005,10 +8004,189 @@ class _DetailEventTile extends StatelessWidget {
       borderRadius: BorderRadius.circular(12),
       onTap: playerId.isEmpty
           ? null
+          : (type == 'substitution' && (event?.subInPlayerId ?? '').isNotEmpty)
+          ? () => _openSubstitution(context)
           : () => showPlayerCard(context, playerKey: playerId),
       onLongPress: canDelete ? () => _confirmDelete(context) : null,
       child: tile,
     );
+  }
+
+  /// Değişiklik: giren ve çıkan oyuncu ortada açılan pencerede; hangisine
+  /// dokunulursa onun kartı açılır.
+  Future<void> _openSubstitution(BuildContext context) async {
+    final inId = event!.subInPlayerId!;
+    final outId = playerId;
+    final color = teamId == homeTeamId ? homeColor : awayColor;
+    final minuteText = addedMinute != null && addedMinute! > 0
+        ? "$minute+$addedMinute'"
+        : "$minute'";
+    final photos = Supabase.instance.client
+        .from('players')
+        .select('id, photo_url')
+        .inFilter('id', [inId, outId]);
+    final picked = await showAdminPopup<String>(
+      context: context,
+      builder: (ctx) => AdminDialogCloseOverlay(
+        onClose: () => Navigator.pop(ctx),
+        child: FutureBuilder<List<Map<String, dynamic>>>(
+          future: photos,
+          builder: (ctx, snap) {
+            final photo = {
+              for (final r in snap.data ?? const <Map<String, dynamic>>[])
+                r['id'].toString(): (r['photo_url'] ?? '').toString(),
+            };
+            Widget row(String id, String name, bool isIn) {
+              final c = isIn
+                  ? const Color(0xFF22C55E)
+                  : const Color(0xFFEF4444);
+              final played = isIn
+                  ? (fullTime - minute).clamp(0, fullTime)
+                  : minute;
+              final url = photo[id] ?? '';
+              final initials = name
+                  .split(RegExp(r'\s+'))
+                  .where((e) => e.isNotEmpty)
+                  .take(2)
+                  .map((e) => e.characters.first)
+                  .join()
+                  .toUpperCase();
+              return Material(
+                color: Colors.white.withValues(alpha: 0.05),
+                borderRadius: BorderRadius.circular(14),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () => Navigator.pop(ctx, id),
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 58,
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          decoration: BoxDecoration(
+                            color: c.withValues(alpha: 0.13),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Column(
+                            children: [
+                              Icon(
+                                isIn
+                                    ? Icons.arrow_upward_rounded
+                                    : Icons.arrow_downward_rounded,
+                                color: c,
+                                size: 18,
+                              ),
+                              Text(
+                                isIn ? 'GİRDİ' : 'ÇIKTI',
+                                style: TextStyle(
+                                  color: c,
+                                  fontSize: 10.5,
+                                  letterSpacing: 0.6,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        ClipOval(
+                          child: SizedBox(
+                            width: 44,
+                            height: 44,
+                            child: url.isNotEmpty
+                                ? WebSafeImage(
+                                    url: url,
+                                    width: 44,
+                                    height: 44,
+                                    fit: BoxFit.cover,
+                                  )
+                                : ColoredBox(
+                                    color: color ?? kAdminAccent,
+                                    child: Center(
+                                      child: Text(
+                                        initials,
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                name.isEmpty ? '-' : name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              Text(
+                                '$played dk oynadı',
+                                style: const TextStyle(
+                                  color: kAdminMuted,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          color: kAdminMuted,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                AdminDialogHeader(
+                  icon: Icons.swap_vert_rounded,
+                  title: 'Oyuncu Değişikliği',
+                  subtitle: minuteText,
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 14, 14, 6),
+                  child: Column(
+                    children: [
+                      row(inId, subInName, true),
+                      const SizedBox(height: 8),
+                      row(outId, title, false),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
+                  child: Text(
+                    'Kartını görmek istediğin oyuncuya dokun',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: kAdminAccent, fontSize: 12),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+    if (picked != null && context.mounted) {
+      await showPlayerCard(context, playerKey: picked);
+    }
   }
 
   /// Ortadaki dakika rozeti; maçın adamında dakika yerine yıldız. Gol
