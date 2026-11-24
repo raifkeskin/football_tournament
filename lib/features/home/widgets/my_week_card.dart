@@ -204,6 +204,8 @@ class _Today {
 
 class _Week {
   const _Week({
+    this.leagueId = '',
+    this.leagueName = '',
     required this.id,
     required this.week,
     required this.mineHome,
@@ -244,6 +246,10 @@ class _Week {
   /// Süren onaylı ceza: kalan maç ve takımının sıradaki maçı.
   final int banLeft;
   final String banNext;
+
+  /// Maçın turnuvası (çoklu turnuvada etiket ve afiş için).
+  final String leagueId;
+  final String leagueName;
 
   /// Maç kimliği (karta dokununca maç detayı açılır).
   final String id;
@@ -327,7 +333,10 @@ class _MyWeekCardState extends State<MyWeekCard> {
           _live.remove(t.id);
         });
         final pid = _pid;
-        if (pid != null) _load(pid);
+        if (pid != null) {
+          _load(pid);
+          if (_multi) _loadOthers(pid);
+        }
         return;
       }
       final v = (m.homeScore, m.awayScore, m.status);
@@ -351,8 +360,12 @@ class _MyWeekCardState extends State<MyWeekCard> {
       _pid = pid;
       _data = pid == null ? null : _cache['${widget.leagueId}|$pid'];
       _today = pid == null ? const [] : (_todayCache[pid] ?? const []);
+      _others = pid == null
+          ? const []
+          : (_othersCache['${widget.leagueId}|$pid'] ?? const []);
       if (pid != null) {
         _load(pid);
+        if (_multi) _loadOthers(pid);
         if (MyWeekCard.matchDayFor(AppSession.of(context).value)) {
           _loadToday(pid);
         }
@@ -425,7 +438,11 @@ class _MyWeekCardState extends State<MyWeekCard> {
       final saved = await VersionedCache.peek(_diskKey(pid));
       if (saved is Map && saved.isNotEmpty && mounted && _pid == pid) {
         try {
-          final week = _build(Map<String, dynamic>.from(saved), pid);
+          final week = _build(
+            Map<String, dynamic>.from(saved),
+            pid,
+            leagueId: widget.leagueId,
+          );
           _cache.putIfAbsent(key, () => week);
           if (_data == null) setState(() => _data = week);
         } catch (_) {}
@@ -437,7 +454,9 @@ class _MyWeekCardState extends State<MyWeekCard> {
         params: {'p_league_id': widget.leagueId, 'p_player_id': pid},
       );
       final data = raw is Map ? Map<String, dynamic>.from(raw) : null;
-      final week = data == null ? null : _build(data, pid);
+      final week = data == null
+          ? null
+          : _build(data, pid, leagueId: widget.leagueId);
       _cache[key] = week;
       if (data == null) {
         VersionedCache.remove(_diskKey(pid)).ignore();
@@ -451,6 +470,108 @@ class _MyWeekCardState extends State<MyWeekCard> {
     }
   }
 
+  /// Çoklu turnuva (my_week_multi_enabled; admin her zaman).
+  bool get _multi {
+    final s = AppSession.of(context).value;
+    return s.isAdmin || AppSettings.myWeekMultiEnabled.value;
+  }
+
+  /// Futbolcu → diğer turnuvalardaki son maçlar (seçili turnuva hariç).
+  static final Map<String, List<_Week>> _othersCache = {};
+  List<_Week> _others = const [];
+
+  /// Seçili turnuvanın adı (çoklu görünümde etiket).
+  String _selfName = '';
+
+  String _othersDiskKey(String pid) =>
+      '${VersionedCache.personalPrefix}my_week_multi:${widget.leagueId}|$pid';
+
+  String _leagueOf(_Week d) =>
+      d.leagueId.isEmpty ? widget.leagueId : d.leagueId;
+
+  /// Son 7 günde maçı olan diğer turnuvalar: önce cihazdaki kopya, sonra
+  /// my_week_leagues + her turnuva için my_week (paralel).
+  Future<void> _loadOthers(String pid) async {
+    final key = '${widget.leagueId}|$pid';
+    List<_Week> parse(Object? raw) => [
+      if (raw is List)
+        for (final r in raw)
+          if (r is Map && r['data'] is Map)
+            _build(
+              Map<String, dynamic>.from(r['data'] as Map),
+              pid,
+              leagueId: (r['league_id'] ?? '').toString(),
+              leagueName: (r['name'] ?? '').toString(),
+            ),
+    ];
+    if (_others.isEmpty) {
+      final saved = await VersionedCache.peek(_othersDiskKey(pid));
+      if (saved is Map && mounted && _pid == pid && _others.isEmpty) {
+        try {
+          final list = parse(saved['others']);
+          final name = (saved['self'] ?? '').toString();
+          if (list.isNotEmpty) {
+            setState(() {
+              _others = list;
+              _selfName = name;
+            });
+          }
+        } catch (_) {}
+      }
+    }
+    try {
+      final raw = await _sb.rpc(
+        'my_week_leagues',
+        params: {'p_player_id': pid},
+      );
+      final leagues = _rows(raw);
+      var selfName = '';
+      final rest = <Map<String, dynamic>>[];
+      for (final l in leagues) {
+        if (l['league_id']?.toString() == widget.leagueId) {
+          selfName = (l['name'] ?? '').toString();
+        } else {
+          rest.add(l);
+        }
+      }
+      final datas = await Future.wait([
+        for (final l in rest)
+          _sb
+              .rpc(
+                'my_week',
+                params: {'p_league_id': l['league_id'], 'p_player_id': pid},
+              )
+              .then<Object?>((v) => v, onError: (_) => null),
+      ]);
+      final rows = [
+        for (var i = 0; i < rest.length; i++)
+          if (datas[i] is Map)
+            {
+              'league_id': rest[i]['league_id'],
+              'name': rest[i]['name'],
+              'data': datas[i],
+            },
+      ];
+      final list = parse(rows);
+      _othersCache[key] = list;
+      if (rows.isEmpty) {
+        VersionedCache.remove(_othersDiskKey(pid)).ignore();
+      } else {
+        VersionedCache.save(_othersDiskKey(pid), {
+          'self': selfName,
+          'others': rows,
+        }, null).ignore();
+      }
+      if (!mounted || _pid != pid) return;
+      setState(() {
+        _others = list;
+        _selfName = selfName;
+      });
+    } catch (_) {
+      // İsteğe bağlı: okunamazsa cihazdaki kopya (varsa) kalır.
+    }
+  }
+
   static List<Map<String, dynamic>> _rows(Object? v) => [
     if (v is List)
       for (final r in v)
@@ -458,7 +579,12 @@ class _MyWeekCardState extends State<MyWeekCard> {
   ];
 
   /// Sunucudan (ya da cihazdaki kopyadan) gelen ham veriden kart.
-  static _Week _build(Map<String, dynamic> raw, String pid) {
+  static _Week _build(
+    Map<String, dynamic> raw,
+    String pid, {
+    String leagueId = '',
+    String leagueName = '',
+  }) {
     final m = Map<String, dynamic>.from(raw['match'] as Map);
     final wk = (m['week'] as num?)?.toInt();
     final here = _rows(raw['events']);
@@ -536,6 +662,8 @@ class _MyWeekCardState extends State<MyWeekCard> {
       shortTeamName((next['away'] ?? '').toString()),
     ].where((t) => t.isNotEmpty).join(' – ');
     return _Week(
+      leagueId: leagueId,
+      leagueName: leagueName,
       cards: cards,
       seasonYellows: stat('yellows'),
       seasonReds: stat('reds'),
@@ -669,42 +797,79 @@ class _MyWeekCardState extends State<MyWeekCard> {
 
   @override
   Widget build(BuildContext context) {
-    final d = _data;
-    final today = _todayVisible;
-    _publishShown(!(d == null && today.isEmpty));
-    if (d == null && today.isEmpty) return const SizedBox.shrink();
+    final multi = _multi;
+    // Çoklu turnuva: önce seçili turnuva, sonra diğerleri (en yeni maç önce).
+    final weeks = <_Week>[
+      ?_data,
+      if (multi) ..._others,
+    ];
+    final today = [..._todayVisible]
+      ..sort((a, b) {
+        final sa = a.leagueId == widget.leagueId ? 0 : 1;
+        final sb = b.leagueId == widget.leagueId ? 0 : 1;
+        return sa.compareTo(sb);
+      });
+    _publishShown(!(weeks.isEmpty && today.isEmpty));
+    if (weeks.isEmpty && today.isEmpty) return const SizedBox.shrink();
     final session = AppSession.of(context).value;
     final v2 = HomeV2.on(isAdmin: session.isAdmin, uid: session.user?.id);
+    final manyWeeks = weeks.length > 1;
+    final manyToday = multi && today.length > 1;
+    // Seçili satırın maçı: sezon şeridi ve afiş onu izler.
+    final d = weeks.isEmpty ? null : weeks[_weekIdx.clamp(0, weeks.length - 1)];
     // Sekmeler hep en üstte. BUGÜN (varsa) ilk; GEÇEN MAÇ son maçın
     // manşeti (eski üst alan, aynen); sonra ödül, gol/asist videoları,
-    // fotoğraflar. Yalnız gösterilecek bir şey varsa çıkar.
-    final clips = d?.clips ?? const <_Goal>[];
+    // fotoğraflar. Yalnız gösterilecek bir şey varsa çıkar. Birden fazla
+    // turnuvada her sekme turnuva etiketli satırlar / bölümler (alt alta).
+    final withAwards = [for (final w in weeks) if (w.awards.isNotEmpty) w];
+    final withClips = [for (final w in weeks) if (w.clips.isNotEmpty) w];
+    final withPhotos = [for (final w in weeks) if (w.photos.isNotEmpty) w];
+    final goals = withClips.fold<int>(0, (a, w) => a + w.goals);
+    final assists = withClips.fold<int>(0, (a, w) => a + w.assists);
     final pages = <(String, Widget)>[
       if (today.isNotEmpty)
         (
-          today.any((t) => _live.containsKey(t.id)) ? '● CANLI' : 'BUGÜN',
-          _todayPage(today),
+          today.any((t) => _live.containsKey(t.id))
+              ? '● CANLI'
+              : (manyToday ? 'BUGÜN · ${today.length}' : 'BUGÜN'),
+          manyToday ? _todayList(today) : _todayPage(today),
         ),
-      if (d != null) ('GEÇEN MAÇ', _lastMatchPage(d)),
-      if (d != null && d.awards.isNotEmpty)
+      if (weeks.isNotEmpty)
+        (
+          'GEÇEN MAÇ',
+          manyWeeks ? _weekList(weeks) : _lastMatchPage(weeks.first),
+        ),
+      if (withAwards.isNotEmpty)
         (
           'ÖDÜLLER',
-          SizedBox(
-            height: 54.0 + 35 * d.awards.take(3).length,
-            child: _awardsPage(d),
+          _sections(
+            withAwards,
+            (w) => SizedBox(
+              height: 54.0 + 35 * w.awards.take(3).length,
+              child: _awardsPage(w),
+            ),
           ),
         ),
-      if (d != null && clips.isNotEmpty)
+      if (withClips.isNotEmpty)
         (
-          d.goals > 0 && d.assists > 0
+          goals > 0 && assists > 0
               ? 'GOL & ASİST'
-              : d.goals > 0
+              : goals > 0
               ? 'GOLLER'
               : 'ASİSTLER',
-          SizedBox(height: 86, child: _clipsPage(clips)),
+          _sections(
+            withClips,
+            (w) => SizedBox(height: 86, child: _clipsPage(w.clips)),
+          ),
         ),
-      if (d != null && d.photos.isNotEmpty)
-        ('FOTOĞRAFLAR', SizedBox(height: 92, child: _photosPage(d))),
+      if (withPhotos.isNotEmpty)
+        (
+          'FOTOĞRAFLAR',
+          _sections(
+            withPhotos,
+            (w) => SizedBox(height: 92, child: _photosPage(w)),
+          ),
+        ),
     ];
     final tab = _tab.clamp(0, pages.length - 1);
     final onToday = today.isNotEmpty && tab == 0;
@@ -712,6 +877,10 @@ class _MyWeekCardState extends State<MyWeekCard> {
     final strip = cur != null
         ? _todaySeasonItems(cur)
         : (d == null ? const <(String, String)>[] : _seasonItems(d));
+    // Şerit hangi turnuvanın sezonu: birden fazla turnuva varken yazılır.
+    final stripLeague = cur != null
+        ? (manyToday ? cur.leagueName : '')
+        : (manyWeeks && d != null ? _nameOf(d) : '');
     // Sezon kartları: yalnız sıfır olmayan renk gösterilir; ikisi de sıfırsa
     // sütun hiç yok.
     final stripCards = cur == null && d != null && strip.isNotEmpty
@@ -902,6 +1071,21 @@ class _MyWeekCardState extends State<MyWeekCard> {
             ],
             if (strip.isNotEmpty) ...[
               const SizedBox(height: 12),
+              if (stripLeague.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
+                  child: Text(
+                    '${stripLeague.trUpper} · SEZON',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white54,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1.1,
+                    ),
+                  ),
+                ),
               Container(
                 margin: const EdgeInsets.symmetric(horizontal: 14),
                 padding: const EdgeInsets.only(top: 10),
@@ -1007,11 +1191,9 @@ class _MyWeekCardState extends State<MyWeekCard> {
                   : '${words.first.characters.first}'
                         '${words.last.characters.first}')
               .trUpper;
-    final league = (cur?.leagueName ?? '').trim();
-    final right = onToday
-        ? (league.isNotEmpty ? league.trUpper : 'Bugün')
-        : (week == null ? '' : '$week. Hafta');
-    final gold = onToday && league.isNotEmpty;
+    // Turnuva adı şeritte yazılmaz (üst bantta var; adı sıkıştırıyordu);
+    // turnuvalar kart içindeki satırlarda etiketlenir.
+    final right = onToday ? 'Bugün' : (week == null ? '' : '$week. Hafta');
     return Semantics(
       button: true,
       label: 'Profilim',
@@ -1139,9 +1321,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
                             vertical: 3,
                           ),
                           decoration: BoxDecoration(
-                            color: gold
-                                ? _gold
-                                : Colors.black.withValues(alpha: 0.25),
+                            color: Colors.black.withValues(alpha: 0.25),
                             borderRadius: BorderRadius.circular(999),
                           ),
                           child: FittedBox(
@@ -1149,10 +1329,8 @@ class _MyWeekCardState extends State<MyWeekCard> {
                             child: Text(
                               right,
                               maxLines: 1,
-                              style: TextStyle(
-                                color: gold
-                                    ? const Color(0xFF0B1322)
-                                    : Colors.white,
+                              style: const TextStyle(
+                                color: Colors.white,
                                 fontSize: 12,
                                 fontWeight: FontWeight.w800,
                               ),
@@ -1167,6 +1345,323 @@ class _MyWeekCardState extends State<MyWeekCard> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  /// Çoklu turnuvada seçili GEÇEN MAÇ satırı (şerit ve afiş onu izler).
+  int _weekIdx = 0;
+
+  String _nameOf(_Week w) => w.leagueName.isNotEmpty
+      ? w.leagueName
+      : (w.leagueId.isEmpty || w.leagueId == widget.leagueId ? _selfName : '');
+
+  /// Turnuva etiketi: altın renkli ad; sağda isteğe bağlı bilgi.
+  Widget _leagueLabel(String name, {String trailing = ''}) => Padding(
+    padding: const EdgeInsets.only(bottom: 7),
+    child: Row(
+      children: [
+        Container(
+          width: 7,
+          height: 7,
+          decoration: const BoxDecoration(
+            color: _gold,
+            shape: BoxShape.circle,
+          ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            name.isEmpty ? 'TURNUVA' : name.trUpper,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontFamily: 'BarlowCondensed',
+              fontWeight: FontWeight.w800,
+              fontSize: 13,
+              letterSpacing: 0.5,
+              color: _gold,
+            ),
+          ),
+        ),
+        if (trailing.isNotEmpty) ...[
+          const SizedBox(width: 8),
+          Text(
+            trailing,
+            maxLines: 1,
+            style: const TextStyle(color: Colors.white60, fontSize: 11.5),
+          ),
+        ],
+      ],
+    ),
+  );
+
+  /// Sekme içeriği turnuva turnuva alt alta; tek turnuvada etiket yok.
+  Widget _sections(List<_Week> list, Widget Function(_Week) body) {
+    if (list.length == 1) return body(list.first);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < list.length; i++) ...[
+          if (i > 0) const SizedBox(height: 12),
+          _leagueLabel(_nameOf(list[i])),
+          body(list[i]),
+        ],
+      ],
+    );
+  }
+
+  /// Satır kutusu: seçiliyken altın çerçeve. Seçili olmayana dokununca
+  /// seçilir (şerit / afiş onu gösterir); seçiliye dokununca maç açılır.
+  Widget _rowBox({
+    required bool selected,
+    required VoidCallback onTap,
+    required Widget child,
+  }) => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTap: onTap,
+    child: AnimatedContainer(
+      duration: const Duration(milliseconds: 160),
+      padding: const EdgeInsets.fromLTRB(10, 9, 10, 10),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.22),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: selected ? _gold.withValues(alpha: 0.85) : Colors.transparent,
+          width: 1.5,
+        ),
+      ),
+      child: child,
+    ),
+  );
+
+  /// İki takım ve ortada skor / saat (satır düzeni).
+  Widget _pairRow({
+    required String homeName,
+    required String homeLogo,
+    required String awayName,
+    required String awayLogo,
+    required Widget center,
+  }) {
+    Widget name(String n, TextAlign align) => Text(
+      shortTeamName(n).trUpper,
+      maxLines: 2,
+      textAlign: align,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(
+        fontFamily: 'BarlowCondensed',
+        fontWeight: FontWeight.w800,
+        fontSize: 14,
+        height: 1.05,
+        color: Colors.white,
+      ),
+    );
+    return Row(
+      children: [
+        _crest(homeLogo, 30),
+        const SizedBox(width: 7),
+        Expanded(child: name(homeName, TextAlign.left)),
+        const SizedBox(width: 6),
+        center,
+        const SizedBox(width: 6),
+        Expanded(child: name(awayName, TextAlign.right)),
+        const SizedBox(width: 7),
+        _crest(awayLogo, 30),
+      ],
+    );
+  }
+
+  /// BUGÜN, birden fazla maç: hepsi alt alta (turnuva etiketli).
+  Widget _todayList(List<_Today> list) {
+    final sel = _todayIdx.clamp(0, list.length - 1);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < list.length; i++) ...[
+          if (i > 0) const SizedBox(height: 8),
+          _todayRow(list[i], selected: i == sel, index: i),
+        ],
+      ],
+    );
+  }
+
+  Widget _todayRow(_Today t, {required bool selected, required int index}) {
+    final k = t.kickoff;
+    if (k != null && !DateTime.now().isBefore(k)) _ensureLive(t);
+    final live = _live[t.id];
+    final cd = _countdown(t);
+    final info = [
+      if (t.week != null) '${t.week}. hafta',
+      if (t.pitch.isNotEmpty) t.pitch,
+    ].join(' · ');
+    final center = SizedBox(
+      width: 76,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (live != null) ...[
+            Text(
+              live.$3 == MatchStatus.halftime ? '● DEVRE' : '● CANLI',
+              style: const TextStyle(
+                fontFamily: 'BarlowCondensed',
+                fontWeight: FontWeight.w800,
+                fontSize: 11,
+                letterSpacing: 1.2,
+                color: Color(0xFFEF4444),
+              ),
+            ),
+            Text(
+              '${live.$1} – ${live.$2}',
+              style: const TextStyle(
+                fontFamily: 'BarlowCondensed',
+                fontWeight: FontWeight.w800,
+                fontSize: 24,
+                height: 1.05,
+                color: Colors.white,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ] else ...[
+            Text(
+              t.time.isEmpty ? '--:--' : t.time,
+              style: const TextStyle(
+                fontFamily: 'BarlowCondensed',
+                fontWeight: FontWeight.w800,
+                fontSize: 24,
+                height: 1.05,
+                color: Colors.white,
+              ),
+            ),
+            if (cd.isNotEmpty)
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  cd,
+                  maxLines: 1,
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 10.5,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+    return _rowBox(
+      selected: selected,
+      onTap: () {
+        if (selected) {
+          if (t.id.isNotEmpty) openRefereeMatch(context, t.id);
+        } else {
+          setState(() => _todayIdx = index);
+        }
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _leagueLabel(t.leagueName, trailing: info),
+          _pairRow(
+            homeName: t.homeName,
+            homeLogo: t.homeLogo,
+            awayName: t.awayName,
+            awayLogo: t.awayLogo,
+            center: center,
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// GEÇEN MAÇ, birden fazla turnuva: her turnuvanın son maçı alt alta;
+  /// sonuç etiketi, gol / asist ve kartlar satırın altında.
+  Widget _weekList(List<_Week> list) {
+    final sel = _weekIdx.clamp(0, list.length - 1);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (var i = 0; i < list.length; i++) ...[
+          if (i > 0) const SizedBox(height: 8),
+          _weekRow(list[i], selected: i == sel, index: i),
+        ],
+      ],
+    );
+  }
+
+  Widget _weekRow(_Week d, {required bool selected, required int index}) {
+    final mine = [
+      if (d.goals > 0) '${d.goals} gol',
+      if (d.assists > 0) '${d.assists} asist',
+    ].join(' · ');
+    return _rowBox(
+      selected: selected,
+      onTap: () {
+        if (selected) {
+          if (d.id.isNotEmpty) openRefereeMatch(context, d.id);
+        } else {
+          setState(() => _weekIdx = index);
+        }
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _leagueLabel(
+            _nameOf(d),
+            trailing: d.week == null ? '' : '${d.week}. hafta',
+          ),
+          _pairRow(
+            homeName: d.homeName,
+            homeLogo: d.homeLogo,
+            awayName: d.awayName,
+            awayLogo: d.awayLogo,
+            center: SizedBox(
+              width: 76,
+              child: Text(
+                '${d.hs} – ${d.as}',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  fontFamily: 'BarlowCondensed',
+                  fontWeight: FontWeight.w800,
+                  fontSize: 26,
+                  height: 1.05,
+                  color: Colors.white,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ),
+          if (d.mineHome != null || mine.isNotEmpty || d.cards.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                _resultTag(d),
+                if (mine.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  Text(
+                    mine,
+                    style: TextStyle(
+                      color: _green,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+                const Spacer(),
+                for (final c in d.cards) ...[
+                  const SizedBox(width: 4),
+                  _cardMark(c.red),
+                ],
+              ],
+            ),
+          ],
+          if (d.banLeft > 0) ...[const SizedBox(height: 8), _banBand(d)],
+        ],
       ),
     );
   }
@@ -1792,7 +2287,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
     try {
       await openTeamResultPoster(
         context,
-        leagueId: widget.leagueId,
+        leagueId: _leagueOf(d),
         matchId: d.id,
         teamId: _myTeamId(d),
         week: d.week,
@@ -2227,7 +2722,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
           _sb
               .from('leagues')
               .select('name, logo_url')
-              .eq('id', widget.leagueId)
+              .eq('id', _leagueOf(d))
               .maybeSingle(),
         ),
         safe(
