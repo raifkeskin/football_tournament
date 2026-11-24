@@ -433,8 +433,7 @@ class BasketballService {
           surname: p.surname,
           jersey: p.jersey,
           position:
-              pos[p.id] ??
-              (BasketPos.isBasket(p.position) ? p.position : null),
+              pos[p.id] ?? (BasketPos.isBasket(p.position) ? p.position : null),
           photoUrl: p.photoUrl,
           height: p.height,
         ),

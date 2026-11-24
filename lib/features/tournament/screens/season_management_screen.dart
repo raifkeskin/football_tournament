@@ -1,3 +1,4 @@
+import '../../basketball/screens/basket_rules_screen.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -206,17 +207,34 @@ class SeasonManagementScreen extends StatelessWidget {
     // Saha adları (id → ad); form açılırken arkada okunur.
     final pitchNames = ValueNotifier<Map<String, String>>(const {});
     if (bulkOn) {
-      _sb.from('pitches').select('id, name').order('name').then((rows) {
-        pitchNames.value = {
-          for (final r in rows as List)
-            '${(r as Map)['id']}': '${r['name'] ?? ''}',
-        };
-      }).catchError((_) {});
+      _sb
+          .from('pitches')
+          .select('id, name')
+          .order('name')
+          .then((rows) {
+            pitchNames.value = {
+              for (final r in rows as List)
+                '${(r as Map)['id']}': '${r['name'] ?? ''}',
+            };
+          })
+          .catchError((_) {});
     }
     // Lig Formatı kaydedilince satırda onay (popup açıkken alt mesaj
     // görünmüyor).
     var formatSaved = false;
     // Form sekmeleri: Genel / Maç / Gruplar.
+    // Basketbol turnuvası: futbola özgü alanlar gizli; maç kuralları
+    // Basketbol Kuralları ekranında (basket_season_rules). Yeni sezonda
+    // gizli alanlar basketbola uygun değerle kaydedilir.
+    final basket = ActiveTournament.isBasketball(leagueId);
+    if (basket && !isEdit) {
+      startingPlayerCountController.text = '5';
+      subPlayerCountController.text = '7';
+      matchPeriodDurationController.text = '10';
+      numberOfPlayerChangesController.text = '99';
+      rollingSubs = true;
+      trackGoalMinutes = false;
+    }
     var tab = 0;
     var saving = false;
 
@@ -594,50 +612,81 @@ class SeasonManagementScreen extends StatelessWidget {
                         title: 'Maç ve Kadro',
                         child: AdminFieldGroup(
                           children: [
-                            textRow(
-                              Icons.groups_outlined,
-                              'İlk 11 Oyuncu Sayısı',
-                              startingPlayerCountController,
-                              number: true,
-                            ),
+                            if (basket)
+                              AdminFieldRow(
+                                icon: Icons.sports_basketball_outlined,
+                                label: 'Basketbol Kuralları',
+                                onTap: isEdit
+                                    ? () => BasketRulesScreen.open(
+                                        context,
+                                        season.id,
+                                      )
+                                    : null,
+                                trailing: const Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: kAdminMuted,
+                                ),
+                                child: Text(
+                                  isEdit
+                                      ? 'Çeyrek, faul, puan ve eşitlik kuralı'
+                                      : 'Sezon kaydedildikten sonra düzenlenir',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            if (!basket)
+                              textRow(
+                                Icons.groups_outlined,
+                                'İlk 11 Oyuncu Sayısı',
+                                startingPlayerCountController,
+                                number: true,
+                              ),
                             textRow(
                               Icons.event_seat_outlined,
                               'Yedek Oyuncu Sayısı',
                               subPlayerCountController,
                               number: true,
                             ),
-                            textRow(
-                              Icons.timer_outlined,
-                              'Devre Süresi (dk)',
-                              matchPeriodDurationController,
-                              number: true,
-                            ),
-                            textRow(
-                              Icons.swap_vert_rounded,
-                              'Oyuncu Değişikliği Sınırı',
-                              numberOfPlayerChangesController,
-                              number: true,
-                            ),
-                            switchRow(
-                              Icons.sync_alt_rounded,
-                              'Tekrar Oyuna Giriş',
-                              rollingSubs
-                                  ? 'Oyundan çıkan oyuncu yeniden girebilir '
-                                        '(halısaha)'
-                                  : 'Kapalı: çıkan oyuncu yedeklerde '
-                                        'seçilemez',
-                              rollingSubs,
-                              (v) => setSheetState(() => rollingSubs = v),
-                            ),
-                            switchRow(
-                              Icons.more_time_rounded,
-                              'Gol Dakikası',
-                              trackGoalMinutes
-                                  ? 'Gol ve kart dakikaları yazılır'
-                                  : 'Dakika bilgisi tutulmaz...',
-                              trackGoalMinutes,
-                              (v) => setSheetState(() => trackGoalMinutes = v),
-                            ),
+                            if (!basket)
+                              textRow(
+                                Icons.timer_outlined,
+                                'Devre Süresi (dk)',
+                                matchPeriodDurationController,
+                                number: true,
+                              ),
+                            if (!basket)
+                              textRow(
+                                Icons.swap_vert_rounded,
+                                'Oyuncu Değişikliği Sınırı',
+                                numberOfPlayerChangesController,
+                                number: true,
+                              ),
+                            if (!basket)
+                              switchRow(
+                                Icons.sync_alt_rounded,
+                                'Tekrar Oyuna Giriş',
+                                rollingSubs
+                                    ? 'Oyundan çıkan oyuncu yeniden girebilir '
+                                          '(halısaha)'
+                                    : 'Kapalı: çıkan oyuncu yedeklerde '
+                                          'seçilemez',
+                                rollingSubs,
+                                (v) => setSheetState(() => rollingSubs = v),
+                              ),
+                            if (!basket)
+                              switchRow(
+                                Icons.more_time_rounded,
+                                'Gol Dakikası',
+                                trackGoalMinutes
+                                    ? 'Gol ve kart dakikaları yazılır'
+                                    : 'Dakika bilgisi tutulmaz...',
+                                trackGoalMinutes,
+                                (v) =>
+                                    setSheetState(() => trackGoalMinutes = v),
+                              ),
                             if (bulkOn &&
                                 RefereeService.enabledFor(
                                   AppSession.of(context).value,
@@ -932,7 +981,10 @@ class SeasonManagementScreen extends StatelessWidget {
                         ),
                       ),
                     // Futbolcu puanlama (yeni özellik: admin ve kurucu başkan).
-                    if (tab == 0 && isEdit && matchInsightsVisible(context))
+                    if (tab == 0 &&
+                        isEdit &&
+                        !basket &&
+                        matchInsightsVisible(context))
                       AdminFormSection(
                         title: 'Futbolcu Puanlama',
                         child: ListTile(

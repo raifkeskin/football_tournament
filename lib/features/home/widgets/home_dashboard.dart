@@ -1,3 +1,4 @@
+import '../../basketball/widgets/basket_home_sections.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -323,6 +324,12 @@ class HomeDashboard extends StatefulWidget {
 }
 
 class _HomeDashboardState extends State<HomeDashboard> {
+  /// Basketbol turnuvası: puan durumu / liderler basketbol sürümü, esame
+  /// şeridi yok, özette "Sayı".
+  bool get _basket =>
+      widget.league.isBasketball ||
+      ActiveTournament.isBasketball(widget.league.id);
+
   static SupabaseClient get _sb => Supabase.instance.client;
 
   /// Pano verisinin ham hali (sorgu sonuçları) bellekte ve cihazda
@@ -2062,8 +2069,29 @@ class _HomeDashboardState extends State<HomeDashboard> {
             'Tamamı',
             () => openHub(TournamentHubTab.standings),
           ),
-          _miniStandings(d, groupFilter ?? d.groups.keys.first, focusTeams),
+          if (_basket)
+            BasketHomeStandings(
+              key: ValueKey(
+                'bhs|${d.seasonId}|${groupFilter ?? d.groups.keys.first}',
+              ),
+              seasonId: d.seasonId,
+              groupId: groupFilter ?? d.groups.keys.first,
+              focusTeams: focusTeams,
+            )
+          else
+            _miniStandings(d, groupFilter ?? d.groups.keys.first, focusTeams),
         ],
+        if (_basket)
+          BasketHomeLeaders(
+            key: ValueKey('bhl|${d.seasonId}|$groupFilter'),
+            seasonId: d.seasonId,
+            groupId: groupFilter,
+            header: _sectionHeader(
+              'SAYI KRALLIĞI',
+              'İstatistik',
+              () => openHub(TournamentHubTab.stats),
+            ),
+          ),
         if (scorers.isNotEmpty) ...[
           _sectionHeader(
             'GOL KRALLIĞI',
@@ -2265,7 +2293,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
               const SizedBox(width: 8),
               stat('$finished', 'Maç'),
               const SizedBox(width: 8),
-              stat('${d.totalGoals}', 'Gol'),
+              stat('${d.totalGoals}', _basket ? 'Sayı' : 'Gol'),
             ],
           ),
           if (showFollow) ...[
@@ -2653,7 +2681,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                 ),
               ],
             ),
-            if (esameOpen)
+            if (esameOpen && !_basket)
               _EsameMissingStrip(
                 key: ValueKey('esame-${m.id}-$managedTeamId'),
                 matchId: m.id,
@@ -2771,16 +2799,12 @@ class _HomeDashboardState extends State<HomeDashboard> {
               matchId: match.id,
               teamId: managedTeamId,
               accent: accent,
-              onOpenRoster: () => _pollSheet(
-                match,
-                managedTeamId,
-                info.myName,
-                info.rivalName,
-              ),
+              onOpenRoster: () =>
+                  _pollSheet(match, managedTeamId, info.myName, info.rivalName),
             ),
           ],
         ),
-        if (info.esameOpen)
+        if (info.esameOpen && !_basket)
           _EsameMissingStrip(
             key: ValueKey('wk-esame-${match.id}-$managedTeamId'),
             matchId: match.id,

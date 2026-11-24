@@ -942,9 +942,18 @@ class _MyWeekCardState extends State<MyWeekCard> {
     final strip = cur != null
         ? _todaySeasonItems(cur)
         : (d == null ? const <(String, String)>[] : _seasonItems(d));
+    // Basketbol maçının afişi 2. fazda: şerit hiç çıkmaz.
     final mdPoster =
-        cur != null && _posterDay(cur) && MyWeekCard.matchDayFor(session);
-    final resultPoster = MyWeekCard.posterFor(session);
+        cur != null &&
+        _posterDay(cur) &&
+        MyWeekCard.matchDayFor(session) &&
+        !ActiveTournament.isBasketball(cur.leagueId);
+    final resultPoster =
+        MyWeekCard.posterFor(session) &&
+        !(d != null &&
+            ActiveTournament.isBasketball(
+              d.leagueId.isEmpty ? widget.leagueId : d.leagueId,
+            ));
     // Şerit hangi turnuvanın sezonu: birden fazla turnuva varken yazılır.
     final stripLeague = cur != null
         ? (manyToday ? cur.leagueName : '')

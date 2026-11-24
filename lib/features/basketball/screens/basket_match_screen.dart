@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/services/app_session.dart';
+import '../../../core/utils/realtime_signal.dart';
+import '../../../core/utils/resilient_stream.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../match/models/match.dart';
@@ -127,19 +129,50 @@ class _BasketMatchScreenState extends State<BasketMatchScreen>
   BasketMatchData? _data;
   Object? _error;
   Timer? _poll;
+  Timer? _debounce;
+  final _subs = <StreamSubscription<void>>[];
 
   @override
   void initState() {
     super.initState();
     _load();
-    // Canlı maçta izleyen için 15 sn'de bir tazele.
-    _poll = Timer.periodic(const Duration(seconds: 15), (_) {
+    // Canlı: basketbol olayı / çeyrek / maç satırı değişince (match:<id>
+    // yayını) yeniden okunur; kopmalara karşı canlı maçta 60 sn yoklama.
+    final id = widget.match.id;
+    for (final (table, column) in const [
+      ('basket_match_events', 'match_id'),
+      ('basket_match_meta', 'match_id'),
+      ('matches', 'id'),
+    ]) {
+      _subs.add(
+        resilientStream<RowChange>(
+          () => realtimeRowChanges(
+            Supabase.instance.client,
+            table: table,
+            column: column,
+            value: id,
+            broadcastTopics: ['match:$id'],
+          ),
+        ).listen((_) => _soon(), onError: (_) {}),
+      );
+    }
+    _poll = Timer.periodic(const Duration(seconds: 60), (_) {
       if (_data?.isLive == true) _load();
     });
   }
 
+  /// Art arda gelen olaylar tek okumaya iner.
+  void _soon() {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 500), _load);
+  }
+
   @override
   void dispose() {
+    for (final s in _subs) {
+      s.cancel();
+    }
+    _debounce?.cancel();
     _poll?.cancel();
     _tabs.dispose();
     super.dispose();
