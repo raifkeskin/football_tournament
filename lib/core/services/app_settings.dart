@@ -52,6 +52,8 @@ class AppSettings {
   static const _kHomeV2 = 'home_v2_enabled';
   static const _kHomeV2Users = 'home_v2_users';
   static const _kPanelPostpone = 'panel_postpone_enabled';
+  static const _kBasketball = 'basketball_enabled';
+  static const _kBasketballUsers = 'basketball_users';
   static const _kSelfPhoto = 'self_photo_upload_enabled';
   static const _kGuidedPhoto = 'guided_photo_enabled';
   static const _kSelfGuidedPhoto = 'self_guided_photo_enabled';
@@ -262,6 +264,12 @@ class AppSettings {
   /// Yönetim Paneli'nden maç erteleme / iptal / tarih belirleme kurucu
   /// başkan ve bölge sorumlusuna açık mı (admin her zaman).
   static final panelPostponeEnabled = ValueNotifier<bool>(false);
+
+  /// Basketbol (basketball_enabled): kapalıyken yalnız admin ve
+  /// [basketballUsers] (deneme hesapları) basketbol turnuvalarını ve menüdeki
+  /// Futbol | Basketbol seçimini görür. Sunucuda basketball_on() aynı kural.
+  static final basketballEnabled = ValueNotifier<bool>(false);
+  static final basketballUsers = ValueNotifier<Set<String>>({});
 
   /// Futbolcu / taraftar kendi profil fotoğrafını ekleyebilir mi (sunucu da
   /// self_photo_allowed() ile uygular). Kapalıyken fotoğraf düğmesi
@@ -483,6 +491,14 @@ class AppSettings {
         } else if (r['key'] == _kHomeV2Users) {
           final v = r['value'];
           homeV2Users.value = {
+            if (v is List)
+              for (final x in v) x.toString(),
+          };
+        } else if (r['key'] == _kBasketball) {
+          basketballEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kBasketballUsers) {
+          final v = r['value'];
+          basketballUsers.value = {
             if (v is List)
               for (final x in v) x.toString(),
           };

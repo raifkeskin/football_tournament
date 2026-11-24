@@ -1,3 +1,4 @@
+import '../../basketball/widgets/sport_switch.dart';
 import '../../pro_scores/pro_standings.dart';
 import '../../../core/services/screen_trail.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -946,6 +947,11 @@ class _MenuDrawer extends StatelessWidget {
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(12, 14, 12, 8),
                     children: [
+                      // Basketbol kapısı kapalıyken boş (görünmez).
+                      SportSwitch(
+                        accent: accent,
+                        onSwitched: () => Navigator.of(context).maybePop(),
+                      ),
                       _TournamentPicker(
                         theme: theme,
                         season: sum?.season ?? '',
@@ -1023,8 +1029,7 @@ class _MenuDrawer extends StatelessWidget {
                           (session.isAdmin ||
                               AppSettings.tournamentThemeEnabled.value))
                         _themeTile(theme),
-                      if (ProStandings.visibleFor(session))
-                        _proStandingsTile(),
+                      if (ProStandings.visibleFor(session)) _proStandingsTile(),
                     ],
                   ),
                 ),

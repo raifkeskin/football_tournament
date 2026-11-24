@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../features/basketball/basketball_gate.dart';
 import '../utils/app_activity.dart';
+import 'app_settings.dart';
 import 'global_filter.dart';
 
 /// Uygulamanın büründüğü turnuva kimliği (logo, ad, renkler).
@@ -20,7 +22,14 @@ class TournamentTheme {
     this.facebookUrl = '',
     this.youtubeUrl = '',
     this.websiteUrl = '',
+    this.sport = Sport.football,
   });
+
+  /// Turnuvanın sporu (leagues.sport); ekranlar buna göre futbol ya da
+  /// basketbol görünümüyle açılır.
+  final String sport;
+
+  bool get isBasketball => sport == Sport.basketball;
 
   /// Turnuvanın sosyal medya / web adresleri (boş: yok).
   final String instagramUrl;
@@ -63,6 +72,7 @@ class TournamentTheme {
       facebookUrl: (r['facebook_url'] ?? '').toString().trim(),
       youtubeUrl: (r['youtube_url'] ?? '').toString().trim(),
       websiteUrl: (r['website_url'] ?? '').toString().trim(),
+      sport: Sport.parse(r['sport']),
       secondary:
           _hex(r['theme_secondary']) ??
           (_hex(r['theme_primary']) == null
@@ -81,6 +91,7 @@ class TournamentTheme {
     'facebook_url': facebookUrl,
     'youtube_url': youtubeUrl,
     'website_url': websiteUrl,
+    'sport': sport,
   };
 }
 
@@ -133,6 +144,9 @@ class ActiveTournament {
   /// TVL kimliğiyle açılır; eski tema temizlenir.
   static Future<void> init({required bool guestChosen}) async {
     AppActivity.foreground.addListener(_onForeground);
+    // Basketbol kapısı açılıp kapanınca seçici listesi yeniden süzülür.
+    AppSettings.basketballEnabled.addListener(_refilter);
+    AppSettings.basketballUsers.addListener(_refilter);
     try {
       final prefs = await SharedPreferences.getInstance();
       if (!_isRealUser && !guestChosen) {
@@ -172,7 +186,7 @@ class ActiveTournament {
           .from('leagues')
           .select(
             'id, name, short_name, logo_url, theme_primary, theme_secondary, '
-            'instagram_url, facebook_url, youtube_url, website_url',
+            'instagram_url, facebook_url, youtube_url, website_url, sport',
           )
           .eq('id', leagueId)
           .maybeSingle();
@@ -200,8 +214,11 @@ class ActiveTournament {
       final prefs = await SharedPreferences.getInstance();
       if (_isRealUser) {
         final uid = _sb.auth.currentUser!.id;
-        final choices = await _loadMyLeagues();
-        if (gen == _generation) _setLeagues(choices);
+        final raw = await _loadMyLeagues();
+        if (gen == _generation) _setLeagues(raw);
+        // Seçim kararları kapıdan geçmiş listeyle (kapı kapalıyken
+        // basketbol turnuvası açılışta seçilmez).
+        final choices = _gated(raw);
         // Bu oturumda baktığı açık turnuva; yoksa bantta seçtiği kendi
         // turnuvası; o da yoksa en yakın maçı olan kendi turnuvası.
         final pick = _sessionPick;
@@ -225,10 +242,11 @@ class ActiveTournament {
       } else {
         final guest = prefs.getBool(_kGuestChosen) ?? false;
         // Misafir: herkese açık tüm aktif turnuvalar arasında seçebilir.
-        final choices = guest
+        final raw = guest
             ? await _loadMyLeagues(guest: true)
             : const <LeagueChoice>[];
-        if (gen == _generation) _setLeagues(choices);
+        if (gen == _generation) _setLeagues(raw);
+        final choices = _gated(raw);
         if (guest) {
           id = prefs.getString(_kGuestLeague);
           // Henüz seçmediyse varsayılan sezonu olan turnuva (yoksa ilki):
@@ -313,10 +331,12 @@ class ActiveTournament {
   /// my_league_ids: kendi turnuvaları (my_own_league_ids: oyuncu, sorumlu,
   /// kurucu, bölge, gözlemci, takipçi) üstte, herkese açık olanlar altta.
   static Future<List<LeagueChoice>> _loadMyLeagues({bool guest = false}) async {
-    final all = guest || await _sb.rpc('is_admin') == true;
+    final admin = !guest && await _sb.rpc('is_admin') == true;
+    BasketballGate.isAdmin = admin;
+    final all = guest || admin;
     var query = _sb
         .from('leagues')
-        .select('id, name, short_name, logo_url, status');
+        .select('id, name, short_name, logo_url, status, sport');
     Set<String>? own;
     if (!all) {
       List<String> ids(dynamic res) =>
@@ -339,6 +359,7 @@ class ActiveTournament {
             name: (r['name'] ?? '').toString(),
             logoUrl: (r['logo_url'] ?? '').toString(),
             isOwn: own == null || own.contains(r['id'].toString()),
+            sport: Sport.parse(r['sport']),
           ),
     ];
     // Kendi turnuvaları önce (sıralama kararlı: kendi içinde ada göre).
@@ -353,13 +374,59 @@ class ActiveTournament {
   /// ise tam listeden ([_allLeagues]) yapılır; tek açık turnuvayı gören taraftar ve misafir
   /// de o turnuvayla açılır (2026-11-20: liste boş sayılınca hiç turnuva
   /// seçilmiyor, menüde turnuva kartı ve Turnuva Teması çıkmıyordu).
+  ///
+  /// Basketbol: kapı kapalıysa basketbol turnuvaları listeye hiç girmez;
+  /// açıksa seçici yalnız seçili turnuvanın sporundaki turnuvaları gösterir
+  /// (menüdeki Futbol | Basketbol seçimi sporu değiştirir). Basketbol
+  /// turnuvası olmayan kişide liste eskisiyle birebir aynıdır.
   static void _setLeagues(List<LeagueChoice> all) {
-    _allLeagues = all;
-    myLeagues.value = all.length < 2 ? const [] : all;
+    _rawLeagues = all;
+    final gated = _gated(all);
+    _allLeagues = gated;
+    final sport = theme.value?.sport ?? Sport.football;
+    final shown = [
+      for (final c in gated)
+        if (c.sport == sport) c,
+    ];
+    myLeagues.value = shown.length < 2 ? const [] : shown;
+    sportsAvailable.value = {for (final c in gated) c.sport};
   }
 
-  /// Seçilebilir turnuvaların tamamı (tek turnuva da dahil).
+  static void _refilter() => _setLeagues(_rawLeagues);
+
+  static List<LeagueChoice> _gated(List<LeagueChoice> all) => BasketballGate.on
+      ? all
+      : [
+          for (final c in all)
+            if (c.sport != Sport.basketball) c,
+        ];
+
+  /// Kapıdan önceki ham liste (kapı değişince yeniden süzmek için).
+  static List<LeagueChoice> _rawLeagues = const [];
+
+  /// Seçilebilir turnuvaların tamamı (tek turnuva da dahil; kapıya göre
+  /// süzülmüş, iki spor birlikte).
   static List<LeagueChoice> _allLeagues = const [];
+
+  /// Kişinin seçebileceği turnuvaların sporları (menüdeki seçim için).
+  static final sportsAvailable = ValueNotifier<Set<String>>(const {});
+
+  /// Seçili turnuvanın sporu.
+  static String get currentSport => theme.value?.sport ?? Sport.football;
+
+  /// Menüdeki Futbol | Basketbol seçimi: o spordaki turnuvaya geçer (kendi
+  /// turnuvası önce). Turnuva yoksa false.
+  static Future<bool> chooseSport(String sport) async {
+    if (sport == currentSport) return true;
+    final list = [
+      for (final c in _allLeagues)
+        if (c.sport == sport) c,
+    ];
+    if (list.isEmpty) return false;
+    final pick = list.firstWhere((c) => c.isOwn, orElse: () => list.first);
+    await choose(pick.id);
+    return true;
+  }
 
   /// Misafir bir turnuvayı seçip baktığında: uygulama o turnuvaya bürünür.
   /// Giriş yapmış kişide tema kendi turnuvasında kalır.
@@ -380,7 +447,7 @@ class ActiveTournament {
           .from('leagues')
           .select(
             'id, name, short_name, logo_url, theme_primary, theme_secondary, '
-            'instagram_url, facebook_url, youtube_url, website_url',
+            'instagram_url, facebook_url, youtube_url, website_url, sport',
           )
           .eq('id', leagueId!)
           .maybeSingle();
@@ -399,8 +466,12 @@ class ActiveTournament {
     }
     // Bu arada daha yeni bir refresh başladıysa onun sonucu geçerli.
     if (gen != null && gen != _generation) return;
+    final sportChanged =
+        (theme.value?.sport ?? Sport.football) !=
+        (next?.sport ?? Sport.football);
     theme.value = next;
     currentLeagueId.value = (leagueId ?? '').isEmpty ? null : leagueId;
+    if (sportChanged) _refilter();
     // Diğer ekranlar da bu turnuvayla açılsın.
     if (leagueId != null && leagueId.isNotEmpty) {
       GlobalFilter.setLeague(leagueId);
@@ -422,7 +493,11 @@ class LeagueChoice {
     required this.name,
     required this.logoUrl,
     this.isOwn = true,
+    this.sport = Sport.football,
   });
+
+  /// Turnuvanın sporu (leagues.sport).
+  final String sport;
 
   final String id;
   final String name;
