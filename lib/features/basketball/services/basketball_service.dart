@@ -122,6 +122,59 @@ class BasketRules {
   String quarterLabel(int q) => q <= quarters ? '$q. Ç' : 'UZ${q - quarters}';
 }
 
+/// Basketbol mevkileri (players.main_position): sahadaki sıra ve Türkçe ad.
+abstract final class BasketPos {
+  static const all = ['PG', 'SG', 'SF', 'PF', 'C'];
+
+  static const names = {
+    'PG': 'Oyun Kurucu',
+    'SG': 'Şutör Guard',
+    'SF': 'Kısa Forvet',
+    'PF': 'Uzun Forvet',
+    'C': 'Pivot',
+  };
+
+  static bool isBasket(String? p) => p != null && all.contains(p);
+}
+
+/// İlk 5'te bir oyuncu ve oynadığı mevki.
+class BasketStarter {
+  const BasketStarter(this.playerId, this.pos);
+
+  final String playerId;
+  final String pos;
+}
+
+class BasketMeta {
+  const BasketMeta({
+    this.quarter = 0,
+    this.homeStarters = const [],
+    this.awayStarters = const [],
+  });
+
+  final int quarter;
+  final List<BasketStarter> homeStarters;
+  final List<BasketStarter> awayStarters;
+
+  static List<BasketStarter> _list(dynamic v) => [
+    if (v is List)
+      for (final x in v)
+        if (x is Map && x['player_id'] != null)
+          BasketStarter(
+            x['player_id'].toString(),
+            BasketPos.isBasket(x['pos']?.toString())
+                ? x['pos'].toString()
+                : 'SF',
+          ),
+  ];
+
+  factory BasketMeta.fromMap(Map<String, dynamic>? r) => BasketMeta(
+    quarter: (r?['current_quarter'] as num?)?.toInt() ?? 0,
+    homeStarters: _list(r?['home_starters']),
+    awayStarters: _list(r?['away_starters']),
+  );
+}
+
 class BasketTeam {
   const BasketTeam({
     required this.id,
@@ -244,6 +297,30 @@ class BasketballService {
         .eq('match_id', matchId)
         .order('created_at');
     return [for (final r in rows) BasketEvent.fromMap(r)];
+  }
+
+  /// Maç durumu satırı: çeyrek + iki takımın ilk 5'i.
+  static Future<BasketMeta> meta(String matchId) async {
+    final r = await _sb
+        .from('basket_match_meta')
+        .select('current_quarter, home_starters, away_starters')
+        .eq('match_id', matchId)
+        .maybeSingle();
+    return BasketMeta.fromMap(r);
+  }
+
+  /// İlk 5'i kaydeder (yalnız o takımın sütunu).
+  static Future<void> saveStarters(
+    String matchId, {
+    required bool home,
+    required List<BasketStarter> starters,
+  }) async {
+    await _sb.from('basket_match_meta').upsert({
+      'match_id': matchId,
+      home ? 'home_starters' : 'away_starters': [
+        for (final s in starters) {'player_id': s.playerId, 'pos': s.pos},
+      ],
+    });
   }
 
   static Future<int> currentQuarter(String matchId) async {

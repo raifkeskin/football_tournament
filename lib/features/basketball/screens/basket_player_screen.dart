@@ -26,14 +26,6 @@ class _BasketPlayerScreenState extends State<BasketPlayerScreen> {
   late final Future<List<Map<String, dynamic>>> _seasons =
       BasketballService.playerSeasons(widget.player.id);
 
-  static const _positions = {
-    'PG': 'Oyun Kurucu',
-    'SG': 'Şutör Guard',
-    'SF': 'Kısa Forvet',
-    'PF': 'Uzun Forvet',
-    'C': 'Pivot',
-  };
-
   @override
   Widget build(BuildContext context) {
     final p = widget.player;
@@ -162,7 +154,7 @@ class _BasketPlayerScreenState extends State<BasketPlayerScreen> {
                 Text(
                   [
                     if ((p.position ?? '').isNotEmpty)
-                      '${p.position} · ${_positions[p.position] ?? ''}',
+                      '${p.position} · ${BasketPos.names[p.position] ?? ''}',
                     if (p.height != null) '${p.height} cm',
                   ].join('   '),
                   style: const TextStyle(color: Colors.white70),

@@ -10,6 +10,7 @@ import '../../match/models/match.dart';
 import '../services/basketball_service.dart';
 import 'basket_live_entry_screen.dart';
 import 'basket_player_screen.dart';
+import '../widgets/basket_lineup_view.dart';
 
 /// Basketbol maç detayı: skor bandı, çeyrek skorları, Akış / Kutu Skor /
 /// Kadrolar. Futbolun MatchDetailsScreen'i basketbol turnuvasında bunu açar.
@@ -33,6 +34,8 @@ class BasketMatchData {
     required this.events,
     required this.quarter,
     required this.status,
+    this.homeStarters = const [],
+    this.awayStarters = const [],
   });
 
   final MatchModel match;
@@ -44,6 +47,13 @@ class BasketMatchData {
   int quarter;
   String status;
 
+  /// İlk 5 (diziliş); boşsa girilmemiş.
+  List<BasketStarter> homeStarters;
+  List<BasketStarter> awayStarters;
+
+  List<BasketStarter> startersOf(String teamId) =>
+      teamId == match.homeTeamId ? homeStarters : awayStarters;
+
   static Future<BasketMatchData> load(MatchModel m) async {
     final sb = Supabase.instance.client;
     final res = await Future.wait(<Future<dynamic>>[
@@ -51,10 +61,11 @@ class BasketMatchData {
       BasketballService.teams([m.homeTeamId, m.awayTeamId]),
       BasketballService.roster(m.seasonId, [m.homeTeamId, m.awayTeamId]),
       BasketballService.events(m.id),
-      BasketballService.currentQuarter(m.id),
+      BasketballService.meta(m.id),
       sb.from('matches').select('status').eq('id', m.id).maybeSingle(),
     ]);
     final teams = res[1] as Map<String, BasketTeam>;
+    final meta = res[4] as BasketMeta;
     return BasketMatchData(
       match: m,
       rules: res[0] as BasketRules,
@@ -62,7 +73,9 @@ class BasketMatchData {
       away: teams[m.awayTeamId],
       players: res[2] as List<BasketPlayer>,
       events: res[3] as List<BasketEvent>,
-      quarter: res[4] as int,
+      quarter: meta.quarter,
+      homeStarters: meta.homeStarters,
+      awayStarters: meta.awayStarters,
       status: ((res[5] as Map?)?['status'] ?? m.status.name).toString(),
     );
   }
@@ -110,7 +123,7 @@ class BasketMatchData {
 
 class _BasketMatchScreenState extends State<BasketMatchScreen>
     with SingleTickerProviderStateMixin {
-  late final TabController _tabs = TabController(length: 3, vsync: this);
+  late final TabController _tabs = TabController(length: 4, vsync: this);
   BasketMatchData? _data;
   Object? _error;
   Timer? _poll;
@@ -205,6 +218,11 @@ class _BasketMatchScreenState extends State<BasketMatchScreen>
                   children: [
                     _Feed(data: d),
                     _BoxScore(data: d),
+                    BasketLineupView(
+                      data: d,
+                      canEdit: canEnter,
+                      onChanged: () => setState(() {}),
+                    ),
                     _Rosters(data: d),
                   ],
                 ),
@@ -501,6 +519,7 @@ class _TabStrip extends StatelessWidget {
         tabs: const [
           Tab(text: 'Akış', height: 40),
           Tab(text: 'Kutu Skor', height: 40),
+          Tab(text: 'Diziliş', height: 40),
           Tab(text: 'Kadrolar', height: 40),
         ],
       ),
@@ -869,7 +888,10 @@ class BasketPlayerTile extends StatelessWidget {
         ),
         subtitle: Text(
           [
-            if ((p.position ?? '').isNotEmpty) p.position!,
+            if ((p.position ?? '').isNotEmpty)
+              BasketPos.names[p.position] != null
+                  ? '${p.position} · ${BasketPos.names[p.position]}'
+                  : p.position!,
             if (p.height != null) '${p.height} cm',
           ].join(' · '),
           style: const TextStyle(color: Colors.white54),
