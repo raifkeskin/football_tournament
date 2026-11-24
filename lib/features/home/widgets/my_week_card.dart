@@ -109,6 +109,8 @@ class _Today {
     required this.awayId,
     required this.homeName,
     required this.awayName,
+    this.homeShort = '',
+    this.awayShort = '',
     required this.homeLogo,
     required this.awayLogo,
     required this.myTeam,
@@ -138,6 +140,10 @@ class _Today {
   final String awayId;
   final String homeName;
   final String awayName;
+
+  /// Takımın kısa adı (teams.short_name; satırlarda, varsa).
+  final String homeShort;
+  final String awayShort;
   final String homeLogo;
   final String awayLogo;
   final String myTeam;
@@ -191,6 +197,8 @@ class _Today {
       awayId: (away['id'] ?? '').toString(),
       homeName: (home['name'] ?? '').toString(),
       awayName: (away['name'] ?? '').toString(),
+      homeShort: (home['short_name'] ?? '').toString().trim(),
+      awayShort: (away['short_name'] ?? '').toString().trim(),
       homeLogo: (home['logo_url'] ?? '').toString(),
       awayLogo: (away['logo_url'] ?? '').toString(),
       myTeam: (j['my_team'] ?? '').toString(),
@@ -215,6 +223,8 @@ class _Week {
   const _Week({
     this.leagueId = '',
     this.leagueName = '',
+    this.homeShort = '',
+    this.awayShort = '',
     required this.id,
     required this.week,
     required this.mineHome,
@@ -259,6 +269,10 @@ class _Week {
   /// Maçın turnuvası (çoklu turnuvada etiket ve afiş için).
   final String leagueId;
   final String leagueName;
+
+  /// Takımın kısa adı (teams.short_name; satırlarda, varsa).
+  final String homeShort;
+  final String awayShort;
 
   /// Maç kimliği (karta dokununca maç detayı açılır).
   final String id;
@@ -375,8 +389,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
       if (pid != null) {
         _load(pid);
         if (_multi) _loadOthers(pid);
-        if (MyWeekCard.matchDayFor(AppSession.of(context).value) ||
-            _upcoming) {
+        if (MyWeekCard.matchDayFor(AppSession.of(context).value) || _upcoming) {
           _loadToday(pid);
         }
       }
@@ -427,8 +440,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
   /// Bugün ve henüz başlamamış maçlar (başlama saati geçince düşer).
   List<_Today> get _todayVisible {
     final upcoming = _upcoming;
-    if (!upcoming &&
-        !MyWeekCard.matchDayFor(AppSession.of(context).value)) {
+    if (!upcoming && !MyWeekCard.matchDayFor(AppSession.of(context).value)) {
       return const [];
     }
     final now = DateTime.now();
@@ -687,9 +699,13 @@ class _MyWeekCardState extends State<MyWeekCard> {
       shortTeamName((next['home'] ?? '').toString()),
       shortTeamName((next['away'] ?? '').toString()),
     ].where((t) => t.isNotEmpty).join(' – ');
+    String short(Object? id) =>
+        (team[id]?['short_name'] ?? '').toString().trim();
     return _Week(
       leagueId: leagueId,
       leagueName: leagueName,
+      homeShort: short(m['home_team_id']),
+      awayShort: short(m['away_team_id']),
       cards: cards,
       seasonYellows: stat('yellows'),
       seasonReds: stat('reds'),
@@ -825,10 +841,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
   Widget build(BuildContext context) {
     final multi = _multi;
     // Çoklu turnuva: önce seçili turnuva, sonra diğerleri (en yeni maç önce).
-    final weeks = <_Week>[
-      ?_data,
-      if (multi) ..._others,
-    ];
+    final weeks = <_Week>[?_data, if (multi) ..._others];
     // BU HAFTA'da tarih sırası (eşitse seçili turnuva önce); BUGÜN'de
     // seçili turnuva önce.
     final byDate = _upcoming;
@@ -857,9 +870,18 @@ class _MyWeekCardState extends State<MyWeekCard> {
     // manşeti (eski üst alan, aynen); sonra ödül, gol/asist videoları,
     // fotoğraflar. Yalnız gösterilecek bir şey varsa çıkar. Birden fazla
     // turnuvada her sekme turnuva etiketli satırlar / bölümler (alt alta).
-    final withAwards = [for (final w in weeks) if (w.awards.isNotEmpty) w];
-    final withClips = [for (final w in weeks) if (w.clips.isNotEmpty) w];
-    final withPhotos = [for (final w in weeks) if (w.photos.isNotEmpty) w];
+    final withAwards = [
+      for (final w in weeks)
+        if (w.awards.isNotEmpty) w,
+    ];
+    final withClips = [
+      for (final w in weeks)
+        if (w.clips.isNotEmpty) w,
+    ];
+    final withPhotos = [
+      for (final w in weeks)
+        if (w.photos.isNotEmpty) w,
+    ];
     final goals = withClips.fold<int>(0, (a, w) => a + w.goals);
     final assists = withClips.fold<int>(0, (a, w) => a + w.assists);
     final pages = <(String, Widget)>[
@@ -929,287 +951,295 @@ class _MyWeekCardState extends State<MyWeekCard> {
       setState(() => _tab = i);
     }
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-      child: Container(
-        padding: v2
-            ? const EdgeInsets.only(bottom: 14)
-            : const EdgeInsets.symmetric(vertical: 14),
-        clipBehavior: v2 ? Clip.antiAlias : Clip.none,
-        // Yeni ana sayfa: düz koyu zemin, üstte turnuva renginde kişisel
-        // şerit; eskisi yeşil ışıltılı zemin.
-        decoration: v2
-            ? BoxDecoration(
-                color: const Color(0xFF1A2438),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: kAdminAccent.withValues(alpha: 0.45)),
-              )
-            : BoxDecoration(
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: kAdminAccent.withValues(alpha: 0.35)),
-                gradient: const RadialGradient(
-                  center: Alignment.topLeft,
-                  radius: 1.6,
-                  colors: [
-                    Color(0xFF14532D),
-                    Color(0xFF0F2A20),
-                    Color(0xFF1E293B),
-                  ],
-                  stops: [0, 0.45, 1],
+    // Telefonun yazı büyütmesi kartta en çok %115 (düzen bozulmasın).
+    return MediaQuery.withClampedTextScaling(
+      maxScaleFactor: 1.15,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
+        child: Container(
+          padding: v2
+              ? const EdgeInsets.only(bottom: 14)
+              : const EdgeInsets.symmetric(vertical: 14),
+          clipBehavior: v2 ? Clip.antiAlias : Clip.none,
+          // Yeni ana sayfa: düz koyu zemin, üstte turnuva renginde kişisel
+          // şerit; eskisi yeşil ışıltılı zemin.
+          decoration: v2
+              ? BoxDecoration(
+                  color: const Color(0xFF1A2438),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: kAdminAccent.withValues(alpha: 0.45),
+                  ),
+                )
+              : BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: kAdminAccent.withValues(alpha: 0.35),
+                  ),
+                  gradient: const RadialGradient(
+                    center: Alignment.topLeft,
+                    radius: 1.6,
+                    colors: [
+                      Color(0xFF14532D),
+                      Color(0xFF0F2A20),
+                      Color(0xFF1E293B),
+                    ],
+                    stops: [0, 0.45, 1],
+                  ),
                 ),
-              ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (v2)
-              _band(
-                session,
-                right: onToday
-                    ? (today.any(_isToday) ? 'Bugün' : 'Bu hafta')
-                    : (d?.week == null ? '' : '${d!.week}. Hafta'),
-              )
-            else
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                child: Row(
-                  children: [
-                    Text(
-                      'BU HAFTA SEN',
-                      style: TextStyle(
-                        color: _green,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.2,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (v2)
+                _band(
+                  session,
+                  right: onToday
+                      ? (today.any(_isToday) ? 'Bugün' : 'Bu hafta')
+                      : (d?.week == null ? '' : '${d!.week}. Hafta'),
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Row(
+                    children: [
+                      Text(
+                        'BU HAFTA SEN',
+                        style: TextStyle(
+                          color: _green,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.2,
+                        ),
                       ),
-                    ),
-                    // Turnuva adı rozeti satırdaki tüm boş yeri kullanır
-                    // (eskiden Spacer ile yarı yarıya paylaşıp "..." oluyordu);
-                    // yine sığmazsa yazı küçülür, kesilmez.
-                    if (cur != null && cur.leagueName.isNotEmpty) ...[
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              color: _gold,
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerLeft,
-                              child: Text(
-                                cur.leagueName.trUpper,
-                                maxLines: 1,
-                                softWrap: false,
-                                style: const TextStyle(
-                                  fontFamily: 'BarlowCondensed',
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 12,
-                                  letterSpacing: 0.4,
-                                  color: Color(0xFF0B1322),
+                      // Turnuva adı rozeti satırdaki tüm boş yeri kullanır
+                      // (eskiden Spacer ile yarı yarıya paylaşıp "..." oluyordu);
+                      // yine sığmazsa yazı küçülür, kesilmez.
+                      if (cur != null && cur.leagueName.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: _gold,
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: Text(
+                                  cur.leagueName.trUpper,
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  style: const TextStyle(
+                                    fontFamily: 'BarlowCondensed',
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 12,
+                                    letterSpacing: 0.4,
+                                    color: Color(0xFF0B1322),
+                                  ),
                                 ),
                               ),
                             ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                    ] else
-                      const Spacer(),
-                    if (onToday)
-                      const Text(
-                        'Bugün',
-                        style: TextStyle(color: Colors.white60, fontSize: 12),
-                      )
-                    else if (d?.week != null)
-                      Text(
-                        '${d!.week}. Hafta',
-                        style: const TextStyle(
-                          color: Colors.white60,
-                          fontSize: 12,
+                        const SizedBox(width: 8),
+                      ] else
+                        const Spacer(),
+                      if (onToday)
+                        const Text(
+                          'Bugün',
+                          style: TextStyle(color: Colors.white60, fontSize: 12),
+                        )
+                      else if (d?.week != null)
+                        Text(
+                          '${d!.week}. Hafta',
+                          style: const TextStyle(
+                            color: Colors.white60,
+                            fontSize: 12,
+                          ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            if (pages.length > 1) ...[
-              SizedBox(height: v2 ? 12 : 10),
-              SizedBox(
-                height: 30,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  itemCount: pages.length,
-                  separatorBuilder: (_, _) => const SizedBox(width: 6),
-                  itemBuilder: (_, i) => GestureDetector(
-                    onTap: () => go(i),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: i == tab
-                            ? kAdminAccent
-                            : Colors.white.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(15),
-                      ),
-                      child: Text(
-                        pages[i].$1,
-                        style: TextStyle(
-                          fontFamily: 'BarlowCondensed',
-                          fontWeight: FontWeight.w800,
-                          fontSize: 13,
-                          letterSpacing: 0.8,
-                          color: i == tab ? kAdminOnAccent : Colors.white70,
+              if (pages.length > 1) ...[
+                SizedBox(height: v2 ? 12 : 10),
+                SizedBox(
+                  height: 30,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    itemCount: pages.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 6),
+                    itemBuilder: (_, i) => GestureDetector(
+                      onTap: () => go(i),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: i == tab
+                              ? kAdminAccent
+                              : Colors.white.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(15),
+                        ),
+                        child: Text(
+                          pages[i].$1,
+                          style: TextStyle(
+                            fontFamily: 'BarlowCondensed',
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13,
+                            letterSpacing: 0.8,
+                            color: i == tab ? kAdminOnAccent : Colors.white70,
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ],
-            const SizedBox(height: 12),
-            // Sayfa boyu içeriğe göre; yana kaydırınca sekme değişir.
-            GestureDetector(
-              behavior: HitTestBehavior.translucent,
-              onHorizontalDragEnd: pages.length < 2
-                  ? null
-                  : (e) {
-                      final v = e.primaryVelocity ?? 0;
-                      if (v < -200) go(tab + 1);
-                      if (v > 200) go(tab - 1);
-                    },
-              child: AnimatedSize(
-                duration: const Duration(milliseconds: 200),
-                alignment: Alignment.topCenter,
-                child: Padding(
-                  key: ValueKey(pages[tab].$1),
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  child: pages[tab].$2,
-                ),
-              ),
-            ),
-            if (pages.length > 1) ...[
-              const SizedBox(height: 10),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  for (var i = 0; i < pages.length; i++)
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      margin: const EdgeInsets.symmetric(horizontal: 3),
-                      width: i == tab ? 16 : 6,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        color: i == tab ? kAdminAccent : Colors.white24,
-                        borderRadius: BorderRadius.circular(3),
-                      ),
-                    ),
-                ],
-              ),
-            ],
-            if (strip.isNotEmpty) ...[
+              ],
               const SizedBox(height: 12),
-              if (stripLeague.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
-                  child: Text(
-                    '${stripLeague.trUpper} · SEZON',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white54,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.1,
-                    ),
+              // Sayfa boyu içeriğe göre; yana kaydırınca sekme değişir.
+              GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onHorizontalDragEnd: pages.length < 2
+                    ? null
+                    : (e) {
+                        final v = e.primaryVelocity ?? 0;
+                        if (v < -200) go(tab + 1);
+                        if (v > 200) go(tab - 1);
+                      },
+                child: AnimatedSize(
+                  duration: const Duration(milliseconds: 200),
+                  alignment: Alignment.topCenter,
+                  child: Padding(
+                    key: ValueKey(pages[tab].$1),
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: pages[tab].$2,
                   ),
                 ),
-              Container(
-                margin: const EdgeInsets.symmetric(horizontal: 14),
-                padding: const EdgeInsets.only(top: 10),
-                decoration: BoxDecoration(
-                  border: Border(
-                    top: BorderSide(
-                      color: Colors.white.withValues(alpha: 0.09),
-                    ),
-                  ),
-                ),
-                child: Row(
+              ),
+              if (pages.length > 1) ...[
+                const SizedBox(height: 10),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    for (final s in strip)
-                      Expanded(
-                        child: Column(
-                          children: [
-                            Text(
-                              s.$1,
-                              style: const TextStyle(
-                                fontFamily: 'BarlowCondensed',
-                                fontWeight: FontWeight.w800,
-                                fontSize: 22,
-                                height: 1,
-                                color: Colors.white,
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              s.$2,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white60,
-                                fontSize: 11,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    if (stripCards.$1 > 0 || stripCards.$2 > 0)
-                      Expanded(
-                        child: Column(
-                          children: [
-                            SizedBox(
-                              height: 22,
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  if (stripCards.$1 > 0)
-                                    _cardCount(false, stripCards.$1),
-                                  if (stripCards.$1 > 0 && stripCards.$2 > 0)
-                                    const SizedBox(width: 8),
-                                  if (stripCards.$2 > 0)
-                                    _cardCount(true, stripCards.$2),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            const Text(
-                              'Kart',
-                              style: TextStyle(
-                                color: Colors.white60,
-                                fontSize: 11,
-                              ),
-                            ),
-                          ],
+                    for (var i = 0; i < pages.length; i++)
+                      AnimatedContainer(
+                        duration: const Duration(milliseconds: 200),
+                        margin: const EdgeInsets.symmetric(horizontal: 3),
+                        width: i == tab ? 16 : 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: i == tab ? kAdminAccent : Colors.white24,
+                          borderRadius: BorderRadius.circular(3),
                         ),
                       ),
                   ],
                 ),
-              ),
+              ],
+              if (strip.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                if (stripLeague.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
+                    child: Text(
+                      '${stripLeague.trUpper} · SEZON',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white54,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.1,
+                      ),
+                    ),
+                  ),
+                Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 14),
+                  padding: const EdgeInsets.only(top: 10),
+                  decoration: BoxDecoration(
+                    border: Border(
+                      top: BorderSide(
+                        color: Colors.white.withValues(alpha: 0.09),
+                      ),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      for (final s in strip)
+                        Expanded(
+                          child: Column(
+                            children: [
+                              Text(
+                                s.$1,
+                                style: const TextStyle(
+                                  fontFamily: 'BarlowCondensed',
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 22,
+                                  height: 1,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                s.$2,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white60,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (stripCards.$1 > 0 || stripCards.$2 > 0)
+                        Expanded(
+                          child: Column(
+                            children: [
+                              SizedBox(
+                                height: 22,
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    if (stripCards.$1 > 0)
+                                      _cardCount(false, stripCards.$1),
+                                    if (stripCards.$1 > 0 && stripCards.$2 > 0)
+                                      const SizedBox(width: 8),
+                                    if (stripCards.$2 > 0)
+                                      _cardCount(true, stripCards.$2),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              const Text(
+                                'Kart',
+                                style: TextStyle(
+                                  color: Colors.white60,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+              // Maç günü afişleri yalnız bugünkü maçta (BU HAFTA'da ileri
+              // tarihli maç seçiliyken afiş şeridi yok).
+              if (cur != null)
+                (_isToday(cur) && MyWeekCard.matchDayFor(session)
+                    ? _matchDayStrip(cur)
+                    : const SizedBox.shrink())
+              else if (d != null && MyWeekCard.posterFor(session))
+                _posterStrip(d),
             ],
-            // Maç günü afişleri yalnız bugünkü maçta (BU HAFTA'da ileri
-            // tarihli maç seçiliyken afiş şeridi yok).
-            if (cur != null)
-              (_isToday(cur) && MyWeekCard.matchDayFor(session)
-                  ? _matchDayStrip(cur)
-                  : const SizedBox.shrink())
-            else if (d != null && MyWeekCard.posterFor(session))
-              _posterStrip(d),
-          ],
+          ),
         ),
       ),
     );
@@ -1218,10 +1248,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
   /// Yeni ana sayfa: kartın üstünde turnuva renginde kişisel şerit:
   /// fotoğraf (yoksa baş harfler), ad, "BU HAFTA SEN · SANA ÖZEL"; sağda
   /// hafta (bugün maçı varsa turnuva adı ya da "Bugün"). Dokununca Profil.
-  Widget _band(
-    AppSessionState session, {
-    required String right,
-  }) {
+  Widget _band(AppSessionState session, {required String right}) {
     final t = ActiveTournament.theme.value;
     final p = t?.primary ?? const Color(0xFF0F766E);
     final pd = t?.primaryDark ?? const Color(0xFF064E3B);
@@ -1408,23 +1435,24 @@ class _MyWeekCardState extends State<MyWeekCard> {
         Container(
           width: 7,
           height: 7,
-          decoration: const BoxDecoration(
-            color: _gold,
-            shape: BoxShape.circle,
-          ),
+          decoration: const BoxDecoration(color: _gold, shape: BoxShape.circle),
         ),
         const SizedBox(width: 6),
+        // Ad kesilmez: sığmazsa küçülür.
         Expanded(
-          child: Text(
-            name.isEmpty ? 'TURNUVA' : name.trUpper,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontFamily: 'BarlowCondensed',
-              fontWeight: FontWeight.w800,
-              fontSize: 13,
-              letterSpacing: 0.5,
-              color: _gold,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              name.isEmpty ? 'TURNUVA' : name.trUpper,
+              maxLines: 1,
+              style: const TextStyle(
+                fontFamily: 'BarlowCondensed',
+                fontWeight: FontWeight.w800,
+                fontSize: 13,
+                letterSpacing: 0.5,
+                color: _gold,
+              ),
             ),
           ),
         ),
@@ -1439,6 +1467,21 @@ class _MyWeekCardState extends State<MyWeekCard> {
       ],
     ),
   );
+
+  /// Etiketin altında küçük gri satır (hafta · saha); sığmazsa "…".
+  Widget _infoLine(String text) => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Text(
+      text,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(color: Colors.white60, fontSize: 11.5),
+    ),
+  );
+
+  /// Satır ortası (saat / skor) genişliği: ekrana göre.
+  double get _centerWidth =>
+      (MediaQuery.sizeOf(context).width * 0.2).clamp(64.0, 92.0);
 
   /// Sekme içeriği turnuva turnuva alt alta; tek turnuvada etiket yok.
   Widget _sections(List<_Week> list, Widget Function(_Week) body) {
@@ -1488,19 +1531,8 @@ class _MyWeekCardState extends State<MyWeekCard> {
     required String awayLogo,
     required Widget center,
   }) {
-    Widget name(String n, TextAlign align) => Text(
-      shortTeamName(n).trUpper,
-      maxLines: 2,
-      textAlign: align,
-      overflow: TextOverflow.ellipsis,
-      style: const TextStyle(
-        fontFamily: 'BarlowCondensed',
-        fontWeight: FontWeight.w800,
-        fontSize: 14,
-        height: 1.05,
-        color: Colors.white,
-      ),
-    );
+    Widget name(String n, TextAlign align) =>
+        _FitName(text: shortTeamName(n).trUpper, align: align);
     return Row(
       children: [
         _crest(homeLogo, 30),
@@ -1578,58 +1610,61 @@ class _MyWeekCardState extends State<MyWeekCard> {
       if (t.pitch.isNotEmpty) t.pitch,
     ].join(' · ');
     final center = SizedBox(
-      width: 76,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (live != null) ...[
-            Text(
-              live.$3 == MatchStatus.halftime ? '● DEVRE' : '● CANLI',
-              style: const TextStyle(
-                fontFamily: 'BarlowCondensed',
-                fontWeight: FontWeight.w800,
-                fontSize: 11,
-                letterSpacing: 1.2,
-                color: Color(0xFFEF4444),
-              ),
-            ),
-            Text(
-              '${live.$1} – ${live.$2}',
-              style: const TextStyle(
-                fontFamily: 'BarlowCondensed',
-                fontWeight: FontWeight.w800,
-                fontSize: 24,
-                height: 1.05,
-                color: Colors.white,
-                fontFeatures: [FontFeature.tabularFigures()],
-              ),
-            ),
-          ] else ...[
-            Text(
-              t.time.isEmpty ? '--:--' : t.time,
-              style: const TextStyle(
-                fontFamily: 'BarlowCondensed',
-                fontWeight: FontWeight.w800,
-                fontSize: 24,
-                height: 1.05,
-                color: Colors.white,
-              ),
-            ),
-            if ((_isToday(t) ? cd : _dateText(t)).isNotEmpty)
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  _isToday(t) ? cd : _dateText(t),
-                  maxLines: 1,
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 10.5,
-                    fontFeatures: [FontFeature.tabularFigures()],
-                  ),
+      width: _centerWidth,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (live != null) ...[
+              Text(
+                live.$3 == MatchStatus.halftime ? '● DEVRE' : '● CANLI',
+                style: const TextStyle(
+                  fontFamily: 'BarlowCondensed',
+                  fontWeight: FontWeight.w800,
+                  fontSize: 11,
+                  letterSpacing: 1.2,
+                  color: Color(0xFFEF4444),
                 ),
               ),
+              Text(
+                '${live.$1} – ${live.$2}',
+                style: const TextStyle(
+                  fontFamily: 'BarlowCondensed',
+                  fontWeight: FontWeight.w800,
+                  fontSize: 24,
+                  height: 1.05,
+                  color: Colors.white,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+            ] else ...[
+              Text(
+                t.time.isEmpty ? '--:--' : t.time,
+                style: const TextStyle(
+                  fontFamily: 'BarlowCondensed',
+                  fontWeight: FontWeight.w800,
+                  fontSize: 24,
+                  height: 1.05,
+                  color: Colors.white,
+                ),
+              ),
+              if ((_isToday(t) ? cd : _dateText(t)).isNotEmpty)
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    _isToday(t) ? cd : _dateText(t),
+                    maxLines: 1,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 10.5,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+            ],
           ],
-        ],
+        ),
       ),
     );
     return _rowBox(
@@ -1650,15 +1685,16 @@ class _MyWeekCardState extends State<MyWeekCard> {
               children: [
                 _dayChip(t),
                 const SizedBox(width: 6),
-                Expanded(child: _leagueLabel(t.leagueName, trailing: info)),
+                Expanded(child: _leagueLabel(t.leagueName)),
               ],
             )
           else
-            _leagueLabel(t.leagueName, trailing: info),
+            _leagueLabel(t.leagueName),
+          if (info.isNotEmpty) _infoLine(info),
           _pairRow(
-            homeName: t.homeName,
+            homeName: t.homeShort.isNotEmpty ? t.homeShort : t.homeName,
             homeLogo: t.homeLogo,
-            awayName: t.awayName,
+            awayName: t.awayShort.isNotEmpty ? t.awayShort : t.awayName,
             awayLogo: t.awayLogo,
             center: center,
           ),
@@ -1706,22 +1742,25 @@ class _MyWeekCardState extends State<MyWeekCard> {
             trailing: d.week == null ? '' : '${d.week}. hafta',
           ),
           _pairRow(
-            homeName: d.homeName,
+            homeName: d.homeShort.isNotEmpty ? d.homeShort : d.homeName,
             homeLogo: d.homeLogo,
-            awayName: d.awayName,
+            awayName: d.awayShort.isNotEmpty ? d.awayShort : d.awayName,
             awayLogo: d.awayLogo,
             center: SizedBox(
-              width: 76,
-              child: Text(
-                '${d.hs} – ${d.as}',
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  fontFamily: 'BarlowCondensed',
-                  fontWeight: FontWeight.w800,
-                  fontSize: 26,
-                  height: 1.05,
-                  color: Colors.white,
-                  fontFeatures: [FontFeature.tabularFigures()],
+              width: _centerWidth,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  '${d.hs} – ${d.as}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontFamily: 'BarlowCondensed',
+                    fontWeight: FontWeight.w800,
+                    fontSize: 26,
+                    height: 1.05,
+                    color: Colors.white,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
                 ),
               ),
             ),
@@ -1893,7 +1932,9 @@ class _MyWeekCardState extends State<MyWeekCard> {
 
   static bool _isToday(_Today t) {
     final n = DateTime.now();
-    return t.date.year == n.year && t.date.month == n.month && t.date.day == n.day;
+    return t.date.year == n.year &&
+        t.date.month == n.month &&
+        t.date.day == n.day;
   }
 
   static const _dayNames = [
@@ -1940,13 +1981,15 @@ class _MyWeekCardState extends State<MyWeekCard> {
     if (left.isNegative) return '';
     if (!_isToday(t)) {
       final days = DateTime(k.year, k.month, k.day)
-          .difference(DateTime.now().copyWith(
-            hour: 0,
-            minute: 0,
-            second: 0,
-            millisecond: 0,
-            microsecond: 0,
-          ))
+          .difference(
+            DateTime.now().copyWith(
+              hour: 0,
+              minute: 0,
+              second: 0,
+              millisecond: 0,
+              microsecond: 0,
+            ),
+          )
           .inDays;
       return days <= 1 ? 'Yarın' : '$days gün kaldı';
     }
@@ -1961,19 +2004,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
       children: [
         _crest(logo, 46),
         const SizedBox(height: 5),
-        Text(
-          shortTeamName(name).trUpper,
-          maxLines: 2,
-          textAlign: TextAlign.center,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            fontFamily: 'BarlowCondensed',
-            fontWeight: FontWeight.w800,
-            fontSize: 13,
-            height: 1.05,
-            color: Colors.white,
-          ),
-        ),
+        _FitName(text: shortTeamName(name).trUpper, align: TextAlign.center),
       ],
     );
     final cd = _countdown(t);
@@ -3858,6 +3889,70 @@ class _MatchPhotoGalleryState extends State<_MatchPhotoGallery> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// Takım adı: en çok iki satır, yalnız kelime aralarından bölünür; bir
+/// kelime satıra sığmıyorsa ya da iki satırı aşıyorsa yazı küçülür.
+class _FitName extends StatelessWidget {
+  const _FitName({required this.text, required this.align});
+
+  final String text;
+  final TextAlign align;
+
+  static const _sizes = [14.0, 13.0, 12.0, 11.0, 10.0, 9.0];
+
+  TextStyle _style(double size) => TextStyle(
+    fontFamily: 'BarlowCondensed',
+    fontWeight: FontWeight.w800,
+    fontSize: size,
+    height: 1.05,
+    color: Colors.white,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final dir = Directionality.of(context);
+    final words = text.split(RegExp(r'\s+')).where((w) => w.isNotEmpty);
+    return LayoutBuilder(
+      builder: (context, c) {
+        final max = c.maxWidth;
+        var size = _sizes.last;
+        if (max.isFinite) {
+          for (final s in _sizes) {
+            final style = _style(s);
+            final wordsFit = words.every((w) {
+              final tp = TextPainter(
+                text: TextSpan(text: w, style: style),
+                textDirection: dir,
+                textScaler: scaler,
+                maxLines: 1,
+              )..layout();
+              return tp.width <= max;
+            });
+            if (!wordsFit) continue;
+            final tp = TextPainter(
+              text: TextSpan(text: text, style: style),
+              textDirection: dir,
+              textScaler: scaler,
+              maxLines: 2,
+            )..layout(maxWidth: max);
+            if (!tp.didExceedMaxLines) {
+              size = s;
+              break;
+            }
+          }
+        }
+        return Text(
+          text,
+          maxLines: 2,
+          textAlign: align,
+          overflow: TextOverflow.ellipsis,
+          style: _style(size),
+        );
+      },
     );
   }
 }
