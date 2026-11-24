@@ -943,7 +943,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
         ? _todaySeasonItems(cur)
         : (d == null ? const <(String, String)>[] : _seasonItems(d));
     final mdPoster =
-        cur != null && _isToday(cur) && MyWeekCard.matchDayFor(session);
+        cur != null && _posterDay(cur) && MyWeekCard.matchDayFor(session);
     final resultPoster = MyWeekCard.posterFor(session);
     // Şerit hangi turnuvanın sezonu: birden fazla turnuva varken yazılır.
     final stripLeague = cur != null
@@ -1744,7 +1744,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
             awayLogo: t.awayLogo,
             center: center,
           ),
-          if (selected && _tagToday && _isToday(t)) _posterTag(),
+          if (selected && _tagToday && _posterDay(t)) _posterTag(),
         ],
       ),
     );
@@ -1983,6 +1983,14 @@ class _MyWeekCardState extends State<MyWeekCard> {
     return t.date.year == n.year &&
         t.date.month == n.month &&
         t.date.day == n.day;
+  }
+
+  /// Maç öncesi afişi: maç günü ve bir gün önce.
+  static bool _posterDay(_Today t) {
+    final n = DateTime.now();
+    final d = DateTime(t.date.year, t.date.month, t.date.day);
+    final diff = d.difference(DateTime(n.year, n.month, n.day)).inDays;
+    return diff == 0 || diff == 1;
   }
 
   static const _dayNames = [
@@ -2700,6 +2708,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
       form: t.form,
       teamPlayed: t.teamPlayed,
       teamPoints: t.teamPoints,
+      badge: _isToday(t) ? 'BUGÜN' : 'YARIN',
     );
   }
 

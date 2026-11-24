@@ -39,7 +39,11 @@ class MatchDayPosterData {
     this.form = const [],
     this.teamPlayed = 0,
     this.teamPoints = 0,
+    this.badge = 'BUGÜN',
   });
+
+  /// Gün rozeti: maç günü "BUGÜN", bir gün önce "YARIN".
+  final String badge;
 
   final String leagueName;
   final String leagueLogo;
@@ -313,7 +317,7 @@ class MatchDayTicketPoster extends StatelessWidget {
                           ),
                           SizedBox(height: 1.2 * u),
                           Text(
-                            d.time.isEmpty ? 'BUGÜN' : d.time,
+                            d.time.isEmpty ? d.badge : d.time,
                             style: _cond(12 * u),
                           ),
                           if (d.pitch.isNotEmpty) ...[
@@ -511,7 +515,7 @@ class MatchDayTeamPoster extends StatelessWidget {
                         ),
                         child: Text(
                           [
-                            'BUGÜN',
+                            d.badge,
                             if (d.week != null) '${d.week}. HAFTA',
                           ].join(' · '),
                           style: _cond(

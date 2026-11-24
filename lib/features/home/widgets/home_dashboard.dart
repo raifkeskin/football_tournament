@@ -2743,29 +2743,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
     final info = _esameInfo(session, d, match);
     final managedTeamId = info.managedTeamId;
     final accent = DashColors.accent();
-    if (managedTeamId == null) {
-      if (info.esameOpen) return null;
-      return Row(
-        children: [
-          const Icon(
-            Icons.lock_clock_rounded,
-            size: 16,
-            color: DashColors.muted,
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              info.esame,
-              style: _barlow(
-                size: 12.5,
-                weight: FontWeight.w700,
-                color: DashColors.muted,
-              ),
-            ),
-          ),
-        ],
-      );
-    }
+    // Esame bilgisi yalnız takım sorumlusuna.
+    if (managedTeamId == null) return null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
