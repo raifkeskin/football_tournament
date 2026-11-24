@@ -99,7 +99,9 @@ class ProStandings {
   /// Listelenecek ligler: sabitler + tablosu gelen isteğe bağlılar.
   static List<ProLeague> get shownLeagues => [
     for (final l in leagues)
-      if (l.always || (table.value?[l.id]?.isNotEmpty ?? false)) l,
+      if (AppSettings.proLeagueOn(l.id) &&
+          (l.always || (table.value?[l.id]?.isNotEmpty ?? false)))
+        l,
   ];
 
   /// Lig id → sıralı tablo. Null: henüz okunmadı.
@@ -263,7 +265,11 @@ class ProStandingsScreen extends StatefulWidget {
 }
 
 class _ProStandingsScreenState extends State<ProStandingsScreen> {
-  late int _league = widget.leagueId ?? ProStandings.shownLeagues.first.id;
+  late int _league =
+      widget.leagueId ??
+      (ProStandings.shownLeagues.isEmpty
+          ? ProStandings.leagues.first.id
+          : ProStandings.shownLeagues.first.id);
 
   @override
   void initState() {
