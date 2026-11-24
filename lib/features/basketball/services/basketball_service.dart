@@ -241,6 +241,9 @@ class BasketStandingRow {
   int pointsAgainst = 0;
   int points = 0;
 
+  /// Son maçlar (eskiden yeniye): true galibiyet.
+  final List<bool> form = [];
+
   int get diff => pointsFor - pointsAgainst;
 }
 
@@ -498,11 +501,16 @@ class BasketballService {
           .eq('group_id', groupId),
       _sb
           .from('matches')
-          .select('home_team_id, away_team_id, home_score, away_score')
+          .select(
+            'home_team_id, away_team_id, home_score, away_score, '
+            'match_date, match_time',
+          )
           .eq('season_id', seasonId)
           .eq('group_id', groupId)
           .eq('status', 'finished')
-          .isFilter('deleted_at', null),
+          .isFilter('deleted_at', null)
+          .order('match_date')
+          .order('match_time'),
     ]);
     final r = res[0] as BasketRules;
     final teamIds = [for (final x in res[1] as List) x['team_id'].toString()];
@@ -526,6 +534,10 @@ class BasketballService {
         ..played += 1
         ..pointsFor += as
         ..pointsAgainst += hs;
+      if (hs != as) {
+        h.form.add(hs > as);
+        a.form.add(as > hs);
+      }
       if (hs > as) {
         h
           ..won += 1

@@ -6,6 +6,7 @@ import '../services/basketball_service.dart';
 import 'basket_match_screen.dart';
 import 'basket_player_screen.dart';
 import 'basket_rules_screen.dart';
+import '../../team/screens/team_squad_screen.dart';
 
 /// Basketbol puan durumu (Turnuva Sayfası sekmesi): O-G-M, atılan / yenen,
 /// averaj, puan. Puanlar ve eşitlik kuralı sezonun basketbol kurallarından.
@@ -63,93 +64,88 @@ class _BasketStandingsViewState extends State<BasketStandingsView> {
             );
           }
           final (rows, rules) = data;
-          const head = TextStyle(
-            color: Colors.white54,
-            fontSize: 11,
-            fontWeight: FontWeight.w800,
-          );
-          const num = TextStyle(
-            color: Colors.white,
-            fontSize: 13,
-            fontFeatures: [FontFeature.tabularFigures()],
-          );
-          Widget c(String v, {double w = 30, TextStyle s = num}) => SizedBox(
-            width: w,
-            child: Text(v, textAlign: TextAlign.center, style: s),
-          );
+          final focus = AppSession.of(
+            context,
+          ).value.managedTeams.map((t) => t.teamId).toSet();
           return ListView(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 120),
+            padding: const EdgeInsets.fromLTRB(4, 10, 4, 120),
             children: [
               Container(
-                padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
+                clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
-                  color: const Color(0xFF1E293B),
-                  borderRadius: BorderRadius.circular(14),
+                  color: Colors.black.withValues(alpha: 0.45),
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.08),
+                  ),
                 ),
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
-                      children: [
-                        c('#', w: 22, s: head),
-                        const Expanded(child: Text('TAKIM', style: head)),
-                        c('O', s: head),
-                        c('G', s: head),
-                        c('M', s: head),
-                        c('AV', w: 40, s: head),
-                        c('P', w: 30, s: head),
-                      ],
+                    Container(
+                      color: Colors.white.withValues(alpha: 0.04),
+                      padding: const EdgeInsets.fromLTRB(6, 8, 10, 8),
+                      child: const _HeaderRow(),
                     ),
-                    const Divider(color: Colors.white10),
                     for (var i = 0; i < rows.length; i++)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 7),
-                        child: Row(
-                          children: [
-                            c(
-                              '${i + 1}',
-                              w: 22,
-                              s: num.copyWith(color: Colors.white54),
-                            ),
-                            TeamCrest(team: rows[i].team, size: 22),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                rows[i].team.name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w600,
+                      _StandingRow(
+                        rank: i + 1,
+                        row: rows[i],
+                        leader: i == 0 && rows[i].played > 0,
+                        highlight: focus.contains(rows[i].team.id),
+                        odd: i.isOdd,
+                        onTap: widget.leagueId == null
+                            ? null
+                            : () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  settings: const RouteSettings(
+                                    name: 'TeamSquadScreen',
+                                  ),
+                                  builder: (_) => TeamSquadScreen(
+                                    teamId: rows[i].team.id,
+                                    tournamentId: widget.leagueId!,
+                                    teamName: rows[i].team.name,
+                                    teamLogoUrl: rows[i].team.logoUrl,
+                                  ),
                                 ),
                               ),
-                            ),
-                            c('${rows[i].played}'),
-                            c('${rows[i].won}'),
-                            c('${rows[i].lost}'),
-                            c(
-                              rows[i].diff > 0
-                                  ? '+${rows[i].diff}'
-                                  : '${rows[i].diff}',
-                              w: 40,
-                            ),
-                            c(
-                              '${rows[i].points}',
-                              s: num.copyWith(
-                                fontWeight: FontWeight.w900,
-                                color: kAdminAccent,
-                              ),
-                            ),
-                          ],
-                        ),
                       ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+                      child: Wrap(
+                        spacing: 14,
+                        runSpacing: 6,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          _Dot(color: kAdminAccent, label: 'Galibiyet'),
+                          const _Dot(
+                            color: Color(0xFFF87171),
+                            label: 'Mağlubiyet',
+                          ),
+                          Text(
+                            'O: Oynanan  G: Galibiyet  M: Mağlubiyet  '
+                            'AS: Atılan sayı  YS: Yenilen sayı  AV: Averaj',
+                            style: TextStyle(
+                              color: const Color(
+                                0xFF94A3B8,
+                              ).withValues(alpha: 0.8),
+                              fontSize: 10,
+                            ),
+                          ),
+                          Text(
+                            'Galibiyet ${rules.winPoints}, mağlubiyet '
+                            '${rules.lossPoints} puan. Eşitlikte '
+                            '${rules.tiebreak == 'h2h' ? 'önce ikili, sonra genel averaj' : 'önce genel, sonra ikili averaj'}.',
+                            style: const TextStyle(
+                              color: Colors.white38,
+                              fontSize: 10.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                'Galibiyet ${rules.winPoints}, mağlubiyet ${rules.lossPoints} puan. '
-                'Eşitlikte ${rules.tiebreak == 'h2h' ? 'önce ikili averaj, sonra genel averaj' : 'önce genel averaj, sonra ikili averaj'}.',
-                style: const TextStyle(color: Colors.white38, fontSize: 11.5),
               ),
               if (AppSession.of(context).value.canManageLeague(widget.leagueId))
                 Align(
@@ -175,6 +171,227 @@ class _BasketStandingsViewState extends State<BasketStandingsView> {
       ),
     );
   }
+}
+
+// Sütun genişlikleri (başlık ve satır ortak).
+const _wRank = 26.0;
+const _wStat = 24.0;
+const _wBig = 32.0;
+const _wPts = 30.0;
+
+class _HeaderRow extends StatelessWidget {
+  const _HeaderRow();
+
+  @override
+  Widget build(BuildContext context) {
+    const st = TextStyle(
+      color: Color(0xFF94A3B8),
+      fontSize: 11,
+      fontWeight: FontWeight.w800,
+      letterSpacing: 0.3,
+    );
+    Widget c(String t, double w) => SizedBox(
+      width: w,
+      child: Text(t, textAlign: TextAlign.center, style: st),
+    );
+    return Row(
+      children: [
+        c('#', _wRank),
+        const SizedBox(width: 6),
+        const Expanded(child: Text('TAKIM', style: st)),
+        c('O', _wStat),
+        c('G', _wStat),
+        c('M', _wStat),
+        c('AS', _wBig),
+        c('YS', _wBig),
+        c('AV', _wBig),
+        c('P', _wPts),
+      ],
+    );
+  }
+}
+
+class _StandingRow extends StatelessWidget {
+  const _StandingRow({
+    required this.rank,
+    required this.row,
+    required this.leader,
+    required this.highlight,
+    required this.odd,
+    this.onTap,
+  });
+
+  final int rank;
+  final BasketStandingRow row;
+  final bool leader;
+  final bool highlight;
+  final bool odd;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    const num = TextStyle(
+      color: Colors.white,
+      fontSize: 13.5,
+      fontFeatures: [FontFeature.tabularFigures()],
+    );
+    Widget c(String t, double w, {TextStyle style = num}) => SizedBox(
+      width: w,
+      child: Text(t, textAlign: TextAlign.center, style: style),
+    );
+    final form = row.form.length > 5
+        ? row.form.sublist(row.form.length - 5)
+        : row.form;
+    return Material(
+      color: highlight
+          ? kAdminAccent.withValues(alpha: 0.14)
+          : odd
+          ? Colors.white.withValues(alpha: 0.025)
+          : Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          decoration: BoxDecoration(
+            border: Border(
+              left: BorderSide(
+                color: leader ? kAdminAccent : Colors.transparent,
+                width: 3,
+              ),
+              top: BorderSide(color: Colors.white.withValues(alpha: 0.05)),
+            ),
+          ),
+          padding: const EdgeInsets.fromLTRB(3, 9, 10, 9),
+          child: Row(
+            children: [
+              SizedBox(
+                width: _wRank,
+                child: Center(
+                  child: leader
+                      ? Container(
+                          width: 22,
+                          height: 22,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: kAdminAccent,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Text(
+                            '$rank',
+                            style: TextStyle(
+                              color: kAdminOnAccent,
+                              fontWeight: FontWeight.w900,
+                              fontSize: 12,
+                            ),
+                          ),
+                        )
+                      : Text(
+                          '$rank',
+                          style: const TextStyle(
+                            color: Color(0xFF94A3B8),
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              TeamCrest(team: row.team, size: 26),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      row.team.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                    if (form.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          for (final w in form)
+                            Container(
+                              width: 7,
+                              height: 7,
+                              margin: const EdgeInsets.only(right: 3),
+                              decoration: BoxDecoration(
+                                color: w
+                                    ? kAdminAccent
+                                    : const Color(0xFFF87171),
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              c('${row.played}', _wStat),
+              c('${row.won}', _wStat),
+              c('${row.lost}', _wStat),
+              c(
+                '${row.pointsFor}',
+                _wBig,
+                style: num.copyWith(fontSize: 12, color: Colors.white70),
+              ),
+              c(
+                '${row.pointsAgainst}',
+                _wBig,
+                style: num.copyWith(fontSize: 12, color: Colors.white70),
+              ),
+              c(
+                row.diff > 0 ? '+${row.diff}' : '${row.diff}',
+                _wBig,
+                style: num.copyWith(
+                  fontSize: 12.5,
+                  color: row.diff > 0
+                      ? kAdminAccent
+                      : row.diff < 0
+                      ? const Color(0xFFF87171)
+                      : Colors.white70,
+                ),
+              ),
+              c(
+                '${row.points}',
+                _wPts,
+                style: num.copyWith(fontWeight: FontWeight.w900, fontSize: 15),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Dot extends StatelessWidget {
+  const _Dot({required this.color, required this.label});
+
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Container(
+        width: 8,
+        height: 8,
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      ),
+      const SizedBox(width: 5),
+      Text(
+        label,
+        style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 10.5),
+      ),
+    ],
+  );
 }
 
 /// Basketbol liderleri (İstatistik sekmesi): sayı, ribaund, asist, üçlük.

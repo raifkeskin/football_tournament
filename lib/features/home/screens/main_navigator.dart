@@ -312,6 +312,7 @@ class _MainNavigatorState extends State<MainNavigator> {
           session: session.value,
           loggedIn: loggedIn,
           v2: MenuV2.on(isAdmin: session.value.isAdmin),
+          onSportSwitched: () => setState(() => _aktifSekme = 0),
           // Yeni menü: turnuva seçilince Ana Sayfa o turnuvayla açılır.
           onPickLeague: (id) {
             Navigator.of(context).pop(); // çekmeceyi kapat
@@ -649,7 +650,11 @@ class _MenuDrawer extends StatelessWidget {
     this.v2 = false,
     this.onPickLeague,
     this.onAdminPanel,
+    this.onSportSwitched,
   });
+
+  /// Futbol | Basketbol değişince (Ana Sayfa'ya dönülür).
+  final VoidCallback? onSportSwitched;
 
   /// Yeni menü (menu_v2_enabled): üstte turnuva seçimi ve özet, Yönetim
   /// Paneli düğmesi, 2×2 ana bölümler, altında liste satırları.
@@ -948,10 +953,7 @@ class _MenuDrawer extends StatelessWidget {
                     padding: const EdgeInsets.fromLTRB(12, 14, 12, 8),
                     children: [
                       // Basketbol kapısı kapalıyken boş (görünmez).
-                      SportSwitch(
-                        accent: accent,
-                        onSwitched: () => Navigator.of(context).maybePop(),
-                      ),
+                      SportSwitch(accent: accent, onSwitched: onSportSwitched),
                       _TournamentPicker(
                         theme: theme,
                         season: sum?.season ?? '',

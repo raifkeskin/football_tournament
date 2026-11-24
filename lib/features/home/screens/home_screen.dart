@@ -572,6 +572,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 ) {
                   // Pasif turnuvalar admin dahil görünmez (verisi de gelmez).
                   if (!l.isActive) return false;
+                  // Yalnız seçili sporun turnuvaları (Futbol | Basketbol).
+                  if (l.sport != ActiveTournament.currentSport) return false;
                   return true; // isPrivate olanlar da gelsin, UI'da kilitleyeceğiz
                 }).toList();
 

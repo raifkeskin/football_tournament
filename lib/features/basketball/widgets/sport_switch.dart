@@ -62,8 +62,7 @@ class SportSwitch extends StatelessWidget {
   Future<void> _pick(BuildContext context, String sport) async {
     if (sport == ActiveTournament.currentSport) return;
     final messenger = ScaffoldMessenger.maybeOf(context);
-    final ok = await ActiveTournament.chooseSport(sport);
-    if (!ok) {
+    if (!ActiveTournament.sportsAvailable.value.contains(sport)) {
       messenger?.showSnackBar(
         SnackBar(
           content: Text(
@@ -73,7 +72,11 @@ class SportSwitch extends StatelessWidget {
       );
       return;
     }
+    // Menü hemen kapanır (turnuva arkada yüklenir). Navigator.pop
+    // kullanılmaz: menü kapanmışsa ana sayfada "Uygulamadan Çık" açılıyordu.
+    Scaffold.maybeOf(context)?.closeDrawer();
     onSwitched?.call();
+    await ActiveTournament.chooseSport(sport);
   }
 }
 
