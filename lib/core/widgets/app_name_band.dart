@@ -985,8 +985,8 @@ class _LeagueDropdownRoute extends PopupRoute<String> {
   }
 }
 
-/// Yan menüdeki turnuva listesi (yeni menü): önce kendi turnuvaları, sonra
-/// yıldızlılar, sonra diğerleri (her grup alfabetik). [limit] verilirse ilk
+/// Yan menüdeki turnuva listesi (yeni menü): önce yıldızlılar, sonra
+/// kendi turnuvaları, sonra diğerleri (her grup alfabetik). [limit] verilirse ilk
 /// [limit] turnuva + "Tümünü gör (n)": tam ekran, aramalı liste.
 class LeagueChoiceList extends StatefulWidget {
   const LeagueChoiceList({super.key, required this.onPick, this.limit});
@@ -998,9 +998,9 @@ class LeagueChoiceList extends StatefulWidget {
   State<LeagueChoiceList> createState() => _LeagueChoiceListState();
 }
 
-/// Sıra: kendi turnuvaları, yıldızlılar, diğerleri; grup içinde alfabetik.
+/// Sıra: yıldızlılar, kendi turnuvaları, diğerleri; grup içinde alfabetik.
 List<LeagueChoice> _orderLeagues(List<LeagueChoice> all, Set<String> followed) {
-  int rank(LeagueChoice l) => l.isOwn ? 0 : (followed.contains(l.id) ? 1 : 2);
+  int rank(LeagueChoice l) => followed.contains(l.id) ? 0 : (l.isOwn ? 1 : 2);
   return [...all]..sort((a, b) {
     final r = rank(a).compareTo(rank(b));
     if (r != 0) return r;
@@ -1020,7 +1020,7 @@ class _LeagueChoiceListState extends State<LeagueChoiceList> {
         final current = ActiveTournament.currentLeagueId.value;
         final accent = AppAccent.band;
         final limit = widget.limit;
-        final shown = limit != null && leagues.length > limit + 1
+        final shown = limit != null && leagues.length > limit
             ? leagues.take(limit).toList()
             : leagues;
         return Column(
@@ -1105,10 +1105,10 @@ class _LeagueChoiceScreenState extends State<LeagueChoiceScreen> {
           return q.isEmpty || _norm(l.name).contains(q);
         })
         .toList();
-    String section(LeagueChoice l) => l.isOwn
-        ? 'Kendi turnuvaların'
-        : _followed.contains(l.id)
+    String section(LeagueChoice l) => _followed.contains(l.id)
         ? 'Takip ettiklerin'
+        : l.isOwn
+        ? 'Kendi turnuvaların'
         : 'Diğer turnuvalar';
     Widget chip(int i, String label) {
       final on = _filter == i;
