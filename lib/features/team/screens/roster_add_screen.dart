@@ -27,15 +27,48 @@ class RosterAddAccess {
   static Listenable get changes => Listenable.merge([
     AppSettings.rosterAddShortcutEnabled,
     AppSettings.rosterAddShortcutUsers,
+    _leagueOf,
   ]);
 
-  static bool visible(AppSessionState s) {
+  /// Sorumlusu olunan sezonların turnuvası (sezon id → turnuva id).
+  static final _leagueOf = ValueNotifier<Map<String, String>>(const {});
+  static String _loadedKey = '';
+
+  static Future<void> _loadLeagues(List<String> seasonIds) async {
+    final key = (seasonIds.toList()..sort()).join(',');
+    if (key == _loadedKey) return;
+    _loadedKey = key;
+    try {
+      final rows = await Supabase.instance.client
+          .from('seasons')
+          .select('id, league_id')
+          .inFilter('id', seasonIds);
+      _leagueOf.value = {
+        for (final r in rows) '${r['id']}': '${r['league_id']}',
+      };
+    } catch (_) {
+      _loadedKey = '';
+    }
+  }
+
+  /// [leagueId] verilirse takım sorumlusu yalnız sorumlusu olduğu turnuva
+  /// seçiliyken görür (admin her zaman).
+  static bool visible(AppSessionState s, {String? leagueId}) {
     final u = s.user;
     if (u == null || u.isAnonymous) return false;
     if (s.isAdmin) return true;
     if (s.managedTeams.isEmpty) return false;
-    return AppSettings.rosterAddShortcutEnabled.value ||
+    final on =
+        AppSettings.rosterAddShortcutEnabled.value ||
         AppSettings.rosterAddShortcutUsers.value.contains(u.id);
+    if (!on) return false;
+    if (leagueId == null) return true;
+    final seasons = {for (final m in s.managedTeams) m.seasonId}.toList();
+    final map = _leagueOf.value;
+    if (seasons.any((id) => !map.containsKey(id))) {
+      _loadLeagues(seasons); // gelince menü yeniden çizilir
+    }
+    return seasons.any((id) => map[id] == leagueId);
   }
 }
 
