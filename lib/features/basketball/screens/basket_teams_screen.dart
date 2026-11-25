@@ -149,6 +149,25 @@ class _BasketTeamsScreenState extends State<BasketTeamsScreen> {
   Future<void> _open(BasketTeam t) async {
     final d = _data;
     if (d == null || d.seasonId.isEmpty) return;
+    // Alt takımı olan kulüp: kulüp ekranı (A Takım + U19 …, fikstür).
+    final kids = SubTeams.visible(context)
+        ? (SubTeams.cachedChildren(t.id) ?? const <SubTeam>[])
+        : const <SubTeam>[];
+    if (kids.isNotEmpty) {
+      await SubTeams.openClub(
+        context,
+        club: SubTeam(
+          id: t.id,
+          name: t.name,
+          logoUrl: t.logoUrl,
+          category: '',
+          seasonId: d.seasonId,
+        ),
+        kids: kids,
+        leagueId: widget.leagueId,
+      );
+      return;
+    }
     if (await signupGate(context, kind: GateKind.team) || !mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -240,16 +259,12 @@ class _BasketTeamsScreenState extends State<BasketTeamsScreen> {
     );
   }
 
-  /// Alt takım listesi açık olan ana takımlar.
-  final _expanded = <String>{};
-
   Widget _row(_Item it, Set<String> own) {
     final t = it.team;
     final mine = own.contains(t.id);
     final kids = SubTeams.visible(context)
         ? (SubTeams.cachedChildren(t.id) ?? const <SubTeam>[])
         : const <SubTeam>[];
-    final open = _expanded.contains(t.id);
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
@@ -315,26 +330,8 @@ class _BasketTeamsScreenState extends State<BasketTeamsScreen> {
                 ),
               ),
             ),
-            if (kids.isNotEmpty) ...[
-              SubTeamsToggle(
-                kids: kids,
-                open: open,
-                onTap: () => setState(
-                  () => open ? _expanded.remove(t.id) : _expanded.add(t.id),
-                ),
-              ),
-              AnimatedSize(
-                duration: const Duration(milliseconds: 180),
-                alignment: Alignment.topCenter,
-                child: open
-                    ? SubTeamRows(
-                        kids: kids,
-                        own: own,
-                        leagueId: widget.leagueId,
-                      )
-                    : const SizedBox(width: double.infinity),
-              ),
-            ],
+            if (kids.isNotEmpty)
+              SubTeamsHint(kids: kids, onTap: () => _open(t)),
           ],
         ),
       ),
