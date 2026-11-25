@@ -1394,7 +1394,7 @@ class PosterLogo extends StatelessWidget {
   final out = <String>[];
   for (final p in subtitle.split(' · ')) {
     final m = RegExp(
-      r'^(\d{4} Sezonu)\s+(\+.+)$',
+      r'^(\d{4} Sezonu)\s+((?:\+|U\d).+)$',
       caseSensitive: false,
     ).firstMatch(p.trim());
     if (m != null && cat.isEmpty) {
