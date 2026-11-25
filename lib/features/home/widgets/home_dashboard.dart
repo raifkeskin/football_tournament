@@ -1285,12 +1285,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
             if (!AdminPanelAccess.visible(session)) {
               return const SizedBox.shrink();
             }
-            // Açılışta panel bir kez kendiliğinden açılır.
-            AdminPanelAutoOpen.maybeOpen(
-              context,
-              session,
-              leagueId: widget.league.id,
-            );
+            // Açılışta panel artık kendiliğinden açılmaz: herkes Ana
+            // Sayfa ile başlar (panel menüden / şeritten).
             // Yeni menüde Yönetim Paneli menüde düğme: şerit yok.
             if (MenuV2.on(isAdmin: session.isAdmin)) {
               return const SizedBox.shrink();
