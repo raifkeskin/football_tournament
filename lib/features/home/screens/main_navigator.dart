@@ -965,6 +965,9 @@ class _MenuDrawer extends StatelessWidget {
                         onSocial: _open,
                         // Talimatname kartın alt şeridinin en sağında.
                         onRegulations: theme != null ? onRegulations : null,
+                        // Videolar da kartın şeridinde (Talimatname'nin solu).
+                        onVideos: theme != null ? onVideos : null,
+                        videoCount: videoCount,
                         onPick: (id) => onPickLeague?.call(id),
                       ),
                       if (theme != null)
@@ -1000,7 +1003,12 @@ class _MenuDrawer extends StatelessWidget {
                       if (loggedIn && !kIsWeb && session.role == 'fan')
                         _fanLinkTile(context, accent),
                       // Kadroya Futbolcu Ekle: diğer satırlarla aynı görünüm.
-                      if (loggedIn && RosterAddAccess.visible(session))
+                      // Yalnız sorumlusu olunan turnuva seçiliyken.
+                      if (loggedIn &&
+                          RosterAddAccess.visible(
+                            session,
+                            leagueId: theme?.leagueId,
+                          ))
                         _row(
                           icon: Icons.person_add_alt_1_rounded,
                           label: 'Kadroya Futbolcu Ekle',
@@ -1043,14 +1051,6 @@ class _MenuDrawer extends StatelessWidget {
                             nav.pop(); // çekmeceyi kapat
                             FollowListScreen.open(ctx);
                           },
-                        ),
-                      if (theme != null && onVideos != null)
-                        _row(
-                          icon: Icons.play_circle_rounded,
-                          label: videoCount > 0
-                              ? 'Videolar ($videoCount)'
-                              : 'Videolar',
-                          onTap: onVideos!,
                         ),
                       if (theme != null &&
                           (session.isAdmin ||
@@ -2052,6 +2052,8 @@ class _TournamentPicker extends StatefulWidget {
     this.socials = const [],
     this.onSocial,
     this.onRegulations,
+    this.onVideos,
+    this.videoCount = 0,
   });
 
   final TournamentTheme? theme;
@@ -2068,18 +2070,17 @@ class _TournamentPicker extends StatefulWidget {
   /// hesap + küçük ekran / büyük yazı) yazısız, yalnız ikon.
   final VoidCallback? onRegulations;
 
+  /// Videolar / röportajlar (yoksa null): şeridin sağında, Talimatname'nin
+  /// solunda ikon.
+  final VoidCallback? onVideos;
+  final int videoCount;
+
   @override
   State<_TournamentPicker> createState() => _TournamentPickerState();
 }
 
 class _TournamentPickerState extends State<_TournamentPicker> {
   bool _open = false;
-
-  static const _regStyle = TextStyle(
-    color: Colors.white,
-    fontSize: 12.5,
-    fontWeight: FontWeight.w700,
-  );
 
   /// Şeritteki kare düğme (hesaplar, yalnız ikonlu Talimatname); [width]
   /// null: içeriği kadar geniş (yazılı Talimatname).
@@ -2196,7 +2197,9 @@ class _TournamentPickerState extends State<_TournamentPicker> {
                   ),
                 ),
               ),
-              if (widget.socials.isNotEmpty || widget.onRegulations != null)
+              if (widget.socials.isNotEmpty ||
+                  widget.onRegulations != null ||
+                  widget.onVideos != null)
                 Container(
                   padding: const EdgeInsets.fromLTRB(9, 6, 9, 7),
                   decoration: BoxDecoration(
@@ -2206,88 +2209,87 @@ class _TournamentPickerState extends State<_TournamentPicker> {
                       ),
                     ),
                   ),
-                  child: LayoutBuilder(
-                    builder: (context, c) {
-                      final n = widget.socials.length;
-                      final reg = widget.onRegulations;
-                      // Hesaplar + en az 14 boşluk + yazılı Talimatname
-                      // sığıyorsa yazı görünür; sığmazsa yalnız ikon.
-                      var labeled = false;
-                      if (reg != null) {
-                        final tp = TextPainter(
-                          // Ekrandaki yazı tipiyle ölçülür.
-                          text: TextSpan(
-                            text: 'Talimatname',
-                            style: DefaultTextStyle.of(
-                              context,
-                            ).style.merge(_regStyle),
+                  // Solda hesaplar; sağa hizalı Videolar ve Talimatname
+                  // (yalnız ikon).
+                  child: Row(
+                    children: [
+                      for (final (i, (icon, color, url, label))
+                          in widget.socials.indexed)
+                        Padding(
+                          padding: EdgeInsets.only(
+                            right: i == widget.socials.length - 1 ? 0 : 6,
                           ),
-                          maxLines: 1,
-                          textDirection: TextDirection.ltr,
-                          textScaler: MediaQuery.textScalerOf(context),
-                        )..layout();
-                        final chip = 8 + 16 + 6 + tp.width + 11;
-                        tp.dispose();
-                        final socialsW = n == 0 ? 0.0 : n * 30.0 + (n - 1) * 6;
-                        labeled =
-                            socialsW + (n == 0 ? 0 : 14) + chip <= c.maxWidth;
-                      }
-                      return Row(
-                        children: [
-                          for (final (i, (icon, color, url, label))
-                              in widget.socials.indexed)
-                            Padding(
-                              padding: EdgeInsets.only(
-                                right: i == n - 1 ? 0 : 6,
-                              ),
-                              child: _square(
-                                onTap: () => widget.onSocial?.call(url),
-                                child: Icon(
-                                  icon,
-                                  size: 17,
-                                  color: color,
-                                  semanticLabel: label,
-                                ),
+                          child: _square(
+                            onTap: () => widget.onSocial?.call(url),
+                            child: Icon(
+                              icon,
+                              size: 17,
+                              color: color,
+                              semanticLabel: label,
+                            ),
+                          ),
+                        ),
+                      const Spacer(),
+                      if (widget.onVideos != null)
+                        Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            _square(
+                              onTap: widget.onVideos!,
+                              child: const Icon(
+                                Icons.play_circle_rounded,
+                                size: 18,
+                                color: Color(0xFFF87171),
+                                semanticLabel: 'Videolar',
                               ),
                             ),
-                          const Spacer(),
-                          if (reg != null)
-                            labeled
-                                ? _square(
-                                    onTap: reg,
-                                    child: const Padding(
-                                      padding: EdgeInsets.fromLTRB(8, 0, 11, 0),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(
-                                            Icons.gavel_rounded,
-                                            size: 16,
-                                            color: Color(0xFFFBBF24),
-                                          ),
-                                          SizedBox(width: 6),
-                                          Text(
-                                            'Talimatname',
-                                            maxLines: 1,
-                                            style: _regStyle,
-                                          ),
-                                        ],
+                            if (widget.videoCount > 0)
+                              Positioned(
+                                right: -5,
+                                top: -5,
+                                child: IgnorePointer(
+                                  child: Container(
+                                    constraints: const BoxConstraints(
+                                      minWidth: 16,
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4,
+                                      vertical: 1,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFEF4444),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      widget.videoCount > 99
+                                          ? '99+'
+                                          : '${widget.videoCount}',
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 9.5,
+                                        fontWeight: FontWeight.w900,
                                       ),
                                     ),
-                                    width: null,
-                                  )
-                                : _square(
-                                    onTap: reg,
-                                    child: const Icon(
-                                      Icons.gavel_rounded,
-                                      size: 17,
-                                      color: Color(0xFFFBBF24),
-                                      semanticLabel: 'Talimatname',
-                                    ),
                                   ),
-                        ],
-                      );
-                    },
+                                ),
+                              ),
+                          ],
+                        ),
+                      if (widget.onVideos != null &&
+                          widget.onRegulations != null)
+                        const SizedBox(width: 6),
+                      if (widget.onRegulations != null)
+                        _square(
+                          onTap: widget.onRegulations!,
+                          child: const Icon(
+                            Icons.gavel_rounded,
+                            size: 17,
+                            color: Color(0xFFFBBF24),
+                            semanticLabel: 'Talimatname',
+                          ),
+                        ),
+                    ],
                   ),
                 ),
             ],
