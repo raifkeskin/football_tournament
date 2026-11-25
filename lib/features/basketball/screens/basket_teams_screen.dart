@@ -9,6 +9,7 @@ import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../auth/signup_gate.dart';
 import '../../team/screens/team_squad_screen.dart';
+import '../../team/sub_teams.dart';
 import '../services/basketball_service.dart';
 
 /// Basketbol › Menü › Takımlar: turnuvanın takımları, galibiyet-mağlubiyet
@@ -126,6 +127,9 @@ class _BasketTeamsScreenState extends State<BasketTeamsScreen> {
         }
         return a.team.name.toLowerCase().compareTo(b.team.name.toLowerCase());
       });
+      if (mounted && SubTeams.visible(context)) {
+        await SubTeams.load(items.map((i) => i.team.id));
+      }
       _set(key, _Data(seasonId, items, groups.length));
     } catch (_) {
       if (mounted && _data == null) setState(() => _failed = true);
@@ -217,6 +221,32 @@ class _BasketTeamsScreenState extends State<BasketTeamsScreen> {
     );
   }
 
+  /// Ana takımda alt takım hapları, alt takımda bağlı olduğu kulüp.
+  Widget? _links(String teamId) {
+    if (!SubTeams.visible(context)) return null;
+    final kids = SubTeams.cachedChildren(teamId) ?? const [];
+    final parent = SubTeams.cachedParent(teamId);
+    if (kids.isEmpty && parent == null) return null;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(
+            parent != null ? 'Kulübü' : 'Alt takımlar',
+            style: const TextStyle(color: _muted, fontSize: 12),
+          ),
+          if (parent != null)
+            SubTeamChip(team: parent, label: parent.name)
+          else
+            for (final k in kids) SubTeamChip(team: k),
+        ],
+      ),
+    );
+  }
+
   Widget _row(_Item it, Set<String> own) {
     final t = it.team;
     final mine = own.contains(t.id);
@@ -255,6 +285,7 @@ class _BasketTeamsScreenState extends State<BasketTeamsScreen> {
                       ),
                       const SizedBox(height: 4),
                       _record(it.row),
+                      ?_links(t.id),
                     ],
                   ),
                 ),
