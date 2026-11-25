@@ -53,9 +53,8 @@ class SportSwitch extends StatelessWidget {
       );
       return;
     }
-    // Menü hemen kapanır (turnuva arkada yüklenir). Navigator.pop
-    // kullanılmaz: menü kapanmışsa ana sayfada "Uygulamadan Çık" açılıyordu.
-    Scaffold.maybeOf(context)?.closeDrawer();
+    // Menü açık kalır (yeni sporun turnuvası menüde görünür); arkada Ana
+    // Sayfa'ya dönülür. Navigator.pop kullanılmaz ("Uygulamadan Çık").
     onSwitched?.call();
     await ActiveTournament.chooseSport(sport);
   }
