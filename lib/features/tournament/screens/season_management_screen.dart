@@ -939,7 +939,7 @@ class SeasonManagementScreen extends StatelessWidget {
                           children: [
                             AdminFieldRow(
                               icon: Icons.rule_rounded,
-                              label: '40+, 47+ yaş sınırı ve kontenjanlar',
+                              label: 'Yaş sınırı (U19, 40+ …) ve kontenjanlar',
                               onTap: () =>
                                   showAgeRulesDialog(context, season.id),
                               trailing: const Icon(
