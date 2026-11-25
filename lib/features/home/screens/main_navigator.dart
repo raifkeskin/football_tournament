@@ -317,7 +317,8 @@ class _MainNavigatorState extends State<MainNavigator> {
           onSportSwitched: () => setState(() => _aktifSekme = 0),
           // Yeni menü: turnuva seçilince Ana Sayfa o turnuvayla açılır.
           onPickLeague: (id) {
-            Navigator.of(context).pop(); // çekmeceyi kapat
+            // Menü açık kalır (yeni turnuvanın özeti ve bölümleri menüde
+            // görünür); arkada Ana Sayfa o turnuvayla açılır.
             setState(() => _aktifSekme = 0);
             if (id != ActiveTournament.currentLeagueId.value) {
               ActiveTournament.choose(id);
