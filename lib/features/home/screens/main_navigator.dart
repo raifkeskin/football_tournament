@@ -36,6 +36,7 @@ import '../../identity/verified_badge.dart';
 import '../../../core/services/follows.dart';
 import '../../follows/follow_list_screen.dart';
 import '../../team/screens/tournament_teams_screen.dart';
+import '../../basketball/screens/basket_teams_screen.dart';
 import '../../search/search_screen.dart';
 import '../../tournament/regulations/regulations_screen.dart';
 import '../../videos/video_sections.dart';
@@ -1022,7 +1023,14 @@ class _MenuDrawer extends StatelessWidget {
                             final nav = Navigator.of(context);
                             final ctx = nav.context;
                             nav.pop(); // çekmeceyi kapat
-                            TournamentTeamsScreen.open(ctx, theme.leagueId);
+                            // Basketbol turnuvasında ayrı ekran.
+                            if (ActiveTournament.isBasketball(
+                              theme.leagueId,
+                            )) {
+                              BasketTeamsScreen.open(ctx, theme.leagueId);
+                            } else {
+                              TournamentTeamsScreen.open(ctx, theme.leagueId);
+                            }
                           },
                         ),
                       if (Follows.visible(context))
