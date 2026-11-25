@@ -35,6 +35,7 @@ import '../../identity/identity_verify_screen.dart';
 import '../../identity/verified_badge.dart';
 import '../../../core/services/follows.dart';
 import '../../follows/follow_list_screen.dart';
+import '../../team/screens/tournament_teams_screen.dart';
 import '../../search/search_screen.dart';
 import '../../tournament/regulations/regulations_screen.dart';
 import '../../videos/video_sections.dart';
@@ -718,6 +719,7 @@ class _MenuDrawer extends StatelessWidget {
         ActiveTournament.theme,
         LeagueSwitchScope.genericTab,
         AppSettings.tournamentRequestsEnabled,
+        AppSettings.teamsMenuEnabled,
         IdentityAccess.changes,
         RosterAddAccess.changes,
         HomeSummary.current,
@@ -1006,6 +1008,21 @@ class _MenuDrawer extends StatelessWidget {
                             final ctx = nav.context;
                             nav.pop(); // çekmeceyi kapat
                             RosterAddFlow.start(ctx);
+                          },
+                        ),
+                      // Takımlar: seçili turnuvanın takımları (admin her
+                      // zaman; diğerleri ayar açıksa).
+                      if (theme != null &&
+                          (session.isAdmin ||
+                              AppSettings.teamsMenuEnabled.value))
+                        _row(
+                          icon: Icons.groups_rounded,
+                          label: 'Takımlar',
+                          onTap: () {
+                            final nav = Navigator.of(context);
+                            final ctx = nav.context;
+                            nav.pop(); // çekmeceyi kapat
+                            TournamentTeamsScreen.open(ctx, theme.leagueId);
                           },
                         ),
                       if (Follows.visible(context))
