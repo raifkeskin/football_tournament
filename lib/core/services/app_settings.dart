@@ -66,6 +66,7 @@ class AppSettings {
   static const _kGoalClipMp4 = 'goal_clip_mp4_enabled';
   static const _kFollowList = 'follow_list_enabled';
   static const _kTeamsMenu = 'teams_menu_enabled';
+  static const _kLoginV2 = 'login_v2_enabled';
   static const _kSubTeams = 'sub_teams_enabled';
   static const _kSearch = 'search_enabled';
   static const _kMatchBundle = 'match_bundle_enabled';
@@ -322,6 +323,11 @@ class AppSettings {
   /// açık mı (kapalıyken yalnız admin).
   static final teamsMenuEnabled = ValueNotifier<bool>(false);
 
+  /// Yeni giriş ekranı (saha zemini, spor anahtarı, rol seçimi kayıtta).
+  /// Girişten önce okunur (kişi bilinmez): açıkken herkes, kapalıyken eski
+  /// ekran.
+  static final loginV2Enabled = ValueNotifier<bool>(false);
+
   /// Alt yaş takımları (kulübün U19, U15 … takımları; Takımlar ekranında ve
   /// takım sayfasında) herkese açık mı (kapalıyken yalnız admin).
   static final subTeamsEnabled = ValueNotifier<bool>(false);
@@ -536,6 +542,8 @@ class AppSettings {
           goalClipMp4Enabled.value = r['value'] == true;
         } else if (r['key'] == _kFollowList) {
           followListEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kLoginV2) {
+          loginV2Enabled.value = r['value'] == true;
         } else if (r['key'] == _kTeamsMenu) {
           teamsMenuEnabled.value = r['value'] == true;
         } else if (r['key'] == _kSubTeams) {
