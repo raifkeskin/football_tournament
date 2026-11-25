@@ -168,8 +168,24 @@ class BasketMatchData {
 }
 
 class _BasketMatchScreenState extends State<BasketMatchScreen>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabs = TabController(length: 4, vsync: this);
+    with TickerProviderStateMixin {
+  /// Akış sekmesi yalnız yetkiliye (lig yöneticisi / gözlemci) görünür;
+  /// sekme sayısı yetkiye göre kurulur.
+  TabController? _tabs;
+  bool? _tabsStaff;
+
+  TabController _tabsFor(bool staff) {
+    if (_tabs == null || _tabsStaff != staff) {
+      final old = _tabs;
+      _tabs = TabController(length: staff ? 4 : 3, vsync: this);
+      _tabsStaff = staff;
+      if (old != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+      }
+    }
+    return _tabs!;
+  }
+
   BasketMatchData? _data;
   Object? _error;
   Timer? _poll;
@@ -218,7 +234,7 @@ class _BasketMatchScreenState extends State<BasketMatchScreen>
     }
     _debounce?.cancel();
     _poll?.cancel();
-    _tabs.dispose();
+    _tabs?.dispose();
     super.dispose();
   }
 
@@ -249,6 +265,7 @@ class _BasketMatchScreenState extends State<BasketMatchScreen>
   Widget build(BuildContext context) {
     final d = _data;
     final canEnter = _canEnter(context);
+    final tabs = _tabsFor(canEnter);
     return AdminPageScaffold(
       title: 'Maç Detayı',
       bottomBar: canEnter && d != null
@@ -282,10 +299,12 @@ class _BasketMatchScreenState extends State<BasketMatchScreen>
                 // genişlikte ikonlu sekme şeridi.
                 headerSliverBuilder: (context, _) => [
                   SliverToBoxAdapter(child: BasketMatchHero(data: d)),
-                  SliverToBoxAdapter(child: _TabStrip(controller: _tabs)),
+                  SliverToBoxAdapter(
+                    child: _TabStrip(controller: tabs, staff: canEnter),
+                  ),
                 ],
                 body: TabBarView(
-                  controller: _tabs,
+                  controller: tabs,
                   children: [
                     // İstatistik: en üstte çeyrek tablosu, altında takım
                     // karşılaştırması.
@@ -293,7 +312,8 @@ class _BasketMatchScreenState extends State<BasketMatchScreen>
                       data: d,
                       top: _QuarterTable(data: d),
                     ),
-                    _Feed(data: d),
+                    // Akış: maçı yöneten yetkililere (futboldaki gibi).
+                    if (canEnter) _Feed(data: d),
                     _BoxScore(data: d),
                     BasketLineupView(
                       data: d,
@@ -435,9 +455,10 @@ class _QuarterTable extends StatelessWidget {
 }
 
 class _TabStrip extends StatelessWidget {
-  const _TabStrip({required this.controller});
+  const _TabStrip({required this.controller, required this.staff});
 
   final TabController controller;
+  final bool staff;
 
   @override
   Widget build(BuildContext context) {
@@ -478,7 +499,7 @@ class _TabStrip extends StatelessWidget {
         ),
         tabs: [
           tab(Icons.bar_chart_rounded, 'İstatistik'),
-          tab(Icons.schedule_rounded, 'Akış'),
+          if (staff) tab(Icons.schedule_rounded, 'Akış'),
           tab(Icons.groups_rounded, 'Kadro'),
           tab(Icons.sports_basketball_rounded, 'Diziliş'),
         ],
@@ -644,56 +665,18 @@ class _BoxScoreState extends State<_BoxScore> {
   @override
   Widget build(BuildContext context) {
     final d = widget.data;
-    Widget side(bool home) {
-      final team = home ? d.home : d.away;
-      final on = _home == home;
-      return Expanded(
-        child: Material(
-          color: on
-              ? kAdminAccent.withValues(alpha: 0.22)
-              : Colors.white.withValues(alpha: 0.04),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: BorderSide(
-              color: on ? kAdminAccent : Colors.white.withValues(alpha: 0.1),
-            ),
-          ),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(12),
-            onTap: () => setState(() => _home = home),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-              child: Row(
-                children: [
-                  TeamCrest(team: team, size: 24),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      team?.shortName ?? team?.name ?? '',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: on ? Colors.white : Colors.white70,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
       children: [
-        Row(children: [side(true), const SizedBox(width: 8), side(false)]),
+        BasketTeamSwitch(
+          home: d.home,
+          away: d.away,
+          homeSelected: _home,
+          onChanged: (h) => setState(() => _home = h),
+        ),
         const SizedBox(height: 10),
         BoxScoreTable(
           data: d,
-          team: _home ? d.home : d.away,
           teamId: _home ? d.match.homeTeamId : d.match.awayTeamId,
         ),
       ],
@@ -701,19 +684,94 @@ class _BoxScoreState extends State<_BoxScore> {
   }
 }
 
-class BoxScoreTable extends StatelessWidget {
-  const BoxScoreTable({
+/// Takım seçici: tek kapsül, seçili taraf takım renginde dolar; arma +
+/// takımın tam adı (kısaltılmaz, sığmazsa iki satır).
+class BasketTeamSwitch extends StatelessWidget {
+  const BasketTeamSwitch({
     super.key,
-    required this.data,
-    required this.team,
-    required this.teamId,
+    required this.home,
+    required this.away,
+    required this.homeSelected,
+    required this.onChanged,
   });
 
+  final BasketTeam? home;
+  final BasketTeam? away;
+  final bool homeSelected;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget side(bool isHome) {
+      final team = isHome ? home : away;
+      final on = homeSelected == isHome;
+      final color = TeamCrest._hex(team?.color) ?? kAdminAccent;
+      // Çok açık takım renginde yazı koyu.
+      final fg = on && color.computeLuminance() > 0.6
+          ? const Color(0xFF0F172A)
+          : Colors.white;
+      return Expanded(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => onChanged(isHome),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: on ? color : Colors.transparent,
+              borderRadius: BorderRadius.circular(22),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                TeamCrest(team: team, size: 26),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    team?.name ?? '',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: on ? fg : Colors.white70,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                      height: 1.15,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1E293B),
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+      ),
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [side(true), const SizedBox(width: 4), side(false)],
+        ),
+      ),
+    );
+  }
+}
+
+class BoxScoreTable extends StatelessWidget {
+  const BoxScoreTable({super.key, required this.data, required this.teamId});
+
   final BasketMatchData data;
-  final BasketTeam? team;
   final String teamId;
 
-  static const _nameW = 128.0;
+  static const _nameW = 124.0;
+  static const _ptsW = 46.0;
 
   @override
   Widget build(BuildContext context) {
@@ -729,25 +787,30 @@ class BoxScoreTable extends StatelessWidget {
       fontSize: 13,
       fontFeatures: [FontFeature.tabularFigures()],
     );
-    // (başlık, genişlik, oyuncu değeri)
+    (int, int) made(int k, String? pid) => pid == null
+        ? d.shooting(k, teamId: teamId)
+        : d.shooting(k, playerId: pid);
     String shot(int k, String? pid) {
-      final (m, a) = pid == null
-          ? d.shooting(k, teamId: teamId)
-          : d.shooting(k, playerId: pid);
+      final (m, a) = made(k, pid);
       return '$m/$a';
     }
 
+    String pct(int k, String? pid) {
+      final (m, a) = made(k, pid);
+      return a == 0 ? '-' : '${(m * 100 / a).round()}';
+    }
+
+    String pts(String? pid) =>
+        pid == null ? '${d.score(teamId)}' : '${d.playerPoints(pid)}';
+
     int teamSum(int Function(String) f) =>
         players.fold(0, (s, p) => s + f(p.id));
+    // Kayan sütunlar: (başlık, genişlik, oyuncu değeri). Sayı sabit solda.
     final cols = <(String, double, String Function(String?))>[
-      (
-        'SAY',
-        40,
-        (pid) => pid == null ? '${d.score(teamId)}' : '${d.playerPoints(pid)}',
-      ),
-      ('2S', 46, (pid) => shot(2, pid)),
-      ('3S', 46, (pid) => shot(3, pid)),
-      ('SA', 46, (pid) => shot(1, pid)),
+      for (final (h, k) in const [('2S', 2), ('3S', 3), ('SA', 1)]) ...[
+        (h, 46, (pid) => shot(k, pid)),
+        ('%$h', 44, (pid) => pct(k, pid)),
+      ],
       (
         'RİB',
         38,
@@ -784,8 +847,10 @@ class BoxScoreTable extends StatelessWidget {
                 c.$2,
                 style: header
                     ? head
-                    : c.$1 == 'SAY' || total
+                    : total
                     ? num.copyWith(fontWeight: FontWeight.w900)
+                    : c.$1.startsWith('%')
+                    ? num.copyWith(color: Colors.white60)
                     : c.$1 == 'F' &&
                           pid != null &&
                           d.countOf(pid, {BasketEventType.foul}) >=
@@ -797,8 +862,12 @@ class BoxScoreTable extends StatelessWidget {
         );
 
     const rowH = 34.0;
+    const totalBorder = BoxDecoration(
+      border: Border(top: BorderSide(color: Colors.white10)),
+    );
+    final bold = num.copyWith(fontWeight: FontWeight.w900);
     return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
       decoration: BoxDecoration(
         color: const Color(0xFF1E293B),
         borderRadius: BorderRadius.circular(14),
@@ -807,31 +876,23 @@ class BoxScoreTable extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
-            children: [
-              TeamCrest(team: team, size: 24),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  team?.name ?? '',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Sabit ad sütunu.
+              // Sabit sütunlar: ad + Sayı.
               SizedBox(
-                width: _nameW,
+                width: _nameW + _ptsW,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const SizedBox(height: rowH),
+                    SizedBox(
+                      height: rowH,
+                      child: Row(
+                        children: [
+                          const SizedBox(width: _nameW),
+                          cell('Sayı', _ptsW, style: head),
+                        ],
+                      ),
+                    ),
                     for (final p in players)
                       SizedBox(
                         height: rowH,
@@ -857,22 +918,28 @@ class BoxScoreTable extends StatelessWidget {
                                   style: const TextStyle(color: Colors.white),
                                 ),
                               ),
+                              cell(pts(p.id), _ptsW, style: bold),
                             ],
                           ),
                         ),
                       ),
-                    const SizedBox(
+                    Container(
                       height: rowH,
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          'TOPLAM',
-                          style: TextStyle(
-                            color: Colors.white70,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 12,
+                      decoration: totalBorder,
+                      child: Row(
+                        children: [
+                          const Expanded(
+                            child: Text(
+                              'TOPLAM',
+                              style: TextStyle(
+                                color: Colors.white70,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 12,
+                              ),
+                            ),
                           ),
-                        ),
+                          cell(pts(null), _ptsW, style: bold),
+                        ],
                       ),
                     ),
                   ],
@@ -894,11 +961,7 @@ class BoxScoreTable extends StatelessWidget {
                           SizedBox(height: rowH, child: statsRow(p.id)),
                         Container(
                           height: rowH,
-                          decoration: const BoxDecoration(
-                            border: Border(
-                              top: BorderSide(color: Colors.white10),
-                            ),
-                          ),
+                          decoration: totalBorder,
                           child: statsRow(null, total: true),
                         ),
                       ],
@@ -910,8 +973,9 @@ class BoxScoreTable extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           const Text(
-            'SAY sayı · 2S/3S/SA isabet/deneme · RİB ribaund · AST asist · '
-            'TK top kaybı · TÇ top çalma · BLK blok · F faul',
+            '2S/3S/SA isabet/deneme · %2S/%3S/%SA isabet yüzdesi · '
+            'RİB ribaund · AST asist · TK top kaybı · TÇ top çalma · '
+            'BLK blok · F faul',
             style: TextStyle(color: Colors.white38, fontSize: 10),
           ),
         ],
