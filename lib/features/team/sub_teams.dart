@@ -4,6 +4,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/services/app_accent.dart';
 import '../../core/services/app_session.dart';
 import '../../core/services/app_settings.dart';
+import '../../core/services/follows.dart';
+import '../../core/widgets/web_safe_image.dart';
 import '../auth/signup_gate.dart';
 import 'club_link_dialog.dart';
 import 'screens/team_squad_screen.dart';
@@ -336,6 +338,176 @@ class _SubTeamsStripState extends State<SubTeamsStrip> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Takımlar ekranında ana takım kartının alt şeridi: "Alt takımlar (2) ·
+/// U19, U15" ve aç/kapa oku. Altında [SubTeamRows].
+class SubTeamsToggle extends StatelessWidget {
+  const SubTeamsToggle({
+    super.key,
+    required this.kids,
+    required this.open,
+    required this.onTap,
+  });
+
+  final List<SubTeam> kids;
+  final bool open;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppAccent.light;
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.03),
+          border: const Border(top: BorderSide(color: Color(0xFF1F2A40))),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.account_tree_rounded, size: 16, color: c),
+            const SizedBox(width: 8),
+            Text(
+              'Alt takımlar (${kids.length})',
+              style: TextStyle(
+                color: c,
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                kids.map((k) => k.category).join(', '),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Color(0xFF94A3B8),
+                  fontSize: 12.5,
+                ),
+              ),
+            ),
+            AnimatedRotation(
+              turns: open ? 0.5 : 0,
+              duration: const Duration(milliseconds: 180),
+              child: Icon(Icons.expand_more_rounded, color: c),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Açılan alt takım satırları: arma, ad, kategori rozeti, yıldız; dokununca
+/// takım sayfası (misafire kayıt penceresi).
+class SubTeamRows extends StatelessWidget {
+  const SubTeamRows({
+    super.key,
+    required this.kids,
+    required this.own,
+    this.leagueId,
+  });
+
+  final List<SubTeam> kids;
+  final Set<String> own;
+  final String? leagueId;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppAccent.light;
+    return Column(
+      children: [
+        for (final k in kids)
+          InkWell(
+            onTap: k.seasonId == null ? null : () => SubTeams.open(context, k),
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(24, 6, 4, 6),
+              decoration: const BoxDecoration(
+                border: Border(top: BorderSide(color: Color(0xFF1A2438))),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 3,
+                    height: 26,
+                    margin: const EdgeInsets.only(right: 10),
+                    decoration: BoxDecoration(
+                      color: c.withValues(alpha: 0.5),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(15),
+                    child: SizedBox(
+                      width: 30,
+                      height: 30,
+                      child: k.logoUrl.isEmpty
+                          ? const ColoredBox(
+                              color: Color(0xFF1E293B),
+                              child: Icon(
+                                Icons.shield_outlined,
+                                size: 16,
+                                color: Colors.white54,
+                              ),
+                            )
+                          : WebSafeImage(url: k.logoUrl, fit: BoxFit.cover),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      k.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: c.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      k.category,
+                      style: TextStyle(
+                        color: c,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                  if (own.contains(k.id))
+                    const SizedBox(width: 12)
+                  else
+                    FollowStar(
+                      kind: FollowKind.team,
+                      id: k.id,
+                      leagueId: leagueId,
+                      size: 20,
+                    ),
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    color: Color(0xFF94A3B8),
+                    size: 20,
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
