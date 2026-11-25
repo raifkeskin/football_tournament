@@ -665,17 +665,8 @@ class _BasketCourtEntryScreenState extends State<BasketCourtEntryScreen> {
             ),
           ),
           const SizedBox(width: 5),
-          Expanded(
-            child: Text(
-              p.surname,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: out ? Colors.white38 : Colors.white,
-                fontSize: 11.5,
-              ),
-            ),
-          ),
+          // Futbol tam ekranındaki gibi: üstte ad (kalın), altta soyad.
+          Expanded(child: _nameLines(p, dim: out, size: 11.5)),
         ],
       ),
     );
@@ -712,9 +703,9 @@ class _BasketCourtEntryScreenState extends State<BasketCourtEntryScreen> {
                   Positioned(
                     left:
                         (_home(teamId) ? _slots[i].dx : 1 - _slots[i].dx) * w -
-                        42,
+                        48,
                     top: _slots[i].dy * h - 34,
-                    width: 84,
+                    width: 96,
                     child: DragTarget<BasketPlayer>(
                       onWillAcceptWithDetails: (det) =>
                           det.data.teamId == teamId && !_busy,
@@ -729,6 +720,53 @@ class _BasketCourtEntryScreenState extends State<BasketCourtEntryScreen> {
           ],
         );
       },
+    );
+  }
+
+  /// Ad ve soyad iki satır (futbol tam ekranıyla aynı): ad kalın, soyad
+  /// biraz küçük; sığmazsa küçülür, kesilmez.
+  Widget _nameLines(
+    BasketPlayer p, {
+    bool dim = false,
+    double size = 11.5,
+    bool center = false,
+  }) {
+    final first = p.name.trim();
+    final last = p.surname.trim();
+    Widget line(String t, TextStyle st) => FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: center ? Alignment.center : Alignment.centerLeft,
+      child: Text(t, maxLines: 1, style: st),
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: center
+          ? CrossAxisAlignment.center
+          : CrossAxisAlignment.start,
+      children: [
+        if (first.isNotEmpty)
+          line(
+            first,
+            TextStyle(
+              color: dim ? Colors.white38 : Colors.white,
+              fontSize: size,
+              fontWeight: FontWeight.w800,
+              height: 1.1,
+            ),
+          ),
+        if (last.isNotEmpty)
+          line(
+            last,
+            TextStyle(
+              color: dim
+                  ? Colors.white30
+                  : Colors.white.withValues(alpha: 0.85),
+              fontSize: size * 0.9,
+              fontWeight: FontWeight.w500,
+              height: 1.1,
+            ),
+          ),
+      ],
     );
   }
 
@@ -783,16 +821,7 @@ class _BasketCourtEntryScreenState extends State<BasketCourtEntryScreen> {
             color: Colors.black.withValues(alpha: 0.65),
             borderRadius: BorderRadius.circular(6),
           ),
-          child: Text(
-            p.surname,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 11,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
+          child: _nameLines(p, size: 11, center: true),
         ),
         Text(
           '$pts SAY · F$f',
