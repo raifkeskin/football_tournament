@@ -13,6 +13,7 @@ import '../services/basketball_service.dart';
 import 'basket_court_entry_screen.dart';
 import 'basket_player_screen.dart';
 import '../widgets/basket_lineup_view.dart';
+import '../widgets/basket_match_hero.dart';
 import '../widgets/basket_team_stats.dart';
 
 /// Basketbol maç detayı: skor bandı, çeyrek skorları, Akış / Kutu Skor /
@@ -168,7 +169,7 @@ class BasketMatchData {
 
 class _BasketMatchScreenState extends State<BasketMatchScreen>
     with SingleTickerProviderStateMixin {
-  late final TabController _tabs = TabController(length: 5, vsync: this);
+  late final TabController _tabs = TabController(length: 4, vsync: this);
   BasketMatchData? _data;
   Object? _error;
   Timer? _poll;
@@ -277,164 +278,32 @@ class _BasketMatchScreenState extends State<BasketMatchScreen>
           : RefreshIndicator(
               onRefresh: _load,
               child: NestedScrollView(
+                // Futbol maç detayıyla aynı dil: takım renkli başlık, tam
+                // genişlikte ikonlu sekme şeridi.
                 headerSliverBuilder: (context, _) => [
-                  SliverToBoxAdapter(child: BasketScoreHeader(data: d)),
-                  SliverToBoxAdapter(child: _QuarterTable(data: d)),
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-                      child: _TabStrip(controller: _tabs),
-                    ),
-                  ),
+                  SliverToBoxAdapter(child: BasketMatchHero(data: d)),
+                  SliverToBoxAdapter(child: _TabStrip(controller: _tabs)),
                 ],
                 body: TabBarView(
                   controller: _tabs,
                   children: [
+                    // İstatistik: en üstte çeyrek tablosu, altında takım
+                    // karşılaştırması.
+                    BasketTeamStats(
+                      data: d,
+                      top: _QuarterTable(data: d),
+                    ),
                     _Feed(data: d),
-                    BasketTeamStats(data: d),
                     _BoxScore(data: d),
                     BasketLineupView(
                       data: d,
                       canEdit: canEnter,
                       onChanged: () => setState(() {}),
                     ),
-                    _Rosters(data: d),
                   ],
                 ),
               ),
             ),
-    );
-  }
-}
-
-/// Skor bandı (detay ve canlı giriş).
-class BasketScoreHeader extends StatelessWidget {
-  const BasketScoreHeader({
-    super.key,
-    required this.data,
-    this.compact = false,
-  });
-
-  final BasketMatchData data;
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    final d = data;
-    final m = d.match;
-    final hs = d.score(m.homeTeamId);
-    final as = d.score(m.awayTeamId);
-    final started = d.isLive || d.isFinished || d.events.isNotEmpty;
-    final String status;
-    if (d.isFinished) {
-      status = 'MAÇ SONU';
-    } else if (d.isLive) {
-      status = 'CANLI · ${d.rules.quarterLabel(d.quarter < 1 ? 1 : d.quarter)}';
-    } else {
-      status = [
-        if ((m.matchDate ?? '').isNotEmpty) _trDate(m.matchDate!),
-        if ((m.matchTime ?? '').isNotEmpty) m.matchTime!,
-      ].join(' · ');
-    }
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-      padding: EdgeInsets.symmetric(vertical: compact ? 10 : 16, horizontal: 8),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            kAdminAccent.withValues(alpha: 0.28),
-            const Color(0xFF1E293B),
-            kAdminAccent.withValues(alpha: 0.28),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white12),
-      ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: _TeamSide(team: d.home, compact: compact),
-              ),
-              Column(
-                children: [
-                  Text(
-                    started ? '$hs  –  $as' : 'VS',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: compact ? 28 : 36,
-                      fontWeight: FontWeight.w900,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: d.isLive
-                          ? const Color(0xFFDC2626)
-                          : Colors.white.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Text(
-                      status,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 0.5,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              Expanded(
-                child: _TeamSide(team: d.away, compact: compact),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  static String _trDate(String ymd) {
-    final p = ymd.split('-');
-    if (p.length != 3) return ymd;
-    return '${p[2]}.${p[1]}.${p[0]}';
-  }
-}
-
-class _TeamSide extends StatelessWidget {
-  const _TeamSide({required this.team, required this.compact});
-
-  final BasketTeam? team;
-  final bool compact;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = team;
-    final size = compact ? 34.0 : 52.0;
-    return Column(
-      children: [
-        TeamCrest(team: t, size: size),
-        const SizedBox(height: 6),
-        Text(
-          t?.name ?? '—',
-          textAlign: TextAlign.center,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w700,
-            fontSize: compact ? 12 : 13.5,
-          ),
-        ),
-      ],
     );
   }
 }
@@ -547,7 +416,7 @@ class _QuarterTable extends StatelessWidget {
     }
 
     return Container(
-      margin: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+      margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
         color: const Color(0xFF1E293B),
@@ -572,34 +441,46 @@ class _TabStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    Widget tab(IconData icon, String label) => Tab(
+      height: 50,
+      iconMargin: const EdgeInsets.only(bottom: 2),
+      icon: Icon(icon, size: 19),
+      text: label,
+    );
     return Container(
+      height: 50,
+      margin: const EdgeInsets.only(top: 6),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.3),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+        color: const Color(0xFF111A2E),
+        border: Border(
+          bottom: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+        ),
       ),
       child: TabBar(
         controller: controller,
-        // Beş sekme: dar ekranda kayar.
-        isScrollable: true,
-        tabAlignment: TabAlignment.start,
         dividerColor: Colors.transparent,
         indicatorSize: TabBarIndicatorSize.tab,
-        indicatorPadding: const EdgeInsets.all(4),
-        indicator: BoxDecoration(
-          color: kAdminAccent.withValues(alpha: 0.22),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: kAdminAccent.withValues(alpha: 0.6)),
-        ),
+        indicatorColor: kAdminAccent,
+        indicatorWeight: 3,
         labelColor: Colors.white,
         unselectedLabelColor: Colors.white60,
-        labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
-        tabs: const [
-          Tab(text: 'Akış', height: 40),
-          Tab(text: 'İstatistik', height: 40),
-          Tab(text: 'Kutu Skor', height: 40),
-          Tab(text: 'Diziliş', height: 40),
-          Tab(text: 'Kadrolar', height: 40),
+        overlayColor: WidgetStateProperty.all(Colors.transparent),
+        labelPadding: EdgeInsets.zero,
+        labelStyle: const TextStyle(
+          fontFamily: 'Batangas',
+          fontWeight: FontWeight.w800,
+          fontSize: 11.5,
+        ),
+        unselectedLabelStyle: const TextStyle(
+          fontFamily: 'Batangas',
+          fontWeight: FontWeight.w600,
+          fontSize: 11.5,
+        ),
+        tabs: [
+          tab(Icons.bar_chart_rounded, 'İstatistik'),
+          tab(Icons.schedule_rounded, 'Akış'),
+          tab(Icons.groups_rounded, 'Kadro'),
+          tab(Icons.sports_basketball_rounded, 'Diziliş'),
         ],
       ),
     );
@@ -746,24 +627,75 @@ class _EventBadge extends StatelessWidget {
 }
 
 /// Kutu skor: takım başı oyuncu tablosu (SAY / RİB / AST / FAUL).
-class _BoxScore extends StatelessWidget {
+/// Kadro sekmesi: iki takım ayrı ayrı (üstte takım seçimi), seçilenin
+/// oyuncu istatistikleri (kutu skor).
+class _BoxScore extends StatefulWidget {
   const _BoxScore({required this.data});
 
   final BasketMatchData data;
 
   @override
+  State<_BoxScore> createState() => _BoxScoreState();
+}
+
+class _BoxScoreState extends State<_BoxScore> {
+  bool _home = true;
+
+  @override
   Widget build(BuildContext context) {
-    final d = data;
+    final d = widget.data;
+    Widget side(bool home) {
+      final team = home ? d.home : d.away;
+      final on = _home == home;
+      return Expanded(
+        child: Material(
+          color: on
+              ? kAdminAccent.withValues(alpha: 0.22)
+              : Colors.white.withValues(alpha: 0.04),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: BorderSide(
+              color: on ? kAdminAccent : Colors.white.withValues(alpha: 0.1),
+            ),
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => setState(() => _home = home),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+              child: Row(
+                children: [
+                  TeamCrest(team: team, size: 24),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      team?.shortName ?? team?.name ?? '',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: on ? Colors.white : Colors.white70,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
       children: [
-        for (final (team, id) in [
-          (d.home, d.match.homeTeamId),
-          (d.away, d.match.awayTeamId),
-        ]) ...[
-          const SizedBox(height: 10),
-          BoxScoreTable(data: d, team: team, teamId: id),
-        ],
+        Row(children: [side(true), const SizedBox(width: 8), side(false)]),
+        const SizedBox(height: 10),
+        BoxScoreTable(
+          data: d,
+          team: _home ? d.home : d.away,
+          teamId: _home ? d.match.homeTeamId : d.match.awayTeamId,
+        ),
       ],
     );
   }
@@ -984,45 +916,6 @@ class BoxScoreTable extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _Rosters extends StatelessWidget {
-  const _Rosters({required this.data});
-
-  final BasketMatchData data;
-
-  @override
-  Widget build(BuildContext context) {
-    final d = data;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
-      children: [
-        for (final (team, id) in [
-          (d.home, d.match.homeTeamId),
-          (d.away, d.match.awayTeamId),
-        ]) ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 14, 4, 8),
-            child: Row(
-              children: [
-                TeamCrest(team: team, size: 22),
-                const SizedBox(width: 8),
-                Text(
-                  team?.name ?? '',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          for (final p in d.playersOf(id)) BasketPlayerTile(player: p),
-          if (d.playersOf(id).isEmpty) const _Empty('Kadro girilmemiş.'),
-        ],
-      ],
     );
   }
 }

@@ -8,9 +8,12 @@ import '../services/basketball_service.dart';
 /// ribaund hücum-savunma, asist, top kaybı, top çalma, blok, faul); altında
 /// oran çubuğu, büyük değer renkli kutuda.
 class BasketTeamStats extends StatelessWidget {
-  const BasketTeamStats({super.key, required this.data});
+  const BasketTeamStats({super.key, required this.data, this.top});
 
   final BasketMatchData data;
+
+  /// En üstte gösterilecek alan (maç detayında çeyrek tablosu).
+  final Widget? top;
 
   static const _away = Color(0xFFEF4444);
 
@@ -50,8 +53,9 @@ class BasketTeamStats extends StatelessWidget {
     final split = hOr + hDr + aOr + aDr > 0;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 6, 12, 24),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
       children: [
+        ?top,
         Container(
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(

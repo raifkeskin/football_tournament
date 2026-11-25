@@ -221,6 +221,7 @@ class BasketTeam {
     required this.logoUrl,
     this.shortName,
     this.color,
+    this.color2,
   });
 
   final String id;
@@ -229,12 +230,16 @@ class BasketTeam {
   final String? shortName;
   final String? color;
 
+  /// İkinci renk (maç başlığında renk çakışırsa).
+  final String? color2;
+
   factory BasketTeam.fromMap(Map<String, dynamic> r) => BasketTeam(
     id: r['id'].toString(),
     name: (r['name'] ?? '').toString(),
     logoUrl: (r['logo_url'] ?? '').toString(),
     shortName: r['short_name']?.toString(),
     color: r['first_color']?.toString(),
+    color2: r['second_color']?.toString(),
   );
 }
 
@@ -446,7 +451,7 @@ class BasketballService {
     if (list.isEmpty) return {};
     final rows = await _sb
         .from('teams')
-        .select('id, name, short_name, logo_url, first_color')
+        .select('id, name, short_name, logo_url, first_color, second_color')
         .inFilter('id', list);
     return {for (final r in rows) r['id'].toString(): BasketTeam.fromMap(r)};
   }
