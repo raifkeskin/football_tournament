@@ -18,7 +18,11 @@ class ClubScreen extends StatefulWidget {
     required this.club,
     required this.kids,
     this.leagueId,
+    this.initialTab = 0,
   });
+
+  /// 0 Takımlar, 1 Fikstür.
+  final int initialTab;
 
   /// Ana takım (seasonId: Takımlar ekranındaki sezon).
   final SubTeam club;
@@ -30,10 +34,16 @@ class ClubScreen extends StatefulWidget {
     required SubTeam club,
     required List<SubTeam> kids,
     String? leagueId,
+    int initialTab = 0,
   }) => Navigator.of(context).push(
     MaterialPageRoute<void>(
       settings: const RouteSettings(name: 'ClubScreen'),
-      builder: (_) => ClubScreen(club: club, kids: kids, leagueId: leagueId),
+      builder: (_) => ClubScreen(
+        club: club,
+        kids: kids,
+        leagueId: leagueId,
+        initialTab: initialTab,
+      ),
     ),
   );
 
@@ -45,7 +55,7 @@ class _ClubScreenState extends State<ClubScreen> {
   static const _muted = Color(0xFF94A3B8);
 
   /// 0 Takımlar, 1 Fikstür.
-  int _tab = 0;
+  late int _tab = widget.initialTab;
 
   /// Fikstürde seçili takım (0 = A Takım).
   int _team = 0;

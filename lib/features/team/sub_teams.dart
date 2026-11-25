@@ -4,6 +4,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/services/app_accent.dart';
 import '../../core/services/app_session.dart';
 import '../../core/services/app_settings.dart';
+import '../../core/services/follows.dart';
+import '../../core/widgets/web_safe_image.dart';
 import '../auth/signup_gate.dart';
 import 'club_link_dialog.dart';
 import 'screens/club_screen.dart';
@@ -166,11 +168,18 @@ class SubTeams {
     required SubTeam club,
     required List<SubTeam> kids,
     String? leagueId,
+    int initialTab = 0,
   }) async {
     if (await signupGate(context, kind: GateKind.team) || !context.mounted) {
       return;
     }
-    await ClubScreen.open(context, club: club, kids: kids, leagueId: leagueId);
+    await ClubScreen.open(
+      context,
+      club: club,
+      kids: kids,
+      leagueId: leagueId,
+      initialTab: initialTab,
+    );
   }
 
   /// Takım sayfasını açar (misafire kayıt penceresi).
@@ -354,53 +363,374 @@ class _SubTeamsStripState extends State<SubTeamsStrip> {
   }
 }
 
-/// Takımlar ekranında ana takım kartının alt şeridi: "Alt takımlar · U19,
-/// U15"; dokununca (kartın kendisi gibi) kulüp ekranı.
-class SubTeamsHint extends StatelessWidget {
-  const SubTeamsHint({super.key, required this.kids, required this.onTap});
+/// Takımlar ekranında kulüp kartı: ana takım bilgisi; alt takımı varsa
+/// dokununca ▾ ile kartın içinde A Takım + U19 … satırları açılır (satıra
+/// dokununca takım sayfası), en altta kulüp fikstürü. Alt takımı yoksa
+/// dokununca doğrudan takım sayfası.
+class ClubCard extends StatelessWidget {
+  const ClubCard({
+    super.key,
+    required this.club,
+    required this.kids,
+    required this.current,
+    required this.own,
+    required this.expanded,
+    required this.onToggle,
+    this.clubPlays = true,
+    this.leagueId,
+    this.infoOf,
+  });
 
+  /// Ana takım (seasonId: takım sayfası için sezonu).
+  final SubTeam club;
   final List<SubTeam> kids;
-  final VoidCallback onTap;
 
-  @override
-  Widget build(BuildContext context) {
+  /// Listede (seçili sezonda) olan takımlar: rozetleri vurgulu.
+  final Set<String> current;
+  final Set<String> own;
+  final bool expanded;
+  final VoidCallback onToggle;
+
+  /// Ana takım da seçili sezonda mı (değilse yalnız alt takımları listede).
+  final bool clubPlays;
+  final String? leagueId;
+
+  /// Takımın altında ek bilgi (ör. basketbolda G-M ve son 5).
+  final Widget? Function(String teamId)? infoOf;
+
+  static const _muted = Color(0xFF94A3B8);
+
+  SubTeam get _a => SubTeam(
+    id: club.id,
+    name: club.name,
+    logoUrl: club.logoUrl,
+    category: 'A Takım',
+    seasonId: club.seasonId,
+  );
+
+  Widget _logo(String url, String name, double size) => ClipRRect(
+    borderRadius: BorderRadius.circular(size / 2),
+    child: SizedBox(
+      width: size,
+      height: size,
+      child: url.isEmpty
+          ? Container(
+              alignment: Alignment.center,
+              color: const Color(0xFF1E293B),
+              child: Text(
+                name.isEmpty ? '?' : name.substring(0, 1).toUpperCase(),
+                style: const TextStyle(
+                  color: Colors.white70,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            )
+          : WebSafeImage(url: url, fit: BoxFit.cover),
+    ),
+  );
+
+  Widget _starOrMine(String id, {double size = 22}) => own.contains(id)
+      ? Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: Text(
+            'TAKIMIN',
+            style: TextStyle(
+              color: AppAccent.light,
+              fontSize: 11,
+              fontWeight: FontWeight.w900,
+              letterSpacing: 0.6,
+            ),
+          ),
+        )
+      : FollowStar(
+          kind: FollowKind.team,
+          id: id,
+          leagueId: leagueId,
+          size: size,
+        );
+
+  Widget _subRow(BuildContext context, SubTeam t) {
     final c = AppAccent.light;
+    final here = current.contains(t.id);
+    final info = infoOf?.call(t.id);
     return InkWell(
-      onTap: onTap,
+      onTap: t.seasonId == null ? null : () => SubTeams.open(context, t),
       child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.03),
-          border: const Border(top: BorderSide(color: Color(0xFF1F2A40))),
+        padding: const EdgeInsets.fromLTRB(14, 7, 4, 7),
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: Color(0xFF1A2438))),
         ),
         child: Row(
           children: [
-            Icon(Icons.account_tree_rounded, size: 16, color: c),
-            const SizedBox(width: 8),
-            Text(
-              'Alt takımlar',
-              style: TextStyle(
-                color: c,
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
+            Container(
+              width: 46,
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              decoration: BoxDecoration(
+                color: here ? c : c.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(7),
               ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
               child: Text(
-                kids.map((k) => k.category).join(' · '),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Color(0xFF94A3B8),
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w700,
+                t.category == 'A Takım' ? 'A' : t.category,
+                style: TextStyle(
+                  color: here
+                      ? (c.computeLuminance() > 0.5
+                            ? Colors.black
+                            : Colors.white)
+                      : c,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w900,
                 ),
               ),
             ),
+            const SizedBox(width: 10),
+            _logo(t.logoUrl, t.name, 30),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    t.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                    ),
+                  ),
+                  if (info != null) ...[const SizedBox(height: 3), info],
+                ],
+              ),
+            ),
+            _starOrMine(t.id, size: 20),
+            const Icon(Icons.chevron_right_rounded, color: _muted, size: 20),
           ],
         ),
       ),
     );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppAccent.light;
+    final hasKids = kids.isNotEmpty;
+    final clubInfo = hasKids ? null : infoOf?.call(club.id);
+    final mine = own.contains(club.id);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: const Color(0xFF131D33),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(
+            color: mine || expanded ? c : const Color(0xFF1F2A40),
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            InkWell(
+              onTap: hasKids ? onToggle : () => SubTeams.open(context, club),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+                child: Row(
+                  children: [
+                    _logo(club.logoUrl, club.name, 40),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            club.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 15,
+                            ),
+                          ),
+                          if (hasKids) ...[
+                            const SizedBox(height: 3),
+                            Text(
+                              [
+                                if (club.seasonId != null) 'A Takım',
+                                ...kids.map((k) => k.category),
+                              ].join(' · '),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: c,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ] else if (clubInfo != null) ...[
+                            const SizedBox(height: 4),
+                            clubInfo,
+                          ],
+                        ],
+                      ),
+                    ),
+                    _starOrMine(club.id),
+                    if (hasKids)
+                      AnimatedRotation(
+                        turns: expanded ? 0.5 : 0,
+                        duration: const Duration(milliseconds: 180),
+                        child: Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: Icon(Icons.expand_more_rounded, color: c),
+                        ),
+                      )
+                    else
+                      const Icon(Icons.chevron_right_rounded, color: _muted),
+                  ],
+                ),
+              ),
+            ),
+            if (hasKids)
+              AnimatedSize(
+                duration: const Duration(milliseconds: 180),
+                alignment: Alignment.topCenter,
+                child: !expanded
+                    ? const SizedBox(width: double.infinity)
+                    : Column(
+                        children: [
+                          if (club.seasonId != null) _subRow(context, _a),
+                          for (final k in kids) _subRow(context, k),
+                          InkWell(
+                            onTap: () => SubTeams.openClub(
+                              context,
+                              club: club,
+                              kids: kids,
+                              leagueId: leagueId,
+                              initialTab: 1,
+                            ),
+                            child: Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.fromLTRB(
+                                14,
+                                10,
+                                14,
+                                10,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.03),
+                                border: const Border(
+                                  top: BorderSide(color: Color(0xFF1A2438)),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    Icons.calendar_month_rounded,
+                                    size: 16,
+                                    color: c,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    'Kulübün fikstürü',
+                                    style: TextStyle(
+                                      color: c,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  Icon(
+                                    Icons.chevron_right_rounded,
+                                    color: c,
+                                    size: 20,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Takımlar ekranının kulüp grupları: listedeki her takım kulübüne (ana
+/// takım) toplanır; kulübün alt takımları [SubTeams] önbelleğinden.
+class ClubGroup {
+  ClubGroup(this.club, this.clubPlays, this.kids);
+  final SubTeam club;
+  final bool clubPlays;
+  final List<SubTeam> kids;
+
+  /// [teams]: (id, ad, logo) seçili sezon sırasıyla. Kapı kapalıysa her
+  /// takım kendi başına.
+  static List<ClubGroup> build(
+    BuildContext context, {
+    required List<(String, String, String)> teams,
+    required String seasonId,
+  }) {
+    final on = SubTeams.visible(context);
+    final out = <ClubGroup>[];
+    final at = <String, int>{};
+    for (final (id, name, logo) in teams) {
+      final parent = on ? SubTeams.cachedParent(id) : null;
+      if (parent != null) {
+        if (at.containsKey(parent.id)) continue;
+        at[parent.id] = out.length;
+        out.add(
+          ClubGroup(
+            SubTeam(
+              id: parent.id,
+              name: parent.name,
+              logoUrl: parent.logoUrl,
+              category: '',
+              seasonId: parent.seasonId,
+            ),
+            false,
+            SubTeams.cachedChildren(parent.id) ?? const [],
+          ),
+        );
+        continue;
+      }
+      final kids = on
+          ? (SubTeams.cachedChildren(id) ?? const <SubTeam>[])
+          : const <SubTeam>[];
+      if (at.containsKey(id)) {
+        // Önce alt takımı üzerinden eklendi: ana takım da listede.
+        final g = out[at[id]!];
+        out[at[id]!] = ClubGroup(
+          SubTeam(
+            id: id,
+            name: name,
+            logoUrl: logo,
+            category: '',
+            seasonId: seasonId,
+          ),
+          true,
+          g.kids,
+        );
+        continue;
+      }
+      at[id] = out.length;
+      out.add(
+        ClubGroup(
+          SubTeam(
+            id: id,
+            name: name,
+            logoUrl: logo,
+            category: '',
+            seasonId: seasonId,
+          ),
+          true,
+          kids,
+        ),
+      );
+    }
+    return out;
   }
 }

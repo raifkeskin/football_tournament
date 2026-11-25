@@ -1,15 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../../core/services/app_accent.dart';
 import '../../../core/services/app_session.dart';
 import '../../../core/services/follows.dart';
 import '../../../core/services/season_category.dart';
 import '../../../core/widgets/admin_page.dart';
-import '../../../core/widgets/web_safe_image.dart';
-import '../../auth/signup_gate.dart';
 import '../sub_teams.dart';
-import 'team_squad_screen.dart';
 
 /// Menü › Takımlar: seçili turnuvanın (sezonun) takımları; yıldızla takip,
 /// dokununca takım sayfası (kadro + maçlar). Misafire kayıt penceresi.
@@ -120,6 +116,11 @@ class _TournamentTeamsScreenState extends State<TournamentTeamsScreen> {
       // Alt yaş takımları (kapı açıksa; admin her zaman).
       if (mounted && SubTeams.visible(context)) {
         await SubTeams.load(teams.map((t) => t.id));
+        // Alt takımların kulüpleri: kulübün bütün alt takımları için.
+        final parents = {
+          for (final t in teams) ?SubTeams.cachedParent(t.id)?.id,
+        }..removeAll(teams.map((t) => t.id));
+        if (parents.isNotEmpty) await SubTeams.load(parents);
       }
       _set(key, _Data(seasonId, teams, groups.length));
     } catch (_) {
@@ -137,161 +138,8 @@ class _TournamentTeamsScreenState extends State<TournamentTeamsScreen> {
     }
   }
 
-  Future<void> _open(_Team t) async {
-    final d = _data;
-    if (d == null || d.seasonId.isEmpty) return;
-    // Alt takımı olan kulüp: kulüp ekranı (A Takım + U19 …, fikstür).
-    final kids = SubTeams.visible(context)
-        ? (SubTeams.cachedChildren(t.id) ?? const <SubTeam>[])
-        : const <SubTeam>[];
-    if (kids.isNotEmpty) {
-      await SubTeams.openClub(
-        context,
-        club: SubTeam(
-          id: t.id,
-          name: t.name,
-          logoUrl: t.logo,
-          category: '',
-          seasonId: d.seasonId,
-        ),
-        kids: kids,
-        leagueId: widget.leagueId,
-      );
-      return;
-    }
-    if (await signupGate(context, kind: GateKind.team) || !mounted) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        settings: const RouteSettings(name: 'TeamSquadScreen'),
-        builder: (_) => TeamSquadScreen(
-          teamId: t.id,
-          tournamentId: d.seasonId,
-          teamName: t.name,
-          teamLogoUrl: t.logo,
-        ),
-      ),
-    );
-  }
-
-  Widget _logo(_Team t) {
-    final fallback = Container(
-      alignment: Alignment.center,
-      color: const Color(0xFF1E293B),
-      child: Text(
-        t.name.isEmpty ? '?' : t.name.substring(0, 1).toUpperCase(),
-        style: const TextStyle(
-          color: Colors.white70,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-    );
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(20),
-      child: SizedBox(
-        width: 40,
-        height: 40,
-        child: t.logo.isEmpty
-            ? fallback
-            : WebSafeImage(url: t.logo, fit: BoxFit.cover),
-      ),
-    );
-  }
-
-  /// Alt takımın satırında bağlı olduğu kulüp (ana takımın alt takımları
-  /// kartın altındaki açılır listede).
-  Widget? _parentLink(String teamId) {
-    if (!SubTeams.visible(context)) return null;
-    final parent = SubTeams.cachedParent(teamId);
-    if (parent == null) return null;
-    return Padding(
-      padding: const EdgeInsets.only(top: 6),
-      child: Wrap(
-        spacing: 6,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          const Text('Kulübü', style: TextStyle(color: _muted, fontSize: 12)),
-          SubTeamChip(team: parent, label: parent.name),
-        ],
-      ),
-    );
-  }
-
-  Widget _row(_Team t, Set<String> own) {
-    final mine = own.contains(t.id);
-    final kids = SubTeams.visible(context)
-        ? (SubTeams.cachedChildren(t.id) ?? const <SubTeam>[])
-        : const <SubTeam>[];
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Material(
-        color: const Color(0xFF131D33),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(
-            color: mine ? AppAccent.light : const Color(0xFF1F2A40),
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          children: [
-            InkWell(
-              onTap: () => _open(t),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-                child: Row(
-                  children: [
-                    _logo(t),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            t.name,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 15,
-                            ),
-                          ),
-                          ?_parentLink(t.id),
-                        ],
-                      ),
-                    ),
-                    // Kendi takımı zaten takipte (bırakılamaz): yıldız yok.
-                    if (mine)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        child: Text(
-                          'TAKIMIN',
-                          style: TextStyle(
-                            color: AppAccent.light,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 0.6,
-                          ),
-                        ),
-                      )
-                    else
-                      FollowStar(
-                        kind: FollowKind.team,
-                        id: t.id,
-                        leagueId: widget.leagueId,
-                      ),
-                    const Icon(Icons.chevron_right_rounded, color: _muted),
-                  ],
-                ),
-              ),
-            ),
-            if (kids.isNotEmpty)
-              SubTeamsHint(kids: kids, onTap: () => _open(t)),
-          ],
-        ),
-      ),
-    );
-  }
+  /// Kulüp kartı açık olanlar.
+  final _expanded = <String>{};
 
   Widget _groupTitle(String name) => Padding(
     padding: const EdgeInsets.fromLTRB(4, 10, 4, 8),
@@ -326,6 +174,7 @@ class _TournamentTeamsScreenState extends State<TournamentTeamsScreen> {
       ?session.teamId,
     };
     final Widget body;
+    var count = 0;
     if (d == null) {
       body = _failed
           ? _message('Takımlar yüklenemedi. İnternet bağlantını kontrol et.')
@@ -333,19 +182,45 @@ class _TournamentTeamsScreenState extends State<TournamentTeamsScreen> {
     } else if (d.teams.isEmpty) {
       body = _message('Bu turnuvada henüz takım yok.');
     } else {
+      final groupOf = {for (final t in d.teams) t.id: t.group};
+      final current = {for (final t in d.teams) t.id};
+      final clubs = ClubGroup.build(
+        context,
+        teams: [for (final t in d.teams) (t.id, t.name, t.logo)],
+        seasonId: d.seasonId,
+      );
+      count = clubs.length;
       final children = <Widget>[];
       String? group;
-      // Ana takımı da listedeyse alt takım onun açılır listesinde.
-      final ids = {for (final t in d.teams) t.id};
-      final sub = SubTeams.visible(context);
-      for (final t in d.teams) {
-        if (sub && ids.contains(SubTeams.cachedParent(t.id)?.id)) continue;
-        // Tek grupta grup adı yazılmaz.
-        if (d.groupCount > 1 && t.group != group) {
-          group = t.group;
-          if (group.isNotEmpty) children.add(_groupTitle(group));
+      for (final g in clubs) {
+        // Tek grupta grup adı yazılmaz. Kulübün grubu: listedeki ilk takımı.
+        final gName =
+            groupOf[g.club.id] ??
+            groupOf[g.kids
+                .where((k) => current.contains(k.id))
+                .firstOrNull
+                ?.id] ??
+            '';
+        if (d.groupCount > 1 && gName != group) {
+          group = gName;
+          if (gName.isNotEmpty) children.add(_groupTitle(gName));
         }
-        children.add(_row(t, own));
+        children.add(
+          ClubCard(
+            club: g.club,
+            kids: g.kids,
+            clubPlays: g.clubPlays,
+            current: current,
+            own: own,
+            leagueId: widget.leagueId,
+            expanded: _expanded.contains(g.club.id),
+            onToggle: () => setState(
+              () => _expanded.contains(g.club.id)
+                  ? _expanded.remove(g.club.id)
+                  : _expanded.add(g.club.id),
+            ),
+          ),
+        );
       }
       body = RefreshIndicator(
         onRefresh: _load,
@@ -357,9 +232,7 @@ class _TournamentTeamsScreenState extends State<TournamentTeamsScreen> {
       );
     }
     return AdminPageScaffold(
-      title: d == null || d.teams.isEmpty
-          ? 'Takımlar'
-          : 'Takımlar (${d.teams.length})',
+      title: count == 0 ? 'Takımlar' : 'Takımlar ($count)',
       body: body,
     );
   }
