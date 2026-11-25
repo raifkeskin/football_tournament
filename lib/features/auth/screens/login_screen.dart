@@ -402,10 +402,6 @@ class _LoginScreenState extends State<LoginScreen> {
         password: password,
         rememberMe: rememberMe,
       );
-      // Yeni giriş ekranında seçilen spora geç (turnuva listesi gelince).
-      if (AppSettings.loginV2Enabled.value) {
-        unawaited(ActiveTournament.chooseSportWhenReady(_sport));
-      }
       // Parmak izi / Face ID girişi arka planda kapanmaya karşı korunur.
       await AppSessionController.setBiometricSession(biometric);
       if (session.mustChangePassword) {
@@ -522,8 +518,8 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  /// Yeni giriş ekranında seçilen spor (girişten sonra o spora geçilir).
-  String _sport = ActiveTournament.currentSport;
+  /// Zemin ve renk: son kullanılan spor (spor seçimi menüde).
+  final String _sport = ActiveTournament.currentSport;
 
   @override
   Widget build(BuildContext context) {
@@ -569,26 +565,16 @@ class _LoginScreenState extends State<LoginScreen> {
                           shadows: shadow,
                         ),
                       ),
-                      Text(
-                        _sport == Sport.basketball
-                            ? 'Basketbol turnuvaların için giriş yap'
-                            : 'Futbol turnuvaların için giriş yap',
-                        style: const TextStyle(
+                      const Text(
+                        'Turnuvaların için giriş yap',
+                        style: TextStyle(
                           color: Colors.white,
                           fontSize: 13.5,
                           fontWeight: FontWeight.w600,
                           shadows: shadow,
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      // Spor seçimi: eski rol kartları dilinde iki kart.
-                      LoginSportCards(
-                        sport: _sport,
-                        onChanged: _loading
-                            ? null
-                            : (s) => setState(() => _sport = s),
-                      ),
-                      SizedBox(height: keyboard ? 10 : 14),
+                      SizedBox(height: keyboard ? 10 : 18),
                       // Telefon ve şifre tek cam kartta.
                       LoginGlassCard(
                         children: [
