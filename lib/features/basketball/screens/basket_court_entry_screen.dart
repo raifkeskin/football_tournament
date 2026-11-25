@@ -840,7 +840,7 @@ class _BasketCourtEntryScreenState extends State<BasketCourtEntryScreen> {
     final String text;
     switch (_mode) {
       case _Mode.assist:
-        text = 'ASİST: takım arkadaşına dokun';
+        text = 'Asist yapan takım arkadaşına dokun';
       case _Mode.pickCourt:
         text = '${_subPick?.shortName ?? ''} kimin yerine? Sahadakine dokun';
       case _Mode.pickBench:
@@ -864,18 +864,35 @@ class _BasketCourtEntryScreenState extends State<BasketCourtEntryScreen> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                text,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
+              Flexible(
+                child: Text(
+                  text,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
               const SizedBox(width: 10),
-              TextButton(
-                onPressed: _clearMode,
-                child: Text(_mode == _Mode.assist ? 'ASİST YOK' : 'VAZGEÇ'),
-              ),
+              // Asistte belirgin dolu düğme: asist yoksa tek dokunuşla geç.
+              if (_mode == _Mode.assist)
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: kAdminAccent,
+                    foregroundColor: kAdminOnAccent,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                  ),
+                  onPressed: _clearMode,
+                  icon: const Icon(Icons.block_rounded, size: 18),
+                  label: const Text(
+                    'ASİST YOK',
+                    style: TextStyle(fontWeight: FontWeight.w900),
+                  ),
+                )
+              else
+                TextButton(onPressed: _clearMode, child: const Text('VAZGEÇ')),
             ],
           ),
         ),
