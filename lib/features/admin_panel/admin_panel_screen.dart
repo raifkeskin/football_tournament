@@ -1417,6 +1417,14 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
             ),
           ]
         : [
+            // Tarih / saat / saha penceresi (Maç Saati hücresiyle aynı).
+            btn(
+              'Saat',
+              Icons.schedule_rounded,
+              Colors.white70,
+              () => _schedule(id),
+            ),
+            const SizedBox(width: 8),
             btn(
               'Ertele',
               Icons.event_busy_rounded,
