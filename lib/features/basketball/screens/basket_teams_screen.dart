@@ -1,14 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../../core/services/app_accent.dart';
 import '../../../core/services/app_session.dart';
 import '../../../core/services/follows.dart';
 import '../../../core/services/season_category.dart';
 import '../../../core/widgets/admin_page.dart';
-import '../../../core/widgets/web_safe_image.dart';
-import '../../auth/signup_gate.dart';
-import '../../team/screens/team_squad_screen.dart';
 import '../../team/sub_teams.dart';
 import '../services/basketball_service.dart';
 
@@ -129,6 +125,10 @@ class _BasketTeamsScreenState extends State<BasketTeamsScreen> {
       });
       if (mounted && SubTeams.visible(context)) {
         await SubTeams.load(items.map((i) => i.team.id));
+        final parents = {
+          for (final i in items) ?SubTeams.cachedParent(i.team.id)?.id,
+        }..removeAll(items.map((i) => i.team.id));
+        if (parents.isNotEmpty) await SubTeams.load(parents);
       }
       _set(key, _Data(seasonId, items, groups.length));
     } catch (_) {
@@ -146,65 +146,8 @@ class _BasketTeamsScreenState extends State<BasketTeamsScreen> {
     }
   }
 
-  Future<void> _open(BasketTeam t) async {
-    final d = _data;
-    if (d == null || d.seasonId.isEmpty) return;
-    // Alt takımı olan kulüp: kulüp ekranı (A Takım + U19 …, fikstür).
-    final kids = SubTeams.visible(context)
-        ? (SubTeams.cachedChildren(t.id) ?? const <SubTeam>[])
-        : const <SubTeam>[];
-    if (kids.isNotEmpty) {
-      await SubTeams.openClub(
-        context,
-        club: SubTeam(
-          id: t.id,
-          name: t.name,
-          logoUrl: t.logoUrl,
-          category: '',
-          seasonId: d.seasonId,
-        ),
-        kids: kids,
-        leagueId: widget.leagueId,
-      );
-      return;
-    }
-    if (await signupGate(context, kind: GateKind.team) || !mounted) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        settings: const RouteSettings(name: 'TeamSquadScreen'),
-        builder: (_) => TeamSquadScreen(
-          teamId: t.id,
-          tournamentId: d.seasonId,
-          teamName: t.name,
-          teamLogoUrl: t.logoUrl,
-        ),
-      ),
-    );
-  }
-
-  Widget _logo(BasketTeam t) {
-    final fallback = Container(
-      alignment: Alignment.center,
-      color: const Color(0xFF1E293B),
-      child: Text(
-        t.name.isEmpty ? '?' : t.name.substring(0, 1).toUpperCase(),
-        style: const TextStyle(
-          color: Colors.white70,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-    );
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(20),
-      child: SizedBox(
-        width: 40,
-        height: 40,
-        child: t.logoUrl.isEmpty
-            ? fallback
-            : WebSafeImage(url: t.logoUrl, fit: BoxFit.cover),
-      ),
-    );
-  }
+  /// Kulüp kartı açık olanlar.
+  final _expanded = <String>{};
 
   Widget _record(BasketStandingRow? r) {
     if (r == null || r.played == 0) {
@@ -240,104 +183,6 @@ class _BasketTeamsScreenState extends State<BasketTeamsScreen> {
     );
   }
 
-  /// Alt takımın satırında bağlı olduğu kulüp (ana takımın alt takımları
-  /// kartın altındaki açılır listede).
-  Widget? _parentLink(String teamId) {
-    if (!SubTeams.visible(context)) return null;
-    final parent = SubTeams.cachedParent(teamId);
-    if (parent == null) return null;
-    return Padding(
-      padding: const EdgeInsets.only(top: 6),
-      child: Wrap(
-        spacing: 6,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          const Text('Kulübü', style: TextStyle(color: _muted, fontSize: 12)),
-          SubTeamChip(team: parent, label: parent.name),
-        ],
-      ),
-    );
-  }
-
-  Widget _row(_Item it, Set<String> own) {
-    final t = it.team;
-    final mine = own.contains(t.id);
-    final kids = SubTeams.visible(context)
-        ? (SubTeams.cachedChildren(t.id) ?? const <SubTeam>[])
-        : const <SubTeam>[];
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Material(
-        color: const Color(0xFF131D33),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(
-            color: mine ? AppAccent.light : const Color(0xFF1F2A40),
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          children: [
-            InkWell(
-              onTap: () => _open(t),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-                child: Row(
-                  children: [
-                    _logo(t),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            t.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 15,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          _record(it.row),
-                          ?_parentLink(t.id),
-                        ],
-                      ),
-                    ),
-                    if (mine)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        child: Text(
-                          'TAKIMIN',
-                          style: TextStyle(
-                            color: AppAccent.light,
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 0.6,
-                          ),
-                        ),
-                      )
-                    else
-                      FollowStar(
-                        kind: FollowKind.team,
-                        id: t.id,
-                        leagueId: widget.leagueId,
-                      ),
-                    const Icon(Icons.chevron_right_rounded, color: _muted),
-                  ],
-                ),
-              ),
-            ),
-            if (kids.isNotEmpty)
-              SubTeamsHint(kids: kids, onTap: () => _open(t)),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _message(String text) => Center(
     child: Padding(
       padding: const EdgeInsets.all(32),
@@ -358,6 +203,7 @@ class _BasketTeamsScreenState extends State<BasketTeamsScreen> {
       ?session.teamId,
     };
     final Widget body;
+    var count = 0;
     if (d == null) {
       body = _failed
           ? _message('Takımlar yüklenemedi. İnternet bağlantını kontrol et.')
@@ -365,24 +211,36 @@ class _BasketTeamsScreenState extends State<BasketTeamsScreen> {
     } else if (d.items.isEmpty) {
       body = _message('Bu turnuvada henüz takım yok.');
     } else {
+      final groupOf = {for (final i in d.items) i.team.id: i.group};
+      final rowOf = {for (final i in d.items) i.team.id: i.row};
+      final current = {for (final i in d.items) i.team.id};
+      final clubs = ClubGroup.build(
+        context,
+        teams: [
+          for (final i in d.items) (i.team.id, i.team.name, i.team.logoUrl),
+        ],
+        seasonId: d.seasonId,
+      );
+      count = clubs.length;
       final children = <Widget>[];
       String? group;
-      // Ana takımı da listedeyse alt takım onun açılır listesinde.
-      final ids = {for (final i in d.items) i.team.id};
-      final sub = SubTeams.visible(context);
-      for (final it in d.items) {
-        if (sub && ids.contains(SubTeams.cachedParent(it.team.id)?.id)) {
-          continue;
-        }
-        // Tek grupta grup adı yazılmaz.
-        if (d.groupCount > 1 && it.group != group) {
-          group = it.group;
-          if (group.isNotEmpty) {
+      for (final g in clubs) {
+        // Tek grupta grup adı yazılmaz. Kulübün grubu: listedeki ilk takımı.
+        final gName =
+            groupOf[g.club.id] ??
+            groupOf[g.kids
+                .where((k) => current.contains(k.id))
+                .firstOrNull
+                ?.id] ??
+            '';
+        if (d.groupCount > 1 && gName != group) {
+          group = gName;
+          if (gName.isNotEmpty) {
             children.add(
               Padding(
                 padding: const EdgeInsets.fromLTRB(4, 10, 4, 8),
                 child: Text(
-                  group.toUpperCase(),
+                  gName.toUpperCase(),
                   style: const TextStyle(
                     color: _muted,
                     fontSize: 12,
@@ -394,7 +252,24 @@ class _BasketTeamsScreenState extends State<BasketTeamsScreen> {
             );
           }
         }
-        children.add(_row(it, own));
+        children.add(
+          ClubCard(
+            club: g.club,
+            kids: g.kids,
+            clubPlays: g.clubPlays,
+            current: current,
+            own: own,
+            leagueId: widget.leagueId,
+            // G-M ve son 5 (bu sezonda oynayan takımlarda).
+            infoOf: (id) => current.contains(id) ? _record(rowOf[id]) : null,
+            expanded: _expanded.contains(g.club.id),
+            onToggle: () => setState(
+              () => _expanded.contains(g.club.id)
+                  ? _expanded.remove(g.club.id)
+                  : _expanded.add(g.club.id),
+            ),
+          ),
+        );
       }
       body = RefreshIndicator(
         onRefresh: _load,
@@ -406,9 +281,7 @@ class _BasketTeamsScreenState extends State<BasketTeamsScreen> {
       );
     }
     return AdminPageScaffold(
-      title: d == null || d.items.isEmpty
-          ? 'Takımlar'
-          : 'Takımlar (${d.items.length})',
+      title: count == 0 ? 'Takımlar' : 'Takımlar ($count)',
       body: body,
     );
   }
