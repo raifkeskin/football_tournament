@@ -8,6 +8,7 @@ import '../../../core/services/season_category.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../auth/signup_gate.dart';
+import '../sub_teams.dart';
 import 'team_squad_screen.dart';
 
 /// Menü › Takımlar: seçili turnuvanın (sezonun) takımları; yıldızla takip,
@@ -116,6 +117,10 @@ class _TournamentTeamsScreenState extends State<TournamentTeamsScreen> {
         }
         return a.name.toLowerCase().compareTo(b.name.toLowerCase());
       });
+      // Alt yaş takımları (kapı açıksa; admin her zaman).
+      if (mounted && SubTeams.visible(context)) {
+        await SubTeams.load(teams.map((t) => t.id));
+      }
       _set(key, _Data(seasonId, teams, groups.length));
     } catch (_) {
       if (mounted && _data == null) setState(() => _failed = true);
@@ -173,6 +178,34 @@ class _TournamentTeamsScreenState extends State<TournamentTeamsScreen> {
     );
   }
 
+  /// Ana takımda alt takım hapları, alt takımda bağlı olduğu kulüp.
+  Widget? _links(String teamId) {
+    if (!SubTeams.visible(context)) return null;
+    final kids = SubTeams.cachedChildren(teamId) ?? const [];
+    final parent = SubTeams.cachedParent(teamId);
+    if (kids.isEmpty && parent == null) return null;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          if (parent != null) ...[
+            const Text('Kulübü', style: TextStyle(color: _muted, fontSize: 12)),
+            SubTeamChip(team: parent, label: parent.name),
+          ] else ...[
+            const Text(
+              'Alt takımlar',
+              style: TextStyle(color: _muted, fontSize: 12),
+            ),
+            for (final k in kids) SubTeamChip(team: k),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _row(_Team t, Set<String> own) {
     final mine = own.contains(t.id);
     return Padding(
@@ -195,15 +228,21 @@ class _TournamentTeamsScreenState extends State<TournamentTeamsScreen> {
                 _logo(t),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: Text(
-                    t.name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 15,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        t.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15,
+                        ),
+                      ),
+                      ?_links(t.id),
+                    ],
                   ),
                 ),
                 // Kendi takımı zaten takipte (bırakılamaz): yıldız yok.

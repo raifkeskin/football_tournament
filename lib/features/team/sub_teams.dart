@@ -1,0 +1,286 @@
+import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../../core/services/app_accent.dart';
+import '../../core/services/app_session.dart';
+import '../../core/services/app_settings.dart';
+import '../auth/signup_gate.dart';
+import 'screens/team_squad_screen.dart';
+
+/// Kulübün alt yaş takımı (U19, U15 …) ya da bağlı olduğu ana takım.
+class SubTeam {
+  const SubTeam({
+    required this.id,
+    required this.name,
+    required this.logoUrl,
+    required this.category,
+    this.seasonId,
+  });
+
+  final String id;
+  final String name;
+  final String logoUrl;
+
+  /// Alt takımın kategorisi ("U19"); ana takımda boş.
+  final String category;
+
+  /// Takım sayfası için son sezonu (yoksa sayfa açılmaz).
+  final String? seasonId;
+}
+
+/// Alt yaş takımları: team_parents (alt takım → ana takım + kategori).
+/// Kapı sub_teams_enabled (kapalıyken yalnız admin; sunucu da okutmaz).
+class SubTeams {
+  SubTeams._();
+
+  static SupabaseClient get _sb => Supabase.instance.client;
+
+  static bool visible(BuildContext context) {
+    if (AppSettings.subTeamsEnabled.value) return true;
+    try {
+      return AppSession.of(context).value.isAdmin;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Oturum içi kopya (takım id → bağlantılar).
+  static final _children = <String, List<SubTeam>>{};
+  static final _parent = <String, SubTeam?>{};
+
+  static List<SubTeam>? cachedChildren(String teamId) => _children[teamId];
+  static SubTeam? cachedParent(String teamId) => _parent[teamId];
+
+  static String _s(Object? v) => (v ?? '').toString().trim();
+
+  /// Takımların son sezonları (aktif, en yeni başlangıç önce).
+  static Future<Map<String, String>> _lastSeasons(List<String> ids) async {
+    if (ids.isEmpty) return {};
+    final rows = await _sb
+        .from('season_teams')
+        .select(
+          'team_id, season_id, seasons!inner(is_active, start_date, deleted_at)',
+        )
+        .inFilter('team_id', ids)
+        .isFilter('seasons.deleted_at', null);
+    final best = <String, (bool, String, String)>{};
+    for (final r in rows) {
+      final s = r['seasons'];
+      if (s is! Map) continue;
+      final tid = _s(r['team_id']);
+      final cand = (
+        s['is_active'] == true,
+        _s(s['start_date']),
+        _s(r['season_id']),
+      );
+      final cur = best[tid];
+      if (cur == null ||
+          (cand.$1 && !cur.$1) ||
+          (cand.$1 == cur.$1 && cand.$2.compareTo(cur.$2) > 0)) {
+        best[tid] = cand;
+      }
+    }
+    return {for (final e in best.entries) e.key: e.value.$3};
+  }
+
+  /// Ana takımların alt takımları ve alt takımların ana takımı (tek tur +
+  /// son sezonlar). Kapı kapalıysa / hata olursa boş.
+  static Future<void> load(Iterable<String> teamIds) async {
+    final ids = teamIds.where((e) => e.isNotEmpty).toSet().toList();
+    if (ids.isEmpty) return;
+    try {
+      final res = await Future.wait(<Future<dynamic>>[
+        _sb
+            .from('team_parents')
+            .select(
+              'team_id, parent_team_id, category, '
+              'teams!team_parents_team_id_fkey(name, logo_url)',
+            )
+            .inFilter('parent_team_id', ids),
+        _sb
+            .from('team_parents')
+            .select(
+              'team_id, parent_team_id, category, '
+              'parent:teams!team_parents_parent_team_id_fkey(name, logo_url)',
+            )
+            .inFilter('team_id', ids),
+      ]);
+      final childOf = <String, String>{
+        for (final r in res[0] as List)
+          _s(r['team_id']): _s(r['parent_team_id']),
+      };
+      final parents = res[1] as List;
+      final seasons = await _lastSeasons([
+        ...childOf.keys,
+        for (final r in parents) _s(r['parent_team_id']),
+      ]);
+      final byParent = <String, List<SubTeam>>{for (final id in ids) id: []};
+      for (final r in res[0] as List) {
+        final tid = _s(r['team_id']);
+        final p = childOf[tid];
+        final t = r['teams'];
+        if (p == null || t is! Map) continue;
+        byParent[p]!.add(
+          SubTeam(
+            id: tid,
+            name: _s(t['name']),
+            logoUrl: _s(t['logo_url']),
+            category: _s(r['category']),
+            seasonId: seasons[tid],
+          ),
+        );
+      }
+      for (final e in byParent.entries) {
+        // Büyükten küçüğe: U19, U17, U15 …
+        e.value.sort((a, b) => _age(b.category).compareTo(_age(a.category)));
+        _children[e.key] = e.value;
+      }
+      for (final id in ids) {
+        _parent[id] = null;
+      }
+      for (final r in parents) {
+        final p = r['parent'];
+        if (p is! Map) continue;
+        final pid = _s(r['parent_team_id']);
+        _parent[_s(r['team_id'])] = SubTeam(
+          id: pid,
+          name: _s(p['name']),
+          logoUrl: _s(p['logo_url']),
+          category: '',
+          seasonId: seasons[pid],
+        );
+      }
+    } catch (_) {}
+  }
+
+  static int _age(String c) =>
+      int.tryParse(c.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
+
+  /// Takım sayfasını açar (misafire kayıt penceresi).
+  static Future<void> open(BuildContext context, SubTeam t) async {
+    final season = t.seasonId;
+    if (season == null) return;
+    if (await signupGate(context, kind: GateKind.team) || !context.mounted) {
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: 'TeamSquadScreen'),
+        builder: (_) => TeamSquadScreen(
+          teamId: t.id,
+          tournamentId: season,
+          teamName: t.name,
+          teamLogoUrl: t.logoUrl,
+        ),
+      ),
+    );
+  }
+}
+
+/// Kategori hapı ("U19"); dokununca alt takımın sayfası.
+class SubTeamChip extends StatelessWidget {
+  const SubTeamChip({super.key, required this.team, this.label});
+
+  final SubTeam team;
+  final String? label;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = AppAccent.light;
+    return Material(
+      color: c.withValues(alpha: 0.12),
+      shape: StadiumBorder(side: BorderSide(color: c.withValues(alpha: 0.6))),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: team.seasonId == null
+            ? null
+            : () => SubTeams.open(context, team),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          child: Text(
+            label ?? team.category,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: c,
+              fontSize: 12,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Takım sayfasında: "Alt takımlar: U19 · U15" ya da "Ana takım: …".
+/// Bağlantı yoksa / kapı kapalıysa hiçbir şey çizmez.
+class SubTeamsStrip extends StatefulWidget {
+  const SubTeamsStrip({super.key, required this.teamId});
+
+  final String teamId;
+
+  @override
+  State<SubTeamsStrip> createState() => _SubTeamsStripState();
+}
+
+class _SubTeamsStripState extends State<SubTeamsStrip> {
+  @override
+  void initState() {
+    super.initState();
+    if (SubTeams.visible(context)) {
+      SubTeams.load([widget.teamId]).then((_) {
+        if (mounted) setState(() {});
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!SubTeams.visible(context)) return const SizedBox.shrink();
+    final kids = SubTeams.cachedChildren(widget.teamId) ?? const [];
+    final parent = SubTeams.cachedParent(widget.teamId);
+    if (kids.isEmpty && parent == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+        decoration: BoxDecoration(
+          color: const Color(0xFF131D33),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: const Color(0xFF1F2A40)),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.account_tree_rounded, size: 18, color: AppAccent.light),
+            const SizedBox(width: 8),
+            Text(
+              kids.isNotEmpty ? 'Alt takımlar' : 'Ana takım',
+              style: const TextStyle(
+                color: Colors.white70,
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    if (parent != null)
+                      SubTeamChip(team: parent, label: parent.name),
+                    for (final k in kids) ...[
+                      SubTeamChip(team: k),
+                      const SizedBox(width: 6),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
