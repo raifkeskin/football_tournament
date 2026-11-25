@@ -7,7 +7,6 @@ import '../../core/services/app_settings.dart';
 import '../../core/services/follows.dart';
 import '../../core/widgets/web_safe_image.dart';
 import '../auth/signup_gate.dart';
-import 'club_link_dialog.dart';
 import 'screens/team_squad_screen.dart';
 
 /// Kulübün alt yaş takımı (U19, U15 …) ya da bağlı olduğu ana takım.
@@ -218,130 +217,6 @@ class SubTeamChip extends StatelessWidget {
   }
 }
 
-/// Takım sayfasında yalnız bağlama yetkilisine (admin, turnuva kurucusu):
-/// kulüp bağlantısı ve düzenleme düğmesi. Diğerlerine hiçbir şey çizmez.
-class SubTeamsStrip extends StatefulWidget {
-  const SubTeamsStrip({
-    super.key,
-    required this.teamId,
-    required this.teamName,
-    this.seasonId,
-  });
-
-  final String teamId;
-  final String teamName;
-  final String? seasonId;
-
-  @override
-  State<SubTeamsStrip> createState() => _SubTeamsStripState();
-}
-
-class _SubTeamsStripState extends State<SubTeamsStrip> {
-  /// Admin ya da takımın turnuvasının kurucusu (sunucu karar verir).
-  bool _canLink = false;
-
-  bool _started = false;
-
-  // AppSession (inherited) initState'te okunamaz.
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_started) return;
-    _started = true;
-    if (!SubTeams.visible(context)) return;
-    SubTeams.load([widget.teamId]).then((_) {
-      if (mounted) setState(() {});
-    });
-    if (Supabase.instance.client.auth.currentUser != null) {
-      Supabase.instance.client
-          .rpc('can_link_team', params: {'p_team': widget.teamId})
-          .then((v) {
-            if (mounted && v == true) setState(() => _canLink = true);
-          })
-          .catchError((_) {});
-    }
-  }
-
-  Future<void> _edit() async {
-    final changed = await showClubLinkDialog(
-      context,
-      teamId: widget.teamId,
-      teamName: widget.teamName,
-      seasonId: widget.seasonId,
-    );
-    if (changed && mounted) setState(() {});
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (!SubTeams.visible(context)) return const SizedBox.shrink();
-    final kids = SubTeams.cachedChildren(widget.teamId) ?? const [];
-    final parent = SubTeams.cachedParent(widget.teamId);
-    // İzleyen herkes için yok (takım sayfası yalnız bu takımı anlatır);
-    // yalnız bağlama yetkilisi bağlantıyı burada yönetir.
-    if (!_canLink) return const SizedBox.shrink();
-    final none = kids.isEmpty && parent == null;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
-        constraints: const BoxConstraints(minHeight: 44),
-        decoration: BoxDecoration(
-          color: const Color(0xFF131D33),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFF1F2A40)),
-        ),
-        child: Row(
-          children: [
-            Icon(Icons.account_tree_rounded, size: 18, color: AppAccent.light),
-            const SizedBox(width: 8),
-            Text(
-              none
-                  ? 'Kulüp bağlantısı yok'
-                  : kids.isNotEmpty
-                  ? 'Alt takımlar'
-                  : 'Kulübü',
-              style: const TextStyle(
-                color: Colors.white70,
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    if (parent != null)
-                      SubTeamChip(team: parent, label: parent.name),
-                    for (final k in kids) ...[
-                      SubTeamChip(team: k),
-                      const SizedBox(width: 6),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-            if (_canLink)
-              none
-                  ? TextButton(onPressed: _edit, child: const Text('BAĞLA'))
-                  : IconButton(
-                      tooltip: 'Kulüp bağlantısını düzenle',
-                      onPressed: _edit,
-                      icon: const Icon(
-                        Icons.edit_rounded,
-                        size: 18,
-                        color: Colors.white60,
-                      ),
-                    ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 /// Takımlar ekranında kulüp kartı (tasarım 1): arma, ad, yıldız. Ada
 /// dokununca ana takımın sayfası; alt takımı varsa ▾ ile kartın içinde
 /// alt takım satırları açılır (rozet, ad, yıldız; dokununca takım sayfası).
@@ -356,7 +231,11 @@ class ClubCard extends StatelessWidget {
     required this.expanded,
     required this.onToggle,
     this.leagueId,
+    this.onManage,
   });
+
+  /// Bağlama yetkilisi (admin, kurucu): uzun basınca kulüp bağlantısı.
+  final void Function(SubTeam team)? onManage;
 
   /// Ana takım (seasonId: takım sayfası için sezonu).
   final SubTeam club;
@@ -417,6 +296,7 @@ class ClubCard extends StatelessWidget {
     final here = current.contains(t.id);
     return InkWell(
       onTap: t.seasonId == null ? null : () => SubTeams.open(context, t),
+      onLongPress: onManage == null ? null : () => onManage!(t),
       child: Container(
         padding: const EdgeInsets.fromLTRB(14, 6, 4, 6),
         decoration: const BoxDecoration(
@@ -491,6 +371,7 @@ class ClubCard extends StatelessWidget {
               onTap: club.seasonId == null
                   ? onToggle
                   : () => SubTeams.open(context, club),
+              onLongPress: onManage == null ? null : () => onManage!(club),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
                 child: Row(
@@ -631,5 +512,87 @@ class ClubGroup {
       );
     }
     return out;
+  }
+}
+
+/// Türkçe küçük harf + aksan sadeleştirme (arama karşılaştırması).
+String teamSearchNorm(String s) => s
+    .replaceAll('İ', 'i')
+    .replaceAll('I', 'ı')
+    .toLowerCase()
+    .replaceAll('ı', 'i')
+    .replaceAll('ğ', 'g')
+    .replaceAll('ü', 'u')
+    .replaceAll('ş', 's')
+    .replaceAll('ö', 'o')
+    .replaceAll('ç', 'c');
+
+/// Arama: kulüp adında ya da alt takım adı / kategorisinde geçiyor mu.
+/// (kulüpte, alt takımda)
+(bool, bool) clubMatches(ClubGroup g, String query) {
+  final q = teamSearchNorm(query.trim());
+  if (q.isEmpty) return (true, false);
+  final club = teamSearchNorm(g.club.name).contains(q);
+  final kid = g.kids.any(
+    (k) =>
+        teamSearchNorm(k.name).contains(q) ||
+        teamSearchNorm(k.category).contains(q),
+  );
+  return (club || kid, kid && !club);
+}
+
+/// Takımlar ekranının üstündeki arama kutusu.
+class TeamSearchField extends StatelessWidget {
+  const TeamSearchField({
+    super.key,
+    required this.controller,
+    required this.onChanged,
+  });
+
+  final TextEditingController controller;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: TextField(
+        controller: controller,
+        autofocus: true,
+        onChanged: onChanged,
+        textInputAction: TextInputAction.search,
+        style: const TextStyle(color: Colors.white),
+        decoration: InputDecoration(
+          hintText: 'Takım ara',
+          hintStyle: const TextStyle(color: Color(0xFF94A3B8)),
+          prefixIcon: Icon(Icons.search_rounded, color: AppAccent.light),
+          suffixIcon: controller.text.isEmpty
+              ? null
+              : IconButton(
+                  tooltip: 'Temizle',
+                  icon: const Icon(Icons.close_rounded, color: Colors.white60),
+                  onPressed: () {
+                    controller.clear();
+                    onChanged('');
+                  },
+                ),
+          filled: true,
+          fillColor: const Color(0xFF131D33),
+          contentPadding: const EdgeInsets.symmetric(vertical: 12),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: Color(0xFF1F2A40)),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: const BorderSide(color: Color(0xFF1F2A40)),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(14),
+            borderSide: BorderSide(color: AppAccent.light),
+          ),
+        ),
+      ),
+    );
   }
 }
