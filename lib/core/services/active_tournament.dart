@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -441,6 +442,29 @@ class ActiveTournament {
     final pick = list.firstWhere((c) => c.isOwn, orElse: () => list.first);
     await choose(pick.id);
     return true;
+  }
+
+  /// Giriş ekranında seçilen spor: turnuva listesi gelince o spora geçer
+  /// (o sporda turnuvası yoksa bir şey yapmaz; en fazla 20 sn bekler).
+  static Future<void> chooseSportWhenReady(String sport) async {
+    if (sport == currentSport) return;
+    if (await chooseSport(sport)) return;
+    final done = Completer<void>();
+    void check() {
+      if (sportsAvailable.value.contains(sport) && !done.isCompleted) {
+        done.complete();
+      }
+    }
+
+    sportsAvailable.addListener(check);
+    try {
+      check();
+      await done.future.timeout(const Duration(seconds: 20));
+      await chooseSport(sport);
+    } catch (_) {
+    } finally {
+      sportsAvailable.removeListener(check);
+    }
   }
 
   /// Misafir bir turnuvayı seçip baktığında: uygulama o turnuvaya bürünür.
