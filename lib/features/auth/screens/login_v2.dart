@@ -362,10 +362,15 @@ class RegisterRoleScreen extends StatelessWidget {
         ),
       );
 
+  /// Basketbol rol kartları (kapalı: hep "Futbolcuyum").
+  static bool basketRoles = false;
+
   @override
   Widget build(BuildContext context) {
-    final basket = sport == Sport.basketball;
-    final accent = LoginV2.accentOf(sport);
+    // Basketbol herkese açılana dek rol kartları hep futbol ("Futbolcuyum");
+    // açılınca kart "Sporcuyum" olacak.
+    final basket = sport == Sport.basketball && basketRoles;
+    final accent = LoginV2.accentOf(basket ? sport : Sport.football);
     final dark = basket ? const Color(0xFF7C2D12) : const Color(0xFF14532D);
     Widget role({
       required List<Color> colors,
