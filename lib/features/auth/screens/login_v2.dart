@@ -203,11 +203,14 @@ class LoginSportCards extends StatelessWidget {
               type: MaterialType.transparency,
               child: InkWell(
                 onTap: onChanged == null ? null : () => onChanged!(s),
+                // Kartı doldurur; içerik dikey ve yatay ortada.
                 child: Stack(
+                  fit: StackFit.expand,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
                       child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           // Canlı, renkli top (sistem emojisi).
                           Text(
@@ -215,10 +218,9 @@ class LoginSportCards extends StatelessWidget {
                             style: const TextStyle(fontSize: 26, height: 1.1),
                           ),
                           const SizedBox(width: 10),
-                          Expanded(
+                          Flexible(
                             child: FittedBox(
                               fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerLeft,
                               child: Text(
                                 title,
                                 maxLines: 1,
@@ -285,7 +287,7 @@ class LoginGlassCard extends StatelessWidget {
         filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
         child: Container(
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.07),
+            color: const Color(0xFF0F172A).withValues(alpha: 0.55),
             borderRadius: BorderRadius.circular(18),
             border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
           ),
@@ -331,6 +333,9 @@ class LoginGlassField extends StatelessWidget {
   static InputDecoration decoration({String? prefixText, String? hintText}) =>
       InputDecoration(
         isDense: true,
+        // Temadaki dolgu kapalı: alanın arkasında ayrı kutu görünmesin.
+        filled: false,
+        fillColor: Colors.transparent,
         border: InputBorder.none,
         enabledBorder: InputBorder.none,
         focusedBorder: InputBorder.none,
