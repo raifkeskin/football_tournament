@@ -451,6 +451,49 @@ class BasketballService {
     return {for (final r in rows) r['id'].toString(): BasketTeam.fromMap(r)};
   }
 
+  /// Oyuncu bir basketbol turnuvasının kadrosundaysa son sezonundaki
+  /// basketbolcu bilgisi (kart için); değilse null.
+  static Future<BasketPlayer?> basketPlayerById(String playerId) async {
+    final id = playerId.trim();
+    if (id.isEmpty || !BasketballGate.on) return null;
+    try {
+      final rows = await _sb
+          .from('season_team_players')
+          .select(
+            'team_id, jersey_number, '
+            'seasons!inner(start_date, leagues!inner(sport)), '
+            'players(id, name, surname, photo_url, height)',
+          )
+          .eq('player_id', id)
+          .eq('seasons.leagues.sport', 'basketball');
+      Map<String, dynamic>? best;
+      var bestDate = '';
+      for (final r in rows) {
+        final s = r['seasons'];
+        final d = s is Map ? '${s['start_date'] ?? ''}' : '';
+        if (best == null || d.compareTo(bestDate) > 0) {
+          best = r;
+          bestDate = d;
+        }
+      }
+      final p = best?['players'];
+      if (best == null || p is! Map) return null;
+      final pos = await basketPositions([id]);
+      return BasketPlayer(
+        id: id,
+        teamId: best['team_id'].toString(),
+        name: (p['name'] ?? '').toString(),
+        surname: (p['surname'] ?? '').toString(),
+        jersey: int.tryParse('${best['jersey_number'] ?? ''}'),
+        position: pos[id],
+        photoUrl: p['photo_url']?.toString(),
+        height: (p['height'] as num?)?.toInt(),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Sezon kadrosu (aktif), takım bazında forma numarasına göre.
   static Future<List<BasketPlayer>> roster(
     String seasonId,

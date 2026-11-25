@@ -1,4 +1,8 @@
 import '../../auth/signup_gate.dart';
+import '../../../core/services/active_tournament.dart';
+import '../../basketball/basketball_gate.dart';
+import '../../basketball/screens/basket_player_screen.dart';
+import '../../basketball/services/basketball_service.dart';
 import 'package:football_tournament/core/services/season_category.dart';
 import 'dart:async';
 import '../../team/photos/league_photo_flow.dart';
@@ -11,7 +15,6 @@ import 'package:intl/intl.dart';
 import '../../team/widgets/team_page_tabs.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../../core/services/active_tournament.dart';
 import '../../../core/services/app_settings.dart';
 import '../../../core/services/data_versions.dart' show VersionedCache;
 import '../../../core/services/app_session.dart';
@@ -91,6 +94,30 @@ Future<String?> playerBirthDate(String playerId) async {
 /// döner. [playerKey] oyuncu id'si ya da telefonu (istatistik ekranları
 /// telefonla tanımlar). Diğer bilgiler buradan okunur.
 Future<void> showPlayerCard(
+  BuildContext context, {
+  required String playerKey,
+  String number = '',
+}) async {
+  // Basketbol modunda basketbolcuya basketbol kartı (futbol mevkisi /
+  // istatistiği yok). Futbol modunda ya da basketbol kadrosunda değilse
+  // futbol kartı.
+  if (ActiveTournament.currentSport == Sport.basketball) {
+    final bp = await BasketballService.basketPlayerById(playerKey);
+    if (!context.mounted) return;
+    if (bp != null) {
+      // Misafire kayıt penceresi (futbol kartındaki gibi kart üyelere açık).
+      if (await signupGate(context, kind: GateKind.player) ||
+          !context.mounted) {
+        return;
+      }
+      return BasketPlayerScreen.open(context, bp);
+    }
+  }
+  if (!context.mounted) return;
+  return _showFootballPlayerCard(context, playerKey: playerKey, number: number);
+}
+
+Future<void> _showFootballPlayerCard(
   BuildContext context, {
   required String playerKey,
   String number = '',
