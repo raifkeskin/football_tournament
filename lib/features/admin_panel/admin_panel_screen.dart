@@ -103,28 +103,6 @@ class AdminPanelStrip extends StatelessWidget {
   );
 }
 
-/// Panel yetkisi olana uygulama açılışında panel bir kez kendiliğinden
-/// açılır.
-class AdminPanelAutoOpen {
-  AdminPanelAutoOpen._();
-
-  static bool _done = false;
-
-  static void maybeOpen(
-    BuildContext context,
-    AppSessionState s, {
-    String? leagueId,
-  }) {
-    if (_done || !AdminPanelAccess.visible(s)) return;
-    _done = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (context.mounted) {
-        AdminPanelScreen.open(context, leagueId: leagueId);
-      }
-    });
-  }
-}
-
 const _bg = Color(0xFF0E1626);
 const _card = Color(0xFF1A2436);
 const _line = Color(0xFF2B3A57);
