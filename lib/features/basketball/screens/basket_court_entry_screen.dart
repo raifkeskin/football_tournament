@@ -322,68 +322,28 @@ class _BasketCourtEntryScreenState extends State<BasketCourtEntryScreen> {
     });
   }
 
-  Future<void> _timeout() async {
-    final team = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: const Color(0xFF0F172A),
-      builder: (c) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Padding(
-              padding: EdgeInsets.all(14),
-              child: Text(
-                'Mola hangi takımın?',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-            for (final (t, id) in [
-              (d.home, d.match.homeTeamId),
-              (d.away, d.match.awayTeamId),
-            ])
-              ListTile(
-                leading: TeamCrest(team: t, size: 28),
-                title: Text(
-                  t?.name ?? '',
-                  style: const TextStyle(color: Colors.white),
-                ),
-                trailing: Text(
-                  '${d.teamCountOf(id, {BasketEventType.timeout})} mola',
-                  style: const TextStyle(color: Colors.white54),
-                ),
-                onTap: () => Navigator.pop(c, id),
-              ),
-          ],
-        ),
-      ),
-    );
-    if (team != null) await _add(team, BasketEventType.timeout);
-  }
+  /// Takımın mola düğmesi: tek dokunuşla o takıma mola yazılır (geri
+  /// alınabilir).
+  Future<void> _timeout(String teamId) => _add(teamId, BasketEventType.timeout);
 
-  Future<bool> _confirm(String text, {bool cancel = true}) async {
-    final r = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        backgroundColor: const Color(0xFF1E293B),
-        content: Text(text, style: const TextStyle(color: Colors.white)),
-        actions: [
-          if (cancel)
-            TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: const Text('Vazgeç'),
-            ),
-          FilledButton(
-            onPressed: () => Navigator.pop(c, true),
-            child: Text(cancel ? 'Evet' : 'Tamam'),
-          ),
-        ],
-      ),
-    );
-    return r == true;
-  }
+  /// Uygulamanın standart onay penceresi (showAdminDecisionDialog).
+  Future<bool> _confirm(
+    String title,
+    String message, {
+    String confirmLabel = 'EVET',
+    IconData icon = Icons.help_outline_rounded,
+    bool cancel = true,
+  }) async =>
+      await showAdminDecisionDialog(
+        context: context,
+        title: title,
+        message: message,
+        confirmLabel: confirmLabel,
+        destructive: false,
+        icon: icon,
+        cancelLabel: cancel ? 'VAZGEÇ' : null,
+      ) ==
+      true;
 
   Future<void> _primary() async {
     if (!_started) {
@@ -392,8 +352,12 @@ class _BasketCourtEntryScreenState extends State<BasketCourtEntryScreen> {
     }
     final next = _q + 1;
     final ot = next > d.rules.quarters;
+    final label = '${d.rules.quarterLabel(next)}${ot ? ' (uzatma)' : ''}';
     if (!await _confirm(
-      '${d.rules.quarterLabel(next)}${ot ? ' (uzatma)' : ''} başlasın mı?',
+      label,
+      '$label başlasın mı?',
+      confirmLabel: 'BAŞLAT',
+      icon: Icons.play_arrow_rounded,
     )) {
       return;
     }
@@ -408,12 +372,22 @@ class _BasketCourtEntryScreenState extends State<BasketCourtEntryScreen> {
     final as = d.score(d.match.awayTeamId);
     if (hs == as) {
       await _confirm(
-        'Skor eşit ($hs–$as). Basketbolda beraberlik yok: uzatma oynanır.',
+        'Skor eşit',
+        'Skor $hs–$as. Basketbolda beraberlik yok: uzatma oynanır.',
+        confirmLabel: 'TAMAM',
+        icon: Icons.info_outline_rounded,
         cancel: false,
       );
       return;
     }
-    if (!await _confirm('Maç $hs–$as bitsin mi?')) return;
+    if (!await _confirm(
+      'Maçı bitir',
+      'Maç $hs–$as bitsin mi?',
+      confirmLabel: 'BİTİR',
+      icon: Icons.flag_rounded,
+    )) {
+      return;
+    }
     await _run(() async {
       await BasketballService.setMatchStatus(d.match.id, 'finished');
       d.status = 'finished';
@@ -447,8 +421,6 @@ class _BasketCourtEntryScreenState extends State<BasketCourtEntryScreen> {
               ],
             ),
             if (_mode != _Mode.none) _banner(),
-            if (_mode == _Mode.none && _undo.isNotEmpty && _selected == null)
-              _undoBar(),
             if (_selected != null) _panel(_selected!),
           ],
         ),
@@ -456,6 +428,8 @@ class _BasketCourtEntryScreenState extends State<BasketCourtEntryScreen> {
     );
   }
 
+  /// Üst şerit: solda kapat + son işlem (geri al), ortada skorbord (ekranın
+  /// tam ortasında; takım başına mola düğmesi), sağda çeyrek / bitir.
   Widget _topBar() {
     final h = d.match.homeTeamId;
     final a = d.match.awayTeamId;
@@ -479,104 +453,196 @@ class _BasketCourtEntryScreenState extends State<BasketCourtEntryScreen> {
       );
     }
 
-    Widget team(String teamId, {required bool right}) {
-      final t = _home(teamId) ? d.home : d.away;
-      return Expanded(
-        child: Row(
-          mainAxisAlignment: right
-              ? MainAxisAlignment.start
-              : MainAxisAlignment.end,
-          children: [
-            if (right) ...[fouls(teamId), const SizedBox(width: 6)],
-            Flexible(
-              child: Text(
-                t?.shortName ?? t?.name ?? '',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: _colorOf(teamId),
-                  fontWeight: FontWeight.w900,
-                  fontSize: 14,
-                ),
-              ),
-            ),
-            if (!right) ...[const SizedBox(width: 6), fouls(teamId)],
-          ],
-        ),
-      );
-    }
-
-    return Container(
-      height: 50,
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      color: const Color(0xFF111827),
-      child: Row(
-        children: [
-          IconButton(
-            tooltip: 'Kapat',
-            onPressed: () => Navigator.of(context).maybePop(),
-            icon: const Icon(Icons.close_rounded, color: Colors.white70),
-          ),
-          team(h, right: false),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
+    Widget timeoutBtn(String teamId) {
+      final color = _colorOf(teamId);
+      final n = d.teamCountOf(teamId, {BasketEventType.timeout});
+      return Material(
+        color: color.withValues(alpha: 0.18),
+        shape: StadiumBorder(side: BorderSide(color: color, width: 1.4)),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: _busy || d.isFinished ? null : () => _timeout(teamId),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
+                Icon(Icons.pause_circle_filled_rounded, size: 16, color: color),
+                const SizedBox(width: 4),
                 Text(
-                  '${d.score(h)} – ${d.score(a)}',
+                  n > 0 ? 'MOLA $n' : 'MOLA',
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 20,
+                    fontSize: 11,
                     fontWeight: FontWeight.w900,
-                    fontFeatures: [FontFeature.tabularFigures()],
-                  ),
-                ),
-                Text(
-                  d.isFinished
-                      ? 'MAÇ SONU'
-                      : _started
-                      ? d.rules.quarterLabel(_q)
-                      : 'BAŞLAMADI',
-                  style: TextStyle(
-                    color: d.isLive ? const Color(0xFFF87171) : Colors.white54,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
                   ),
                 ),
               ],
             ),
           ),
-          team(a, right: true),
-          const SizedBox(width: 6),
-          TextButton(
-            onPressed: _busy ? null : _timeout,
-            style: TextButton.styleFrom(foregroundColor: Colors.white70),
-            child: const Text('MOLA'),
+        ),
+      );
+    }
+
+    Widget name(String teamId) {
+      final t = _home(teamId) ? d.home : d.away;
+      return ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 90),
+        child: Text(
+          t?.shortName ?? t?.name ?? '',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: _colorOf(teamId),
+            fontWeight: FontWeight.w900,
+            fontSize: 14,
           ),
-          const SizedBox(width: 4),
-          FilledButton(
-            onPressed: _busy || d.isFinished ? null : _primary,
-            style: FilledButton.styleFrom(
-              backgroundColor: kAdminAccent,
-              foregroundColor: kAdminOnAccent,
-              visualDensity: VisualDensity.compact,
-            ),
-            child: Text(
-              !_started
-                  ? 'BAŞLAT'
-                  : d.isFinished
-                  ? 'BİTTİ'
-                  : 'SONRAKİ ÇEYREK',
-              style: const TextStyle(fontWeight: FontWeight.w800),
+        ),
+      );
+    }
+
+    final scoreboard = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        timeoutBtn(h),
+        const SizedBox(width: 8),
+        name(h),
+        const SizedBox(width: 6),
+        fouls(h),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                '${d.score(h)} – ${d.score(a)}',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w900,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+              Text(
+                d.isFinished
+                    ? 'MAÇ SONU'
+                    : _started
+                    ? d.rules.quarterLabel(_q)
+                    : 'BAŞLAMADI',
+                style: TextStyle(
+                  color: d.isLive ? const Color(0xFFF87171) : Colors.white54,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+        ),
+        fouls(a),
+        const SizedBox(width: 6),
+        name(a),
+        const SizedBox(width: 8),
+        timeoutBtn(a),
+      ],
+    );
+
+    // Son işlem: kapatın hemen sağında; uzunsa alt satıra iner.
+    final last = _undo.isEmpty ? null : _undo.last;
+    final lastInfo = last == null
+        ? const SizedBox.shrink()
+        : Row(
+            children: [
+              const Icon(
+                Icons.check_circle,
+                color: Color(0xFF22C55E),
+                size: 16,
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  last.label,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 11.5,
+                    height: 1.15,
+                  ),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Geri al',
+                visualDensity: VisualDensity.compact,
+                onPressed: _busy ? null : _undoLast,
+                icon: Icon(Icons.undo_rounded, size: 20, color: kAdminAccent),
+              ),
+            ],
+          );
+
+    return Container(
+      height: 56,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      color: const Color(0xFF111827),
+      child: Row(
+        children: [
+          // Sol ve sağ eşit genişlikte: skorbord ekranın tam ortasında.
+          Expanded(
+            child: Row(
+              children: [
+                IconButton(
+                  tooltip: 'Kapat',
+                  onPressed: () => Navigator.of(context).maybePop(),
+                  icon: const Icon(Icons.close_rounded, color: Colors.white70),
+                ),
+                Expanded(child: lastInfo),
+              ],
             ),
           ),
-          if (_started && !d.isFinished)
-            IconButton(
-              tooltip: 'Maçı bitir',
-              onPressed: _busy ? null : _finish,
-              icon: const Icon(Icons.flag_rounded, color: Colors.white70),
+          // Dar ekranda skorbord küçülür (taşmaz).
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: MediaQuery.sizeOf(context).width * 0.62,
             ),
+            child: FittedBox(fit: BoxFit.scaleDown, child: scoreboard),
+          ),
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    FilledButton(
+                      onPressed: _busy || d.isFinished ? null : _primary,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: kAdminAccent,
+                        foregroundColor: kAdminOnAccent,
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      child: Text(
+                        !_started
+                            ? 'BAŞLAT'
+                            : d.isFinished
+                            ? 'BİTTİ'
+                            : 'SONRAKİ ÇEYREK',
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                    if (_started && !d.isFinished)
+                      IconButton(
+                        tooltip: 'Maçı bitir',
+                        onPressed: _busy ? null : _finish,
+                        icon: const Icon(
+                          Icons.flag_rounded,
+                          color: Colors.white70,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -893,52 +959,6 @@ class _BasketCourtEntryScreenState extends State<BasketCourtEntryScreen> {
                 )
               else
                 TextButton(onPressed: _clearMode, child: const Text('VAZGEÇ')),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _undoBar() {
-    final last = _undo.last;
-    return Positioned(
-      left: 0,
-      right: 0,
-      bottom: 10,
-      child: Center(
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
-          decoration: BoxDecoration(
-            color: const Color(0xFF1E293B),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: Colors.white24),
-            boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 10)],
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.check_circle,
-                color: Color(0xFF22C55E),
-                size: 18,
-              ),
-              const SizedBox(width: 8),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 320),
-                child: Text(
-                  last.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white),
-                ),
-              ),
-              const SizedBox(width: 6),
-              TextButton.icon(
-                onPressed: _busy ? null : _undoLast,
-                icon: const Icon(Icons.undo_rounded, size: 18),
-                label: const Text('GERİ AL'),
-              ),
             ],
           ),
         ),
