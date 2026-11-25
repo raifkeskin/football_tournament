@@ -57,7 +57,6 @@ import '../../share/squad_poster.dart';
 import '../../../core/utils/team_colors.dart';
 import '../../videos/video_sections.dart' show TeamVideosTab;
 import '../widgets/team_page_tabs.dart';
-import '../sub_teams.dart';
 import '../widgets/squad_popups.dart';
 import '../widgets/team_adoption.dart';
 import '../../admin/services/approval_service.dart';
@@ -2379,13 +2378,6 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                                                   },
                                           ),
                                     ),
-                                  ),
-                                  // Kulübün alt yaş takımları / ana takımı
-                                  // (kapı kapalıysa boş).
-                                  SubTeamsStrip(
-                                    teamId: widget.teamId,
-                                    teamName: titleTeam,
-                                    seasonId: effectiveTournamentId,
                                   ),
                                   Padding(
                                     padding: const EdgeInsets.fromLTRB(

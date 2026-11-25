@@ -5,6 +5,7 @@ import '../../../core/services/app_session.dart';
 import '../../../core/services/follows.dart';
 import '../../../core/services/season_category.dart';
 import '../../../core/widgets/admin_page.dart';
+import '../club_link_dialog.dart';
 import '../sub_teams.dart';
 
 /// Menü › Takımlar: seçili turnuvanın (sezonun) takımları; yıldızla takip,
@@ -141,6 +142,27 @@ class _TournamentTeamsScreenState extends State<TournamentTeamsScreen> {
   /// Kulüp kartı açık olanlar.
   final _expanded = <String>{};
 
+  /// Arama (sağ üst büyüteç).
+  bool _searchOpen = false;
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  /// Bağlama yetkilisi: uzun basınca kulüp bağlantısı.
+  Future<void> _manage(SubTeam t) async {
+    final changed = await showClubLinkDialog(
+      context,
+      teamId: t.id,
+      teamName: t.name,
+      seasonId: t.seasonId,
+    );
+    if (changed && mounted) await _load();
+  }
+
   Widget _groupTitle(String name) => Padding(
     padding: const EdgeInsets.fromLTRB(4, 10, 4, 8),
     child: Text(
@@ -190,9 +212,23 @@ class _TournamentTeamsScreenState extends State<TournamentTeamsScreen> {
         seasonId: d.seasonId,
       );
       count = clubs.length;
-      final children = <Widget>[];
+      final canManage =
+          SubTeams.visible(context) && session.canManageLeague(widget.leagueId);
+      final query = _searchOpen ? _search.text : '';
+      final children = <Widget>[
+        if (_searchOpen)
+          TeamSearchField(
+            controller: _search,
+            onChanged: (_) => setState(() {}),
+          ),
+      ];
       String? group;
+      var shown = 0;
       for (final g in clubs) {
+        // Aramada yalnız alt takımı eşleşen kulüp açık gelir.
+        final (hit, viaKid) = clubMatches(g, query);
+        if (!hit) continue;
+        shown++;
         // Tek grupta grup adı yazılmaz. Kulübün grubu: listedeki ilk takımı.
         final gName =
             groupOf[g.club.id] ??
@@ -212,11 +248,24 @@ class _TournamentTeamsScreenState extends State<TournamentTeamsScreen> {
             current: current,
             own: own,
             leagueId: widget.leagueId,
-            expanded: _expanded.contains(g.club.id),
+            expanded: viaKid || _expanded.contains(g.club.id),
+            onManage: canManage ? _manage : null,
             onToggle: () => setState(
               () => _expanded.contains(g.club.id)
                   ? _expanded.remove(g.club.id)
                   : _expanded.add(g.club.id),
+            ),
+          ),
+        );
+      }
+      if (shown == 0 && query.trim().isNotEmpty) {
+        children.add(
+          const Padding(
+            padding: EdgeInsets.all(28),
+            child: Text(
+              'Aramaya uyan takım yok.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: _muted, fontSize: 14.5),
             ),
           ),
         );
@@ -232,6 +281,16 @@ class _TournamentTeamsScreenState extends State<TournamentTeamsScreen> {
     }
     return AdminPageScaffold(
       title: count == 0 ? 'Takımlar' : 'Takımlar ($count)',
+      actions: [
+        AdminBarAction(
+          icon: _searchOpen ? Icons.close_rounded : Icons.search_rounded,
+          tooltip: _searchOpen ? 'Aramayı kapat' : 'Takım ara',
+          onPressed: () => setState(() {
+            _searchOpen = !_searchOpen;
+            if (!_searchOpen) _search.clear();
+          }),
+        ),
+      ],
       body: body,
     );
   }
