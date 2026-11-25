@@ -8,8 +8,8 @@ import '../../../core/widgets/admin_page.dart';
 import '../../team/sub_teams.dart';
 import '../services/basketball_service.dart';
 
-/// Basketbol › Menü › Takımlar: turnuvanın takımları, galibiyet-mağlubiyet
-/// ve son 5 maç; yıldızla takip, dokununca takım sayfası (misafire kayıt
+/// Basketbol › Menü › Takımlar: turnuvanın takımları (kulüp kartları);
+/// yıldızla takip, dokununca takım sayfası (misafire kayıt
 /// penceresi). Futbol ekranından ayrı (birbirini etkilemesin).
 class BasketTeamsScreen extends StatefulWidget {
   const BasketTeamsScreen({super.key, required this.leagueId});
@@ -29,10 +29,9 @@ class BasketTeamsScreen extends StatefulWidget {
 }
 
 class _Item {
-  const _Item(this.team, this.group, this.row);
+  const _Item(this.team, this.group);
   final BasketTeam team;
   final String group;
-  final BasketStandingRow? row;
 }
 
 class _Data {
@@ -44,8 +43,6 @@ class _Data {
 
 class _BasketTeamsScreenState extends State<BasketTeamsScreen> {
   static const _muted = Color(0xFF94A3B8);
-  static const _win = Color(0xFF22C55E);
-  static const _loss = Color(0xFFEF4444);
 
   static final _cache = <String, _Data>{};
 
@@ -99,21 +96,10 @@ class _BasketTeamsScreenState extends State<BasketTeamsScreen> {
         final g = r['groups'];
         if (gid.isNotEmpty && g is Map) groupName[gid] = s(g['name']);
       }
-      final groupIds = {...groupOf.values}..remove('');
-      final res = await Future.wait(<Future<dynamic>>[
-        BasketballService.teams(groupOf.keys),
-        for (final g in groupIds)
-          BasketballService.standings(seasonId: seasonId, groupId: g),
-      ]);
-      final teams = res.first as Map<String, BasketTeam>;
-      final rec = <String, BasketStandingRow>{
-        for (final list in res.skip(1))
-          for (final r in list as List<BasketStandingRow>) r.team.id: r,
-      };
+      final teams = await BasketballService.teams(groupOf.keys);
       final items = [
         for (final e in groupOf.entries)
-          if (teams[e.key] case final t?)
-            _Item(t, groupName[e.value] ?? '', rec[e.key]),
+          if (teams[e.key] case final t?) _Item(t, groupName[e.value] ?? ''),
       ];
       final groups = {for (final i in items) i.group}..remove('');
       items.sort((a, b) {
@@ -149,40 +135,6 @@ class _BasketTeamsScreenState extends State<BasketTeamsScreen> {
   /// Kulüp kartı açık olanlar.
   final _expanded = <String>{};
 
-  Widget _record(BasketStandingRow? r) {
-    if (r == null || r.played == 0) {
-      return const Text(
-        'Henüz maç yok',
-        style: TextStyle(color: _muted, fontSize: 12.5),
-      );
-    }
-    final last = r.form.length > 5 ? r.form.sublist(r.form.length - 5) : r.form;
-    return Row(
-      children: [
-        Text(
-          '${r.won}G  ${r.lost}M',
-          style: const TextStyle(
-            color: Colors.white70,
-            fontSize: 12.5,
-            fontWeight: FontWeight.w700,
-            fontFeatures: [FontFeature.tabularFigures()],
-          ),
-        ),
-        const SizedBox(width: 10),
-        for (final w in last)
-          Container(
-            width: 8,
-            height: 8,
-            margin: const EdgeInsets.only(right: 4),
-            decoration: BoxDecoration(
-              color: w ? _win : _loss,
-              shape: BoxShape.circle,
-            ),
-          ),
-      ],
-    );
-  }
-
   Widget _message(String text) => Center(
     child: Padding(
       padding: const EdgeInsets.all(32),
@@ -212,7 +164,6 @@ class _BasketTeamsScreenState extends State<BasketTeamsScreen> {
       body = _message('Bu turnuvada henüz takım yok.');
     } else {
       final groupOf = {for (final i in d.items) i.team.id: i.group};
-      final rowOf = {for (final i in d.items) i.team.id: i.row};
       final current = {for (final i in d.items) i.team.id};
       final clubs = ClubGroup.build(
         context,
@@ -256,12 +207,9 @@ class _BasketTeamsScreenState extends State<BasketTeamsScreen> {
           ClubCard(
             club: g.club,
             kids: g.kids,
-            clubPlays: g.clubPlays,
             current: current,
             own: own,
             leagueId: widget.leagueId,
-            // G-M ve son 5 (bu sezonda oynayan takımlarda).
-            infoOf: (id) => current.contains(id) ? _record(rowOf[id]) : null,
             expanded: _expanded.contains(g.club.id),
             onToggle: () => setState(
               () => _expanded.contains(g.club.id)
