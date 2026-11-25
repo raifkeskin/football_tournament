@@ -42,9 +42,38 @@ class BasketMatchData {
     this.awayStarters = const [],
     this.homeOnCourt = const [],
     this.awayOnCourt = const [],
+    this.clockMs,
+    this.clockSince,
+    this.clockOffset = Duration.zero,
   });
 
   final MatchModel match;
+
+  /// Maç saati: son ayarda kalan (null = çeyrek tam süresi), çalışıyorsa
+  /// başladığı an (sunucu saati); [clockOffset] = sunucu − cihaz saati.
+  int? clockMs;
+  DateTime? clockSince;
+  Duration clockOffset;
+
+  DateTime get serverNow => DateTime.now().add(clockOffset);
+  bool get clockRunning => clockSince != null;
+
+  /// Kalan süre (ms).
+  int remainingMs() {
+    final base = clockMs ?? rules.periodMs(quarter < 1 ? 1 : quarter);
+    final since = clockSince;
+    if (since == null) return base;
+    final left = base - serverNow.difference(since).inMilliseconds;
+    return left < 0 ? 0 : left;
+  }
+
+  /// Sunucudan dönen saat değerlerini işler.
+  void applyClock((int, DateTime?, DateTime) r) {
+    clockMs = r.$1;
+    clockSince = r.$2;
+    clockOffset = r.$3.difference(DateTime.now());
+  }
+
   final BasketRules rules;
   final BasketTeam? home;
   final BasketTeam? away;
@@ -107,7 +136,9 @@ class BasketMatchData {
       BasketballService.events(m.id),
       BasketballService.meta(m.id),
       sb.from('matches').select('status').eq('id', m.id).maybeSingle(),
+      BasketballService.serverNow(),
     ]);
+    final serverNow = res[6] as DateTime?;
     final teams = res[1] as Map<String, BasketTeam>;
     final meta = res[4] as BasketMeta;
     return BasketMatchData(
@@ -122,6 +153,11 @@ class BasketMatchData {
       awayStarters: meta.awayStarters,
       homeOnCourt: meta.homeOnCourt,
       awayOnCourt: meta.awayOnCourt,
+      clockMs: meta.clockMs,
+      clockSince: meta.clockSince,
+      clockOffset: serverNow == null
+          ? Duration.zero
+          : serverNow.difference(DateTime.now()),
       status: ((res[5] as Map?)?['status'] ?? m.status.name).toString(),
     );
   }
@@ -1044,6 +1080,54 @@ class _Empty extends StatelessWidget {
     padding: const EdgeInsets.all(32),
     child: Center(
       child: Text(text, style: const TextStyle(color: Colors.white54)),
+    ),
+  );
+}
+
+/// MM:SS; son dakikada saniyenin onda biri de (59.4). Saat çalışırken
+/// kendini yeniler.
+String basketClockText(int ms) {
+  if (ms < 60000) {
+    final t = (ms / 100).floor();
+    return '${t ~/ 10}.${t % 10}';
+  }
+  final s = (ms / 1000).ceil();
+  return '${(s ~/ 60).toString().padLeft(2, '0')}:'
+      '${(s % 60).toString().padLeft(2, '0')}';
+}
+
+class BasketClockText extends StatefulWidget {
+  const BasketClockText({super.key, required this.data, required this.style});
+
+  final BasketMatchData data;
+  final TextStyle style;
+
+  @override
+  State<BasketClockText> createState() => _BasketClockTextState();
+}
+
+class _BasketClockTextState extends State<BasketClockText> {
+  Timer? _t;
+
+  @override
+  void initState() {
+    super.initState();
+    _t = Timer.periodic(const Duration(milliseconds: 100), (_) {
+      if (mounted && widget.data.clockRunning) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Text(
+    basketClockText(widget.data.remainingMs()),
+    style: widget.style.copyWith(
+      fontFeatures: const [FontFeature.tabularFigures()],
     ),
   );
 }

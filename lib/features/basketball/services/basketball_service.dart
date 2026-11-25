@@ -98,7 +98,15 @@ class BasketRules {
     this.lossPoints = 1,
     this.forfeitPoints = 0,
     this.tiebreak = 'h2h',
+    this.foulStopsClock = true,
   });
+
+  /// Faul girilince maç saati dursun.
+  final bool foulStopsClock;
+
+  /// Çeyreğin (uzatmada uzatmanın) tam süresi, ms.
+  int periodMs(int quarter) =>
+      (quarter > quarters ? overtimeMinutes : quarterMinutes) * 60000;
 
   final int quarters;
   final int quarterMinutes;
@@ -127,6 +135,7 @@ class BasketRules {
       lossPoints: i('loss_points', 1),
       forfeitPoints: i('forfeit_points', 0),
       tiebreak: r['tiebreak'] == 'overall' ? 'overall' : 'h2h',
+      foulStopsClock: r['foul_stops_clock'] != false,
     );
   }
 
@@ -141,6 +150,7 @@ class BasketRules {
     'loss_points': lossPoints,
     'forfeit_points': forfeitPoints,
     'tiebreak': tiebreak,
+    'foul_stops_clock': foulStopsClock,
   };
 
   /// Çeyrek adı: 1–4 → "1. Ç", sonrası "UZ1".
@@ -177,9 +187,16 @@ class BasketMeta {
     this.awayStarters = const [],
     this.homeOnCourt = const [],
     this.awayOnCourt = const [],
+    this.clockMs,
+    this.clockSince,
   });
 
   final int quarter;
+
+  /// Maç saati: son ayarda kalan (null = çeyrek tam süresi) ve çalışıyorsa
+  /// başladığı an (sunucu saati).
+  final int? clockMs;
+  final DateTime? clockSince;
   final List<BasketStarter> homeStarters;
   final List<BasketStarter> awayStarters;
 
@@ -211,6 +228,8 @@ class BasketMeta {
     awayStarters: _list(r?['away_starters']),
     homeOnCourt: _ids(r?['home_on_court']),
     awayOnCourt: _ids(r?['away_on_court']),
+    clockMs: (r?['clock_ms'] as num?)?.toInt(),
+    clockSince: DateTime.tryParse('${r?['clock_running_since'] ?? ''}'),
   );
 }
 
@@ -357,7 +376,7 @@ class BasketballService {
         .from('basket_match_meta')
         .select(
           'current_quarter, home_starters, away_starters, '
-          'home_on_court, away_on_court',
+          'home_on_court, away_on_court, clock_ms, clock_running_since',
         )
         .eq('match_id', matchId)
         .maybeSingle();
@@ -399,13 +418,50 @@ class BasketballService {
     return (r?['current_quarter'] as num?)?.toInt() ?? 0;
   }
 
-  static Future<void> setQuarter(String matchId, int quarter) async {
+  /// Yeni çeyrek: saat tam süreye kurulur, durmuş bekler (hakem başlatır).
+  static Future<void> setQuarter(
+    String matchId,
+    int quarter, {
+    required int clockMs,
+  }) async {
     await _sb.from('basket_match_meta').upsert({
       'match_id': matchId,
       'current_quarter': quarter,
       'quarter_started_at': DateTime.now().toUtc().toIso8601String(),
       'quarter_running': true,
+      'clock_ms': clockMs,
+      'clock_running_since': null,
     });
+  }
+
+  /// Maç saatini kurar; [run] ise sunucu saatiyle şimdi başlar.
+  /// (kalan ms, başladığı an, sunucu saati) döner.
+  static Future<(int, DateTime?, DateTime)> setClock(
+    String matchId,
+    int ms, {
+    required bool run,
+  }) async {
+    final r = Map<String, dynamic>.from(
+      await _sb.rpc(
+            'basket_clock_set',
+            params: {'p_match_id': matchId, 'p_ms': ms, 'p_run': run},
+          )
+          as Map,
+    );
+    return (
+      (r['clock_ms'] as num).toInt(),
+      DateTime.tryParse('${r['clock_running_since'] ?? ''}'),
+      DateTime.parse('${r['server_now']}'),
+    );
+  }
+
+  /// Sunucu saati (cihaz saat farkı için).
+  static Future<DateTime?> serverNow() async {
+    try {
+      return DateTime.tryParse('${await _sb.rpc('basket_now')}');
+    } catch (_) {
+      return null;
+    }
   }
 
   static Future<BasketEvent> addEvent({

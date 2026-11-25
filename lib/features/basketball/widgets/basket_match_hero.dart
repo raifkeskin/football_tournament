@@ -140,14 +140,31 @@ class BasketMatchHero extends StatelessWidget {
                         // Çeyrek alt satırda, tam yazı.
                         if (d.isLive) ...[
                           const SizedBox(height: 4),
-                          Text(
-                            _quarterText(d),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
-                              shadows: _shadow,
-                            ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                '${_quarterText(d)} · ',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  shadows: _shadow,
+                                ),
+                              ),
+                              // Maç saati (canlı geri sayar).
+                              BasketClockText(
+                                data: d,
+                                style: TextStyle(
+                                  color: d.clockRunning
+                                      ? Colors.white
+                                      : const Color(0xFFFBBF24),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w900,
+                                  shadows: _shadow,
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ],

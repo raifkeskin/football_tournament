@@ -83,6 +83,22 @@ class _BasketRulesScreenState extends State<BasketRulesScreen> {
                 _section('FAUL'),
                 _stepper('Oyuncu faul sınırı', 'player_foul_limit', 1, 10),
                 _stepper('Takım faulü (bonus)', 'team_foul_limit', 1, 20),
+                _card(
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: v['foul_stops_clock'] != false,
+                    onChanged: (x) => setState(() => v['foul_stops_clock'] = x),
+                    activeThumbColor: kAdminAccent,
+                    title: const Text(
+                      'Faulde süre dursun',
+                      style: TextStyle(color: Colors.white),
+                    ),
+                    subtitle: const Text(
+                      'Faul girilince maç saati kendiliğinden durur.',
+                      style: TextStyle(color: Colors.white54, fontSize: 12),
+                    ),
+                  ),
+                ),
                 _section('PUAN DURUMU'),
                 _stepper('Galibiyet puanı', 'win_points', 0, 5),
                 _stepper('Mağlubiyet puanı', 'loss_points', 0, 5),

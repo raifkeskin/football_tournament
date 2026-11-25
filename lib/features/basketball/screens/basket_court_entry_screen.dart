@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/utils/orientation_lock.dart';
+import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/app_name_band.dart';
 import '../services/basketball_service.dart';
@@ -66,6 +69,13 @@ class _BasketCourtEntryScreenState extends State<BasketCourtEntryScreen> {
 
   static const _awayColor = Color(0xFF3B82F6);
 
+  /// Mola alan takım (şerit: "Molayı bitir · süreyi başlat").
+  String? _timeoutTeam;
+
+  /// Saat 00:00'ı yakalar (çalışırken).
+  Timer? _clockTick;
+  bool _periodEndAsked = false;
+
   @override
   void initState() {
     super.initState();
@@ -82,10 +92,15 @@ class _BasketCourtEntryScreenState extends State<BasketCourtEntryScreen> {
       ]);
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     }
+    _clockTick = Timer.periodic(const Duration(milliseconds: 250), (_) {
+      if (!mounted || !d.clockRunning || d.remainingMs() > 0) return;
+      _onPeriodEnd();
+    });
   }
 
   @override
   void dispose() {
+    _clockTick?.cancel();
     LeagueSwitchScope.setBandHidden(_route, false);
     if (!kIsWeb) {
       OrientationLock.backToPortrait();
@@ -164,9 +179,15 @@ class _BasketCourtEntryScreenState extends State<BasketCourtEntryScreen> {
 
   Future<void> _ensureStarted() async {
     if (_started) return;
-    await BasketballService.setQuarter(d.match.id, 1);
+    await BasketballService.setQuarter(
+      d.match.id,
+      1,
+      clockMs: d.rules.periodMs(1),
+    );
     await BasketballService.setMatchStatus(d.match.id, 'live');
     d.quarter = 1;
+    d.clockMs = d.rules.periodMs(1);
+    d.clockSince = null;
     d.status = 'live';
   }
 
@@ -216,6 +237,9 @@ class _BasketCourtEntryScreenState extends State<BasketCourtEntryScreen> {
           _shooter = p;
         });
       }
+    }
+    if (type == BasketEventType.foul && d.rules.foulStopsClock) {
+      await _stopClock();
     }
     if (type == BasketEventType.foul && _fouledOut(p.id)) {
       setState(() {
@@ -324,7 +348,245 @@ class _BasketCourtEntryScreenState extends State<BasketCourtEntryScreen> {
 
   /// Takımın mola düğmesi: tek dokunuşla o takıma mola yazılır (geri
   /// alınabilir).
-  Future<void> _timeout(String teamId) => _add(teamId, BasketEventType.timeout);
+  /// Saat çalışıyorsa durur; şeritte "Molayı bitir · süreyi başlat" çıkar.
+  Future<void> _timeout(String teamId) async {
+    final e = await _add(teamId, BasketEventType.timeout);
+    if (e == null || !mounted) return;
+    await _stopClock();
+    if (mounted) setState(() => _timeoutTeam = teamId);
+  }
+
+  // --------------------------------------------------------------------------
+  // Maç saati
+  // --------------------------------------------------------------------------
+
+  /// Saati kurar: önce ekranda (anında), sonra sunucuda (sunucu saatiyle).
+  Future<void> _setClock(int ms, {required bool run}) async {
+    final full = d.rules.periodMs(_q);
+    ms = ms.clamp(0, full);
+    final prev = (d.clockMs, d.clockSince);
+    setState(() {
+      d.clockMs = ms;
+      d.clockSince = run ? d.serverNow : null;
+    });
+    try {
+      final r = await BasketballService.setClock(d.match.id, ms, run: run);
+      if (mounted) setState(() => d.applyClock(r));
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        d.clockMs = prev.$1;
+        d.clockSince = prev.$2;
+      });
+      _toast('Süre kaydedilemedi, tekrar deneyin.');
+    }
+  }
+
+  Future<void> _stopClock() async {
+    if (d.clockRunning) await _setClock(d.remainingMs(), run: false);
+  }
+
+  /// Saate dokunma: çalışıyorsa durur, duruyorsa başlar.
+  Future<void> _toggleClock() async {
+    if (d.isFinished || _busy) return;
+    if (d.clockRunning) {
+      await _stopClock();
+      return;
+    }
+    if (!_started) {
+      await _run(_ensureStarted);
+      if (!_started) return;
+    }
+    final left = d.remainingMs();
+    if (left <= 0) {
+      await _onPeriodEnd();
+      return;
+    }
+    setState(() => _timeoutTeam = null);
+    await _setClock(left, run: true);
+  }
+
+  /// Süre bitti: saat 00:00'da durur, telefon titrer; sonraki çeyrek ya da
+  /// (son çeyrekte skor eşit değilse) maçı bitir sorulur.
+  Future<void> _onPeriodEnd() async {
+    if (_periodEndAsked) return;
+    _periodEndAsked = true;
+    HapticFeedback.heavyImpact();
+    if (d.clockRunning) await _setClock(0, run: false);
+    if (!mounted) return;
+    final last = _q >= d.rules.quarters;
+    final tied = d.score(d.match.homeTeamId) == d.score(d.match.awayTeamId);
+    if (last && !tied) {
+      await _finish();
+    } else {
+      await _primary();
+    }
+    // Vazgeçildiyse bir sonraki dokunuşta yeniden sorulur.
+    if (mounted && d.remainingMs() <= 0) _periodEndAsked = false;
+  }
+
+  /// Süreyi düzelt: dakika / saniye elle ya da ± düğmeleriyle.
+  Future<void> _editClock() async {
+    if (d.isFinished) return;
+    final wasRunning = d.clockRunning;
+    final full = d.rules.periodMs(_q);
+    var ms = d.remainingMs();
+    final minC = TextEditingController();
+    final secC = TextEditingController();
+    void fill() {
+      final s = (ms / 1000).ceil();
+      minC.text = '${s ~/ 60}';
+      secC.text = (s % 60).toString().padLeft(2, '0');
+    }
+
+    fill();
+    final result = await showDialog<int>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) {
+          void bump(int delta) => setD(() {
+            ms = (((ms / 1000).ceil() * 1000) + delta).clamp(0, full);
+            fill();
+          });
+          void typed() {
+            final m = int.tryParse(minC.text.trim()) ?? 0;
+            final sec = int.tryParse(secC.text.trim()) ?? 0;
+            setD(() => ms = ((m * 60 + sec) * 1000).clamp(0, full));
+          }
+
+          Widget step(String label, int delta) => Expanded(
+            child: Padding(
+              padding: const EdgeInsets.all(3),
+              child: OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
+                  padding: const EdgeInsets.symmetric(vertical: 10),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+                onPressed: () => bump(delta),
+                child: Text(
+                  label,
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+          );
+
+          Widget field(TextEditingController c, String label) => SizedBox(
+            width: 84,
+            child: TextField(
+              controller: c,
+              keyboardType: TextInputType.number,
+              textAlign: TextAlign.center,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(2),
+              ],
+              onChanged: (_) => typed(),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 30,
+                fontWeight: FontWeight.w900,
+              ),
+              decoration: InputDecoration(
+                labelText: label,
+                labelStyle: const TextStyle(color: Colors.white54),
+                filled: true,
+                fillColor: Colors.white.withValues(alpha: 0.06),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          );
+
+          return Dialog(
+            backgroundColor: Colors.transparent,
+            insetPadding: const EdgeInsets.symmetric(
+              horizontal: 24,
+              vertical: 12,
+            ),
+            child: AdminDialogCloseOverlay(
+              onClose: () => Navigator.pop(ctx),
+              child: Container(
+                width: 460,
+                padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+                decoration: adminDialogDecoration(),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'SÜREYİ DÜZELT · ${d.rules.quarterLabel(_q)}',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 0.6,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          field(minC, 'Dakika'),
+                          const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 8),
+                            child: Text(
+                              ':',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 30,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                          field(secC, 'Saniye'),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          step('−1 dk', -60000),
+                          step('−10 sn', -10000),
+                          step('−1 sn', -1000),
+                          step('+1 sn', 1000),
+                          step('+10 sn', 10000),
+                          step('+1 dk', 60000),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: kAdminAccent,
+                          foregroundColor: kAdminOnAccent,
+                          minimumSize: const Size.fromHeight(46),
+                        ),
+                        onPressed: () => Navigator.pop(ctx, ms),
+                        child: Text(
+                          wasRunning ? 'KAYDET · SÜRE DEVAM' : 'KAYDET',
+                          style: const TextStyle(fontWeight: FontWeight.w900),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    minC.dispose();
+    secC.dispose();
+    if (result == null || !mounted) return;
+    _periodEndAsked = false;
+    await _setClock(result, run: wasRunning && result > 0);
+  }
 
   /// Uygulamanın standart onay penceresi (showAdminDecisionDialog).
   Future<bool> _confirm(
@@ -362,8 +624,12 @@ class _BasketCourtEntryScreenState extends State<BasketCourtEntryScreen> {
       return;
     }
     await _run(() async {
-      await BasketballService.setQuarter(d.match.id, next);
+      final full = d.rules.periodMs(next);
+      await BasketballService.setQuarter(d.match.id, next, clockMs: full);
       d.quarter = next;
+      d.clockMs = full;
+      d.clockSince = null;
+      _periodEndAsked = false;
     });
   }
 
@@ -421,6 +687,10 @@ class _BasketCourtEntryScreenState extends State<BasketCourtEntryScreen> {
               ],
             ),
             if (_mode != _Mode.none) _banner(),
+            if (_mode == _Mode.none &&
+                _timeoutTeam != null &&
+                _selected == null)
+              _timeoutBanner(),
             if (_selected != null) _panel(_selected!),
           ],
         ),
@@ -523,18 +793,17 @@ class _BasketCourtEntryScreenState extends State<BasketCourtEntryScreen> {
                   fontFeatures: [FontFeature.tabularFigures()],
                 ),
               ),
-              Text(
-                d.isFinished
-                    ? 'MAÇ SONU'
-                    : _started
-                    ? d.rules.quarterLabel(_q)
-                    : 'BAŞLAMADI',
-                style: TextStyle(
-                  color: d.isLive ? const Color(0xFFF87171) : Colors.white54,
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
+              if (d.isFinished)
+                const Text(
+                  'MAÇ SONU',
+                  style: TextStyle(
+                    color: Colors.white54,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                )
+              else
+                _clockPill(),
             ],
           ),
         ),
@@ -580,7 +849,7 @@ class _BasketCourtEntryScreenState extends State<BasketCourtEntryScreen> {
           );
 
     return Container(
-      height: 56,
+      height: 64,
       padding: const EdgeInsets.symmetric(horizontal: 6),
       color: const Color(0xFF111827),
       child: Row(
@@ -899,6 +1168,119 @@ class _BasketCourtEntryScreenState extends State<BasketCourtEntryScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  /// Maç saati: dokun = başlat / durdur, basılı tut ya da kalem = düzelt.
+  Widget _clockPill() {
+    final run = d.clockRunning;
+    final color = run ? const Color(0xFF22C55E) : const Color(0xFFFBBF24);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          _started ? '${d.rules.quarterLabel(_q)} ' : '',
+          style: const TextStyle(
+            color: Color(0xFFF87171),
+            fontSize: 11,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+        Material(
+          color: color.withValues(alpha: 0.16),
+          shape: StadiumBorder(side: BorderSide(color: color, width: 1.4)),
+          child: InkWell(
+            customBorder: const StadiumBorder(),
+            onTap: _toggleClock,
+            onLongPress: _editClock,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(6, 2, 10, 2),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    run ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                    color: color,
+                    size: 18,
+                  ),
+                  const SizedBox(width: 2),
+                  BasketClockText(
+                    data: d,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        InkWell(
+          customBorder: const CircleBorder(),
+          onTap: _editClock,
+          child: const Padding(
+            padding: EdgeInsets.all(4),
+            child: Icon(Icons.edit_rounded, size: 15, color: Colors.white54),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Mola şeridi: molayı bitirip saati başlatır (ya da yalnız kapatır).
+  Widget _timeoutBanner() {
+    final id = _timeoutTeam!;
+    final t = _home(id) ? d.home : d.away;
+    final color = _colorOf(id);
+    return Positioned(
+      left: 0,
+      right: 0,
+      bottom: 10,
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1E293B),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: color, width: 1.5),
+            boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 10)],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.pause_circle_filled_rounded, color: color, size: 20),
+              const SizedBox(width: 8),
+              Text(
+                'MOLA · ${t?.shortName ?? t?.name ?? ''}',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(width: 12),
+              FilledButton.icon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF16A34A),
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: _busy || d.isFinished ? null : _toggleClock,
+                icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                label: const Text(
+                  'MOLAYI BİTİR · SÜREYİ BAŞLAT',
+                  style: TextStyle(fontWeight: FontWeight.w900),
+                ),
+              ),
+              IconButton(
+                tooltip: 'Kapat',
+                onPressed: () => setState(() => _timeoutTeam = null),
+                icon: const Icon(Icons.close_rounded, color: Colors.white54),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
