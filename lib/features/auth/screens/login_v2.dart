@@ -1,3 +1,5 @@
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 
 import '../../../core/services/app_settings.dart';
@@ -48,12 +50,12 @@ class LoginCourtBackground extends StatelessWidget {
             gradient: LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              stops: [0, 0.3, 0.6, 0.85],
+              stops: [0, 0.35, 0.65, 0.9],
               colors: [
-                Color(0x40111827),
-                Color(0x8C111827),
-                Color(0xD9111827),
-                Color(0xF5111827),
+                Color(0x20111827),
+                Color(0x66111827),
+                Color(0xB3111827),
+                Color(0xEB111827),
               ],
             ),
           ),
@@ -149,9 +151,10 @@ class _CourtPainter extends CustomPainter {
   bool shouldRepaint(_CourtPainter old) => old.basket != basket;
 }
 
-/// ⚽ / 🏀 anahtarı (kayan yuva).
-class LoginSportSwitch extends StatelessWidget {
-  const LoginSportSwitch({
+/// Spor seçimi (tasarım B): iki alçak kart, canlı ⚽ / 🏀. Seçili kart
+/// sporun renginde dolu, diğeri koyu cam.
+class LoginSportCards extends StatelessWidget {
+  const LoginSportCards({
     super.key,
     required this.sport,
     required this.onChanged,
@@ -162,56 +165,245 @@ class LoginSportSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final basket = sport == Sport.basketball;
-    Widget half(String s, String emoji, String label) => Expanded(
-      child: Semantics(
-        button: true,
-        selected: sport == s,
-        label: label,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(999),
-          onTap: onChanged == null ? null : () => onChanged!(s),
-          // Renkli top (sistem emojisi): sade ikondan daha canlı.
-          child: Center(
-            child: Text(
-              emoji,
-              style: TextStyle(fontSize: sport == s ? 24 : 21, height: 1.1),
+    Widget card(String s, String emoji, String title, List<Color> colors) {
+      final on = sport == s;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: on,
+          label: title,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            height: 58,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              gradient: on
+                  ? LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: colors,
+                    )
+                  : null,
+              color: on ? null : const Color(0xCC0F172A),
+              border: on
+                  ? null
+                  : Border.all(color: Colors.white.withValues(alpha: 0.14)),
+              boxShadow: on
+                  ? const [
+                      BoxShadow(
+                        color: Color(0x73000000),
+                        blurRadius: 18,
+                        offset: Offset(0, 6),
+                      ),
+                    ]
+                  : null,
             ),
+            clipBehavior: Clip.antiAlias,
+            child: Material(
+              type: MaterialType.transparency,
+              child: InkWell(
+                onTap: onChanged == null ? null : () => onChanged!(s),
+                child: Stack(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: Row(
+                        children: [
+                          // Canlı, renkli top (sistem emojisi).
+                          Text(
+                            emoji,
+                            style: const TextStyle(fontSize: 26, height: 1.1),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                title,
+                                maxLines: 1,
+                                style: TextStyle(
+                                  color: on
+                                      ? Colors.white
+                                      : const Color(0xFFCBD5E1),
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.w900,
+                                  fontStyle: FontStyle.italic,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (on)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: Container(
+                          height: 4,
+                          color: Colors.white.withValues(alpha: 0.6),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Row(
+      children: [
+        card(Sport.football, '⚽', 'FUTBOL', const [
+          Color(0xFF22C55E),
+          Color(0xFF0F6B35),
+        ]),
+        const SizedBox(width: 8),
+        card(Sport.basketball, '🏀', 'BASKETBOL', const [
+          Color(0xFFF97316),
+          Color(0xFF9A3412),
+        ]),
+      ],
+    );
+  }
+}
+
+/// Telefon + şifre için tek buzlu cam kart (saha arkadan görünür).
+class LoginGlassCard extends StatelessWidget {
+  const LoginGlassCard({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(18),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: Container(
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.07),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+          ),
+          child: Column(
+            children: [
+              for (var i = 0; i < children.length; i++) ...[
+                if (i > 0)
+                  Divider(
+                    height: 1,
+                    thickness: 1,
+                    color: Colors.white.withValues(alpha: 0.13),
+                  ),
+                children[i],
+              ],
+            ],
           ),
         ),
       ),
     );
-    return Container(
-      width: 132,
-      height: 46,
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.55),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.28)),
-      ),
-      child: Stack(
-        children: [
-          AnimatedAlign(
-            duration: const Duration(milliseconds: 260),
-            curve: Curves.easeOutCubic,
-            alignment: basket ? Alignment.centerRight : Alignment.centerLeft,
-            child: Container(
-              width: 62,
-              margin: const EdgeInsets.all(3),
-              decoration: BoxDecoration(
-                color: LoginV2.accentOf(sport),
-                borderRadius: BorderRadius.circular(999),
+  }
+}
+
+/// Cam karttaki satır: ikon, küçük etiket, alan; yazılırken sol kenarda
+/// sporun renginde çizgi ve hafif renk.
+class LoginGlassField extends StatelessWidget {
+  const LoginGlassField({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.focusNode,
+    required this.accent,
+    required this.child,
+    this.trailing,
+  });
+
+  final IconData icon;
+  final String label;
+  final FocusNode focusNode;
+  final Color accent;
+  final Widget child;
+  final Widget? trailing;
+
+  static InputDecoration decoration({String? prefixText, String? hintText}) =>
+      InputDecoration(
+        isDense: true,
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+        disabledBorder: InputBorder.none,
+        contentPadding: const EdgeInsets.only(top: 2, bottom: 2),
+        prefixText: prefixText,
+        prefixStyle: const TextStyle(
+          color: Colors.white70,
+          fontWeight: FontWeight.w800,
+        ),
+        hintText: hintText,
+        hintStyle: TextStyle(
+          color: Colors.white.withValues(alpha: 0.45),
+          fontWeight: FontWeight.w600,
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: focusNode,
+      builder: (context, _) {
+        final on = focusNode.hasFocus;
+        return GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onTap: focusNode.requestFocus,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            padding: const EdgeInsets.fromLTRB(14, 9, 8, 9),
+            decoration: BoxDecoration(
+              gradient: on
+                  ? LinearGradient(
+                      colors: [
+                        accent.withValues(alpha: 0.28),
+                        Colors.transparent,
+                      ],
+                      stops: const [0, 0.7],
+                    )
+                  : null,
+              border: Border(
+                left: BorderSide(
+                  color: on ? accent : Colors.transparent,
+                  width: 3,
+                ),
               ),
             ),
+            child: Row(
+              children: [
+                Icon(icon, size: 20, color: on ? Colors.white : Colors.white70),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        label,
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.7),
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      child,
+                    ],
+                  ),
+                ),
+                ?trailing,
+              ],
+            ),
           ),
-          Row(
-            children: [
-              half(Sport.football, '⚽', 'Futbol'),
-              half(Sport.basketball, '🏀', 'Basketbol'),
-            ],
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }
