@@ -63,6 +63,7 @@ class AppSettings {
   static const _kRosterIdScan = 'roster_id_scan_enabled';
   static const _kGoalClipMp4 = 'goal_clip_mp4_enabled';
   static const _kFollowList = 'follow_list_enabled';
+  static const _kTeamsMenu = 'teams_menu_enabled';
   static const _kSearch = 'search_enabled';
   static const _kMatchBundle = 'match_bundle_enabled';
   static const _kMyWeekPoster = 'my_week_poster_enabled';
@@ -308,6 +309,10 @@ class AppSettings {
   /// mı (admin her zaman görür).
   static final followListEnabled = ValueNotifier<bool>(false);
 
+  /// Menüde Takımlar (seçili turnuvanın takımları, yıldızla takip) herkese
+  /// açık mı (kapalıyken yalnız admin).
+  static final teamsMenuEnabled = ValueNotifier<bool>(false);
+
   /// Ana sayfada takım / futbolcu araması (bantta büyüteç) herkese açık mı
   /// (admin her zaman görür).
   static final searchEnabled = ValueNotifier<bool>(false);
@@ -510,6 +515,8 @@ class AppSettings {
           goalClipMp4Enabled.value = r['value'] == true;
         } else if (r['key'] == _kFollowList) {
           followListEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kTeamsMenu) {
+          teamsMenuEnabled.value = r['value'] == true;
         } else if (r['key'] == _kSearch) {
           searchEnabled.value = r['value'] == true;
         } else if (r['key'] == _kMatchBundle) {
