@@ -313,7 +313,8 @@ class _MainNavigatorState extends State<MainNavigator> {
           v2: MenuV2.on(isAdmin: session.value.isAdmin),
           // Yeni menü: turnuva seçilince Ana Sayfa o turnuvayla açılır.
           onPickLeague: (id) {
-            Navigator.of(context).pop(); // çekmeceyi kapat
+            // Menü açık kalır (yeni turnuvanın özeti ve bölümleri menüde
+            // görünür); arkada Ana Sayfa o turnuvayla açılır.
             setState(() => _aktifSekme = 0);
             if (id != ActiveTournament.currentLeagueId.value) {
               ActiveTournament.choose(id);
