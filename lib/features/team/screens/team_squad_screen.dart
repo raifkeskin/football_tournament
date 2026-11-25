@@ -1,4 +1,5 @@
 import '../../basketball/services/basketball_service.dart';
+import '../../basketball/screens/basket_player_screen.dart';
 import 'package:football_tournament/core/services/season_category.dart';
 import '../../identity/id_card_reader.dart';
 import '../../../core/utils/friendly_error.dart';
@@ -1826,7 +1827,30 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
     return age < 0 ? null : age;
   }
 
-  Future<void> _openPlayerCard(PlayerModel rosterPlayer) {
+  Future<void> _openPlayerCard(PlayerModel rosterPlayer) async {
+    // Basketbol sezonunda basketbolcu kartı (mevki sahası, futbol
+    // istatistiği yok).
+    final season = (_selectedTournamentId ?? widget.tournamentId).trim();
+    if (await BasketballService.isBasketballSeason(season)) {
+      if (!mounted) return;
+      final parts = rosterPlayer.name.trim().split(RegExp(r'\s+'));
+      final surname = parts.length > 1 ? parts.removeLast() : '';
+      await BasketPlayerScreen.open(
+        context,
+        BasketPlayer(
+          id: rosterPlayer.id,
+          teamId: widget.teamId,
+          name: parts.join(' '),
+          surname: surname,
+          jersey: int.tryParse((rosterPlayer.number ?? '').trim()),
+          position: rosterPlayer.position ?? rosterPlayer.mainPosition,
+          photoUrl: rosterPlayer.photoUrl,
+          height: rosterPlayer.height,
+        ),
+      );
+      return;
+    }
+    if (!mounted) return;
     return showPlayerCard(
       context,
       playerKey: rosterPlayer.id,
