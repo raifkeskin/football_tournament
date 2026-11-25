@@ -35,9 +35,12 @@ class LoginCourtBackground extends StatelessWidget {
       children: [
         AnimatedSwitcher(
           duration: const Duration(milliseconds: 350),
-          child: CustomPaint(
+          // Boyut verilmezse CustomPaint sıfır boyutta kalır (görünmez).
+          child: SizedBox.expand(
             key: ValueKey(sport),
-            painter: _CourtPainter(sport == Sport.basketball),
+            child: CustomPaint(
+              painter: _CourtPainter(sport == Sport.basketball),
+            ),
           ),
         ),
         const DecoratedBox(
@@ -160,7 +163,7 @@ class LoginSportSwitch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final basket = sport == Sport.basketball;
-    Widget half(String s, IconData icon, String label) => Expanded(
+    Widget half(String s, String emoji, String label) => Expanded(
       child: Semantics(
         button: true,
         selected: sport == s,
@@ -168,13 +171,19 @@ class LoginSportSwitch extends StatelessWidget {
         child: InkWell(
           borderRadius: BorderRadius.circular(999),
           onTap: onChanged == null ? null : () => onChanged!(s),
-          child: Center(child: Icon(icon, color: Colors.white, size: 22)),
+          // Renkli top (sistem emojisi): sade ikondan daha canlı.
+          child: Center(
+            child: Text(
+              emoji,
+              style: TextStyle(fontSize: sport == s ? 24 : 21, height: 1.1),
+            ),
+          ),
         ),
       ),
     );
     return Container(
-      width: 124,
-      height: 42,
+      width: 132,
+      height: 46,
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: 0.55),
         borderRadius: BorderRadius.circular(999),
@@ -187,7 +196,7 @@ class LoginSportSwitch extends StatelessWidget {
             curve: Curves.easeOutCubic,
             alignment: basket ? Alignment.centerRight : Alignment.centerLeft,
             child: Container(
-              width: 58,
+              width: 62,
               margin: const EdgeInsets.all(3),
               decoration: BoxDecoration(
                 color: LoginV2.accentOf(sport),
@@ -197,12 +206,8 @@ class LoginSportSwitch extends StatelessWidget {
           ),
           Row(
             children: [
-              half(Sport.football, Icons.sports_soccer_rounded, 'Futbol'),
-              half(
-                Sport.basketball,
-                Icons.sports_basketball_rounded,
-                'Basketbol',
-              ),
+              half(Sport.football, '⚽', 'Futbol'),
+              half(Sport.basketball, '🏀', 'Basketbol'),
             ],
           ),
         ],
