@@ -541,11 +541,11 @@ class _LoginScreenState extends State<LoginScreen> {
     MediaQuery.viewInsetsOf(context);
     final keyboard = View.of(context).viewInsets.bottom > 0;
     return Scaffold(
-      backgroundColor: const Color(0xFF111827),
+      backgroundColor: const Color(0xFF0F172A),
       body: Stack(
         fit: StackFit.expand,
         children: [
-          LoginCourtBackground(sport: _sport),
+          // Eski giriş ekranının düz lacivert zemini (saha zemini kalktı).
           SafeArea(
             child: Center(
               child: SingleChildScrollView(

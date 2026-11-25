@@ -447,11 +447,11 @@ class RegisterRoleScreen extends StatelessWidget {
     }
 
     return Scaffold(
-      backgroundColor: const Color(0xFF111827),
+      backgroundColor: const Color(0xFF0F172A),
       body: Stack(
         fit: StackFit.expand,
         children: [
-          LoginCourtBackground(sport: sport),
+          // Eski giriş ekranının düz lacivert zemini (saha zemini kalktı).
           SafeArea(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
