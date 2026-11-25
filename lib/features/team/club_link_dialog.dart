@@ -94,7 +94,9 @@ class _ClubLinkDialogState extends State<_ClubLinkDialog> {
       await op();
       _changed = true;
       await SubTeams.load([widget.teamId]);
-      if (mounted) _snack(ok);
+      final msg = _created ?? ok;
+      _created = null;
+      if (mounted && msg.isNotEmpty) _snack(msg);
     } catch (e) {
       if (mounted) _snack(friendlyErrorText(e));
     }
@@ -134,6 +136,71 @@ class _ClubLinkDialogState extends State<_ClubLinkDialog> {
       '${parent.name} kulübüne $c olarak bağlandı.',
     );
   }
+
+  /// Kulübün turnuvalarında bu kategorinin aktif sezonu ("2026 Sezonu
+  /// U19"); yoksa null.
+  Future<(String, String)?> _categorySeason(String cat) async {
+    try {
+      final st = await _sb
+          .from('season_teams')
+          .select('seasons!inner(league_id)')
+          .eq('team_id', widget.teamId);
+      final leagues = {
+        for (final r in st)
+          if (r['seasons'] is Map) '${(r['seasons'] as Map)['league_id']}',
+      }.toList();
+      if (leagues.isEmpty) return null;
+      final rows = await _sb
+          .from('seasons')
+          .select('id, name')
+          .inFilter('league_id', leagues)
+          .ilike('subtitle', cat)
+          .eq('is_active', true)
+          .isFilter('deleted_at', null)
+          .order('start_date', ascending: false)
+          .limit(1);
+      if (rows.isEmpty) return null;
+      return ('${rows.first['id']}', '${rows.first['name'] ?? ''}');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Kulübün yeni alt takımını oluşturur.
+  Future<void> _createChild() async {
+    final kids = SubTeams.cachedChildren(widget.teamId) ?? const [];
+    final taken = {for (final k in kids) k.category};
+    final c = await _pickCategory(
+      _seasonCategory != null && !taken.contains(_seasonCategory)
+          ? _seasonCategory
+          : null,
+    );
+    if (c == null || !mounted) return;
+    if (taken.contains(c)) {
+      _snack('Bu kulübün $c takımı zaten var.');
+      return;
+    }
+    setState(() => _busy = true);
+    final season = await _categorySeason(c);
+    if (!mounted) return;
+    await _run(() async {
+      final res = await _sb.rpc(
+        'team_sub_create',
+        params: {
+          'p_parent': widget.teamId,
+          'p_category': c,
+          'p_season': ?season?.$1,
+        },
+      );
+      final added = res is Map && res['added'] == true;
+      _created = added
+          ? '${widget.teamName} $c oluşturuldu, ${season!.$2} '
+                'sezonuna eklendi.'
+          : '${widget.teamName} $c oluşturuldu.';
+    }, '');
+  }
+
+  String? _created;
 
   /// Bu takıma alt takım ekle.
   Future<void> _addChild() async {
@@ -265,8 +332,20 @@ class _ClubLinkDialogState extends State<_ClubLinkDialog> {
                     onRemove: () =>
                         _remove(k.id, '${k.name} alt takımlardan çıkarıldı.'),
                   ),
+              // Kulübün yeni alt takımı (ad + kategori, logo ve renkler
+              // kopyalanır; varsa kategori sezonuna da eklenir). Adı zaten
+              // "… U19" olan takımda gösterilmez.
+              if (_splitCategory(widget.teamName).$2 == null) ...[
+                AdminPrimaryButton(
+                  icon: Icons.add_rounded,
+                  label: 'YENİ ALT TAKIM OLUŞTUR',
+                  busy: _busy,
+                  onPressed: _createChild,
+                ),
+                const SizedBox(height: 8),
+              ],
               AdminSecondaryButton(
-                label: 'ALT TAKIM EKLE',
+                label: 'VAR OLAN TAKIMI BAĞLA',
                 onPressed: _busy ? null : _addChild,
               ),
             ],
