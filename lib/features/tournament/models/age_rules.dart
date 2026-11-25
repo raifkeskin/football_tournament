@@ -7,6 +7,7 @@
 class AgeRules {
   const AgeRules({
     this.playerMaxYear,
+    this.playerMinYear,
     this.gkMaxYear,
     this.quotas = const [],
     this.matchMax,
@@ -15,6 +16,10 @@ class AgeRules {
 
   /// Oyuncular için en geç doğum yılı (null: sınır yok).
   final int? playerMaxYear;
+
+  /// Alt yaş (U19 …) için en erken doğum yılı: bu yıl ve sonrası (null:
+  /// sınır yok). Kalecilere de uygulanır.
+  final int? playerMinYear;
 
   /// Kaleci için en geç doğum yılı (null: oyuncu sınırı geçerli).
   final int? gkMaxYear;
@@ -30,6 +35,7 @@ class AgeRules {
 
   bool get isEmpty =>
       playerMaxYear == null &&
+      playerMinYear == null &&
       gkMaxYear == null &&
       quotas.isEmpty &&
       matchMax == null &&
@@ -56,6 +62,7 @@ class AgeRules {
     int? year(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
     return AgeRules(
       playerMaxYear: year(raw['player_max_year']),
+      playerMinYear: year(raw['player_min_year']),
       gkMaxYear: year(raw['gk_max_year']),
       quotas: [
         for (final q in (raw['quotas'] as List? ?? const []))
@@ -70,6 +77,7 @@ class AgeRules {
       ? null
       : {
           'player_max_year': ?playerMaxYear,
+          'player_min_year': ?playerMinYear,
           'gk_max_year': ?gkMaxYear,
           'quotas': [for (final q in quotas) q.toJson()],
           'match_max': ?matchMax,
@@ -80,7 +88,8 @@ class AgeRules {
   AgeCheck check({required int? birthYear, required bool isGk}) {
     if (birthYear == null || isEmpty) return const AgeCheck(AgeStatus.ok);
     final limit = isGk ? (gkMaxYear ?? playerMaxYear) : playerMaxYear;
-    if (limit == null || birthYear <= limit) {
+    final tooOld = playerMinYear != null && birthYear < playerMinYear!;
+    if (!tooOld && (limit == null || birthYear <= limit)) {
       return const AgeCheck(AgeStatus.ok);
     }
     for (var i = 0; i < quotas.length; i++) {
@@ -97,6 +106,7 @@ class AgeRules {
     if (isEmpty) return 'Kural yok';
     return [
       if (playerMaxYear != null) 'Oyuncu $playerMaxYear ve öncesi',
+      if (playerMinYear != null) 'Oyuncu $playerMinYear ve sonrası',
       if (gkMaxYear != null) 'Kaleci $gkMaxYear ve öncesi',
       if (quotas.isNotEmpty) '${quotas.length} kontenjan',
       if (matchMax != null) 'esamede en fazla $matchMax',

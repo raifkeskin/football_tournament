@@ -859,6 +859,8 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
             : 'Esameye yalnız Kimlik Çip Onaylı oyuncular yazılır.',
       if (a.playerMaxYear != null)
         'Oyuncular ${a.playerMaxYear} ve öncesi doğumlu olmalı.',
+      if (a.playerMinYear != null)
+        'Oyuncular ${a.playerMinYear} ve sonrası doğumlu olmalı.',
       if (a.gkMaxYear != null)
         'Kaleciler ${a.gkMaxYear} ve öncesi doğumlu olabilir.',
       for (final q in a.quotas)
@@ -2381,7 +2383,11 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                                   ),
                                   // Kulübün alt yaş takımları / ana takımı
                                   // (kapı kapalıysa boş).
-                                  SubTeamsStrip(teamId: widget.teamId),
+                                  SubTeamsStrip(
+                                    teamId: widget.teamId,
+                                    teamName: titleTeam,
+                                    seasonId: effectiveTournamentId,
+                                  ),
                                   Padding(
                                     padding: const EdgeInsets.fromLTRB(
                                       10,

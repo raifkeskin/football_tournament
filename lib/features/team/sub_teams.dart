@@ -5,6 +5,7 @@ import '../../core/services/app_accent.dart';
 import '../../core/services/app_session.dart';
 import '../../core/services/app_settings.dart';
 import '../auth/signup_gate.dart';
+import 'club_link_dialog.dart';
 import 'screens/team_squad_screen.dart';
 
 /// Kulübün alt yaş takımı (U19, U15 …) ya da bağlı olduğu ana takım.
@@ -21,7 +22,8 @@ class SubTeam {
   final String name;
   final String logoUrl;
 
-  /// Alt takımın kategorisi ("U19"); ana takımda boş.
+  /// Alt takımın kategorisi ("U19"); ana takım kaydında bağlı alt takımın
+  /// kategorisi.
   final String category;
 
   /// Takım sayfası için son sezonu (yoksa sayfa açılmaz).
@@ -146,7 +148,8 @@ class SubTeams {
           id: pid,
           name: _s(p['name']),
           logoUrl: _s(p['logo_url']),
-          category: '',
+          // Ana takım kaydında: bu (alt) takımın kategorisi.
+          category: _s(r['category']),
           seasonId: seasons[pid],
         );
       }
@@ -216,23 +219,55 @@ class SubTeamChip extends StatelessWidget {
 /// Takım sayfasında: "Alt takımlar: U19 · U15" ya da "Ana takım: …".
 /// Bağlantı yoksa / kapı kapalıysa hiçbir şey çizmez.
 class SubTeamsStrip extends StatefulWidget {
-  const SubTeamsStrip({super.key, required this.teamId});
+  const SubTeamsStrip({
+    super.key,
+    required this.teamId,
+    required this.teamName,
+    this.seasonId,
+  });
 
   final String teamId;
+  final String teamName;
+  final String? seasonId;
 
   @override
   State<SubTeamsStrip> createState() => _SubTeamsStripState();
 }
 
 class _SubTeamsStripState extends State<SubTeamsStrip> {
+  /// Admin ya da takımın turnuvasının kurucusu (sunucu karar verir).
+  bool _canLink = false;
+
+  bool _started = false;
+
+  // AppSession (inherited) initState'te okunamaz.
   @override
-  void initState() {
-    super.initState();
-    if (SubTeams.visible(context)) {
-      SubTeams.load([widget.teamId]).then((_) {
-        if (mounted) setState(() {});
-      });
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (!SubTeams.visible(context)) return;
+    SubTeams.load([widget.teamId]).then((_) {
+      if (mounted) setState(() {});
+    });
+    if (Supabase.instance.client.auth.currentUser != null) {
+      Supabase.instance.client
+          .rpc('can_link_team', params: {'p_team': widget.teamId})
+          .then((v) {
+            if (mounted && v == true) setState(() => _canLink = true);
+          })
+          .catchError((_) {});
     }
+  }
+
+  Future<void> _edit() async {
+    final changed = await showClubLinkDialog(
+      context,
+      teamId: widget.teamId,
+      teamName: widget.teamName,
+      seasonId: widget.seasonId,
+    );
+    if (changed && mounted) setState(() {});
   }
 
   @override
@@ -240,11 +275,15 @@ class _SubTeamsStripState extends State<SubTeamsStrip> {
     if (!SubTeams.visible(context)) return const SizedBox.shrink();
     final kids = SubTeams.cachedChildren(widget.teamId) ?? const [];
     final parent = SubTeams.cachedParent(widget.teamId);
-    if (kids.isEmpty && parent == null) return const SizedBox.shrink();
+    if (kids.isEmpty && parent == null && !_canLink) {
+      return const SizedBox.shrink();
+    }
+    final none = kids.isEmpty && parent == null;
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
       child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+        padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+        constraints: const BoxConstraints(minHeight: 44),
         decoration: BoxDecoration(
           color: const Color(0xFF131D33),
           borderRadius: BorderRadius.circular(12),
@@ -255,7 +294,11 @@ class _SubTeamsStripState extends State<SubTeamsStrip> {
             Icon(Icons.account_tree_rounded, size: 18, color: AppAccent.light),
             const SizedBox(width: 8),
             Text(
-              kids.isNotEmpty ? 'Alt takımlar' : 'Ana takım',
+              none
+                  ? 'Kulüp bağlantısı yok'
+                  : kids.isNotEmpty
+                  ? 'Alt takımlar'
+                  : 'Kulübü',
               style: const TextStyle(
                 color: Colors.white70,
                 fontSize: 13,
@@ -278,6 +321,18 @@ class _SubTeamsStripState extends State<SubTeamsStrip> {
                 ),
               ),
             ),
+            if (_canLink)
+              none
+                  ? TextButton(onPressed: _edit, child: const Text('BAĞLA'))
+                  : IconButton(
+                      tooltip: 'Kulüp bağlantısını düzenle',
+                      onPressed: _edit,
+                      icon: const Icon(
+                        Icons.edit_rounded,
+                        size: 18,
+                        color: Colors.white60,
+                      ),
+                    ),
           ],
         ),
       ),
