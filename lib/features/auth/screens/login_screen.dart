@@ -81,6 +81,8 @@ class _LoginScreenState extends State<LoginScreen> {
   // Telefon alanında klavyenin "ileri" tuşu doğrudan şifreye geçer; odak
   // sıralamasına bırakılırsa arkadaki sekmelere atlayabiliyor.
   final _passwordFocus = FocusNode();
+  // Yeni giriş ekranında telefon satırının vurgusu için.
+  final _phoneFocus = FocusNode();
   // Telefon kişisel cihazdır: "Beni Hatırla" işaretli gelir (çoğu kullanıcı
   // kutuyu fark etmeyip her açılışta yeniden giriş yapıyordu). Web'de ortak
   // bilgisayar olabileceği için işaretsiz gelir; kullanıcı kendi seçer.
@@ -219,6 +221,7 @@ class _LoginScreenState extends State<LoginScreen> {
     _phoneController.dispose();
     _passwordController.dispose();
     _passwordFocus.dispose();
+    _phoneFocus.dispose();
     super.dispose();
   }
 
@@ -556,83 +559,86 @@ class _LoginScreenState extends State<LoginScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  'HOŞ GELDİN',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 28,
-                                    fontWeight: FontWeight.w900,
-                                    fontStyle: FontStyle.italic,
-                                    shadows: shadow,
-                                  ),
-                                ),
-                                Text(
-                                  _sport == Sport.basketball
-                                      ? 'Basketbol turnuvaların için giriş yap'
-                                      : 'Futbol turnuvaların için giriş yap',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w600,
-                                    shadows: shadow,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          LoginSportSwitch(
-                            sport: _sport,
-                            onChanged: _loading
-                                ? null
-                                : (s) => setState(() => _sport = s),
-                          ),
-                        ],
-                      ),
-                      SizedBox(height: keyboard ? 12 : 22),
-                      TextField(
-                        controller: _phoneController,
-                        textInputAction: TextInputAction.next,
-                        keyboardType: TextInputType.phone,
-                        onEditingComplete: _passwordFocus.requestFocus,
-                        inputFormatters: [PhoneMaskFormatter()],
-                        decoration: _fieldDecoration(
-                          label: 'Telefon Numarası',
-                          icon: Icons.phone_outlined,
-                          prefixText: '0 ',
-                          hintText: '(5XX) XXX XX XX',
-                          focus: accent,
+                      const Text(
+                        'HOŞ GELDİN',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 28,
+                          fontWeight: FontWeight.w900,
+                          fontStyle: FontStyle.italic,
+                          shadows: shadow,
                         ),
-                        style: fieldText,
-                        enabled: !_loading,
+                      ),
+                      Text(
+                        _sport == Sport.basketball
+                            ? 'Basketbol turnuvaların için giriş yap'
+                            : 'Futbol turnuvaların için giriş yap',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          shadows: shadow,
+                        ),
                       ),
                       const SizedBox(height: 12),
-                      ValueListenableBuilder<bool>(
-                        valueListenable: PasswordKeyboard.numeric,
-                        builder: (context, _, _) => TextField(
-                          controller: _passwordController,
-                          focusNode: _passwordFocus,
-                          obscureText: true,
-                          keyboardType: PasswordKeyboard.type,
-                          onSubmitted: _loading ? null : (_) => _login(session),
-                          decoration:
-                              _fieldDecoration(
-                                label: 'Şifre',
-                                icon: Icons.lock_outline,
-                                focus: accent,
-                              ).copyWith(
-                                suffixIcon: PasswordKeyboardToggle(
-                                  focus: _passwordFocus,
-                                ),
+                      // Spor seçimi: eski rol kartları dilinde iki kart.
+                      LoginSportCards(
+                        sport: _sport,
+                        onChanged: _loading
+                            ? null
+                            : (s) => setState(() => _sport = s),
+                      ),
+                      SizedBox(height: keyboard ? 10 : 14),
+                      // Telefon ve şifre tek cam kartta.
+                      LoginGlassCard(
+                        children: [
+                          LoginGlassField(
+                            icon: Icons.phone_rounded,
+                            label: 'Telefon numarası',
+                            focusNode: _phoneFocus,
+                            accent: accent,
+                            child: TextField(
+                              controller: _phoneController,
+                              focusNode: _phoneFocus,
+                              textInputAction: TextInputAction.next,
+                              keyboardType: TextInputType.phone,
+                              onEditingComplete: _passwordFocus.requestFocus,
+                              inputFormatters: [PhoneMaskFormatter()],
+                              decoration: LoginGlassField.decoration(
+                                prefixText: '0 ',
+                                hintText: '(5XX) XXX XX XX',
                               ),
-                          style: fieldText,
-                          enabled: !_loading,
-                        ),
+                              style: fieldText,
+                              enabled: !_loading,
+                            ),
+                          ),
+                          LoginGlassField(
+                            icon: Icons.lock_rounded,
+                            label: 'Şifre',
+                            focusNode: _passwordFocus,
+                            accent: accent,
+                            trailing: PasswordKeyboardToggle(
+                              focus: _passwordFocus,
+                            ),
+                            child: ValueListenableBuilder<bool>(
+                              valueListenable: PasswordKeyboard.numeric,
+                              builder: (context, _, _) => TextField(
+                                controller: _passwordController,
+                                focusNode: _passwordFocus,
+                                obscureText: true,
+                                keyboardType: PasswordKeyboard.type,
+                                onSubmitted: _loading
+                                    ? null
+                                    : (_) => _login(session),
+                                decoration: LoginGlassField.decoration(
+                                  hintText: 'Şifreni yaz',
+                                ),
+                                style: fieldText,
+                                enabled: !_loading,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 6),
                       Row(
