@@ -11,6 +11,7 @@ import '../services/app_settings.dart';
 import '../services/follows.dart';
 import '../services/menu_v2.dart';
 import '../services/season_category.dart';
+import 'admin_page.dart';
 import 'app_logo.dart';
 import 'notification_bell.dart';
 import 'web_safe_image.dart';
@@ -984,16 +985,27 @@ class _LeagueDropdownRoute extends PopupRoute<String> {
   }
 }
 
-/// Yan menüdeki turnuva listesi (yeni menü): bant listesiyle aynı sıra ve
-/// satırlar (yıldızlılar önce, her grup alfabetik). Yıldıza basınca sıra
-/// yerinde kalır; liste yeniden açılınca güncellenir.
+/// Yan menüdeki turnuva listesi (yeni menü): önce kendi turnuvaları, sonra
+/// yıldızlılar, sonra diğerleri (her grup alfabetik). [limit] verilirse ilk
+/// [limit] turnuva + "Tümünü gör (n)": tam ekran, aramalı liste.
 class LeagueChoiceList extends StatefulWidget {
-  const LeagueChoiceList({super.key, required this.onPick});
+  const LeagueChoiceList({super.key, required this.onPick, this.limit});
 
   final ValueChanged<String> onPick;
+  final int? limit;
 
   @override
   State<LeagueChoiceList> createState() => _LeagueChoiceListState();
+}
+
+/// Sıra: kendi turnuvaları, yıldızlılar, diğerleri; grup içinde alfabetik.
+List<LeagueChoice> _orderLeagues(List<LeagueChoice> all, Set<String> followed) {
+  int rank(LeagueChoice l) => l.isOwn ? 0 : (followed.contains(l.id) ? 1 : 2);
+  return [...all]..sort((a, b) {
+    final r = rank(a).compareTo(rank(b));
+    if (r != 0) return r;
+    return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+  });
 }
 
 class _LeagueChoiceListState extends State<LeagueChoiceList> {
@@ -1004,37 +1016,181 @@ class _LeagueChoiceListState extends State<LeagueChoiceList> {
     return ValueListenableBuilder<List<LeagueChoice>>(
       valueListenable: ActiveTournament.myLeagues,
       builder: (context, all, _) {
-        final leagues = [...all]
-          ..sort((a, b) {
-            final f = (_followed.contains(b.id) ? 1 : 0).compareTo(
-              _followed.contains(a.id) ? 1 : 0,
-            );
-            if (f != 0) return f;
-            return a.name.toLowerCase().compareTo(b.name.toLowerCase());
-          });
+        final leagues = _orderLeagues(all, _followed);
         final current = ActiveTournament.currentLeagueId.value;
         final accent = AppAccent.band;
+        final limit = widget.limit;
+        final shown = limit != null && leagues.length > limit + 1
+            ? leagues.take(limit).toList()
+            : leagues;
         return Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final (i, l) in leagues.indexed) ...[
-              if (_followed.contains(l.id) && i == 0)
-                const _LeagueGroupHeader('Yıldızlı turnuvalar'),
-              if (!_followed.contains(l.id) &&
-                  _followed.isNotEmpty &&
-                  (i == 0 || _followed.contains(leagues[i - 1].id)))
-                const _LeagueGroupHeader('Diğer turnuvalar'),
+            for (final l in shown)
               _LeagueRow(
                 league: l,
                 selected: l.id == current,
                 accent: accent,
                 onTap: () => widget.onPick(l.id),
               ),
-            ],
+            if (shown.length < leagues.length)
+              TextButton(
+                onPressed: () async {
+                  final id = await LeagueChoiceScreen.open(context);
+                  if (id != null) widget.onPick(id);
+                },
+                child: Text(
+                  'Tümünü gör (${leagues.length})  ›',
+                  style: TextStyle(color: accent, fontWeight: FontWeight.w800),
+                ),
+              ),
           ],
         );
       },
+    );
+  }
+}
+
+/// Tüm turnuvalar (menüde "Tümünü gör"): arama, Tümü / Kendi / Takip
+/// süzgeci, bölümler. Seçilen turnuva id'si döner.
+class LeagueChoiceScreen extends StatefulWidget {
+  const LeagueChoiceScreen({super.key});
+
+  static Future<String?> open(BuildContext context) =>
+      Navigator.of(context).push<String>(
+        MaterialPageRoute<String>(
+          settings: const RouteSettings(name: 'LeagueChoiceScreen'),
+          builder: (_) => const LeagueChoiceScreen(),
+        ),
+      );
+
+  @override
+  State<LeagueChoiceScreen> createState() => _LeagueChoiceScreenState();
+}
+
+class _LeagueChoiceScreenState extends State<LeagueChoiceScreen> {
+  late final Set<String> _followed = {...Follows.leagues.value};
+  final _q = TextEditingController();
+
+  /// 0 Tümü, 1 Kendi, 2 Takip.
+  int _filter = 0;
+
+  @override
+  void dispose() {
+    _q.dispose();
+    super.dispose();
+  }
+
+  static String _norm(String s) => s
+      .replaceAll('İ', 'i')
+      .replaceAll('I', 'ı')
+      .toLowerCase()
+      .replaceAll('ı', 'i')
+      .replaceAll('ğ', 'g')
+      .replaceAll('ü', 'u')
+      .replaceAll('ş', 's')
+      .replaceAll('ö', 'o')
+      .replaceAll('ç', 'c');
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = AppAccent.band;
+    final current = ActiveTournament.currentLeagueId.value;
+    final q = _norm(_q.text.trim());
+    final leagues = _orderLeagues(ActiveTournament.myLeagues.value, _followed)
+        .where((l) {
+          if (_filter == 1 && !l.isOwn) return false;
+          if (_filter == 2 && !_followed.contains(l.id)) return false;
+          return q.isEmpty || _norm(l.name).contains(q);
+        })
+        .toList();
+    String section(LeagueChoice l) => l.isOwn
+        ? 'Kendi turnuvaların'
+        : _followed.contains(l.id)
+        ? 'Takip ettiklerin'
+        : 'Diğer turnuvalar';
+    Widget chip(int i, String label) {
+      final on = _filter == i;
+      return Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: ChoiceChip(
+          label: Text(label),
+          selected: on,
+          showCheckmark: false,
+          onSelected: (_) => setState(() => _filter = i),
+          selectedColor: accent,
+          backgroundColor: const Color(0xFF1E293B),
+          side: BorderSide(
+            color: on ? accent : Colors.white.withValues(alpha: 0.16),
+          ),
+          labelStyle: TextStyle(
+            color: on ? Colors.white : const Color(0xFFCBD5E1),
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      );
+    }
+
+    return AdminPageScaffold(
+      title: 'Turnuva seç',
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+            child: TextField(
+              controller: _q,
+              autofocus: false,
+              onChanged: (_) => setState(() {}),
+              style: const TextStyle(color: Colors.white),
+              decoration: InputDecoration(
+                hintText: 'Turnuva ara',
+                hintStyle: const TextStyle(color: Color(0xFF94A3B8)),
+                prefixIcon: Icon(Icons.search_rounded, color: accent),
+                filled: true,
+                fillColor: const Color(0xFF1E293B),
+                contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+          ),
+          SizedBox(
+            height: 40,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              children: [chip(0, 'Tümü'), chip(1, 'Kendi'), chip(2, 'Takip')],
+            ),
+          ),
+          Expanded(
+            child: leagues.isEmpty
+                ? const Center(
+                    child: Text(
+                      'Turnuva bulunamadı.',
+                      style: TextStyle(color: Color(0xFF94A3B8)),
+                    ),
+                  )
+                : ListView(
+                    padding: const EdgeInsets.only(bottom: 24),
+                    children: [
+                      for (final (i, l) in leagues.indexed) ...[
+                        if (i == 0 || section(leagues[i - 1]) != section(l))
+                          _LeagueGroupHeader(section(l)),
+                        _LeagueRow(
+                          league: l,
+                          selected: l.id == current,
+                          accent: accent,
+                          onTap: () => Navigator.of(context).pop(l.id),
+                        ),
+                      ],
+                    ],
+                  ),
+          ),
+        ],
+      ),
     );
   }
 }
