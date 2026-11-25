@@ -1249,8 +1249,12 @@ class _MenuDrawer extends StatelessWidget {
   /// Ana bölüm kutusu (2×2): turnuva renginde, köşede silik büyük ikon;
   /// açık olan bölüm vurgu renginde çerçeveli. Alt bilgi yazısı yok.
   Widget _bigTile(int i, Color primary, Color accent) {
-    final (icon, label, _) = _items[i];
+    final (icon, label, colors) = _items[i];
     final selected = activeIndex == i;
+    // Her bölüm kendi renginde ama koyu ve aynı tonda (çiğ, aykırı renk
+    // yok): rengin koyusu → menü zemini.
+    const dark = Color(0xFF111827);
+    final tone = colors.last;
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
@@ -1265,8 +1269,8 @@ class _MenuDrawer extends StatelessWidget {
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [
-                Color.lerp(primary, const Color(0xFF111827), 0.45)!,
-                const Color(0xFF121A2C),
+                Color.lerp(tone, dark, 0.35)!,
+                Color.lerp(tone, dark, 0.78)!,
               ],
             ),
             border: Border.all(
@@ -1282,7 +1286,7 @@ class _MenuDrawer extends StatelessWidget {
                 child: Icon(
                   icon,
                   size: 58,
-                  color: Colors.white.withValues(alpha: 0.07),
+                  color: colors.first.withValues(alpha: 0.18),
                 ),
               ),
               Padding(
