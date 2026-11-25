@@ -209,7 +209,6 @@ class _TournamentTeamsScreenState extends State<TournamentTeamsScreen> {
           ClubCard(
             club: g.club,
             kids: g.kids,
-            clubPlays: g.clubPlays,
             current: current,
             own: own,
             leagueId: widget.leagueId,

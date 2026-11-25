@@ -8,7 +8,6 @@ import '../../core/services/follows.dart';
 import '../../core/widgets/web_safe_image.dart';
 import '../auth/signup_gate.dart';
 import 'club_link_dialog.dart';
-import 'screens/club_screen.dart';
 import 'screens/team_squad_screen.dart';
 
 /// Kulübün alt yaş takımı (U19, U15 …) ya da bağlı olduğu ana takım.
@@ -162,26 +161,6 @@ class SubTeams {
   static int _age(String c) =>
       int.tryParse(c.replaceAll(RegExp(r'[^0-9]'), '')) ?? 0;
 
-  /// Kulüp ekranını açar (misafire kayıt penceresi).
-  static Future<void> openClub(
-    BuildContext context, {
-    required SubTeam club,
-    required List<SubTeam> kids,
-    String? leagueId,
-    int initialTab = 0,
-  }) async {
-    if (await signupGate(context, kind: GateKind.team) || !context.mounted) {
-      return;
-    }
-    await ClubScreen.open(
-      context,
-      club: club,
-      kids: kids,
-      leagueId: leagueId,
-      initialTab: initialTab,
-    );
-  }
-
   /// Takım sayfasını açar (misafire kayıt penceresi).
   static Future<void> open(BuildContext context, SubTeam t) async {
     final season = t.seasonId;
@@ -239,8 +218,8 @@ class SubTeamChip extends StatelessWidget {
   }
 }
 
-/// Takım sayfasında: "Alt takımlar: U19 · U15" ya da "Ana takım: …".
-/// Bağlantı yoksa / kapı kapalıysa hiçbir şey çizmez.
+/// Takım sayfasında yalnız bağlama yetkilisine (admin, turnuva kurucusu):
+/// kulüp bağlantısı ve düzenleme düğmesi. Diğerlerine hiçbir şey çizmez.
 class SubTeamsStrip extends StatefulWidget {
   const SubTeamsStrip({
     super.key,
@@ -298,9 +277,9 @@ class _SubTeamsStripState extends State<SubTeamsStrip> {
     if (!SubTeams.visible(context)) return const SizedBox.shrink();
     final kids = SubTeams.cachedChildren(widget.teamId) ?? const [];
     final parent = SubTeams.cachedParent(widget.teamId);
-    if (kids.isEmpty && parent == null && !_canLink) {
-      return const SizedBox.shrink();
-    }
+    // İzleyen herkes için yok (takım sayfası yalnız bu takımı anlatır);
+    // yalnız bağlama yetkilisi bağlantıyı burada yönetir.
+    if (!_canLink) return const SizedBox.shrink();
     final none = kids.isEmpty && parent == null;
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
@@ -363,10 +342,10 @@ class _SubTeamsStripState extends State<SubTeamsStrip> {
   }
 }
 
-/// Takımlar ekranında kulüp kartı: ana takım bilgisi; alt takımı varsa
-/// dokununca ▾ ile kartın içinde A Takım + U19 … satırları açılır (satıra
-/// dokununca takım sayfası), en altta kulüp fikstürü. Alt takımı yoksa
-/// dokununca doğrudan takım sayfası.
+/// Takımlar ekranında kulüp kartı (tasarım 1): arma, ad, yıldız. Ada
+/// dokununca ana takımın sayfası; alt takımı varsa ▾ ile kartın içinde
+/// alt takım satırları açılır (rozet, ad, yıldız; dokununca takım sayfası).
+/// İstatistik yok.
 class ClubCard extends StatelessWidget {
   const ClubCard({
     super.key,
@@ -376,37 +355,21 @@ class ClubCard extends StatelessWidget {
     required this.own,
     required this.expanded,
     required this.onToggle,
-    this.clubPlays = true,
     this.leagueId,
-    this.infoOf,
   });
 
   /// Ana takım (seasonId: takım sayfası için sezonu).
   final SubTeam club;
   final List<SubTeam> kids;
 
-  /// Listede (seçili sezonda) olan takımlar: rozetleri vurgulu.
+  /// Listede (seçili sezonda) olan takımlar: rozetleri dolu renk.
   final Set<String> current;
   final Set<String> own;
   final bool expanded;
   final VoidCallback onToggle;
-
-  /// Ana takım da seçili sezonda mı (değilse yalnız alt takımları listede).
-  final bool clubPlays;
   final String? leagueId;
 
-  /// Takımın altında ek bilgi (ör. basketbolda G-M ve son 5).
-  final Widget? Function(String teamId)? infoOf;
-
   static const _muted = Color(0xFF94A3B8);
-
-  SubTeam get _a => SubTeam(
-    id: club.id,
-    name: club.name,
-    logoUrl: club.logoUrl,
-    category: 'A Takım',
-    seasonId: club.seasonId,
-  );
 
   Widget _logo(String url, String name, double size) => ClipRRect(
     borderRadius: BorderRadius.circular(size / 2),
@@ -452,11 +415,10 @@ class ClubCard extends StatelessWidget {
   Widget _subRow(BuildContext context, SubTeam t) {
     final c = AppAccent.light;
     final here = current.contains(t.id);
-    final info = infoOf?.call(t.id);
     return InkWell(
       onTap: t.seasonId == null ? null : () => SubTeams.open(context, t),
       child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 7, 4, 7),
+        padding: const EdgeInsets.fromLTRB(14, 6, 4, 6),
         decoration: const BoxDecoration(
           border: Border(top: BorderSide(color: Color(0xFF1A2438))),
         ),
@@ -471,7 +433,7 @@ class ClubCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(7),
               ),
               child: Text(
-                t.category == 'A Takım' ? 'A' : t.category,
+                t.category,
                 style: TextStyle(
                   color: here
                       ? (c.computeLuminance() > 0.5
@@ -484,24 +446,18 @@ class ClubCard extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
-            _logo(t.logoUrl, t.name, 30),
+            _logo(t.logoUrl, t.name, 28),
             const SizedBox(width: 10),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    t.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 14,
-                    ),
-                  ),
-                  if (info != null) ...[const SizedBox(height: 3), info],
-                ],
+              child: Text(
+                t.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
+                ),
               ),
             ),
             _starOrMine(t.id, size: 20),
@@ -516,7 +472,6 @@ class ClubCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = AppAccent.light;
     final hasKids = kids.isNotEmpty;
-    final clubInfo = hasKids ? null : infoOf?.call(club.id);
     final mine = own.contains(club.id);
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -532,7 +487,10 @@ class ClubCard extends StatelessWidget {
         child: Column(
           children: [
             InkWell(
-              onTap: hasKids ? onToggle : () => SubTeams.open(context, club),
+              // Ada / armaya dokununca ana takımın sayfası.
+              onTap: club.seasonId == null
+                  ? onToggle
+                  : () => SubTeams.open(context, club),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
                 child: Row(
@@ -540,49 +498,41 @@ class ClubCard extends StatelessWidget {
                     _logo(club.logoUrl, club.name, 40),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            club.name,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 15,
-                            ),
-                          ),
-                          if (hasKids) ...[
-                            const SizedBox(height: 3),
-                            Text(
-                              [
-                                if (club.seasonId != null) 'A Takım',
-                                ...kids.map((k) => k.category),
-                              ].join(' · '),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: c,
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ] else if (clubInfo != null) ...[
-                            const SizedBox(height: 4),
-                            clubInfo,
-                          ],
-                        ],
+                      child: Text(
+                        club.name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15,
+                        ),
                       ),
                     ),
                     _starOrMine(club.id),
                     if (hasKids)
-                      AnimatedRotation(
-                        turns: expanded ? 0.5 : 0,
-                        duration: const Duration(milliseconds: 180),
-                        child: Padding(
-                          padding: const EdgeInsets.all(4),
-                          child: Icon(Icons.expand_more_rounded, color: c),
+                      Padding(
+                        padding: const EdgeInsets.only(left: 2, right: 4),
+                        child: Material(
+                          color: c.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(10),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: onToggle,
+                            child: SizedBox(
+                              width: 38,
+                              height: 38,
+                              child: AnimatedRotation(
+                                turns: expanded ? 0.5 : 0,
+                                duration: const Duration(milliseconds: 180),
+                                child: Icon(
+                                  Icons.expand_more_rounded,
+                                  color: c,
+                                  semanticLabel: 'Alt takımlar',
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
                       )
                     else
@@ -595,62 +545,11 @@ class ClubCard extends StatelessWidget {
               AnimatedSize(
                 duration: const Duration(milliseconds: 180),
                 alignment: Alignment.topCenter,
-                child: !expanded
-                    ? const SizedBox(width: double.infinity)
-                    : Column(
-                        children: [
-                          if (club.seasonId != null) _subRow(context, _a),
-                          for (final k in kids) _subRow(context, k),
-                          InkWell(
-                            onTap: () => SubTeams.openClub(
-                              context,
-                              club: club,
-                              kids: kids,
-                              leagueId: leagueId,
-                              initialTab: 1,
-                            ),
-                            child: Container(
-                              width: double.infinity,
-                              padding: const EdgeInsets.fromLTRB(
-                                14,
-                                10,
-                                14,
-                                10,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.03),
-                                border: const Border(
-                                  top: BorderSide(color: Color(0xFF1A2438)),
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    Icons.calendar_month_rounded,
-                                    size: 16,
-                                    color: c,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    'Kulübün fikstürü',
-                                    style: TextStyle(
-                                      color: c,
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                  const Spacer(),
-                                  Icon(
-                                    Icons.chevron_right_rounded,
-                                    color: c,
-                                    size: 20,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                child: expanded
+                    ? Column(
+                        children: [for (final k in kids) _subRow(context, k)],
+                      )
+                    : const SizedBox(width: double.infinity),
               ),
           ],
         ),
