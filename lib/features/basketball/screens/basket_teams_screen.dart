@@ -221,35 +221,35 @@ class _BasketTeamsScreenState extends State<BasketTeamsScreen> {
     );
   }
 
-  /// Ana takımda alt takım hapları, alt takımda bağlı olduğu kulüp.
-  Widget? _links(String teamId) {
+  /// Alt takımın satırında bağlı olduğu kulüp (ana takımın alt takımları
+  /// kartın altındaki açılır listede).
+  Widget? _parentLink(String teamId) {
     if (!SubTeams.visible(context)) return null;
-    final kids = SubTeams.cachedChildren(teamId) ?? const [];
     final parent = SubTeams.cachedParent(teamId);
-    if (kids.isEmpty && parent == null) return null;
+    if (parent == null) return null;
     return Padding(
       padding: const EdgeInsets.only(top: 6),
       child: Wrap(
         spacing: 6,
-        runSpacing: 6,
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Text(
-            parent != null ? 'Kulübü' : 'Alt takımlar',
-            style: const TextStyle(color: _muted, fontSize: 12),
-          ),
-          if (parent != null)
-            SubTeamChip(team: parent, label: parent.name)
-          else
-            for (final k in kids) SubTeamChip(team: k),
+          const Text('Kulübü', style: TextStyle(color: _muted, fontSize: 12)),
+          SubTeamChip(team: parent, label: parent.name),
         ],
       ),
     );
   }
 
+  /// Alt takım listesi açık olan ana takımlar.
+  final _expanded = <String>{};
+
   Widget _row(_Item it, Set<String> own) {
     final t = it.team;
     final mine = own.contains(t.id);
+    final kids = SubTeams.visible(context)
+        ? (SubTeams.cachedChildren(t.id) ?? const <SubTeam>[])
+        : const <SubTeam>[];
+    final open = _expanded.contains(t.id);
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
@@ -261,57 +261,81 @@ class _BasketTeamsScreenState extends State<BasketTeamsScreen> {
           ),
         ),
         clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => _open(t),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-            child: Row(
-              children: [
-                _logo(t),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        t.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 15,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      _record(it.row),
-                      ?_links(t.id),
-                    ],
-                  ),
-                ),
-                if (mine)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    child: Text(
-                      'TAKIMIN',
-                      style: TextStyle(
-                        color: AppAccent.light,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 0.6,
+        child: Column(
+          children: [
+            InkWell(
+              onTap: () => _open(t),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+                child: Row(
+                  children: [
+                    _logo(t),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            t.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 15,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          _record(it.row),
+                          ?_parentLink(t.id),
+                        ],
                       ),
                     ),
-                  )
-                else
-                  FollowStar(
-                    kind: FollowKind.team,
-                    id: t.id,
-                    leagueId: widget.leagueId,
-                  ),
-                const Icon(Icons.chevron_right_rounded, color: _muted),
-              ],
+                    if (mine)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: Text(
+                          'TAKIMIN',
+                          style: TextStyle(
+                            color: AppAccent.light,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 0.6,
+                          ),
+                        ),
+                      )
+                    else
+                      FollowStar(
+                        kind: FollowKind.team,
+                        id: t.id,
+                        leagueId: widget.leagueId,
+                      ),
+                    const Icon(Icons.chevron_right_rounded, color: _muted),
+                  ],
+                ),
+              ),
             ),
-          ),
+            if (kids.isNotEmpty) ...[
+              SubTeamsToggle(
+                kids: kids,
+                open: open,
+                onTap: () => setState(
+                  () => open ? _expanded.remove(t.id) : _expanded.add(t.id),
+                ),
+              ),
+              AnimatedSize(
+                duration: const Duration(milliseconds: 180),
+                alignment: Alignment.topCenter,
+                child: open
+                    ? SubTeamRows(
+                        kids: kids,
+                        own: own,
+                        leagueId: widget.leagueId,
+                      )
+                    : const SizedBox(width: double.infinity),
+              ),
+            ],
+          ],
         ),
       ),
     );
@@ -346,7 +370,13 @@ class _BasketTeamsScreenState extends State<BasketTeamsScreen> {
     } else {
       final children = <Widget>[];
       String? group;
+      // Ana takımı da listedeyse alt takım onun açılır listesinde.
+      final ids = {for (final i in d.items) i.team.id};
+      final sub = SubTeams.visible(context);
       for (final it in d.items) {
+        if (sub && ids.contains(SubTeams.cachedParent(it.team.id)?.id)) {
+          continue;
+        }
         // Tek grupta grup adı yazılmaz.
         if (d.groupCount > 1 && it.group != group) {
           group = it.group;
