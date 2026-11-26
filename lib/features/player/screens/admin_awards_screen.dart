@@ -6,6 +6,7 @@ import '../../../core/services/app_session.dart';
 import '../../tournament/services/interfaces/i_league_service.dart';
 import '../../../core/services/service_locator.dart';
 import '../../../core/widgets/admin_page.dart';
+import '../../../core/widgets/app_list_row.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/custom_popup_selector.dart';
 
@@ -184,10 +185,8 @@ class _AdminAwardsScreenState extends State<AdminAwardsScreen> {
 
   Widget _awardCard(Award a) {
     final desc = (a.description ?? '').trim();
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.fromLTRB(12, 12, 10, 12),
-      decoration: adminCardDecoration(),
+    return AppListBlock(
+      padding: const EdgeInsets.fromLTRB(kAppListSidePad, 10, 8, 10),
       child: Row(
         children: [
           Container(
@@ -305,7 +304,7 @@ class _AdminAwardsScreenState extends State<AdminAwardsScreen> {
                   onChanged: (v) => setState(() => _selectedLeagueId = v),
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 8),
               Expanded(
                 child: StreamBuilder<List<Award>>(
                   stream: _leagueService.watchAwardsForLeague(leagueId),
@@ -327,11 +326,8 @@ class _AdminAwardsScreenState extends State<AdminAwardsScreen> {
                       );
                     }
                     return ListView(
-                      padding: const EdgeInsets.fromLTRB(
-                        16,
-                        0,
-                        16,
-                        kAdminFabClearance,
+                      padding: const EdgeInsets.only(
+                        bottom: kAdminFabClearance,
                       ),
                       children: awards.map(_awardCard).toList(),
                     );

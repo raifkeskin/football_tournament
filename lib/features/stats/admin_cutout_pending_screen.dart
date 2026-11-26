@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/widgets/admin_page.dart';
+import '../../core/widgets/app_list_row.dart';
 import '../../core/widgets/web_safe_image.dart';
 
 const _card = Color(0xFF1E293B);
@@ -96,7 +97,10 @@ class _AdminCutoutPendingScreenState extends State<AdminCutoutPendingScreen> {
             color: _accent,
             onRefresh: _refresh,
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(14, 14, 14, 32),
+              padding: const EdgeInsets.only(
+                top: 12,
+                bottom: kAppListBottomPad,
+              ),
               children: [
                 _note(),
                 _section('BEKLEYEN · ${pending.length}'),
@@ -117,6 +121,7 @@ class _AdminCutoutPendingScreenState extends State<AdminCutoutPendingScreen> {
   }
 
   Widget _note() => Container(
+    margin: const EdgeInsets.symmetric(horizontal: kAppListSidePad),
     padding: const EdgeInsets.all(12),
     decoration: BoxDecoration(
       color: _card,
@@ -131,7 +136,7 @@ class _AdminCutoutPendingScreenState extends State<AdminCutoutPendingScreen> {
   );
 
   Widget _section(String t) => Padding(
-    padding: const EdgeInsets.fromLTRB(2, 18, 2, 8),
+    padding: const EdgeInsets.fromLTRB(kAppListSidePad, 18, kAppListSidePad, 6),
     child: Text(
       t,
       style: const TextStyle(
@@ -144,7 +149,10 @@ class _AdminCutoutPendingScreenState extends State<AdminCutoutPendingScreen> {
   );
 
   Widget _empty(String t) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+    padding: const EdgeInsets.symmetric(
+      vertical: 8,
+      horizontal: kAppListSidePad,
+    ),
     child: Text(t, style: const TextStyle(color: _muted, fontSize: 14)),
   );
 
@@ -164,13 +172,8 @@ class _AdminCutoutPendingScreenState extends State<AdminCutoutPendingScreen> {
             '${changed.hour.toString().padLeft(2, '0')}:'
             '${changed.minute.toString().padLeft(2, '0')}',
     ].join(' · ');
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: _card,
-        borderRadius: BorderRadius.circular(12),
-      ),
+    return AppListBlock(
+      padding: const EdgeInsets.fromLTRB(kAppListSidePad, 8, 8, 8),
       child: Row(
         children: [
           WebSafeImage(

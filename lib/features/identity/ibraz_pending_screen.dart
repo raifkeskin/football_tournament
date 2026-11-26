@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
+import '../../core/widgets/app_list_row.dart';
 import '../auth/registration/registration_service.dart'
     show RegistrationService;
 import '../team/screens/team_squad_screen.dart' show BirthDateInputFormatter;
@@ -335,7 +336,7 @@ class _IbrazPendingScreenState extends State<IbrazPendingScreen> {
         child: _loading
             ? const Center(child: CircularProgressIndicator())
             : ListView(
-                padding: const EdgeInsets.fromLTRB(14, 12, 14, 32),
+                padding: const EdgeInsets.only(bottom: kAppListBottomPad),
                 children: [
                   if (_error != null)
                     Padding(
@@ -371,59 +372,16 @@ class _IbrazPendingScreenState extends State<IbrazPendingScreen> {
       if (team.isNotEmpty) team,
       _ago(p['requested_at']),
     ].where((e) => e.isNotEmpty).join(' · ');
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Material(
-        color: const Color(0xFF16213A),
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: () => _review(p),
-          child: Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
-            ),
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.verified_rounded,
-                  color: kIbrazOrange,
-                  size: 30,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 15.5,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        sub,
-                        style: const TextStyle(
-                          color: kAdminMuted,
-                          fontSize: 12.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const Icon(Icons.chevron_right_rounded, color: kAdminMuted),
-              ],
-            ),
-          ),
-        ),
+    return AppListRow(
+      onTap: () => _review(p),
+      leading: const Icon(
+        Icons.verified_rounded,
+        color: kIbrazOrange,
+        size: 30,
       ),
+      leadingWidth: 30,
+      title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text(sub),
     );
   }
 }

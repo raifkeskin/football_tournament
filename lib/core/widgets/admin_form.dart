@@ -360,11 +360,16 @@ class AdminFormSection extends StatelessWidget {
     required this.title,
     required this.child,
     this.trailing,
+    this.flat = false,
   });
 
   final String title;
   final Widget child;
   final Widget? trailing;
+
+  /// Liste standardı: bölüm kenardan kenara (liste satırları kendi yan
+  /// boşluğunu taşır), başlık 16 içeriden.
+  final bool flat;
 
   @override
   Widget build(BuildContext context) {
@@ -374,7 +379,9 @@ class AdminFormSection extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+            padding: flat
+                ? const EdgeInsets.fromLTRB(16, 0, 8, 8)
+                : const EdgeInsets.fromLTRB(4, 0, 4, 8),
             child: Row(
               children: [
                 Expanded(

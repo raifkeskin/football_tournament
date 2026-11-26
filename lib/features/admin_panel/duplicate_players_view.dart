@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/widgets/admin_page.dart';
+import '../../core/widgets/app_list_row.dart';
 
 /// Bekleyen Onaylar → "Çift kayıt": aynı ad-soyadlı oyuncu çiftleri. Admin
 /// hangi kaydın kalacağını seçip birleştirir ya da "Farklı kişiler" der.
@@ -158,15 +159,23 @@ class _DuplicatePlayersViewState extends State<DuplicatePlayersView> {
       color: kAdminAccent,
       onRefresh: _load,
       child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, kAdminFabClearance),
+        padding: const EdgeInsets.only(bottom: kAdminFabClearance),
         itemCount: _pairs.length + 1,
-        separatorBuilder: (_, _) => const SizedBox(height: 12),
+        separatorBuilder: (_, _) => const SizedBox.shrink(),
         itemBuilder: (context, i) {
           if (i == 0) {
-            return const Text(
-              'Aynı ad ve soyadı olan kayıtlar. Dokununca karşılaştırma açılır; '
-              'aynı kişi olma ihtimali yüksek olanlar üstte.',
-              style: TextStyle(color: Colors.white54, fontSize: 12.5),
+            return const Padding(
+              padding: EdgeInsets.fromLTRB(
+                kAppListSidePad,
+                8,
+                kAppListSidePad,
+                8,
+              ),
+              child: Text(
+                'Aynı ad ve soyadı olan kayıtlar. Dokununca karşılaştırma '
+                'açılır; aynı kişi olma ihtimali yüksek olanlar üstte.',
+                style: TextStyle(color: Colors.white54, fontSize: 12.5),
+              ),
             );
           }
           final p = _pairs[i - 1];
@@ -236,16 +245,10 @@ class _PairCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = pair.a;
-    return InkWell(
-      borderRadius: BorderRadius.circular(14),
+    return AppListBlock(
       onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-        decoration: BoxDecoration(
-          color: const Color(0xFF131D33),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-        ),
+      child: Padding(
+        padding: EdgeInsets.zero,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
