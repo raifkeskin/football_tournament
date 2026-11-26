@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/widgets/app_list_row.dart';
 import '../../../core/services/app_settings.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
@@ -298,15 +299,16 @@ class _RosterPhotoScreenState extends State<RosterPhotoScreen> {
         .join()
         .toUpperCase();
     return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
+      padding: EdgeInsets.zero,
       child: Material(
-        color: const Color(0xFF1A2436),
-        borderRadius: BorderRadius.circular(14),
+        color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(14),
           onTap: busy ? null : () => _shoot(r),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(10, 9, 8, 9),
+          child: Container(
+            decoration: const BoxDecoration(
+              border: Border(bottom: BorderSide(color: kAppListDivider)),
+            ),
+            padding: const EdgeInsets.fromLTRB(4, 9, 4, 9),
             child: Row(
               children: [
                 Container(
