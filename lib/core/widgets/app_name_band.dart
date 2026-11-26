@@ -104,6 +104,7 @@ class AppNameBand extends StatelessWidget {
                   // logosu ve adı (renk seçili turnuvanın), solda geri.
                   final pageTheme = page?.theme;
                   if (page != null && pageTheme == null) {
+                    final center = page.center;
                     return Stack(
                       children: [
                         _tvlBand(
@@ -111,6 +112,8 @@ class AppNameBand extends StatelessWidget {
                           ActiveTournament.theme.value,
                           showName: true,
                           subtitle: page.subtitle,
+                          center: center,
+                          trailing: center == null ? null : page.trailing,
                         ),
                         Positioned(
                           left: 4,
@@ -122,7 +125,7 @@ class AppNameBand extends StatelessWidget {
                         ),
                         // Geri düğmesiyle (48) aynı yükseklikte ortalı: alt
                         // çizgiye taşmaz.
-                        if (page.trailing != null)
+                        if (page.trailing != null && center == null)
                           Positioned(
                             right: 4,
                             bottom: 3,
@@ -235,6 +238,8 @@ class AppNameBand extends StatelessWidget {
     TournamentTheme? theme, {
     bool showName = false,
     String? subtitle,
+    Widget? center,
+    Widget? trailing,
   }) {
     final named = showName || kShowAppName;
     final sub = (subtitle ?? '').trim();
@@ -264,64 +269,83 @@ class AppNameBand extends StatelessWidget {
             height: 50,
             child: Stack(
               children: [
-                Center(
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      const AppLogo(size: 40),
-                      if (named) const SizedBox(width: 12),
-                      if (named)
-                        Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'LİG MASASI',
-                              maxLines: 1,
-                              style: TextStyle(
-                                fontFamily: 'BarlowCondensed',
-                                fontStyle: FontStyle.italic,
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white,
-                                fontSize: 18,
-                                height: 1.1,
-                                letterSpacing: 2.6,
-                                decoration: TextDecoration.none,
-                                shadows: [
-                                  Shadow(
-                                    color: Color(0x66000000),
-                                    blurRadius: 4,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            // Sayfa adı (ör. yönetim ekranları): bilgi amaçlı,
-                            // küçük ve soluk.
-                            if (sub.isNotEmpty)
-                              ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  maxWidth: 190,
-                                ),
-                                child: Text(
-                                  sub,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: Color(0xCCFFFFFF),
-                                    fontSize: 11.5,
-                                    height: 1.2,
-                                    fontWeight: FontWeight.w600,
-                                    letterSpacing: 0.3,
-                                    decoration: TextDecoration.none,
-                                  ),
-                                ),
-                              ),
-                          ],
+                // Sayfanın kendi orta içeriği: geri düğmesinin sağında, sağda
+                // sayfanın düğmeleri.
+                if (center != null)
+                  Positioned.fill(
+                    child: Row(
+                      children: [
+                        const SizedBox(width: 54),
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: center,
+                          ),
                         ),
-                    ],
+                        ?trailing,
+                        const SizedBox(width: 6),
+                      ],
+                    ),
+                  )
+                else
+                  Center(
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        const AppLogo(size: 40),
+                        if (named) const SizedBox(width: 12),
+                        if (named)
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'LİG MASASI',
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontFamily: 'BarlowCondensed',
+                                  fontStyle: FontStyle.italic,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
+                                  fontSize: 18,
+                                  height: 1.1,
+                                  letterSpacing: 2.6,
+                                  decoration: TextDecoration.none,
+                                  shadows: [
+                                    Shadow(
+                                      color: Color(0x66000000),
+                                      blurRadius: 4,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              // Sayfa adı (ör. yönetim ekranları): bilgi amaçlı,
+                              // küçük ve soluk.
+                              if (sub.isNotEmpty)
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 190,
+                                  ),
+                                  child: Text(
+                                    sub,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Color(0xCCFFFFFF),
+                                      fontSize: 11.5,
+                                      height: 1.2,
+                                      fontWeight: FontWeight.w600,
+                                      letterSpacing: 0.3,
+                                      decoration: TextDecoration.none,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                      ],
+                    ),
                   ),
-                ),
               ],
             ),
           ),
@@ -567,7 +591,12 @@ class PageBand {
     this.home = false,
     this.homeRight = false,
     this.onTitleTap,
+    this.center,
   });
+
+  /// Verilirse temasız sayfa bandında logo ve uygulama adı yerine bu içerik
+  /// (geri düğmesinin sağında, sola yaslı; ör. takım sayfasında sezon).
+  final Widget? center;
 
   /// true: turnuva kimliği sola yaslı, Ana Sayfa simgesi (altında yazısıyla)
   /// sağda; [onTitleTap] verilirse turnuva alanı ▾ ile seçilebilir.
@@ -599,9 +628,13 @@ class BandBackPage extends StatefulWidget {
     this.home = false,
     this.homeRight = false,
     this.onTitleTap,
+    this.center,
   });
 
   final Widget child;
+
+  /// Bkz. [PageBand.center].
+  final Widget? center;
 
   /// Bkz. [PageBand.homeRight].
   final bool homeRight;
@@ -641,6 +674,7 @@ class _BandBackPageState extends State<BandBackPage> {
         home: widget.home,
         homeRight: widget.homeRight,
         onTitleTap: widget.onTitleTap,
+        center: widget.center,
         onBack: () => Navigator.of(context).maybePop(),
       ),
     );
@@ -656,20 +690,29 @@ class _BandBackPageState extends State<BandBackPage> {
         old.homeRight != widget.homeRight ||
         (old.onTitleTap == null) != (widget.onTitleTap == null) ||
         (old.trailing == null) != (widget.trailing == null)) {
-      LeagueSwitchScope.setPageBand(
-        _route,
-        PageBand(
-          theme: widget.theme,
-          subtitle: widget.subtitle,
-          trailing: widget.trailing,
-          home: widget.home,
-          homeRight: widget.homeRight,
-          onTitleTap: widget.onTitleTap,
-          onBack: () => Navigator.of(context).maybePop(),
-        ),
-      );
+      _push();
+    } else if (widget.center != null) {
+      // Orta içerik (sezon) ve sağdaki düğmeler sayfanın durumuna bağlı:
+      // her güncellemede bant da yenilenir (yapım bittikten sonra).
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _push();
+      });
     }
   }
+
+  void _push() => LeagueSwitchScope.setPageBand(
+    _route,
+    PageBand(
+      theme: widget.theme,
+      subtitle: widget.subtitle,
+      trailing: widget.trailing,
+      home: widget.home,
+      homeRight: widget.homeRight,
+      onTitleTap: widget.onTitleTap,
+      center: widget.center,
+      onBack: () => Navigator.of(context).maybePop(),
+    ),
+  );
 
   @override
   void dispose() {
