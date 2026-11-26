@@ -271,19 +271,23 @@ class AppNameBand extends StatelessWidget {
               children: [
                 // Sayfanın kendi orta içeriği: geri düğmesinin sağında, sağda
                 // sayfanın düğmeleri.
+                // Orta içerik bandın tam ortasında; iki yan eşit pay alır
+                // (solda geri düğmesinin yeri, sağda sayfanın düğmeleri).
                 if (center != null)
                   Positioned.fill(
                     child: Row(
                       children: [
-                        const SizedBox(width: 54),
+                        const Expanded(child: SizedBox()),
+                        center,
                         Expanded(
                           child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: center,
+                            alignment: Alignment.centerRight,
+                            child: Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: trailing,
+                            ),
                           ),
                         ),
-                        ?trailing,
-                        const SizedBox(width: 6),
                       ],
                     ),
                   )
