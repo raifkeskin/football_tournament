@@ -1,3 +1,4 @@
+import '../../basketball/basketball_gate.dart';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -154,6 +155,10 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
     // YouTube canlı yayın: kanaldaki yayınlar maçlara otomatik eklenir.
     var youtubeLive = league?.youtubeLive ?? false;
     final isAdmin = AppSession.of(context).value.isAdmin;
+    // Spor: yalnız oluştururken seçilir (admin + basketbol kapısı); sonra
+    // değişmez (maç / istatistik verisi spora özgü).
+    var sport = league?.sport ?? Sport.football;
+    final sportPick = !isEdit && isAdmin && BasketballGate.on;
     // Gizli turnuva özelliği kapalıyken alan gösterilmez; mevcut değer korunur.
     final privateOn = AppSettings.privateLeaguesEnabled.value;
     var saving = false;
@@ -210,6 +215,13 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
           if (isAdmin) 'transfer_enabled': transferEnabled,
           if (isAdmin) 'auto_result_news': autoResultNews,
           if (isAdmin) 'auto_preview_news': autoPreviewNews,
+          // Basketbol: otomatik haber metinleri futbol diliyle; 2. faza dek
+          // kapalı (not 39).
+          if (!isEdit && sport == Sport.basketball) ...{
+            'sport': Sport.basketball,
+            'auto_result_news': false,
+            'auto_preview_news': false,
+          },
         };
         if (isEdit) {
           await _sb.from('leagues').update(payload).eq('id', league.id);
@@ -454,6 +466,51 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
                                 icon: Icons.short_text_rounded,
                               ).copyWith(counterText: ''),
                             ),
+                            if (sportPick) ...[
+                              const SizedBox(height: 12),
+                              SegmentedButton<String>(
+                                segments: const [
+                                  ButtonSegment(
+                                    value: Sport.football,
+                                    icon: Icon(Icons.sports_soccer_rounded),
+                                    label: Text('Futbol'),
+                                  ),
+                                  ButtonSegment(
+                                    value: Sport.basketball,
+                                    icon: Icon(Icons.sports_basketball_rounded),
+                                    label: Text('Basketbol'),
+                                  ),
+                                ],
+                                selected: {sport},
+                                showSelectedIcon: false,
+                                onSelectionChanged: saving
+                                    ? null
+                                    : (v) =>
+                                          setPopupState(() => sport = v.first),
+                                style: SegmentedButton.styleFrom(
+                                  foregroundColor: Colors.white70,
+                                  selectedForegroundColor: Colors.white,
+                                  selectedBackgroundColor: kAdminAccent
+                                      .withValues(alpha: 0.35),
+                                ),
+                              ),
+                            ] else if (isEdit && league.isBasketball) ...[
+                              const SizedBox(height: 12),
+                              const Row(
+                                children: [
+                                  Icon(
+                                    Icons.sports_basketball_rounded,
+                                    color: Colors.white54,
+                                    size: 18,
+                                  ),
+                                  SizedBox(width: 8),
+                                  Text(
+                                    'Basketbol turnuvası',
+                                    style: TextStyle(color: Colors.white54),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ],
                           if (tab == 1) ...[
                             AdminFormSection(

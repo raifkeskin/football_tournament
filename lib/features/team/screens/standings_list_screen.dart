@@ -1,3 +1,5 @@
+import '../../basketball/basketball_gate.dart';
+import '../../../core/services/active_tournament.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -42,6 +44,7 @@ class _StandingsListScreenState extends State<StandingsListScreen> {
 
   /// Son liste: ekran yeniden açılınca beklemeden görünür.
   static List<_Row>? _cache;
+  static String? _cacheKey;
   String? _key;
   Future<List<_Row>>? _rows;
 
@@ -90,6 +93,7 @@ class _StandingsListScreenState extends State<StandingsListScreen> {
       );
     }
     _cache = rows;
+    _cacheKey = [for (final l in leagues) l.id].join(',');
     return rows;
   }
 
@@ -100,53 +104,66 @@ class _StandingsListScreenState extends State<StandingsListScreen> {
       backgroundColor: const Color(0xFF0F172A),
       body: SafeArea(
         top: false,
-        child: StreamBuilder<List<League>>(
-          stream: _leagues,
-          builder: (context, snap) {
-            final leagues = snap.data;
-            if (leagues != null) {
-              final key = [for (final l in leagues) l.id].join(',');
-              if (key != _key) {
-                _key = key;
-                _rows = _load(leagues);
-              }
-            }
-            return FutureBuilder<List<_Row>>(
-              future: _rows,
-              initialData: _cache,
-              builder: (context, rowsSnap) {
-                final rows = rowsSnap.data;
-                if (rows == null) {
-                  return const Center(child: CircularProgressIndicator());
+        child: ValueListenableBuilder<TournamentTheme?>(
+          // Spor değişince (Futbol | Basketbol) liste yeniden süzülür.
+          valueListenable: ActiveTournament.theme,
+          builder: (context, _, _) => StreamBuilder<List<League>>(
+            stream: _leagues,
+            builder: (context, snap) {
+              final sport = ActiveTournament.currentSport;
+              final leagues = snap.data == null
+                  ? null
+                  : [
+                      for (final l in snap.data!)
+                        if (l.sport == sport) l,
+                    ];
+              if (leagues != null) {
+                final key = [for (final l in leagues) l.id].join(',');
+                if (key != _key) {
+                  _key = key;
+                  _rows = _load(leagues);
                 }
-                return ValueListenableBuilder<bool>(
-                  valueListenable: ProStandings.shown,
-                  builder: (context, proOn, _) {
-                    // Menüdeki "Profesyonel Ligler" anahtarı açıksa
-                    // turnuvaların altında beş büyük lig.
-                    final pro =
-                        proOn &&
-                        ProStandings.visibleFor(AppSession.of(context).value);
-                    if (rows.isEmpty && !pro) {
-                      return const Center(
-                        child: Text(
-                          'Görüntülenecek turnuva yok.',
-                          style: TextStyle(color: Colors.white54),
-                        ),
+              }
+              return FutureBuilder<List<_Row>>(
+                future: _rows,
+                // Diğer sporun listesi bir an bile görünmesin.
+              initialData: _cacheKey == _key ? _cache : null,
+                builder: (context, rowsSnap) {
+                  final rows = rowsSnap.data;
+                  if (rows == null) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  return ValueListenableBuilder<bool>(
+                    valueListenable: ProStandings.shown,
+                    builder: (context, proOn, _) {
+                      // Menüdeki "Profesyonel Ligler" anahtarı açıksa
+                      // turnuvaların altında beş büyük lig.
+                      // Profesyonel ligler futbol; basketbolda yok.
+                      final pro =
+                          sport == Sport.football &&
+                          proOn &&
+                          ProStandings.visibleFor(AppSession.of(context).value);
+                      if (rows.isEmpty && !pro) {
+                        return const Center(
+                          child: Text(
+                            'Görüntülenecek turnuva yok.',
+                            style: TextStyle(color: Colors.white54),
+                          ),
+                        );
+                      }
+                      return ListView.builder(
+                        padding: const EdgeInsets.fromLTRB(14, 14, 14, 120),
+                        itemCount: rows.length + (pro ? 1 : 0),
+                        itemBuilder: (context, i) => i < rows.length
+                            ? _RowCard(row: rows[i])
+                            : const ProStandingsSection(),
                       );
-                    }
-                    return ListView.builder(
-                      padding: const EdgeInsets.fromLTRB(14, 14, 14, 120),
-                      itemCount: rows.length + (pro ? 1 : 0),
-                      itemBuilder: (context, i) => i < rows.length
-                          ? _RowCard(row: rows[i])
-                          : const ProStandingsSection(),
-                    );
-                  },
-                );
-              },
-            );
-          },
+                    },
+                  );
+                },
+              );
+            },
+          ),
         ),
       ),
     );

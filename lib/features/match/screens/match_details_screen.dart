@@ -1,3 +1,5 @@
+import '../../basketball/basketball_redirect.dart';
+import '../../basketball/screens/basket_match_screen.dart';
 import '../widgets/quick_event_entry.dart';
 import '../../../core/utils/friendly_error.dart';
 import '../widgets/quick_score_dialog.dart';
@@ -676,7 +678,14 @@ class MatchDetailsScreen extends StatefulWidget {
   });
 
   @override
-  State<MatchDetailsScreen> createState() => _MatchDetailsScreenState();
+  State<MatchDetailsScreen> createState() =>
+      // Basketbol turnuvası: basketbol maç ekranı (futbol ekranı kurulmaz).
+      // ignore: no_logic_in_create_state
+      ActiveTournament.isBasketball(match.leagueId)
+      ? BasketballRedirect<MatchDetailsScreen>(
+          (w) => BasketMatchScreen(match: w.match),
+        )
+      : _MatchDetailsScreenState();
 }
 
 class _MatchDetailsScreenState extends State<MatchDetailsScreen>

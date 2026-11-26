@@ -410,47 +410,57 @@ class _ProScoresTickerState extends State<ProScoresTicker> {
     super.dispose();
   }
 
+  static const _gap = 11.0;
+
+  static final _divider = Container(
+    width: 1,
+    height: 16,
+    color: Colors.white.withValues(alpha: 0.18),
+  );
+
   Widget _item(ProMatch m) {
     const name = TextStyle(
       color: Colors.white,
       fontSize: 12.5,
       fontWeight: FontWeight.w500,
     );
-    return Padding(
-      padding: const EdgeInsets.only(right: 22),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ProTeamDot(teamId: m.homeId),
-          const SizedBox(width: 5),
-          Text(m.homeName, style: name),
-          const SizedBox(width: 6),
-          // Başlamamış maçta saat iki takımın ortasında.
-          Text(
-            m.notStarted ? m.statusText : m.scoreText,
-            style: TextStyle(
-              color: m.notStarted ? kAdminMuted : Colors.white,
-              fontSize: m.notStarted ? 12 : 13,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(width: 6),
-          Text(m.awayName, style: name),
-          const SizedBox(width: 5),
-          ProTeamDot(teamId: m.awayId),
-          if (!m.notStarted) ...[
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ProTeamDot(teamId: m.homeId),
+            const SizedBox(width: 5),
+            Text(m.homeName, style: name),
             const SizedBox(width: 6),
+            // Başlamamış maçta saat iki takımın ortasında.
             Text(
-              m.statusText,
+              m.notStarted ? m.statusText : m.scoreText,
               style: TextStyle(
-                color: m.isLive ? const Color(0xFFF87171) : kAdminMuted,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w800,
+                color: m.notStarted ? kAdminMuted : Colors.white,
+                fontSize: m.notStarted ? 12 : 13,
+                fontWeight: FontWeight.w900,
               ),
             ),
+            const SizedBox(width: 6),
+            Text(m.awayName, style: name),
+            const SizedBox(width: 5),
+            ProTeamDot(teamId: m.awayId),
+            if (!m.notStarted) ...[
+              const SizedBox(width: 6),
+              Text(
+                m.statusText,
+                style: TextStyle(
+                  color: m.isLive ? const Color(0xFFF87171) : kAdminMuted,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
           ],
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -507,8 +517,20 @@ class _ProScoresTickerState extends State<ProScoresTicker> {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          const SizedBox(width: 14),
-                          for (final m in sorted) _item(m),
+                          // Maçlar arasında, iki maçın tam ortasında ince
+                          // dik ayraç; kayan şeritte son maçla bir sonraki
+                          // kopyanın ilk maçı arasında da.
+                          const SizedBox(width: _gap),
+                          for (final (i, m) in sorted.indexed) ...[
+                            if (i > 0) ...[
+                              const SizedBox(width: _gap),
+                              _divider,
+                              const SizedBox(width: _gap),
+                            ],
+                            _item(m),
+                          ],
+                          const SizedBox(width: _gap),
+                          _divider,
                         ],
                       ),
                     ),

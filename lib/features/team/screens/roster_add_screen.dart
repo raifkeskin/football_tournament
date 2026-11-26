@@ -1,3 +1,4 @@
+import '../../basketball/services/basketball_service.dart';
 import 'dart:async';
 
 import '../../../core/utils/friendly_error.dart';
@@ -27,15 +28,48 @@ class RosterAddAccess {
   static Listenable get changes => Listenable.merge([
     AppSettings.rosterAddShortcutEnabled,
     AppSettings.rosterAddShortcutUsers,
+    _leagueOf,
   ]);
 
-  static bool visible(AppSessionState s) {
+  /// Sorumlusu olunan sezonların turnuvası (sezon id → turnuva id).
+  static final _leagueOf = ValueNotifier<Map<String, String>>(const {});
+  static String _loadedKey = '';
+
+  static Future<void> _loadLeagues(List<String> seasonIds) async {
+    final key = (seasonIds.toList()..sort()).join(',');
+    if (key == _loadedKey) return;
+    _loadedKey = key;
+    try {
+      final rows = await Supabase.instance.client
+          .from('seasons')
+          .select('id, league_id')
+          .inFilter('id', seasonIds);
+      _leagueOf.value = {
+        for (final r in rows) '${r['id']}': '${r['league_id']}',
+      };
+    } catch (_) {
+      _loadedKey = '';
+    }
+  }
+
+  /// [leagueId] verilirse takım sorumlusu yalnız sorumlusu olduğu turnuva
+  /// seçiliyken görür (admin her zaman).
+  static bool visible(AppSessionState s, {String? leagueId}) {
     final u = s.user;
     if (u == null || u.isAnonymous) return false;
     if (s.isAdmin) return true;
     if (s.managedTeams.isEmpty) return false;
-    return AppSettings.rosterAddShortcutEnabled.value ||
+    final on =
+        AppSettings.rosterAddShortcutEnabled.value ||
         AppSettings.rosterAddShortcutUsers.value.contains(u.id);
+    if (!on) return false;
+    if (leagueId == null) return true;
+    final seasons = {for (final m in s.managedTeams) m.seasonId}.toList();
+    final map = _leagueOf.value;
+    if (seasons.any((id) => !map.containsKey(id))) {
+      _loadLeagues(seasons); // gelince menü yeniden çizilir
+    }
+    return seasons.any((id) => map[id] == leagueId);
   }
 }
 
@@ -439,6 +473,14 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
   String? _error;
   int _req = 0;
 
+  /// Basketbol sezonu: futbol mevki filtresi yok; satırda basketbol mevkisi
+  /// (basket_player_info).
+  bool _basket = false;
+  Map<String, String> _bpos = const {};
+
+  Future<Map<String, String>> _basketPos(List<Map<String, dynamic>> rows) =>
+      BasketballService.basketPositions([for (final x in rows) '${x['id']}']);
+
   /// Bu oturumda talebi gönderilenler (satırda "Talep ✓").
   final _sent = <String>{};
 
@@ -477,7 +519,7 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
         'p_team_id': _target.teamId,
         'p_q': _q,
         'p_status': f['status'] ?? 'all',
-        'p_positions': pos == 'all' ? null : [pos],
+        'p_positions': pos == 'all' || _basket ? null : [pos],
         'p_verified': f['id'] == 'ver',
         'p_offset': offset,
         'p_limit': limit,
@@ -498,10 +540,14 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
       _error = null;
     });
     try {
+      _basket = await BasketballService.isBasketballSeason(_target.seasonId);
       final r = await _call(_filter);
+      final rows = _rowsOf(r);
+      final bpos = _basket ? await _basketPos(rows) : const <String, String>{};
       if (!mounted || id != _req) return;
       setState(() {
-        _rows = _rowsOf(r);
+        _bpos = bpos;
+        _rows = rows;
         _total = (r['total'] as num?)?.toInt() ?? 0;
         _loading = false;
       });
@@ -520,9 +566,12 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
     setState(() => _loading = true);
     try {
       final r = await _call(_filter, offset: _rows.length);
+      final more = _rowsOf(r);
+      final bpos = _basket ? await _basketPos(more) : const <String, String>{};
       if (!mounted || id != _req) return;
       setState(() {
-        _rows = [..._rows, ..._rowsOf(r)];
+        _bpos = {..._bpos, ...bpos};
+        _rows = [..._rows, ...more];
         _loading = false;
       });
     } catch (_) {
@@ -538,8 +587,8 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
     });
   }
 
-  List<ListFilterSection> _sections(Map<String, String> _) => const [
-    ListFilterSection(
+  List<ListFilterSection> _sections(Map<String, String> _) => [
+    const ListFilterSection(
       key: 'status',
       label: 'Durum',
       options: [
@@ -549,20 +598,21 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
       ],
       defaultValue: 'all',
     ),
-    ListFilterSection(
-      key: 'position',
-      label: 'Mevki',
-      options: [
-        ('all', 'Tümü'),
-        ('Kaleci', 'Kaleci'),
-        ('Defans', 'Defans'),
-        ('Orta Saha', 'Orta saha'),
-        ('Forvet', 'Forvet'),
-      ],
-      defaultValue: 'all',
-      showCounts: false,
-    ),
-    ListFilterSection(
+    if (!_basket)
+      const ListFilterSection(
+        key: 'position',
+        label: 'Mevki',
+        options: [
+          ('all', 'Tümü'),
+          ('Kaleci', 'Kaleci'),
+          ('Defans', 'Defans'),
+          ('Orta Saha', 'Orta saha'),
+          ('Forvet', 'Forvet'),
+        ],
+        defaultValue: 'all',
+        showCounts: false,
+      ),
+    const ListFilterSection(
       key: 'id',
       label: 'Kimlik',
       options: [('all', 'Hepsi'), ('ver', 'Kimliği onaylı')],
@@ -1073,7 +1123,9 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
     final id = '${p['id']}';
     final name = '${p['name'] ?? ''} ${p['surname'] ?? ''}'.trim();
     final age = _age(p['birth_date'] as String?);
-    final pos = (p['main_position'] ?? '').toString().trim();
+    final pos = _basket
+        ? (_bpos[id] ?? '')
+        : (p['main_position'] ?? '').toString().trim();
     final other = (p['other_league'] ?? '').toString().trim();
     final sent = _sent.contains(id);
     final sub = [if (age != null) '$age yaş', if (pos.isNotEmpty) pos];

@@ -1,3 +1,4 @@
+import '../../basketball/screens/basket_standings_view.dart';
 import 'dart:math' as math;
 
 import '../../auth/signup_gate.dart';
@@ -490,6 +491,27 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
     GroupModel group,
     Color accent,
   ) {
+    // Basketbol turnuvası: Puan Durumu ve İstatistik basketbol sürümü.
+    final basket = ActiveTournament.isBasketball(widget.leagueId);
+    if (basket && tab == TournamentHubTab.standings) {
+      return _KeepAlive(
+        child: BasketStandingsView(
+          key: ValueKey('bst|${season.id}|${group.id}'),
+          seasonId: season.id,
+          groupId: group.id,
+          leagueId: widget.leagueId,
+        ),
+      );
+    }
+    if (basket && tab == TournamentHubTab.stats) {
+      return _KeepAlive(
+        child: BasketLeadersView(
+          key: ValueKey('bss|${season.id}|${group.id}'),
+          seasonId: season.id,
+          groupId: group.id,
+        ),
+      );
+    }
     switch (tab) {
       case TournamentHubTab.standings:
         return _KeepAlive(
@@ -562,6 +584,8 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
       child: const Icon(Icons.ios_share_rounded),
     );
     final seasonId = _seasonId;
+    // Basketbol afişleri sonraki fazda.
+    if (ActiveTournament.isBasketball(widget.leagueId)) return null;
     switch (_current) {
       case TournamentHubTab.standings:
         // Afişi girişli herkes (taraftar dahil) paylaşır; misafir düğmeyi

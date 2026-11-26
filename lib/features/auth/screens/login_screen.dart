@@ -21,6 +21,8 @@ import '../../../core/widgets/admin_page.dart';
 import '../../tournament_request/tournament_request.dart';
 import '../../../core/services/app_settings.dart';
 import '../registration/register_choice_screen.dart';
+import '../../basketball/basketball_gate.dart';
+import 'login_v2.dart';
 
 /// Açılışta "Misafir olarak devam et" seçildi mi (cihazda saklanır). Giriş
 /// isteğe bağlıdır (Apple 5.1.1); hesap yalnız takip/yorum gibi işler için.
@@ -79,6 +81,8 @@ class _LoginScreenState extends State<LoginScreen> {
   // Telefon alanında klavyenin "ileri" tuşu doğrudan şifreye geçer; odak
   // sıralamasına bırakılırsa arkadaki sekmelere atlayabiliyor.
   final _passwordFocus = FocusNode();
+  // Yeni giriş ekranında telefon satırının vurgusu için.
+  final _phoneFocus = FocusNode();
   // Telefon kişisel cihazdır: "Beni Hatırla" işaretli gelir (çoğu kullanıcı
   // kutuyu fark etmeyip her açılışta yeniden giriş yapıyordu). Web'de ortak
   // bilgisayar olabileceği için işaretsiz gelir; kullanıcı kendi seçer.
@@ -217,6 +221,7 @@ class _LoginScreenState extends State<LoginScreen> {
     _phoneController.dispose();
     _passwordController.dispose();
     _passwordFocus.dispose();
+    _phoneFocus.dispose();
     super.dispose();
   }
 
@@ -491,6 +496,7 @@ class _LoginScreenState extends State<LoginScreen> {
     required IconData icon,
     String? prefixText,
     String? hintText,
+    Color? focus,
   }) {
     return InputDecoration(
       labelText: label,
@@ -507,13 +513,306 @@ class _LoginScreenState extends State<LoginScreen> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: BorderSide(color: _green),
+        borderSide: BorderSide(color: focus ?? _green),
       ),
     );
   }
 
+  /// Zemin ve renk: son kullanılan spor (spor seçimi menüde).
+  final String _sport = ActiveTournament.currentSport;
+
   @override
   Widget build(BuildContext context) {
+    // login_v2_enabled: yeni ekran; kapalıyken eski ekran aynen.
+    return ValueListenableBuilder<bool>(
+      valueListenable: AppSettings.loginV2Enabled,
+      builder: (context, v2, _) => v2 ? _buildV2(context) : _buildV1(context),
+    );
+  }
+
+  Widget _buildV2(BuildContext context) {
+    final session = AppSession.of(context);
+    final accent = LoginV2.accentOf(_sport);
+    const fieldText = TextStyle(
+      color: Colors.white,
+      fontWeight: FontWeight.w800,
+    );
+    const shadow = [Shadow(blurRadius: 6, color: Colors.black87)];
+    MediaQuery.viewInsetsOf(context);
+    final keyboard = View.of(context).viewInsets.bottom > 0;
+    return Scaffold(
+      backgroundColor: const Color(0xFF0F172A),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          // Eski giriş ekranının düz lacivert zemini (saha zemini kalktı).
+          SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(16, keyboard ? 8 : 14, 16, 16),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 440),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'HOŞ GELDİN',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 28,
+                          fontWeight: FontWeight.w900,
+                          fontStyle: FontStyle.italic,
+                          shadows: shadow,
+                        ),
+                      ),
+                      const Text(
+                        'Turnuvaların için giriş yap',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          shadows: shadow,
+                        ),
+                      ),
+                      SizedBox(height: keyboard ? 10 : 18),
+                      // Telefon ve şifre tek cam kartta.
+                      LoginGlassCard(
+                        children: [
+                          LoginGlassField(
+                            icon: Icons.phone_rounded,
+                            label: 'Telefon numarası',
+                            focusNode: _phoneFocus,
+                            accent: accent,
+                            child: TextField(
+                              controller: _phoneController,
+                              focusNode: _phoneFocus,
+                              textInputAction: TextInputAction.next,
+                              keyboardType: TextInputType.phone,
+                              onEditingComplete: _passwordFocus.requestFocus,
+                              inputFormatters: [PhoneMaskFormatter()],
+                              decoration: LoginGlassField.decoration(
+                                prefixText: '0 ',
+                                hintText: '(5XX) XXX XX XX',
+                              ),
+                              style: fieldText,
+                              enabled: !_loading,
+                            ),
+                          ),
+                          LoginGlassField(
+                            icon: Icons.lock_rounded,
+                            label: 'Şifre',
+                            focusNode: _passwordFocus,
+                            accent: accent,
+                            trailing: PasswordKeyboardToggle(
+                              focus: _passwordFocus,
+                            ),
+                            child: ValueListenableBuilder<bool>(
+                              valueListenable: PasswordKeyboard.numeric,
+                              builder: (context, _, _) => TextField(
+                                controller: _passwordController,
+                                focusNode: _passwordFocus,
+                                obscureText: true,
+                                keyboardType: PasswordKeyboard.type,
+                                onSubmitted: _loading
+                                    ? null
+                                    : (_) => _login(session),
+                                decoration: LoginGlassField.decoration(
+                                  hintText: 'Şifreni yaz',
+                                ),
+                                style: fieldText,
+                                enabled: !_loading,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          SizedBox(
+                            width: 36,
+                            height: 36,
+                            child: Checkbox(
+                              value: _rememberMe,
+                              activeColor: accent,
+                              side: BorderSide(
+                                color: Colors.white.withValues(alpha: 0.7),
+                              ),
+                              onChanged: _loading
+                                  ? null
+                                  : (v) => setState(
+                                      () => _rememberMe = v ?? false,
+                                    ),
+                            ),
+                          ),
+                          const Text(
+                            'Beni Hatırla',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 13,
+                              shadows: shadow,
+                            ),
+                          ),
+                          const Spacer(),
+                          TextButton(
+                            onPressed: _loading
+                                ? null
+                                : () => Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      settings: const RouteSettings(
+                                        name: 'ForgotPasswordScreen',
+                                      ),
+                                      builder: (_) =>
+                                          const ForgotPasswordScreen(),
+                                    ),
+                                  ),
+                            child: const Text(
+                              'Şifremi Unuttum',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                                decoration: TextDecoration.underline,
+                                decorationColor: Colors.white70,
+                                shadows: shadow,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        height: 54,
+                        child: _loading
+                            ? Center(
+                                child: SizedBox(
+                                  width: 24,
+                                  height: 24,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 3,
+                                    color: accent,
+                                  ),
+                                ),
+                              )
+                            : Row(
+                                children: [
+                                  Expanded(
+                                    flex: 7,
+                                    child: SizedBox.expand(
+                                      child: ElevatedButton(
+                                        onPressed: () => _login(session),
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: accent,
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              14,
+                                            ),
+                                          ),
+                                          elevation: 0,
+                                        ),
+                                        child: const Text(
+                                          'GİRİŞ YAP',
+                                          style: TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 16,
+                                            letterSpacing: 1.2,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  if (_bioLabel != null) ...[
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      flex: 3,
+                                      child: SizedBox.expand(
+                                        child: OutlinedButton(
+                                          onPressed: () => _bioLogin(session),
+                                          style: OutlinedButton.styleFrom(
+                                            padding: EdgeInsets.zero,
+                                            backgroundColor: Colors.black
+                                                .withValues(alpha: 0.35),
+                                            side: BorderSide(
+                                              color: accent,
+                                              width: 2,
+                                            ),
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(14),
+                                            ),
+                                          ),
+                                          child: Tooltip(
+                                            message: '$_bioLabel ile giriş',
+                                            child: Icon(
+                                              _bioLabel == 'Parmak izi'
+                                                  ? Icons.fingerprint_rounded
+                                                  : Icons.face_rounded,
+                                              color: accent,
+                                              size: 30,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                      ),
+                      _Collapse(
+                        visible: !keyboard,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            const SizedBox(height: 14),
+                            _WideTile(
+                              title: 'Kayıt Ol',
+                              subtitle: _sport == Sport.basketball
+                                  ? 'Hesabın yok mu? Basketbolcu, sorumlu '
+                                        'ya da taraftar olarak katıl'
+                                  : 'Hesabın yok mu? Futbolcu, sorumlu '
+                                        'ya da taraftar olarak katıl',
+                              icon: Icons.person_add_alt_1_rounded,
+                              colors: const [
+                                Color(0xEE475569),
+                                Color(0xEE1E293B),
+                              ],
+                              onTap: _loading
+                                  ? null
+                                  : () => RegisterRoleScreen.open(
+                                      context,
+                                      _sport,
+                                    ),
+                            ),
+                            TextButton(
+                              onPressed: _loading ? null : _continueAsGuest,
+                              child: const Text(
+                                'Üye olmadan misafir olarak devam et  ›',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w700,
+                                  shadows: shadow,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            const TournamentRequestLoginCard(),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildV1(BuildContext context) {
     final session = AppSession.of(context);
     const bgDark = Color(0xFF0F172A);
     const fieldText = TextStyle(

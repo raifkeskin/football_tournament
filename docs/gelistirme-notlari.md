@@ -393,3 +393,12 @@ Uygulamada yapılan ve panele de dokunan değişiklikler buraya yazılır. Kulla
 - **Gerekenler:** `matches.postpone_reason` (metin, boş olabilir) + gerekirse kısa açıklama alanı; uygulamada pencere ve gösterim (yeni derleme). Eski sürümler alanı görmez, etkilenmez.
 - **Bağlı karar (bekliyor):** ertelenen maç bildirimi. Bugün "maç saati değişti" bildirimi yalnız oynanacak maçta gidiyor; ertelenen maça ve ertelenen maça yeni tarih verilince gitmiyor. Bu sunucu işi, derleme gerektirmez.
 - **Sıra:** sonraki aylık sürüm; önce pencere önizlemesi.
+
+## 39. Basketbol — Faz 1 sürüyor, sonraki fazlar (2026-11-25)
+- **Faz 1 (sürüyor, dal `feat/basketbol`):** `leagues.sport`, `basket_season_rules` / `basket_match_meta` / `basket_match_events`, `basket_player_season_stats` görünümü; ekranlar (maç detayı, canlı giriş, puan durumu, liderler, basketbolcu kartı) + demo basketbol ligi. Kapı `basketball_enabled` (admin + `basketball_users`).
+- **Geri alma:** kod → `feat/basketbol` merge commit'inin tek revert'i; DB → `supabase/manual/rollback_20261125100000_basketball_base.sql`.
+- **Faz 2 istatistikleri: YAPILDI (2026-11-25)** — kaçan atış / yüzdeler, H-S ribaund, top çalma, blok, top kaybı; tam ekran yatay saha girişi, maçta İstatistik sekmesi (migration 20261125150000).
+- **Yapıldı (2026-11-25):** menüde Takımlar (basketbolda ayrı ekran), alt yaş takımları (U19 demo), oyuncu kartı basketbol modunda basketbolcu kartına yönlenir.
+- **Faz 2 içerik:** afişler, otomatik haberler, Haftanın Enleri, maçın oyuncusu, Instagram şablonları basketbol sürümleri.
+- **Gerçek basketbol ligi açılmadan önce (zorunlu):** `rls_visible_league_ids` / `can_view_league`'e spor kapısı (basketbol ligi kapı dışındakilere ve eski sürümlere görünmesin); `matches_result_news` / `matches_preview_news` / maç push tetikleyicilerine spor kontrolü (futbol metni üretmesinler). O zamana dek basketbol ligleri gizli + demo, `auto_result_news` / `auto_preview_news` kapalı.
+- **Sonra karar:** spor ayrımı giriş ekranında mı yapılsın (şimdilik menüde, herkese görünür).

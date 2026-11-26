@@ -29,14 +29,14 @@ class SeasonCategory {
 
   /// "2026 Sezonu +40" → "+40"; kategorisiz adda ad.
   static String labelOf(String seasonName) {
-    final m = RegExp(r'(\+\d+)\s*$').firstMatch(seasonName.trim());
+    final m = RegExp(r'(\+\d+|U\d+)\s*$').firstMatch(seasonName.trim());
     return m?.group(1) ?? seasonName.trim();
   }
 
   /// Ada kategori eki: "MASTERLAR LİGİ" + "2026 Sezonu +40" →
   /// "MASTERLAR LİGİ +40" (kategori yoksa ad aynen).
   static String withCategory(String leagueName, String seasonName) {
-    final m = RegExp(r'(\+\d+)\s*$').firstMatch(seasonName.trim());
+    final m = RegExp(r'(\+\d+|U\d+)\s*$').firstMatch(seasonName.trim());
     return m == null ? leagueName : '$leagueName ${m.group(1)}';
   }
 

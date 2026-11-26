@@ -52,6 +52,8 @@ class AppSettings {
   static const _kHomeV2 = 'home_v2_enabled';
   static const _kHomeV2Users = 'home_v2_users';
   static const _kPanelPostpone = 'panel_postpone_enabled';
+  static const _kBasketball = 'basketball_enabled';
+  static const _kBasketballUsers = 'basketball_users';
   static const _kSelfPhoto = 'self_photo_upload_enabled';
   static const _kGuidedPhoto = 'guided_photo_enabled';
   static const _kSelfGuidedPhoto = 'self_guided_photo_enabled';
@@ -63,6 +65,9 @@ class AppSettings {
   static const _kRosterIdScan = 'roster_id_scan_enabled';
   static const _kGoalClipMp4 = 'goal_clip_mp4_enabled';
   static const _kFollowList = 'follow_list_enabled';
+  static const _kTeamsMenu = 'teams_menu_enabled';
+  static const _kLoginV2 = 'login_v2_enabled';
+  static const _kSubTeams = 'sub_teams_enabled';
   static const _kSearch = 'search_enabled';
   static const _kMatchBundle = 'match_bundle_enabled';
   static const _kMyWeekPoster = 'my_week_poster_enabled';
@@ -263,6 +268,12 @@ class AppSettings {
   /// başkan ve bölge sorumlusuna açık mı (admin her zaman).
   static final panelPostponeEnabled = ValueNotifier<bool>(false);
 
+  /// Basketbol (basketball_enabled): kapalıyken yalnız admin ve
+  /// [basketballUsers] (deneme hesapları) basketbol turnuvalarını ve menüdeki
+  /// Futbol | Basketbol seçimini görür. Sunucuda basketball_on() aynı kural.
+  static final basketballEnabled = ValueNotifier<bool>(false);
+  static final basketballUsers = ValueNotifier<Set<String>>({});
+
   /// Futbolcu / taraftar kendi profil fotoğrafını ekleyebilir mi (sunucu da
   /// self_photo_allowed() ile uygular). Kapalıyken fotoğraf düğmesi
   /// "Fotoğrafını turnuva sorumlusu ekler" der. Admin, kurucu başkan ve bölge
@@ -307,6 +318,19 @@ class AppSettings {
   /// Takip Listem: turnuva / takım / futbolcu yıldızla takip herkese açık
   /// mı (admin her zaman görür).
   static final followListEnabled = ValueNotifier<bool>(false);
+
+  /// Menüde Takımlar (seçili turnuvanın takımları, yıldızla takip) herkese
+  /// açık mı (kapalıyken yalnız admin).
+  static final teamsMenuEnabled = ValueNotifier<bool>(false);
+
+  /// Yeni giriş ekranı (saha zemini, spor anahtarı, rol seçimi kayıtta).
+  /// Girişten önce okunur (kişi bilinmez): açıkken herkes, kapalıyken eski
+  /// ekran.
+  static final loginV2Enabled = ValueNotifier<bool>(false);
+
+  /// Alt yaş takımları (kulübün U19, U15 … takımları; Takımlar ekranında ve
+  /// takım sayfasında) herkese açık mı (kapalıyken yalnız admin).
+  static final subTeamsEnabled = ValueNotifier<bool>(false);
 
   /// Ana sayfada takım / futbolcu araması (bantta büyüteç) herkese açık mı
   /// (admin her zaman görür).
@@ -486,6 +510,14 @@ class AppSettings {
             if (v is List)
               for (final x in v) x.toString(),
           };
+        } else if (r['key'] == _kBasketball) {
+          basketballEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kBasketballUsers) {
+          final v = r['value'];
+          basketballUsers.value = {
+            if (v is List)
+              for (final x in v) x.toString(),
+          };
         } else if (r['key'] == _kPanelPostpone) {
           panelPostponeEnabled.value = r['value'] == true;
         } else if (r['key'] == _kSelfPhoto) {
@@ -510,6 +542,12 @@ class AppSettings {
           goalClipMp4Enabled.value = r['value'] == true;
         } else if (r['key'] == _kFollowList) {
           followListEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kLoginV2) {
+          loginV2Enabled.value = r['value'] == true;
+        } else if (r['key'] == _kTeamsMenu) {
+          teamsMenuEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kSubTeams) {
+          subTeamsEnabled.value = r['value'] == true;
         } else if (r['key'] == _kSearch) {
           searchEnabled.value = r['value'] == true;
         } else if (r['key'] == _kMatchBundle) {

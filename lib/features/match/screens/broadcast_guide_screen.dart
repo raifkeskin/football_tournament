@@ -1,3 +1,4 @@
+import '../../../core/services/active_tournament.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -135,7 +136,9 @@ class _BroadcastGuideScreenState extends State<BroadcastGuideScreen> {
         stream: _leagues,
         builder: (context, leagueSnap) {
           final leagueName = {
-            for (final l in leagueSnap.data ?? const <League>[]) l.id: l.name,
+            // Yalnız seçili sporun turnuvaları (Futbol | Basketbol).
+            for (final l in leagueSnap.data ?? const <League>[])
+              if (l.sport == ActiveTournament.currentSport) l.id: l.name,
           };
           // Yalnız o günün maçlarının takımları okunur.
           return ValueListenableBuilder<Map<String, TeamBrief>>(

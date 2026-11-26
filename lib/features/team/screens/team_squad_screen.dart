@@ -1,3 +1,5 @@
+import '../../basketball/services/basketball_service.dart';
+import '../../basketball/screens/basket_player_screen.dart';
 import 'package:football_tournament/core/services/season_category.dart';
 import '../../identity/id_card_reader.dart';
 import '../../../core/utils/friendly_error.dart';
@@ -857,6 +859,8 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
             : 'Esameye yalnız Kimlik Çip Onaylı oyuncular yazılır.',
       if (a.playerMaxYear != null)
         'Oyuncular ${a.playerMaxYear} ve öncesi doğumlu olmalı.',
+      if (a.playerMinYear != null)
+        'Oyuncular ${a.playerMinYear} ve sonrası doğumlu olmalı.',
       if (a.gkMaxYear != null)
         'Kaleciler ${a.gkMaxYear} ve öncesi doğumlu olabilir.',
       for (final q in a.quotas)
@@ -1823,7 +1827,30 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
     return age < 0 ? null : age;
   }
 
-  Future<void> _openPlayerCard(PlayerModel rosterPlayer) {
+  Future<void> _openPlayerCard(PlayerModel rosterPlayer) async {
+    // Basketbol sezonunda basketbolcu kartı (mevki sahası, futbol
+    // istatistiği yok).
+    final season = (_selectedTournamentId ?? widget.tournamentId).trim();
+    if (await BasketballService.isBasketballSeason(season)) {
+      if (!mounted) return;
+      final parts = rosterPlayer.name.trim().split(RegExp(r'\s+'));
+      final surname = parts.length > 1 ? parts.removeLast() : '';
+      await BasketPlayerScreen.open(
+        context,
+        BasketPlayer(
+          id: rosterPlayer.id,
+          teamId: widget.teamId,
+          name: parts.join(' '),
+          surname: surname,
+          jersey: int.tryParse((rosterPlayer.number ?? '').trim()),
+          position: rosterPlayer.position ?? rosterPlayer.mainPosition,
+          photoUrl: rosterPlayer.photoUrl,
+          height: rosterPlayer.height,
+        ),
+      );
+      return;
+    }
+    if (!mounted) return;
     return showPlayerCard(
       context,
       playerKey: rosterPlayer.id,
@@ -3096,6 +3123,48 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
 
   String _mainPosition = _unsetOption;
   String _subPosition = _unsetOption;
+
+  /// Basketbol turnuvasının sezonu: mevki basketbol mevkisi olur ve ayrı
+  /// tabloya (basket_player_info) yazılır; futbol mevkisi değişmez.
+  bool _basket = false;
+  String? _basketPos;
+  String? _basketPosLoaded;
+
+  Future<void> _detectSport() async {
+    final basket = await BasketballService.isBasketballSeason(
+      widget.tournamentId,
+    );
+    if (!basket || !mounted) return;
+    final id = (widget.editing?.id ?? '').toString().trim();
+    final pos = id.isEmpty
+        ? null
+        : (await BasketballService.basketPositions([id]))[id];
+    if (!mounted) return;
+    setState(() {
+      _basket = true;
+      _basketPos = pos;
+      _basketPosLoaded = pos;
+    });
+  }
+
+  static String _basketPosText(String pos) =>
+      '$pos · ${BasketPos.names[pos] ?? ''}';
+
+  Widget _basketPosRow() => AdminSelectRow(
+    icon: Icons.sports_basketball_outlined,
+    label: 'Basketbol Mevkisi',
+    value: _basketPos == null ? null : _basketPosText(_basketPos!),
+    placeholder: 'Seçilmedi',
+    onClear: () => setState(() => _basketPos = null),
+    onTap: _saving
+        ? null
+        : () => _pickOption(
+            title: 'Basketbol Mevkisi',
+            items: [for (final p in BasketPos.all) _basketPosText(p)],
+            selected: _basketPos == null ? null : _basketPosText(_basketPos!),
+            onPicked: (v) => _basketPos = v.split(' ').first,
+          ),
+  );
   String _preferredFoot = '';
   String? _existingPhotoUrl;
 
@@ -3208,6 +3277,7 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
   @override
   void initState() {
     super.initState();
+    _detectSport();
     final e = widget.editing;
     if (e != null) {
       final full = e.name.trim().replaceAll(RegExp(r'\s+'), ' ');
@@ -3587,6 +3657,11 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
         }
       }
 
+      // Basketbol mevkisi (kadro kaydından sonra: yetki kadroya bağlı).
+      if (_basket && playerId.isNotEmpty && _basketPos != _basketPosLoaded) {
+        await BasketballService.saveBasketPosition(playerId, _basketPos);
+      }
+
       // Fotoğraf değiştiyse ya da kaldırıldıysa eski dosyayı sil.
       final oldPhoto = (_existingPhotoUrl ?? '').trim();
       if (isEditing && oldPhoto.isNotEmpty && oldPhoto != finalPhotoUrl) {
@@ -3952,34 +4027,37 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
                       title: 'Özellik',
                       child: AdminFieldGroup(
                         children: [
-                          AdminSelectRow(
-                            icon: Icons.sports_soccer_outlined,
-                            label: 'Ana Mevki',
-                            value: valueOrNull(_mainPosition),
-                            placeholder: 'Seçilmedi',
-                            onClear: () => setState(() {
-                              _mainPosition = _unsetOption;
-                              _subPosition = _unsetOption;
-                            }),
-                            onTap: _saving
-                                ? null
-                                : () => _pickOption(
-                                    title: 'Ana Mevki',
-                                    items: _mainPositions,
-                                    selected: valueOrNull(_mainPosition),
-                                    onPicked: (v) {
-                                      _mainPosition = v;
-                                      // Yeni mevkinin ilk alt mevkisi otomatik seçilir.
-                                      final subs =
-                                          _subPositionsByMain[v] ??
-                                          const <String>[];
-                                      _subPosition = subs.isEmpty
-                                          ? ''
-                                          : subs.first;
-                                    },
-                                  ),
-                          ),
-                          if (_isMainPositionSelected &&
+                          if (_basket) _basketPosRow(),
+                          if (!_basket)
+                            AdminSelectRow(
+                              icon: Icons.sports_soccer_outlined,
+                              label: 'Ana Mevki',
+                              value: valueOrNull(_mainPosition),
+                              placeholder: 'Seçilmedi',
+                              onClear: () => setState(() {
+                                _mainPosition = _unsetOption;
+                                _subPosition = _unsetOption;
+                              }),
+                              onTap: _saving
+                                  ? null
+                                  : () => _pickOption(
+                                      title: 'Ana Mevki',
+                                      items: _mainPositions,
+                                      selected: valueOrNull(_mainPosition),
+                                      onPicked: (v) {
+                                        _mainPosition = v;
+                                        // Yeni mevkinin ilk alt mevkisi otomatik seçilir.
+                                        final subs =
+                                            _subPositionsByMain[v] ??
+                                            const <String>[];
+                                        _subPosition = subs.isEmpty
+                                            ? ''
+                                            : subs.first;
+                                      },
+                                    ),
+                            ),
+                          if (!_basket &&
+                              _isMainPositionSelected &&
                               (_subPositionsByMain[_mainPosition] ??
                                       const <String>[])
                                   .isNotEmpty)
@@ -3999,21 +4077,23 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
                                       onPicked: (v) => _subPosition = v,
                                     ),
                             ),
-                          AdminSelectRow(
-                            icon: Icons.directions_run_outlined,
-                            label: 'Kullandığı Ayak',
-                            value: valueOrNull(_preferredFoot),
-                            placeholder: 'Seçilmedi',
-                            onClear: () => setState(() => _preferredFoot = ''),
-                            onTap: _saving
-                                ? null
-                                : () => _pickOption(
-                                    title: 'Kullandığı Ayak',
-                                    items: _feet,
-                                    selected: valueOrNull(_preferredFoot),
-                                    onPicked: (v) => _preferredFoot = v,
-                                  ),
-                          ),
+                          if (!_basket)
+                            AdminSelectRow(
+                              icon: Icons.directions_run_outlined,
+                              label: 'Kullandığı Ayak',
+                              value: valueOrNull(_preferredFoot),
+                              placeholder: 'Seçilmedi',
+                              onClear: () =>
+                                  setState(() => _preferredFoot = ''),
+                              onTap: _saving
+                                  ? null
+                                  : () => _pickOption(
+                                      title: 'Kullandığı Ayak',
+                                      items: _feet,
+                                      selected: valueOrNull(_preferredFoot),
+                                      onPicked: (v) => _preferredFoot = v,
+                                    ),
+                            ),
                           _textRow(
                             icon: Icons.height_rounded,
                             label: 'Boy (cm)',

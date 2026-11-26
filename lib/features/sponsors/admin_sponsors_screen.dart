@@ -361,7 +361,7 @@ class _SponsorRow extends StatelessWidget {
                     ),
                     Text(
                       [
-                        'Stil: ${sponsor.nameStyle.label}',
+                        'Stil: ${sponsor.nameStyle.label}${sponsor.nameSize == 0 ? '' : ' · Boyut ${sponsor.nameSize > 0 ? '+' : ''}${sponsor.nameSize}'}',
                         if (!sponsor.isActive) 'Pasif',
                         if (sponsor.isActive && sponsor.linkUrl != null)
                           sponsor.linkUrl!,
@@ -414,6 +414,7 @@ class _SponsorFormState extends State<_SponsorForm> {
   late bool _active = widget.sponsor?.isActive ?? true;
   late SponsorNameStyle _style =
       widget.sponsor?.nameStyle ?? SponsorNameStyle.sade;
+  late int _size = widget.sponsor?.nameSize ?? 0;
   XFile? _newLogo;
   double? _newLogoAspect;
   bool _saving = false;
@@ -494,6 +495,7 @@ class _SponsorFormState extends State<_SponsorForm> {
         'link_url': link.isEmpty ? null : link,
         'is_active': _active,
         'name_style': _style.name,
+        'name_size': _size,
         'logo_url': ?logoUrl,
         if (logoUrl != null) 'logo_aspect': _newLogoAspect,
         // Tür değişince yeni türün sonuna eklenir.
@@ -682,6 +684,32 @@ class _SponsorFormState extends State<_SponsorForm> {
                       ],
                     ],
                   ),
+                  const SizedBox(height: 16),
+                  const Text(
+                    'Yazı boyutu',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      _SizeStepper(
+                        value: _size,
+                        enabled: !_saving,
+                        onChanged: (v) => setState(() => _size = v),
+                      ),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Text(
+                          '0 = standart. Ad şeride sığmazsa kendiliğinden '
+                          'küçülür.',
+                          style: TextStyle(color: kAdminMuted, fontSize: 12),
+                        ),
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 12),
                   const Text(
                     'Önizleme (ana sayfadaki şerit)',
@@ -701,6 +729,7 @@ class _SponsorFormState extends State<_SponsorForm> {
                         logoUrl: existing,
                         logoAspect: widget.sponsor?.logoAspect,
                         nameStyle: _style,
+                        nameSize: _size,
                       ),
                       logo: _newLogo == null
                           ? null
@@ -756,6 +785,70 @@ class _SponsorFormState extends State<_SponsorForm> {
               onPressed: _save,
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Yazı boyutu ayarı: − değer + (-5 … +5).
+class _SizeStepper extends StatelessWidget {
+  const _SizeStepper({
+    required this.value,
+    required this.onChanged,
+    this.enabled = true,
+  });
+
+  final int value;
+  final ValueChanged<int> onChanged;
+  final bool enabled;
+
+  static const _min = -5;
+  static const _max = 5;
+
+  @override
+  Widget build(BuildContext context) {
+    final border = Colors.white.withValues(alpha: 0.15);
+    Widget btn(IconData icon, int next, bool can) => InkWell(
+      onTap: enabled && can ? () => onChanged(next) : null,
+      child: SizedBox(
+        width: 44,
+        height: 40,
+        child: Icon(
+          icon,
+          size: 20,
+          color: enabled && can ? Colors.white : Colors.white24,
+        ),
+      ),
+    );
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          btn(Icons.remove_rounded, value - 1, value > _min),
+          Container(
+            width: 52,
+            height: 40,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              border: Border.symmetric(vertical: BorderSide(color: border)),
+            ),
+            child: Text(
+              value > 0 ? '+$value' : '$value',
+              style: TextStyle(
+                color: value == 0 ? Colors.white70 : kAdminAccent,
+                fontWeight: FontWeight.w800,
+                fontSize: 15,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+          btn(Icons.add_rounded, value + 1, value < _max),
         ],
       ),
     );
