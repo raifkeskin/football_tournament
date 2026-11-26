@@ -70,6 +70,7 @@ class AppSettings {
   static const _kSubTeams = 'sub_teams_enabled';
   static const _kSearch = 'search_enabled';
   static const _kInviteFriend = 'invite_friend_enabled';
+  static const _kMyTeamMenu = 'my_team_menu_enabled';
   static const _kMatchBundle = 'match_bundle_enabled';
   static const _kMyWeekPoster = 'my_week_poster_enabled';
   static const _kTeamPoster = 'team_result_poster_enabled';
@@ -340,6 +341,9 @@ class AppSettings {
   /// Arkadaşını Davet Et (ana sayfa şeridi + menü); kapalıyken yalnız admin.
   static final inviteFriendEnabled = ValueNotifier<bool>(false);
 
+  /// Menüde takım sorumlusuna TAKIMIM bölümü; kapalıyken yalnız admin.
+  static final myTeamMenuEnabled = ValueNotifier<bool>(false);
+
   /// Maç detayı tek istekte (match_detail_bundle) herkese açık mı (admin
   /// her zaman kullanır). Sorun çıkarsa kapatılır, eski okuma yoluna döner.
   static final matchBundleEnabled = ValueNotifier<bool>(false);
@@ -556,6 +560,8 @@ class AppSettings {
           searchEnabled.value = r['value'] == true;
         } else if (r['key'] == _kInviteFriend) {
           inviteFriendEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kMyTeamMenu) {
+          myTeamMenuEnabled.value = r['value'] == true;
         } else if (r['key'] == _kMatchBundle) {
           matchBundleEnabled.value = r['value'] == true;
         } else if (r['key'] == _kMyWeekPoster) {

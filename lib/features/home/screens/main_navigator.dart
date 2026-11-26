@@ -36,6 +36,7 @@ import '../../identity/verified_badge.dart';
 import '../../../core/services/follows.dart';
 import '../../follows/follow_list_screen.dart';
 import '../../team/screens/tournament_teams_screen.dart';
+import '../../team/widgets/my_team_menu.dart';
 import '../../basketball/screens/basket_teams_screen.dart';
 import '../../search/search_screen.dart';
 import '../../tournament/regulations/regulations_screen.dart';
@@ -973,12 +974,13 @@ class _MenuDrawer extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                // Futbol | Basketbol sekmesi en üst kenarda, kenardan kenara
+                // (basketbol kapısı kapalıyken görünmez).
+                SportSwitch(accent: accent, onSwitched: onSportSwitched),
                 Expanded(
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(12, 14, 12, 8),
                     children: [
-                      // Basketbol kapısı kapalıyken boş (görünmez).
-                      SportSwitch(accent: accent, onSwitched: onSportSwitched),
                       _TournamentPicker(
                         theme: theme,
                         season: sum?.season ?? '',
@@ -1006,6 +1008,14 @@ class _MenuDrawer extends StatelessWidget {
                         const SizedBox(height: 10),
                         _panelButton(accent, sum?.live ?? 0),
                       ],
+                      // Takım sorumlusu: TAKIMIM başlığı + takım düğmeleri
+                      // (paneli olanlarda panelin altında).
+                      if (loggedIn && MyTeamMenuSection.visible(session))
+                        MyTeamMenuSection(
+                          session: session,
+                          leagueId: theme?.leagueId,
+                          accent: accent,
+                        ),
                       const SizedBox(height: 10),
                       for (final r in const [0, 2]) ...[
                         if (r > 0) const SizedBox(height: 8),
@@ -1054,9 +1064,7 @@ class _MenuDrawer extends StatelessWidget {
                             final ctx = nav.context;
                             nav.pop(); // çekmeceyi kapat
                             // Basketbol turnuvasında ayrı ekran.
-                            if (ActiveTournament.isBasketball(
-                              theme.leagueId,
-                            )) {
+                            if (ActiveTournament.isBasketball(theme.leagueId)) {
                               BasketTeamsScreen.open(ctx, theme.leagueId);
                             } else {
                               TournamentTeamsScreen.open(ctx, theme.leagueId);
