@@ -5,6 +5,7 @@ import '../../core/services/app_accent.dart';
 import '../../core/services/app_session.dart';
 import '../../core/services/app_settings.dart';
 import '../../core/services/follows.dart';
+import '../../core/widgets/admin_page.dart';
 import '../../core/widgets/web_safe_image.dart';
 import '../auth/signup_gate.dart';
 import 'screens/team_squad_screen.dart';
@@ -290,17 +291,24 @@ class ClubCard extends StatelessWidget {
           dense: true,
         );
 
-  Widget _subRow(BuildContext context, SubTeam t) {
+  /// [big]: Kulübün takımları ekranında ana liste boyutunda satır.
+  Widget _subRow(BuildContext context, SubTeam t, {bool big = false}) {
     final c = AppAccent.light;
     final here = current.contains(t.id);
     return InkWell(
       onTap: t.seasonId == null ? null : () => SubTeams.open(context, t),
       onLongPress: onManage == null ? null : () => onManage!(t),
       child: Container(
-        padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
-        decoration: const BoxDecoration(
-          border: Border(top: BorderSide(color: Color(0x0DFFFFFF))),
-        ),
+        padding: big
+            ? const EdgeInsets.fromLTRB(16, 7, 8, 7)
+            : const EdgeInsets.fromLTRB(16, 4, 8, 4),
+        decoration: big
+            ? const BoxDecoration(
+                border: Border(bottom: BorderSide(color: Color(0x12FFFFFF))),
+              )
+            : const BoxDecoration(
+                border: Border(top: BorderSide(color: Color(0x0DFFFFFF))),
+              ),
         child: Row(
           children: [
             Container(
@@ -325,17 +333,17 @@ class ClubCard extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
-            _logo(t.logoUrl, t.name, 26),
+            _logo(t.logoUrl, t.name, big ? 34 : 26),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
                 t.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   color: Colors.white,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 14,
+                  fontWeight: big ? FontWeight.w800 : FontWeight.w700,
+                  fontSize: big ? 15 : 14,
                 ),
               ),
             ),
@@ -357,11 +365,12 @@ class ClubCard extends StatelessWidget {
       child: Column(
         children: [
           InkWell(
-            // Alt yapısı varsa ilk dokunuş alt takımları açar, açıkken
-            // ikinci dokunuş ana takımın sayfasına gider; yoksa doğrudan
-            // takım sayfası.
-            onTap: (hasKids && !expanded) || club.seasonId == null
-                ? onToggle
+            // Alt yapısı varsa kulübün takımları ayrı ekranda (A + alt
+            // yapılar); yoksa doğrudan takım sayfası.
+            onTap: hasKids
+                ? () => ClubTeamsScreen.open(context, this)
+                : club.seasonId == null
+                ? null
                 : () => SubTeams.open(context, club),
             onLongPress: onManage == null ? null : () => onManage!(club),
             child: Padding(
@@ -382,6 +391,17 @@ class ClubCard extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (hasKids) ...[
+                    Text(
+                      '${kids.length + 1} takım',
+                      style: const TextStyle(
+                        color: Color(0xFF94A3B8),
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(width: 2),
+                  ],
                   _starOrMine(club.id),
                 ],
               ),
@@ -403,6 +423,45 @@ class ClubCard extends StatelessWidget {
             indent: 62,
             color: Color(0x12FFFFFF),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Alt yapılı kulübün takımları: A takım (ana) + alt yapı takımları; satıra
+/// dokununca takım sayfası. Geri: Takımlar listesine döner.
+class ClubTeamsScreen extends StatelessWidget {
+  const ClubTeamsScreen({super.key, required this.card});
+
+  /// Kulüp kartının verisi (takımlar, kendi takımları, yetki).
+  final ClubCard card;
+
+  static Future<void> open(BuildContext context, ClubCard card) =>
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          settings: const RouteSettings(name: 'ClubTeamsScreen'),
+          builder: (_) => ClubTeamsScreen(card: card),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final club = card.club;
+    final main = SubTeam(
+      id: club.id,
+      name: club.name,
+      logoUrl: club.logoUrl,
+      category: 'A',
+      seasonId: club.seasonId,
+    );
+    return AdminPageScaffold(
+      title: club.name,
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: 24),
+        children: [
+          card._subRow(context, main, big: true),
+          for (final k in card.kids) card._subRow(context, k, big: true),
         ],
       ),
     );
