@@ -287,6 +287,7 @@ class ClubCard extends StatelessWidget {
           id: id,
           leagueId: leagueId,
           size: size,
+          dense: true,
         );
 
   Widget _subRow(BuildContext context, SubTeam t) {
@@ -296,7 +297,7 @@ class ClubCard extends StatelessWidget {
       onTap: t.seasonId == null ? null : () => SubTeams.open(context, t),
       onLongPress: onManage == null ? null : () => onManage!(t),
       child: Container(
-        padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
+        padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
         decoration: const BoxDecoration(
           border: Border(top: BorderSide(color: Color(0x0DFFFFFF))),
         ),
@@ -324,7 +325,7 @@ class ClubCard extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 10),
-            _logo(t.logoUrl, t.name, 28),
+            _logo(t.logoUrl, t.name, 26),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
@@ -362,15 +363,15 @@ class ClubCard extends StatelessWidget {
                 : () => SubTeams.open(context, club),
             onLongPress: onManage == null ? null : () => onManage!(club),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+              padding: const EdgeInsets.fromLTRB(16, 5, 8, 5),
               child: Row(
                 children: [
-                  _logo(club.logoUrl, club.name, 40),
+                  _logo(club.logoUrl, club.name, 34),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
                       club.name,
-                      maxLines: 2,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: Colors.white,
@@ -390,8 +391,8 @@ class ClubCard extends StatelessWidget {
                           borderRadius: BorderRadius.circular(10),
                           onTap: onToggle,
                           child: SizedBox(
-                            width: 38,
-                            height: 38,
+                            width: 34,
+                            height: 34,
                             child: AnimatedRotation(
                               turns: expanded ? 0.5 : 0,
                               duration: const Duration(milliseconds: 180),
@@ -422,7 +423,7 @@ class ClubCard extends StatelessWidget {
           const Divider(
             height: 1,
             thickness: 1,
-            indent: 68,
+            indent: 62,
             color: Color(0x12FFFFFF),
           ),
         ],
