@@ -2192,57 +2192,72 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
     // Bir üst menüyle (sezon/grup/takım listeleri) aynı tema: koyu zemin,
     // soluk saha görseli ve şeffaf başlık.
     // Geri düğmesi bantta (sol üst); futbolcu ekleme sağ altta.
+    final years = _seasonOptions.map((o) => o.year).toSet();
+    final showIcons = effectiveTournamentId != null && _tab == 0;
+    // Bantta: ortada sezon (birden çok sezon varsa seçilir); sağda kadro
+    // fotoğrafı, futbolcu ekleme ve en sağda arama.
     return BandBackPage(
+      center: _selectedYear == null
+          ? null
+          : _BandSeason(
+              label: '${_selectedYear!} Sezonu',
+              onTap: years.length > 1 ? _pickSeasonYear : null,
+            ),
+      trailing: !showIcons
+          ? null
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (canAdd && GuidedPhoto.on(isAdmin: isAdmin))
+                  BandIconButton(
+                    icon: Icons.photo_camera_rounded,
+                    size: 34,
+                    tooltip: 'Fotoğraf çek',
+                    onTap: () => RosterPhotoScreen.open(
+                      context,
+                      seasonId: effectiveTournamentId,
+                      teamId: widget.teamId,
+                      teamName: titleTeam,
+                    ),
+                  ),
+                if (canAdd) ...[
+                  const SizedBox(width: 6),
+                  BandIconButton(
+                    icon: Icons.person_add_alt_1_rounded,
+                    size: 34,
+                    tooltip: 'Futbolcu ekle',
+                    onTap: () => _openExistingPlayerPicker(
+                      leagueId: effectiveTournamentId,
+                      teamId: widget.teamId,
+                    ),
+                  ),
+                ],
+                const SizedBox(width: 6),
+                BandIconButton(
+                  icon: _rosterSearchOpen
+                      ? Icons.close_rounded
+                      : Icons.search_rounded,
+                  size: 34,
+                  tooltip: _rosterSearchOpen ? 'Aramayı kapat' : 'Futbolcu ara',
+                  onTap: () {
+                    if (_rosterSearchOpen) {
+                      _rosterSearchController.clear();
+                      _rosterSearchFocus.unfocus();
+                      setState(() {
+                        _rosterQuery = '';
+                        _rosterSearchOpen = false;
+                      });
+                    } else {
+                      setState(() => _rosterSearchOpen = true);
+                      revealSearchField(_rosterSearchFocus);
+                    }
+                  },
+                ),
+              ],
+            ),
       child: Scaffold(
         backgroundColor: const Color(0xFF0F172A),
         extendBodyBehindAppBar: true,
-        // Kadro sekmesinde sağ altta: büyüteç (arama kapalıyken) ve futbolcu
-        // ekleme (yetkiliyse).
-        floatingActionButton: effectiveTournamentId == null || _tab != 0
-            ? null
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  if (!_rosterSearchOpen)
-                    FloatingActionButton.small(
-                      heroTag: null,
-                      tooltip: 'Futbolcu ara',
-                      backgroundColor: _squadAccent,
-                      foregroundColor: kAdminOnAccent,
-                      onPressed: () {
-                        setState(() => _rosterSearchOpen = true);
-                        revealSearchField(_rosterSearchFocus);
-                      },
-                      child: const Icon(Icons.search_rounded, size: 20),
-                    ),
-                  // Kadro fotoğrafları: kılavuzlu kamerayla turnuva fotoğrafı
-                  // (guided_photo_enabled; kapalıyken yalnız admin).
-                  if (canAdd && GuidedPhoto.on(isAdmin: isAdmin)) ...[
-                    const SizedBox(height: 12),
-                    AdminBarAction(
-                      icon: Icons.photo_camera_rounded,
-                      tooltip: 'Fotoğraf çek',
-                      onPressed: () => RosterPhotoScreen.open(
-                        context,
-                        seasonId: effectiveTournamentId,
-                        teamId: widget.teamId,
-                        teamName: titleTeam,
-                      ),
-                    ).fab(small: true),
-                  ],
-                  if (!_rosterSearchOpen && canAdd) const SizedBox(height: 12),
-                  if (canAdd)
-                    AdminBarAction(
-                      icon: Icons.person_add_alt_1_rounded,
-                      tooltip: 'Futbolcu ekle',
-                      onPressed: () => _openExistingPlayerPicker(
-                        leagueId: effectiveTournamentId,
-                        teamId: widget.teamId,
-                      ),
-                    ).fab(),
-                ],
-              ),
         body: Stack(
           children: [
             SafeArea(
@@ -2420,8 +2435,8 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                                         10,
                                         0,
                                         10,
-                                        // Yüzen düğmeler son satırı örtmesin.
-                                        canAdd ? 150 : 72,
+                                        // Alt boşluk (düğmeler bantta).
+                                        32,
                                       ),
                                       children: [
                                         if (_tab == 4) _warningsTab(allPlayers),
@@ -5485,33 +5500,15 @@ class _SquadSummaryCard extends StatelessWidget {
                     width: 76,
                     child: Align(
                       alignment: Alignment.centerLeft,
-                      child: seasonLabel == null
+                      // Sezon bilgisi banda taşındı; yerinde takip yıldızı.
+                      child: followTeamId == null
                           ? null
-                          : FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: _pill(
-                                onTap: onPickSeason,
-                                tooltip: 'Sezon seç',
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      seasonLabel!,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                    if (onPickSeason != null)
-                                      Icon(
-                                        Icons.expand_more_rounded,
-                                        size: 17,
-                                        color: _squadAccent,
-                                      ),
-                                  ],
-                                ),
-                              ),
+                          : FollowStar(
+                              kind: FollowKind.team,
+                              id: followTeamId!,
+                              dense: true,
+                              size: 24,
+                              idleColor: Colors.white,
                             ),
                     ),
                   ),
@@ -5554,14 +5551,6 @@ class _SquadSummaryCard extends StatelessWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (followTeamId != null)
-                            FollowStar(
-                              kind: FollowKind.team,
-                              id: followTeamId!,
-                              dense: true,
-                              size: 24,
-                              idleColor: Colors.white,
-                            ),
                           if (onShare != null)
                             _pill(
                               onTap: onShare,
@@ -6298,6 +6287,50 @@ class _BlinkingIconState extends State<_BlinkingIcon>
     return FadeTransition(
       opacity: Tween<double>(begin: 0.25, end: 1).animate(_c),
       child: Icon(widget.icon, size: 21, color: widget.color),
+    );
+  }
+}
+
+/// Takım sayfası bandında sezon: birden çok sezon varsa ▾ ile seçilir.
+class _BandSeason extends StatelessWidget {
+  const _BandSeason({required this.label, this.onTap});
+
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              decoration: TextDecoration.none,
+            ),
+          ),
+        ),
+        if (onTap != null)
+          const Icon(Icons.expand_more_rounded, color: Colors.white, size: 22),
+      ],
+    );
+    if (onTap == null) return text;
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          child: text,
+        ),
+      ),
     );
   }
 }
