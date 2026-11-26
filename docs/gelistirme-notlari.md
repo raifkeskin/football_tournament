@@ -402,3 +402,14 @@ Uygulamada yapılan ve panele de dokunan değişiklikler buraya yazılır. Kulla
 - **Faz 2 içerik:** afişler, otomatik haberler, Haftanın Enleri, maçın oyuncusu, Instagram şablonları basketbol sürümleri.
 - **Gerçek basketbol ligi açılmadan önce (zorunlu):** `rls_visible_league_ids` / `can_view_league`'e spor kapısı (basketbol ligi kapı dışındakilere ve eski sürümlere görünmesin); `matches_result_news` / `matches_preview_news` / maç push tetikleyicilerine spor kontrolü (futbol metni üretmesinler). O zamana dek basketbol ligleri gizli + demo, `auto_result_news` / `auto_preview_news` kapalı.
 - **Sonra karar:** spor ayrımı giriş ekranında mı yapılsın (şimdilik menüde, herkese görünür).
+
+## 40. Taraftar Eşleşmeleri: bildirimle futbolcu profiline yönlendirme — SONRA (2026-11-26)
+- **Sorun:** Taraftar olarak kaydolan kişi turnuvada futbolcu çıkıyor (ad soyad birebir eşleşiyor); liste kapanmıyor çünkü `fan_link_enabled` kapalı ve kayıtların çoğunda soru hiç sorulmamış. "Farklı kişi" yalnız eşleşmeyi kapatır, hesaplara dokunmaz, kişiye bir şey gitmez.
+- **Güvenlik:** yalnız "Evet" ile bağlanmaz (ad soyad herkese açık, profil ele geçirilebilir); evet → kimlik okut → admin onayı (mevcut akış).
+- **1. Taraftar Eşleşmeleri'nde "BİLDİRİM GÖNDER":** her satırda; basınca önizleme (kime, metin), admin GÖNDER der. Gönderim admin elinde.
+  - Örnek metin — Başlık: "Feriköy Masterlar'da oynuyor musun?" İçerik: "Champions Master League'de Orçun Özdemir adına bir futbolcu profili var. Senin profilinse kimliğini okut; maç videolarını, gol ve istatistiklerini, afişlerini uygulamada gör."
+  - Bildirime basınca kart: EVET, BENİM → kimlik okutma ekranı → Telegram admin onayı; HAYIR → eşleşme kendiliğinden "farklı kişi".
+  - Satırda "Bildirim gönderildi · tarih" + cevap; tekrar gönderilebilir. `push_players_only` bu bildirimi engellemez; 22–10 arası göndermede uyarı.
+  - Eski sürüm / iOS 1.0.9: bildirim gider, kart açılmaz (yalnız uygulama açılır). WhatsApp düğmesi ileride.
+  - Kapı arkasında, önce yalnız admin. Maliyet orta (sunucu: bildirim + cevap kaydı; uygulama: önizleme, kart, ekran).
+- **2. Kadro listesinde telefon (ayrı iş):** takımlar ilk listeyi verirken her futbolcu için telefon istensin; dolu numara hesabı kendiliğinden bağlar (`players_link_auth`), eşleşme listesi baştan oluşmaz. Kadro içe aktarma ve kadroya ekleme ekranları incelenip öneri getirilecek.
