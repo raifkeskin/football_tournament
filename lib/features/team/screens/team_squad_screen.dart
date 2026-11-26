@@ -2380,6 +2380,10 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                                                     allPlayers.isNotEmpty
                                                 ? _verifiedOf(allPlayers)
                                                 : null,
+                                            onVerifiedTap: () => _showIdDialog(
+                                              allPlayers,
+                                              effectiveTournamentId,
+                                            ),
                                             onAdoptionTap: _adoption == null
                                                 ? null
                                                 : () async {
@@ -2669,6 +2673,217 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
       _verifiedFut = IdentityService.verifiedAmong(ids);
     }
     return _verifiedFut!;
+  }
+
+  /// Kimlik onayları penceresi (Uygulama katılımı penceresi gibi): üstte
+  /// onaysızlar (Okut), altta onaylılar.
+  Future<void> _showIdDialog(List<PlayerModel> players, String seasonId) {
+    final ids = [for (final p in players) p.id];
+    return showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+        child: AdminDialogCloseOverlay(
+          onClose: () => Navigator.pop(ctx),
+          child: Container(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(ctx).height * 0.8,
+            ),
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+            decoration: adminDialogDecoration(),
+            // Okutunca liste kendiliğinden güncellenir.
+            child: ListenableBuilder(
+              listenable: IdentityService.changes,
+              builder: (ctx, _) => FutureBuilder<Set<String>>(
+                future: IdentityService.verifiedAmong(ids),
+                builder: (ctx, snap) {
+                  // İlk okuma bitmeden herkes onaysız görünmesin.
+                  if (!snap.hasData) {
+                    return const SizedBox(
+                      height: 140,
+                      child: Center(child: CircularProgressIndicator()),
+                    );
+                  }
+                  final set = snap.data!;
+                  final waiting = [
+                    for (final p in players)
+                      if (!set.contains(p.id)) p,
+                  ];
+                  final done = [
+                    for (final p in players)
+                      if (set.contains(p.id)) p,
+                  ];
+                  final pct = players.isEmpty
+                      ? 0
+                      : (done.length * 100 / players.length).round();
+                  Widget group(String t) => Padding(
+                    padding: const EdgeInsets.fromLTRB(2, 14, 2, 6),
+                    child: Text(
+                      t,
+                      style: const TextStyle(
+                        color: kAdminMuted,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1,
+                      ),
+                    ),
+                  );
+                  Widget row(PlayerModel p, {required bool ok}) => Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 7,
+                    ),
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.06),
+                        ),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            p.name.trim().isEmpty ? 'Futbolcu' : p.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        if (ok)
+                          VerifiedBadge(
+                            size: 18,
+                            ibraz: IdentityService.isIbraz(p.id),
+                          )
+                        else
+                          SizedBox(
+                            height: 32,
+                            child: FilledButton.icon(
+                              onPressed: () => IdentityVerifyScreen.scanRoster(
+                                ctx,
+                                [_idTarget(p, seasonId)],
+                              ),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: kVerifiedBlue,
+                                foregroundColor: const Color(0xFF04223A),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                textStyle: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              icon: const Icon(Icons.badge_outlined, size: 16),
+                              label: const Text('Okut'),
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Padding(
+                        padding: EdgeInsets.only(right: 40),
+                        child: Text(
+                          'Kimlik onayları',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2, right: 40),
+                        child: Text(
+                          widget.teamName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: kAdminMuted,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          Text(
+                            '%$pct',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 30,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: AdoptionBar(
+                              percent: pct,
+                              height: 8,
+                              color: kVerifiedBlue,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Text(
+                            '${done.length} / ${players.length}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (waiting.isNotEmpty)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 10),
+                          child: Text(
+                            'Okut, o futbolcunun kimlik kartını telefona '
+                            'okutma ekranını açar.',
+                            style: TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12.5,
+                              height: 1.35,
+                            ),
+                          ),
+                        ),
+                      Flexible(
+                        child: ListView(
+                          shrinkWrap: true,
+                          padding: EdgeInsets.zero,
+                          children: [
+                            if (waiting.isNotEmpty) ...[
+                              group('ONAYSIZ · ${waiting.length}'),
+                              for (final p in waiting) row(p, ok: false),
+                            ],
+                            if (done.isNotEmpty) ...[
+                              group('ONAYLI · ${done.length}'),
+                              for (final p in done) row(p, ok: true),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   IdScanTarget _idTarget(PlayerModel p, String seasonId) {
@@ -5260,6 +5475,7 @@ class _SquadSummaryCard extends StatelessWidget {
     this.adoption,
     this.onAdoptionTap,
     this.verified,
+    this.onVerifiedTap,
   });
 
   /// Kadronun uygulama katılımı (yalnız yetkililere gelir); null ise şerit
@@ -5269,6 +5485,9 @@ class _SquadSummaryCard extends StatelessWidget {
 
   /// Kimliği onaylı oyuncular (kimlik okutma açıkken; yoksa şerit yok).
   final Future<Set<String>>? verified;
+
+  /// Kimlik şeridine dokununca: onaylı / onaysız listesi.
+  final VoidCallback? onVerifiedTap;
 
   /// Takip yıldızı (Takip Listem); kendi takımında null.
   final String? followTeamId;
@@ -5520,6 +5739,7 @@ class _SquadSummaryCard extends StatelessWidget {
                     done: players.where((p) => set.contains(p.id)).length,
                     total: players.length,
                     color: kVerifiedBlue,
+                    onTap: onVerifiedTap,
                   );
                 },
               ),
