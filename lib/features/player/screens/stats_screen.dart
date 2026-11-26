@@ -9,6 +9,7 @@ import '../../team/models/team.dart';
 import '../../team/utils/standings.dart';
 import '../../match/services/interfaces/i_match_service.dart';
 import '../../team/services/interfaces/i_team_service.dart';
+import '../../../core/widgets/app_list_row.dart';
 import '../../../core/services/service_locator.dart';
 import '../../../core/widgets/web_safe_image.dart';
 
@@ -949,18 +950,21 @@ class _Board extends StatelessWidget {
     final leader = rows.first;
     final top = leader.value;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 120),
+      padding: const EdgeInsets.only(top: 14, bottom: 120),
       children: [
-        _LeaderCard(
-          row: leader,
-          category: category,
-          team: teamById[leader.stats.teamId],
-          player: players[leader.stats.playerPhone],
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: kAppListSidePad),
+          child: _LeaderCard(
+            row: leader,
+            category: category,
+            team: teamById[leader.stats.teamId],
+            player: players[leader.stats.playerPhone],
+          ),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 8),
         for (final r in rows.skip(1))
           Padding(
-            padding: const EdgeInsets.only(bottom: 6),
+            padding: EdgeInsets.zero,
             child: _RankRow(
               row: r,
               category: category,
@@ -1211,19 +1215,16 @@ class _RankRow extends StatelessWidget {
             ? (_perMatch(row.value, s.matchesPlayed) ?? '-')
             : null);
     return Material(
-      color: isMe ? Color.lerp(_card, _accent, 0.14) : _card,
-      borderRadius: BorderRadius.circular(14),
+      color: isMe ? _accent.withValues(alpha: 0.10) : Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
         onTap: () => showPlayerCard(context, playerKey: s.playerPhone),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: isMe ? _accent : Colors.white.withValues(alpha: 0.07),
-              width: isMe ? 1.5 : 1,
-            ),
+          padding: const EdgeInsets.symmetric(
+            horizontal: kAppListSidePad,
+            vertical: 9,
+          ),
+          decoration: const BoxDecoration(
+            border: Border(bottom: BorderSide(color: kAppListDivider)),
           ),
           child: Row(
             children: [

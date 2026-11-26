@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/widgets/app_list_row.dart';
 import '../../../core/services/active_tournament.dart';
 import '../../../core/services/app_session.dart';
 import '../../../core/services/app_settings.dart';
@@ -344,20 +345,13 @@ class _RegulationsScreenState extends State<RegulationsScreen> {
       final t = l.trim();
       if (t.isNotEmpty) paragraphs.add(t);
     }
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: kAppListDivider)),
+      ),
       child: Material(
-        color: const Color(0xFF1E293B),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(
-            color: open
-                ? kAdminAccent.withValues(alpha: 0.55)
-                : Colors.white.withValues(alpha: 0.07),
-          ),
-        ),
+        color: open ? kAdminAccent.withValues(alpha: 0.06) : Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(14),
           onTap: () => setState(() => open ? _open.remove(i) : _open.add(i)),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),

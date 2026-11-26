@@ -4,6 +4,7 @@ import '../home/widgets/home_section_header.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/widgets/app_list_row.dart';
 import '../../core/services/app_session.dart';
 import '../../core/services/app_settings.dart';
 import '../../core/widgets/admin_form.dart' show kAdminMuted;
@@ -610,10 +611,11 @@ class _TournamentRecordsScreenState extends State<TournamentRecordsScreen> {
     children: [
       for (final (i, r) in rows.skip(from).indexed)
         Container(
-          margin: const EdgeInsets.only(bottom: 5),
+          decoration: const BoxDecoration(
+            border: Border(bottom: BorderSide(color: kAppListDivider)),
+          ),
           child: Material(
-            color: _card,
-            borderRadius: BorderRadius.circular(10),
+            color: Colors.transparent,
             child: InkWell(
               borderRadius: BorderRadius.circular(10),
               onTap: () => _openPlayer(_s(r['id'])),
@@ -693,11 +695,9 @@ class _TournamentRecordsScreenState extends State<TournamentRecordsScreen> {
     ).where((t) => _i(t['played']) > 0);
     Widget row(Map<String, dynamic> t, int i, String value, String sub) =>
         Container(
-          margin: const EdgeInsets.only(bottom: 5),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: BoxDecoration(
-            color: _card,
-            borderRadius: BorderRadius.circular(10),
+          decoration: const BoxDecoration(
+            border: Border(bottom: BorderSide(color: kAppListDivider)),
           ),
           child: Row(
             children: [
@@ -853,10 +853,11 @@ class _TournamentRecordsScreenState extends State<TournamentRecordsScreen> {
       else
         for (final h in hat)
           Container(
-            margin: const EdgeInsets.only(bottom: 5),
+            decoration: const BoxDecoration(
+              border: Border(bottom: BorderSide(color: kAppListDivider)),
+            ),
             child: Material(
-              color: _card,
-              borderRadius: BorderRadius.circular(10),
+              color: Colors.transparent,
               child: InkWell(
                 borderRadius: BorderRadius.circular(10),
                 onTap: () => _openMatch(_s(h['match_id'])),
