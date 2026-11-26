@@ -10,6 +10,7 @@ import '../../tournament/models/league.dart';
 import '../../tournament/models/season.dart';
 import '../../tournament/screens/tournament_hub_screen.dart';
 import '../../../core/widgets/admin_page.dart';
+import '../../../core/widgets/app_list_row.dart';
 import '../../../core/services/app_session.dart';
 import '../../pro_scores/pro_standings.dart';
 
@@ -127,7 +128,7 @@ class _StandingsListScreenState extends State<StandingsListScreen> {
               return FutureBuilder<List<_Row>>(
                 future: _rows,
                 // Diğer sporun listesi bir an bile görünmesin.
-              initialData: _cacheKey == _key ? _cache : null,
+                initialData: _cacheKey == _key ? _cache : null,
                 builder: (context, rowsSnap) {
                   final rows = rowsSnap.data;
                   if (rows == null) {
@@ -152,11 +153,14 @@ class _StandingsListScreenState extends State<StandingsListScreen> {
                         );
                       }
                       return ListView.builder(
-                        padding: const EdgeInsets.fromLTRB(14, 14, 14, 120),
+                        padding: const EdgeInsets.only(bottom: 120),
                         itemCount: rows.length + (pro ? 1 : 0),
                         itemBuilder: (context, i) => i < rows.length
                             ? _RowCard(row: rows[i])
-                            : const ProStandingsSection(),
+                            : const Padding(
+                                padding: EdgeInsets.fromLTRB(14, 14, 14, 0),
+                                child: ProStandingsSection(),
+                              ),
                       );
                     },
                   );
@@ -170,122 +174,70 @@ class _StandingsListScreenState extends State<StandingsListScreen> {
   }
 }
 
-/// Liste satırı: ince koyu şerit; turnuva logosu şeridin solundan taşar
-/// (büyük), satırlar arasındaki boşluk logonun alttaki satıra değmemesi
-/// için yeterli.
+/// Liste satırı (liste standardı): arma, turnuva adı, grup sayısı.
 class _RowCard extends StatelessWidget {
   const _RowCard({required this.row});
 
   final _Row row;
 
-  static const _logo = 54.0;
-  static const _rowHeight = 46.0;
+  static const _logo = 42.0;
 
   @override
   Widget build(BuildContext context) {
     final logo = row.league.logoUrl.trim();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: SizedBox(
+    return AppListRow(
+      onTap: () => TournamentHubScreen.open(
+        context,
+        leagueId: row.league.id,
+        seasonId: row.seasonId,
+        groupId: row.groupId,
+      ),
+      leadingWidth: _logo,
+      leading: SizedBox(
+        width: _logo,
         height: _logo,
-        child: Stack(
-          clipBehavior: Clip.none,
-          alignment: Alignment.centerLeft,
-          children: [
-            Positioned(
-              left: _logo / 2,
-              right: 0,
-              height: _rowHeight,
-              child: Material(
-                color: const Color(0xFF1E293B).withValues(alpha: 0.85),
-                borderRadius: BorderRadius.circular(12),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () => TournamentHubScreen.open(
-                    context,
-                    leagueId: row.league.id,
-                    seasonId: row.seasonId,
-                    groupId: row.groupId,
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: _logo / 2 + 12),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            row.league.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w600,
-                              height: 1.2,
-                            ),
-                          ),
-                        ),
-                        if (row.groupCount > 1)
-                          Container(
-                            margin: const EdgeInsets.only(left: 8),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
-                            ),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(
-                                color: kAdminAccent.withValues(alpha: 0.5),
-                              ),
-                            ),
-                            child: Text(
-                              '${row.groupCount} grup',
-                              style: TextStyle(
-                                color: kAdminAccent,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        const Icon(
-                          Icons.chevron_right_rounded,
-                          color: Colors.white38,
-                        ),
-                        const SizedBox(width: 6),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            // Logo şeridin dışına taşar; dokunuş satıra gider.
-            IgnorePointer(
-              child: SizedBox(
+        child: logo.isNotEmpty
+            ? WebSafeImage(
+                url: logo,
                 width: _logo,
                 height: _logo,
-                child: logo.isNotEmpty
-                    ? WebSafeImage(
-                        url: logo,
-                        width: _logo,
-                        height: _logo,
-                        fit: BoxFit.contain,
-                        fallbackIconSize: 26,
-                      )
-                    : Container(
-                        decoration: const BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: Color(0xFF1E293B),
-                        ),
-                        child: const Icon(
-                          Icons.emoji_events_outlined,
-                          color: Color(0xFFF59E0B),
-                          size: 28,
-                        ),
-                      ),
+                fit: BoxFit.contain,
+                fallbackIconSize: 22,
+              )
+            : Container(
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Color(0xFF1E293B),
+                ),
+                child: const Icon(
+                  Icons.emoji_events_outlined,
+                  color: Color(0xFFF59E0B),
+                  size: 24,
+                ),
               ),
-            ),
-          ],
-        ),
       ),
+      title: Text(
+        row.league.name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      trailing: row.groupCount > 1
+          ? Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: kAdminAccent.withValues(alpha: 0.5)),
+              ),
+              child: Text(
+                '${row.groupCount} grup',
+                style: TextStyle(
+                  color: kAdminAccent,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            )
+          : null,
     );
   }
 }
