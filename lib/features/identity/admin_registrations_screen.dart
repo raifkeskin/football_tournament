@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
+import '../../core/widgets/app_list_row.dart';
 import '../player/widgets/player_card.dart' show showPlayerCard;
 import 'verified_badge.dart';
 import '../../core/utils/string_utils.dart';
@@ -146,10 +147,16 @@ class _AdminRegistrationsViewState extends State<AdminRegistrationsView> {
       child: _loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
-              padding: const EdgeInsets.fromLTRB(14, 10, 14, 32),
+              padding: const EdgeInsets.only(bottom: kAppListBottomPad),
               children: [
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.fromLTRB(
+                    kAppListSidePad,
+                    10,
+                    kAppListSidePad,
+                    0,
+                  ),
                   child: Row(
                     children: [
                       for (final f in const [
@@ -185,7 +192,12 @@ class _AdminRegistrationsViewState extends State<AdminRegistrationsView> {
                 ),
                 if (multi > 0)
                   Padding(
-                    padding: const EdgeInsets.only(top: 6, left: 2),
+                    padding: const EdgeInsets.fromLTRB(
+                      kAppListSidePad,
+                      6,
+                      kAppListSidePad,
+                      0,
+                    ),
                     child: Text(
                       '$multi kişi birden çok rolde',
                       style: const TextStyle(color: kAdminMuted, fontSize: 12),
@@ -223,96 +235,71 @@ class _AdminRegistrationsViewState extends State<AdminRegistrationsView> {
     final roles = _roles(r);
     final c = _kindColor(roles.first);
     final playerId = (r['player_id'] ?? '').toString();
-    final card = Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: const Color(0xFF16213A),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+    final card = AppListRow(
+      onTap: playerId.isEmpty
+          ? null
+          : () => showPlayerCard(context, playerKey: playerId),
+      leading: Container(
+        width: 40,
+        height: 40,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: c.withValues(alpha: 0.16),
+          shape: BoxShape.circle,
+        ),
+        child: Text(
+          name.isEmpty ? '?' : name.characters.first.trUpper,
+          style: TextStyle(color: c, fontWeight: FontWeight.w900),
+        ),
       ),
-      child: Row(
+      title: Row(
         children: [
-          Container(
-            width: 40,
-            height: 40,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: c.withValues(alpha: 0.16),
-              shape: BoxShape.circle,
-            ),
+          Flexible(
             child: Text(
-              name.isEmpty ? '?' : name.characters.first.trUpper,
-              style: TextStyle(color: c, fontWeight: FontWeight.w900),
+              name.isEmpty ? '(adsız)' : name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+              ),
             ),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        name.isEmpty ? '(adsız)' : name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 15,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    _tick(r),
-                  ],
+          _tick(r),
+        ],
+      ),
+      subtitle: Text(
+        [
+          if (phone.isNotEmpty) _phone(phone),
+          _when((r['created_at'] ?? '').toString()),
+        ].where((e) => e.isNotEmpty).join('  ·  '),
+        style: const TextStyle(color: kAdminMuted, fontSize: 12),
+      ),
+      trailing: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          for (final k in roles)
+            Container(
+              margin: const EdgeInsets.symmetric(vertical: 1.5),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: _kindColor(k).withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                _kindLabel(k),
+                style: TextStyle(
+                  color: _kindColor(k),
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  [
-                    if (phone.isNotEmpty) _phone(phone),
-                    _when((r['created_at'] ?? '').toString()),
-                  ].where((e) => e.isNotEmpty).join('  ·  '),
-                  style: const TextStyle(color: kAdminMuted, fontSize: 12),
-                ),
-              ],
+              ),
             ),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              for (final k in roles)
-                Container(
-                  margin: const EdgeInsets.symmetric(vertical: 1.5),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: _kindColor(k).withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    _kindLabel(k),
-                    style: TextStyle(
-                      color: _kindColor(k),
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-            ],
-          ),
         ],
       ),
     );
-    if (playerId.isEmpty) return card;
     // Futbolcu: dokununca oyuncu kartı açılır.
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => showPlayerCard(context, playerKey: playerId),
-      child: card,
-    );
+    return card;
   }
 }

@@ -3,8 +3,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
+import '../../core/widgets/app_list_row.dart';
 
-const _card = Color(0xFF1E293B);
 const _muted = Color(0xFF94A3B8);
 const _soft = Color(0xFFE2E8F0);
 const _warn = Color(0xFFF59E0B);
@@ -177,7 +177,7 @@ class _AdminFanLinksScreenState extends State<AdminFanLinksScreen> {
           return RefreshIndicator(
             onRefresh: _refresh,
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+              padding: const EdgeInsets.only(bottom: kAppListBottomPad),
               children: [
                 _section('BAĞLAMA TALEPLERİ · ${pending.length}'),
                 if (pending.isEmpty)
@@ -207,7 +207,7 @@ class _AdminFanLinksScreenState extends State<AdminFanLinksScreen> {
   }
 
   Widget _section(String t) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
+    padding: const EdgeInsets.fromLTRB(kAppListSidePad, 16, kAppListSidePad, 6),
     child: Text(
       t,
       style: TextStyle(
@@ -220,22 +220,21 @@ class _AdminFanLinksScreenState extends State<AdminFanLinksScreen> {
   );
 
   Widget _hint(String t) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+    padding: const EdgeInsets.fromLTRB(kAppListSidePad, 0, kAppListSidePad, 10),
     child: Text(t, style: const TextStyle(color: _muted, fontSize: 12.5)),
   );
 
   Widget _empty(String t) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+    padding: const EdgeInsets.fromLTRB(kAppListSidePad, 0, kAppListSidePad, 8),
     child: Text(t, style: const TextStyle(color: _muted, fontSize: 14)),
   );
 
-  Widget _box(List<Widget> children) => Container(
-    margin: const EdgeInsets.only(bottom: 8),
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: _card,
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+  Widget _box(List<Widget> children) => AppListBlock(
+    padding: const EdgeInsets.fromLTRB(
+      kAppListSidePad,
+      14,
+      kAppListSidePad,
+      14,
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

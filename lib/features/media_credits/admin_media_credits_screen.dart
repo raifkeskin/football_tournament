@@ -9,6 +9,7 @@ import '../../core/services/app_session.dart';
 import '../../core/services/image_upload_service.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
+import '../../core/widgets/app_list_row.dart';
 import '../../core/widgets/photo_crop_screen.dart';
 import '../../core/widgets/picked_image.dart';
 import '../../core/widgets/web_safe_image.dart';
@@ -225,6 +226,7 @@ class _AdminMediaCreditsScreenState extends State<AdminMediaCreditsScreen> {
             if (x.kind == kind) x,
         ]..sort((a, b) => (b.isDefault ? 1 : 0) - (a.isDefault ? 1 : 0));
         return AdminFormSection(
+          flat: true,
           title: kind.label,
           trailing: TextButton.icon(
             onPressed: _busy ? null : () => _add(kind),
@@ -233,22 +235,15 @@ class _AdminMediaCreditsScreenState extends State<AdminMediaCreditsScreen> {
             style: TextButton.styleFrom(foregroundColor: kAdminAccent),
           ),
           child: list.isEmpty
-              ? Container(
+              ? Padding(
                   padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF1E293B),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.08),
-                    ),
-                  ),
                   child: Text(
                     'Henüz ${kind.label.toLowerCase()} eklenmedi.',
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: kAdminMuted),
                   ),
                 )
-              : AdminFieldGroup(
+              : Column(
                   children: [
                     for (final c in list)
                       _CreditRow(
@@ -269,22 +264,25 @@ class _AdminMediaCreditsScreenState extends State<AdminMediaCreditsScreen> {
       body = RefreshIndicator(
         onRefresh: _loadCredits,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+          padding: const EdgeInsets.only(top: 12, bottom: kAppListBottomPad),
           children: [
-            AdminFieldGroup(
-              children: [
-                AdminSelectRow(
-                  icon: Icons.emoji_events_rounded,
-                  label: 'Turnuva',
-                  value: league?.name,
-                  placeholder: 'Turnuva seçin',
-                  onTap: leagues.length > 1 && !_busy ? _pickLeague : null,
-                  locked: leagues.length <= 1,
-                ),
-              ],
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: kAppListSidePad),
+              child: AdminFieldGroup(
+                children: [
+                  AdminSelectRow(
+                    icon: Icons.emoji_events_rounded,
+                    label: 'Turnuva',
+                    value: league?.name,
+                    placeholder: 'Turnuva seçin',
+                    onTap: leagues.length > 1 && !_busy ? _pickLeague : null,
+                    locked: leagues.length <= 1,
+                  ),
+                ],
+              ),
             ),
             const Padding(
-              padding: EdgeInsets.fromLTRB(4, 6, 4, 18),
+              padding: EdgeInsets.fromLTRB(20, 6, 20, 18),
               child: Text(
                 'Kişiler medya rehberinde bir kez kayıtlıdır; Ekle ile '
                 'rehberden turnuvaya bağlanır (yoksa yeni kişi açılır). '
@@ -332,10 +330,11 @@ class _CreditRow extends StatelessWidget {
     final c = credit;
     return Opacity(
       opacity: c.isActive ? 1 : 0.55,
-      child: InkWell(
+      child: AppListBlock(
         onTap: busy ? null : onEdit,
+        padding: const EdgeInsets.fromLTRB(kAppListSidePad, 8, 8, 8),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+          padding: EdgeInsets.zero,
           child: Row(
             children: [
               CircleAvatar(
