@@ -10,6 +10,7 @@ import '../../core/services/app_settings.dart';
 import '../../core/services/follows.dart';
 import '../../core/services/league_access.dart';
 import '../../core/widgets/admin_page.dart';
+import '../../core/widgets/app_list_row.dart';
 import '../../core/widgets/app_name_band.dart';
 import '../../core/widgets/web_safe_image.dart';
 import '../player/widgets/player_card.dart';
@@ -307,65 +308,55 @@ class _SearchScreenState extends State<SearchScreen> {
         ),
       ),
     );
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Material(
-        color: const Color(0xFF131D33),
-        borderRadius: BorderRadius.circular(14),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => _open(h),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(10, 6, 2, 6),
-            child: Row(
+    return AppListBlock(
+      onTap: () => _open(h),
+      padding: const EdgeInsets.fromLTRB(kAppListSidePad, 6, 4, 6),
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(h.player ? 10 : 20),
+            child: SizedBox(
+              width: 40,
+              height: 40,
+              child: h.image.isEmpty
+                  ? fallback
+                  : WebSafeImage(url: h.image, fit: BoxFit.cover),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(h.player ? 10 : 20),
-                  child: SizedBox(
-                    width: 40,
-                    height: 40,
-                    child: h.image.isEmpty
-                        ? fallback
-                        : WebSafeImage(url: h.image, fit: BoxFit.cover),
+                _highlight(h.name),
+                if (h.sub.isNotEmpty)
+                  Text(
+                    h.sub,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: _muted, fontSize: 12),
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _highlight(h.name),
-                      if (h.sub.isNotEmpty)
-                        Text(
-                          h.sub,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(color: _muted, fontSize: 12),
-                        ),
-                    ],
-                  ),
-                ),
-                if (h.locked)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 14),
-                    child: Icon(
-                      Icons.lock_rounded,
-                      color: Color(0xFFFBBF24),
-                      size: 22,
-                    ),
-                  )
-                else
-                  FollowStar(kind: h.kind, id: h.id),
               ],
             ),
           ),
-        ),
+          if (h.locked)
+            const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 14),
+              child: Icon(
+                Icons.lock_rounded,
+                color: Color(0xFFFBBF24),
+                size: 22,
+              ),
+            )
+          else
+            FollowStar(kind: h.kind, id: h.id),
+        ],
       ),
     );
   }
 
   Widget _label(String t, {Color? color}) => Padding(
-    padding: const EdgeInsets.fromLTRB(2, 12, 2, 8),
+    padding: const EdgeInsets.fromLTRB(kAppListSidePad, 14, kAppListSidePad, 6),
     child: Text(
       t,
       style: TextStyle(
@@ -411,11 +402,12 @@ class _SearchScreenState extends State<SearchScreen> {
     Widget tab(int i, String label, int n) =>
         _chip('$label $n', _tab == i, () => setState(() => _tab = i));
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+      padding: const EdgeInsets.only(top: 4, bottom: kAppListBottomPad),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       children: [
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: kAppListSidePad),
           child: Row(
             children: [
               tab(0, 'Tümü', total),
@@ -458,7 +450,7 @@ class _SearchScreenState extends State<SearchScreen> {
   /// İlk açılış: son aramalar.
   Widget _start() {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+      padding: const EdgeInsets.only(top: 4, bottom: kAppListBottomPad),
       children: [
         if (_recent.isNotEmpty) ...[
           Row(
@@ -468,39 +460,45 @@ class _SearchScreenState extends State<SearchScreen> {
                 onPressed: _clearRecent,
                 child: Text('Temizle', style: TextStyle(color: _green)),
               ),
+              const SizedBox(width: 8),
             ],
           ),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final r in _recent)
-                ActionChip(
-                  avatar: const Icon(
-                    Icons.history_rounded,
-                    size: 16,
-                    color: _muted,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: kAppListSidePad),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final r in _recent)
+                  ActionChip(
+                    avatar: const Icon(
+                      Icons.history_rounded,
+                      size: 16,
+                      color: _muted,
+                    ),
+                    label: Text(r),
+                    labelStyle: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    backgroundColor: const Color(0xFF131D33),
+                    side: const BorderSide(color: Color(0xFF263248)),
+                    shape: const StadiumBorder(),
+                    onPressed: () {
+                      _ctrl.text = r;
+                      _ctrl.selection = TextSelection.collapsed(
+                        offset: r.length,
+                      );
+                      _search();
+                      setState(() {});
+                    },
                   ),
-                  label: Text(r),
-                  labelStyle: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w700,
-                  ),
-                  backgroundColor: const Color(0xFF131D33),
-                  side: const BorderSide(color: Color(0xFF263248)),
-                  shape: const StadiumBorder(),
-                  onPressed: () {
-                    _ctrl.text = r;
-                    _ctrl.selection = TextSelection.collapsed(offset: r.length);
-                    _search();
-                    setState(() {});
-                  },
-                ),
-            ],
+              ],
+            ),
           ),
         ] else
           const Padding(
-            padding: EdgeInsets.fromLTRB(8, 32, 8, 0),
+            padding: EdgeInsets.fromLTRB(24, 32, 24, 0),
             child: Text(
               'Aramak için en az iki harf yazın.',
               textAlign: TextAlign.center,

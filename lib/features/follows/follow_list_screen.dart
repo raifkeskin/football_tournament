@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/services/app_session.dart';
 import '../../core/services/follows.dart';
 import '../../core/widgets/admin_page.dart';
+import '../../core/widgets/app_list_row.dart';
 import '../../core/widgets/web_safe_image.dart';
 import '../player/widgets/player_card.dart';
 import '../team/screens/team_squad_screen.dart';
@@ -169,75 +170,59 @@ class _FollowListScreenState extends State<FollowListScreen> {
     VoidCallback? onTap,
     bool own = false,
   }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Material(
-        color: const Color(0xFF131D33),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: const BorderSide(color: Color(0xFF1F2A40)),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-            child: Row(
+    return AppListBlock(
+      onTap: onTap,
+      padding: const EdgeInsets.fromLTRB(kAppListSidePad, 8, 8, 8),
+      child: Row(
+        children: [
+          _avatar(it, round: kind != FollowKind.player),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _avatar(it, round: kind != FollowKind.player),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        it.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 15,
-                        ),
-                      ),
-                      if (own)
-                        Text(
-                          'Takımın',
-                          style: TextStyle(
-                            color: _green,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                    ],
+                Text(
+                  it.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
                   ),
                 ),
                 if (own)
-                  Container(
-                    margin: const EdgeInsets.only(right: 10),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
+                  Text(
+                    'Takımın',
+                    style: TextStyle(
                       color: _green,
-                      borderRadius: BorderRadius.circular(10),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
                     ),
-                    child: const Text(
-                      'OTOMATİK',
-                      style: TextStyle(
-                        color: Color(0xFF04291C),
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  )
-                else
-                  FollowStar(kind: kind, id: it.id),
+                  ),
               ],
             ),
           ),
-        ),
+          if (own)
+            Container(
+              margin: const EdgeInsets.only(right: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: _green,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Text(
+                'OTOMATİK',
+                style: TextStyle(
+                  color: Color(0xFF04291C),
+                  fontSize: 11,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            )
+          else
+            FollowStar(kind: kind, id: it.id),
+        ],
       ),
     );
   }
@@ -248,7 +233,12 @@ class _FollowListScreenState extends State<FollowListScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(2, 10, 2, 8),
+          padding: const EdgeInsets.fromLTRB(
+            kAppListSidePad,
+            16,
+            kAppListSidePad,
+            6,
+          ),
           child: Text(
             title,
             style: TextStyle(
@@ -323,19 +313,25 @@ class _FollowListScreenState extends State<FollowListScreen> {
                 ];
                 final total = leagues.length + teams.length + players.length;
                 return ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+                  padding: const EdgeInsets.only(
+                    top: 12,
+                    bottom: kAppListBottomPad,
+                  ),
                   children: [
-                    Row(
-                      children: [
-                        _chip(0, 'Tümü', total),
-                        _chip(1, 'Turnuva', leagues.length),
-                        _chip(2, 'Takım', teams.length + _own.length),
-                        _chip(3, 'Futbolcu', players.length),
-                      ],
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 13),
+                      child: Row(
+                        children: [
+                          _chip(0, 'Tümü', total),
+                          _chip(1, 'Turnuva', leagues.length),
+                          _chip(2, 'Takım', teams.length + _own.length),
+                          _chip(3, 'Futbolcu', players.length),
+                        ],
+                      ),
                     ),
                     if (total == 0 && _own.isEmpty)
                       const Padding(
-                        padding: EdgeInsets.fromLTRB(8, 32, 8, 0),
+                        padding: EdgeInsets.fromLTRB(24, 32, 24, 0),
                         child: Text(
                           'Henüz takip ettiğin yok. Turnuva seçicide, takım '
                           'sayfasında ya da futbolcu profilinde yıldıza '
