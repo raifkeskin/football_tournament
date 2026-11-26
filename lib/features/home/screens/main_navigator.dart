@@ -42,6 +42,7 @@ import '../../tournament/regulations/regulations_screen.dart';
 import '../../videos/video_sections.dart';
 import '../../videos/videos.dart';
 import '../../admin_panel/admin_panel_screen.dart';
+import '../../invite/invite_friend.dart';
 import '../../../core/services/menu_v2.dart';
 import '../../../core/utils/string_utils.dart';
 
@@ -823,6 +824,26 @@ class _MenuDrawer extends StatelessWidget {
                                 },
                               ),
                             ),
+                          if (InviteFriend.visible(session))
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: _tile(
+                                icon: Icons.person_add_alt_1_rounded,
+                                label: 'Arkadaşını Davet Et',
+                                colors: const [
+                                  Color(0xFF4ADE80),
+                                  Color(0xFF1FA855),
+                                ],
+                                accent: accent,
+                                selected: false,
+                                onTap: () {
+                                  final nav = Navigator.of(context);
+                                  final ctx = nav.context;
+                                  nav.pop(); // çekmeceyi kapat
+                                  InviteFriend.open(ctx);
+                                },
+                              ),
+                            ),
                           if (loggedIn && RosterAddAccess.visible(session))
                             _rosterAddTile(context),
                           // Turnuva Teması: vurgu rengi seçili turnuvadan
@@ -1051,6 +1072,17 @@ class _MenuDrawer extends StatelessWidget {
                             final ctx = nav.context;
                             nav.pop(); // çekmeceyi kapat
                             FollowListScreen.open(ctx);
+                          },
+                        ),
+                      if (InviteFriend.visible(session))
+                        _row(
+                          icon: Icons.person_add_alt_1_rounded,
+                          label: 'Arkadaşını Davet Et',
+                          onTap: () {
+                            final nav = Navigator.of(context);
+                            final ctx = nav.context;
+                            nav.pop(); // çekmeceyi kapat
+                            InviteFriend.open(ctx);
                           },
                         ),
                       if (theme != null &&

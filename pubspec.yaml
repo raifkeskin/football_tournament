@@ -78,6 +78,7 @@ dependencies:
   device_info_plus: ^13.3.0
   flutter_local_notifications: ^23.0.2
   google_mlkit_subject_segmentation: ^0.2.1
+  flutter_native_contact_picker: ^0.0.13
 dev_dependencies:
   flutter_test:
     sdk: flutter
