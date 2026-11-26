@@ -357,8 +357,10 @@ class ClubCard extends StatelessWidget {
       child: Column(
         children: [
           InkWell(
-            // Ada / armaya dokununca ana takımın sayfası.
-            onTap: club.seasonId == null
+            // Alt yapısı varsa ilk dokunuş alt takımları açar, açıkken
+            // ikinci dokunuş ana takımın sayfasına gider; yoksa doğrudan
+            // takım sayfası.
+            onTap: (hasKids && !expanded) || club.seasonId == null
                 ? onToggle
                 : () => SubTeams.open(context, club),
             onLongPress: onManage == null ? null : () => onManage!(club),
@@ -381,31 +383,6 @@ class ClubCard extends StatelessWidget {
                     ),
                   ),
                   _starOrMine(club.id),
-                  if (hasKids)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 2, right: 4),
-                      child: Material(
-                        color: c.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(10),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(10),
-                          onTap: onToggle,
-                          child: SizedBox(
-                            width: 34,
-                            height: 34,
-                            child: AnimatedRotation(
-                              turns: expanded ? 0.5 : 0,
-                              duration: const Duration(milliseconds: 180),
-                              child: Icon(
-                                Icons.expand_more_rounded,
-                                color: c,
-                                semanticLabel: 'Alt takımlar',
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
                 ],
               ),
             ),
