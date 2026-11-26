@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/widgets/app_list_row.dart';
 import '../../../core/services/app_session.dart';
 import '../../../core/services/image_upload_service.dart';
 import '../../../core/utils/string_utils.dart';
@@ -999,7 +1000,7 @@ class _WeeklyPickScreenState extends State<WeeklyPickScreen> {
                   ).contains(StringUtils.normalizeTrKey(_q)),
             ))
               Padding(
-                padding: const EdgeInsets.only(bottom: 8),
+                padding: EdgeInsets.zero,
                 child: _CandidateRow(
                   candidate: c,
                   selected: c.key == _selected,
@@ -1134,21 +1135,15 @@ class _CandidateRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = candidate;
     return Material(
-      color: selected ? kAdminAccent.withValues(alpha: 0.08) : _card,
-      borderRadius: BorderRadius.circular(14),
+      color: selected
+          ? kAdminAccent.withValues(alpha: 0.08)
+          : Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: selected
-                  ? kAdminAccent
-                  : Colors.white.withValues(alpha: 0.06),
-              width: 1.5,
-            ),
+          padding: const EdgeInsets.fromLTRB(4, 9, 4, 9),
+          decoration: const BoxDecoration(
+            border: Border(bottom: BorderSide(color: kAppListDivider)),
           ),
           child: Row(
             children: [

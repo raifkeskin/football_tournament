@@ -12,6 +12,7 @@ import '../../../core/utils/reveal_search.dart';
 import '../../../core/utils/team_colors.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
+import '../../../core/widgets/app_list_row.dart';
 import '../../../core/widgets/list_filter.dart';
 import '../../../core/widgets/team_crest.dart';
 import '../../admin/services/approval_service.dart';
@@ -1095,9 +1096,9 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
           : ListView.separated(
               controller: _scroll,
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(10, 4, 10, 24),
+              padding: const EdgeInsets.only(bottom: kAppListBottomPad),
               itemCount: _rows.length + (_rows.length < _total ? 1 : 0),
-              separatorBuilder: (_, _) => const SizedBox(height: 6),
+              separatorBuilder: (_, _) => const SizedBox.shrink(),
               itemBuilder: (_, i) => i >= _rows.length
                   ? Padding(
                       padding: EdgeInsets.all(16),
@@ -1132,17 +1133,10 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
     final tagColor = other.isEmpty ? kAdminAccent : const Color(0xFFFCD34D);
     return Container(
       constraints: const BoxConstraints(minHeight: 58),
-      padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
+      padding: const EdgeInsets.fromLTRB(kAppListSidePad, 6, 10, 6),
       decoration: BoxDecoration(
-        color: sent
-            ? kAdminAccent.withValues(alpha: 0.06)
-            : const Color(0xFF16213A),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: sent
-              ? kAdminAccent.withValues(alpha: 0.4)
-              : Colors.white.withValues(alpha: 0.06),
-        ),
+        color: sent ? kAdminAccent.withValues(alpha: 0.06) : null,
+        border: const Border(bottom: BorderSide(color: kAppListDivider)),
       ),
       child: Row(
         children: [

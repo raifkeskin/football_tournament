@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/widgets/app_list_row.dart';
 import '../../core/services/app_session.dart';
 import '../../core/services/app_settings.dart';
 import '../../core/widgets/admin_form.dart';
@@ -191,16 +192,16 @@ class ProStandingsSection extends StatelessWidget {
           ),
         ),
         for (final l in ProStandings.shownLeagues)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
+          DecoratedBox(
+            decoration: const BoxDecoration(
+              border: Border(bottom: BorderSide(color: kAppListDivider)),
+            ),
             child: Material(
-              color: const Color(0xFF1E293B).withValues(alpha: 0.85),
-              borderRadius: BorderRadius.circular(12),
+              color: Colors.transparent,
               child: InkWell(
-                borderRadius: BorderRadius.circular(12),
                 onTap: () => ProStandingsScreen.open(context, leagueId: l.id),
                 child: SizedBox(
-                  height: 46,
+                  height: 48,
                   child: Row(
                     children: [
                       const SizedBox(width: 14),
