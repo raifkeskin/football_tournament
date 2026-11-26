@@ -45,6 +45,7 @@ import '../services/interfaces/i_team_service.dart';
 import '../../../core/services/service_locator.dart';
 import '../services/supabase/supabase_team_service.dart';
 import '../../../core/widgets/admin_page.dart';
+import '../../../core/widgets/app_list_row.dart';
 import '../../../core/widgets/app_date_picker.dart';
 import '../../../core/widgets/app_name_band.dart';
 import '../../../core/widgets/web_safe_image.dart';
@@ -4909,7 +4910,12 @@ class _FootballerLicenseScreenState extends State<FootballerLicenseScreen> {
         itemBuilder: (context, i) {
           if (missing > 0 && i == 0) {
             return Padding(
-              padding: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.fromLTRB(
+                kAppListSidePad,
+                0,
+                kAppListSidePad,
+                10,
+              ),
               child: ConsentSummaryBanner.counts(
                 missing: missing,
                 noAccount: noAccount,
@@ -4918,7 +4924,12 @@ class _FootballerLicenseScreenState extends State<FootballerLicenseScreen> {
           }
           if (i == head - 1) {
             return Padding(
-              padding: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.fromLTRB(
+                kAppListSidePad,
+                0,
+                kAppListSidePad,
+                6,
+              ),
               child: ListFilterBar(
                 title: 'Futbolcuları filtrele',
                 unit: 'futbolcu',
@@ -5023,12 +5034,15 @@ class _FootballerLicenseScreenState extends State<FootballerLicenseScreen> {
           children: [
             SafeArea(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                padding: const EdgeInsets.only(top: 10),
                 child: Column(
                   children: [
                     if (_searchOpen) ...[
-                      SizedBox(
+                      Container(
                         height: 44,
+                        margin: const EdgeInsets.symmetric(
+                          horizontal: kAppListSidePad,
+                        ),
                         child: TextField(
                           controller: _searchController,
                           focusNode: _searchFocus,
@@ -5092,109 +5106,101 @@ class _FootballerLicenseScreenState extends State<FootballerLicenseScreen> {
   }) {
     final accent = kAdminAccent;
     final photo = _normalizeUrl((p.photoUrl ?? '').trim());
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.3),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: () => _openPlayerCard(p),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 42,
-                height: 42,
-                child: photo.isNotEmpty
-                    ? WebSafeImage(
-                        url: photo,
-                        width: 42,
-                        height: 42,
-                        isCircle: true,
-                        fit: BoxFit.cover,
-                        fallbackIconSize: 18,
-                      )
-                    : CircleAvatar(
-                        backgroundColor: accent.withValues(alpha: 0.12),
-                        child: Icon(Icons.person, size: 20, color: accent),
+    return AppListBlock(
+      onTap: () => _openPlayerCard(p),
+      padding: const EdgeInsets.fromLTRB(kAppListSidePad, 10, 8, 10),
+      child: Padding(
+        padding: EdgeInsets.zero,
+        child: Row(
+          children: [
+            SizedBox(
+              width: 42,
+              height: 42,
+              child: photo.isNotEmpty
+                  ? WebSafeImage(
+                      url: photo,
+                      width: 42,
+                      height: 42,
+                      isCircle: true,
+                      fit: BoxFit.cover,
+                      fallbackIconSize: 18,
+                    )
+                  : CircleAvatar(
+                      backgroundColor: accent.withValues(alpha: 0.12),
+                      child: Icon(Icons.person, size: 20, color: accent),
+                    ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          p.name.trim().isEmpty ? p.id : p.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                          ),
+                        ),
                       ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            p.name.trim().isEmpty ? p.id : p.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
+                      VerifiedBadgeFor(playerId: p.id, size: 16, leading: 4),
+                      if (consent != null && !consent.complete) ...[
+                        const SizedBox(width: 6),
+                        ConsentChip(status: consent),
+                      ],
+                      if (free) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF22304A),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: const Text(
+                            'Boşta',
+                            style: TextStyle(
+                              color: Color(0xFFCBD5E1),
+                              fontSize: 11,
                               fontWeight: FontWeight.w700,
-                              fontSize: 15,
                             ),
                           ),
                         ),
-                        VerifiedBadgeFor(playerId: p.id, size: 16, leading: 4),
-                        if (consent != null && !consent.complete) ...[
-                          const SizedBox(width: 6),
-                          ConsentChip(status: consent),
-                        ],
-                        if (free) ...[
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF22304A),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: const Text(
-                              'Boşta',
-                              style: TextStyle(
-                                color: Color(0xFFCBD5E1),
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ],
                       ],
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    _positionsBirthLine(p),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Color(0xFF94A3B8),
+                      fontSize: 12,
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      _positionsBirthLine(p),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Color(0xFF94A3B8),
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              // Futbolcu bilgilerini yalnız admin düzenler.
-              if (AppSession.of(context).value.isAdmin) ...[
-                const SizedBox(width: 8),
-                _SmallActionButton(
-                  icon: Icons.edit_outlined,
-                  tooltip: 'Düzenle',
-                  color: Colors.white70,
-                  onTap: () => _openPlayerForm(editing: p),
-                ),
-              ],
+            ),
+            // Futbolcu bilgilerini yalnız admin düzenler.
+            if (AppSession.of(context).value.isAdmin) ...[
+              const SizedBox(width: 8),
+              _SmallActionButton(
+                icon: Icons.edit_outlined,
+                tooltip: 'Düzenle',
+                color: Colors.white70,
+                onTap: () => _openPlayerForm(editing: p),
+              ),
             ],
-          ),
+          ],
         ),
       ),
     );

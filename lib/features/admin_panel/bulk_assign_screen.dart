@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
+import '../../core/widgets/app_list_row.dart';
 import '../home/widgets/unassigned_referees_banner.dart';
 import '../home/widgets/unscheduled_matches_banner.dart';
 import '../referees/admin_referees_screen.dart';
@@ -159,8 +160,7 @@ class _BulkAssignScreenState extends State<BulkAssignScreen> {
         if (_referees.length == 1) _refereeId ??= _referees.keys.first;
         if (_pitches.length == 1) _pitchId ??= _pitches.keys.first;
         // Önceden işaretli maç atanmamışlarda değilse kapsam "Tüm sezon".
-        if (_sel.isNotEmpty &&
-            !_visible().any((m) => _sel.contains(m.id))) {
+        if (_sel.isNotEmpty && !_visible().any((m) => _sel.contains(m.id))) {
           _scope = _Scope.all;
         }
       });
@@ -211,9 +211,7 @@ class _BulkAssignScreenState extends State<BulkAssignScreen> {
       items: [...map.keys, if (_isRef) addKey],
       selected: _value,
       labelBuilder: (k) => k == addKey ? '＋ Yeni hakem ekle' : (map[k] ?? ''),
-      emptyText: _isRef
-          ? 'Turnuvada kayıtlı hakem yok.'
-          : 'Kayıtlı saha yok.',
+      emptyText: _isRef ? 'Turnuvada kayıtlı hakem yok.' : 'Kayıtlı saha yok.',
     );
     if (v == null || !mounted) return;
     if (v == addKey) {
@@ -325,41 +323,52 @@ class _BulkAssignScreenState extends State<BulkAssignScreen> {
     final list = _visible();
     final allSel = list.isNotEmpty && list.every((m) => _sel.contains(m.id));
     return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+      padding: const EdgeInsets.only(top: 12, bottom: kAppListBottomPad),
       children: [
-        _tabs(),
-        const SizedBox(height: 10),
-        _picker(),
-        const SizedBox(height: 10),
-        _scopes(),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: kAppListSidePad),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _tabs(),
+              const SizedBox(height: 10),
+              _picker(),
+              const SizedBox(height: 10),
+              _scopes(),
+            ],
+          ),
+        ),
         const SizedBox(height: 6),
-        Row(
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(left: 4),
-              child: Text(
-                '${list.length} maç',
-                style: const TextStyle(color: kAdminMuted, fontSize: 12),
-              ),
-            ),
-            const Spacer(),
-            if (list.isNotEmpty)
-              TextButton(
-                onPressed: () => setState(() {
-                  for (final m in list) {
-                    allSel ? _sel.remove(m.id) : _sel.add(m.id);
-                  }
-                }),
+        Padding(
+          padding: const EdgeInsets.only(left: 12, right: 8),
+          child: Row(
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(left: 4),
                 child: Text(
-                  allSel ? 'Seçimi kaldır' : 'Tümünü seç',
-                  style: TextStyle(
-                    color: kAdminAccent,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 13,
-                  ),
+                  '${list.length} maç',
+                  style: const TextStyle(color: kAdminMuted, fontSize: 12),
                 ),
               ),
-          ],
+              const Spacer(),
+              if (list.isNotEmpty)
+                TextButton(
+                  onPressed: () => setState(() {
+                    for (final m in list) {
+                      allSel ? _sel.remove(m.id) : _sel.add(m.id);
+                    }
+                  }),
+                  child: Text(
+                    allSel ? 'Seçimi kaldır' : 'Tümünü seç',
+                    style: TextStyle(
+                      color: kAdminAccent,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
         if (list.isEmpty)
           Padding(
@@ -387,7 +396,12 @@ class _BulkAssignScreenState extends State<BulkAssignScreen> {
         week = m.week;
         out.add(
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 10, 4, 6),
+            padding: const EdgeInsets.fromLTRB(
+              kAppListSidePad,
+              14,
+              kAppListSidePad,
+              6,
+            ),
             child: Text(
               week == null ? 'HAFTASIZ' : '$week. HAFTA',
               style: const TextStyle(
@@ -557,89 +571,73 @@ class _BulkAssignScreenState extends State<BulkAssignScreen> {
       tagBg = _card2;
       tagFg = Colors.white;
     }
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 7),
-      child: Material(
-        color: _card,
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: _saving
-              ? null
-              : () => setState(() => sel ? _sel.remove(m.id) : _sel.add(m.id)),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: sel ? kAdminAccent : Colors.transparent,
-                width: 1.5,
-              ),
-            ),
-            child: Row(
+    return AppListBlock(
+      highlight: sel ? kAdminAccent.withValues(alpha: 0.08) : null,
+      onTap: _saving
+          ? null
+          : () => setState(() => sel ? _sel.remove(m.id) : _sel.add(m.id)),
+      padding: const EdgeInsets.symmetric(
+        horizontal: kAppListSidePad,
+        vertical: 10,
+      ),
+      child: Row(
+        children: [
+          Icon(
+            sel
+                ? Icons.check_box_rounded
+                : Icons.check_box_outline_blank_rounded,
+            color: sel ? kAdminAccent : Colors.white38,
+            size: 22,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(
-                  sel
-                      ? Icons.check_box_rounded
-                      : Icons.check_box_outline_blank_rounded,
-                  color: sel ? kAdminAccent : Colors.white38,
-                  size: 22,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${m.home} – ${m.away}',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        m.when,
-                        style: const TextStyle(
-                          color: kAdminMuted,
-                          fontSize: 11,
-                          fontFeatures: [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
+                Text(
+                  '${m.home} – ${m.away}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(width: 8),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 120),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: tagBg,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      cur ?? (_isRef ? 'Hakem yok' : 'Saha yok'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: tagFg,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
+                const SizedBox(height: 2),
+                Text(
+                  m.when,
+                  style: const TextStyle(
+                    color: kAdminMuted,
+                    fontSize: 11,
+                    fontFeatures: [FontFeature.tabularFigures()],
                   ),
                 ),
               ],
             ),
           ),
-        ),
+          const SizedBox(width: 8),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 120),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: tagBg,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                cur ?? (_isRef ? 'Hakem yok' : 'Saha yok'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: tagFg,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
