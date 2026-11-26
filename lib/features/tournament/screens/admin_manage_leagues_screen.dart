@@ -15,6 +15,7 @@ import '../../../core/services/service_locator.dart';
 import '../../../core/utils/table_feed.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
+import '../../../core/widgets/app_list_row.dart';
 import '../../../core/widgets/app_date_picker.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../player/screens/admin_awards_screen.dart';
@@ -1278,11 +1279,8 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
           }
 
           return ListView.builder(
-            padding: EdgeInsets.fromLTRB(
-              16,
-              10,
-              16,
-              kAdminFabClearance + (isAdmin ? kAdminFabStep : 0),
+            padding: EdgeInsets.only(
+              bottom: kAdminFabClearance + (isAdmin ? kAdminFabStep : 0),
             ),
             itemCount: leagues.length,
             itemBuilder: (context, index) {
@@ -1292,20 +1290,19 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
               // Satır: düzenleme popup'ı (yetki yoksa sezonlar); sağdaki ayrı
               // kare kutu: sezonlar.
               final canEdit = session.canManageLeague(league.id);
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 8),
+              return AppListBlock(
+                padding: EdgeInsets.zero,
                 child: IntrinsicHeight(
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Expanded(
                         child: Ink(
-                          decoration: adminCardDecoration(),
                           child: ListTile(
                             contentPadding: const EdgeInsets.fromLTRB(
-                              12,
+                              kAppListSidePad,
                               4,
-                              10,
+                              8,
                               4,
                             ),
                             leading: SizedBox(
@@ -1398,10 +1395,8 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
                           color: Colors.transparent,
                           child: InkWell(
                             onTap: () => _openSeasons(league),
-                            borderRadius: BorderRadius.circular(16),
                             child: Ink(
                               width: 52,
-                              decoration: adminCardDecoration(),
                               child: const Icon(
                                 Icons.chevron_right_rounded,
                                 color: Colors.white70,
