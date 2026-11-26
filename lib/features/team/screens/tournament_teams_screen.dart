@@ -164,7 +164,7 @@ class _TournamentTeamsScreenState extends State<TournamentTeamsScreen> {
   }
 
   Widget _groupTitle(String name) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 10, 4, 8),
+    padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
     child: Text(
       name.toUpperCase(),
       style: const TextStyle(
@@ -274,7 +274,7 @@ class _TournamentTeamsScreenState extends State<TournamentTeamsScreen> {
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 24),
+          padding: const EdgeInsets.only(bottom: 24),
           children: children,
         ),
       );

@@ -248,8 +248,6 @@ class ClubCard extends StatelessWidget {
   final VoidCallback onToggle;
   final String? leagueId;
 
-  static const _muted = Color(0xFF94A3B8);
-
   Widget _logo(String url, String name, double size) => ClipRRect(
     borderRadius: BorderRadius.circular(size / 2),
     child: SizedBox(
@@ -298,9 +296,9 @@ class ClubCard extends StatelessWidget {
       onTap: t.seasonId == null ? null : () => SubTeams.open(context, t),
       onLongPress: onManage == null ? null : () => onManage!(t),
       child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 6, 4, 6),
+        padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
         decoration: const BoxDecoration(
-          border: Border(top: BorderSide(color: Color(0xFF1A2438))),
+          border: Border(top: BorderSide(color: Color(0x0DFFFFFF))),
         ),
         child: Row(
           children: [
@@ -341,7 +339,7 @@ class ClubCard extends StatelessWidget {
               ),
             ),
             _starOrMine(t.id, size: 20),
-            const Icon(Icons.chevron_right_rounded, color: _muted, size: 20),
+            const SizedBox(width: 8),
           ],
         ),
       ),
@@ -352,88 +350,82 @@ class ClubCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = AppAccent.light;
     final hasKids = kids.isNotEmpty;
-    final mine = own.contains(club.id);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Material(
-        color: const Color(0xFF131D33),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(
-            color: mine || expanded ? c : const Color(0xFF1F2A40),
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          children: [
-            InkWell(
-              // Ada / armaya dokununca ana takımın sayfası.
-              onTap: club.seasonId == null
-                  ? onToggle
-                  : () => SubTeams.open(context, club),
-              onLongPress: onManage == null ? null : () => onManage!(club),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
-                child: Row(
-                  children: [
-                    _logo(club.logoUrl, club.name, 40),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        club.name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 15,
-                        ),
+    // Liste standardı: kart yok, kenardan kenara satır + ince çizgi.
+    return Material(
+      color: expanded ? c.withValues(alpha: 0.06) : Colors.transparent,
+      child: Column(
+        children: [
+          InkWell(
+            // Ada / armaya dokununca ana takımın sayfası.
+            onTap: club.seasonId == null
+                ? onToggle
+                : () => SubTeams.open(context, club),
+            onLongPress: onManage == null ? null : () => onManage!(club),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+              child: Row(
+                children: [
+                  _logo(club.logoUrl, club.name, 40),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      club.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15,
                       ),
                     ),
-                    _starOrMine(club.id),
-                    if (hasKids)
-                      Padding(
-                        padding: const EdgeInsets.only(left: 2, right: 4),
-                        child: Material(
-                          color: c.withValues(alpha: 0.14),
+                  ),
+                  _starOrMine(club.id),
+                  if (hasKids)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 2, right: 4),
+                      child: Material(
+                        color: c.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(10),
+                        child: InkWell(
                           borderRadius: BorderRadius.circular(10),
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(10),
-                            onTap: onToggle,
-                            child: SizedBox(
-                              width: 38,
-                              height: 38,
-                              child: AnimatedRotation(
-                                turns: expanded ? 0.5 : 0,
-                                duration: const Duration(milliseconds: 180),
-                                child: Icon(
-                                  Icons.expand_more_rounded,
-                                  color: c,
-                                  semanticLabel: 'Alt takımlar',
-                                ),
+                          onTap: onToggle,
+                          child: SizedBox(
+                            width: 38,
+                            height: 38,
+                            child: AnimatedRotation(
+                              turns: expanded ? 0.5 : 0,
+                              duration: const Duration(milliseconds: 180),
+                              child: Icon(
+                                Icons.expand_more_rounded,
+                                color: c,
+                                semanticLabel: 'Alt takımlar',
                               ),
                             ),
                           ),
                         ),
-                      )
-                    else
-                      const Icon(Icons.chevron_right_rounded, color: _muted),
-                  ],
-                ),
+                      ),
+                    ),
+                ],
               ),
             ),
-            if (hasKids)
-              AnimatedSize(
-                duration: const Duration(milliseconds: 180),
-                alignment: Alignment.topCenter,
-                child: expanded
-                    ? Column(
-                        children: [for (final k in kids) _subRow(context, k)],
-                      )
-                    : const SizedBox(width: double.infinity),
-              ),
-          ],
-        ),
+          ),
+          if (hasKids)
+            AnimatedSize(
+              duration: const Duration(milliseconds: 180),
+              alignment: Alignment.topCenter,
+              child: expanded
+                  ? Column(
+                      children: [for (final k in kids) _subRow(context, k)],
+                    )
+                  : const SizedBox(width: double.infinity),
+            ),
+          const Divider(
+            height: 1,
+            thickness: 1,
+            indent: 68,
+            color: Color(0x12FFFFFF),
+          ),
+        ],
       ),
     );
   }
@@ -555,7 +547,7 @@ class TeamSearchField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
       child: TextField(
         controller: controller,
         autofocus: true,
