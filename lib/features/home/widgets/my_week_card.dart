@@ -1010,6 +1010,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
               if (v2)
                 _band(
                   session,
+                  bottomLine: pages.length < 2,
                   right: onToday
                       ? (today.any(_isToday) ? 'Bugün' : 'Bu hafta')
                       : (d?.week == null ? '' : '${d!.week}. Hafta'),
@@ -1083,8 +1084,75 @@ class _MyWeekCardState extends State<MyWeekCard> {
                     ],
                   ),
                 ),
-              if (pages.length > 1) ...[
-                SizedBox(height: v2 ? 12 : 10),
+              // Yeni görünüm: sekmeler bandın alt şeridi; satırı tam kaplar,
+              // genişlik eşit bölünür, yazı sığmazsa küçülür.
+              if (v2 && pages.length > 1)
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.22),
+                    border: Border(
+                      bottom: BorderSide(
+                        color: Colors.white.withValues(alpha: 0.08),
+                      ),
+                    ),
+                  ),
+                  child: SizedBox(
+                    height: 40,
+                    child: Row(
+                      children: [
+                        for (var i = 0; i < pages.length; i++)
+                          Expanded(
+                            child: GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => go(i),
+                              child: Container(
+                                alignment: Alignment.center,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  border: Border(
+                                    left: i == 0
+                                        ? BorderSide.none
+                                        : BorderSide(
+                                            color: Colors.white.withValues(
+                                              alpha: 0.06,
+                                            ),
+                                          ),
+                                    bottom: BorderSide(
+                                      color: i == tab
+                                          ? kAdminAccent
+                                          : Colors.transparent,
+                                      width: 3,
+                                    ),
+                                  ),
+                                ),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    pages[i].$1,
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    style: TextStyle(
+                                      fontFamily: 'BarlowCondensed',
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 13,
+                                      letterSpacing: 0.6,
+                                      color: i == tab
+                                          ? Colors.white
+                                          : Colors.white60,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              if (!v2 && pages.length > 1) ...[
+                const SizedBox(height: 10),
                 SizedBox(
                   height: 30,
                   child: ListView.separated(
@@ -1276,7 +1344,11 @@ class _MyWeekCardState extends State<MyWeekCard> {
   /// Yeni ana sayfa: kartın üstünde turnuva renginde kişisel şerit:
   /// fotoğraf (yoksa baş harfler), ad, "BU HAFTA SEN · SANA ÖZEL"; sağda
   /// hafta (bugün maçı varsa turnuva adı ya da "Bugün"). Dokununca Profil.
-  Widget _band(AppSessionState session, {required String right}) {
+  Widget _band(
+    AppSessionState session, {
+    required String right,
+    bool bottomLine = true,
+  }) {
     final t = ActiveTournament.theme.value;
     final p = t?.primary ?? const Color(0xFF0F766E);
     final pd = t?.primaryDark ?? const Color(0xFF064E3B);
@@ -1332,13 +1404,14 @@ class _MyWeekCardState extends State<MyWeekCard> {
                   ),
                 ),
               ),
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                height: 2,
-                child: ColoredBox(color: ring),
-              ),
+              if (bottomLine)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: 2,
+                  child: ColoredBox(color: ring),
+                ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 0, 14, 2),
                 child: Row(
