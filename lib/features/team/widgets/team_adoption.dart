@@ -122,6 +122,38 @@ class TeamAdoptionStrip extends StatelessWidget {
   final VoidCallback? onTap;
 
   @override
+  Widget build(BuildContext context) => RatioStrip(
+    icon: Icons.smartphone_rounded,
+    label: 'Uygulamada ',
+    done: data.registered,
+    total: data.total,
+    color: kAdminAccent,
+    onTap: onTap,
+  );
+}
+
+/// Takım kartındaki ince oran şeridi: simge, "etiket a / b", çubuk, yüzde.
+class RatioStrip extends StatelessWidget {
+  const RatioStrip({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.done,
+    required this.total,
+    required this.color,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final int done;
+  final int total;
+  final Color color;
+  final VoidCallback? onTap;
+
+  int get percent => total == 0 ? 0 : (done * 100 / total).round();
+
+  @override
   Widget build(BuildContext context) {
     return Material(
       color: const Color(0xFF0F172A).withValues(alpha: 0.38),
@@ -137,20 +169,20 @@ class TeamAdoptionStrip extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Icon(Icons.smartphone_rounded, size: 16, color: kAdminAccent),
+              Icon(icon, size: 16, color: color),
               const SizedBox(width: 6),
               Text.rich(
                 TextSpan(
                   children: [
                     TextSpan(
-                      text: 'Uygulamada ',
+                      text: label,
                       style: TextStyle(
                         color: Colors.white.withValues(alpha: 0.75),
                         fontSize: 11.5,
                       ),
                     ),
                     TextSpan(
-                      text: '${data.registered} / ${data.total}',
+                      text: '$done / $total',
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 11.5,
@@ -161,10 +193,12 @@ class TeamAdoptionStrip extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 10),
-              Expanded(child: AdoptionBar(percent: data.percent)),
+              Expanded(
+                child: AdoptionBar(percent: percent, color: color),
+              ),
               const SizedBox(width: 10),
               Text(
-                '%${data.percent}',
+                '%$percent',
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 12.5,
@@ -187,10 +221,18 @@ class TeamAdoptionStrip extends StatelessWidget {
 
 /// İnce oran çubuğu (vurgu renginde dolgu).
 class AdoptionBar extends StatelessWidget {
-  const AdoptionBar({super.key, required this.percent, this.height = 6});
+  const AdoptionBar({
+    super.key,
+    required this.percent,
+    this.height = 6,
+    this.color,
+  });
 
   final int percent;
   final double height;
+
+  /// Dolgu rengi (yoksa vurgu rengi).
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -205,7 +247,7 @@ class AdoptionBar extends StatelessWidget {
             FractionallySizedBox(
               alignment: Alignment.centerLeft,
               widthFactor: (percent.clamp(0, 100)) / 100,
-              child: ColoredBox(color: kAdminAccent),
+              child: ColoredBox(color: color ?? kAdminAccent),
             ),
           ],
         ),
