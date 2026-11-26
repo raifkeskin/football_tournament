@@ -8,6 +8,7 @@ import '../../core/services/app_session.dart';
 import '../../core/services/image_upload_service.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
+import '../../core/widgets/app_list_row.dart';
 import '../../core/widgets/picked_image.dart';
 import '../../core/widgets/web_safe_image.dart';
 import 'sponsor.dart';
@@ -213,6 +214,7 @@ class _AdminSponsorsScreenState extends State<AdminSponsorsScreen> {
       Widget section(String title, String tier) {
         final items = sponsors!.where((x) => x.tier == tier).toList();
         return AdminFormSection(
+          flat: true,
           title: title,
           trailing: TextButton.icon(
             onPressed: _busy ? null : () => _edit(null, tier: tier),
@@ -221,15 +223,8 @@ class _AdminSponsorsScreenState extends State<AdminSponsorsScreen> {
             style: TextButton.styleFrom(foregroundColor: kAdminAccent),
           ),
           child: items.isEmpty
-              ? Container(
+              ? Padding(
                   padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF1E293B),
-                    borderRadius: BorderRadius.circular(18),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.08),
-                    ),
-                  ),
                   child: Text(
                     tier == 'main'
                         ? 'Henüz ana sponsor yok.'
@@ -238,7 +233,7 @@ class _AdminSponsorsScreenState extends State<AdminSponsorsScreen> {
                     style: const TextStyle(color: kAdminMuted),
                   ),
                 )
-              : AdminFieldGroup(
+              : Column(
                   children: [
                     for (var i = 0; i < items.length; i++)
                       _SponsorRow(
@@ -259,22 +254,25 @@ class _AdminSponsorsScreenState extends State<AdminSponsorsScreen> {
       body = RefreshIndicator(
         onRefresh: _loadSponsors,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+          padding: const EdgeInsets.only(top: 12, bottom: kAppListBottomPad),
           children: [
-            AdminFieldGroup(
-              children: [
-                AdminSelectRow(
-                  icon: Icons.emoji_events_rounded,
-                  label: 'Turnuva',
-                  value: league?.name,
-                  placeholder: 'Turnuva seçin',
-                  onTap: leagues.length > 1 && !_busy ? _pickLeague : null,
-                  locked: leagues.length <= 1,
-                ),
-              ],
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: kAppListSidePad),
+              child: AdminFieldGroup(
+                children: [
+                  AdminSelectRow(
+                    icon: Icons.emoji_events_rounded,
+                    label: 'Turnuva',
+                    value: league?.name,
+                    placeholder: 'Turnuva seçin',
+                    onTap: leagues.length > 1 && !_busy ? _pickLeague : null,
+                    locked: leagues.length <= 1,
+                  ),
+                ],
+              ),
             ),
             const Padding(
-              padding: EdgeInsets.fromLTRB(4, 6, 4, 18),
+              padding: EdgeInsets.fromLTRB(20, 6, 20, 18),
               child: Text(
                 'Ana sayfadaki sponsor şeridinde önce ana sponsorlar, sonra alt '
                 'sponsorlar sırayla gösterilir. Ekranda kalma süreleri Turnuva '
@@ -326,10 +324,11 @@ class _SponsorRow extends StatelessWidget {
     );
     return Opacity(
       opacity: sponsor.isActive ? 1 : 0.55,
-      child: InkWell(
+      child: AppListBlock(
         onTap: busy ? null : onEdit,
+        padding: const EdgeInsets.fromLTRB(kAppListSidePad, 8, 8, 8),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+          padding: EdgeInsets.zero,
           child: Row(
             children: [
               Container(

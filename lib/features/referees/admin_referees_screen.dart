@@ -5,6 +5,7 @@ import '../../core/services/active_tournament.dart';
 import '../../core/services/app_session.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
+import '../../core/widgets/app_list_row.dart';
 import '../auth/widgets/phone_input.dart';
 import 'referee_service.dart';
 
@@ -162,22 +163,25 @@ class _AdminRefereesScreenState extends State<AdminRefereesScreen> {
       body = RefreshIndicator(
         onRefresh: _load,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+          padding: const EdgeInsets.only(top: 12, bottom: kAppListBottomPad),
           children: [
-            AdminFieldGroup(
-              children: [
-                AdminSelectRow(
-                  icon: Icons.emoji_events_rounded,
-                  label: 'Turnuva',
-                  value: league?.name,
-                  placeholder: 'Turnuva seçin',
-                  onTap: leagues.length > 1 && !_busy ? _pickLeague : null,
-                  locked: leagues.length <= 1,
-                ),
-              ],
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: kAppListSidePad),
+              child: AdminFieldGroup(
+                children: [
+                  AdminSelectRow(
+                    icon: Icons.emoji_events_rounded,
+                    label: 'Turnuva',
+                    value: league?.name,
+                    placeholder: 'Turnuva seçin',
+                    onTap: leagues.length > 1 && !_busy ? _pickLeague : null,
+                    locked: leagues.length <= 1,
+                  ),
+                ],
+              ),
             ),
             const Padding(
-              padding: EdgeInsets.fromLTRB(4, 6, 4, 18),
+              padding: EdgeInsets.fromLTRB(20, 6, 20, 18),
               child: Text(
                 'Maça hakem atarken yalnız bu listedeki hakemler seçilir. '
                 'Telefon girilirse hakem o numarayla giriş yapıp yöneteceği '
@@ -190,6 +194,7 @@ class _AdminRefereesScreenState extends State<AdminRefereesScreen> {
               ),
             ),
             AdminFormSection(
+              flat: true,
               title: 'Turnuvanın Hakemleri (${referees!.length})',
               trailing: TextButton.icon(
                 onPressed: _busy ? null : () => _edit(null),
@@ -198,22 +203,15 @@ class _AdminRefereesScreenState extends State<AdminRefereesScreen> {
                 style: TextButton.styleFrom(foregroundColor: kAdminAccent),
               ),
               child: referees.isEmpty
-                  ? Container(
-                      padding: const EdgeInsets.all(18),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF1E293B),
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.08),
-                        ),
-                      ),
-                      child: const Text(
+                  ? const Padding(
+                      padding: EdgeInsets.all(18),
+                      child: Text(
                         'Henüz hakem eklenmedi.',
                         textAlign: TextAlign.center,
                         style: TextStyle(color: kAdminMuted),
                       ),
                     )
-                  : AdminFieldGroup(
+                  : Column(
                       children: [
                         for (final r in referees)
                           _RefereeRow(
@@ -255,10 +253,11 @@ class _RefereeRow extends StatelessWidget {
         : r.hasAccount
         ? ('Giriş yapabilir', kAdminAccent)
         : ('Hesap açmadı', const Color(0xFFF59E0B));
-    return InkWell(
+    return AppListBlock(
       onTap: busy ? null : onEdit,
+      padding: const EdgeInsets.fromLTRB(kAppListSidePad, 8, 8, 8),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+        padding: EdgeInsets.zero,
         child: Row(
           children: [
             CircleAvatar(

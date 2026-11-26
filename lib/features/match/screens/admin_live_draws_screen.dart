@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/widgets/admin_page.dart';
+import '../../../core/widgets/app_list_row.dart';
 import '../services/live_draw_service.dart';
 
 /// Yönetim Paneli › Canlı Kuralar: hangi turnuva, sezon ve grup için kura
@@ -114,9 +115,9 @@ class _AdminLiveDrawsScreenState extends State<AdminLiveDrawsScreen> {
       body = RefreshIndicator(
         onRefresh: _load,
         child: ListView.separated(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 32),
+          padding: const EdgeInsets.only(bottom: kAppListBottomPad),
           itemCount: draws.length,
-          separatorBuilder: (_, _) => const SizedBox(height: 10),
+          separatorBuilder: (_, _) => const SizedBox.shrink(),
           itemBuilder: (_, i) {
             final d = draws[i];
             return _DrawCard(
@@ -167,8 +168,6 @@ class _DrawCard extends StatelessWidget {
   final VoidCallback? onCancel;
   final VoidCallback? onRevert;
 
-  static const _card = Color(0xFF1E293B);
-
   @override
   Widget build(BuildContext context) {
     final (label, color) = switch (draw.status) {
@@ -218,12 +217,7 @@ class _DrawCard extends StatelessWidget {
       );
     }
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      decoration: BoxDecoration(
-        color: _card,
-        borderRadius: BorderRadius.circular(14),
-      ),
+    return AppListBlock(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

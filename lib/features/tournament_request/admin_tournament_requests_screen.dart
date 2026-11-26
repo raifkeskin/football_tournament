@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/services/app_session.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
+import '../../core/widgets/app_list_row.dart';
 import 'convert_dialog.dart';
 import 'offer_editor.dart';
 import 'tournament_request.dart';
@@ -224,9 +225,12 @@ class _AdminTournamentRequestsScreenState
                 : RefreshIndicator(
                     onRefresh: _reload,
                     child: ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                      padding: const EdgeInsets.only(
+                        top: 4,
+                        bottom: kAppListBottomPad,
+                      ),
                       itemCount: rows.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 10),
+                      separatorBuilder: (_, _) => const SizedBox.shrink(),
                       itemBuilder: (_, i) => _card(rows[i]),
                     ),
                   ),
@@ -239,99 +243,91 @@ class _AdminTournamentRequestsScreenState
   Widget _card(Map<String, dynamic> r) {
     final (label, color) = _statusLook((r['status'] ?? '').toString());
     final title = (r['name'] ?? '').toString().trim();
-    return Material(
-      color: const Color(0xFF1E293B),
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: () => _detail(r),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Text(
-                    (r['code'] ?? '').toString(),
-                    style: const TextStyle(
-                      color: Colors.white,
+    return AppListBlock(
+      onTap: () => _detail(r),
+      child: Padding(
+        padding: EdgeInsets.zero,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text(
+                  (r['code'] ?? '').toString(),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                if (r['info_only'] == true) ...[
+                  const SizedBox(width: 8),
+                  const Text(
+                    'bilgi',
+                    style: TextStyle(color: kRequestGold, fontSize: 12),
+                  ),
+                ],
+                const Spacer(),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      color: color,
+                      fontSize: 12,
                       fontWeight: FontWeight.w800,
                     ),
                   ),
-                  if (r['info_only'] == true) ...[
-                    const SizedBox(width: 8),
-                    const Text(
-                      'bilgi',
-                      style: TextStyle(color: kRequestGold, fontSize: 12),
-                    ),
-                  ],
-                  const Spacer(),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      label,
-                      style: TextStyle(
-                        color: color,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                [
-                  (r['contact_name'] ?? '').toString(),
-                  (r['phone'] ?? '').toString(),
-                ].join(' · '),
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              if (title.isNotEmpty)
-                Text(
-                  [
-                    title,
-                    (r['city'] ?? '').toString(),
-                  ].where((s) => s.trim().isNotEmpty).join(' · '),
-                  style: const TextStyle(color: Colors.white70),
-                ),
-              const SizedBox(height: 4),
-              Text(
-                _summary(r),
-                style: const TextStyle(color: Colors.white54, fontSize: 12.5),
-              ),
-              Text(
-                _date(r['created_at']?.toString()),
-                style: const TextStyle(color: Colors.white38, fontSize: 11.5),
-              ),
-              if (_responses[r['offer_response']] case (
-                final text,
-                final c,
-              )) ...[
-                const SizedBox(height: 4),
-                Text(
-                  'Teklif cevabı: $text · '
-                  '${_date(r['offer_responded_at']?.toString())}',
-                  style: TextStyle(
-                    color: c,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                  ),
                 ),
               ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              [
+                (r['contact_name'] ?? '').toString(),
+                (r['phone'] ?? '').toString(),
+              ].join(' · '),
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            if (title.isNotEmpty)
+              Text(
+                [
+                  title,
+                  (r['city'] ?? '').toString(),
+                ].where((s) => s.trim().isNotEmpty).join(' · '),
+                style: const TextStyle(color: Colors.white70),
+              ),
+            const SizedBox(height: 4),
+            Text(
+              _summary(r),
+              style: const TextStyle(color: Colors.white54, fontSize: 12.5),
+            ),
+            Text(
+              _date(r['created_at']?.toString()),
+              style: const TextStyle(color: Colors.white38, fontSize: 11.5),
+            ),
+            if (_responses[r['offer_response']] case (final text, final c)) ...[
+              const SizedBox(height: 4),
+              Text(
+                'Teklif cevabı: $text · '
+                '${_date(r['offer_responded_at']?.toString())}',
+                style: TextStyle(
+                  color: c,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ],
-          ),
+          ],
         ),
       ),
     );
