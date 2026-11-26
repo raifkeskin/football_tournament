@@ -4724,7 +4724,8 @@ class _FootballerLicenseScreenState extends State<FootballerLicenseScreen> {
     final r = await Supabase.instance.client.rpc(
       'license_list',
       params: {
-        'p_filter': filter,
+        // Sunucunun varsayılanı 'in' (eski sürümler); yeni varsayılan Tümü.
+        'p_filter': {'roster': 'all', ...filter},
         'p_q': _q.trim(),
         'p_offset': offset,
         'p_limit': limit,
@@ -4824,7 +4825,7 @@ class _FootballerLicenseScreenState extends State<FootballerLicenseScreen> {
         key: 'roster',
         label: 'Kadro durumu',
         options: [('all', 'Tümü'), ('in', 'Kadroda'), ('free', 'Boşta')],
-        defaultValue: 'in',
+        defaultValue: 'all',
         hint: 'Boşta: hiçbir etkin turnuva kadrosunda olmayan oyuncu.',
       ),
       if (ids.length > 1)
