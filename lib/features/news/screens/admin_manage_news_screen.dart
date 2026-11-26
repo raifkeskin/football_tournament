@@ -12,6 +12,7 @@ import '../../../core/services/image_upload_service.dart';
 import '../../../core/services/service_locator.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
+import '../../../core/widgets/app_list_row.dart';
 import '../../../core/widgets/app_date_picker.dart';
 import '../../../core/widgets/custom_popup_selector.dart';
 import '../../../core/widgets/web_safe_image.dart';
@@ -825,10 +826,8 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
     final published = kAdminAccent;
     const draft = Color(0xFFF59E0B);
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
-      decoration: adminCardDecoration(),
+    return AppListBlock(
+      padding: const EdgeInsets.fromLTRB(kAppListSidePad, 12, 8, 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1173,12 +1172,7 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
                     );
                   }
                   return ListView(
-                    padding: const EdgeInsets.fromLTRB(
-                      16,
-                      0,
-                      16,
-                      kAdminFabClearance,
-                    ),
+                    padding: const EdgeInsets.only(bottom: kAdminFabClearance),
                     children: [
                       for (final d in docs)
                         _newsCard(d, showTournament: showAll),

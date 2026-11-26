@@ -28,6 +28,7 @@ import '../../../core/widgets/web_safe_image.dart';
 import '../../team/screens/team_squad_screen.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
+import '../../../core/widgets/app_list_row.dart';
 import '../widgets/league_owners_section.dart';
 import '../../identity/identity_access.dart';
 import 'age_rules_dialog.dart';
@@ -1092,13 +1093,15 @@ class SeasonManagementScreen extends StatelessWidget {
           }
 
           return ListView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+            padding: const EdgeInsets.only(bottom: kAppListBottomPad),
             itemCount: seasons.length + (canAdd ? 1 : 0),
             itemBuilder: (_, index) {
               if (index == seasons.length) {
-                return _AddButton(
-                  label: 'Yeni Sezon Ekle',
-                  onTap: () => _openSeasonSheet(context),
+                return _listPad(
+                  _AddButton(
+                    label: 'Yeni Sezon Ekle',
+                    onTap: () => _openSeasonSheet(context),
+                  ),
                 );
               }
               final s = seasons[index];
@@ -1977,18 +1980,18 @@ class _SeasonGroupsScreenState extends State<SeasonGroupsScreen> {
       onRefresh: _refreshTeamCounts,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        padding: const EdgeInsets.only(bottom: kAppListBottomPad),
         children: [
           for (final g in groups) card(g),
           if (_canAddGroup)
-            _AddButton(
-              label: 'Yeni Grup Ekle',
-              onTap: _busy ? null : _openAddGroupSheet,
+            _listPad(
+              _AddButton(
+                label: 'Yeni Grup Ekle',
+                onTap: _busy ? null : _openAddGroupSheet,
+              ),
             ),
-          if (rid == null) ...[
-            const SizedBox(height: 14),
-            _SplitRegionsHint(onTap: _splitIntoRegions),
-          ],
+          if (rid == null)
+            _listPad(_SplitRegionsHint(onTap: _splitIntoRegions)),
         ],
       ),
     );
@@ -2178,13 +2181,12 @@ class _TeamListScreenState extends State<TeamListScreen> {
       onTap: () => _openSquad(t),
       child: Container(
         constraints: const BoxConstraints(minHeight: 64),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          border: first
-              ? null
-              : Border(
-                  top: BorderSide(color: Colors.white.withValues(alpha: 0.06)),
-                ),
+        padding: const EdgeInsets.symmetric(
+          horizontal: kAppListSidePad,
+          vertical: 10,
+        ),
+        decoration: const BoxDecoration(
+          border: Border(bottom: BorderSide(color: kAppListDivider)),
         ),
         child: Row(
           children: [
@@ -2245,7 +2247,12 @@ class _TeamListScreenState extends State<TeamListScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+            padding: const EdgeInsets.fromLTRB(
+              kAppListSidePad,
+              4,
+              kAppListSidePad,
+              6,
+            ),
             child: Row(
               children: [
                 Expanded(
@@ -2266,9 +2273,7 @@ class _TeamListScreenState extends State<TeamListScreen> {
               ],
             ),
           ),
-          Container(
-            clipBehavior: Clip.antiAlias,
-            decoration: _listCardDecoration(),
+          SizedBox(
             child: Material(
               type: MaterialType.transparency,
               child: Column(
@@ -2334,36 +2339,46 @@ class _TeamListScreenState extends State<TeamListScreen> {
             onRefresh: _reload,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+              padding: const EdgeInsets.only(top: 12, bottom: 96),
               children: [
                 if (_searchOpen) ...[
-                  TextField(
-                    controller: _queryController,
-                    focusNode: _queryFocus,
-                    style: const TextStyle(color: Colors.white),
-                    decoration: InputDecoration(
-                      hintText: 'Takım ara',
-                      prefixIcon: const Icon(Icons.search, color: _muted),
-                      filled: true,
-                      fillColor: _sheetBg.withValues(alpha: 0.9),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide(
-                          color: Colors.white.withValues(alpha: 0.12),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: kAppListSidePad,
+                    ),
+                    child: TextField(
+                      controller: _queryController,
+                      focusNode: _queryFocus,
+                      style: const TextStyle(color: Colors.white),
+                      decoration: InputDecoration(
+                        hintText: 'Takım ara',
+                        prefixIcon: const Icon(Icons.search, color: _muted),
+                        filled: true,
+                        fillColor: _sheetBg.withValues(alpha: 0.9),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(
+                            color: Colors.white.withValues(alpha: 0.12),
+                          ),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(color: _accent),
                         ),
                       ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide(color: _accent),
-                      ),
+                      onChanged: (v) => setState(() => _query = v),
                     ),
-                    onChanged: (v) => setState(() => _query = v),
                   ),
                   const SizedBox(height: 12),
                 ],
                 if (missing > 0)
                   Container(
-                    margin: const EdgeInsets.only(bottom: 12),
+                    margin: const EdgeInsets.fromLTRB(
+                      kAppListSidePad,
+                      0,
+                      kAppListSidePad,
+                      12,
+                    ),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
                       vertical: 12,
@@ -2973,14 +2988,16 @@ Future<_SeasonOverview> _loadSeasonOverview(String seasonId) async {
 const _amber = Color(0xFFFBBF24);
 const _muted = Color(0xFF94A3B8);
 
+/// Liste standardı: kart yok; kenardan kenara zemin + alt ince çizgi.
 BoxDecoration _listCardDecoration({bool highlight = false}) => BoxDecoration(
-  color: _sheetBg.withValues(alpha: 0.94),
-  borderRadius: BorderRadius.circular(18),
-  border: Border.all(
-    color: highlight
-        ? _accent.withValues(alpha: 0.35)
-        : Colors.white.withValues(alpha: 0.08),
-  ),
+  color: highlight ? _accent.withValues(alpha: 0.06) : null,
+  border: const Border(bottom: BorderSide(color: kAppListDivider)),
+);
+
+/// Kenardan kenara listelerde düğme / ipucu gibi öğeler 16 içeriden.
+Widget _listPad(Widget child) => Padding(
+  padding: const EdgeInsets.fromLTRB(kAppListSidePad, 16, kAppListSidePad, 0),
+  child: child,
 );
 
 class _Pill extends StatelessWidget {
@@ -3163,7 +3180,7 @@ class _SeasonCardState extends State<_SeasonCard> {
         ? ('Tamamlandı', _muted)
         : ('Devam ediyor', const Color(0xFF93C5FD));
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
+      padding: EdgeInsets.zero,
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
@@ -3598,7 +3615,7 @@ class _SeasonRegionsScreenState extends State<SeasonRegionsScreen> {
                   onRefresh: () async => _reload(),
                   child: ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                    padding: const EdgeInsets.only(bottom: kAppListBottomPad),
                     children: [
                       for (final r in regions)
                         _regionCard(
@@ -3620,9 +3637,11 @@ class _SeasonRegionsScreenState extends State<SeasonRegionsScreen> {
                           );
                         }(),
                       if (full)
-                        _AddButton(
-                          label: 'Bölge Ekle',
-                          onTap: () => _add(regions),
+                        _listPad(
+                          _AddButton(
+                            label: 'Bölge Ekle',
+                            onTap: () => _add(regions),
+                          ),
                         ),
                     ],
                   ),
@@ -3644,7 +3663,7 @@ class _SeasonRegionsScreenState extends State<SeasonRegionsScreen> {
     final full = _full;
     final owners = _ownerNames[r.id] ?? const <String>[];
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
+      padding: EdgeInsets.zero,
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
@@ -3822,7 +3841,7 @@ class _GroupCard extends StatelessWidget {
     const shown = 5;
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
+      padding: EdgeInsets.zero,
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
