@@ -5316,17 +5316,10 @@ class _SquadSection extends StatelessWidget {
               ],
             ),
           ),
-          Container(
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              color: _squadCard.withValues(alpha: 0.94),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-            ),
-            child: Material(
-              type: MaterialType.transparency,
-              child: Column(children: children),
-            ),
+          // Liste standardı: bölüm kart çerçevesiz; satırlar ince çizgili.
+          Material(
+            type: MaterialType.transparency,
+            child: Column(children: children),
           ),
         ],
       ),

@@ -559,17 +559,9 @@ class _GroupStandingsTableState extends State<_GroupStandingsTable> {
                 },
               );
 
-              // Kenara yakın (4 px, oyuncu kartı sekmeleri gibi), yuvarlak köşeli kart.
+              // Liste standardı: tablo kenardan kenara, kart çerçevesi yok.
               final table = Container(
-                margin: const EdgeInsets.fromLTRB(4, 10, 4, 0),
-                clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.45),
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.08),
-                  ),
-                ),
+                margin: const EdgeInsets.only(top: 10),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
