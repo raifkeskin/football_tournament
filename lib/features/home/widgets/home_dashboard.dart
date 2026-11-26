@@ -56,6 +56,7 @@ import '../../../core/push/notification_prefs.dart';
 import '../../../core/services/app_accent.dart';
 import '../../../core/utils/string_utils.dart';
 import '../../pro_scores/pro_scores.dart';
+import '../../invite/invite_friend.dart';
 import '../../../core/services/season_category.dart';
 
 /// Yeni tasarımın renk sistemi: temel renkler sabit, turnuva yalnızca ana ve
@@ -2045,6 +2046,11 @@ class _HomeDashboardState extends State<HomeDashboard> {
             () => openHub(TournamentHubTab.fixture),
           ),
           for (final m in thisWeekMatches) _matchRow(d, m, focusTeams),
+        ],
+        // Arkadaşını Davet Et (✕ ile 30 gün gizlenir; menüde hep var).
+        if (InviteFriend.visible(session)) ...[
+          const SizedBox(height: 10),
+          const InviteFriendStrip(),
         ],
         for (final w in postponedWeeks) ...[
           _sectionHeader(
