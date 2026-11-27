@@ -3241,10 +3241,11 @@ class _HomeDashboardState extends State<HomeDashboard> {
           ),
       ],
     );
+    // Bölüm başlığı zaten PUAN DURUMU: kartta yalnız bölge / grup adı.
     final title =
         d.groupRegion[groupId] ??
         (d.groups.length > 1 ? d.groups[groupId] : null) ??
-        'PUAN DURUMU';
+        '';
     final head = _barlow(
       size: 11,
       weight: FontWeight.w800,
