@@ -22,6 +22,8 @@ import '../../team/screens/standings_list_screen.dart';
 import 'home_screen.dart';
 import '../../player/screens/profile_screen.dart';
 import '../../../core/widgets/app_name_band.dart';
+import '../../../core/widgets/notification_bell.dart';
+import '../../../core/services/notification_center.dart';
 import '../../../core/widgets/app_logo.dart';
 import '../../../core/design_flags.dart';
 import '../../../core/widgets/admin_page.dart';
@@ -1115,6 +1117,14 @@ class _MenuDrawer extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               Expanded(child: _userBlock(accent)),
+                              // Bildirimler: zil bantta değil burada
+                              // (bell_in_menu_enabled; kapalıyken admin).
+                              if (NotificationBell.inMenu(
+                                isAdmin: session.isAdmin,
+                              )) ...[
+                                const SizedBox(width: 8),
+                                _bellTile(context),
+                              ],
                               const SizedBox(width: 8),
                               _logoutTile(),
                             ],
@@ -1139,6 +1149,84 @@ class _MenuDrawer extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// Yeni menü: profil kartının yanında Bildirimler (altın zil, okunmamış
+  /// varsa kırmızı sayı); dokununca menü kapanır, bildirimler açılır.
+  Widget _bellTile(BuildContext context) {
+    return Material(
+      color: _surface,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: () {
+          Navigator.of(context).pop(); // çekmeceyi kapat
+          NotificationBell.open();
+        },
+        child: Container(
+          width: 66,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+          ),
+          child: ValueListenableBuilder<int>(
+            valueListenable: NotificationCenter.unread,
+            builder: (context, n, _) => Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    const Icon(
+                      Icons.notifications_rounded,
+                      color: Color(0xFFFBC02D),
+                      size: 23,
+                    ),
+                    if (n > 0)
+                      Positioned(
+                        top: -6,
+                        right: -10,
+                        child: Container(
+                          constraints: const BoxConstraints(minWidth: 18),
+                          height: 18,
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEF4444),
+                            borderRadius: BorderRadius.circular(9),
+                            border: Border.all(color: _surface, width: 1.5),
+                          ),
+                          child: Text(
+                            n > 9 ? '9+' : '$n',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              height: 1,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    'Bildirimler',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

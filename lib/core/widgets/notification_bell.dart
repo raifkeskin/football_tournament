@@ -2,16 +2,40 @@ import 'package:flutter/material.dart';
 
 import '../../features/notifications/notifications_screen.dart';
 import '../app_navigator.dart';
+import '../services/app_session.dart';
+import '../services/app_settings.dart';
+import '../services/menu_v2.dart';
 import '../services/notification_center.dart';
 import 'app_name_band.dart' show closeLeagueSwitcher;
 
 /// Banttaki zil: okunmamış bildirim varsa kırmızı sayı (9+). Misafirde
 /// çizilmez.
 class NotificationBell extends StatelessWidget {
-  const NotificationBell({super.key, this.color = Colors.white});
+  const NotificationBell({
+    super.key,
+    this.color = Colors.white,
+    this.hideWhenInMenu = false,
+  });
 
   // Zil artık altın renkli; renk eski çağıranlar için tutuluyor.
   final Color color;
+
+  /// Bantta menü düğmesi varken: zil menüdeyse (bell_in_menu_enabled)
+  /// bantta çizilmez.
+  final bool hideWhenInMenu;
+
+  /// Zil menüde, profilin yanında (yeni menüde); okunmamış varsa menü
+  /// düğmesi zil + sayı kapsülü. Kapı kapalıyken yalnız admin.
+  static bool inMenu({required bool isAdmin}) =>
+      (isAdmin || AppSettings.bellInMenuEnabled.value) &&
+      MenuV2.on(isAdmin: isAdmin);
+
+  static final changes = Listenable.merge([
+    NotificationCenter.enabled,
+    NotificationCenter.unread,
+    AppSettings.bellInMenuEnabled,
+    AppSettings.menuV2Enabled,
+  ]);
 
   static var _opening = false;
 
@@ -35,10 +59,15 @@ class NotificationBell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<bool>(
-      valueListenable: NotificationCenter.enabled,
-      builder: (context, enabled, _) {
+    final isAdmin = AppSession.of(context).value.isAdmin;
+    return ListenableBuilder(
+      listenable: changes,
+      builder: (context, _) {
+        final enabled = NotificationCenter.enabled.value;
         if (!enabled) return const SizedBox.shrink();
+        if (hideWhenInMenu && inMenu(isAdmin: isAdmin)) {
+          return const SizedBox.shrink();
+        }
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: open,
