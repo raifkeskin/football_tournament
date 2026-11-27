@@ -2046,16 +2046,15 @@ class _HomeDashboardState extends State<HomeDashboard> {
             leagueId: widget.league.id,
             regionId: groupFilter == null ? null : d.groupRegionId[groupFilter],
           ),
-        if (thisWeekMatches.isNotEmpty) ...[
-          _sectionHeader(
+        if (thisWeekMatches.isNotEmpty)
+          _section(
             'BU HAFTA · $thisWeek. HAFTA',
             'Fikstür',
             () => openHub(TournamentHubTab.fixture),
+            [for (final m in thisWeekMatches) _matchRow(d, m, focusTeams)],
           ),
-          for (final m in thisWeekMatches) _matchRow(d, m, focusTeams),
-        ],
-        for (final w in postponedWeeks) ...[
-          _sectionHeader(
+        for (final w in postponedWeeks)
+          _section(
             [
               postponedByWeek[w]!.length > 1
                   ? 'ERTELENEN MAÇLAR'
@@ -2064,10 +2063,16 @@ class _HomeDashboardState extends State<HomeDashboard> {
             ].join(' · '),
             'Fikstür',
             () => openHub(TournamentHubTab.fixture),
+            [for (final m in postponedByWeek[w]!) _matchRow(d, m, focusTeams)],
           ),
-          for (final m in postponedByWeek[w]!) _matchRow(d, m, focusTeams),
-        ],
-        if (groupFilter != null || d.groups.isNotEmpty) ...[
+        if ((groupFilter != null || d.groups.isNotEmpty) && !_basket)
+          _section(
+            'PUAN DURUMU',
+            'Tamamı',
+            () => openHub(TournamentHubTab.standings),
+            [_miniStandings(d, groupFilter ?? d.groups.keys.first, focusTeams)],
+          ),
+        if ((groupFilter != null || d.groups.isNotEmpty) && _basket) ...[
           _sectionHeader(
             'PUAN DURUMU',
             'Tamamı',
@@ -2096,52 +2101,105 @@ class _HomeDashboardState extends State<HomeDashboard> {
               () => openHub(TournamentHubTab.stats),
             ),
           ),
-        if (scorers.isNotEmpty) ...[
-          _sectionHeader(
+        if (scorers.isNotEmpty)
+          _section(
             'GOL KRALLIĞI',
             'İstatistik',
             () => openHub(TournamentHubTab.stats),
+            [_leaders(d, scorers, 'gol')],
           ),
-          _leaders(d, scorers, 'gol'),
-        ],
-        if (assisters.isNotEmpty) ...[
-          _sectionHeader(
+        if (assisters.isNotEmpty)
+          _section(
             'ASİST KRALLIĞI',
             'İstatistik',
             () => openHub(TournamentHubTab.stats),
+            [_leaders(d, assisters, 'asist')],
           ),
-          _leaders(d, assisters, 'asist'),
-        ],
-        if (suspendedHere.isNotEmpty) ...[
-          _sectionHeader(
+        if (suspendedHere.isNotEmpty)
+          _section(
             'CEZALILAR',
             'İstatistik',
             () => openHub(TournamentHubTab.stats),
+            [_leaders(d, suspendedHere, 'maç', limit: 5, penalty: true)],
           ),
-          _leaders(d, suspendedHere, 'maç', limit: 5, penalty: true),
-        ],
-        if (lastWeekMatches.isNotEmpty) ...[
-          _sectionHeader(
+        if (lastWeekMatches.isNotEmpty)
+          _section(
             'GEÇEN HAFTA · $lastWeek. HAFTA',
             'Sonuçlar',
             () => openHub(TournamentHubTab.fixture, week: lastWeek),
+            [
+              for (final m in lastWeekMatches.take(4))
+                _matchRow(d, m, focusTeams),
+            ],
           ),
-          for (final m in lastWeekMatches.take(4)) _matchRow(d, m, focusTeams),
-        ],
       ],
     );
   }
 
-  Widget _card({required Widget child, EdgeInsets? padding, Color? border}) =>
-      Container(
-        padding: padding ?? const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: DashColors.surface,
-          borderRadius: BorderRadius.circular(16),
-          border: border == null ? null : Border.all(color: border),
-        ),
-        child: child,
+  bool get _v2 {
+    final s = AppSession.of(context).value;
+    return HomeV2.on(isAdmin: s.isAdmin, uid: s.user?.id);
+  }
+
+  /// Bölüm: yeni ana sayfada başlık bandı ve içerik tek kart (boşluk yalnız
+  /// kartlar arasında); eskisinde başlık + ayrı kartlar.
+  Widget _section(
+    String title,
+    String action,
+    VoidCallback onTap,
+    List<Widget> body,
+  ) {
+    if (!_v2) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [_sectionHeader(title, action, onTap), ...body],
       );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: ColoredBox(
+          color: DashColors.surface,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              HomeSectionHeader(
+                title: title,
+                action: action,
+                onTap: onTap,
+                topGap: 0,
+                attached: true,
+              ),
+              for (var i = 0; i < body.length; i++) ...[
+                if (i > 0)
+                  Divider(
+                    height: 1,
+                    thickness: 1,
+                    color: Colors.white.withValues(alpha: 0.06),
+                  ),
+                body[i],
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Yeni ana sayfada bölüm kartının içinde: zemin ve köşe yok.
+  Widget _card({required Widget child, EdgeInsets? padding, Color? border}) =>
+      _v2
+      ? Padding(padding: padding ?? const EdgeInsets.all(12), child: child)
+      : Container(
+          padding: padding ?? const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: DashColors.surface,
+            borderRadius: BorderRadius.circular(16),
+            border: border == null ? null : Border.all(color: border),
+          ),
+          child: child,
+        );
 
   Widget _sectionHeader(String title, String action, VoidCallback onTap) {
     // Yeni ana sayfa: turnuva renginde şeritli başlık.
@@ -3003,6 +3061,33 @@ class _HomeDashboardState extends State<HomeDashboard> {
       ),
     );
 
+    final row = Row(
+      children: [
+        name(home, end: true),
+        SizedBox(width: 68, child: Center(child: center)),
+        name(away, end: false),
+      ],
+    );
+    // Yeni ana sayfa: bölüm kartının içinde düz satır; takımının maçı
+    // solda turuncu çizgi + hafif zemin.
+    if (_v2) {
+      final accent = DashColors.accent();
+      return Material(
+        color: mine ? accent.withValues(alpha: 0.08) : Colors.transparent,
+        child: InkWell(
+          onTap: () => _openMatch(m),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: mine
+                ? BoxDecoration(
+                    border: Border(left: BorderSide(color: accent, width: 3)),
+                  )
+                : null,
+            child: row,
+          ),
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(

@@ -894,8 +894,8 @@ class _MyWeekCardState extends State<MyWeekCard> {
           today.any((t) => _live.containsKey(t.id))
               ? '● CANLI'
               : upcoming
-              ? (manyToday ? 'BU HAFTA · ${today.length}' : 'BU HAFTA')
-              : (manyToday ? 'BUGÜN · ${today.length}' : 'BUGÜN'),
+              ? 'BU HAFTA'
+              : 'BUGÜN',
           _todayTab(today, many: manyToday),
         ),
       if (weeks.isNotEmpty)
@@ -1681,7 +1681,10 @@ class _MyWeekCardState extends State<MyWeekCard> {
   Widget _todayTab(List<_Today> list, {required bool many}) {
     final sel = list[_todayIdx.clamp(0, list.length - 1)];
     final actions = _upcoming ? widget.nextActions?.call(sel.id) : null;
-    final body = many ? _todayList(list) : _todayPage(list);
+    // Birden fazla maçta düğmeler seçili maçın hemen altında (hangi maça
+    // ait olduğu belli olsun).
+    if (many) return _todayList(list, actions: actions);
+    final body = _todayPage(list);
     if (actions == null) return body;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1714,7 +1717,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
   }
 
   /// BUGÜN, birden fazla maç: hepsi alt alta (turnuva etiketli).
-  Widget _todayList(List<_Today> list) {
+  Widget _todayList(List<_Today> list, {Widget? actions}) {
     final sel = _todayIdx.clamp(0, list.length - 1);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1723,6 +1726,10 @@ class _MyWeekCardState extends State<MyWeekCard> {
         for (var i = 0; i < list.length; i++) ...[
           if (i > 0) const SizedBox(height: 8),
           _todayRow(list[i], selected: i == sel, index: i),
+          if (i == sel && actions != null) ...[
+            const SizedBox(height: 8),
+            actions,
+          ],
         ],
       ],
     );

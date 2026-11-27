@@ -209,17 +209,21 @@ class _TournamentInfoCardState extends State<TournamentInfoCard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          // Başlık bandı ve içerik tek kart.
           HomeSectionHeader(
-            topGap: 10,
+            topGap: 14,
             title: 'TURNUVANIN ENLERİ',
             action: 'Tümü',
             onTap: _open,
+            attached: true,
           ),
           Material(
             color: _card,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: const BorderRadius.vertical(
+              bottom: Radius.circular(14),
+            ),
+            clipBehavior: Clip.antiAlias,
             child: InkWell(
-              borderRadius: BorderRadius.circular(16),
               onTap: _open,
               child: Padding(
                 padding: const EdgeInsets.all(12),
