@@ -1112,23 +1112,24 @@ class _MenuDrawer extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
                   child: loggedIn
-                      ? IntrinsicHeight(
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Expanded(child: _userBlock(accent)),
-                              // Bildirimler: zil bantta değil burada
-                              // (bell_in_menu_enabled; kapalıyken admin).
-                              if (NotificationBell.inMenu(
-                                isAdmin: session.isAdmin,
-                              )) ...[
-                                const SizedBox(width: 8),
-                                _bellTile(context),
+                      // Profil kartı tam genişlik; altında dar Bildirimler
+                      // (zil menüdeyse) ve Çıkış düğmeleri.
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _userBlock(accent),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                if (NotificationBell.inMenu(
+                                  isAdmin: session.isAdmin,
+                                ))
+                                  _bellTile(context),
+                                const Spacer(),
+                                _logoutTile(),
                               ],
-                              const SizedBox(width: 8),
-                              _logoutTile(),
-                            ],
-                          ),
+                            ),
+                          ],
                         )
                       : _loginButton(accent),
                 ),
@@ -1153,108 +1154,35 @@ class _MenuDrawer extends StatelessWidget {
     );
   }
 
-  /// Yeni menü: profil kartının yanında Bildirimler (altın zil, okunmamış
-  /// varsa kırmızı sayı); dokununca menü kapanır, bildirimler açılır.
-  Widget _bellTile(BuildContext context) {
+  /// Yeni menü: profil kartının altında dar düğme (ikon + ad).
+  Widget _smallButton({
+    required Widget icon,
+    required String label,
+    required Color color,
+    required VoidCallback? onTap,
+  }) {
     return Material(
       color: _surface,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(12),
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: () {
-          Navigator.of(context).pop(); // çekmeceyi kapat
-          NotificationBell.open();
-        },
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
         child: Container(
-          width: 66,
+          height: 38,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
           ),
-          child: ValueListenableBuilder<int>(
-            valueListenable: NotificationCenter.unread,
-            builder: (context, n, _) => Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    const Icon(
-                      Icons.notifications_rounded,
-                      color: Color(0xFFFBC02D),
-                      size: 23,
-                    ),
-                    if (n > 0)
-                      Positioned(
-                        top: -6,
-                        right: -10,
-                        child: Container(
-                          constraints: const BoxConstraints(minWidth: 18),
-                          height: 18,
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFEF4444),
-                            borderRadius: BorderRadius.circular(9),
-                            border: Border.all(color: _surface, width: 1.5),
-                          ),
-                          child: Text(
-                            n > 9 ? '9+' : '$n',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 10.5,
-                              fontWeight: FontWeight.w800,
-                              height: 1,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 3),
-                const FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    'Bildirimler',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Yeni menü: profil kartının yanında Çıkış.
-  Widget _logoutTile() {
-    const red = Color(0xFFF87171);
-    return Material(
-      color: _surface,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onLogout,
-        child: Container(
-          width: 66,
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
-          ),
-          child: const Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.logout_rounded, color: red, size: 22),
-              SizedBox(height: 3),
+              icon,
+              const SizedBox(width: 7),
               Text(
-                'Çıkış',
+                label,
                 style: TextStyle(
-                  color: red,
+                  color: color,
                   fontSize: 12.5,
                   fontWeight: FontWeight.w800,
                 ),
@@ -1263,6 +1191,65 @@ class _MenuDrawer extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+
+  /// Bildirimler: altın zil, okunmamış varsa yanında kırmızı sayı;
+  /// dokununca menü kapanır, bildirimler açılır.
+  Widget _bellTile(BuildContext context) {
+    return ValueListenableBuilder<int>(
+      valueListenable: NotificationCenter.unread,
+      builder: (context, n, _) => _smallButton(
+        icon: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.notifications_rounded,
+              color: Color(0xFFFBC02D),
+              size: 20,
+            ),
+            if (n > 0) ...[
+              const SizedBox(width: 4),
+              Container(
+                constraints: const BoxConstraints(minWidth: 18),
+                height: 18,
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEF4444),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Text(
+                  n > 9 ? '9+' : '$n',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    height: 1,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+        label: 'Bildirimler',
+        color: Colors.white,
+        onTap: () {
+          Navigator.of(context).pop(); // çekmeceyi kapat
+          NotificationBell.open();
+        },
+      ),
+    );
+  }
+
+  /// Çıkış: profil kartının altında, sağda.
+  Widget _logoutTile() {
+    const red = Color(0xFFF87171);
+    return _smallButton(
+      icon: const Icon(Icons.logout_rounded, color: red, size: 19),
+      label: 'Çıkış',
+      color: red,
+      onTap: onLogout,
     );
   }
 

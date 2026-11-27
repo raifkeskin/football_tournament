@@ -565,15 +565,6 @@ class _LoginScreenState extends State<LoginScreen> {
                           shadows: shadow,
                         ),
                       ),
-                      const Text(
-                        'Turnuvaların için giriş yap',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                          shadows: shadow,
-                        ),
-                      ),
                       SizedBox(height: keyboard ? 10 : 18),
                       // Telefon ve şifre tek cam kartta.
                       LoginGlassCard(
