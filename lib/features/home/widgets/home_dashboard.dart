@@ -1304,6 +1304,13 @@ class _HomeDashboardState extends State<HomeDashboard> {
               padding: const EdgeInsets.only(bottom: 24),
               children: [
                 _greetingFor(session, data),
+                // Arkadaşını Davet Et: selamlamanın hemen altında (✕ ile
+                // 30 gün gizlenir; menüde hep var).
+                if (InviteFriend.visible(session))
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(14, 8, 14, 0),
+                    child: InviteFriendStrip(),
+                  ),
                 // Yönetim Paneli açık olanlarda bu uyarılar panelde gösterilir.
                 if (!AdminPanelAccess.visible(session)) ...[
                   OverdueResultsBanner(leagueId: widget.league.id),
@@ -2046,11 +2053,6 @@ class _HomeDashboardState extends State<HomeDashboard> {
             () => openHub(TournamentHubTab.fixture),
           ),
           for (final m in thisWeekMatches) _matchRow(d, m, focusTeams),
-        ],
-        // Arkadaşını Davet Et (✕ ile 30 gün gizlenir; menüde hep var).
-        if (InviteFriend.visible(session)) ...[
-          const SizedBox(height: 10),
-          const InviteFriendStrip(),
         ],
         for (final w in postponedWeeks) ...[
           _sectionHeader(
