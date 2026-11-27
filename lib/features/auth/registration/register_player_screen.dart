@@ -11,6 +11,8 @@ import '../../identity/verified_badge.dart';
 import '../../player/services/player_profile_service.dart';
 import '../../team/screens/team_squad_screen.dart' show BirthDateInputFormatter;
 import '../screens/forgot_password_screen.dart';
+import 'legal_consent.dart';
+import 'player_legal_texts.dart';
 import 'register_phone_screen.dart';
 import 'registration_service.dart';
 
@@ -311,7 +313,14 @@ class _RegisterPlayerScreenState extends State<RegisterPlayerScreen> {
                 height: height,
                 weight: weight,
                 chipless: card.chipless,
+                termsVersion: playerMembershipTermsVersion,
               ),
+          terms: (
+            title: 'Üyelik Sözleşmesi',
+            text: playerMembershipTerms,
+            privacyTitle: 'Sporcu Aydınlatma Metni',
+            privacyText: playerPrivacyNotice,
+          ),
         ),
       ),
     );
@@ -327,6 +336,8 @@ class _RegisterPlayerScreenState extends State<RegisterPlayerScreen> {
         children: [
           _progress(card == null ? 1 : 2),
           const SizedBox(height: 18),
+          // Veri girilmeden önce bilgilendirme (KVKK: toplama anında).
+          if (card == null) ...[_privacyLine(), const SizedBox(height: 14)],
           if (card != null)
             ..._formStep(card)
           else if (_manualForm)
@@ -337,6 +348,41 @@ class _RegisterPlayerScreenState extends State<RegisterPlayerScreen> {
       ),
     );
   }
+
+  Widget _privacyLine() => Text.rich(
+    TextSpan(
+      style: const TextStyle(
+        color: Colors.white54,
+        fontSize: 12.5,
+        height: 1.45,
+      ),
+      children: [
+        const TextSpan(text: 'Kimlik ve iletişim bilgilerin '),
+        WidgetSpan(
+          alignment: PlaceholderAlignment.baseline,
+          baseline: TextBaseline.alphabetic,
+          child: GestureDetector(
+            onTap: () => showLegalDocument(
+              context,
+              title: 'Sporcu Aydınlatma Metni',
+              text: playerPrivacyNotice,
+            ),
+            child: const Text(
+              'Sporcu Aydınlatma Metni',
+              style: TextStyle(
+                color: Color(0xFF60A5FA),
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                decoration: TextDecoration.underline,
+                decorationColor: Color(0xFF60A5FA),
+              ),
+            ),
+          ),
+        ),
+        const TextSpan(text: ' kapsamında işlenir.'),
+      ],
+    ),
+  );
 
   Widget _progress(int step) => Row(
     children: [
