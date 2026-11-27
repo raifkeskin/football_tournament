@@ -33,6 +33,7 @@ class Season {
     this.rollingSubs = false,
     this.refereesTracked = true,
     this.singlePitchId,
+    this.feePerMatch,
   });
 
   final String id;
@@ -98,6 +99,11 @@ class Season {
 
   /// `seasons.single_pitch_id`: tüm maçlar bu sahada (yeni maça sunucu yazar).
   final String? singlePitchId;
+
+  /// `seasons.fee_per_match`: maç başı sezon ücreti (TL); null = ücretsiz.
+  /// Yalnız okunur; formda yalnız admin ayrıca yazar (sunucu da yalnız
+  /// admin değişikliğini kabul eder), toJson'a girmez.
+  final double? feePerMatch;
 
   factory Season.fromMap(Map<String, dynamic> map) {
     dynamic v(String camel, String snake) => map[camel] ?? map[snake];
@@ -199,6 +205,11 @@ class Season {
         fallback: true,
       ),
       singlePitchId: nullableTrimmed(v('singlePitchId', 'single_pitch_id')),
+      feePerMatch: switch (v('feePerMatch', 'fee_per_match')) {
+        final num n => n.toDouble(),
+        final String t => double.tryParse(t),
+        _ => null,
+      },
       transferStartDate: _readDate(
         v('transferStartDate', 'transfer_start_date'),
       ),
