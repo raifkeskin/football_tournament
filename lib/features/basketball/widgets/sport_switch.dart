@@ -7,7 +7,8 @@ import '../basketball_gate.dart';
 /// Yan menünün en üstündeki Futbol | Basketbol seçimi: kenardan kenara iki
 /// eşit sekme, seçilinin altı turuncu çizgili (tasarım A). Seçilen spordaki
 /// turnuvaya geçer; ekranlar o turnuvanın sporuna göre açılır. Basketbol
-/// kapısı (basketball_enabled) kapalıyken hiç görünmez.
+/// kapısı (basketball_enabled) kapalıyken, admin panelinden gizlenince
+/// (basketball_visible) ya da tek spor kaldıysa hiç görünmez.
 class SportSwitch extends StatelessWidget {
   const SportSwitch({super.key, required this.accent, this.onSwitched});
 
@@ -22,11 +23,17 @@ class SportSwitch extends StatelessWidget {
       listenable: Listenable.merge([
         AppSettings.basketballEnabled,
         AppSettings.basketballUsers,
+        AppSettings.basketballVisible,
         ActiveTournament.theme,
         ActiveTournament.sportsAvailable,
       ]),
       builder: (context, _) {
-        if (!BasketballGate.on) return const SizedBox.shrink();
+        // Kapı kapalı / basketbol gizli ya da seçilebilecek tek spor varsa
+        // (yalnız futbol) seçim çizilmez.
+        if (!BasketballGate.on ||
+            ActiveTournament.sportsAvailable.value.length < 2) {
+          return const SizedBox.shrink();
+        }
         final current = ActiveTournament.currentSport;
         Widget tab(String s, String emoji) {
           final on = current == s;

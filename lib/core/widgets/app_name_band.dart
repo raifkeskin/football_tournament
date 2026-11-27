@@ -211,7 +211,7 @@ class AppNameBand extends StatelessWidget {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const NotificationBell(),
+                              // Yönetim panelinde zil yok.
                               if (actions.onLogout != null)
                                 actions.logoutButton(),
                             ],
@@ -1549,7 +1549,9 @@ class _TournamentBand extends StatelessWidget {
               LeagueSwitchScope.tabAction.value!,
               const SizedBox(width: 4),
             ],
-            NotificationBell(hideWhenInMenu: menuButtonLeft),
+            // Yönetim panelinde zil yok.
+            if (actions == null)
+              NotificationBell(hideWhenInMenu: menuButtonLeft),
             if (actions?.onLogout != null)
               actions!.logoutButton()
             else

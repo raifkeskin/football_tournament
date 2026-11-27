@@ -148,6 +148,7 @@ class ActiveTournament {
     // Basketbol kapısı açılıp kapanınca seçici listesi yeniden süzülür.
     AppSettings.basketballEnabled.addListener(_refilter);
     AppSettings.basketballUsers.addListener(_refilter);
+    AppSettings.basketballVisible.addListener(_refilter);
     try {
       final prefs = await SharedPreferences.getInstance();
       if (!_isRealUser && !guestChosen) {
@@ -393,7 +394,13 @@ class ActiveTournament {
     sportsAvailable.value = {for (final c in gated) c.sport};
   }
 
-  static void _refilter() => _setLeagues(_rawLeagues);
+  static void _refilter() {
+    _setLeagues(_rawLeagues);
+    // Basketbol gizlendi, seçili turnuva basketbolsa futbola dön.
+    if (!BasketballGate.on && currentSport == Sport.basketball) {
+      unawaited(chooseSport(Sport.football));
+    }
+  }
 
   static List<LeagueChoice> _gated(List<LeagueChoice> all) => BasketballGate.on
       ? all

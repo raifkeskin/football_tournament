@@ -54,6 +54,7 @@ class AppSettings {
   static const _kPanelPostpone = 'panel_postpone_enabled';
   static const _kBasketball = 'basketball_enabled';
   static const _kBasketballUsers = 'basketball_users';
+  static const _kBasketballVisible = 'basketball_visible';
   static const _kSelfPhoto = 'self_photo_upload_enabled';
   static const _kGuidedPhoto = 'guided_photo_enabled';
   static const _kSelfGuidedPhoto = 'self_guided_photo_enabled';
@@ -277,6 +278,11 @@ class AppSettings {
   /// Futbol | Basketbol seçimini görür. Sunucuda basketball_on() aynı kural.
   static final basketballEnabled = ValueNotifier<bool>(false);
   static final basketballUsers = ValueNotifier<Set<String>>({});
+
+  /// Basketbol görünür mü (basketball_visible, admin panelindeki anahtar):
+  /// kapalıyken admin dahil kimse basketbolu görmez (menüdeki Futbol |
+  /// Basketbol seçimi ve basketbol turnuvaları gizli). Satır yoksa açık.
+  static final basketballVisible = ValueNotifier<bool>(true);
 
   /// Futbolcu / taraftar kendi profil fotoğrafını ekleyebilir mi (sunucu da
   /// self_photo_allowed() ile uygular). Kapalıyken fotoğraf düğmesi
@@ -570,6 +576,8 @@ class AppSettings {
           searchEnabled.value = r['value'] == true;
         } else if (r['key'] == _kInviteFriend) {
           inviteFriendEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kBasketballVisible) {
+          basketballVisible.value = r['value'] != false;
         } else if (r['key'] == _kMyTeamMenu) {
           myTeamMenuEnabled.value = r['value'] == true;
         } else if (r['key'] == _kBellInMenu) {
@@ -633,6 +641,17 @@ class AppSettings {
       'updated_at': DateTime.now().toUtc().toIso8601String(),
     });
     proLeagues.value = ids;
+  }
+
+  /// Yalnızca admin. Basketbolu (menüdeki sekme + turnuvalar) gösterir /
+  /// gizler.
+  static Future<void> setBasketballVisible(bool visible) async {
+    await _sb.from('app_settings').upsert({
+      'key': _kBasketballVisible,
+      'value': visible,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    basketballVisible.value = visible;
   }
 
   /// Yalnızca admin. Profesyonel lig verisi için API-Football Pro paketi.
