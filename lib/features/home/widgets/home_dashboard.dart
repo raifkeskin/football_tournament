@@ -2196,7 +2196,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
           _section(
             'BU HAFTA · $thisWeek. HAFTA',
             'Fikstür',
-            () => openHub(TournamentHubTab.fixture),
+            // Fikstür kartın haftasıyla açılır (geçmiş haftada ertelenen
+            // maç olsa da).
+            () => openHub(TournamentHubTab.fixture, week: thisWeek),
             [for (final m in thisWeekMatches) _matchRow(d, m, focusTeams)],
           ),
         for (final w in postponedWeeks)
@@ -2208,7 +2210,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
               if (w > 0) '$w. HAFTA',
             ].join(' · '),
             'Fikstür',
-            () => openHub(TournamentHubTab.fixture),
+            () => openHub(TournamentHubTab.fixture, week: w > 0 ? w : null),
             [for (final m in postponedByWeek[w]!) _matchRow(d, m, focusTeams)],
           ),
         if ((groupFilter != null || d.groups.isNotEmpty) && !_basket)
