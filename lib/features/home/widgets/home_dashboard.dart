@@ -1890,12 +1890,19 @@ class _HomeDashboardState extends State<HomeDashboard> {
     bool inGroup(MatchModel m) =>
         groupFilter == null || m.groupId == groupFilter;
 
-    // Sıradaki maç: odak takımın bitmemiş ilk maçı.
+    // Sıradaki maç: odak takımın bitmemiş ilk maçı. Ertelenen maç yeni
+    // tarihi gelecekte değilse (tarihsiz / geçmiş haftada kalmış) atlanır:
+    // kartta tarihi yaklaşan en yakın maç görünür.
+    final nowUtc = DateTime.now().toUtc();
     MatchModel? next;
     for (final m in sorted) {
       if (m.status == MatchStatus.finished ||
           m.status == MatchStatus.cancelled) {
         continue;
+      }
+      if (m.status == MatchStatus.postponed) {
+        final k = _kickoff(m);
+        if (k == null || k.isBefore(nowUtc)) continue;
       }
       if (focusTeams.contains(m.homeTeamId) ||
           focusTeams.contains(m.awayTeamId)) {
@@ -2652,6 +2659,16 @@ class _HomeDashboardState extends State<HomeDashboard> {
     final managesThis = managedTeamId != null;
     final myName = info.myName;
     final rivalName = info.rivalName;
+    // Alt bölüm: takım sorumlusuna Esame + anket; takımında oynayana esame
+    // açılış saati (saat belliyse). Diğerlerinde alt bölüm yok.
+    final memberWaits =
+        !managesThis &&
+        !esameOpen &&
+        kickoff != null &&
+        hasTime &&
+        (d.myTeamIds.contains(m.homeTeamId) ||
+            d.myTeamIds.contains(m.awayTeamId));
+    final showBottom = managesThis || memberWaits;
 
     Widget side(_TeamInfo? t) => Expanded(
       child: GestureDetector(
@@ -2815,9 +2832,11 @@ class _HomeDashboardState extends State<HomeDashboard> {
               ),
             ),
           ),
-          const SizedBox(height: 12),
-          Container(height: 1, color: Colors.white.withValues(alpha: 0.08)),
-          const SizedBox(height: 10),
+          if (showBottom) ...[
+            const SizedBox(height: 12),
+            Container(height: 1, color: Colors.white.withValues(alpha: 0.08)),
+            const SizedBox(height: 10),
+          ],
           if (managesThis) ...[
             // Takım sorumlusu: Esame (açılınca etkin) + katılım anketi.
             Row(
@@ -2864,48 +2883,24 @@ class _HomeDashboardState extends State<HomeDashboard> {
                 style: _barlow(size: 12, color: DashColors.muted),
               ),
             ],
-          ] else
+          ] else if (memberWaits)
+            // Futbolcu (takımında): esamenin ne zaman açılacağı. Taraftar ve
+            // misafir görmez; maç detayına karta dokunarak gidilir.
             Row(
               children: [
-                if (!esameOpen) ...[
-                  const Icon(
-                    Icons.lock_clock_rounded,
-                    size: 16,
-                    color: DashColors.muted,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      esame,
-                      style: _barlow(
-                        size: 12.5,
-                        weight: FontWeight.w700,
-                        color: DashColors.muted,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                ] else
-                  const Spacer(),
-                SizedBox(
-                  height: 36,
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: accent,
-                      foregroundColor: DashColors.onAccent(),
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                    onPressed: () => _openMatch(m),
-                    child: Text(
-                      'Maç detayı',
-                      style: _barlow(
-                        size: 12.5,
-                        weight: FontWeight.w800,
-                        color: DashColors.onAccent(),
-                      ),
+                const Icon(
+                  Icons.lock_clock_rounded,
+                  size: 16,
+                  color: DashColors.muted,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    esame,
+                    style: _barlow(
+                      size: 12.5,
+                      weight: FontWeight.w700,
+                      color: DashColors.muted,
                     ),
                   ),
                 ),
