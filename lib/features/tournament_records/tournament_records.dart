@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../home/widgets/home_section_header.dart';
 import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/widgets/app_list_row.dart';
@@ -28,6 +29,9 @@ class TournamentRecords {
 
   static Map<String, dynamic>? cached(String seasonId) => _cache[seasonId];
 
+  /// Yeni veri gelince artar (önbellekten okuyan kartlar yeniden çizilir).
+  static final version = ValueNotifier<int>(0);
+
   static Future<Map<String, dynamic>?> fetch(String seasonId) async {
     final r = await Supabase.instance.client.rpc(
       'tournament_records',
@@ -36,6 +40,7 @@ class TournamentRecords {
     if (r is! Map) return null;
     final m = Map<String, dynamic>.from(r);
     _cache[seasonId] = m;
+    version.value++;
     return m;
   }
 }
@@ -65,7 +70,7 @@ TextStyle _num(double size, [Color color = Colors.white]) => TextStyle(
 );
 
 /// Ana sayfa: turnuva kartı (sayaç, sezon çubuğu, gol kralı, en farklı
-/// skor) + misafire "Bu turnuvada oynuyor musun?" çağrısı.
+/// skor). Misafir çağrısı ayrı: [ClaimProfileCard].
 class TournamentInfoCard extends StatefulWidget {
   const TournamentInfoCard({
     super.key,
@@ -295,25 +300,90 @@ class _TournamentInfoCardState extends State<TournamentInfoCard> {
               ),
             ),
           ),
-          if (session.user == null) ...[
-            const SizedBox(height: 10),
-            _ClaimCard(players: _i(c['players'])),
-          ],
         ],
       ),
     );
   }
 }
 
-class _ClaimCard extends StatelessWidget {
-  const _ClaimCard({required this.players});
+/// Misafire "Bu turnuvada oynuyor musun?" kartı (ana sayfada üstte, takım
+/// seçiminin altında). ✕ ile 10 gün gizlenir. Turnuva kartının verisi
+/// gelince (futbolcu sayısı) çizilir.
+class ClaimProfileCard extends StatefulWidget {
+  const ClaimProfileCard({super.key, required this.seasonId});
 
-  final int players;
+  final String? seasonId;
+
+  @override
+  State<ClaimProfileCard> createState() => _ClaimProfileCardState();
+}
+
+class _ClaimProfileCardState extends State<ClaimProfileCard> {
+  static const _hideKey = 'claim_card_hidden_until';
+  static bool? _hiddenCache;
+  bool _hidden = _hiddenCache ?? true;
+
+  @override
+  void initState() {
+    super.initState();
+    _read();
+  }
+
+  Future<void> _read() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      final until = p.getInt(_hideKey) ?? 0;
+      _hiddenCache = DateTime.now().millisecondsSinceEpoch < until;
+    } catch (_) {
+      _hiddenCache = false;
+    }
+    if (mounted && _hidden != _hiddenCache) {
+      setState(() => _hidden = _hiddenCache!);
+    }
+  }
+
+  Future<void> _hide() async {
+    setState(() => _hidden = true);
+    _hiddenCache = true;
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setInt(
+        _hideKey,
+        DateTime.now().add(const Duration(days: 10)).millisecondsSinceEpoch,
+      );
+    } catch (_) {}
+  }
 
   @override
   Widget build(BuildContext context) {
+    final session = AppSession.of(context).value;
+    final sid = widget.seasonId;
+    if (_hidden ||
+        session.user != null ||
+        sid == null ||
+        !TournamentRecords.on(session)) {
+      return const SizedBox.shrink();
+    }
+    return ValueListenableBuilder<int>(
+      valueListenable: TournamentRecords.version,
+      builder: (context, _, _) {
+        final d = TournamentRecords.cached(sid);
+        if (d == null) return const SizedBox.shrink();
+        final c = _m(d['counts']);
+        if (_i(c['played']) == 0 && _i(c['teams']) == 0) {
+          return const SizedBox.shrink();
+        }
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: _card(context, _i(c['players'])),
+        );
+      },
+    );
+  }
+
+  Widget _card(BuildContext context, int players) {
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(12, 8, 4, 12),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14),
         gradient: const LinearGradient(
@@ -324,49 +394,70 @@ class _ClaimCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
-            'Bu turnuvada oynuyor musun?',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 17,
-              fontWeight: FontWeight.w900,
-            ),
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Bu turnuvada oynuyor musun?',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+              IconButton(
+                onPressed: _hide,
+                tooltip: 'Kapat',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(
+                  Icons.close_rounded,
+                  color: Colors.white54,
+                  size: 20,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            players > 0
-                ? '$players futbolcunun golleri, maçları ve kartları hazır. '
-                      'Profilini 1 dakikada sahiplen.'
-                : 'Golün, maçların ve kartların hazır. Profilini 1 dakikada '
-                      'sahiplen.',
-            style: const TextStyle(
-              color: Color(0xFFCFE9DE),
-              fontSize: 13,
-              height: 1.35,
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: Text(
+              players > 0
+                  ? '$players futbolcunun golleri, maçları ve kartları hazır.\n'
+                        'Profilini 1 dakikada eşleştir.'
+                  : 'Golün, maçların ve kartların hazır.\n'
+                        'Profilini 1 dakikada eşleştir.',
+              style: const TextStyle(
+                color: Color(0xFFCFE9DE),
+                fontSize: 13,
+                height: 1.35,
+              ),
             ),
           ),
           const SizedBox(height: 10),
-          SizedBox(
-            height: 42,
-            child: FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF22C58B),
-                foregroundColor: const Color(0xFF04231A),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(11),
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: SizedBox(
+              height: 42,
+              child: FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFF22C58B),
+                  foregroundColor: const Color(0xFF04231A),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(11),
+                  ),
                 ),
-              ),
-              onPressed: () => signupGate(
-                context,
-                kind: GateKind.profile,
-                title: 'Profilini sahiplen',
-                message:
-                    'Kayıt olurken kimliğinle turnuvadaki profilin bulunur; '
-                    'golün, maçların ve kartların hesabına bağlanır.',
-              ),
-              child: const Text(
-                'PROFİLİMİ BUL',
-                style: TextStyle(fontWeight: FontWeight.w900),
+                onPressed: () => signupGate(
+                  context,
+                  kind: GateKind.profile,
+                  title: 'Profilini eşleştir',
+                  message:
+                      'Kayıt olurken kimliğinle turnuvadaki profilin bulunur; '
+                      'golün, maçların ve kartların hesabına bağlanır.',
+                ),
+                child: const Text(
+                  'PROFİLİMİ BUL',
+                  style: TextStyle(fontWeight: FontWeight.w900),
+                ),
               ),
             ),
           ),

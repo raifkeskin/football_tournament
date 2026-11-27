@@ -1307,13 +1307,25 @@ class _HomeDashboardState extends State<HomeDashboard> {
               padding: const EdgeInsets.only(bottom: 24),
               children: [
                 _greetingFor(session, data),
-                // Arkadaşını Davet Et: selamlamanın hemen altında (✕ ile
-                // 30 gün gizlenir; menüde hep var).
-                if (InviteFriend.visible(session))
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(14, 8, 14, 0),
-                    child: InviteFriendStrip(),
+                // Selamlamanın altında: Arkadaşını Davet Et (✕ 30 gün),
+                // takımını seç / takip ettiğin takım, misafire "Bu turnuvada
+                // oynuyor musun?" (✕ 10 gün). Aralarında standart 12 boşluk.
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (InviteFriend.visible(session))
+                        const InviteFriendStrip(),
+                      if (data != null && _showFollowCard(session, data))
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: _followCard(data),
+                        ),
+                      ClaimProfileCard(seasonId: data?.seasonId),
+                    ],
                   ),
+                ),
                 // Yönetim Paneli açık olanlarda bu uyarılar panelde gösterilir.
                 if (!AdminPanelAccess.visible(session)) ...[
                   OverdueResultsBanner(leagueId: widget.league.id),
@@ -1546,7 +1558,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     // Birden fazla grup varsa grup sağdaki seçicide; altta yalnız sezon.
     final multi = data != null && data.groups.length > 1;
     final sub = !loggedIn
-        ? 'Misafir girişi'
+        ? ''
         : [
             if (data != null && data.seasonName.isNotEmpty) data.seasonName,
             // Tek grupta grup adı yazılmaz; bölge varsa bölge yazılır.
@@ -1983,17 +1995,6 @@ class _HomeDashboardState extends State<HomeDashboard> {
       live: d.matches.where(_isLive).length,
     ));
     final menuV2 = MenuV2.on(isAdmin: session.isAdmin);
-    // Yeni menüde özet kartı yok; kendi takımı olmayan (taraftar, misafir)
-    // takımını ince karttan seçer. Panel yetkilisi yalnız takip ettiği
-    // takımı değiştirebilsin diye (seçtiyse) görür.
-    // Futbolcu profili olan kişi (başka turnuvaya baksa da) görmez: zaten
-    // kendi takımı var.
-    final showFollowCard =
-        menuV2 &&
-        !hasOwnTeam &&
-        session.playerId == null &&
-        (!AdminPanelAccess.visible(session) ||
-            (_followedTeamId != null && d.teams.containsKey(_followedTeamId)));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2002,7 +2003,6 @@ class _HomeDashboardState extends State<HomeDashboard> {
           _summaryCard(d, thisWeek, showFollow: true),
           const SizedBox(height: 12),
         ],
-        if (showFollowCard) ...[_followCard(d), const SizedBox(height: 12)],
         // Futbolcu sıradaki maçlarını Bu hafta sen › BU HAFTA'da görür.
         if (next != null &&
             !(session.playerId != null &&
@@ -2484,6 +2484,17 @@ class _HomeDashboardState extends State<HomeDashboard> {
       ),
     );
   }
+
+  /// Yeni menüde özet kartı yok; kendi takımı olmayan (taraftar, misafir)
+  /// takımını ince karttan seçer. Panel yetkilisi yalnız takip ettiği
+  /// takımı değiştirebilsin diye (seçtiyse) görür. Futbolcu profili olan
+  /// kişi (başka turnuvaya baksa da) görmez: zaten kendi takımı var.
+  bool _showFollowCard(AppSessionState session, _DashData d) =>
+      MenuV2.on(isAdmin: session.isAdmin) &&
+      d.myTeamIds.isEmpty &&
+      session.playerId == null &&
+      (!AdminPanelAccess.visible(session) ||
+          (_followedTeamId != null && d.teams.containsKey(_followedTeamId)));
 
   /// Yeni menü: kendi takımı olmayanın takım seçimi (özet kartının yerine
   /// ince kart). Seçilince takımın adı ve "Değiştir".

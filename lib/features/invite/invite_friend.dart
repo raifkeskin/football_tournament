@@ -100,20 +100,32 @@ class _InviteSheetState extends State<_InviteSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const Text(
-            'Arkadaşını Davet Et',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 18,
-              fontWeight: FontWeight.w800,
-            ),
+          // Başlık + sağ üstte kapat (✕).
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Arkadaşını Davet Et',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              IconButton(
+                onPressed: () => Navigator.pop(context),
+                tooltip: 'Kapat',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(
+                  Icons.close_rounded,
+                  color: Colors.white70,
+                  size: 22,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(height: 2),
-          Text(
-            kIsWeb ? 'Numarayı yaz' : 'Numarayı yaz ya da rehberinden seç',
-            style: const TextStyle(color: kAdminMuted, fontSize: 12.5),
-          ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
           Row(
             children: [
               Expanded(
@@ -222,12 +234,6 @@ class _InviteSheetState extends State<_InviteSheet> {
               ),
               label: const Text('WhatsApp\'ta Gönder'),
             ),
-          ),
-          const SizedBox(height: 8),
-          const Text(
-            'WhatsApp mesajı hazır açar, göndermek sende.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: kAdminMuted, fontSize: 11.5),
           ),
         ],
       ),
