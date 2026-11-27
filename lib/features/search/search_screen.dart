@@ -1,3 +1,4 @@
+import 'package:football_tournament/features/auth/signup_gate.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -219,6 +220,11 @@ class _SearchScreenState extends State<SearchScreen> {
       return;
     }
     if (h.seasonId.isEmpty) return;
+    // Misafir takım sayfasına gidemez: kayıt penceresi.
+    if (await signupGate(context, kind: GateKind.team) ||
+        !mounted) {
+      return;
+    }
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 'TeamSquadScreen'),

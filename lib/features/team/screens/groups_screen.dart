@@ -1,3 +1,4 @@
+import 'package:football_tournament/features/auth/signup_gate.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../match/models/match.dart';
@@ -544,6 +545,11 @@ class _GroupStandingsTableState extends State<_GroupStandingsTable> {
                     ? rankBefore[rows[i].teamId]! - i
                     : 0,
                 onTap: () async {
+                  // Misafir takım sayfasına gidemez: kayıt penceresi.
+                  if (await signupGate(context, kind: GateKind.team) ||
+                      !context.mounted) {
+                    return;
+                  }
                   Navigator.push(
                     context,
                     MaterialPageRoute(

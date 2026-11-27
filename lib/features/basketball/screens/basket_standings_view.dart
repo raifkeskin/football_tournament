@@ -1,3 +1,4 @@
+import 'package:football_tournament/features/auth/signup_gate.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/services/app_session.dart';
@@ -96,19 +97,29 @@ class _BasketStandingsViewState extends State<BasketStandingsView> {
                         odd: i.isOdd,
                         onTap: widget.leagueId == null
                             ? null
-                            : () => Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  settings: const RouteSettings(
-                                    name: 'TeamSquadScreen',
+                            : () async {
+                                // Misafir takım sayfasına gidemez.
+                                if (await signupGate(
+                                      context,
+                                      kind: GateKind.team,
+                                    ) ||
+                                    !context.mounted) {
+                                  return;
+                                }
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    settings: const RouteSettings(
+                                      name: 'TeamSquadScreen',
+                                    ),
+                                    builder: (_) => TeamSquadScreen(
+                                      teamId: rows[i].team.id,
+                                      tournamentId: widget.leagueId!,
+                                      teamName: rows[i].team.name,
+                                      teamLogoUrl: rows[i].team.logoUrl,
+                                    ),
                                   ),
-                                  builder: (_) => TeamSquadScreen(
-                                    teamId: rows[i].team.id,
-                                    tournamentId: widget.leagueId!,
-                                    teamName: rows[i].team.name,
-                                    teamLogoUrl: rows[i].team.logoUrl,
-                                  ),
-                                ),
-                              ),
+                                );
+                              },
                       ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),

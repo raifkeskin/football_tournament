@@ -80,6 +80,10 @@ bool weekPagesOn(BuildContext context, NewsItem n) =>
         AppSettings.weekCarouselEnabled.value);
 
 Future<void> openNewsDetail(BuildContext context, NewsItem item) async {
+  // Misafir haber detayına giremez: kayıt penceresi (liste görünür).
+  if (await signupGate(context, kind: GateKind.news) || !context.mounted) {
+    return;
+  }
   // Hafta özeti: sayfalar hazır değilse en çok yarım saniye beklenir; detay
   // ilk sayfayla açılsın, yükleme görünmesin.
   if (weekPagesOn(context, item) && !WeekResultsPages.isReady(item)) {

@@ -1,3 +1,4 @@
+import 'package:football_tournament/features/auth/signup_gate.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import '../../basketball/widgets/basket_home_sections.dart';
 import 'dart:async';
@@ -1057,6 +1058,11 @@ class _HomeDashboardState extends State<HomeDashboard> {
     String logo,
   ) async {
     if (id.isEmpty) return;
+    // Misafir takım sayfasına gidemez: kayıt penceresi.
+    if (await signupGate(context, kind: GateKind.team) ||
+        !mounted) {
+      return;
+    }
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 'TeamSquadScreen'),

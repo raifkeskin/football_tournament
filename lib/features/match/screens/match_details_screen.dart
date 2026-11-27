@@ -278,6 +278,11 @@ class _TeamInfo extends StatelessWidget {
       onTap: teamId.isEmpty
           ? null
           : () async {
+              // Misafir takım sayfasına gidemez: kayıt penceresi.
+              if (await signupGate(context, kind: GateKind.team) ||
+                  !context.mounted) {
+                return;
+              }
               Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   settings: const RouteSettings(name: 'TeamSquadScreen'),
@@ -1609,7 +1614,17 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                             m.status == MatchStatus.live ||
                             m.status == MatchStatus.halftime,
                         open: _streamOpen,
-                        onTap: () => setState(() => _streamOpen = !_streamOpen),
+                        // Misafir: canlı yayın kayıt ister.
+                        onTap: () async {
+                          if (await signupGate(
+                                context,
+                                kind: GateKind.media,
+                              ) ||
+                              !mounted) {
+                            return;
+                          }
+                          setState(() => _streamOpen = !_streamOpen);
+                        },
                       )
                     : showKickoff
                     ? null
@@ -3368,7 +3383,15 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
       final on = selected == i;
       return Expanded(
         child: GestureDetector(
-          onTap: () => setState(() => _section = i),
+          onTap: () async {
+            // Misafir: Fotoğraflar ve Röportaj kayıt ister (Goller açık;
+            // videolar oynatıcıda kayıt ister).
+            if (i != 0 &&
+                await signupGate(context, kind: GateKind.media)) {
+              return;
+            }
+            if (mounted) setState(() => _section = i);
+          },
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 180),
             padding: const EdgeInsets.symmetric(vertical: 8),
@@ -3455,9 +3478,11 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
           (m) => m.mediaType == 'Maç Yayın Linki' && m.url.trim().isNotEmpty,
         );
         // Varsayılan: yayın ya da video varsa Gol Videoları.
-        final section =
-            _section ??
-            (hasStream || videos.isNotEmpty || photos.isEmpty ? 0 : 1);
+        // Misafir hep Goller'de (fotoğraf / röportaj kayıt ister).
+        final section = isGuest(context)
+            ? 0
+            : _section ??
+                  (hasStream || videos.isNotEmpty || photos.isEmpty ? 0 : 1);
         if (_mediaShownSection.value != section) {
           WidgetsBinding.instance.addPostFrameCallback(
             (_) => _mediaShownSection.value = section,
@@ -3703,6 +3728,11 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
           onTap: () async {
+            // Misafir: albüm / video bağlantısı kayıt ister.
+            if (await signupGate(context, kind: GateKind.media) ||
+                !context.mounted) {
+              return;
+            }
             if (isVideo) {
               await openMatchVideo(context, album.url);
               return;

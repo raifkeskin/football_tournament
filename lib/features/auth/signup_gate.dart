@@ -50,7 +50,18 @@ PosterAccess loggedInPosterAccess(BuildContext context) =>
 
 /// Kayıt penceresinin bağlamı: üst görsel, küçük başlık, başlık ve öne
 /// çıkan fayda buna göre değişir; pencerenin geri kalanı her yerde aynı.
-enum GateKind { share, poster, goals, video, player, team, social, profile }
+enum GateKind {
+  share,
+  poster,
+  goals,
+  video,
+  player,
+  team,
+  social,
+  profile,
+  news,
+  media,
+}
 
 class _GateText {
   const _GateText(this.eyebrow, this.title, this.focus);
@@ -90,6 +101,16 @@ const _texts = <GateKind, _GateText>{
     3,
   ),
   GateKind.profile: _GateText('PROFİLİN', 'Profilini sahiplen', 2),
+  GateKind.news: _GateText(
+    'HABERLER',
+    'Haberin devamı kayıtlı üyelere açık',
+    3,
+  ),
+  GateKind.media: _GateText(
+    'MAÇ MEDYASI',
+    'Fotoğraf, röportaj ve canlı yayın kayıtlı üyelere açık',
+    0,
+  ),
 };
 
 const _perks = <(IconData, String)>[
@@ -331,6 +352,8 @@ Widget _defaultHero(GateKind kind) {
     ),
     GateKind.player || GateKind.profile => circle(Icons.badge_rounded),
     GateKind.team => circle(Icons.groups_rounded),
+    GateKind.news => circle(Icons.article_rounded),
+    GateKind.media => circle(Icons.photo_library_rounded),
     GateKind.social => circle(
       Icons.favorite_rounded,
       fg: const Color(0xFFF87171),
