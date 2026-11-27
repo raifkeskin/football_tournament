@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import '../../basketball/widgets/basket_home_sections.dart';
 import 'dart:async';
 import 'dart:convert';
@@ -42,6 +43,7 @@ import '../../match/screens/esame_edit_screen.dart';
 import '../../match/widgets/attendance_card.dart';
 import 'my_week_card.dart';
 import 'home_section_header.dart';
+import 'season_strip.dart';
 import 'season_health_card.dart';
 import '../screens/main_navigator.dart';
 import 'overdue_results_banner.dart';
@@ -49,6 +51,7 @@ import 'referee_home_card.dart';
 import 'unassigned_referees_banner.dart';
 import 'unscheduled_matches_banner.dart';
 import '../../sponsors/sponsor_strip.dart';
+import '../../identity/identity_access.dart';
 import '../../identity/identity_service.dart';
 import '../../identity/verify_prompt_chip.dart';
 import '../../../core/utils/team_name.dart';
@@ -1265,11 +1268,11 @@ class _HomeDashboardState extends State<HomeDashboard> {
     // Sponsor şeridi sabit (menü bantta); selamlama içerikle kayar.
     return Column(
       children: [
-        Padding(
-          padding: EdgeInsets.only(top: top),
-          // Bandın hemen altında dönen sponsor şeridi (sponsor yoksa boş).
-          child: SponsorStrip(leagueId: widget.league.id),
-        ),
+        SizedBox(height: top),
+        // Çok sezonlu turnuva: bandın hemen altında sezon + bölge şeridi.
+        _seasonStrip(data),
+        // Bandın hemen altında dönen sponsor şeridi (sponsor yoksa boş).
+        SponsorStrip(leagueId: widget.league.id),
         // Profesyonel lig skorları: kayan şerit (admin; açılınca herkes).
         ValueListenableBuilder<bool>(
           valueListenable: AppSettings.proScoresEnabled,
@@ -1390,11 +1393,102 @@ class _HomeDashboardState extends State<HomeDashboard> {
     );
   }
 
+  Widget _seasonStrip(_DashData? d) {
+    final g = d == null ? null : _groupId(d);
+    final mine = d == null ? null : _myGroupId(d);
+    final ids = d == null
+        ? <String>[]
+        : (d.groups.keys.toList()..sort(
+            (a, b) => d.groups[a]!.toLowerCase().compareTo(
+              d.groups[b]!.toLowerCase(),
+            ),
+          ));
+    return SeasonStrip(
+      leagueId: widget.league.id,
+      currentGroup: g,
+      groups: [
+        for (final id in ids)
+          SeasonStripGroup(
+            id: id,
+            label: d!.groupRegion[id] ?? d.groups[id]!,
+            teams: d.teams.values.where((t) => t.groupId == id).length,
+            mine: id == mine,
+          ),
+      ],
+      onGroup: (id) {
+        if (mounted) setState(() => _pickedGroupId = id);
+      },
+    );
+  }
+
   /// İnce selamlama: sezon (tek grupta bölge), grup seçici, kimlik çipi ve
   /// cevaplanan katılımın küçük ikonu (eskiden fotoğrafın durduğu yerde).
   Widget _slimGreeting(AppSessionState session, _DashData? data) {
     final group = data == null ? null : _groupId(data);
     final multi = data != null && data.groups.length > 1;
+    // Sezon şeridi kapısı açıkken sezon adı yazılmaz (bant/şerit gösterir);
+    // şerit görünüyorsa grup seçimi de şeritte. Satırda başka bir şey
+    // kalmazsa satır hiç çizilmez (Bu hafta sen bandın altından başlar).
+    final stripGate = SeasonStrip.gateOn(session);
+    final stripShown = SeasonStrip.shows(session, widget.league.id);
+    final groupHere = multi && group != null && !stripShown;
+    if (stripGate) {
+      return ListenableBuilder(
+        listenable: Listenable.merge([
+          AttendanceHomeCard.answered,
+          IdentityService.changes,
+          IdentityAccess.changes,
+          SeasonCategory.changes,
+        ]),
+        builder: (context, _) {
+          final pid = (session.playerId ?? '').trim();
+          final verify =
+              !kIsWeb &&
+              pid.isNotEmpty &&
+              IdentityAccess.visible(session) &&
+              IdentityService.cached(pid) == false;
+          final answered = AttendanceHomeCard.answered.value;
+          final region = group != null && !multi
+              ? data!.groupRegion[group] ?? ''
+              : '';
+          if (!groupHere && !verify && answered == null && region.isEmpty) {
+            return const SizedBox(height: 10);
+          }
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    region,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: _barlow(
+                      size: 12.5,
+                      weight: FontWeight.w600,
+                      color: Colors.white70,
+                    ),
+                  ),
+                ),
+                if (groupHere) ...[
+                  const SizedBox(width: 10),
+                  _groupPicker(data, group),
+                ],
+                if (verify) ...[
+                  const SizedBox(width: 10),
+                  VerifyPromptChip(session: session),
+                ],
+                if (answered != null)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 10),
+                    child: _attendanceIcon(answered),
+                  ),
+              ],
+            ),
+          );
+        },
+      );
+    }
     final sub = [
       if (data != null && data.seasonName.isNotEmpty) data.seasonName,
       if (group != null && !multi) data!.groupRegion[group] ?? '',

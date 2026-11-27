@@ -1597,11 +1597,15 @@ class _TournamentBand extends StatelessWidget {
                           // altında seçilebilir kategori satırı.
                           ? ValueListenableBuilder<int>(
                               valueListenable: SeasonCategory.changes,
+                              // Sezon şeridi açıksa seçim ana sayfadaki
+                              // şeritte; bantta yalnız turnuva adı.
                               builder: (context, _, _) =>
                                   SeasonCategory.activeCached(
-                                        theme.leagueId,
-                                      ).length <
-                                      2
+                                            theme.leagueId,
+                                          ).length <
+                                          2 ||
+                                      AppSession.of(context).value.isAdmin ||
+                                      AppSettings.seasonStripEnabled.value
                                   ? _BandTitle(_trUpper(theme.name))
                                   : Column(
                                       mainAxisSize: MainAxisSize.min,

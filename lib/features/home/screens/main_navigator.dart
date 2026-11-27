@@ -994,7 +994,11 @@ class _MenuDrawer extends StatelessWidget {
                         videoCount: videoCount,
                         onPick: (id) => onPickLeague?.call(id),
                       ),
-                      if (theme != null)
+                      // Sezon şeridi açıksa kategori seçimi yalnız ana
+                      // sayfadaki şeritte (iki yerde olmasın).
+                      if (theme != null &&
+                          !(session.isAdmin ||
+                              AppSettings.seasonStripEnabled.value))
                         SeasonCategoryChips(
                           leagueId: theme.leagueId,
                           accent: accent,
