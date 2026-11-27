@@ -21,6 +21,7 @@ import '../../core/widgets/admin_page.dart';
 import 'poster_background.dart';
 import '../../core/services/app_accent.dart';
 import '../../core/widgets/brand_icons.dart';
+import '../billing/premium_gate.dart';
 
 /// Afişlerin hikâye boyutu (mantıksal); paylaşırken 3x çizilir → 1080×1920.
 /// Gönderi boyutu için [PosterFormat.post].
@@ -91,7 +92,11 @@ Future<bool?> showPosterPreview({
   String Function()? fileNameOf,
   Future<void> Function(BuildContext context, Uint8List png)? instagramPost,
   double minZoom = 1,
-}) {
+}) async {
+  // Premium kilidi (iap_products.premium_features 'posters'); kapalıyken
+  // hiç etkisi yok.
+  if (await premiumGate(context, PremiumFeature.posters)) return null;
+  if (!context.mounted) return null;
   return showDialog<bool>(
     context: context,
     builder: (_) => _PosterPreviewDialog(

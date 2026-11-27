@@ -11,6 +11,7 @@ import '../utils/orientation_lock.dart';
 import 'youtube_player_page.dart' show resetPlayerOrientation;
 import 'admin_page.dart';
 import '../../features/auth/signup_gate.dart';
+import '../../features/billing/premium_gate.dart';
 
 /// Kendi depomuzdaki (yayıncının teslim ettiği) MP4 kesiti tam ekran
 /// oynatır. [endSec] başlangıçtan büyükse o saniyede durur; değilse dosya
@@ -97,6 +98,8 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
     // Misafir: paylaşım kayıt ister.
     if (_c.value.isPlaying && isGuest(context)) await _c.pause();
     if (!mounted || await signupGate(context)) return;
+    if (!mounted) return;
+    if (await premiumGate(context, PremiumFeature.goalVideoShare)) return;
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     final origin = WhatsAppShare.originOf(context);

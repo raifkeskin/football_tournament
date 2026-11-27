@@ -159,6 +159,74 @@ class IapService {
     );
   }
 
+  // ───────────── Premium ─────────────
+
+  /// Premium durumu (has_premium); null = henüz bilinmiyor.
+  final premium = ValueNotifier<bool?>(null);
+  DateTime? _premiumAt;
+
+  /// Premium mi? Kısa süre (5 dk) önbellekten; [force] ile sunucudan.
+  Future<bool> hasPremium({bool force = false}) async {
+    if (_sb.auth.currentUser == null) return false;
+    final at = _premiumAt;
+    if (!force &&
+        premium.value != null &&
+        at != null &&
+        DateTime.now().difference(at) < const Duration(minutes: 5)) {
+      return premium.value!;
+    }
+    try {
+      final v = await _sb.rpc('has_premium') == true;
+      premium.value = v;
+      _premiumAt = DateTime.now();
+      return v;
+    } catch (_) {
+      return premium.value ?? false;
+    }
+  }
+
+  /// Aboneliğin bitişi (kendi satırı; yoksa null).
+  Future<DateTime?> premiumExpiry() async {
+    final uid = _sb.auth.currentUser?.id;
+    if (uid == null) return null;
+    final rows = await _sb
+        .from('premium_subscriptions')
+        .select('expires_at')
+        .eq('user_id', uid)
+        .inFilter('status', ['active', 'grace'])
+        .order('expires_at', ascending: false)
+        .limit(1);
+    if (rows.isEmpty) return null;
+    return DateTime.tryParse('${rows.first['expires_at']}')?.toLocal();
+  }
+
+  /// Mağazadaki premium abonelikleri (dönem: month / year).
+  Future<List<(ProductDetails, String)>> premiumProducts() async {
+    final ids = AppSettings.iapPremiumProducts.value;
+    if (ids.isEmpty || !await InAppPurchase.instance.isAvailable()) {
+      return const [];
+    }
+    final res = await InAppPurchase.instance.queryProductDetails(
+      ids.keys.toSet(),
+    );
+    final out = [
+      for (final p in res.productDetails)
+        if (ids[p.id] != null) (p, ids[p.id]!),
+    ]..sort((a, b) => b.$2.compareTo(a.$2)); // year önce
+    return out;
+  }
+
+  Future<void> buyPremium(ProductDetails p) =>
+      InAppPurchase.instance.buyNonConsumable(
+        purchaseParam: PurchaseParam(
+          productDetails: p,
+          applicationUserName: _sb.auth.currentUser?.id,
+        ),
+      );
+
+  /// Satın Alımları Geri Yükle (cihazı değiştiren / uygulamayı silen).
+  Future<void> restore() => InAppPurchase.instance.restorePurchases();
+
   Future<void> _onPurchases(List<PurchaseDetails> list) async {
     for (final p in list) {
       switch (p.status) {
@@ -204,12 +272,30 @@ class IapService {
       final data = res.data;
       if (data is Map && data['ok'] == true) {
         await _complete(p);
-        if (isPack) await prefs.remove('$_seasonKey${p.productID}');
-        _events.add(IapEvent('success', seasonId: seasonId));
+        if (isPack) {
+          await prefs.remove('$_seasonKey${p.productID}');
+        } else {
+          await hasPremium(force: true);
+        }
+        _events.add(
+          IapEvent(isPack ? 'success' : 'premium', seasonId: seasonId),
+        );
       } else {
         _events.add(IapEvent('error', message: 'Ödeme doğrulanamadı.'));
       }
-    } on FunctionException catch (_) {
+    } on FunctionException catch (e) {
+      final d = e.details;
+      if (e.status == 403 && d is Map && d['error'] == 'other_user') {
+        // Mağaza hesabındaki satın alma başka bir uygulama hesabına ait.
+        await _complete(p);
+        _events.add(
+          IapEvent(
+            'error',
+            message: 'Bu satın alma başka bir hesaba ait.',
+          ),
+        );
+        return;
+      }
       // Geçici hata: işlem bitirilmez, uygulama açılınca yeniden denenir.
       _events.add(
         IapEvent(

@@ -45,6 +45,7 @@ import '../../admin_panel/admin_panel_screen.dart';
 import '../../invite/invite_friend.dart';
 import '../../../core/services/menu_v2.dart';
 import '../../../core/utils/string_utils.dart';
+import '../../billing/premium_screen.dart';
 
 /// Sol yan menü (Drawer) ile ana ekranlar arasında geçiş.
 class MainNavigator extends StatefulWidget {
@@ -844,6 +845,26 @@ class _MenuDrawer extends StatelessWidget {
                                 },
                               ),
                             ),
+                          if (PremiumScreen.visible(session))
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: _tile(
+                                icon: Icons.workspace_premium_rounded,
+                                label: 'Premium',
+                                colors: const [
+                                  Color(0xFFFCD34D),
+                                  Color(0xFFD97706),
+                                ],
+                                accent: accent,
+                                selected: false,
+                                onTap: () {
+                                  final nav = Navigator.of(context);
+                                  final ctx = nav.context;
+                                  nav.pop(); // çekmeceyi kapat
+                                  PremiumScreen.open(ctx);
+                                },
+                              ),
+                            ),
                           if (loggedIn && RosterAddAccess.visible(session))
                             _rosterAddTile(context),
                           // Turnuva Teması: vurgu rengi seçili turnuvadan
@@ -1083,6 +1104,17 @@ class _MenuDrawer extends StatelessWidget {
                             final ctx = nav.context;
                             nav.pop(); // çekmeceyi kapat
                             InviteFriend.open(ctx);
+                          },
+                        ),
+                      if (PremiumScreen.visible(session))
+                        _row(
+                          icon: Icons.workspace_premium_rounded,
+                          label: 'Premium',
+                          onTap: () {
+                            final nav = Navigator.of(context);
+                            final ctx = nav.context;
+                            nav.pop(); // çekmeceyi kapat
+                            PremiumScreen.open(ctx);
                           },
                         ),
                       if (theme != null &&
