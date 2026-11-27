@@ -1,3 +1,4 @@
+import '../match/utils/season_match_settings.dart';
 import 'package:flutter/material.dart';
 
 import '../home/widgets/home_section_header.dart';
@@ -490,9 +491,15 @@ class _TournamentRecordsScreenState extends State<TournamentRecordsScreen> {
       widget.initial ?? TournamentRecords.cached(widget.seasonId);
   int _tab = 0;
 
+  /// Sezonda maçın adamı tutulmuyorsa MAÇIN OYUNCUSU listesi yok.
+  late bool _motm = SeasonMotm.cached(widget.seasonId) ?? true;
+
   @override
   void initState() {
     super.initState();
+    SeasonMotm.tracked(widget.seasonId).then((v) {
+      if (mounted && v != _motm) setState(() => _motm = v);
+    });
     TournamentRecords.fetch(widget.seasonId)
         .then((d) {
           if (mounted && d != null) setState(() => _d = d);
@@ -774,7 +781,7 @@ class _TournamentRecordsScreenState extends State<TournamentRecordsScreen> {
       _rows(goals, from: 3),
       _title('ASİST'),
       if (assists.isEmpty) _empty('Henüz asist yok.') else _rows(assists),
-      if (motm.isNotEmpty) ...[_title('MAÇIN OYUNCUSU'), _rows(motm)],
+      if (_motm && motm.isNotEmpty) ...[_title('MAÇIN OYUNCUSU'), _rows(motm)],
     ];
   }
 

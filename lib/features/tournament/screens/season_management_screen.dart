@@ -193,6 +193,7 @@ class SeasonManagementScreen extends StatelessWidget {
     var isDefault = season?.isDefault ?? false;
     var isDoubleRound = season?.isDoubleRound ?? false;
     var trackGoalMinutes = season?.trackGoalMinutes ?? true;
+    var motmTracked = season?.motmTracked ?? true;
     var assistantReferees = season?.assistantReferees ?? true;
     var liveStreamEnabled = season?.liveStreamEnabled ?? true;
     var broadcasterEnabled = season?.broadcasterEnabled ?? true;
@@ -327,6 +328,7 @@ class SeasonManagementScreen extends StatelessWidget {
         isDefault: isDefault,
         isDoubleRound: isDoubleRound,
         trackGoalMinutes: trackGoalMinutes,
+        motmTracked: motmTracked,
         assistantReferees: assistantReferees,
         liveStreamEnabled: liveStreamEnabled,
         broadcasterEnabled: broadcasterEnabled,
@@ -687,6 +689,18 @@ class SeasonManagementScreen extends StatelessWidget {
                                 trackGoalMinutes,
                                 (v) =>
                                     setSheetState(() => trackGoalMinutes = v),
+                              ),
+                            if (!basket)
+                              switchRow(
+                                Icons.star_outline_rounded,
+                                'Maçın Adamı',
+                                motmTracked
+                                    ? 'Maçın adamı seçilir, istatistiklerde '
+                                          'görünür'
+                                    : 'Tutulmaz: istatistik ekranlarında '
+                                          'gösterilmez',
+                                motmTracked,
+                                (v) => setSheetState(() => motmTracked = v),
                               ),
                             if (bulkOn &&
                                 RefereeService.enabledFor(

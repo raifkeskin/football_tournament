@@ -1,3 +1,4 @@
+import '../../match/utils/season_match_settings.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -468,9 +469,15 @@ class _StatsTabsState extends State<_StatsTabs> {
 
   String get _suspendedKey => '${widget.seasonId}|${widget.groupId ?? ''}';
 
+  /// Sezonda maçın adamı tutulmuyorsa (motm_tracked) sekmesi yok.
+  late bool _motm = SeasonMotm.cached(widget.seasonId) ?? true;
+
   @override
   void initState() {
     super.initState();
+    SeasonMotm.tracked(widget.seasonId).then((v) {
+      if (mounted && v != _motm) setState(() => _motm = v);
+    });
     _suspended = _suspendedCache[_suspendedKey] ?? const [];
     _penaltySub = PenaltyService()
         .watchActivePenaltiesByPlayerId(widget.seasonId)
@@ -780,7 +787,8 @@ class _StatsTabsState extends State<_StatsTabs> {
     }
   }
 
-  /// Turnuvada hiç maçın adamı seçilmediyse o sekme gösterilmez; Cezalı
+  /// Turnuvada hiç maçın adamı seçilmediyse ya da sezonda maçın adamı
+  /// tutulmuyorsa o sekme gösterilmez; Cezalı
   /// yalnız süren ceza varken (açılana dek yalnız admine) görünür.
   List<_Category> get _visible {
     final suspended =
@@ -790,7 +798,7 @@ class _StatsTabsState extends State<_StatsTabs> {
     return [
       for (final c in _categories)
         if (identical(c, _categories[2])
-            ? widget.stats.any((s) => s.manOfTheMatch > 0)
+            ? _motm && widget.stats.any((s) => s.manOfTheMatch > 0)
             : identical(c, _categories[4])
             ? suspended
             : true)
