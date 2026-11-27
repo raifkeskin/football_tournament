@@ -74,6 +74,7 @@ class AppSettings {
   static const _kMyTeamMenu = 'my_team_menu_enabled';
   static const _kBellInMenu = 'bell_in_menu_enabled';
   static const _kSeasonStrip = 'season_strip_enabled';
+  static const _kFollowCard = 'follow_card_enabled';
   static const _kMatchBundle = 'match_bundle_enabled';
   static const _kMyWeekPoster = 'my_week_poster_enabled';
   static const _kTeamPoster = 'team_result_poster_enabled';
@@ -360,6 +361,10 @@ class AppSettings {
   /// kalkar); kapalıyken yalnız admin.
   static final seasonStripEnabled = ValueNotifier<bool>(false);
 
+  /// Ana sayfada Takip Ettiklerim kartı (sıradaki maç kartı yalnız takım
+  /// sorumlusuna); kapalıyken yalnız admin.
+  static final followCardEnabled = ValueNotifier<bool>(false);
+
   /// Maç detayı tek istekte (match_detail_bundle) herkese açık mı (admin
   /// her zaman kullanır). Sorun çıkarsa kapatılır, eski okuma yoluna döner.
   static final matchBundleEnabled = ValueNotifier<bool>(false);
@@ -584,6 +589,8 @@ class AppSettings {
           bellInMenuEnabled.value = r['value'] == true;
         } else if (r['key'] == _kSeasonStrip) {
           seasonStripEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kFollowCard) {
+          followCardEnabled.value = r['value'] == true;
         } else if (r['key'] == _kMatchBundle) {
           matchBundleEnabled.value = r['value'] == true;
         } else if (r['key'] == _kMyWeekPoster) {
