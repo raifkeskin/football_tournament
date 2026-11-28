@@ -1,5 +1,6 @@
 import '../../basketball/services/basketball_service.dart';
 import '../../basketball/screens/basket_player_screen.dart';
+import '../../basketball/widgets/basket_team_season_stats.dart';
 import 'package:football_tournament/core/services/season_category.dart';
 import '../../identity/id_card_reader.dart';
 import '../../../core/utils/friendly_error.dart';
@@ -1104,6 +1105,23 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
   int _tab = 0;
   String? _selectedPosition;
 
+  /// Seçili sezon basketbol mu: mevki sekmeleri yok (tek liste), İstatistik
+  /// basketbol istatistiği, oyuncuya dokununca basketbolcu kartı.
+  String? _basketFor;
+  bool _isBasket = false;
+
+  void _checkBasket(String seasonId) {
+    if (_basketFor == seasonId) return;
+    _basketFor = seasonId;
+    BasketballService.isBasketballSeason(seasonId).then((v) {
+      if (!mounted || _basketFor != seasonId || v == _isBasket) return;
+      setState(() {
+        _isBasket = v;
+        if (v) _selectedPosition = null;
+      });
+    });
+  }
+
   /// Takım renkleri (üst bandın zemini) ve takım sorumlusunun adı; bir kez
   /// okunur.
   /// Kadro satırlarındaki forma yuvarlakları için takım renkleri.
@@ -1832,7 +1850,7 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
     // Basketbol sezonunda basketbolcu kartı (mevki sahası, futbol
     // istatistiği yok).
     final season = (_selectedTournamentId ?? widget.tournamentId).trim();
-    if (await BasketballService.isBasketballSeason(season)) {
+    if (_isBasket || await BasketballService.isBasketballSeason(season)) {
       if (!mounted) return;
       final parts = rosterPlayer.name.trim().split(RegExp(r'\s+'));
       final surname = parts.length > 1 ? parts.removeLast() : '';
@@ -2163,7 +2181,10 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
         : (_teamTournaments.isEmpty && widgetTournamentId.isNotEmpty
               ? widgetTournamentId
               : null);
-    if (effectiveTournamentId != null) _ensureAgeRules(effectiveTournamentId);
+    if (effectiveTournamentId != null) {
+      _ensureAgeRules(effectiveTournamentId);
+      _checkBasket(effectiveTournamentId);
+    }
     final Stream<List<PlayerModel>>? playersStream =
         effectiveTournamentId == null
         ? null
@@ -2298,7 +2319,8 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                                               p.name.toLowerCase().contains(q),
                                         )
                                         .toList();
-                              final players = _selectedPosition == null
+                              final players =
+                                  _selectedPosition == null || _isBasket
                                   ? searchedPlayers
                                   : searchedPlayers
                                         .where(
@@ -2458,7 +2480,8 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                                             seasonId: effectiveTournamentId,
                                             teamId: widget.teamId,
                                           ),
-                                        if (_tab == 0) ...[
+                                        // Basketbolda mevki sekmeleri yok.
+                                        if (_tab == 0 && !_isBasket) ...[
                                           const SizedBox(height: 8),
                                           _positionFilter(allPlayers),
                                         ],
@@ -2473,7 +2496,15 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                                             teamId: widget.teamId,
                                             teamName: titleTeam,
                                           ),
-                                        if (_tab == 2)
+                                        if (_tab == 2 && _isBasket)
+                                          BasketTeamSeasonStats(
+                                            key: ValueKey(
+                                              effectiveTournamentId,
+                                            ),
+                                            seasonId: effectiveTournamentId,
+                                            teamId: widget.teamId,
+                                          )
+                                        else if (_tab == 2)
                                           TeamStatsTab(
                                             seasonId: effectiveTournamentId,
                                             teamId: widget.teamId,
@@ -2511,7 +2542,11 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                                             )
                                           else
                                             for (final section
-                                                in _positionSections(players))
+                                                in _isBasket
+                                                    ? _jerseySection(players)
+                                                    : _positionSections(
+                                                        players,
+                                                      ))
                                               _SquadSection(
                                                 title: section.key,
                                                 count: section.value.length,
@@ -5522,6 +5557,19 @@ String _positionGroup(PlayerModel p) {
     return 'Orta Saha';
   }
   return _unknownPosition;
+}
+
+/// Basketbol: mevki grubu yok; tek "Kadro" bölümü, forma numarasına göre.
+List<MapEntry<String, List<PlayerModel>>> _jerseySection(
+  List<PlayerModel> players,
+) {
+  int no(PlayerModel p) => int.tryParse((p.number ?? '').trim()) ?? 1000;
+  final list = [...players]
+    ..sort((a, b) {
+      final c = no(a).compareTo(no(b));
+      return c != 0 ? c : a.name.compareTo(b.name);
+    });
+  return [MapEntry('Kadro', list)];
 }
 
 /// Mevkiye göre bölümler; bölüm içinde forma numarası olanlar önce.

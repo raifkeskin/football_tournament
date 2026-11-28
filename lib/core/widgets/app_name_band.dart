@@ -284,7 +284,12 @@ class AppNameBand extends StatelessWidget {
                     child: Row(
                       children: [
                         const Expanded(child: SizedBox()),
-                        center,
+                        // Bant Scaffold dışında: Material yoksa yazılar sarı
+                        // çift alt çizgi ve yedek yazı tipiyle çıkar.
+                        Material(
+                          type: MaterialType.transparency,
+                          child: center,
+                        ),
                         Expanded(
                           child: Align(
                             alignment: Alignment.centerRight,

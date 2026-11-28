@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/services/app_session.dart';
 import '../../../core/utils/realtime_signal.dart';
+import '../../../core/utils/string_utils.dart';
 import '../../../core/utils/resilient_stream.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/web_safe_image.dart';
@@ -1041,28 +1042,41 @@ class _BoxScoreTableState extends State<BoxScoreTable> {
         p.name,
         p.surname,
       ].where((x) => x.isNotEmpty).map((x) => x.characters.first).join();
-      return Container(
-        width: 30,
-        height: 30,
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: teamColor,
-          border: Border.all(color: Colors.white24, width: 1.5),
+      // Fotoğrafa dokununca basketbolcu kartı (satıra dokununca ayrıntı açılır).
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => BasketPlayerScreen.open(context, p),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Container(
+            width: 30,
+            height: 30,
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: teamColor,
+              border: Border.all(color: Colors.white24, width: 1.5),
+            ),
+            alignment: Alignment.center,
+            child: url.isNotEmpty
+                ? WebSafeImage(
+                    url: url,
+                    width: 30,
+                    height: 30,
+                    fit: BoxFit.cover,
+                  )
+                : Text(
+                    initials.trUpper,
+                    style: TextStyle(
+                      color: teamColor.computeLuminance() > 0.6
+                          ? const Color(0xFF0F172A)
+                          : Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+          ),
         ),
-        alignment: Alignment.center,
-        child: url.isNotEmpty
-            ? WebSafeImage(url: url, width: 30, height: 30, fit: BoxFit.cover)
-            : Text(
-                initials.toUpperCase(),
-                style: TextStyle(
-                  color: teamColor.computeLuminance() > 0.6
-                      ? const Color(0xFF0F172A)
-                      : Colors.white,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
       );
     }
 
@@ -1586,7 +1600,7 @@ class _TournamentBandTitleState extends State<_TournamentBandTitle> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  (info?.$1 ?? '').toUpperCase(),
+                  (info?.$1 ?? '').trUpper,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(

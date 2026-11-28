@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/services/photo_cutouts.dart';
+import '../../../core/utils/string_utils.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../screens/basket_match_screen.dart';
@@ -236,6 +237,10 @@ class _Marker extends StatelessWidget {
   final int points;
   final bool showPoints;
 
+  static const _nameShadow = [
+    Shadow(color: Colors.black87, blurRadius: 3, offset: Offset(0, 1)),
+  ];
+
   @override
   Widget build(BuildContext context) {
     PhotoCutouts.ensureLoaded();
@@ -345,21 +350,44 @@ class _Marker extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 3),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.6),
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Text(
-              player.shortName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-              ),
+          // Futbol dizilişiyle aynı: ad kalın, altında soyad ince büyük harf.
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 96),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (player.name.trim().isNotEmpty)
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      player.name.trim(),
+                      maxLines: 1,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        height: 1.1,
+                        shadows: _nameShadow,
+                      ),
+                    ),
+                  ),
+                if (player.surname.trim().isNotEmpty)
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      player.surname.trim().trUpper,
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.92),
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w400,
+                        height: 1.1,
+                        letterSpacing: 0.2,
+                        shadows: _nameShadow,
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
           const SizedBox(height: 2),
