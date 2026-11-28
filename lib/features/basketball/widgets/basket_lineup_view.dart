@@ -67,7 +67,17 @@ class _BasketLineupViewState extends State<BasketLineupView> {
             selectedBackgroundColor: kAdminAccent.withValues(alpha: 0.35),
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
+        Text(
+          'İLK 5',
+          style: TextStyle(
+            color: kAdminAccent,
+            fontWeight: FontWeight.w800,
+            fontSize: 12,
+            letterSpacing: 0.8,
+          ),
+        ),
+        const SizedBox(height: 6),
         AspectRatio(
           aspectRatio: 0.94,
           child: LayoutBuilder(

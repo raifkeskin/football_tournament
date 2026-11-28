@@ -102,6 +102,7 @@ class _SeasonStripState extends State<SeasonStrip> {
             behavior: HitTestBehavior.opaque,
             onTap: () => _open(context, list, sel),
             child: Container(
+              width: double.infinity,
               padding: const EdgeInsets.fromLTRB(14, 8, 12, 8),
               decoration: BoxDecoration(
                 gradient: LinearGradient(
@@ -352,33 +353,39 @@ class _Popover extends StatelessWidget {
               Icon(Icons.check_rounded, size: 18, color: accent),
               const SizedBox(width: 6),
             ],
-            Flexible(
-              child: Text(
-                g.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: on
-                      ? Colors.white
-                      : Colors.white.withValues(alpha: 0.9),
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w600,
-                ),
+            // Ad + SENİN solda, takım sayısı hep sağ kenarda hizalı.
+            Expanded(
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      g.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: on
+                            ? Colors.white
+                            : Colors.white.withValues(alpha: 0.9),
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  if (g.mine) ...[
+                    const SizedBox(width: 6),
+                    const Text(
+                      'SENİN',
+                      style: TextStyle(
+                        color: Color(0xFFF5B83D),
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.6,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
-            if (g.mine) ...[
-              const SizedBox(width: 6),
-              const Text(
-                'SENİN',
-                style: TextStyle(
-                  color: Color(0xFFF5B83D),
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.6,
-                ),
-              ),
-            ],
-            const Spacer(),
             if (g.teams > 0)
               Text(
                 '${g.teams} takım',
