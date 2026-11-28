@@ -83,6 +83,7 @@ class AppSettings {
   static const _kNewsComments = 'news_comments_enabled';
   static const _kSeasonHealth = 'season_health_enabled';
   static const _kConsentPreviewUsers = 'consent_preview_users';
+  static const _kStandingsGoalDiff = 'standings_goal_diff_seasons';
 
   /// Gizli turnuva özelliği. Kapalıyken "Turnuva Kodu Gir" ve "Gizli turnuva"
   /// alanları gizlenir; veritabanı da tüm turnuvaları herkese açar.
@@ -388,6 +389,11 @@ class AppSettings {
   /// consent_preview_on() aynı listeyi kullanır.
   static final consentPreviewUsers = ValueNotifier<Set<String>>({});
 
+  /// Puan durumunda eşitlikte genel averaj önce gelen sezonlar (tek devreli
+  /// turnuva): puan → genel averaj → ikili maç → atılan gol. Listede
+  /// olmayan sezonda ikili averaj önce. Sunucuda my_week aynı listeye bakar.
+  static final standingsGoalDiffSeasons = ValueNotifier<Set<String>>({});
+
   /// Oyuncu kartındaki "Mevki" sekmesi (asıl mevki + oynayabildiği en çok 3
   /// mevki) herkese açık mı; kapalıyken yalnız admin görür. Veritabanı da
   /// kaydı aynı anahtarla açar (`positions_tab_allowed`).
@@ -472,6 +478,12 @@ class AppSettings {
           newsCommentsEnabled.value = r['value'] == true;
         } else if (r['key'] == _kSeasonHealth) {
           seasonHealthEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kStandingsGoalDiff) {
+          final v = r['value'];
+          standingsGoalDiffSeasons.value = {
+            if (v is List)
+              for (final x in v) x.toString(),
+          };
         } else if (r['key'] == _kConsentPreviewUsers) {
           final v = r['value'];
           consentPreviewUsers.value = {
