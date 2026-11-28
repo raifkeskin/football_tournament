@@ -1,4 +1,3 @@
-import 'package:football_tournament/features/auth/signup_gate.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/services/app_session.dart';
@@ -98,14 +97,6 @@ class _BasketStandingsViewState extends State<BasketStandingsView> {
                         onTap: widget.leagueId == null
                             ? null
                             : () async {
-                                // Misafir takım sayfasına gidemez.
-                                if (await signupGate(
-                                      context,
-                                      kind: GateKind.team,
-                                    ) ||
-                                    !context.mounted) {
-                                  return;
-                                }
                                 Navigator.of(context).push(
                                   MaterialPageRoute<void>(
                                     settings: const RouteSettings(

@@ -229,6 +229,9 @@ class NewsTalkService {
     _blocks = null;
   }
 
+  /// Engel listesi başka yerden (gol yorumları) değişince yeniden okunur.
+  static void forgetBlocks() => _blocks = null;
+
   static Future<void> unblock(String userId) async {
     await _sb.rpc('news_comment_unblock', params: {'p_user_id': userId});
     _blocks = null;

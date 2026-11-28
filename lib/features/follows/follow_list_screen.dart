@@ -1,4 +1,3 @@
-import 'package:football_tournament/features/auth/signup_gate.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -118,11 +117,6 @@ class _FollowListScreenState extends State<FollowListScreen> {
   }
 
   Future<void> _openTeam(_Item t) async {
-    // Misafir takım sayfasına gidemez: kayıt penceresi.
-    if (await signupGate(context, kind: GateKind.team) ||
-        !mounted) {
-      return;
-    }
     String? seasonId;
     try {
       final row = await _sb

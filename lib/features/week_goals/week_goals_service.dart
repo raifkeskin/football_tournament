@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/services/app_session.dart';
 import '../../core/services/app_settings.dart';
+import '../news/news_talk.dart';
 
 /// Haftanın Golleri: turnuvanın son 7 günündeki MP4 hikâye kesiti hazır
 /// golleri (week_goals RPC), beğeni ve yorumlar.
@@ -197,7 +198,13 @@ class WeekGoalsService {
         .eq('highlight_id', highlightId)
         .order('created_at', ascending: false)
         .limit(200);
-    return [for (final r in rows) GoalComment.fromMap(r)];
+    // Engellediğim kişilerin yorumları görünmez (haber yorumlarıyla ortak
+    // engel listesi).
+    final blocked = await NewsTalkService.blocks();
+    return [
+      for (final r in rows)
+        if (!blocked.containsKey('${r['user_id']}')) GoalComment.fromMap(r),
+    ];
   }
 
   /// Dönen: 'published' ya da 'pending' (onaya düştü).
@@ -220,6 +227,13 @@ class WeekGoalsService {
       g.comments--;
       changes.value++;
     }
+  }
+
+  /// Yorumun yazarını engeller (yorumları artık görünmez); yorum ayrıca
+  /// şikâyet edilir.
+  static Future<void> block(GoalComment c) async {
+    await _db.rpc('goal_comment_block', params: {'p_comment_id': c.id});
+    NewsTalkService.forgetBlocks();
   }
 
   static Future<void> report(GoalComment c) =>

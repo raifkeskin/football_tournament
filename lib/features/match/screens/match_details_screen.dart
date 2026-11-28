@@ -278,11 +278,6 @@ class _TeamInfo extends StatelessWidget {
       onTap: teamId.isEmpty
           ? null
           : () async {
-              // Misafir takım sayfasına gidemez: kayıt penceresi.
-              if (await signupGate(context, kind: GateKind.team) ||
-                  !context.mounted) {
-                return;
-              }
               Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   settings: const RouteSettings(name: 'TeamSquadScreen'),
@@ -1614,15 +1609,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                             m.status == MatchStatus.live ||
                             m.status == MatchStatus.halftime,
                         open: _streamOpen,
-                        // Misafir: canlı yayın kayıt ister.
                         onTap: () async {
-                          if (await signupGate(
-                                context,
-                                kind: GateKind.media,
-                              ) ||
-                              !mounted) {
-                            return;
-                          }
                           setState(() => _streamOpen = !_streamOpen);
                         },
                       )
@@ -3384,8 +3371,8 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
       return Expanded(
         child: GestureDetector(
           onTap: () async {
-            // Misafir: Fotoğraflar ve Röportaj kayıt ister (Goller açık;
-            // videolar oynatıcıda kayıt ister).
+            // Misafir: Fotoğraflar kayıt ister (gol videoları oynatıcıda
+            // kayıt ister).
             if (i != 0 &&
                 await signupGate(context, kind: GateKind.media)) {
               return;
@@ -3728,8 +3715,8 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
           onTap: () async {
-            // Misafir: albüm / video bağlantısı kayıt ister.
-            if (await signupGate(context, kind: GateKind.media) ||
+            // Misafir: fotoğraf albümü kayıt ister (video / röportaj açık).
+            if ((!isVideo && await signupGate(context, kind: GateKind.media)) ||
                 !context.mounted) {
               return;
             }

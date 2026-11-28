@@ -1,4 +1,3 @@
-import 'package:football_tournament/features/auth/signup_gate.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/utils/team_colors.dart';
@@ -199,11 +198,6 @@ class _Side extends StatelessWidget {
       onTap: t == null
           ? null
           : () async {
-              // Misafir takım sayfasına gidemez: kayıt penceresi.
-              if (await signupGate(context, kind: GateKind.team) ||
-                  !context.mounted) {
-                return;
-              }
               Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   settings: const RouteSettings(name: 'TeamSquadScreen'),

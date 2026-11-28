@@ -127,6 +127,19 @@ class _CommentsSheetState extends State<_CommentsSheet> {
                 ),
                 onTap: () => Navigator.pop(ctx, 'report'),
               ),
+            if (!mine)
+              ListTile(
+                leading: const Icon(Icons.block, color: Colors.white),
+                title: const Text(
+                  'Kullanıcıyı Engelle',
+                  style: TextStyle(color: Colors.white),
+                ),
+                subtitle: const Text(
+                  'Yorumlarını artık görmezsin; yorum ayrıca şikâyet edilir.',
+                  style: TextStyle(color: Colors.white60, fontSize: 12),
+                ),
+                onTap: () => Navigator.pop(ctx, 'block'),
+              ),
           ],
         ),
       ),
@@ -137,6 +150,12 @@ class _CommentsSheetState extends State<_CommentsSheet> {
       if (choice == 'delete') {
         await WeekGoalsService.deleteComment(widget.goal, c);
         await _load();
+      } else if (choice == 'block') {
+        await WeekGoalsService.block(c);
+        await _load();
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Kullanıcı engellendi.')),
+        );
       } else {
         await WeekGoalsService.report(c);
         messenger.showSnackBar(
