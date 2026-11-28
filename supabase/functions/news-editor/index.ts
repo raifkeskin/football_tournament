@@ -7,6 +7,8 @@
 //    uyuşmazsa bir kez daha denenir, yine olmazsa haber değişmez.
 //  * Elle düzenlenmiş manşet / metin ve aynı veriyle yeniden üretim korunur.
 //  * Deneme: {match_id, kind: "pre"|"post", model, dry_run: true} metni yazmadan döndürür.
+//  * Günün maçları (day_preview, 2+ maç): tek paragraf toplu ön haber; üç
+//    editör üslubu tarihe göre sırayla döner. Deneme: {news_id, dry_run: true}.
 // deno-lint-ignore-file no-explicit-any
 
 import { createClient } from "jsr:@supabase/supabase-js@2.118.0";
@@ -240,7 +242,7 @@ async function buildPack(matchId: string, kind: "pre" | "post") {
         durum: w.description ?? null,
       };
     }
-    return { pack, season: m.season_id, matchRow: m, names, closing: null as string | null };
+    return { pack, season: m.season_id, matchRow: m, names, closing: null as string | null, tableBefore, all };
   }
 
   // Maç sonrası: olaylar ve sonuç
@@ -329,7 +331,112 @@ async function buildPack(matchId: string, kind: "pre" | "post") {
   };
   pack.takim_1.sonraki_mac = next(hId);
   pack.takim_2.sonraki_mac = next(aId);
-  return { pack, season: m.season_id, matchRow: m, names, closing: closingLine(m, hn, an, evs, all) };
+  return { pack, season: m.season_id, matchRow: m, names, closing: closingLine(m, hn, an, evs, all), tableBefore, all };
+}
+
+// --- Günün maçları (toplu ön haber) ------------------------------------------
+
+/** Üç editör üslubu; maç gününün tarihine göre sırayla döner. */
+const DAY_STYLES = [
+  "Sade bülten: ölçülü, bilgi veren, kısa cümleli gazete bülteni dili.",
+  "Heyecanlı spor sayfası: canlı, temposu yüksek spor sayfası dili (abartı ve uydurma olmadan).",
+  "İstatistik ağırlıklı: sayılarla konuşan, sıralama, puan, averaj ve seri vurgulu analiz dili.",
+];
+
+function dayStyle(date: string): number {
+  const t = Date.parse(date + "T12:00:00Z");
+  return Number.isFinite(t) ? Math.floor(t / 86400000) % DAY_STYLES.length : 0;
+}
+
+async function buildDayPack(news: any) {
+  const d = news.auto_data ?? {};
+  const ids: string[] = (d.matches ?? []).map((x: any) => x.match_id).filter(Boolean);
+  if (ids.length < 2) return null;
+  const built = [];
+  for (const id of ids) {
+    const b = await buildPack(id, "pre");
+    if (!b) return null;
+    built.push(b);
+  }
+  const b0 = built[0];
+  const week = Number(d.week ?? b0.matchRow.week);
+  const date = String(d.date ?? b0.matchRow.match_date ?? "");
+  const all: any[] = b0.all;
+  const names: Map<string, string> = b0.names;
+  const today = new Set(ids);
+
+  // Grup başına puan durumu (maçlar farklı gruplardaysa her biri ayrı).
+  const tables = new Map<string, any>();
+  for (const b of built) {
+    const g = b.matchRow.group_id ?? "-";
+    if (tables.has(g)) continue;
+    tables.set(g, b.tableBefore.map((r: any) => ({
+      sira: r.sira, takim: r.n, oynanan: r.o, puan: r.p, averaj: r.g - r.b,
+    })));
+  }
+
+  // Cezalı oyuncular (bugün oynayan takımlarda, süren onaylı ceza).
+  const teamIds = [...new Set(built.flatMap((b) => [b.matchRow.home_team_id, b.matchRow.away_team_id]))];
+  const cezalilar: any[] = [];
+  const { data: pens } = await admin.from("player_penalties")
+    .select("player_id, remaining_matches, players(name, surname)")
+    .eq("season_id", b0.season).eq("status", "approved").eq("is_active", true);
+  if ((pens ?? []).length) {
+    const { data: stp } = await admin.from("season_team_players")
+      .select("player_id, team_id").eq("season_id", b0.season)
+      .in("player_id", (pens ?? []).map((x: any) => x.player_id));
+    const teamOf = new Map((stp ?? []).map((x: any) => [x.player_id, x.team_id]));
+    for (const x of pens ?? []) {
+      const tid = teamOf.get(x.player_id);
+      if (!tid || !teamIds.includes(tid)) continue;
+      const pl = (x as any).players;
+      cezalilar.push({
+        oyuncu: `${pl?.name ?? ""} ${pl?.surname ?? ""}`.trim(),
+        takim: names.get(tid) ?? "",
+        kalan_ceza_maci: x.remaining_matches ?? null,
+      });
+    }
+  }
+
+  const style = dayStyle(date);
+  const pack: any = {
+    turnuva: b0.pack.turnuva,
+    sezon: b0.pack.sezon,
+    gun: dateText(date, null),
+    hafta: week,
+    toplam_hafta: b0.pack.mac.toplam_hafta,
+    mac_sayisi: built.length,
+    maclar: built.map((b) => ({
+      saat: b.matchRow.match_time ? String(b.matchRow.match_time).slice(0, 5) : null,
+      saha: b.pack.mac.saha,
+      takim_1: {
+        ad: b.pack.takim_1.ad,
+        puan_durumu: b.pack.takim_1.puan_durumu_maci_oncesi,
+        seri: b.pack.takim_1.seri,
+        son_maclar: b.pack.takim_1.son_maclar.slice(0, 3),
+      },
+      takim_2: {
+        ad: b.pack.takim_2.ad,
+        puan_durumu: b.pack.takim_2.puan_durumu_maci_oncesi,
+        seri: b.pack.takim_2.seri,
+        son_maclar: b.pack.takim_2.son_maclar.slice(0, 3),
+      },
+      onceki_karsilasmalar: b.pack.onceki_karsilasmalar.slice(0, 3),
+    })),
+    puan_durumu: tables.size === 1 ? [...tables.values()][0] : [...tables.values()],
+    gol_krallari: b0.pack.gol_krallari_maci_oncesi,
+    bu_hafta_ertelenen_maclar: all
+      .filter((x) => x.week === week && x.status === "postponed")
+      .map((x) => `${names.get(x.home_team_id) ?? ""} - ${names.get(x.away_team_id) ?? ""}`),
+    bu_haftanin_baska_gunlerdeki_maclari: all
+      .filter((x) => x.week === week && !today.has(x.id) && x.status !== "postponed" && x.status !== "cancelled" && x.match_date && x.match_date !== date)
+      .map((x) => ({
+        tarih: dateText(x.match_date, x.match_time),
+        mac: `${names.get(x.home_team_id) ?? ""} - ${names.get(x.away_team_id) ?? ""}`,
+      })),
+    cezalilar,
+  };
+  return { pack, style, season: b0.season, matchId: ids[0] };
 }
 
 // --- Kapanış cümlesi ---------------------------------------------------------
@@ -417,7 +524,19 @@ const SCHEMA = {
   required: ["manset", "spot", "paragraflar"],
 };
 
-async function gemini(model: "flash" | "pro", kind: "pre" | "post", pack: any) {
+const SYSTEM_DAY = `Sen Türkiye spor basınında deneyimli bir yayın editörüsün. Amatör bir turnuvanın MAÇ GÜNÜ için TOPLU ÖN HABER yazıyorsun (maçlar henüz oynanmadı). Sana JSON olarak günün maçları ve turnuva verisi verilecek.
+Kurallar:
+- Tek paragraf, 3-5 cümle. Sırasıyla: 1) günün çerçevesi (kaç maç, kaçıncı hafta, saha), 2) puan tablosuna etkisi (üst sıralar, kazanırsa kimin nereye çıkabileceği; yalnız verilen puan ve maç sayılarıyla hesapla), 3) günün en dikkat çeken maçı ve nedeni, 4) gol krallığı notu, 5) kapanışta maç saatleri.
+- Yalnızca verilen veriyi kullan; isim, sayı, mevki, oyun anlatımı UYDURMA. Oyuncunun mevkisini (forvet, kaleci vb.) yazma.
+- Bir oyuncunun bugün sahada olacağını ya da oynamayacağını SÖYLEME (kadro belli değil). Gol krallığını yalnız sezon bilgisi olarak yaz (ör. "X'in golcüsü Y 5 golle krallık yarışında ikinci sırada"); uygun cümle kurulamıyorsa gol krallığına değinme. İstisna: 'cezalilar' listesindeki oyuncunun cezalı olduğu yazılabilir; liste boşsa cezadan söz etme.
+- 'bu_hafta_ertelenen_maclar' içindeki takımlar bu hafta oynamıyor; bunu 'maç eksiği' gibi yorumlama. Maç eksiğini yalnız 'oynanan' sayılarından çıkar. 'bu_haftanin_baska_gunlerdeki_maclari' varsa o takımların başka gün oynayacağı söylenebilir.
+- Turnuva, takım ve oyuncu adlarını verildiği gibi yaz. Skor 2-1 biçiminde. Sonuç ya da skor tahmini yapma.
+- Maçlar tek sahada oynanır; "ev sahibi", "deplasman", "konuk", "evinde", "kendi sahasında", "dış saha" KULLANMA.
+- Tebrik, iyi şanslar ya da temenni cümlesi yazma. Yapay zekâdan söz etme. Takım rengi, lakap, taraftar gibi veride olmayan bilgi ekleme.
+- Manşet normal cümle düzeninde (tamamı büyük harf değil), en çok 110 karakter. Spot 1 cümle.
+Çıktı JSON: {"manset": string, "spot": string, "paragraflar": [string] (tek eleman)}`;
+
+async function gemini(model: "flash" | "pro", kind: "pre" | "post" | "day", pack: any, style = 0) {
   const gen: any = {
     temperature: 0.7,
     responseMimeType: "application/json",
@@ -430,11 +549,13 @@ async function gemini(model: "flash" | "pro", kind: "pre" | "post", pack: any) {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY },
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM }] },
+        systemInstruction: { parts: [{ text: kind === "day" ? SYSTEM_DAY : SYSTEM }] },
         contents: [{
           role: "user",
           parts: [{
-            text: (kind === "pre" ? "MAÇ ÖNCESİ HABERİ yaz (maç henüz oynanmadı; sonuç bilinmiyor).\n" : "MAÇ SONRASI HABERİ yaz.\n") +
+            text: (kind === "day"
+              ? `GÜNÜN MAÇLARI TOPLU ÖN HABERİNİ yaz. Üslup: ${DAY_STYLES[style]}\n`
+              : kind === "pre" ? "MAÇ ÖNCESİ HABERİ yaz (maç henüz oynanmadı; sonuç bilinmiyor).\n" : "MAÇ SONRASI HABERİ yaz.\n") +
               JSON.stringify(pack),
           }],
         }],
@@ -504,29 +625,42 @@ Deno.serve(async (req) => {
     const dry = body.dry_run === true;
     let news: any = null;
     let matchId: string = body.match_id ?? "";
-    let kind: "pre" | "post" = body.kind === "pre" ? "pre" : "post";
+    let kind: "pre" | "post" | "day" = body.kind === "pre" ? "pre" : "post";
     let model: "flash" | "pro" = body.model === "pro" ? "pro" : "flash";
 
     if (body.news_id) {
       const { data } = await admin.from("news").select(
-        "id, auto_kind, match_id, headline, article, deck, editor_meta, ai_hold_until",
+        "id, auto_kind, match_id, auto_data, headline, article, deck, editor_meta, ai_hold_until",
       ).eq("id", body.news_id).maybeSingle();
       news = data;
-      if (!news?.match_id) return json({ skipped: "haber yok" });
+      if (news?.auto_kind === "day_preview") kind = "day";
+      else if (!news?.match_id) return json({ skipped: "haber yok" });
       if (news.ai_hold_until && !dry) heldId = news.id;
-      matchId = news.match_id;
-      kind = news.auto_kind === "match_preview" ? "pre" : "post";
+      if (kind !== "day") {
+        matchId = news.match_id;
+        kind = news.auto_kind === "match_preview" ? "pre" : "post";
+      }
     }
     if (!dry) {
       if (!news) return json({ error: "news_id gerekli" }, 400);
       const { data: s } = await admin.from("app_private_settings").select("value")
-        .eq("key", kind === "pre" ? "ai_news_pre_mode" : "ai_news_post_mode").maybeSingle();
+        .eq("key", kind === "post" ? "ai_news_post_mode" : "ai_news_pre_mode").maybeSingle();
       const mode = String(s?.value ?? "off");
       if (mode !== "flash" && mode !== "pro") return await release(news, json({ skipped: "kapalı" }));
       model = mode;
     }
 
-    const built = await buildPack(matchId, kind);
+    let style = 0;
+    let built: any;
+    if (kind === "day") {
+      const day = await buildDayPack(news);
+      if (!day) return json({ skipped: "günün maçları yok" });
+      style = day.style;
+      matchId = day.matchId;
+      built = { pack: day.pack, closing: null };
+    } else {
+      built = await buildPack(matchId, kind);
+    }
     if (!built) return dry ? json({ skipped: "pasif turnuva" }) : await release(news, json({ skipped: "pasif turnuva" }));
     // Hava durumu sık güncellenir; yeniden yazım tetiklemesin diye özetten çıkar.
     const { hava: _hava, ...stable } = built.pack;
@@ -543,11 +677,11 @@ Deno.serve(async (req) => {
     }
 
     await refreshUsdTry(admin);
-    let attempt = await gemini(model, kind, built.pack);
+    let attempt = await gemini(model, kind, built.pack, style);
     let err = check(attempt.out, built.pack);
     let cost = attempt.cost, inTok = attempt.inTok, outTok = attempt.outTok;
     if (err) {
-      const again = await gemini(model, kind, built.pack);
+      const again = await gemini(model, kind, built.pack, style);
       cost += again.cost; inTok += again.inTok; outTok += again.outTok;
       const err2 = check(again.out, built.pack);
       attempt = again;
@@ -555,7 +689,7 @@ Deno.serve(async (req) => {
     }
     if (!dry) {
       await admin.from("ai_usage_log").insert({
-        match_id: matchId, model: MODELS[model], purpose: kind === "pre" ? "news_pre" : "news_post",
+        match_id: matchId, model: MODELS[model], purpose: kind === "day" ? "news_day" : kind === "pre" ? "news_pre" : "news_post",
         text_tokens: inTok, output_tokens: outTok, cost_usd: Number(cost.toFixed(5)),
       });
     }
@@ -567,7 +701,7 @@ Deno.serve(async (req) => {
       paras[paras.length - 1] = `${paras[paras.length - 1]} ${built.closing}`;
     }
     const article = paras.join("\n\n").slice(0, 4000);
-    if (dry) return json({ headline, deck, article, check: err, cost, inTok, outTok, model, pack: body.include_pack ? built.pack : undefined });
+    if (dry) return json({ headline, deck, article, check: err, cost, inTok, outTok, model, style, pack: body.include_pack ? built.pack : undefined });
     if (err) {
       await admin.from("news").update({ editor_meta: { hash, error: err, at: new Date().toISOString() } }).eq("id", news.id);
       console.error("news-editor doğrulama", err);
