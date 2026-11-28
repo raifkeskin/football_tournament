@@ -383,6 +383,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
 
   final _scroll = ScrollController();
 
+  /// Takip Ettiklerim kartı açık mı (ilk 2 maç yerine tümü).
+  bool _followAll = false;
+
   void _toTop() {
     if (_scroll.hasClients && _scroll.offset > 0) {
       _scroll.animateTo(
@@ -2413,14 +2416,17 @@ class _HomeDashboardState extends State<HomeDashboard> {
       s.isAdmin || AppSettings.followCardEnabled.value;
 
   /// TAKİP ETTİKLERİM: takip edilen takımların canlı / sıradaki maçları
-  /// (canlı üstte), en çok 3 satır; fazlası Fikstür'e.
+  /// (canlı üstte) "Bu hafta sen" kutularıyla; ilk 2 maç, fazlası
+  /// "+ N Maç Daha" ile açılır.
   Widget _followingCard(
     _DashData d,
     List<MatchModel> list,
     Set<String> followed,
     void Function(TournamentHubTab tab, {int? week}) openHub,
   ) {
-    final rest = list.length - 3;
+    const first = 2;
+    final rest = list.length - first;
+    final shown = _followAll || rest <= 0 ? list : list.take(first);
     return Padding(
       padding: const EdgeInsets.only(top: 2),
       child: _section(
@@ -2428,24 +2434,259 @@ class _HomeDashboardState extends State<HomeDashboard> {
         'Takip Listem',
         () => FollowListScreen.open(context),
         [
-          for (final m in list.take(3)) _matchRow(d, m, {}, bold: followed),
+          const SizedBox(height: 6),
+          for (final m in shown) _followTile(d, m, followed),
           if (rest > 0)
-            InkWell(
-              onTap: () => openHub(TournamentHubTab.fixture),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Text(
-                  '$rest maç daha · Tümü ›',
-                  textAlign: TextAlign.center,
-                  style: _barlow(
-                    size: 12.5,
-                    weight: FontWeight.w700,
-                    color: DashColors.accent(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 2, 12, 10),
+              child: Material(
+                color: Colors.white.withValues(alpha: 0.04),
+                borderRadius: BorderRadius.circular(12),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => setState(() => _followAll = !_followAll),
+                  child: Container(
+                    height: 42,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.12),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          _followAll ? 'Daha Az Göster' : '+ $rest Maç Daha',
+                          style: _condensed(size: 16),
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(
+                          _followAll
+                              ? Icons.keyboard_arrow_up
+                              : Icons.keyboard_arrow_down,
+                          size: 20,
+                          color: DashColors.text,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ),
+            )
+          else
+            const SizedBox(height: 6),
         ],
+      ),
+    );
+  }
+
+  /// Takip kartındaki maç kutusu: gün etiketi (CANLI / BUGÜN / gün),
+  /// turnuva adı, hafta · saha; ortada saat + tarih ya da canlı skor.
+  /// Takip edilen takımın adı beyaz, rakibinki soluk.
+  Widget _followTile(_DashData d, MatchModel m, Set<String> followed) {
+    final accent = DashColors.accent();
+    final home = d.teams[m.homeTeamId];
+    final away = d.teams[m.awayTeamId];
+    final live = _isLive(m);
+    final kickoff = _kickoff(m);
+    final t = kickoff == null ? null : _tr(kickoff);
+    final nowTr = _tr(DateTime.now().toUtc());
+    final today =
+        t != null &&
+        t.year == nowTr.year &&
+        t.month == nowTr.month &&
+        t.day == nowTr.day;
+    final postponed = m.status == MatchStatus.postponed;
+
+    final String chip;
+    final Color chipBg, chipFg;
+    if (live) {
+      chip = 'CANLI';
+      chipBg = DashColors.live;
+      chipFg = Colors.white;
+    } else if (postponed) {
+      chip = 'ERTELENDİ';
+      chipBg = DashColors.yellow.withValues(alpha: 0.16);
+      chipFg = DashColors.yellow;
+    } else if (today) {
+      chip = 'BUGÜN';
+      chipBg = accent.withValues(alpha: 0.18);
+      chipFg = accent;
+    } else {
+      chip = t == null ? 'TARİH YOK' : _trUpper(_days[t.weekday - 1]);
+      chipBg = Colors.white.withValues(alpha: 0.10);
+      chipFg = const Color(0xFFE2E8F0);
+    }
+
+    final info = [
+      if (m.week != null) '${m.week}. hafta',
+      if ((m.pitchName ?? '').isNotEmpty) m.pitchName!,
+    ].join(' · ');
+
+    final hasTime = RegExp(
+      r'^\d{1,2}:\d{2}',
+    ).hasMatch((m.matchTime ?? '').trim());
+    final Widget center = live
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _LiveScore(
+                match: m,
+                onEnded: _onLiveEnded,
+                builder: (h, a) => Text('$h – $a', style: _condensed(size: 28)),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                '● CANLI',
+                style: _barlow(
+                  size: 11,
+                  weight: FontWeight.w800,
+                  color: DashColors.live,
+                ),
+              ),
+            ],
+          )
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                hasTime ? m.matchTime!.substring(0, 5) : '–',
+                style: _condensed(size: 28),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                t == null
+                    ? 'Tarih belirlenmedi'
+                    : '${t.day} ${_monthsLong[t.month - 1]}',
+                maxLines: 1,
+                style: _barlow(
+                  size: 11.5,
+                  weight: FontWeight.w600,
+                  color: DashColors.muted,
+                ),
+              ),
+            ],
+          );
+
+    Widget side(_TeamInfo? team, String? id, {required bool end}) {
+      final bright = followed.contains(id);
+      final name = Flexible(
+        child: Text(
+          team == null ? '-' : _trUpper(shortTeamName(team.name)),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          textAlign: end ? TextAlign.right : TextAlign.left,
+          style: _condensed(
+            size: 15,
+            color: bright ? Colors.white : const Color(0xFF9FB0C8),
+          ).copyWith(height: 1.05),
+        ),
+      );
+      final badge = TeamBadge(
+        name: team?.name ?? '?',
+        logoUrl: team?.logoUrl ?? '',
+        color: team?.color,
+      );
+      return Expanded(
+        child: Row(
+          mainAxisAlignment: end
+              ? MainAxisAlignment.end
+              : MainAxisAlignment.start,
+          children: end
+              ? [name, const SizedBox(width: 8), badge]
+              : [badge, const SizedBox(width: 8), name],
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+      child: Material(
+        color: Colors.white.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => _openMatch(m),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(12, 11, 12, 13),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                width: 1.5,
+                color: live
+                    ? DashColors.live
+                    : today
+                    ? accent
+                    : Colors.transparent,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: chipBg,
+                        borderRadius: BorderRadius.circular(7),
+                      ),
+                      child: Text(
+                        chip,
+                        style: _condensed(
+                          size: 13,
+                          color: chipFg,
+                        ).copyWith(letterSpacing: 0.6),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        color: accent,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        _trUpper(widget.league.name),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: _condensed(
+                          size: 14,
+                          color: accent,
+                        ).copyWith(letterSpacing: 0.4),
+                      ),
+                    ),
+                  ],
+                ),
+                if (info.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    info,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: _barlow(size: 12.5, color: const Color(0xFFA7B3C8)),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    side(home, m.homeTeamId, end: false),
+                    SizedBox(width: 92, child: Center(child: center)),
+                    side(away, m.awayTeamId, end: true),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
