@@ -55,81 +55,36 @@ class BasketTeamStats extends StatelessWidget {
     final aReb = d.teamCountOf(a, BasketEventType.rebounds);
     final split = rules.reboundSplit && hOr + hDr + aOr + aDr > 0;
 
+    // Kart yok, başlık satırı yok: satırlar sekme şeridine yapışık, kenardan
+    // kenara (takımlar zaten üstteki skor alanında).
     return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 24),
       children: [
         ?top,
-        Container(
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: const Color(0xFF1E293B),
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(
-                color: Colors.white.withValues(alpha: 0.04),
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        d.home?.shortName ?? d.home?.name ?? '',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: kAdminAccent,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    const Text(
-                      'Genel',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    Expanded(
-                      child: Text(
-                        d.away?.shortName ?? d.away?.name ?? '',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.right,
-                        style: const TextStyle(
-                          color: _away,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            shot('2 Sayı', 2),
+            shot('3 Sayı', 3),
+            shot('Serbest Atış', 1),
+            if (rules.trackRebounds)
+              _StatRow(
+                label: split ? 'Ribaund (H-S)' : 'Ribaund',
+                left: '$hReb',
+                leftSub: split ? '($hOr-$hDr)' : '',
+                right: '$aReb',
+                rightSub: split ? '($aOr-$aDr)' : '',
+                lv: hReb,
+                rv: aReb,
               ),
-              shot('2 Sayı', 2),
-              shot('3 Sayı', 3),
-              shot('Serbest Atış', 1),
-              if (rules.trackRebounds)
-                _StatRow(
-                  label: split ? 'Ribaund (H-S)' : 'Ribaund',
-                  left: '$hReb',
-                  leftSub: split ? '($hOr-$hDr)' : '',
-                  right: '$aReb',
-                  rightSub: split ? '($aOr-$aDr)' : '',
-                  lv: hReb,
-                  rv: aReb,
-                ),
-              if (rules.trackAssists) plain('Asist', {BasketEventType.assist}),
-              if (rules.trackTurnovers)
-                plain('Top Kaybı', {BasketEventType.turnover}),
-              if (rules.trackSteals)
-                plain('Top Çalma', {BasketEventType.steal}),
-              if (rules.trackBlocks) plain('Blok', {BasketEventType.block}),
-              plain('Faul', {BasketEventType.foul}),
-              plain('Mola', {BasketEventType.timeout}),
-              const SizedBox(height: 10),
-            ],
-          ),
+            if (rules.trackAssists) plain('Asist', {BasketEventType.assist}),
+            if (rules.trackTurnovers)
+              plain('Top Kaybı', {BasketEventType.turnover}),
+            if (rules.trackSteals) plain('Top Çalma', {BasketEventType.steal}),
+            if (rules.trackBlocks) plain('Blok', {BasketEventType.block}),
+            plain('Faul', {BasketEventType.foul}),
+            plain('Mola', {BasketEventType.timeout}),
+          ],
         ),
       ],
     );

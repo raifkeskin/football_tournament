@@ -162,17 +162,8 @@ class _BasketPlayerScreenState extends State<BasketPlayerScreen> {
         if (cut == null || cut.isEmpty) {
           return WebSafeImage(url: url, fit: BoxFit.cover);
         }
+        // Zemin yok: dekupe kartın kendi renginin üstünde durur.
         return Container(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                Colors.white.withValues(alpha: 0.10),
-                kAdminAccent.withValues(alpha: 0.35),
-              ],
-            ),
-          ),
           alignment: Alignment.bottomCenter,
           child: WebSafeImage(url: cut, fit: BoxFit.contain),
         );

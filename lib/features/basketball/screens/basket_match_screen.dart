@@ -1234,7 +1234,8 @@ class _BoxScoreTableState extends State<BoxScoreTable> {
                             children: [
                               Flexible(
                                 child: Text(
-                                  p.shortName,
+                                  // Kısaltma yok: ad soyad açık.
+                                  '${p.name} ${p.surname}'.trim(),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/services/photo_cutouts.dart';
 import '../../../core/widgets/admin_page.dart';
+import '../../../core/widgets/web_safe_image.dart';
 import '../screens/basket_match_screen.dart';
 import '../screens/basket_player_screen.dart';
 import '../services/basketball_service.dart';
@@ -236,6 +238,19 @@ class _Marker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    PhotoCutouts.ensureLoaded();
+    return ValueListenableBuilder<Map<String, String>>(
+      valueListenable: PhotoCutouts.map,
+      builder: (context, map, _) => _build(context, map),
+    );
+  }
+
+  Widget _build(BuildContext context, Map<String, String> map) {
+    final photo = (player.photoUrl ?? '').trim();
+    final c = photo.isEmpty || !PhotoCutouts.visible(context)
+        ? null
+        : map[photo];
+    final cutout = (c ?? '').isEmpty ? null : c;
     return GestureDetector(
       onTap: () => BasketPlayerScreen.open(context, player),
       child: Column(
@@ -244,27 +259,65 @@ class _Marker extends StatelessWidget {
           Stack(
             clipBehavior: Clip.none,
             children: [
-              Container(
-                width: 40,
-                height: 40,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: color,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 2),
-                  boxShadow: const [
-                    BoxShadow(color: Colors.black45, blurRadius: 6),
-                  ],
-                ),
-                child: Text(
-                  '${player.jersey ?? ''}',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 15,
+              if (cutout != null)
+                // Dekupe: arka plansız oyuncu, altında forma numarası rozeti.
+                SizedBox(
+                  width: 56,
+                  height: 62,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    alignment: Alignment.bottomCenter,
+                    children: [
+                      Positioned.fill(
+                        child: WebSafeImage(url: cutout, fit: BoxFit.contain),
+                      ),
+                      Positioned(
+                        left: -4,
+                        bottom: 0,
+                        child: Container(
+                          width: 22,
+                          height: 22,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: color,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 1.5),
+                          ),
+                          child: Text(
+                            '${player.jersey ?? ''}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w900,
+                              fontSize: 10.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                Container(
+                  width: 40,
+                  height: 40,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 2),
+                    boxShadow: const [
+                      BoxShadow(color: Colors.black45, blurRadius: 6),
+                    ],
+                  ),
+                  child: Text(
+                    '${player.jersey ?? ''}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 15,
+                    ),
                   ),
                 ),
-              ),
               if (showPoints)
                 Positioned(
                   right: -14,
