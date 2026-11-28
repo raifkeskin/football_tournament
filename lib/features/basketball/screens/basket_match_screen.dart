@@ -498,14 +498,20 @@ class _TabStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // İnce sekme: ikon ve yazı yan yana.
     Widget tab(IconData icon, String label) => Tab(
-      height: 50,
-      iconMargin: const EdgeInsets.only(bottom: 2),
-      icon: Icon(icon, size: 19),
-      text: label,
+      height: 40,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16),
+          const SizedBox(width: 5),
+          Flexible(child: Text(label, maxLines: 1)),
+        ],
+      ),
     );
     return Container(
-      height: 50,
+      height: 40,
       margin: const EdgeInsets.only(top: 6),
       decoration: BoxDecoration(
         color: const Color(0xFF111A2E),
@@ -752,8 +758,8 @@ class BasketTeamSwitch extends StatelessWidget {
           onTap: () => onChanged(isHome),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 150),
-            constraints: const BoxConstraints(minHeight: 48),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            constraints: const BoxConstraints(minHeight: 34),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
             decoration: BoxDecoration(
               color: on ? color : Colors.transparent,
               borderRadius: BorderRadius.circular(22),
@@ -761,7 +767,7 @@ class BasketTeamSwitch extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                TeamCrest(team: team, size: 26),
+                TeamCrest(team: team, size: 22),
                 const SizedBox(width: 8),
                 Flexible(
                   child: Text(
@@ -800,224 +806,452 @@ class BasketTeamSwitch extends StatelessWidget {
   }
 }
 
-class BoxScoreTable extends StatelessWidget {
+/// Kutu skor (B): satırda foto, ad, Sayı · Ribaund · Asist · Faul (sezonda
+/// tutulanlar); oyuncuya dokununca şut ve diğer istatistikler tam adlarıyla
+/// açılır. Kaçan atış tutulmuyorsa yalnız isabet sayısı (yüzde yok).
+class BoxScoreTable extends StatefulWidget {
   const BoxScoreTable({super.key, required this.data, required this.teamId});
 
   final BasketMatchData data;
   final String teamId;
 
-  static const _nameW = 124.0;
-  static const _ptsW = 46.0;
+  @override
+  State<BoxScoreTable> createState() => _BoxScoreTableState();
+}
+
+class _BoxScoreTableState extends State<BoxScoreTable> {
+  final Set<String> _open = {};
+
+  static const _muted = Color(0xFF8E98AD);
+  static const _dim = Color(0xFF5D6780);
+  static const _pts = Color(0xFFFFB347);
+  static const _line = Color(0x14FFFFFF);
 
   @override
   Widget build(BuildContext context) {
-    final d = data;
+    final d = widget.data;
+    final r = d.rules;
+    final teamId = widget.teamId;
     final players = d.playersOf(teamId);
-    const head = TextStyle(
-      color: Colors.white54,
-      fontSize: 11,
-      fontWeight: FontWeight.w800,
-    );
-    const num = TextStyle(
-      color: Colors.white,
-      fontSize: 13,
-      fontFeatures: [FontFeature.tabularFigures()],
-    );
-    (int, int) made(int k, String? pid) => pid == null
-        ? d.shooting(k, teamId: teamId)
-        : d.shooting(k, playerId: pid);
-    String shot(int k, String? pid) {
-      final (m, a) = made(k, pid);
-      return '$m/$a';
-    }
-
-    String pct(int k, String? pid) {
-      final (m, a) = made(k, pid);
-      return a == 0 ? '-' : '${(m * 100 / a).round()}';
-    }
-
-    String pts(String? pid) =>
-        pid == null ? '${d.score(teamId)}' : '${d.playerPoints(pid)}';
-
+    final team = teamId == d.match.homeTeamId ? d.home : d.away;
+    final teamColor = TeamCrest._hex(team?.color) ?? const Color(0xFF334155);
     int teamSum(int Function(String) f) =>
         players.fold(0, (s, p) => s + f(p.id));
-    // Kayan sütunlar: (başlık, genişlik, oyuncu değeri). Sayı sabit solda.
-    final cols = <(String, double, String Function(String?))>[
-      for (final (h, k) in const [('2S', 2), ('3S', 3), ('SA', 1)]) ...[
-        (h, 46, (pid) => shot(k, pid)),
-        ('%$h', 44, (pid) => pct(k, pid)),
-      ],
-      (
-        'RİB',
-        38,
-        (pid) => pid == null ? '${teamSum(d.rebounds)}' : '${d.rebounds(pid)}',
-      ),
-      for (final (h, t) in const [
-        ('AST', BasketEventType.assist),
-        ('TK', BasketEventType.turnover),
-        ('TÇ', BasketEventType.steal),
-        ('BLK', BasketEventType.block),
-        ('F', BasketEventType.foul),
-      ])
-        (
-          h,
-          38,
-          (pid) => pid == null
-              ? '${teamSum((id) => d.countOf(id, {t}))}'
-              : '${d.countOf(pid, {t})}',
-        ),
+    int count(String? pid, Set<String> t) =>
+        pid == null ? teamSum((id) => d.countOf(id, t)) : d.countOf(pid, t);
+    int reb(String? pid) => pid == null ? teamSum(d.rebounds) : d.rebounds(pid);
+    int pts(String? pid) => pid == null ? d.score(teamId) : d.playerPoints(pid);
+
+    // Satır sütunları: (başlık, değer).
+    final cols = <(String, int Function(String?))>[
+      ('Sayı', pts),
+      if (r.trackRebounds) ('Ribaund', reb),
+      if (r.trackAssists)
+        ('Asist', (pid) => count(pid, {BasketEventType.assist})),
+      ('Faul', (pid) => count(pid, {BasketEventType.foul})),
     ];
-    final tableW = cols.fold(0.0, (s, c) => s + c.$2);
+    final w = (MediaQuery.sizeOf(context).width * 0.11).clamp(38.0, 50.0);
+    const num = [FontFeature.tabularFigures()];
 
-    Widget cell(String v, double w, {TextStyle style = num}) => SizedBox(
-      width: w,
-      child: Text(v, textAlign: TextAlign.center, style: style),
-    );
-
-    Widget statsRow(String? pid, {bool header = false, bool total = false}) =>
-        Row(
-          children: [
-            for (final c in cols)
-              cell(
-                header ? c.$1 : c.$3(pid),
-                c.$2,
-                style: header
-                    ? head
-                    : total
-                    ? num.copyWith(fontWeight: FontWeight.w900)
-                    : c.$1.startsWith('%')
-                    ? num.copyWith(color: Colors.white60)
-                    : c.$1 == 'F' &&
-                          pid != null &&
-                          d.countOf(pid, {BasketEventType.foul}) >=
-                              d.rules.playerFoulLimit
-                    ? num.copyWith(color: const Color(0xFFF87171))
-                    : num,
-              ),
-          ],
-        );
-
-    const rowH = 34.0;
-    const totalBorder = BoxDecoration(
-      border: Border(top: BorderSide(color: Colors.white10)),
-    );
-    final bold = num.copyWith(fontWeight: FontWeight.w900);
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
-      decoration: BoxDecoration(
-        color: const Color(0xFF1E293B),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    Widget head() => SizedBox(
+      height: 30,
+      child: Row(
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Sabit sütunlar: ad + Sayı.
-              SizedBox(
-                width: _nameW + _ptsW,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(
-                      height: rowH,
-                      child: Row(
-                        children: [
-                          const SizedBox(width: _nameW),
-                          cell('Sayı', _ptsW, style: head),
-                        ],
+          const SizedBox(width: 40),
+          const Expanded(
+            child: Text(
+              'Oyuncu',
+              style: TextStyle(
+                color: _muted,
+                fontSize: 11,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          for (final (i, c) in cols.indexed)
+            SizedBox(
+              width: w,
+              child: Text(
+                c.$1,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                style: TextStyle(
+                  color: i == 0 ? _pts : _muted,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          const SizedBox(width: 18),
+        ],
+      ),
+    );
+
+    Widget valueCells(String? pid, {bool total = false}) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (i, c) in cols.indexed)
+          SizedBox(
+            width: w,
+            child: Builder(
+              builder: (_) {
+                final v = c.$2(pid);
+                final foulOut =
+                    c.$1 == 'Faul' && pid != null && v >= r.playerFoulLimit;
+                return Text(
+                  '$v',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: foulOut
+                        ? const Color(0xFFF87171)
+                        : i == 0
+                        ? _pts
+                        : v == 0 && !total
+                        ? _dim
+                        : Colors.white,
+                    fontSize: i == 0 ? 18 : 16,
+                    fontWeight: i == 0 || total
+                        ? FontWeight.w900
+                        : FontWeight.w700,
+                    fontFeatures: num,
+                  ),
+                );
+              },
+            ),
+          ),
+      ],
+    );
+
+    Widget avatar(BasketPlayer p) {
+      final url = (p.photoUrl ?? '').trim();
+      final initials = [
+        p.name,
+        p.surname,
+      ].where((x) => x.isNotEmpty).map((x) => x.characters.first).join();
+      return Container(
+        width: 30,
+        height: 30,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: teamColor,
+          border: Border.all(color: Colors.white24, width: 1.5),
+        ),
+        alignment: Alignment.center,
+        child: url.isNotEmpty
+            ? WebSafeImage(url: url, width: 30, height: 30, fit: BoxFit.cover)
+            : Text(
+                initials.toUpperCase(),
+                style: TextStyle(
+                  color: teamColor.computeLuminance() > 0.6
+                      ? const Color(0xFF0F172A)
+                      : Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+      );
+    }
+
+    // Açılan alan: şutlar + diğer istatistikler (tam adlar).
+    Widget details(BasketPlayer p) {
+      final rows = <Widget>[];
+      for (final (label, k) in const [
+        ('2 Sayılık', 2),
+        ('3 Sayılık', 3),
+        ('Serbest Atış', 1),
+      ]) {
+        final (m, a) = d.shooting(k, playerId: p.id);
+        if (r.trackMisses) {
+          final pct = a == 0 ? null : (m * 100 / a).round();
+          final off = a == 0;
+          rows.add(
+            SizedBox(
+              height: 24,
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 92,
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        color: off ? _dim : _muted,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                    for (final p in players)
-                      SizedBox(
-                        height: rowH,
-                        child: InkWell(
-                          onTap: () => BasketPlayerScreen.open(context, p),
+                  ),
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: a == 0 ? 0 : m / a,
+                        minHeight: 7,
+                        backgroundColor: const Color(0xFF33405A),
+                        color: const Color(0xFF3FBF8A),
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 40,
+                    child: Text(
+                      '$m/$a',
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                        color: off ? _dim : Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                        fontFeatures: num,
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 44,
+                    child: Text(
+                      pct == null ? '–' : '%$pct',
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                        color: off ? _dim : _pts,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12,
+                        fontFeatures: num,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        } else {
+          rows.add(_kv(label, '$m isabet', m == 0));
+        }
+      }
+      final extra = <(String, int)>[
+        if (r.reboundSplit) ...[
+          ('Hücum Ribaundu', d.countOf(p.id, {BasketEventType.oreb})),
+          (
+            'Savunma Ribaundu',
+            d.countOf(p.id, {BasketEventType.dreb, BasketEventType.rebound}),
+          ),
+        ],
+        if (r.trackSteals)
+          ('Top Çalma', d.countOf(p.id, {BasketEventType.steal})),
+        if (r.trackBlocks) ('Blok', d.countOf(p.id, {BasketEventType.block})),
+        if (r.trackTurnovers)
+          ('Top Kaybı', d.countOf(p.id, {BasketEventType.turnover})),
+      ];
+      return Container(
+        color: const Color(0xFF182033),
+        padding: const EdgeInsets.fromLTRB(52, 2, 14, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ...rows,
+            if (extra.isNotEmpty) ...[
+              const Divider(height: 12, color: _line),
+              for (var i = 0; i < extra.length; i += 2)
+                Row(
+                  children: [
+                    Expanded(
+                      child: _kv(
+                        extra[i].$1,
+                        '${extra[i].$2}',
+                        extra[i].$2 == 0,
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: i + 1 < extra.length
+                          ? _kv(
+                              extra[i + 1].$1,
+                              '${extra[i + 1].$2}',
+                              extra[i + 1].$2 == 0,
+                            )
+                          : const SizedBox(),
+                    ),
+                  ],
+                ),
+            ],
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: () => BasketPlayerScreen.open(context, p),
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  foregroundColor: kAdminAccent,
+                ),
+                child: const Text('Oyuncu Kartı ›'),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final allOpen =
+        players.isNotEmpty && players.every((p) => _open.contains(p.id));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: Alignment.centerRight,
+          child: OutlinedButton(
+            onPressed: players.isEmpty
+                ? null
+                : () => setState(() {
+                    if (allOpen) {
+                      _open.clear();
+                    } else {
+                      _open.addAll(players.map((p) => p.id));
+                    }
+                  }),
+            style: OutlinedButton.styleFrom(
+              visualDensity: VisualDensity.compact,
+              foregroundColor: Colors.white70,
+              side: const BorderSide(color: Colors.white24),
+              shape: const StadiumBorder(),
+            ),
+            child: Text(allOpen ? 'Tümünü Kapat' : 'Tümünü Aç'),
+          ),
+        ),
+        const SizedBox(height: 6),
+        Container(
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            color: const Color(0xFF1E293B),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: head(),
+              ),
+              const Divider(height: 1, color: _line),
+              for (final p in players) ...[
+                InkWell(
+                  onTap: () => setState(
+                    () => _open.contains(p.id)
+                        ? _open.remove(p.id)
+                        : _open.add(p.id),
+                  ),
+                  child: Container(
+                    height: 52,
+                    color: _open.contains(p.id)
+                        ? const Color(0xFF182033)
+                        : null,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: Row(
+                      children: [
+                        avatar(p),
+                        const SizedBox(width: 10),
+                        Expanded(
                           child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.baseline,
+                            textBaseline: TextBaseline.alphabetic,
                             children: [
-                              SizedBox(
-                                width: 24,
-                                child: Text(
-                                  '${p.jersey ?? ''}',
-                                  style: const TextStyle(
-                                    color: Colors.white54,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                              Expanded(
+                              Flexible(
                                 child: Text(
                                   p.shortName,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(color: Colors.white),
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                               ),
-                              cell(pts(p.id), _ptsW, style: bold),
+                              if (p.jersey != null) ...[
+                                const SizedBox(width: 6),
+                                Text(
+                                  '#${p.jersey}',
+                                  style: const TextStyle(
+                                    color: _dim,
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
                             ],
                           ),
                         ),
-                      ),
-                    Container(
-                      height: rowH,
-                      decoration: totalBorder,
-                      child: Row(
-                        children: [
-                          const Expanded(
-                            child: Text(
-                              'TOPLAM',
-                              style: TextStyle(
-                                color: Colors.white70,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 12,
-                              ),
+                        valueCells(p.id),
+                        SizedBox(
+                          width: 18,
+                          child: AnimatedRotation(
+                            turns: _open.contains(p.id) ? 0.5 : 0,
+                            duration: const Duration(milliseconds: 150),
+                            child: const Icon(
+                              Icons.expand_more_rounded,
+                              size: 18,
+                              color: _muted,
                             ),
                           ),
-                          cell(pts(null), _ptsW, style: bold),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              // Kayan istatistik sütunları.
-              Expanded(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: SizedBox(
-                    width: tableW,
-                    child: Column(
-                      children: [
-                        SizedBox(
-                          height: rowH,
-                          child: statsRow(null, header: true),
-                        ),
-                        for (final p in players)
-                          SizedBox(height: rowH, child: statsRow(p.id)),
-                        Container(
-                          height: rowH,
-                          decoration: totalBorder,
-                          child: statsRow(null, total: true),
                         ),
                       ],
                     ),
                   ),
                 ),
+                if (_open.contains(p.id)) details(p),
+                const Divider(height: 1, color: _line),
+              ],
+              Container(
+                height: 48,
+                color: const Color(0xFF232D43),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Row(
+                  children: [
+                    const SizedBox(width: 40),
+                    const Expanded(
+                      child: Text(
+                        'TOPLAM',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                    ),
+                    valueCells(null, total: true),
+                    const SizedBox(width: 18),
+                  ],
+                ),
               ),
             ],
           ),
-          const SizedBox(height: 4),
-          const Text(
-            '2S/3S/SA isabet/deneme · %2S/%3S/%SA isabet yüzdesi · '
-            'RİB ribaund · AST asist · TK top kaybı · TÇ top çalma · '
-            'BLK blok · F faul',
-            style: TextStyle(color: Colors.white38, fontSize: 10),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
+
+  Widget _kv(String k, String v, bool zero) => SizedBox(
+    height: 24,
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            k,
+            style: TextStyle(
+              color: zero ? _dim : _muted,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        Text(
+          v,
+          style: TextStyle(
+            color: zero ? _dim : Colors.white,
+            fontWeight: FontWeight.w700,
+            fontSize: 13,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 /// Oyuncu satırı: forma no, ad, pozisyon, boy.

@@ -99,7 +99,41 @@ class BasketRules {
     this.forfeitPoints = 0,
     this.tiebreak = 'h2h',
     this.foulStopsClock = true,
+    this.trackMisses = true,
+    this.trackRebounds = true,
+    this.trackRebSplit = true,
+    this.trackAssists = true,
+    this.trackSteals = true,
+    this.trackBlocks = true,
+    this.trackTurnovers = true,
   });
+
+  // Sezonda tutulan istatistikler (varsayılan hepsi). Kapalı olan canlı
+  // girişte düğme olarak, maç detayında ve oyuncu ekranında görünmez;
+  // girilmiş veri silinmez. Sayı ve faul her zaman tutulur.
+  final bool trackMisses;
+  final bool trackRebounds;
+  final bool trackRebSplit;
+  final bool trackAssists;
+  final bool trackSteals;
+  final bool trackBlocks;
+  final bool trackTurnovers;
+
+  /// Hücum / savunma ribaundu ayrı mı (ribaund tutuluyorsa).
+  bool get reboundSplit => trackRebounds && trackRebSplit;
+
+  /// Olay türü bu sezon tutuluyor mu (sayı, faul, mola her zaman).
+  bool tracks(String type) => switch (type) {
+    BasketEventType.miss1 ||
+    BasketEventType.miss2 ||
+    BasketEventType.miss3 => trackMisses,
+    BasketEventType.oreb || BasketEventType.dreb => trackRebounds,
+    BasketEventType.assist => trackAssists,
+    BasketEventType.steal => trackSteals,
+    BasketEventType.block => trackBlocks,
+    BasketEventType.turnover => trackTurnovers,
+    _ => true,
+  };
 
   /// Faul girilince maç saati dursun.
   final bool foulStopsClock;
@@ -136,6 +170,13 @@ class BasketRules {
       forfeitPoints: i('forfeit_points', 0),
       tiebreak: r['tiebreak'] == 'overall' ? 'overall' : 'h2h',
       foulStopsClock: r['foul_stops_clock'] != false,
+      trackMisses: r['track_misses'] != false,
+      trackRebounds: r['track_rebounds'] != false,
+      trackRebSplit: r['track_reb_split'] != false,
+      trackAssists: r['track_assists'] != false,
+      trackSteals: r['track_steals'] != false,
+      trackBlocks: r['track_blocks'] != false,
+      trackTurnovers: r['track_turnovers'] != false,
     );
   }
 
@@ -151,6 +192,13 @@ class BasketRules {
     'forfeit_points': forfeitPoints,
     'tiebreak': tiebreak,
     'foul_stops_clock': foulStopsClock,
+    'track_misses': trackMisses,
+    'track_rebounds': trackRebounds,
+    'track_reb_split': trackRebSplit,
+    'track_assists': trackAssists,
+    'track_steals': trackSteals,
+    'track_blocks': trackBlocks,
+    'track_turnovers': trackTurnovers,
   };
 
   /// Çeyrek adı: 1–4 → "1. Ç", sonrası "UZ1".
@@ -352,6 +400,30 @@ class BasketballService {
         .eq('season_id', seasonId)
         .maybeSingle();
     return BasketRules.fromMap(r);
+  }
+
+  /// Birden çok sezonda tutulanların birleşimi (oyuncu kariyeri): bir
+  /// istatistik herhangi bir sezonda tutuluyorsa görünür.
+  static Future<BasketRules> trackedAny(Iterable<String> seasonIds) async {
+    final ids = seasonIds.toSet().toList();
+    if (ids.isEmpty) return const BasketRules();
+    final rows = await _sb
+        .from('basket_season_rules')
+        .select()
+        .inFilter('season_id', ids);
+    final list = [for (final r in rows) BasketRules.fromMap(r)];
+    // Kuralı kaydedilmemiş sezon varsayılanla (hepsi açık) sayılır.
+    if (list.length < ids.length) list.add(const BasketRules());
+    bool any(bool Function(BasketRules) f) => list.any(f);
+    return BasketRules(
+      trackMisses: any((r) => r.trackMisses),
+      trackRebounds: any((r) => r.trackRebounds),
+      trackRebSplit: any((r) => r.reboundSplit),
+      trackAssists: any((r) => r.trackAssists),
+      trackSteals: any((r) => r.trackSteals),
+      trackBlocks: any((r) => r.trackBlocks),
+      trackTurnovers: any((r) => r.trackTurnovers),
+    );
   }
 
   static Future<void> saveRules(String seasonId, BasketRules rules) async {

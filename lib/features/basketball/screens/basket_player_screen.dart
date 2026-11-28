@@ -23,8 +23,18 @@ class BasketPlayerScreen extends StatefulWidget {
 }
 
 class _BasketPlayerScreenState extends State<BasketPlayerScreen> {
+  /// Oyuncunun sezonlarında tutulan istatistikler (birleşim).
+  BasketRules _track = const BasketRules();
+
   late final Future<List<Map<String, dynamic>>> _seasons =
-      BasketballService.playerSeasons(widget.player.id);
+      BasketballService.playerSeasons(widget.player.id).then((rows) async {
+        try {
+          _track = await BasketballService.trackedAny(
+            rows.map((r) => r['season_id'].toString()),
+          );
+        } catch (_) {}
+        return rows;
+      });
 
   @override
   Widget build(BuildContext context) {
@@ -43,6 +53,7 @@ class _BasketPlayerScreenState extends State<BasketPlayerScreen> {
             return t == 0 ? '–' : '%${(sum(made) * 100 / t).round()}';
           }
 
+          final t = _track;
           String avg(String k) =>
               games == 0 ? '0.0' : (sum(k) / games).toStringAsFixed(1);
           return ListView(
@@ -52,9 +63,11 @@ class _BasketPlayerScreenState extends State<BasketPlayerScreen> {
               const SizedBox(height: 14),
               Row(
                 children: [
-                  _stat('SAY', avg('points'), 'maç başı'),
-                  _stat('RİB', avg('rebounds'), 'maç başı'),
-                  _stat('AST', avg('assists'), 'maç başı'),
+                  _stat('SAYI', avg('points'), 'maç başı'),
+                  if (t.trackRebounds)
+                    _stat('RİBAUND', avg('rebounds'), 'maç başı'),
+                  if (t.trackAssists)
+                    _stat('ASİST', avg('assists'), 'maç başı'),
                 ],
               ),
               const SizedBox(height: 8),
@@ -66,21 +79,45 @@ class _BasketPlayerScreenState extends State<BasketPlayerScreen> {
                 ],
               ),
               const SizedBox(height: 8),
+              // Kaçan atış tutulmuyorsa yüzde yerine isabet sayısı.
               Row(
-                children: [
-                  _stat('2S', pct('fg2_made', 'fg2_att'), 'isabet'),
-                  _stat('3S', pct('threes', 'fg3_att'), 'isabet'),
-                  _stat('SA', pct('free_throws', 'ft_att'), 'isabet'),
-                ],
+                children: t.trackMisses
+                    ? [
+                        _stat(
+                          '2 SAYILIK',
+                          pct('fg2_made', 'fg2_att'),
+                          'isabet',
+                        ),
+                        _stat('3 SAYILIK', pct('threes', 'fg3_att'), 'isabet'),
+                        _stat(
+                          'SERBEST ATIŞ',
+                          pct('free_throws', 'ft_att'),
+                          'isabet',
+                        ),
+                      ]
+                    : [
+                        _stat('2 SAYILIK', '${sum('fg2_made')}', 'isabet'),
+                        _stat('3 SAYILIK', '${sum('threes')}', 'isabet'),
+                        _stat(
+                          'SERBEST ATIŞ',
+                          '${sum('free_throws')}',
+                          'isabet',
+                        ),
+                      ],
               ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  _stat('TÇ', '${sum('steals')}', 'top çalma'),
-                  _stat('BLK', '${sum('blocks')}', 'blok'),
-                  _stat('TK', '${sum('turnovers')}', 'top kaybı'),
-                ],
-              ),
+              if (t.trackSteals || t.trackBlocks || t.trackTurnovers) ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    if (t.trackSteals)
+                      _stat('TOP ÇALMA', '${sum('steals')}', 'toplam'),
+                    if (t.trackBlocks)
+                      _stat('BLOK', '${sum('blocks')}', 'toplam'),
+                    if (t.trackTurnovers)
+                      _stat('TOP KAYBI', '${sum('turnovers')}', 'toplam'),
+                  ],
+                ),
+              ],
               const SizedBox(height: 18),
               Text(
                 'KARİYER',

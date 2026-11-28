@@ -99,6 +99,36 @@ class _BasketRulesScreenState extends State<BasketRulesScreen> {
                     ),
                   ),
                 ),
+                _section('TUTULAN İSTATİSTİKLER'),
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    'Sayı ve faul her zaman tutulur. Kapatılan istatistik canlı '
+                    'girişte düğme olarak, maç detayında ve oyuncu ekranında '
+                    'görünmez; girilmiş veri silinmez.',
+                    style: TextStyle(color: Colors.white54, fontSize: 12),
+                  ),
+                ),
+                _track(
+                  'track_misses',
+                  'Kaçan Atış',
+                  'Kapalıysa yalnız isabetler girilir; yüzde gösterilmez.',
+                ),
+                _track('track_rebounds', 'Ribaund'),
+                _track(
+                  'track_reb_split',
+                  'Hücum / Savunma Ayrımı',
+                  'Kapalıysa tek "Ribaund" düğmesi.',
+                  v['track_rebounds'] != false,
+                ),
+                _track(
+                  'track_assists',
+                  'Asist',
+                  'İsabetten sonra asisti yapan sorulur.',
+                ),
+                _track('track_steals', 'Top Çalma'),
+                _track('track_blocks', 'Blok'),
+                _track('track_turnovers', 'Top Kaybı'),
                 _section('PUAN DURUMU'),
                 _stepper('Galibiyet puanı', 'win_points', 0, 5),
                 _stepper('Mağlubiyet puanı', 'loss_points', 0, 5),
@@ -165,6 +195,34 @@ class _BasketRulesScreenState extends State<BasketRulesScreen> {
     ),
     child: child,
   );
+
+  /// Tutulan istatistik anahtarı (varsayılan açık).
+  Widget _track(
+    String key,
+    String title, [
+    String? subtitle,
+    bool enabled = true,
+  ]) {
+    final v = _v!;
+    return Opacity(
+      opacity: enabled ? 1 : 0.4,
+      child: _card(
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          value: v[key] != false,
+          onChanged: enabled ? (x) => setState(() => v[key] = x) : null,
+          activeThumbColor: kAdminAccent,
+          title: Text(title, style: const TextStyle(color: Colors.white)),
+          subtitle: subtitle == null
+              ? null
+              : Text(
+                  subtitle,
+                  style: const TextStyle(color: Colors.white54, fontSize: 12),
+                ),
+        ),
+      ),
+    );
+  }
 
   Widget _stepper(String label, String key, int min, int max) {
     final v = _v!;

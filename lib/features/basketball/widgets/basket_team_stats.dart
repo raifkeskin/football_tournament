@@ -24,15 +24,18 @@ class BasketTeamStats extends StatelessWidget {
     final a = d.match.awayTeamId;
     String pct(int m, int t) => t == 0 ? '' : '(%${(m * 100 / t).round()})';
 
+    final rules = d.rules;
     Widget shot(String label, int kind) {
       final (hm, ht) = d.shooting(kind, teamId: h);
       final (am, at) = d.shooting(kind, teamId: a);
+      // Kaçan atış tutulmuyorsa yalnız isabet (yüzde yok).
+      final miss = rules.trackMisses;
       return _StatRow(
         label: label,
-        left: '$hm/$ht',
-        leftSub: pct(hm, ht),
-        right: '$am/$at',
-        rightSub: pct(am, at),
+        left: miss ? '$hm/$ht' : '$hm',
+        leftSub: miss ? pct(hm, ht) : '',
+        right: miss ? '$am/$at' : '$am',
+        rightSub: miss ? pct(am, at) : '',
         lv: hm,
         rv: am,
       );
@@ -50,7 +53,7 @@ class BasketTeamStats extends StatelessWidget {
     final aDr = d.teamCountOf(a, {BasketEventType.dreb});
     final hReb = d.teamCountOf(h, BasketEventType.rebounds);
     final aReb = d.teamCountOf(a, BasketEventType.rebounds);
-    final split = hOr + hDr + aOr + aDr > 0;
+    final split = rules.reboundSplit && hOr + hDr + aOr + aDr > 0;
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
@@ -106,19 +109,22 @@ class BasketTeamStats extends StatelessWidget {
               shot('2 Sayı', 2),
               shot('3 Sayı', 3),
               shot('Serbest Atış', 1),
-              _StatRow(
-                label: split ? 'Ribaund (H-S)' : 'Ribaund',
-                left: '$hReb',
-                leftSub: split ? '($hOr-$hDr)' : '',
-                right: '$aReb',
-                rightSub: split ? '($aOr-$aDr)' : '',
-                lv: hReb,
-                rv: aReb,
-              ),
-              plain('Asist', {BasketEventType.assist}),
-              plain('Top Kaybı', {BasketEventType.turnover}),
-              plain('Top Çalma', {BasketEventType.steal}),
-              plain('Blok', {BasketEventType.block}),
+              if (rules.trackRebounds)
+                _StatRow(
+                  label: split ? 'Ribaund (H-S)' : 'Ribaund',
+                  left: '$hReb',
+                  leftSub: split ? '($hOr-$hDr)' : '',
+                  right: '$aReb',
+                  rightSub: split ? '($aOr-$aDr)' : '',
+                  lv: hReb,
+                  rv: aReb,
+                ),
+              if (rules.trackAssists) plain('Asist', {BasketEventType.assist}),
+              if (rules.trackTurnovers)
+                plain('Top Kaybı', {BasketEventType.turnover}),
+              if (rules.trackSteals)
+                plain('Top Çalma', {BasketEventType.steal}),
+              if (rules.trackBlocks) plain('Blok', {BasketEventType.block}),
               plain('Faul', {BasketEventType.foul}),
               plain('Mola', {BasketEventType.timeout}),
               const SizedBox(height: 10),

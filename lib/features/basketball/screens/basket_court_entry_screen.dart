@@ -229,7 +229,8 @@ class _BasketCourtEntryScreenState extends State<BasketCourtEntryScreen> {
     final e = await _add(p.teamId, type, player: p);
     if (e == null || !mounted) return;
     // İsabetli 2 / 3 sayıdan sonra asist sorulur.
-    if (type == BasketEventType.pt2 || type == BasketEventType.pt3) {
+    if ((type == BasketEventType.pt2 || type == BasketEventType.pt3) &&
+        d.rules.trackAssists) {
       final mates = _court[p.teamId]!.where((id) => id != p.id);
       if (mates.isNotEmpty) {
         setState(() {
@@ -1355,19 +1356,32 @@ class _BasketCourtEntryScreenState extends State<BasketCourtEntryScreen> {
     final (m2, a2) = d.shooting(2, playerId: p.id);
     final (m3, a3) = d.shooting(3, playerId: p.id);
     final (m1, a1) = d.shooting(1, playerId: p.id);
+    // Sezonda tutulmayan istatistiğin düğmesi yok (kurallar: Tutulan
+    // İstatistikler). Ribaund ayrımı kapalıysa tek RİBAUND (savunma olarak
+    // yazılır; toplam ribaundda sayılır).
+    final r = d.rules;
+    const miss = Color(0xFF94A3B8);
+    const reb = Color(0xFF38BDF8);
     final buttons = <(String, String?, Color)>[
-      ('2 ✓', BasketEventType.pt2, const Color(0xFF22C55E)),
-      ('2 ✗', BasketEventType.miss2, const Color(0xFF94A3B8)),
-      ('3 ✓', BasketEventType.pt3, const Color(0xFFF59E0B)),
-      ('3 ✗', BasketEventType.miss3, const Color(0xFF94A3B8)),
-      ('SA ✓', BasketEventType.pt1, const Color(0xFF22C55E)),
-      ('SA ✗', BasketEventType.miss1, const Color(0xFF94A3B8)),
-      ('HÜCUM\nRİBAUNDU', BasketEventType.oreb, const Color(0xFF38BDF8)),
-      ('SAVUNMA\nRİBAUNDU', BasketEventType.dreb, const Color(0xFF38BDF8)),
-      ('ASİST', BasketEventType.assist, const Color(0xFFA78BFA)),
-      ('TOP\nKAYBI', BasketEventType.turnover, const Color(0xFFFB923C)),
-      ('TOP\nÇALMA', BasketEventType.steal, const Color(0xFF2DD4BF)),
-      ('BLOK', BasketEventType.block, const Color(0xFFE879F9)),
+      ('+2\nSAYI', BasketEventType.pt2, const Color(0xFF22C55E)),
+      if (r.trackMisses) ('+2\nKAÇAN', BasketEventType.miss2, miss),
+      ('+3\nSAYI', BasketEventType.pt3, const Color(0xFFF59E0B)),
+      if (r.trackMisses) ('+3\nKAÇAN', BasketEventType.miss3, miss),
+      ('+1\nSERBEST ATIŞ', BasketEventType.pt1, const Color(0xFF22C55E)),
+      if (r.trackMisses) ('SERBEST\nKAÇAN', BasketEventType.miss1, miss),
+      if (r.reboundSplit) ...[
+        ('HÜCUM\nRİBAUNDU', BasketEventType.oreb, reb),
+        ('SAVUNMA\nRİBAUNDU', BasketEventType.dreb, reb),
+      ] else if (r.trackRebounds)
+        ('RİBAUND', BasketEventType.dreb, reb),
+      if (r.trackAssists)
+        ('ASİST', BasketEventType.assist, const Color(0xFFA78BFA)),
+      if (r.trackTurnovers)
+        ('TOP\nKAYBI', BasketEventType.turnover, const Color(0xFFFB923C)),
+      if (r.trackSteals)
+        ('TOP\nÇALMA', BasketEventType.steal, const Color(0xFF2DD4BF)),
+      if (r.trackBlocks)
+        ('BLOK', BasketEventType.block, const Color(0xFFE879F9)),
       ('FAUL', BasketEventType.foul, const Color(0xFFF87171)),
       ('DEĞİŞTİR', null, Colors.white),
     ];
@@ -1409,9 +1423,12 @@ class _BasketCourtEntryScreenState extends State<BasketCourtEntryScreen> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          '${p.fullName}  ·  ${d.playerPoints(p.id)} SAY  ·  '
-                          '2S $m2/$a2  3S $m3/$a3  SA $m1/$a1  ·  '
-                          'F${_fouls(p.id)}',
+                          r.trackMisses
+                              ? '${p.fullName}  ·  ${d.playerPoints(p.id)} SAYI  ·  '
+                                    '2S $m2/$a2  3S $m3/$a3  SA $m1/$a1  ·  '
+                                    'FAUL ${_fouls(p.id)}'
+                              : '${p.fullName}  ·  ${d.playerPoints(p.id)} SAYI  ·  '
+                                    'FAUL ${_fouls(p.id)}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
@@ -1463,15 +1480,25 @@ class _BasketCourtEntryScreenState extends State<BasketCourtEntryScreen> {
                                     _shooter = null;
                                   })
                                 : () => _action(p, type),
-                            child: Center(
-                              child: Text(
-                                label,
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  color: c,
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: label.length <= 4 ? 18 : 11,
-                                  height: 1.1,
+                            child: Padding(
+                              padding: const EdgeInsets.all(4),
+                              child: Center(
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    label,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: c,
+                                      fontWeight: FontWeight.w900,
+                                      fontSize: label.startsWith('+')
+                                          ? 15
+                                          : label.length <= 4
+                                          ? 18
+                                          : 12,
+                                      height: 1.1,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
