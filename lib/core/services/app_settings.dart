@@ -90,6 +90,10 @@ class AppSettings {
   static const _kNewsComments = 'news_comments_enabled';
   static const _kSeasonHealth = 'season_health_enabled';
   static const _kConsentPreviewUsers = 'consent_preview_users';
+  static const _kIapTournament = 'iap_tournament_enabled';
+  static const _kIapPremium = 'iap_premium_enabled';
+  static const _kIapPreviewUsers = 'iap_preview_users';
+  static const _kIapProducts = 'iap_products';
 
   /// Gizli turnuva özelliği. Kapalıyken "Turnuva Kodu Gir" ve "Gizli turnuva"
   /// alanları gizlenir; veritabanı da tüm turnuvaları herkese açar.
@@ -415,6 +419,24 @@ class AppSettings {
   /// consent_preview_on() aynı listeyi kullanır.
   static final consentPreviewUsers = ValueNotifier<Set<String>>({});
 
+  /// Uygulama içi satın alma (IapGate): turnuva sezon ücreti ve premium.
+  /// Kapalıyken yalnız admin ve [iapPreviewUsers] görür; sunucu (iap-verify)
+  /// aynı kuralı uygular.
+  static final iapTournamentEnabled = ValueNotifier<bool>(false);
+  static final iapPremiumEnabled = ValueNotifier<bool>(false);
+  static final iapPreviewUsers = ValueNotifier<Set<String>>({});
+
+  /// `iap_products.tournament`: ürün kimliği → maç sayısı (mağazada aynı
+  /// kimlikle açılır; fiyat mağazada).
+  static final iapMatchPacks = ValueNotifier<Map<String, int>>({});
+
+  /// `iap_products.premium`: ürün kimliği → dönem (month/year).
+  static final iapPremiumProducts = ValueNotifier<Map<String, String>>({});
+
+  /// `iap_products.premium_features`: premium'a bağlı özellik anahtarları
+  /// (PremiumFeature). Boşsa hiçbir özellik kilitli değil.
+  static final iapPremiumFeatures = ValueNotifier<Set<String>>({});
+
   /// Oyuncu kartındaki "Mevki" sekmesi (asıl mevki + oynayabildiği en çok 3
   /// mevki) herkese açık mı; kapalıyken yalnız admin görür. Veritabanı da
   /// kaydı aynı anahtarla açar (`positions_tab_allowed`).
@@ -501,6 +523,36 @@ class AppSettings {
           newsCommentsEnabled.value = r['value'] == true;
         } else if (r['key'] == _kSeasonHealth) {
           seasonHealthEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kIapTournament) {
+          iapTournamentEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kIapPremium) {
+          iapPremiumEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kIapPreviewUsers) {
+          final v = r['value'];
+          iapPreviewUsers.value = {
+            if (v is List)
+              for (final x in v) x.toString(),
+          };
+        } else if (r['key'] == _kIapProducts) {
+          final v = r['value'];
+          final packs = <String, int>{};
+          final premium = <String, String>{};
+          if (v is Map) {
+            for (final p in (v['tournament'] as List? ?? const [])) {
+              final n = p is Map ? int.tryParse('${p['matches']}') : null;
+              if (n != null && n > 0) packs['${p['id']}'] = n;
+            }
+            for (final p in (v['premium'] as List? ?? const [])) {
+              if (p is Map) premium['${p['id']}'] = '${p['period'] ?? ''}';
+            }
+          }
+          iapMatchPacks.value = packs;
+          iapPremiumProducts.value = premium;
+          iapPremiumFeatures.value = {
+            if (v is Map)
+              for (final f in (v['premium_features'] as List? ?? const []))
+                f.toString(),
+          };
         } else if (r['key'] == _kConsentPreviewUsers) {
           final v = r['value'];
           consentPreviewUsers.value = {
@@ -763,6 +815,53 @@ class AppSettings {
     });
     if (key == _kIbraz) ibrazEnabled.value = on;
     if (key == _kPasswordChange) passwordChangeEnabled.value = on;
+  }
+
+  /// Üyelik Yönetimi (yalnız admin): turnuva ödemesi Aktif/Pasif.
+  static Future<void> setIapTournamentEnabled(bool enabled) async {
+    await _sb.from('app_settings').upsert({
+      'key': _kIapTournament,
+      'value': enabled,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    iapTournamentEnabled.value = enabled;
+  }
+
+  /// Üyelik Yönetimi (yalnız admin): premium üyelik Aktif/Pasif.
+  static Future<void> setIapPremiumEnabled(bool enabled) async {
+    await _sb.from('app_settings').upsert({
+      'key': _kIapPremium,
+      'value': enabled,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    iapPremiumEnabled.value = enabled;
+  }
+
+  /// Üyelik Yönetimi (yalnız admin): premium'a bağlı özellikler
+  /// (`iap_products.premium_features`). Ürün listeleri olduğu gibi kalır.
+  static Future<void> setIapPremiumFeatures(Set<String> features) async {
+    final row = await _sb
+        .from('app_settings')
+        .select('value')
+        .eq('key', _kIapProducts)
+        .maybeSingle();
+    final cur = row?['value'];
+    final value = <String, dynamic>{
+      if (cur is Map) ...Map<String, dynamic>.from(cur),
+      'premium_features': features.toList()..sort(),
+    };
+    await _sb.from('app_settings').upsert({
+      'key': _kIapProducts,
+      'value': value,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    iapPremiumFeatures.value = {...features};
+  }
+
+  /// Deneme listesini (iap_preview_users) yereldeki kopyaya yazar; liste
+  /// sunucuda admin_iap_preview_add / _remove ile değişir.
+  static void setIapPreviewUsersLocal(Iterable<String> uids) {
+    iapPreviewUsers.value = {...uids};
   }
 
   /// Yalnızca admin.
