@@ -94,6 +94,7 @@ class AppSettings {
   static const _kIapPremium = 'iap_premium_enabled';
   static const _kIapPreviewUsers = 'iap_preview_users';
   static const _kIapProducts = 'iap_products';
+  static const _kStandingsGoalDiff = 'standings_goal_diff_seasons';
 
   /// Gizli turnuva özelliği. Kapalıyken "Turnuva Kodu Gir" ve "Gizli turnuva"
   /// alanları gizlenir; veritabanı da tüm turnuvaları herkese açar.
@@ -437,6 +438,11 @@ class AppSettings {
   /// (PremiumFeature). Boşsa hiçbir özellik kilitli değil.
   static final iapPremiumFeatures = ValueNotifier<Set<String>>({});
 
+  /// Puan durumunda eşitlikte genel averaj önce gelen sezonlar (tek devreli
+  /// turnuva): puan → genel averaj → ikili maç → atılan gol. Listede
+  /// olmayan sezonda ikili averaj önce. Sunucuda my_week aynı listeye bakar.
+  static final standingsGoalDiffSeasons = ValueNotifier<Set<String>>({});
+
   /// Oyuncu kartındaki "Mevki" sekmesi (asıl mevki + oynayabildiği en çok 3
   /// mevki) herkese açık mı; kapalıyken yalnız admin görür. Veritabanı da
   /// kaydı aynı anahtarla açar (`positions_tab_allowed`).
@@ -552,6 +558,12 @@ class AppSettings {
             if (v is Map)
               for (final f in (v['premium_features'] as List? ?? const []))
                 f.toString(),
+          };
+        } else if (r['key'] == _kStandingsGoalDiff) {
+          final v = r['value'];
+          standingsGoalDiffSeasons.value = {
+            if (v is List)
+              for (final x in v) x.toString(),
           };
         } else if (r['key'] == _kConsentPreviewUsers) {
           final v = r['value'];

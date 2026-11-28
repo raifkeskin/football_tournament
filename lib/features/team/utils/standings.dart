@@ -1,3 +1,4 @@
+import '../../../core/services/app_settings.dart';
 import '../models/team.dart';
 
 /// Puan tablosunda bir takımın satırı.
@@ -65,7 +66,10 @@ bool isLiveMatchRow(Map<String, dynamic> m) {
 /// Bir grubun puan tablosu (ekran ve paylaşım afişi aynı hesabı kullanır).
 ///
 /// Takımlar: grupta maçı olanlar ve gruba atanmış olanlar. Sıralama: puan,
-/// ikili averaj (puan, gol farkı), genel averaj, atılan gol, ad.
+/// ikili averaj (puan, gol farkı), genel averaj, atılan gol, ad. Genel
+/// averaj önce seçilen sezonda (tek devreli turnuva,
+/// [AppSettings.standingsGoalDiffSeasons]): puan, genel averaj, ikili maç
+/// sonucu (puan), atılan gol, ad. [leagueId] çağıranlarda sezon kimliğidir.
 ///
 /// [includeLive]: oynanmakta olan maçlar o anki skorla bitmiş sayılır
 /// (maç detayındaki canlı puan durumu).
@@ -160,9 +164,19 @@ List<StandingEntry> computeGroupStandings({
     e.form = [for (final r in f.skip(f.length > 5 ? f.length - 5 : 0)) r.$2];
   }
 
+  final rule = AppSettings.standingsGoalDiffSeasons.value;
+  final goalDiffFirst =
+      rule.contains(leagueId) ||
+      seasonMatches.any(
+        (m) => rule.contains('${m['season_id'] ?? m['seasonId'] ?? ''}'),
+      );
+
   final list = table.values.toList()
     ..sort((x, y) {
       if (y.points != x.points) return y.points.compareTo(x.points);
+      if (goalDiffFirst && y.goalDiff != x.goalDiff) {
+        return y.goalDiff.compareTo(x.goalDiff);
+      }
 
       // İkili averaj
       var ptsX = 0, ptsY = 0, gdX = 0, gdY = 0;
@@ -187,7 +201,8 @@ List<StandingEntry> computeGroupStandings({
         }
       }
       if (ptsY != ptsX) return ptsY.compareTo(ptsX);
-      if (gdY != gdX) return gdY.compareTo(gdX);
+      // Genel averaj önce kuralında ikili maç berabereyse atılan gole geçilir.
+      if (!goalDiffFirst && gdY != gdX) return gdY.compareTo(gdX);
 
       if (y.goalDiff != x.goalDiff) return y.goalDiff.compareTo(x.goalDiff);
       if (y.goalsFor != x.goalsFor) return y.goalsFor.compareTo(x.goalsFor);
