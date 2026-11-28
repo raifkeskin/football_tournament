@@ -1631,7 +1631,12 @@ class _HomeDashboardState extends State<HomeDashboard> {
     final fullName = (session.displayName ?? '').trim();
     final group = data == null ? null : _groupId(data);
     // Birden fazla grup varsa grup sağdaki seçicide; altta yalnız sezon.
+    // Sezon şeridi görünüyorsa bölge seçimi orada: burada tekrar edilmez.
     final multi = data != null && data.groups.length > 1;
+    final groupHere =
+        multi &&
+        group != null &&
+        !SeasonStrip.shows(session, widget.league.id);
     final sub = !loggedIn
         ? ''
         : [
@@ -1676,7 +1681,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
             ),
           ),
           // Çok gruplu sezonda rozet grup seçicinin altında.
-          if (multi && group != null) ...[
+          if (groupHere) ...[
             const SizedBox(width: 10),
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
