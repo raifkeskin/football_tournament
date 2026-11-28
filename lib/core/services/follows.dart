@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../push/notification_prefs.dart';
@@ -103,6 +104,19 @@ class Follows {
     }
   }
 
+  static Future<void> _dropLegacyTeam(String teamId) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final keys = prefs
+          .getKeys()
+          .where((k) => k.startsWith('followed_team_'))
+          .toList();
+      for (final k in keys) {
+        if (prefs.getString(k) == teamId) await prefs.remove(k);
+      }
+    } catch (_) {}
+  }
+
   static bool isFollowing(FollowKind k, String id) => of(k).value.contains(id);
 
   /// Takibin telefon kademesini kaydeder (eski "takımımı takip et" kaydı
@@ -150,6 +164,9 @@ class Follows {
   }) async {
     final n = of(k);
     final before = n.value;
+    // Takipten çıkan takımın cihazdaki eski "Takımımı takip et" kaydı da
+    // silinir; yoksa ana sayfa onu sunucuya yeniden yazar.
+    if (!follow && k == FollowKind.team) await _dropLegacyTeam(id);
     n.value = follow ? {...before, id} : ({...before}..remove(id));
     try {
       final uid = await NotificationPrefsService.ensureUser();

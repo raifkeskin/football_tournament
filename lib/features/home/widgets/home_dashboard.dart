@@ -505,7 +505,18 @@ class _HomeDashboardState extends State<HomeDashboard> {
   }
 
   void _onFollowsChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    // Takipten çıkarılan eski tek takım kaydı (cihaz) karttan da kalkar.
+    final cur = _followedTeamId;
+    if (cur != null && !Follows.teams.value.contains(cur)) {
+      SharedPreferences.getInstance().then((prefs) {
+        final v = prefs.getString(_followKey);
+        if (!mounted || v == _followedTeamId) return;
+        _followedCache[widget.league.id] = v;
+        setState(() => _followedTeamId = v);
+      });
+    }
   }
 
   /// Bu turnuvada takip edilen takımlar: Takip Listem (yıldız) + eski tek
@@ -572,8 +583,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     final legacy = _followedTeamId;
     if (legacy != null &&
         _followCardOn(session) &&
-        session.user != null &&
-        !session.user!.isAnonymous) {
+        session.user != null) {
       final ok = await Follows.set(
         FollowKind.team,
         legacy,
