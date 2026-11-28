@@ -112,59 +112,74 @@ class _SeasonStripState extends State<SeasonStrip> {
                 ),
                 border: Border(bottom: BorderSide(color: line, width: 2)),
               ),
-              child: Row(
+              // Sezon adı ortada; bölge (varsa) sağda.
+              child: Stack(
+                alignment: Alignment.center,
                 children: [
-                  Flexible(
-                    child: Text(
-                      cur.label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontFamily: 'BarlowCondensed',
-                        fontWeight: FontWeight.w800,
-                        fontSize: 16,
-                        letterSpacing: 0.3,
-                        color: Colors.white,
-                      ),
+                  Padding(
+                    // Bölge hapı sağdaysa uzun sezon adı onun altına girmesin.
+                    padding: EdgeInsets.symmetric(
+                      horizontal: g != null ? 100 : 0,
                     ),
-                  ),
-                  const Icon(
-                    Icons.keyboard_arrow_down_rounded,
-                    color: Color(0xFFF5B83D),
-                    size: 20,
-                  ),
-                  const Spacer(),
-                  if (g != null)
-                    Container(
-                      constraints: const BoxConstraints(maxWidth: 160),
-                      padding: const EdgeInsets.fromLTRB(8, 3, 10, 3),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.28),
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(
-                            Icons.place_rounded,
-                            size: 14,
-                            color: Colors.white70,
-                          ),
-                          const SizedBox(width: 3),
-                          Flexible(
-                            child: Text(
-                              g.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontFamily: 'BarlowCondensed',
-                                fontWeight: FontWeight.w700,
-                                fontSize: 14,
-                                color: Colors.white,
-                              ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            cur.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: 'BarlowCondensed',
+                              fontWeight: FontWeight.w800,
+                              fontSize: 16,
+                              letterSpacing: 0.3,
+                              color: Colors.white,
                             ),
                           ),
-                        ],
+                        ),
+                        const Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          color: Color(0xFFF5B83D),
+                          size: 20,
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (g != null)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: Container(
+                        constraints: const BoxConstraints(maxWidth: 160),
+                        padding: const EdgeInsets.fromLTRB(8, 3, 10, 3),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.28),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.place_rounded,
+                              size: 14,
+                              color: Colors.white70,
+                            ),
+                            const SizedBox(width: 3),
+                            Flexible(
+                              child: Text(
+                                g.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontFamily: 'BarlowCondensed',
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 14,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                 ],
