@@ -8,6 +8,7 @@ import '../../../core/utils/orientation_lock.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/app_name_band.dart';
+import '../../../core/widgets/web_safe_image.dart';
 import '../services/basketball_service.dart';
 import 'basket_match_screen.dart';
 
@@ -699,8 +700,8 @@ class _BasketCourtEntryScreenState extends State<BasketCourtEntryScreen> {
     );
   }
 
-  /// Üst şerit: solda kapat + son işlem (geri al), ortada skorbord (ekranın
-  /// tam ortasında; takım başına mola düğmesi), sağda çeyrek / bitir.
+  /// Üst bant (tasarım B): 1. satır takım renginde arma + tam ad ve skor;
+  /// 2. satır kapat + son işlem, ortada MOLA · faul · saat, sağda çeyrek / bitir.
   Widget _topBar() {
     final h = d.match.homeTeamId;
     final a = d.match.awayTeamId;
@@ -755,68 +756,127 @@ class _BasketCourtEntryScreenState extends State<BasketCourtEntryScreen> {
       );
     }
 
-    Widget name(String teamId) {
-      final t = _home(teamId) ? d.home : d.away;
-      return ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 90),
+    // Tasarım B, 1. satır: takım renginde yarım bantlar (arma + tam ad,
+    // en çok 2 satır), ortada skor.
+    Widget half(String teamId) {
+      final home = _home(teamId);
+      final t = home ? d.home : d.away;
+      final bg = _colorOf(teamId);
+      final light = bg.computeLuminance() > 0.55;
+      final fg = light ? const Color(0xFF0F172A) : Colors.white;
+      final logo = (t?.logoUrl ?? '').isNotEmpty;
+      final crest = Container(
+        width: 40,
+        height: 40,
+        padding: EdgeInsets.all(logo ? 4 : 0),
+        alignment: Alignment.center,
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          shape: BoxShape.circle,
+        ),
+        child: logo
+            ? ClipOval(
+                child: WebSafeImage(
+                  url: t!.logoUrl,
+                  width: 32,
+                  height: 32,
+                  fit: BoxFit.contain,
+                ),
+              )
+            : Text(
+                (t?.name ?? '').isEmpty ? '?' : t!.name.substring(0, 1),
+                style: TextStyle(
+                  color: light ? const Color(0xFF0F172A) : bg,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+      );
+      final label = Flexible(
         child: Text(
-          t?.shortName ?? t?.name ?? '',
-          maxLines: 1,
+          t?.name ?? '',
+          maxLines: 2,
           overflow: TextOverflow.ellipsis,
+          textAlign: home ? TextAlign.right : TextAlign.left,
           style: TextStyle(
-            color: _colorOf(teamId),
+            color: fg,
+            fontSize: 15,
             fontWeight: FontWeight.w900,
-            fontSize: 14,
+            height: 1.12,
+          ),
+        ),
+      );
+      return Expanded(
+        child: Container(
+          color: bg,
+          padding: EdgeInsets.fromLTRB(home ? 16 : 12, 0, home ? 12 : 16, 0),
+          child: Row(
+            mainAxisAlignment: home
+                ? MainAxisAlignment.end
+                : MainAxisAlignment.start,
+            children: home
+                ? [label, const SizedBox(width: 10), crest]
+                : [crest, const SizedBox(width: 10), label],
           ),
         ),
       );
     }
 
-    final scoreboard = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        timeoutBtn(h),
-        const SizedBox(width: 8),
-        name(h),
-        const SizedBox(width: 6),
-        fouls(h),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
+    final scoreRow = SizedBox(
+      height: 54,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          half(h),
+          Container(
+            width: 140,
+            color: const Color(0xFF0B1120),
+            alignment: Alignment.center,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
                 '${d.score(h)} – ${d.score(a)}',
                 style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 20,
+                  fontSize: 27,
                   fontWeight: FontWeight.w900,
                   fontFeatures: [FontFeature.tabularFigures()],
                 ),
               ),
-              if (d.isFinished)
-                const Text(
-                  'MAÇ SONU',
-                  style: TextStyle(
-                    color: Colors.white54,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w800,
-                  ),
-                )
-              else
-                _clockPill(),
-            ],
+            ),
           ),
-        ),
+          half(a),
+        ],
+      ),
+    );
+
+    // 2. satır ortası: MOLA · faul · saat · faul · MOLA.
+    final controls = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        timeoutBtn(h),
+        const SizedBox(width: 8),
+        fouls(h),
+        const SizedBox(width: 10),
+        if (d.isFinished)
+          const Text(
+            'MAÇ SONU',
+            style: TextStyle(
+              color: Colors.white70,
+              fontSize: 12,
+              fontWeight: FontWeight.w900,
+            ),
+          )
+        else
+          _clockPill(),
+        const SizedBox(width: 10),
         fouls(a),
-        const SizedBox(width: 6),
-        name(a),
         const SizedBox(width: 8),
         timeoutBtn(a),
       ],
     );
 
-    // Son işlem: kapatın hemen sağında; uzunsa alt satıra iner.
+    // Son işlem: kapatın hemen sağında (tek satır).
     final last = _undo.isEmpty ? null : _undo.last;
     final lastInfo = last == null
         ? const SizedBox.shrink()
@@ -831,12 +891,11 @@ class _BasketCourtEntryScreenState extends State<BasketCourtEntryScreen> {
               Flexible(
                 child: Text(
                   last.label,
-                  maxLines: 2,
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     color: Colors.white70,
                     fontSize: 11.5,
-                    height: 1.15,
                   ),
                 ),
               ),
@@ -849,18 +908,19 @@ class _BasketCourtEntryScreenState extends State<BasketCourtEntryScreen> {
             ],
           );
 
-    return Container(
-      height: 64,
+    final controlRow = Container(
+      height: 44,
       padding: const EdgeInsets.symmetric(horizontal: 6),
       color: const Color(0xFF111827),
       child: Row(
         children: [
-          // Sol ve sağ eşit genişlikte: skorbord ekranın tam ortasında.
+          // Sol ve sağ eşit genişlikte: kontroller ekranın tam ortasında.
           Expanded(
             child: Row(
               children: [
                 IconButton(
                   tooltip: 'Kapat',
+                  visualDensity: VisualDensity.compact,
                   onPressed: () => Navigator.of(context).maybePop(),
                   icon: const Icon(Icons.close_rounded, color: Colors.white70),
                 ),
@@ -868,13 +928,14 @@ class _BasketCourtEntryScreenState extends State<BasketCourtEntryScreen> {
               ],
             ),
           ),
-          // Dar ekranda skorbord küçülür (taşmaz).
+          const SizedBox(width: 8),
           ConstrainedBox(
             constraints: BoxConstraints(
-              maxWidth: MediaQuery.sizeOf(context).width * 0.62,
+              maxWidth: MediaQuery.sizeOf(context).width * 0.5,
             ),
-            child: FittedBox(fit: BoxFit.scaleDown, child: scoreboard),
+            child: FittedBox(fit: BoxFit.scaleDown, child: controls),
           ),
+          const SizedBox(width: 8),
           Expanded(
             child: Align(
               alignment: Alignment.centerRight,
@@ -902,6 +963,7 @@ class _BasketCourtEntryScreenState extends State<BasketCourtEntryScreen> {
                     if (_started && !d.isFinished)
                       IconButton(
                         tooltip: 'Maçı bitir',
+                        visualDensity: VisualDensity.compact,
                         onPressed: _busy ? null : _finish,
                         icon: const Icon(
                           Icons.flag_rounded,
@@ -915,6 +977,11 @@ class _BasketCourtEntryScreenState extends State<BasketCourtEntryScreen> {
           ),
         ],
       ),
+    );
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [scoreRow, controlRow],
     );
   }
 
