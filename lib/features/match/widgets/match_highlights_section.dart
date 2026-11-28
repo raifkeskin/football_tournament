@@ -809,6 +809,9 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
   /// Kendi [_refresh]'imizin artırdığı [changes] yeniden okuma tetiklemesin.
   bool _selfBump = false;
 
+  /// Yalnız admin: kesit zamanları (bulundu, onay, MP4, yayın, deneme, hata).
+  Map<String, _ClipTimes> _times = const {};
+
   String get _label =>
       '${shortTeamName(widget.homeName)} – ${shortTeamName(widget.awayName)}';
 
@@ -856,6 +859,7 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
         _loading = false;
       });
       _loadScorers();
+      if (AppSession.of(context).value.isAdmin) _loadTimes();
       _retry?.cancel();
       MatchHighlightService.offline.value = false;
       _selfBump = true;
@@ -874,6 +878,99 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
       _retry?.cancel();
       _retry = Timer(const Duration(seconds: 8), _refresh);
     }
+  }
+
+  Future<void> _loadTimes() async {
+    try {
+      final rows = await Supabase.instance.client.rpc(
+        'admin_highlight_times',
+        params: {'p_match_id': widget.match.id},
+      );
+      DateTime? t(Object? v) => DateTime.tryParse('${v ?? ''}')?.toLocal();
+      final map = <String, _ClipTimes>{
+        if (rows is List)
+          for (final r in rows)
+            if (r is Map)
+              '${r['highlight_id']}': _ClipTimes(
+                found: t(r['found_at']),
+                approved: t(r['approved_at']),
+                mp4: t(r['mp4_at']),
+                released: t(r['released_at']),
+                tries: (r['tries'] as num?)?.toInt() ?? 0,
+                error: (r['error'] ?? '').toString().trim(),
+              ),
+      };
+      if (mounted) setState(() => _times = map);
+    } catch (_) {
+      // Zaman satırı gizli kalır.
+    }
+  }
+
+  /// "Bulundu 28.11 22:47 · Onay 22:50 · MP4 23:26 · Yayında 23:28";
+  /// MP4 yoksa deneme / hata durumu.
+  Widget _timesLine(_ClipTimes c) {
+    String two(int v) => v.toString().padLeft(2, '0');
+    DateTime? prev;
+    String at(DateTime d) {
+      final p = prev;
+      final sameDay =
+          p != null && p.year == d.year && p.month == d.month && p.day == d.day;
+      prev = d;
+      final hm = '${two(d.hour)}:${two(d.minute)}';
+      return sameDay ? hm : '${two(d.day)}.${two(d.month)} $hm';
+    }
+
+    final parts = <String>[
+      if (c.found != null) 'Bulundu ${at(c.found!)}',
+      if (c.approved != null) 'Onay ${at(c.approved!)}',
+      if (c.mp4 != null) 'MP4 ${at(c.mp4!)}',
+      if (c.released != null) 'Yayında ${at(c.released!)}',
+    ];
+    final problem = c.mp4 != null
+        ? null
+        : c.error.isNotEmpty
+        ? 'MP4 hazırlanamadı (${c.tries} deneme): ${c.error}'
+        : c.tries > 0
+        ? 'MP4 bekliyor (${c.tries} deneme)'
+        : null;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.schedule_rounded, size: 13, color: kAdminMuted),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  parts.isEmpty ? 'Zaman bilgisi yok' : parts.join(' · '),
+                  style: const TextStyle(
+                    color: kAdminMuted,
+                    fontSize: 11.5,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (problem != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 3, left: 18),
+              child: Text(
+                problem,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: kAdminDanger,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   Future<void> _loadScorers() async {
@@ -1843,10 +1940,30 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
               ],
             ],
           ),
+          if (_times[h.id] != null) _timesLine(_times[h.id]!),
         ],
       ),
     );
   }
+}
+
+/// Bir kesitin zamanları (admin; admin_highlight_times).
+class _ClipTimes {
+  const _ClipTimes({
+    required this.found,
+    required this.approved,
+    required this.mp4,
+    required this.released,
+    required this.tries,
+    required this.error,
+  });
+
+  final DateTime? found;
+  final DateTime? approved;
+  final DateTime? mp4;
+  final DateTime? released;
+  final int tries;
+  final String error;
 }
 
 class _HighlightPlayerPopup extends StatefulWidget {
