@@ -792,21 +792,15 @@ class _BoxScoreState extends State<_BoxScore> {
   @override
   Widget build(BuildContext context) {
     final d = widget.data;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
-      children: [
-        BasketTeamSwitch(
-          home: d.home,
-          away: d.away,
-          homeSelected: _home,
-          onChanged: (h) => setState(() => _home = h),
-        ),
-        const SizedBox(height: 10),
-        BoxScoreTable(
-          data: d,
-          teamId: _home ? d.match.homeTeamId : d.match.awayTeamId,
-        ),
-      ],
+    return BoxScoreTable(
+      data: d,
+      teamId: _home ? d.match.homeTeamId : d.match.awayTeamId,
+      top: BasketTeamSwitch(
+        home: d.home,
+        away: d.away,
+        homeSelected: _home,
+        onChanged: (h) => setState(() => _home = h),
+      ),
     );
   }
 }
@@ -889,12 +883,22 @@ class BasketTeamSwitch extends StatelessWidget {
 
 /// Kutu skor (B): satırda foto, ad, Sayı · Ribaund · Asist · Faul (sezonda
 /// tutulanlar); oyuncuya dokununca şut ve diğer istatistikler tam adlarıyla
-/// açılır. Kaçan atış tutulmuyorsa yalnız isabet sayısı (yüzde yok).
+/// açılır. Kaçan atış tutulmuyorsa yalnız isabet sayısı (yüzde yok). Takım
+/// seçici ve sütun başlıkları kaydırınca üstte sabit; başlıktaki ⌄ tümünü
+/// açar/kapatır.
 class BoxScoreTable extends StatefulWidget {
-  const BoxScoreTable({super.key, required this.data, required this.teamId});
+  const BoxScoreTable({
+    super.key,
+    required this.data,
+    required this.teamId,
+    this.top,
+  });
 
   final BasketMatchData data;
   final String teamId;
+
+  /// Başlığın üstünde sabit duran alan (takım seçici).
+  final Widget? top;
 
   @override
   State<BoxScoreTable> createState() => _BoxScoreTableState();
@@ -933,6 +937,15 @@ class _BoxScoreTableState extends State<BoxScoreTable> {
     ];
     final w = (MediaQuery.sizeOf(context).width * 0.11).clamp(38.0, 50.0);
     const num = [FontFeature.tabularFigures()];
+    final allOpen =
+        players.isNotEmpty && players.every((p) => _open.contains(p.id));
+    void toggleAll() => setState(() {
+      if (allOpen) {
+        _open.clear();
+      } else {
+        _open.addAll(players.map((p) => p.id));
+      }
+    });
 
     Widget head() => SizedBox(
       height: 30,
@@ -963,7 +976,24 @@ class _BoxScoreTableState extends State<BoxScoreTable> {
                 ),
               ),
             ),
-          const SizedBox(width: 18),
+          // Tümünü aç / kapat.
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: players.isEmpty ? null : toggleAll,
+            child: SizedBox(
+              width: 18,
+              height: 30,
+              child: AnimatedRotation(
+                turns: allOpen ? 0.5 : 0,
+                duration: const Duration(milliseconds: 150),
+                child: const Icon(
+                  Icons.expand_more_rounded,
+                  size: 20,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -1169,139 +1199,133 @@ class _BoxScoreTableState extends State<BoxScoreTable> {
       );
     }
 
-    final allOpen =
-        players.isNotEmpty && players.every((p) => _open.contains(p.id));
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Align(
-          alignment: Alignment.centerRight,
-          child: OutlinedButton(
-            onPressed: players.isEmpty
-                ? null
-                : () => setState(() {
-                    if (allOpen) {
-                      _open.clear();
-                    } else {
-                      _open.addAll(players.map((p) => p.id));
-                    }
-                  }),
-            style: OutlinedButton.styleFrom(
-              visualDensity: VisualDensity.compact,
-              foregroundColor: Colors.white70,
-              side: const BorderSide(color: Colors.white24),
-              shape: const StadiumBorder(),
+    const bg = Color(0xFF111A2E);
+    final topH = widget.top == null ? 0.0 : 56.0;
+    return CustomScrollView(
+      slivers: [
+        SliverPersistentHeader(
+          pinned: true,
+          delegate: _PinnedHeader(
+            height: topH + 32,
+            child: Container(
+              color: bg,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (widget.top != null)
+                    Padding(
+                      padding: const EdgeInsets.all(8),
+                      child: SizedBox(height: 40, child: widget.top),
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    child: SizedBox(height: 31, child: head()),
+                  ),
+                  const Divider(height: 1, color: _line),
+                ],
+              ),
             ),
-            child: Text(allOpen ? 'Tümünü Kapat' : 'Tümünü Aç'),
           ),
         ),
-        const SizedBox(height: 6),
-        Container(
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: const Color(0xFF1E293B),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: head(),
-              ),
-              const Divider(height: 1, color: _line),
-              for (final p in players) ...[
-                InkWell(
-                  onTap: () => setState(
-                    () => _open.contains(p.id)
-                        ? _open.remove(p.id)
-                        : _open.add(p.id),
-                  ),
-                  child: Container(
-                    height: 52,
-                    color: _open.contains(p.id)
-                        ? const Color(0xFF182033)
-                        : null,
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                    child: Row(
-                      children: [
-                        avatar(p),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.baseline,
-                            textBaseline: TextBaseline.alphabetic,
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  // Kısaltma yok: ad soyad açık.
-                                  '${p.name} ${p.surname}'.trim(),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(4, 0, 4, 24),
+          sliver: SliverToBoxAdapter(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final p in players) ...[
+                  InkWell(
+                    onTap: () => setState(
+                      () => _open.contains(p.id)
+                          ? _open.remove(p.id)
+                          : _open.add(p.id),
+                    ),
+                    child: Container(
+                      height: 52,
+                      color: _open.contains(p.id)
+                          ? const Color(0xFF182033)
+                          : null,
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: Row(
+                        children: [
+                          avatar(p),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.baseline,
+                              textBaseline: TextBaseline.alphabetic,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    // Kısaltma yok: ad soyad açık.
+                                    '${p.name} ${p.surname}'.trim(),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              if (p.jersey != null) ...[
-                                const SizedBox(width: 6),
-                                Text(
-                                  '#${p.jersey}',
-                                  style: const TextStyle(
-                                    color: _dim,
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w600,
+                                if (p.jersey != null) ...[
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    '#${p.jersey}',
+                                    style: const TextStyle(
+                                      color: _dim,
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
-                                ),
+                                ],
                               ],
-                            ],
-                          ),
-                        ),
-                        valueCells(p.id),
-                        SizedBox(
-                          width: 18,
-                          child: AnimatedRotation(
-                            turns: _open.contains(p.id) ? 0.5 : 0,
-                            duration: const Duration(milliseconds: 150),
-                            child: const Icon(
-                              Icons.expand_more_rounded,
-                              size: 18,
-                              color: _muted,
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                if (_open.contains(p.id)) details(p),
-                const Divider(height: 1, color: _line),
-              ],
-              Container(
-                height: 48,
-                color: const Color(0xFF232D43),
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: Row(
-                  children: [
-                    const SizedBox(width: 40),
-                    const Expanded(
-                      child: Text(
-                        'TOPLAM',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 0.5,
-                        ),
+                          valueCells(p.id),
+                          SizedBox(
+                            width: 18,
+                            child: AnimatedRotation(
+                              turns: _open.contains(p.id) ? 0.5 : 0,
+                              duration: const Duration(milliseconds: 150),
+                              child: const Icon(
+                                Icons.expand_more_rounded,
+                                size: 18,
+                                color: _muted,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                    valueCells(null, total: true),
-                    const SizedBox(width: 18),
-                  ],
+                  ),
+                  if (_open.contains(p.id)) details(p),
+                  const Divider(height: 1, color: _line),
+                ],
+                Container(
+                  height: 48,
+                  color: const Color(0xFF232D43),
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Row(
+                    children: [
+                      const SizedBox(width: 40),
+                      const Expanded(
+                        child: Text(
+                          'TOPLAM',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 0.5,
+                          ),
+                        ),
+                      ),
+                      valueCells(null, total: true),
+                      const SizedBox(width: 18),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ],
@@ -1446,4 +1470,25 @@ class _BasketClockTextState extends State<BasketClockText> {
       fontFeatures: const [FontFeature.tabularFigures()],
     ),
   );
+}
+
+/// Kaydırınca üstte sabit kalan sabit yükseklikli başlık.
+class _PinnedHeader extends SliverPersistentHeaderDelegate {
+  _PinnedHeader({required this.height, required this.child});
+
+  final double height;
+  final Widget child;
+
+  @override
+  double get minExtent => height;
+
+  @override
+  double get maxExtent => height;
+
+  @override
+  Widget build(BuildContext context, double shrinkOffset, bool overlaps) =>
+      SizedBox.expand(child: child);
+
+  @override
+  bool shouldRebuild(covariant _PinnedHeader old) => true;
 }
