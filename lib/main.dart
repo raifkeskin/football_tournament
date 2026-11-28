@@ -1,3 +1,4 @@
+import 'core/theme/app_fonts.dart';
 import 'core/widgets/keyboard_inset_guard.dart';
 import 'core/widgets/app_snack_messenger.dart';
 import 'core/services/screen_trail.dart';
@@ -58,6 +59,7 @@ void main() async {
   // "Beni Hatırla" işaretlenmediyse önceki oturumu kapat: uygulama giriş
   // ekranıyla açılır.
   await AppSessionController.enforceRememberMe();
+  await AppFonts.init();
   await AppSettings.load();
   // Kurulumun sürümü (admin İstatistikler); beklenmez.
   AppClient.start();
@@ -272,9 +274,13 @@ class MyApp extends StatefulWidget {
 class _MyAppState extends State<MyApp> {
   late final AppSessionController _sessionController = AppSessionController();
 
+  void _onFont() => setState(() {});
+
   @override
   void initState() {
     super.initState();
+    // Admin yazı tipini değiştirince tema yeniden kurulur.
+    AppFonts.saira.addListener(_onFont);
     ErrorReporter.roleProvider = () {
       final s = _sessionController.value;
       if (s.user == null || s.user!.isAnonymous) return null;
@@ -373,7 +379,7 @@ class _MyAppState extends State<MyApp> {
             // Barlow uygulamaya gömülü (pubspec fonts): açılışta internetten
             // yazı tipi inmez, metinler ilk karede doğru yazı tipiyle çizilir.
             final base = ThemeData.dark().textTheme.apply(
-              fontFamily: 'Barlow',
+              fontFamily: AppFonts.body,
               bodyColor: _text,
               displayColor: _text,
             );
@@ -554,6 +560,7 @@ class _MyAppState extends State<MyApp> {
 
   @override
   void dispose() {
+    AppFonts.saira.removeListener(_onFont);
     _sessionController.dispose();
     super.dispose();
   }

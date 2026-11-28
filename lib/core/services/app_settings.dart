@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../theme/app_fonts.dart';
 import 'league_access.dart';
 
 /// Uygulama geneli ayarlar (`app_settings` tablosu; herkes okur, admin yazar).
@@ -73,6 +74,7 @@ class AppSettings {
   static const _kInviteFriend = 'invite_friend_enabled';
   static const _kMyTeamMenu = 'my_team_menu_enabled';
   static const _kBellInMenu = 'bell_in_menu_enabled';
+  static const _kBodyFontSaira = 'body_font_saira';
   static const _kSeasonStrip = 'season_strip_enabled';
   static const _kFollowCard = 'follow_card_enabled';
   static const _kMatchBundle = 'match_bundle_enabled';
@@ -424,7 +426,9 @@ class AppSettings {
     try {
       final rows = await _sb.from('app_settings').select('key, value');
       for (final r in rows) {
-        if (r['key'] == _kPrivateLeagues) {
+        if (r['key'] == _kBodyFontSaira) {
+          await AppFonts.apply(r['value'] == true);
+        } else if (r['key'] == _kPrivateLeagues) {
           privateLeaguesEnabled.value = r['value'] == true;
         } else if (r['key'] == _kBottomNav) {
           bottomNavEnabled.value = r['value'] != false;
@@ -626,6 +630,20 @@ class AppSettings {
     } catch (e) {
       debugPrint('Uygulama ayarları okunamadı: $e');
     }
+  }
+
+  /// Gövde yazı tipi Saira mı (false: Barlow). Admin panelinden değişir.
+  static ValueNotifier<bool> get bodyFontSaira => AppFonts.saira;
+
+  /// Yalnızca admin. Gövde yazı tipini değiştirir (tüm kullanıcılarda sonraki
+  /// açılışta; admin'de hemen).
+  static Future<void> setBodyFontSaira(bool v) async {
+    await _sb.from('app_settings').upsert({
+      'key': _kBodyFontSaira,
+      'value': v,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    await AppFonts.apply(v);
   }
 
   /// Yalnızca admin. Görünürlük değiştiği için ekranlar verilerini yeniler.

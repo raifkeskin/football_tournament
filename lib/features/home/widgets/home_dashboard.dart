@@ -1,3 +1,4 @@
+import 'package:football_tournament/core/theme/app_fonts.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import '../../basketball/widgets/basket_home_sections.dart';
 import 'dart:async';
@@ -101,7 +102,7 @@ TextStyle _barlow({
   double? spacing,
   double? height,
 }) => TextStyle(
-  fontFamily: 'Barlow',
+  fontFamily: AppFonts.body,
   fontSize: size,
   fontWeight: weight,
   color: color,
@@ -580,9 +581,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     // Takip Ettiklerim açıkken cihazdaki eski "Takımımı takip et" kaydı bir
     // kez Takip Listem'e taşınır; sonra tek kaynak Takip Listem.
     final legacy = _followedTeamId;
-    if (legacy != null &&
-        _followCardOn(session) &&
-        session.user != null) {
+    if (legacy != null && _followCardOn(session) && session.user != null) {
       final ok = await Follows.set(
         FollowKind.team,
         legacy,
@@ -3150,8 +3149,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         // Renk düğmeden gelir (etkin / pasif).
-        style: const TextStyle(
-          fontFamily: 'Barlow',
+        style: TextStyle(
+          fontFamily: AppFonts.body,
           fontSize: 13,
           fontWeight: FontWeight.w800,
         ),
@@ -3772,8 +3771,8 @@ class _HomePollButtonState extends State<_HomePollButton> {
                   : 'Anketi Başlat',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontFamily: 'Barlow',
+              style: TextStyle(
+                fontFamily: AppFonts.body,
                 fontSize: 13,
                 fontWeight: FontWeight.w800,
               ),

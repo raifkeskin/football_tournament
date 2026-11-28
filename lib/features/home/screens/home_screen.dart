@@ -1,3 +1,4 @@
+import 'package:football_tournament/core/theme/app_fonts.dart';
 import 'package:football_tournament/core/services/season_category.dart';
 import 'package:flutter/foundation.dart';
 import '../../../core/utils/friendly_error.dart';
@@ -1350,7 +1351,7 @@ class _MatchCardState extends State<_MatchCard> {
                               color: Colors.white,
                               fontSize: widget.compact ? 14 : 13,
                               fontWeight: FontWeight.w700,
-                              fontFamily: 'Barlow',
+                              fontFamily: AppFonts.body,
                             ),
                           ),
                         ),
@@ -1371,7 +1372,7 @@ class _MatchCardState extends State<_MatchCard> {
                                 ),
                                 fontSize: widget.compact ? 11 : 11,
                                 fontWeight: FontWeight.w500,
-                                fontFamily: 'Barlow',
+                                fontFamily: AppFonts.body,
                               ),
                             ),
                           ),

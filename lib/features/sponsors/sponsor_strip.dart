@@ -1,3 +1,4 @@
+import 'package:football_tournament/core/theme/app_fonts.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -307,15 +308,15 @@ class _SponsorMark extends StatelessWidget {
   }
 
   TextStyle get _baseStyle => switch (sponsor.nameStyle) {
-    SponsorNameStyle.sade => const TextStyle(
-      fontFamily: 'Barlow',
+    SponsorNameStyle.sade => TextStyle(
+      fontFamily: AppFonts.body,
       color: Color(0xFF0F172A),
       fontSize: 16,
       fontWeight: FontWeight.w600,
       letterSpacing: 0.2,
     ),
-    SponsorNameStyle.kurumsal => const TextStyle(
-      fontFamily: 'Barlow',
+    SponsorNameStyle.kurumsal => TextStyle(
+      fontFamily: AppFonts.body,
       color: Color(0xFF334155),
       fontSize: 13,
       fontWeight: FontWeight.w600,

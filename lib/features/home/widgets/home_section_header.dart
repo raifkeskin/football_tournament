@@ -1,3 +1,4 @@
+import 'package:football_tournament/core/theme/app_fonts.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/services/active_tournament.dart';
@@ -94,8 +95,8 @@ class HomeSectionHeader extends StatelessWidget {
                             ),
                             child: Text(
                               '$act ›',
-                              style: const TextStyle(
-                                fontFamily: 'Barlow',
+                              style: TextStyle(
+                                fontFamily: AppFonts.body,
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
                                 color: Colors.white,

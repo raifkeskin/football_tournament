@@ -1,3 +1,4 @@
+import 'package:football_tournament/core/theme/app_fonts.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -119,10 +120,10 @@ class _VerifyPromptChipState extends State<VerifyPromptChip>
                     ),
                   ),
                   const SizedBox(width: 7),
-                  const Text(
+                  Text(
                     'Profilini onayla',
                     style: TextStyle(
-                      fontFamily: 'Barlow',
+                      fontFamily: AppFonts.body,
                       fontSize: 13,
                       fontWeight: FontWeight.w800,
                       color: Color(0xFFDBEAFE),
@@ -134,10 +135,10 @@ class _VerifyPromptChipState extends State<VerifyPromptChip>
           ),
         ),
         const SizedBox(height: 4),
-        const Text(
+        Text(
           'Kimliğini telefona okut',
           style: TextStyle(
-            fontFamily: 'Barlow',
+            fontFamily: AppFonts.body,
             fontSize: 11,
             fontWeight: FontWeight.w400,
             color: Color(0xFF93C5FD),

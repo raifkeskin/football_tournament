@@ -163,6 +163,20 @@ flutter:
           weight: 700
         - asset: assets/fonts/Barlow-ExtraBold.ttf
           weight: 800
+    # Gövde yazı tipi seçeneği (admin: Yönetim > Yazı Tipi; OFL,
+    # assets/fonts/OFL-SairaSemiCondensed.txt).
+    - family: SairaSemiCondensed
+      fonts:
+        - asset: assets/fonts/SairaSemiCondensed-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/SairaSemiCondensed-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/SairaSemiCondensed-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/SairaSemiCondensed-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/SairaSemiCondensed-ExtraBold.ttf
+          weight: 800
     # Haber detayındaki gazete küpürü (OFL, assets/fonts/OFL-PlayfairDisplay.txt
     # ve OFL-OldStandard.txt); Latin + Türkçe harflere küçültülmüş.
     - family: PlayfairDisplay

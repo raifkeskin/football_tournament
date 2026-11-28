@@ -426,6 +426,18 @@ class AdminPanelWidget extends StatelessWidget {
                             'yalnız futbol, menüde seçim yok',
                       ),
                       _SettingSwitch(
+                        setting: AppSettings.bodyFontSaira,
+                        save: AppSettings.setBodyFontSaira,
+                        title: 'Yazı Tipi',
+                        onIcon: Icons.text_fields_rounded,
+                        offIcon: Icons.font_download_outlined,
+                        onText:
+                            'Saira · metinler Saira Semi Condensed; başlıklar '
+                            've skorlar aynı kalır. Diğer kullanıcılarda '
+                            'sonraki açılışta.',
+                        offText: 'Barlow · uygulamanın mevcut yazı tipi',
+                      ),
+                      _SettingSwitch(
                         setting: AppSettings.proPlanEnabled,
                         save: AppSettings.setProPlanEnabled,
                         title: 'Profesyonel Paket (API-Football Pro)',
