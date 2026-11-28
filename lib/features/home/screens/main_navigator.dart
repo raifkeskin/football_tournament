@@ -2234,6 +2234,13 @@ class _TournamentPickerState extends State<_TournamentPicker> {
   }
 
   @override
+  void didUpdateWidget(covariant _TournamentPicker old) {
+    super.didUpdateWidget(old);
+    // Turnuva / spor değişince açık kalan liste kapanır (boş çerçeve kalmasın).
+    if (old.theme?.leagueId != widget.theme?.leagueId) _open = false;
+  }
+
+  @override
   Widget build(BuildContext context) {
     final t = widget.theme;
     final canSwitch = ActiveTournament.myLeagues.value.length >= 2;
@@ -2423,7 +2430,9 @@ class _TournamentPickerState extends State<_TournamentPicker> {
           duration: const Duration(milliseconds: 200),
           curve: Curves.easeOutCubic,
           alignment: Alignment.topCenter,
-          child: !_open
+          // Değiştirilecek turnuva yoksa (tek turnuva / spor değişimi) liste
+          // çerçevesi boş görünmesin.
+          child: !_open || !canSwitch
               ? const SizedBox(width: double.infinity)
               : Padding(
                   padding: const EdgeInsets.only(top: 6),
