@@ -37,7 +37,12 @@ class AdminPageScaffold extends StatelessWidget {
     this.bottomBar,
     this.bandBack = true,
     this.bandTrailing,
+    this.bandCenter,
   });
+
+  /// Verilirse bantta uygulama adı yerine bu içerik (geri düğmesinin
+  /// sağında; ör. maç detayında turnuva logosu ve adı).
+  final Widget? bandCenter;
 
   final String title;
   final Widget body;
@@ -61,6 +66,7 @@ class AdminPageScaffold extends StatelessWidget {
       return BandBackPage(
         subtitle: title,
         trailing: bandTrailing,
+        center: bandCenter,
         child: Scaffold(
           backgroundColor: kAdminBg,
           body: SafeArea(top: false, child: body),

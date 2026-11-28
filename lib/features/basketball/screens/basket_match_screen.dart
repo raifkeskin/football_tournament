@@ -304,6 +304,8 @@ class _BasketMatchScreenState extends State<BasketMatchScreen>
     final tabs = _tabsFor(canEnter);
     return AdminPageScaffold(
       title: 'Maç Detayı',
+      // Bantta uygulama adı yerine maçın turnuvası (tasarım B).
+      bandCenter: _TournamentBandTitle(match: widget.match),
       bottomBar: canEnter && d != null
           ? FilledButton.icon(
               style: FilledButton.styleFrom(
@@ -1491,4 +1493,126 @@ class _PinnedHeader extends SliverPersistentHeaderDelegate {
 
   @override
   bool shouldRebuild(covariant _PinnedHeader old) => true;
+}
+
+/// Maç detayı bandı (tasarım B): geri okunun yanında turnuva logosu, adı;
+/// altında sezon · kategori · hafta. Logo yoksa top simgesi.
+class _TournamentBandTitle extends StatefulWidget {
+  const _TournamentBandTitle({required this.match});
+
+  final MatchModel match;
+
+  @override
+  State<_TournamentBandTitle> createState() => _TournamentBandTitleState();
+}
+
+class _TournamentBandTitleState extends State<_TournamentBandTitle> {
+  static final _cache = <String, (String, String, String)>{};
+
+  (String, String, String)? _info;
+
+  @override
+  void initState() {
+    super.initState();
+    final key = '${widget.match.leagueId}|${widget.match.seasonId}';
+    _info = _cache[key];
+    if (_info == null) _load(key);
+  }
+
+  Future<void> _load(String key) async {
+    try {
+      final sb = Supabase.instance.client;
+      final l = await sb
+          .from('leagues')
+          .select('name, logo_url')
+          .eq('id', widget.match.leagueId)
+          .maybeSingle();
+      final s = await sb
+          .from('seasons')
+          .select('name, subtitle')
+          .eq('id', widget.match.seasonId)
+          .maybeSingle();
+      final name = '${l?['name'] ?? ''}'.trim();
+      final logo = '${l?['logo_url'] ?? ''}'.trim();
+      final sName = '${s?['name'] ?? ''}'.trim();
+      final sSub = '${s?['subtitle'] ?? ''}'.trim();
+      final season = [
+        // "2026 Sezonu U19" + alt başlık "U19" → tekrar yazılmaz.
+        if (sName.isNotEmpty)
+          sSub.isNotEmpty && sName.endsWith(sSub)
+              ? sName.substring(0, sName.length - sSub.length).trim()
+              : sName,
+        if (sSub.isNotEmpty) sSub,
+      ].join(' · ');
+      final info = (name, logo, season);
+      _cache[key] = info;
+      if (mounted) setState(() => _info = info);
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final w = MediaQuery.sizeOf(context).width - 112;
+    final info = _info;
+    final week = widget.match.week;
+    final sub = [
+      if (info != null && info.$3.isNotEmpty) info.$3,
+      if (week != null && week > 0) '$week. Hafta',
+    ].join(' · ');
+    return SizedBox(
+      width: w,
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Colors.black.withValues(alpha: 0.2),
+            ),
+            child: info != null && info.$2.isNotEmpty
+                ? WebSafeImage(url: info.$2, fit: BoxFit.contain)
+                : const Icon(
+                    Icons.sports_basketball_rounded,
+                    color: Colors.white70,
+                    size: 22,
+                  ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  (info?.$1 ?? '').toUpperCase(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontFamily: 'Batangas',
+                    fontWeight: FontWeight.w800,
+                    fontSize: 17,
+                    height: 1.1,
+                  ),
+                ),
+                if (sub.isNotEmpty)
+                  Text(
+                    sub,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
