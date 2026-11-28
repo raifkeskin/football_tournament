@@ -50,6 +50,7 @@ class GuestMode {
 
   static Future<void> set(bool value) async {
     chosen = value;
+    ActiveTournament.guestChosen = value;
     if (kIsWeb) {
       try {
         final prefs = await SharedPreferences.getInstance();

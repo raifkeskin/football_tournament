@@ -119,6 +119,10 @@ class ActiveTournament {
   /// Misafir modu seçildi mi (GuestMode ile aynı anahtar).
   static const _kGuestChosen = 'guest_mode_chosen';
 
+  /// Bu açılışta misafir seçildi mi (GuestMode.set yazar). Uygulamada
+  /// seçim cihaza kaydedilmediği için anahtar tek başına yetmez.
+  static bool guestChosen = false;
+
   /// Giriş yapmış kişinin bantta seçtiği turnuva (kullanıcıya göre).
   static String _kChosen(String uid) => 'chosen_league_$uid';
 
@@ -151,6 +155,7 @@ class ActiveTournament {
     AppSettings.basketballVisible.addListener(_refilter);
     try {
       final prefs = await SharedPreferences.getInstance();
+      ActiveTournament.guestChosen = guestChosen;
       if (!_isRealUser && !guestChosen) {
         theme.value = null;
         await prefs.remove(_kTheme);
@@ -242,7 +247,8 @@ class ActiveTournament {
           }
         }
       } else {
-        final guest = prefs.getBool(_kGuestChosen) ?? false;
+        final guest =
+            guestChosen || (prefs.getBool(_kGuestChosen) ?? false);
         // Misafir: herkese açık tüm aktif turnuvalar arasında seçebilir.
         final raw = guest
             ? await _loadMyLeagues(guest: true)
