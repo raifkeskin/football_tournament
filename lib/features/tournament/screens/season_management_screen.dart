@@ -31,6 +31,8 @@ import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/app_list_row.dart';
 import '../widgets/league_owners_section.dart';
 import '../../identity/identity_access.dart';
+import '../../team/widgets/standings_rule_dialog.dart';
+import '../../../core/services/standings_rules.dart';
 import 'age_rules_dialog.dart';
 import 'league_format_screen.dart';
 import '../../match/utils/season_match_settings.dart';
@@ -386,6 +388,7 @@ class SeasonManagementScreen extends StatelessWidget {
         if (isEdit) {
           await _sb.from('seasons').update(payload).eq('id', season.id);
           seasonId = season.id;
+          StandingsRules.putDoubleRound(seasonId, isDoubleRound);
         } else {
           final res = await _sb
               .from('seasons')
@@ -393,6 +396,7 @@ class SeasonManagementScreen extends StatelessWidget {
               .select('id')
               .single();
           seasonId = (res['id'] ?? '').toString().trim();
+          StandingsRules.putDoubleRound(seasonId, isDoubleRound);
         }
 
         // Tek gruplu sezonda grup, turnuva adıyla otomatik oluşturulur
@@ -894,6 +898,47 @@ class SeasonManagementScreen extends StatelessWidget {
                                   : 'Her eşleşme tek maç',
                               isDoubleRound,
                               (v) => setSheetState(() => isDoubleRound = v),
+                            ),
+                            // Puan durumu eşitlik kuralı: özel seçilmemişse
+                            // Rövanşlı ayarından gelir. Yeni sezonda kayıttan
+                            // sonra ayarlanır.
+                            ValueListenableBuilder(
+                              valueListenable: StandingsRules.map,
+                              builder: (context, _, _) {
+                                final sid = season?.id;
+                                final custom =
+                                    sid != null && StandingsRules.isCustom(sid);
+                                final rule = custom
+                                    ? StandingsRules.of(sid)
+                                    : StandingsRules.defaultFor(isDoubleRound);
+                                return AdminFieldRow(
+                                  icon: Icons.sort_rounded,
+                                  label: 'Puan Durumu Sıralaması',
+                                  enabled: sid != null && !saving,
+                                  onTap: sid == null
+                                      ? null
+                                      : () => showStandingsRuleDialog(
+                                          context,
+                                          seasonId: sid,
+                                          doubleRound: isDoubleRound,
+                                        ),
+                                  trailing: const Icon(
+                                    Icons.chevron_right_rounded,
+                                    color: Colors.white38,
+                                  ),
+                                  child: Text(
+                                    sid == null
+                                        ? 'Sezon kaydedilince ayarlanır'
+                                        : 'Eşitlikte: '
+                                              '${StandingsRules.summary(rule)}'
+                                              '${custom ? ' (özel)' : ''}',
+                                    style: const TextStyle(
+                                      color: kAdminMuted,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                );
+                              },
                             ),
                           ],
                         ),
