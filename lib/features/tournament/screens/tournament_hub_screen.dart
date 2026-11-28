@@ -434,10 +434,21 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
+                            // 3'ten fazla grup: ana sayfadaki gibi bandın
+                            // altında satır boyu şerit + açılır liste.
+                            if (groups.length > 3 && group != null)
+                              _GroupStrip(
+                                groups: groups,
+                                selected: group,
+                                accent: accent,
+                                onSelect: (id) => setState(() => _groupId = id),
+                              ),
                             const SizedBox(height: 8),
-                            // Birden fazla grup varsa sekmelerin üstünde ortalı
-                            // grup çipleri; tek gruplu turnuvada satır yok.
-                            if (groups.length > 1 && group != null)
+                            // 2-3 grup: sekmelerin üstünde ortalı grup çipleri;
+                            // tek gruplu turnuvada satır yok.
+                            if (groups.length > 1 &&
+                                groups.length <= 3 &&
+                                group != null)
                               _GroupChips(
                                 groups: groups,
                                 selectedId: group.id,
@@ -708,6 +719,182 @@ class _GroupChips extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// 3'ten fazla grupta bandın hemen altında satır boyu şerit: ortada seçili
+/// grup ▾; dokununca gruplar listesi açılır.
+class _GroupStrip extends StatelessWidget {
+  const _GroupStrip({
+    required this.groups,
+    required this.selected,
+    required this.accent,
+    required this.onSelect,
+  });
+
+  final List<GroupModel> groups;
+  final GroupModel selected;
+  final Color accent;
+  final ValueChanged<String> onSelect;
+
+  static String _name(GroupModel g) =>
+      g.name.trim().isEmpty ? 'Grup' : g.name.trim();
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'Grup seç',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _open(context),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(14, 8, 12, 8),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [
+                Color.lerp(accent, Colors.black, 0.55)!,
+                Color.lerp(accent, Colors.black, 0.35)!,
+              ],
+            ),
+            border: Border(
+              bottom: BorderSide(
+                color: accent.withValues(alpha: 0.8),
+                width: 2,
+              ),
+            ),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.place_rounded, size: 16, color: Colors.white70),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  _name(selected),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: 'BarlowCondensed',
+                    fontWeight: FontWeight.w800,
+                    fontSize: 16,
+                    letterSpacing: 0.3,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+              const Icon(
+                Icons.keyboard_arrow_down_rounded,
+                color: Color(0xFFF5B83D),
+                size: 20,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _open(BuildContext context) async {
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null) return;
+    final top = box.localToGlobal(Offset(0, box.size.height)).dy + 6;
+    final size = MediaQuery.sizeOf(context);
+    final w = (size.width * 0.82).clamp(260.0, 380.0);
+    final id = await showGeneralDialog<String>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Kapat',
+      barrierColor: Colors.black54,
+      transitionDuration: const Duration(milliseconds: 150),
+      pageBuilder: (ctx, _, _) => Stack(
+        children: [
+          Positioned(
+            top: top,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: Material(
+                color: const Color(0xFF1E2739),
+                elevation: 12,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  side: const BorderSide(color: Color(0xFF2C3446)),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minWidth: w,
+                    maxWidth: w,
+                    maxHeight: size.height - top - 40,
+                  ),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final (i, g) in groups.indexed)
+                          InkWell(
+                            onTap: () => Navigator.pop(ctx, g.id),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 12,
+                              ),
+                              decoration: BoxDecoration(
+                                color: g.id == selected.id
+                                    ? accent.withValues(alpha: 0.16)
+                                    : null,
+                                border: i == 0
+                                    ? null
+                                    : const Border(
+                                        top: BorderSide(
+                                          color: Color(0xFF2C3446),
+                                        ),
+                                      ),
+                              ),
+                              child: Row(
+                                children: [
+                                  if (g.id == selected.id) ...[
+                                    Icon(
+                                      Icons.check_rounded,
+                                      size: 18,
+                                      color: accent,
+                                    ),
+                                    const SizedBox(width: 6),
+                                  ],
+                                  Expanded(
+                                    child: Text(
+                                      _name(g),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: g.id == selected.id
+                                            ? Colors.white
+                                            : Colors.white.withValues(
+                                                alpha: 0.9,
+                                              ),
+                                        fontSize: 14.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (id != null && id != selected.id) onSelect(id);
   }
 }
 
