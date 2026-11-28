@@ -213,7 +213,7 @@ class _BasketMatchScreenState extends State<BasketMatchScreen>
   TabController _tabsFor(bool staff) {
     if (_tabs == null || _tabsStaff != staff) {
       final old = _tabs;
-      _tabs = TabController(length: staff ? 4 : 3, vsync: this);
+      _tabs = TabController(length: staff ? 5 : 4, vsync: this);
       _tabsStaff = staff;
       if (old != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
@@ -342,12 +342,13 @@ class _BasketMatchScreenState extends State<BasketMatchScreen>
                 body: TabBarView(
                   controller: tabs,
                   children: [
-                    // İstatistik: en üstte çeyrek tablosu, altında takım
-                    // karşılaştırması.
-                    BasketTeamStats(
-                      data: d,
-                      top: _QuarterTable(data: d),
+                    // Detay: çeyrek skorları (takımlar sütun, çeyrekler satır).
+                    ListView(
+                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 24),
+                      children: [_QuarterTable(data: d)],
                     ),
+                    // İstatistik: takım karşılaştırması.
+                    BasketTeamStats(data: d),
                     // Akış: maçı yöneten yetkililere (futboldaki gibi).
                     if (canEnter) _Feed(data: d),
                     _BoxScore(data: d),
@@ -410,80 +411,163 @@ class TeamCrest extends StatelessWidget {
   }
 }
 
+/// Çeyrek skorları (tasarım C): üstte iki takım arma + tam adla yan yana,
+/// altta çeyrekler satır satır; ortada çeyrek adı ve ev sahibinin payını
+/// gösteren ince çubuk, çeyreği kazananın sayısı turuncu; en altta toplam.
 class _QuarterTable extends StatelessWidget {
   const _QuarterTable({required this.data});
 
   final BasketMatchData data;
 
+  static const _win = Color(0xFFFFB347);
+  static const _line = Color(0x14FFFFFF);
+  static const _num = [FontFeature.tabularFigures()];
+
   @override
   Widget build(BuildContext context) {
     final d = data;
     final n = d.quarterCount;
-    const head = TextStyle(
-      color: Colors.white54,
-      fontSize: 11,
-      fontWeight: FontWeight.w700,
+    final h = d.match.homeTeamId;
+    final a = d.match.awayTeamId;
+    final hc = TeamCrest._hex(d.home?.color) ?? const Color(0xFF3B6FE0);
+    final ac = TeamCrest._hex(d.away?.color) ?? const Color(0xFF94A3B8);
+
+    Widget head(BasketTeam? t, Color c) => Expanded(
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(8, 14, 8, 12),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [c.withValues(alpha: 0.28), Colors.transparent],
+          ),
+        ),
+        child: Column(
+          children: [
+            TeamCrest(team: t, size: 44),
+            const SizedBox(height: 6),
+            Text(
+              t?.name ?? '',
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w800,
+                fontSize: 14,
+                height: 1.15,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
-    const cell = TextStyle(
-      color: Colors.white,
-      fontSize: 13,
-      fontWeight: FontWeight.w600,
-      fontFeatures: [FontFeature.tabularFigures()],
+
+    Widget value(int? v, bool win, {bool total = false}) => Expanded(
+      child: Text(
+        v == null ? '–' : '$v',
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          color: win ? _win : (total ? Colors.white : const Color(0xFFCBD5E1)),
+          fontWeight: total || win ? FontWeight.w800 : FontWeight.w700,
+          fontSize: total ? 26 : 17,
+          fontFeatures: _num,
+        ),
+      ),
     );
-    Widget row(BasketTeam? t, String teamId, {bool header = false}) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 5),
+
+    Widget row(String label, int? hv, int? av, {bool total = false}) {
+      final sum = (hv ?? 0) + (av ?? 0);
+      return Container(
+        color: total ? const Color(0xFF172033) : null,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         child: Row(
           children: [
-            Expanded(
-              child: Text(
-                header ? '' : (t?.shortName ?? t?.name ?? ''),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: cell.copyWith(fontWeight: FontWeight.w700),
-              ),
-            ),
-            for (var q = 1; q <= n; q++)
-              SizedBox(
-                width: 34,
-                child: Text(
-                  header
-                      ? d.rules.quarterLabel(q).replaceAll('. Ç', '')
-                      : (q <= d.quarter || d.isFinished
-                            ? '${d.quarterScore(teamId, q)}'
-                            : '–'),
-                  textAlign: TextAlign.center,
-                  style: header ? head : cell,
-                ),
-              ),
+            value(hv, hv != null && av != null && hv > av, total: total),
             SizedBox(
-              width: 40,
-              child: Text(
-                header ? 'T' : '${d.score(teamId)}',
-                textAlign: TextAlign.center,
-                style: header
-                    ? head
-                    : cell.copyWith(fontWeight: FontWeight.w900),
+              width: 92,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: total ? Colors.white : const Color(0xFF8E98AD),
+                      fontWeight: FontWeight.w700,
+                      fontSize: 11.5,
+                      letterSpacing: 0.3,
+                    ),
+                  ),
+                  if (!total && hv != null && av != null && sum > 0) ...[
+                    const SizedBox(height: 4),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(2),
+                      child: SizedBox(
+                        height: 4,
+                        child: Row(
+                          children: [
+                            if (hv > 0)
+                              Expanded(
+                                flex: hv,
+                                child: ColoredBox(color: hc),
+                              ),
+                            if (av > 0)
+                              Expanded(
+                                flex: av,
+                                child: ColoredBox(
+                                  color: ac.withValues(alpha: 0.55),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
+            value(av, hv != null && av != null && av > hv, total: total),
           ],
         ),
       );
     }
 
+    final rows = <Widget>[];
+    for (var q = 1; q <= n; q++) {
+      final played = q <= d.quarter || d.isFinished;
+      final label = q <= d.rules.quarters
+          ? '$q. Çeyrek'
+          : 'Uzatma ${q - d.rules.quarters}';
+      if (rows.isNotEmpty) {
+        rows.add(const Divider(height: 1, thickness: 1, color: _line));
+      }
+      rows.add(
+        row(
+          label,
+          played ? d.quarterScore(h, q) : null,
+          played ? d.quarterScore(a, q) : null,
+        ),
+      );
+    }
+
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: const Color(0xFF1E293B),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
         children: [
-          row(null, '', header: true),
-          row(d.home, d.match.homeTeamId),
-          const Divider(height: 1, color: Colors.white10),
-          row(d.away, d.match.awayTeamId),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [head(d.home, hc), head(d.away, ac)],
+            ),
+          ),
+          const Divider(height: 1, thickness: 1, color: _line),
+          ...rows,
+          row('TOPLAM', d.score(h), d.score(a), total: true),
         ],
       ),
     );
@@ -540,6 +624,7 @@ class _TabStrip extends StatelessWidget {
           fontSize: 11.5,
         ),
         tabs: [
+          tab(Icons.scoreboard_outlined, 'Detay'),
           tab(Icons.bar_chart_rounded, 'İstatistik'),
           if (staff) tab(Icons.schedule_rounded, 'Akış'),
           tab(Icons.groups_rounded, 'Kadro'),
