@@ -726,8 +726,8 @@ class _BoxScoreState extends State<_BoxScore> {
   }
 }
 
-/// Takım seçici: tek kapsül, seçili taraf takım renginde dolar; arma +
-/// takımın tam adı (kısaltılmaz, sığmazsa iki satır).
+/// Takım seçici (futboldaki gibi ince): seçili taraf takım renginde dolar,
+/// diğeri o rengin soluk hali; arma + takım adı.
 class BasketTeamSwitch extends StatelessWidget {
   const BasketTeamSwitch({
     super.key,
@@ -744,6 +744,7 @@ class BasketTeamSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final r = BorderRadius.circular(9);
     Widget side(bool isHome) {
       final team = isHome ? home : away;
       final on = homeSelected == isHome;
@@ -758,27 +759,27 @@ class BasketTeamSwitch extends StatelessWidget {
           onTap: () => onChanged(isHome),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 150),
-            constraints: const BoxConstraints(minHeight: 34),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+            height: 32,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
             decoration: BoxDecoration(
-              color: on ? color : Colors.transparent,
-              borderRadius: BorderRadius.circular(22),
+              // Seçili taraf takım rengiyle dolar; diğeri o rengin soluğu.
+              color: on ? color : color.withValues(alpha: 0.16),
+              borderRadius: r,
             ),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                TeamCrest(team: team, size: 22),
-                const SizedBox(width: 8),
+                TeamCrest(team: team, size: 20),
+                const SizedBox(width: 6),
                 Flexible(
                   child: Text(
                     team?.name ?? '',
-                    maxLines: 2,
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: on ? fg : Colors.white70,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 13,
-                      height: 1.15,
+                      fontWeight: on ? FontWeight.w800 : FontWeight.w600,
+                      fontSize: 12.5,
                     ),
                   ),
                 ),
@@ -790,18 +791,13 @@ class BasketTeamSwitch extends StatelessWidget {
     }
 
     return Container(
-      padding: const EdgeInsets.all(4),
+      padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: const Color(0xFF1E293B),
-        borderRadius: BorderRadius.circular(26),
+        color: const Color(0xFF0B1220),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
       ),
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [side(true), const SizedBox(width: 4), side(false)],
-        ),
-      ),
+      child: Row(children: [side(true), const SizedBox(width: 4), side(false)]),
     );
   }
 }

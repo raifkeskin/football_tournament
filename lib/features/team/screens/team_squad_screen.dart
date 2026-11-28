@@ -3171,15 +3171,15 @@ Future<bool?> showPlayerFormPopup(BuildContext context, PlayerFormScreen form) {
   return showDialog<bool>(
     context: context,
     builder: (ctx) {
-      // Klavye açılınca popup ortada küçülmesin: telefonun üstünden başlar,
-      // klavyenin üstüne kadar uzar.
+      // Klavye açılınca popup ortada küçülmesin: üst bandın hemen altından
+      // başlar (bandı örtmez), klavyenin üstüne kadar uzar.
       final mq = MediaQuery.of(ctx);
       final kb = mq.viewInsets.bottom > 0;
       return Dialog(
         backgroundColor: Colors.transparent,
         alignment: kb ? Alignment.topCenter : Alignment.center,
         insetPadding: kb
-            ? EdgeInsets.fromLTRB(12, mq.padding.top + 6, 12, 8)
+            ? EdgeInsets.fromLTRB(12, mq.padding.top + 62, 12, 8)
             : const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
         child: AdminDialogCloseOverlay(
           onClose: () => Navigator.pop(ctx),

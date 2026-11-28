@@ -53,19 +53,11 @@ class _BasketLineupViewState extends State<BasketLineupView> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 6, 12, 24),
       children: [
-        SegmentedButton<bool>(
-          segments: [
-            ButtonSegment(value: true, label: Text(_label(d.home))),
-            ButtonSegment(value: false, label: Text(_label(d.away))),
-          ],
-          selected: {_home},
-          showSelectedIcon: false,
-          onSelectionChanged: (s) => setState(() => _home = s.first),
-          style: SegmentedButton.styleFrom(
-            foregroundColor: Colors.white70,
-            selectedForegroundColor: Colors.white,
-            selectedBackgroundColor: kAdminAccent.withValues(alpha: 0.35),
-          ),
+        BasketTeamSwitch(
+          home: d.home,
+          away: d.away,
+          homeSelected: _home,
+          onChanged: (h) => setState(() => _home = h),
         ),
         const SizedBox(height: 12),
         Text(
@@ -178,8 +170,6 @@ class _BasketLineupViewState extends State<BasketLineupView> {
       ],
     );
   }
-
-  String _label(BasketTeam? t) => t?.shortName ?? t?.name ?? '';
 
   static Color _teamColor(BasketTeam? t) {
     final v = (t?.color ?? '').trim();

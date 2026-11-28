@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/services/photo_cutouts.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../services/basketball_service.dart';
@@ -151,6 +152,34 @@ class _BasketPlayerScreenState extends State<BasketPlayerScreen> {
     );
   }
 
+  /// Dekupe varsa arka plansız (alttan hizalı), yoksa asıl fotoğraf.
+  Widget _photo(String url) {
+    PhotoCutouts.ensureLoaded();
+    return ValueListenableBuilder<Map<String, String>>(
+      valueListenable: PhotoCutouts.map,
+      builder: (context, map, _) {
+        final cut = PhotoCutouts.visible(context) ? map[url] : null;
+        if (cut == null || cut.isEmpty) {
+          return WebSafeImage(url: url, fit: BoxFit.cover);
+        }
+        return Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Colors.white.withValues(alpha: 0.10),
+                kAdminAccent.withValues(alpha: 0.35),
+              ],
+            ),
+          ),
+          alignment: Alignment.bottomCenter,
+          child: WebSafeImage(url: cut, fit: BoxFit.contain),
+        );
+      },
+    );
+  }
+
   Widget _card(BasketPlayer p) {
     return Container(
       padding: const EdgeInsets.all(16),
@@ -174,7 +203,7 @@ class _BasketPlayerScreenState extends State<BasketPlayerScreen> {
               width: 84,
               height: 100,
               child: (p.photoUrl ?? '').isNotEmpty
-                  ? WebSafeImage(url: p.photoUrl!, fit: BoxFit.cover)
+                  ? _photo(p.photoUrl!)
                   : Container(
                       color: Colors.black26,
                       child: const Icon(
