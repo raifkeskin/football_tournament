@@ -18,6 +18,13 @@ class WeekGoal {
     required this.added,
     required this.playerId,
     required this.scorer,
+    this.photo = '',
+    this.cutout = '',
+    this.teamId = '',
+    this.teamColor = '',
+    this.teamColor2 = '',
+    this.homeId = '',
+    this.awayId = '',
     required this.ownGoal,
     required this.penalty,
     required this.team,
@@ -46,6 +53,13 @@ class WeekGoal {
       added: i(m['added']),
       playerId: s(m['player_id']),
       scorer: s(m['scorer']),
+      photo: s(m['photo']),
+      cutout: s(m['cutout']),
+      teamId: s(m['team_id']),
+      teamColor: s(m['team_color']),
+      teamColor2: s(m['team_color2']),
+      homeId: s(m['home_id']),
+      awayId: s(m['away_id']),
       ownGoal: m['own_goal'] == true,
       penalty: m['penalty'] == true,
       team: s(m['team']),
@@ -71,6 +85,17 @@ class WeekGoal {
   final int? added;
   final String playerId;
   final String scorer;
+
+  /// Golü atanın fotoğrafı (fotoğraf izni yoksa sunucuda boş) ve dekupesi.
+  final String photo;
+  final String cutout;
+
+  /// Golü atan takım ve renkleri; ev/deplasman takım kimlikleri.
+  final String teamId;
+  final String teamColor;
+  final String teamColor2;
+  final String homeId;
+  final String awayId;
   final bool ownGoal;
   final bool penalty;
   final String team;
@@ -107,6 +132,23 @@ class WeekGoal {
   }
 
   String get scoreLine => '$home $hs-$as $away';
+
+  /// Golü atan taraf ev sahibi mi (bilinmiyorsa null).
+  bool? get scorerIsHome => teamId.isEmpty
+      ? null
+      : teamId == homeId
+      ? true
+      : teamId == awayId
+      ? false
+      : null;
+
+  /// Ad ve soyad ayrı ("Hasan Fehmi" / "Güneş"); oyuncu yoksa takım adı.
+  (String, String) get nameParts {
+    if (scorer.isEmpty) return ('', team);
+    final parts = scorer.split(RegExp(r'\s+'));
+    if (parts.length < 2) return ('', scorer);
+    return (parts.sublist(0, parts.length - 1).join(' '), parts.last);
+  }
 }
 
 class GoalComment {
