@@ -1,4 +1,4 @@
-import '../../../core/services/app_settings.dart';
+import '../../../core/services/standings_rules.dart';
 import '../models/team.dart';
 
 /// Puan tablosunda bir takımın satırı.
@@ -66,10 +66,9 @@ bool isLiveMatchRow(Map<String, dynamic> m) {
 /// Bir grubun puan tablosu (ekran ve paylaşım afişi aynı hesabı kullanır).
 ///
 /// Takımlar: grupta maçı olanlar ve gruba atanmış olanlar. Sıralama: puan,
-/// ikili averaj (puan, gol farkı), genel averaj, atılan gol, ad. Genel
-/// averaj önce seçilen sezonda (tek devreli turnuva,
-/// [AppSettings.standingsGoalDiffSeasons]): puan, genel averaj, ikili maç
-/// sonucu (puan), atılan gol, ad. [leagueId] çağıranlarda sezon kimliğidir.
+/// sonra sezonun kuralı ([StandingsRules]: sezonda seçilen kriterler ya da
+/// fikstür tipine göre varsayılan), en son ad. [seasonId] verilmezse maç
+/// satırlarındaki sezon, o da yoksa [leagueId] (çoğu çağıranda sezon).
 ///
 /// [includeLive]: oynanmakta olan maçlar o anki skorla bitmiş sayılır
 /// (maç detayındaki canlı puan durumu).
@@ -80,6 +79,7 @@ List<StandingEntry> computeGroupStandings({
   required List<Map<String, dynamic>> seasonMatches,
   required List<Team> allTeams,
   bool includeLive = false,
+  String? seasonId,
 }) {
   final groupMatches = seasonMatches.where((m) {
     // Eleme (play-off) maçları puan tablosuna sayılmaz.
@@ -164,49 +164,76 @@ List<StandingEntry> computeGroupStandings({
     e.form = [for (final r in f.skip(f.length > 5 ? f.length - 5 : 0)) r.$2];
   }
 
-  final rule = AppSettings.standingsGoalDiffSeasons.value;
-  final goalDiffFirst =
-      rule.contains(leagueId) ||
-      seasonMatches.any(
-        (m) => rule.contains('${m['season_id'] ?? m['seasonId'] ?? ''}'),
-      );
-
-  final list = table.values.toList()
-    ..sort((x, y) {
-      if (y.points != x.points) return y.points.compareTo(x.points);
-      if (goalDiffFirst && y.goalDiff != x.goalDiff) {
-        return y.goalDiff.compareTo(x.goalDiff);
+  // Sezonun kuralı: önce verilen sezon, yoksa maç satırlarındaki sezon,
+  // yoksa [leagueId] (çoğu çağıranda sezon kimliği).
+  var sid = (seasonId ?? '').trim();
+  if (sid.isEmpty) {
+    for (final m in seasonMatches) {
+      final v = '${m['season_id'] ?? m['seasonId'] ?? ''}'.trim();
+      if (v.isNotEmpty) {
+        sid = v;
+        break;
       }
+    }
+  }
+  if (sid.isEmpty) sid = leagueId;
+  final counted = [
+    for (final m in groupMatches)
+      if (_isCompleted(m) || (includeLive && isLiveMatchRow(m))) m,
+  ];
+  return _rank(table.values.toList(), [
+    'p',
+    ...StandingsRules.of(sid),
+  ], counted);
+}
 
-      // İkili averaj
-      var ptsX = 0, ptsY = 0, gdX = 0, gdY = 0;
-      for (final m in groupMatches) {
-        final hId = _homeId(m), aId = _awayId(m);
-        if (!_isCompleted(m) && !(includeLive && isLiveMatchRow(m))) continue;
-        final xHome = hId == x.teamId && aId == y.teamId;
-        final yHome = hId == y.teamId && aId == x.teamId;
-        if (!xHome && !yHome) continue;
-        final hs = _score(m, 'home'), as = _score(m, 'away');
-        final xGoals = xHome ? hs : as;
-        final yGoals = xHome ? as : hs;
-        gdX += xGoals - yGoals;
-        gdY += yGoals - xGoals;
-        if (xGoals > yGoals) {
-          ptsX += 3;
-        } else if (yGoals > xGoals) {
-          ptsY += 3;
-        } else {
-          ptsX += 1;
-          ptsY += 1;
-        }
-      }
-      if (ptsY != ptsX) return ptsY.compareTo(ptsX);
-      // Genel averaj önce kuralında ikili maç berabereyse atılan gole geçilir.
-      if (!goalDiffFirst && gdY != gdX) return gdY.compareTo(gdX);
+/// Kriterlere göre sıralar (özyinelemeli): ilk kritere göre gruplar, eşit
+/// kalan her grubu sonraki kriterlerle sıralar. İkili kriterler o gruptaki
+/// takımların yalnız kendi aralarındaki maçlarından hesaplanır (3 takım
+/// eşitse üçünün mini tablosu). Kriter kalmazsa ada göre. Sunucuda
+/// standings_sort aynı hesabı yapar.
+List<StandingEntry> _rank(
+  List<StandingEntry> list,
+  List<String> crits,
+  List<Map<String, dynamic>> matches,
+) {
+  if (list.length <= 1) return list;
+  if (crits.isEmpty) {
+    return [...list]
+      ..sort((x, y) => x.name.toLowerCase().compareTo(y.name.toLowerCase()));
+  }
+  final c = crits.first;
+  final rest = crits.sublist(1);
+  final ids = {for (final e in list) e.teamId};
+  int h2h(StandingEntry e, {required bool points}) {
+    var p = 0, g = 0;
+    for (final m in matches) {
+      final h = _homeId(m), a = _awayId(m);
+      if (!ids.contains(h) || !ids.contains(a)) continue;
+      if (h != e.teamId && a != e.teamId) continue;
+      final hs = _score(m, 'home'), as = _score(m, 'away');
+      final mine = h == e.teamId ? hs : as;
+      final other = h == e.teamId ? as : hs;
+      g += mine - other;
+      p += mine > other ? 3 : (mine == other ? 1 : 0);
+    }
+    return points ? p : g;
+  }
 
-      if (y.goalDiff != x.goalDiff) return y.goalDiff.compareTo(x.goalDiff);
-      if (y.goalsFor != x.goalsFor) return y.goalsFor.compareTo(x.goalsFor);
-      return x.name.toLowerCase().compareTo(y.name.toLowerCase());
-    });
-  return list;
+  int value(StandingEntry e) => switch (c) {
+    'p' => e.points,
+    StandingsCriteria.goalDiff => e.goalDiff,
+    StandingsCriteria.goalsFor => e.goalsFor,
+    StandingsCriteria.wins => e.won,
+    StandingsCriteria.goalsAgainst => -e.goalsAgainst,
+    StandingsCriteria.h2hPoints => h2h(e, points: true),
+    StandingsCriteria.h2hGoalDiff => h2h(e, points: false),
+    _ => 0,
+  };
+  final byValue = <int, List<StandingEntry>>{};
+  for (final e in list) {
+    byValue.putIfAbsent(value(e), () => []).add(e);
+  }
+  final keys = byValue.keys.toList()..sort((a, b) => b.compareTo(a));
+  return [for (final k in keys) ..._rank(byValue[k]!, rest, matches)];
 }
