@@ -15,9 +15,8 @@ Akış (goal_clips.py her çalışmada çağırır):
      kayıtları birebir yazılır: match_highlight_jobs, match_highlights,
      ai_usage_log, highlight_attempt_log. Bütçe sınırları aynı.
   4. MP4'ler goal_clips.make() ile bu yerel dosyadan (beklemesiz) hazırlanır.
-  5. Maçın bütün kesitleri bitince 1080p dosya Drive'daki "Tam Yayınlar"
-     klasörüne taşınır, yerel kopyalar silinir; Drive'da 2 günden eski tam
-     yayınlar silinir.
+  5. Maçın bütün kesitleri bitince yerel dosyalar silinir; kesiti olmayan gol
+     varsa 1080p dosya 2 güne kadar yerelde kalır (elle eklenen kesit için).
 Bir şey ters giderse iş 'error' olur; sunucunun otomatik (YouTube) yolu
 yedek olarak devralır. Maç başına en çok 2 deneme.
 
@@ -47,6 +46,7 @@ FMT_FULL = 'bv*[height<=1080]+ba/b'
 FMT_LOW = 'bv*[height<=480][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=480]+ba/b[height<=480]'
 NARROW = 150          # uygulamadaki saat gerçek düdükten ~1 dk geç basılıyor
 RETRY_WINDOW = 300    # bulunamayan gol: ±5 dk
+AMBIGUOUS_MIN = 7     # 'devre + n' dakikası 1. yarı uzatması da olabilir
 CLIP_SEC = 20
 MAX_TRIES = 2
 KEEP_DRIVE_SEC = 2 * 24 * 3600
@@ -321,10 +321,15 @@ def _windows(goals, period, ko, sh, narrow):
     for gl in goals:
         extra = (gl['added'] or 0) * 60
         if gl['minute'] > period:
-            centre = sh + (gl['minute'] - period) * 60 + extra
+            centres = [sh + (gl['minute'] - period) * 60 + extra]
+            # 1. yarı uzatmasındaki gol çoğu zaman "35+3" yerine "37" diye
+            # giriliyor: devre süresinden en çok 7 dk sonrası iki yarıda da aranır.
+            if not gl['added'] and gl['minute'] <= period + AMBIGUOUS_MIN:
+                centres.append(ko + gl['minute'] * 60)
         else:
-            centre = ko + gl['minute'] * 60 + extra
-        raw.append({'start': max(0, centre - narrow), 'end': centre + narrow, 'goals': [gl]})
+            centres = [ko + gl['minute'] * 60 + extra]
+        for centre in centres:
+            raw.append({'start': max(0, centre - narrow), 'end': centre + narrow, 'goals': [gl]})
     raw.sort(key=lambda w: w['start'])
     merged = []
     for w in raw:
@@ -511,10 +516,29 @@ update public.match_highlight_jobs set status = 'done', found = {len(rows)}, mis
 commit;""")
     _attempt(mid, 'done', 200, f'{len(rows)} kesit, {len(missing)} eksik (bilgisayar, '
                                f'{round(time.time() - t0)} sn)')
+    if missing:
+        _missing_alert(m, missing, len(covered))
     if needs_review:
         g.psql(f"select public.highlights_review_notify({g.q(mid)}, "
                f"{g.q(f'{len(covered)} golden {len(covered) - len(missing)} tanesi yayında bulundu; kesitleri kontrol edin.')})")
     return cost, len(rows), len(missing)
+
+
+def _missing_alert(m, missing, total):
+    """Bulunamayan her gol için adminlere Telegram uyarısı (tek gol bile)."""
+    lines = []
+    for x in missing:
+        mn = f"{x['minute']}+{x['added']}" if x['added'] else f"{x['minute']}"
+        lines.append(f"{mn}' {x.get('player') or '?'} ({x.get('team_name') or '?'})")
+    text = (f"⚠️ Gol kesiti bulunamadı\n{m['home']} - {m['away']}\n"
+            f"{total} golden {total - len(missing)} tanesi bulundu. Eksik:\n"
+            + '\n'.join(lines)
+            + "\nGol Kesitleri › Gol Ekle ile videodaki dakikayı girebilirsin.")
+    try:
+        g.psql("select public.telegram_notify(array(select user_id from public.admins "
+               f"where user_id is not null), {g.q(text)})")
+    except Exception as e:
+        g.log('eksik gol uyarısı gönderilemedi:', str(e)[-200:])
 
 
 def _log_usage(mid, model, usages):
@@ -645,8 +669,8 @@ def _recover_stale():
 # --- bitirme: Drive'a taşı, temizle ------------------------------------------------
 
 def finish():
-    """Bütün kesitleri biten maçların tam yayını Drive'a taşınır; yerel dosyalar
-    silinir. Drive'da 2 günden eski tam yayınlar silinir."""
+    """Bütün kesitleri biten maçın tam yayını silinir; yalnız kesiti olmayan
+    gol varsa 2 güne kadar yerelde kalır. Drive'daki eski tam yayınlar silinir."""
     for d in glob.glob(os.path.join(CACHE, '*')):
         vid = os.path.basename(d)
         meta = _meta(vid)
@@ -674,25 +698,21 @@ def finish():
                              f"and video_id = {g.q(vid)} and status = 'pending'") or 0)
         if left or (pending and time.time() - meta.get('finished', 0) < KEEP_DRIVE_SEC):
             continue
-        full = os.path.join(d, 'full.mp4')
-        if os.path.exists(full) and g.DRIVE_ROOTS:
-            try:
-                info = json.loads(g.psql(
-                    "select json_build_object('l', l.name, 'h', th.name, 'a', ta.name, "
-                    "'d', m.match_date, 'fh', m.home_score, 'fa', m.away_score) "
-                    "from public.matches m join public.leagues l on l.id = m.league_id "
-                    "join public.teams th on th.id = m.home_team_id "
-                    "join public.teams ta on ta.id = m.away_team_id "
-                    f"where m.id = {g.q(meta.get('match_id'))}"))
-                folder = os.path.join(g.DRIVE_ROOTS[0], 'Tam Yayınlar', info['l'] or 'Lig')
-                os.makedirs(folder, exist_ok=True)
-                name = (f"{g.short(info['h'])} {info['fh']}-{info['fa']} {g.short(info['a'])} "
-                        f"({info['d']}).mp4").replace('/', '-')
-                shutil.move(full, os.path.join(folder, name))
-                g.log('tam yayın Drive\'a taşındı:', name)
-            except Exception as e:
-                g.log('tam yayın taşınamadı:', str(e)[-200:])
-                continue
+        # Tam yayın yalnız kesiti olmayan (bulunamayan) gol varken saklanır:
+        # elle eklenen kesit YouTube'u beklemeden buradan hazırlanır. Eksik
+        # yoksa (ya da 2 gün geçtiyse) silinir; Drive'a taşınmaz.
+        try:
+            missing = int(g.psql(
+                "select count(*) from public.match_events e where e.event_type = 'goal' "
+                f"and e.match_id = {g.q(meta.get('match_id'))} and not exists ("
+                "select 1 from public.match_highlights h where h.match_event_id = e.id "
+                "and h.status <> 'rejected')") or 0)
+        except Exception:
+            continue
+        keep = missing > 0 and time.time() - meta.get('finished', 0) < KEEP_DRIVE_SEC
+        if keep:
+            # Yerelde kalır (Drive'a taşınmaz): elle eklenen kesit buradan kesilir.
+            continue
         shutil.rmtree(d, ignore_errors=True)
     _clean_drive()
 

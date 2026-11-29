@@ -24,6 +24,7 @@ import datetime
 import glob
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -47,7 +48,12 @@ MAX_TRIES = 3
 PAUSE_SEC = 120  # kesitler arası bekleme (saniye)
 
 
+_SECRET = re.compile(r'postgres(?:ql)?://[^\s\'"]+')
+
+
 def log(*a):
+    # Bağlantı adresi (şifre içerir) hiçbir hata metninde loga düşmesin.
+    a = [_SECRET.sub('postgresql://***', str(x)) for x in a]
     print(datetime.datetime.now().strftime('%H:%M:%S'), *a, flush=True)
 
 
@@ -55,7 +61,10 @@ def psql(sql):
     with open(os.path.join(CFG, 'db.env')) as f:
         url = f.read().strip()
     out = subprocess.run(['psql', url, '-At', '-v', 'ON_ERROR_STOP=1', '-c', sql],
-                         capture_output=True, text=True, check=True)
+                         capture_output=True, text=True)
+    if out.returncode != 0:
+        # CalledProcessError komutu (adres + şifre) metnine koyar: yalnız psql hatası.
+        raise RuntimeError('psql: ' + (out.stderr or '').strip()[-400:])
     return out.stdout.strip()
 
 
