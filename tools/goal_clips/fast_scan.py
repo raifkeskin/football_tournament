@@ -47,6 +47,7 @@ FMT_FULL = 'bv*[height<=1080]+ba/b'
 FMT_LOW = 'bv*[height<=480][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=480]+ba/b[height<=480]'
 NARROW = 150          # uygulamadaki saat gerçek düdükten ~1 dk geç basılıyor
 RETRY_WINDOW = 300    # bulunamayan gol: ±5 dk
+AMBIGUOUS_MIN = 7     # 'devre + n' dakikası 1. yarı uzatması da olabilir
 CLIP_SEC = 20
 MAX_TRIES = 2
 KEEP_DRIVE_SEC = 2 * 24 * 3600
@@ -321,10 +322,15 @@ def _windows(goals, period, ko, sh, narrow):
     for gl in goals:
         extra = (gl['added'] or 0) * 60
         if gl['minute'] > period:
-            centre = sh + (gl['minute'] - period) * 60 + extra
+            centres = [sh + (gl['minute'] - period) * 60 + extra]
+            # 1. yarı uzatmasındaki gol çoğu zaman "35+3" yerine "37" diye
+            # giriliyor: devre süresinden en çok 7 dk sonrası iki yarıda da aranır.
+            if not gl['added'] and gl['minute'] <= period + AMBIGUOUS_MIN:
+                centres.append(ko + gl['minute'] * 60)
         else:
-            centre = ko + gl['minute'] * 60 + extra
-        raw.append({'start': max(0, centre - narrow), 'end': centre + narrow, 'goals': [gl]})
+            centres = [ko + gl['minute'] * 60 + extra]
+        for centre in centres:
+            raw.append({'start': max(0, centre - narrow), 'end': centre + narrow, 'goals': [gl]})
     raw.sort(key=lambda w: w['start'])
     merged = []
     for w in raw:
@@ -511,10 +517,29 @@ update public.match_highlight_jobs set status = 'done', found = {len(rows)}, mis
 commit;""")
     _attempt(mid, 'done', 200, f'{len(rows)} kesit, {len(missing)} eksik (bilgisayar, '
                                f'{round(time.time() - t0)} sn)')
+    if missing:
+        _missing_alert(m, missing, len(covered))
     if needs_review:
         g.psql(f"select public.highlights_review_notify({g.q(mid)}, "
                f"{g.q(f'{len(covered)} golden {len(covered) - len(missing)} tanesi yayında bulundu; kesitleri kontrol edin.')})")
     return cost, len(rows), len(missing)
+
+
+def _missing_alert(m, missing, total):
+    """Bulunamayan her gol için adminlere Telegram uyarısı (tek gol bile)."""
+    lines = []
+    for x in missing:
+        mn = f"{x['minute']}+{x['added']}" if x['added'] else f"{x['minute']}"
+        lines.append(f"{mn}' {x.get('player') or '?'} ({x.get('team_name') or '?'})")
+    text = (f"⚠️ Gol kesiti bulunamadı\n{m['home']} - {m['away']}\n"
+            f"{total} golden {total - len(missing)} tanesi bulundu. Eksik:\n"
+            + '\n'.join(lines)
+            + "\nGol Kesitleri › Gol Ekle ile videodaki dakikayı girebilirsin.")
+    try:
+        g.psql("select public.telegram_notify(array(select user_id from public.admins "
+               f"where user_id is not null), {g.q(text)})")
+    except Exception as e:
+        g.log('eksik gol uyarısı gönderilemedi:', str(e)[-200:])
 
 
 def _log_usage(mid, model, usages):
