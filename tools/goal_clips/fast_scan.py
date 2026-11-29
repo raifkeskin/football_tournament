@@ -15,9 +15,8 @@ Akış (goal_clips.py her çalışmada çağırır):
      kayıtları birebir yazılır: match_highlight_jobs, match_highlights,
      ai_usage_log, highlight_attempt_log. Bütçe sınırları aynı.
   4. MP4'ler goal_clips.make() ile bu yerel dosyadan (beklemesiz) hazırlanır.
-  5. Maçın bütün kesitleri bitince 1080p dosya Drive'daki "Tam Yayınlar"
-     klasörüne taşınır, yerel kopyalar silinir; Drive'da 2 günden eski tam
-     yayınlar silinir.
+  5. Maçın bütün kesitleri bitince yerel dosyalar silinir; kesiti olmayan gol
+     varsa 1080p dosya 2 güne kadar yerelde kalır (elle eklenen kesit için).
 Bir şey ters giderse iş 'error' olur; sunucunun otomatik (YouTube) yolu
 yedek olarak devralır. Maç başına en çok 2 deneme.
 
@@ -670,8 +669,8 @@ def _recover_stale():
 # --- bitirme: Drive'a taşı, temizle ------------------------------------------------
 
 def finish():
-    """Bütün kesitleri biten maçların tam yayını Drive'a taşınır; yerel dosyalar
-    silinir. Drive'da 2 günden eski tam yayınlar silinir."""
+    """Bütün kesitleri biten maçın tam yayını silinir; yalnız kesiti olmayan
+    gol varsa 2 güne kadar yerelde kalır. Drive'daki eski tam yayınlar silinir."""
     for d in glob.glob(os.path.join(CACHE, '*')):
         vid = os.path.basename(d)
         meta = _meta(vid)
@@ -699,31 +698,21 @@ def finish():
                              f"and video_id = {g.q(vid)} and status = 'pending'") or 0)
         if left or (pending and time.time() - meta.get('finished', 0) < KEEP_DRIVE_SEC):
             continue
-        full = os.path.join(d, 'full.mp4')
-        if os.path.exists(full) and not g.DRIVE_ROOTS:
-            # Drive görünmüyor (launchd'nin CloudStorage izni yok): tam yayın
-            # silinmez, yerelde 2 gün kalır; sonradan eklenen / düzeltilen
-            # kesitler YouTube'u beklemeden buradan hazırlanır.
-            if time.time() - meta.get('finished', 0) < KEEP_DRIVE_SEC:
-                continue
-        if os.path.exists(full) and g.DRIVE_ROOTS:
-            try:
-                info = json.loads(g.psql(
-                    "select json_build_object('l', l.name, 'h', th.name, 'a', ta.name, "
-                    "'d', m.match_date, 'fh', m.home_score, 'fa', m.away_score) "
-                    "from public.matches m join public.leagues l on l.id = m.league_id "
-                    "join public.teams th on th.id = m.home_team_id "
-                    "join public.teams ta on ta.id = m.away_team_id "
-                    f"where m.id = {g.q(meta.get('match_id'))}"))
-                folder = os.path.join(g.DRIVE_ROOTS[0], 'Tam Yayınlar', info['l'] or 'Lig')
-                os.makedirs(folder, exist_ok=True)
-                name = (f"{g.short(info['h'])} {info['fh']}-{info['fa']} {g.short(info['a'])} "
-                        f"({info['d']}).mp4").replace('/', '-')
-                shutil.move(full, os.path.join(folder, name))
-                g.log('tam yayın Drive\'a taşındı:', name)
-            except Exception as e:
-                g.log('tam yayın taşınamadı:', str(e)[-200:])
-                continue
+        # Tam yayın yalnız kesiti olmayan (bulunamayan) gol varken saklanır:
+        # elle eklenen kesit YouTube'u beklemeden buradan hazırlanır. Eksik
+        # yoksa (ya da 2 gün geçtiyse) silinir; Drive'a taşınmaz.
+        try:
+            missing = int(g.psql(
+                "select count(*) from public.match_events e where e.event_type = 'goal' "
+                f"and e.match_id = {g.q(meta.get('match_id'))} and not exists ("
+                "select 1 from public.match_highlights h where h.match_event_id = e.id "
+                "and h.status <> 'rejected')") or 0)
+        except Exception:
+            continue
+        keep = missing > 0 and time.time() - meta.get('finished', 0) < KEEP_DRIVE_SEC
+        if keep:
+            # Yerelde kalır (Drive'a taşınmaz): elle eklenen kesit buradan kesilir.
+            continue
         shutil.rmtree(d, ignore_errors=True)
     _clean_drive()
 
