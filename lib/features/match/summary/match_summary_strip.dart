@@ -75,7 +75,7 @@ class MatchSummaryService {
 }
 
 /// Bitmiş maçta goller ve onaylı önemli anlar, maçtaki sırasıyla (kart
-/// şeridi). Gol kartında sağ üstte çapraz "GOL" kurdelesi + altta beyaz skor
+/// şeridi, başlıksız). Gol kartında sağ üstte çapraz "GOL" kurdelesi + altta beyaz skor
 /// bandı; önemli anda sağ üstte tür ikonu + altta tür renginde bant.
 /// Dokununca tam ekran hikâye oynatıcı o klipten başlar. Klip yoksa yer
 /// kaplamaz.
@@ -124,49 +124,10 @@ class _MatchSummaryStripState extends State<MatchSummaryStrip> {
   @override
   Widget build(BuildContext context) {
     if (_items.isEmpty) return const SizedBox.shrink();
-    final goals = _items.where((e) => !e.isMoment).length;
-    final moments = _items.length - goals;
-    final count = [
-      if (goals > 0) '$goals gol',
-      if (moments > 0) '$moments önemli an',
-    ].join(' · ');
+    // Başlık yok: kartlar doğrudan (gol kurdelesi / an ikonu türü anlatır).
     return Padding(
-      padding: const EdgeInsets.fromLTRB(0, 4, 0, 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-            child: Row(
-              children: [
-                const Text(
-                  'MAÇ ÖZETİ',
-                  style: TextStyle(
-                    color: Colors.white70,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 12,
-                    letterSpacing: 1.2,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    count,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white38,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          _cards(),
-        ],
-      ),
+      padding: const EdgeInsets.fromLTRB(0, 6, 0, 10),
+      child: _cards(),
     );
   }
 
