@@ -626,6 +626,10 @@ def run_all():
             _save_meta(vid, meta)
             g.log(f'hızlı yol: {name} 480p indirme {t_dl} sn, analiz {t_an} sn, '
                   f'{found} gol ({missing} eksik), {cost:.3f} $')
+            g.notify_admins(
+                f"📥 {m['home']} - {m['away']}\nYayın bilgisayara indi (480p, {max(1, round(t_dl / 60))} dk). "
+                f"Gol taraması: {found} gol bulundu" + (f", {missing} eksik" if missing else ", eksik yok")
+                + f" ({cost:.2f} $). Gol videoları için 1080p iniyor.")
             # Önemli anlar (sezonda açıksa): tam yayın silinmeden, gollerden sonra.
             if m.get('moments'):
                 try:
@@ -638,6 +642,8 @@ def run_all():
                 try:
                     _wait(full_proc, vid, 'full.mp4', FMT_FULL)
                     g.log(f'hızlı yol: {name} 1080p hazır ({round(time.time() - t0)} sn)')
+                    g.notify_admins(f"📥 {m['home']} - {m['away']}\n1080p yayın bilgisayara indi "
+                                    f"({max(1, round((time.time() - t0) / 60))} dk); gol videoları hazırlanıyor.")
                 except Exception as e:
                     # Kesitler YouTube'dan (eski yol) hazırlanır.
                     g.log('hızlı yol: 1080p inmedi:', str(e)[-200:])

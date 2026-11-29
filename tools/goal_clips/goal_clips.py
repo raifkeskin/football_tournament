@@ -865,13 +865,35 @@ def finish_streams():
         log('tam yayın temizliği:', str(e)[-300:])
 
 
+def notify_admins(text):
+    """Adminlere Telegram (sessiz saatte sessiz, bekletilmeden)."""
+    try:
+        psql("select public.telegram_notify(array(select user_id from public.admins "
+             f"where user_id is not null), {q(text)})")
+    except Exception as e:
+        log('Telegram gönderilemedi:', str(e)[-200:])
+
+
 def release():
     """Bütün golleri hazır (ya da 3 denemede hazırlanamamış) maçların
     MP4'lerini birlikte yayına açar."""
     try:
+        t0 = psql('select now()').strip()
         n = psql('select public.release_goal_clips()')
         if n and n.strip() not in ('', '0'):
             log('yayına açıldı:', n.strip(), 'gol videosu')
+            # Maç başına bildirim: "Feriköy - Aras: 2 gol videosu hazır ve yayında".
+            raw = psql(f"""
+select coalesce(json_agg(x), '[]') from (
+  select th.name as home, ta.name as away, count(*) as n
+    from public.match_highlights h
+    join public.matches m on m.id = h.match_id
+    join public.teams th on th.id = m.home_team_id
+    join public.teams ta on ta.id = m.away_team_id
+   where h.clip_released_at >= {q(t0)}::timestamptz
+   group by th.name, ta.name) x""")
+            for r in json.loads(raw or '[]'):
+                notify_admins(f"🎬 {r['home']} - {r['away']}\n{r['n']} gol videosu (MP4) hazır ve yayında.")
     except subprocess.CalledProcessError as e:
         # Komut satırında veritabanı adresi var; yalnız hata metni yazılır.
         log('yayına açılamadı:', (e.stderr or '').strip()[-300:])
