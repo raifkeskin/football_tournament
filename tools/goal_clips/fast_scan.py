@@ -700,6 +700,12 @@ def finish():
         if left or (pending and time.time() - meta.get('finished', 0) < KEEP_DRIVE_SEC):
             continue
         full = os.path.join(d, 'full.mp4')
+        if os.path.exists(full) and not g.DRIVE_ROOTS:
+            # Drive görünmüyor (launchd'nin CloudStorage izni yok): tam yayın
+            # silinmez, yerelde 2 gün kalır; sonradan eklenen / düzeltilen
+            # kesitler YouTube'u beklemeden buradan hazırlanır.
+            if time.time() - meta.get('finished', 0) < KEEP_DRIVE_SEC:
+                continue
         if os.path.exists(full) and g.DRIVE_ROOTS:
             try:
                 info = json.loads(g.psql(
