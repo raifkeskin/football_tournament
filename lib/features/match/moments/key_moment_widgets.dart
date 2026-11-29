@@ -461,148 +461,6 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
       ? widget.homeName
       : '';
 
-  Future<void> _pickType(KeyMoment m) async {
-    List<KeyMomentType> types;
-    try {
-      types = await KeyMomentService.types();
-    } catch (e) {
-      _snack(friendlyErrorText(e));
-      return;
-    }
-    if (!mounted) return;
-    final picked = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: const Color(0xFF0F172A),
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (final t in types)
-              ListTile(
-                leading: KeyMomentIcon(
-                  icon: t.icon,
-                  color: keyMomentColor(t.color),
-                  size: 20,
-                ),
-                title: Text(t.label),
-                trailing: t.key == m.type
-                    ? Icon(Icons.check_rounded, color: kAdminAccent)
-                    : null,
-                onTap: () => Navigator.pop(ctx, t.key),
-              ),
-            ListTile(
-              leading: const Icon(
-                Icons.close_rounded,
-                color: kAdminMuted,
-                size: 20,
-              ),
-              title: const Text(
-                'Önemli an değil (sil)',
-                style: TextStyle(color: kAdminMuted),
-              ),
-              onTap: () => Navigator.pop(ctx, '-'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (picked == null || picked == m.type) return;
-    if (picked == '-') {
-      await _reject(m);
-      return;
-    }
-    await _run(m, () => KeyMomentService.setType(m, picked));
-  }
-
-  Future<void> _pickPlayer(KeyMoment m) async {
-    final match = widget.match;
-    List<HighlightRosterPlayer> roster;
-    try {
-      roster = await MatchHighlightService.roster(
-        matchId: match.id,
-        seasonId: match.seasonId,
-        teamIds: [match.homeTeamId, match.awayTeamId],
-      );
-    } catch (e) {
-      _snack(friendlyErrorText(e));
-      return;
-    }
-    if (!mounted) return;
-    Widget team(BuildContext ctx, String teamId, String name) {
-      final list = roster.where((p) => p.teamId == teamId).toList();
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-            child: Text(
-              name,
-              style: const TextStyle(
-                color: kAdminMuted,
-                fontWeight: FontWeight.w800,
-                fontSize: 12,
-                letterSpacing: 0.8,
-              ),
-            ),
-          ),
-          for (final p in list)
-            ListTile(
-              dense: true,
-              leading: SizedBox(
-                width: 30,
-                child: Text(
-                  p.jersey == null ? '' : '#${p.jersey}',
-                  style: const TextStyle(color: kAdminMuted),
-                ),
-              ),
-              title: Text(p.name),
-              trailing: p.playerId == m.playerId
-                  ? Icon(Icons.check_rounded, color: kAdminAccent)
-                  : null,
-              onTap: () => Navigator.pop(ctx, (p.playerId, p.teamId)),
-            ),
-        ],
-      );
-    }
-
-    final picked = await showModalBottomSheet<(String?, String?)>(
-      context: context,
-      backgroundColor: const Color(0xFF0F172A),
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (ctx) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.of(ctx).size.height * 0.75,
-          ),
-          child: ListView(
-            shrinkWrap: true,
-            children: [
-              team(ctx, match.homeTeamId, widget.homeName),
-              team(ctx, match.awayTeamId, widget.awayName),
-              ListTile(
-                dense: true,
-                leading: const SizedBox(width: 30),
-                title: const Text(
-                  'Oyuncu yok',
-                  style: TextStyle(color: kAdminMuted),
-                ),
-                onTap: () => Navigator.pop(ctx, (null, null)),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (picked == null || picked.$1 == m.playerId) return;
-    await _run(
-      m,
-      () =>
-          KeyMomentService.setPlayer(m, playerId: picked.$1, teamId: picked.$2),
-    );
-  }
-
   Future<void> _editDescription(KeyMoment m) async {
     final text = await showAdminTextInputDialog(
       context: context,
@@ -645,6 +503,195 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
       if (m.isApproved && r != null) 'Onay ${at(r, day: !sameDay)}',
       if (m.isApproved) m.clipUrl != null ? 'MP4 hazır' : 'MP4 yok',
     ].join(' · ');
+  }
+
+  /// Tür, takım, oyuncu (ya da bilinmiyor) ve açıklama tek pencerede.
+  Future<void> _edit(KeyMoment m) async {
+    final match = widget.match;
+    List<KeyMomentType> types;
+    List<HighlightRosterPlayer> roster;
+    try {
+      final r = await Future.wait([
+        KeyMomentService.types(),
+        MatchHighlightService.roster(
+          matchId: match.id,
+          seasonId: match.seasonId,
+          teamIds: [match.homeTeamId, match.awayTeamId],
+        ),
+      ]);
+      types = r[0] as List<KeyMomentType>;
+      roster = r[1] as List<HighlightRosterPlayer>;
+    } catch (e) {
+      _snack(friendlyErrorText(e));
+      return;
+    }
+    if (!mounted) return;
+    var type = m.type;
+    String? team = m.teamId;
+    String? player = m.playerId;
+    final desc = TextEditingController(text: m.description ?? '');
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF0F172A),
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) {
+          Widget label(String t) => Padding(
+            padding: const EdgeInsets.fromLTRB(0, 14, 0, 6),
+            child: Text(
+              t,
+              style: const TextStyle(
+                color: kAdminMuted,
+                fontWeight: FontWeight.w800,
+                fontSize: 12,
+                letterSpacing: 0.8,
+              ),
+            ),
+          );
+          Widget chip(String text, bool on, VoidCallback tap, {Widget? icon}) =>
+              ChoiceChip(
+                avatar: icon,
+                label: Text(text),
+                selected: on,
+                showCheckmark: false,
+                onSelected: (_) => set(tap),
+                selectedColor: kAdminAccent.withValues(alpha: 0.3),
+                backgroundColor: Colors.white.withValues(alpha: 0.06),
+                side: BorderSide(
+                  color: on
+                      ? kAdminAccent
+                      : Colors.white.withValues(alpha: 0.12),
+                ),
+                labelStyle: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                ),
+              );
+          final players = roster.where((p) => p.teamId == team).toList();
+          return Padding(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              0,
+              16,
+              MediaQuery.of(ctx).viewInsets.bottom + 16,
+            ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(ctx).size.height * 0.85,
+              ),
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  const Text(
+                    'Önemli Anı Düzenle',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  label('TÜR'),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final t in types)
+                        chip(
+                          t.label,
+                          type == t.key,
+                          () => type = t.key,
+                          icon: KeyMomentIcon(
+                            icon: t.icon,
+                            color: keyMomentColor(t.color),
+                            size: 16,
+                          ),
+                        ),
+                    ],
+                  ),
+                  label('TAKIM'),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final (id, name) in [
+                        (match.homeTeamId, widget.homeName),
+                        (match.awayTeamId, widget.awayName),
+                      ])
+                        chip(name, team == id, () {
+                          if (team != id) player = null;
+                          team = id;
+                        }),
+                    ],
+                  ),
+                  if (team != null) ...[
+                    label('OYUNCU'),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        chip(
+                          'Bilinmiyor (takım adı yazılır)',
+                          player == null,
+                          () => player = null,
+                        ),
+                        for (final p in players)
+                          chip(
+                            [
+                              if (p.jersey != null) '#${p.jersey}',
+                              p.name,
+                            ].join(' '),
+                            player == p.playerId,
+                            () => player = p.playerId,
+                          ),
+                      ],
+                    ),
+                  ],
+                  label('AÇIKLAMA'),
+                  TextField(
+                    controller: desc,
+                    maxLines: 2,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: InputDecoration(
+                      hintText: 'Ör. Az farkla yandan auta',
+                      hintStyle: const TextStyle(color: Colors.white38),
+                      filled: true,
+                      fillColor: Colors.white.withValues(alpha: 0.05),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    onPressed: team == null
+                        ? null
+                        : () => Navigator.pop(ctx, true),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: kAdminAccent,
+                      minimumSize: const Size.fromHeight(46),
+                    ),
+                    child: const Text('Kaydet'),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    if (saved != true) return;
+    await _run(
+      m,
+      () => KeyMomentService.edit(
+        m,
+        type: type,
+        teamId: team,
+        playerId: player,
+        description: desc.text,
+      ),
+    );
   }
 
   Widget _card(KeyMoment m) {
@@ -712,7 +759,7 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
               KeyMomentBadge(moment: m),
               const SizedBox(width: 8),
               InkWell(
-                onTap: busy ? null : () => _pickType(m),
+                onTap: busy ? null : () => _edit(m),
                 child: _typeTag(m, dropdown: true, detail: true),
               ),
               const SizedBox(width: 8),
@@ -748,7 +795,7 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
             borderRadius: BorderRadius.circular(9),
             child: InkWell(
               borderRadius: BorderRadius.circular(9),
-              onTap: busy ? null : () => _pickPlayer(m),
+              onTap: busy ? null : () => _edit(m),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
@@ -819,6 +866,7 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
             runSpacing: 6,
             children: [
               btn('İzle', () => playKeyMoment(context, m)),
+              btn('Düzenle', () => _edit(m)),
               if (m.isPending) ...[
                 btn('Sil', () => _reject(m), color: const Color(0xFFF87171)),
                 btn(

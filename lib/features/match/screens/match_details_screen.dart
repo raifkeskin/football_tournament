@@ -7003,7 +7003,8 @@ class _DetailTabView extends StatelessWidget {
             'added_minute': km.addedMinute,
             'team_id': km.teamId,
             'player_id': km.playerId,
-            'player_name': km.playerName ?? km.typeLabel,
+            // Oyuncu bilinmiyorsa takım adı.
+            'player_name': km.playerName ?? km.teamName ?? km.typeLabel,
             '_moment': km,
           });
         }
