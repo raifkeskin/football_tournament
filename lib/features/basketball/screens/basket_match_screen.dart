@@ -651,18 +651,25 @@ class _Feed extends StatelessWidget {
       return const _Empty('Henüz olay yok.');
     }
     final byId = {for (final p in d.players) p.id: p};
+    // Çeyreğe göre, çeyrek içinde giriş sırasına göre (sonradan eklenen
+    // önceki çeyrek olayı kendi çeyreğine düşer; liste karışmaz).
+    final sorted = [...d.events]
+      ..sort((x, y) {
+        final c = x.quarter.compareTo(y.quarter);
+        return c != 0 ? c : x.createdAt.compareTo(y.createdAt);
+      });
     // Akan skor (eski → yeni).
     var h = 0;
     var a = 0;
     final running = <String, String>{};
-    for (final e in d.events) {
+    for (final e in sorted) {
       if (e.points > 0) {
         if (e.teamId == d.match.homeTeamId) h += e.points;
         if (e.teamId == d.match.awayTeamId) a += e.points;
         running[e.id] = '$h–$a';
       }
     }
-    final list = d.events.reversed.toList();
+    final list = sorted.reversed.toList();
     final items = <Widget>[];
     int? lastQ;
     for (final e in list) {
