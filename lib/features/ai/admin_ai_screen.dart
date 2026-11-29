@@ -29,6 +29,8 @@ typedef _Season = ({
   bool esame,
   bool clips,
   bool autoPublish,
+  bool moments,
+  bool commentary,
 });
 
 class _Op {
@@ -143,7 +145,7 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
           .from('seasons')
           .select(
             'id, name, is_default, ai_esame_enabled, ai_clips_enabled, '
-            'ai_clips_auto_publish',
+            'ai_clips_auto_publish, ai_moments_enabled, has_commentary',
           )
           .eq('league_id', id)
           .isFilter('deleted_at', null)
@@ -156,6 +158,8 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
             esame: r['ai_esame_enabled'] != false,
             clips: r['ai_clips_enabled'] != false,
             autoPublish: r['ai_clips_auto_publish'] != false,
+            moments: r['ai_moments_enabled'] == true,
+            commentary: r['has_commentary'] == true,
           ),
       ];
       final def = rows
@@ -238,6 +242,8 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
     bool? esame,
     bool? clips,
     bool? autoPublish,
+    bool? moments,
+    bool? commentary,
   }) async {
     setState(() => _busy = true);
     try {
@@ -247,6 +253,8 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
             'ai_esame_enabled': ?esame,
             'ai_clips_enabled': ?clips,
             'ai_clips_auto_publish': ?autoPublish,
+            'ai_moments_enabled': ?moments,
+            'has_commentary': ?commentary,
           })
           .eq('id', s.id);
       SeasonMatchSettings.invalidate(s.id);
@@ -261,6 +269,8 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
                     esame: esame ?? x.esame,
                     clips: clips ?? x.clips,
                     autoPublish: autoPublish ?? x.autoPublish,
+                    moments: moments ?? x.moments,
+                    commentary: commentary ?? x.commentary,
                   )
                 : x,
         ];
@@ -657,6 +667,28 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
                                 'yayınlanır',
                       season.autoPublish,
                       (v) => _setFlag(season, autoPublish: v),
+                    ),
+                  _switchRow(
+                    Icons.sports_handball_rounded,
+                    'Önemli anlar (kurtarış, direk, kıl payı aut)',
+                    season.moments
+                        ? 'Aktif · maç bitince taranır; onaylanmadan '
+                              'kullanıcıya görünmez'
+                        : 'Pasif',
+                    season.moments,
+                    (v) => _setFlag(season, moments: v),
+                  ),
+                  if (season.moments)
+                    _switchRow(
+                      Icons.mic_rounded,
+                      'Yayında spiker var',
+                      season.commentary
+                          ? 'Spikerli · önce maçın sesi dinlenir, yalnız '
+                                'aday anlara görüntüyle bakılır (~0,20 \$ / maç)'
+                          : 'Spikersiz · tüm maç görüntü ve sesle '
+                                'taranır (~0,40 \$ / maç)',
+                      season.commentary,
+                      (v) => _setFlag(season, commentary: v),
                     ),
                 ],
               ],
