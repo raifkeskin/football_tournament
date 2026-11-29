@@ -1,13 +1,17 @@
 import 'package:flutter/foundation.dart';
+
 import '../../../core/utils/friendly_error.dart';
+
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../utils/minute_label.dart';
 
 import '../../../core/widgets/match_event_icons.dart';
+
 import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
 import '../../../core/utils/team_name.dart';
@@ -21,6 +25,7 @@ import '../utils/season_match_settings.dart';
 import '../../../core/services/app_session.dart';
 import '../../../core/utils/realtime_signal.dart';
 import '../../../core/utils/resilient_stream.dart';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Videodaki an girişi: alan hep "dakika:saniye" (00:00) düzenindedir.
@@ -176,9 +181,8 @@ class _MatchHighlightsStripState extends State<MatchHighlightsStrip> {
   /// Sezonda gol dakikası tutulmuyorsa (halısaha) YZ tüm videoyu tarar
   /// (pahalı): analiz/inceleme yalnız admin'e görünür. Onaylı kesitler
   /// herkese görünmeye devam eder.
-  late bool? _tracksMinutes = SeasonMatchSettings.cached(
-    widget.match.seasonId,
-  )?.tracksGoalMinutes;
+  late bool? _tracksMinutes = SeasonMatchSettings.cached(widget.match.seasonId)
+      ?.tracksGoalMinutes;
 
   /// Yeni biten maçta kesitler (otomatik analiz) maç detayı açıkken gelir:
   /// `match:<id>` Broadcast konusundan dinlenir. Eski maçlarda kanal açılmaz.
@@ -1043,6 +1047,71 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
     } catch (_) {}
   }
 
+  /// Admin: bulunamayan golü elle ekler (gol kaydı + videodaki gol anı).
+  Future<void> _addGoal() async {
+    if (_goals.isEmpty) await _loadScorers();
+    if (!mounted) return;
+    if (_goals.isEmpty) {
+      _snack('Maç detayında gol kaydı yok.');
+      return;
+    }
+    final free = [
+      for (final g in _goals)
+        if (!_items.any(
+          (x) => x.matchEventId == g.id && x.status != 'rejected',
+        ))
+          g,
+    ];
+    final goal = await showAdminOptionPicker<HighlightGoal>(
+      context: context,
+      title: 'Hangi Gol?',
+      items: free.isEmpty ? _goals : free,
+      selected: null,
+      labelBuilder: _goalLabel,
+      emptyText: 'Maç detayında gol kaydı yok.',
+    );
+    if (goal == null || !mounted) return;
+    final text = await showAdminTextInputDialog(
+      context: context,
+      title: 'Gol Anı',
+      icon: Icons.sports_soccer_rounded,
+      label: 'VİDEODAKİ GOL ANI',
+      fieldIcon: Icons.schedule_rounded,
+      initialValue: '',
+      hint: 'dakika:saniye, örn. 37:12',
+      subtitle:
+          'Topun ağlara girdiği an. Kesit 12 sn önceden başlar, 20 sn sürer.',
+      keyboardType: TextInputType.number,
+      inputFormatters: [_ClockInputFormatter()],
+      validator: (v) =>
+          _parseClock(v) == null ? 'Saati 37:12 biçiminde yazın.' : null,
+    );
+    if (text == null || !mounted) return;
+    final sec = _parseClock(text)!;
+    final videoId =
+        (_items.isNotEmpty ? _items.first.videoId : null) ??
+        await MatchHighlightService.streamVideoId(widget.match.id);
+    if (!mounted) return;
+    if (videoId == null || videoId.isEmpty) {
+      _snack('Maçın yayın linki yok.');
+      return;
+    }
+    try {
+      await MatchHighlightService.addManual(
+        matchId: widget.match.id,
+        videoId: videoId,
+        goal: goal,
+        homeTeamId: widget.match.homeTeamId,
+        awayTeamId: widget.match.awayTeamId,
+        goalSec: sec,
+      );
+      await _refresh();
+      _snack('Gol eklendi; MP4 birkaç dakika içinde hazırlanır.');
+    } catch (_) {
+      _snack('Gol eklenemedi; bağlantıyı kontrol edin.');
+    }
+  }
+
   /// Golü atanı esameden (yoksa kadrodan) seçer; kesitin takımı biliniyorsa
   /// yalnız o takımın oyuncuları.
   Future<void> _pickScorer(MatchHighlight h) async {
@@ -1409,6 +1478,25 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
           children: [
             _statusCard(running),
+            if (AppSession.of(context).value.isAdmin && !running) ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _addGoal,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: kAdminAccent,
+                    side: BorderSide(color: kAdminAccent),
+                    minimumSize: const Size(0, 44),
+                  ),
+                  icon: const Icon(Icons.add_rounded, size: 20),
+                  label: const Text(
+                    'Gol Ekle',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 18),
             if (_loading && _items.isEmpty)
               const Padding(
@@ -1456,7 +1544,10 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
           'Son analiz başarısız: ${MatchHighlightService.friendlyError(job?.error)}';
       color = kAdminDanger;
     } else if (job?.status == 'done') {
-      text = 'Son analizde ${job?.found ?? 0} gol bulundu.';
+      final miss = job?.missing ?? 0;
+      text =
+          'Son analizde ${job?.found ?? 0} gol bulundu'
+          '${miss > 0 ? ', $miss gol bulunamadı (Gol Ekle ile girin)' : ''}.';
     } else {
       text =
           'Maçın YouTube yayınında, maç detayına girilen gollerin '
