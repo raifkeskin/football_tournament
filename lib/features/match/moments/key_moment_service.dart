@@ -46,6 +46,7 @@ class KeyMoment {
     required this.typeIcon,
     this.typeColor,
     this.teamId,
+    this.teamName,
     this.playerId,
     this.playerName,
     this.jersey,
@@ -78,6 +79,7 @@ class KeyMoment {
   bool get isEventType => type == 'red' || type == 'penalty';
   final String? typeColor;
   final String? teamId;
+  final String? teamName;
   final String? playerId;
   final String? playerName;
   final int? jersey;
@@ -114,6 +116,7 @@ class KeyMoment {
     typeIcon: _str(m['type_icon']) ?? 'star',
     typeColor: _str(m['type_color']),
     teamId: _str(m['team_id']),
+    teamName: _str(m['team_name']),
     playerId: _str(m['player_id']),
     playerName: _str(m['player_name']),
     jersey: _int(m['jersey']),
@@ -245,4 +248,19 @@ class KeyMomentService {
 
   static Future<void> setDescription(KeyMoment m, String text) =>
       _patch(m, {'description': text.trim().isEmpty ? null : text.trim()});
+
+  /// Düzenle penceresi: tür, takım, oyuncu (null = bilinmiyor; takım adı
+  /// görünür) ve açıklama tek seferde.
+  static Future<void> edit(
+    KeyMoment m, {
+    required String type,
+    required String? teamId,
+    required String? playerId,
+    required String description,
+  }) => _patch(m, {
+    'moment_type': type,
+    'team_id': teamId,
+    'player_id': playerId,
+    'description': description.trim().isEmpty ? null : description.trim(),
+  });
 }
