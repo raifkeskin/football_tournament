@@ -48,6 +48,8 @@ def main():
     ap.add_argument('match')
     ap.add_argument('--png')
     ap.add_argument('--only')
+    ap.add_argument('--quiet-fail', action='store_true',
+                    help='hiçbiri hazırlanamazsa Telegram gönderme, çıkış kodu 2')
     a = ap.parse_args()
     ids = json.loads(gc.psql(ITEMS.format(m=gc.q(a.match))) or '[]')
     if a.only:
@@ -90,6 +92,9 @@ def main():
         except Exception as e:
             gc.log('önizleme HATA:', name, str(e)[-300:])
             links.append(f"{name}: hazırlanamadı ({str(e)[-120:]})")
+    ok = any('\nDikey: ' in x for x in links)
+    if a.quiet_fail and not ok and not a.png:
+        raise SystemExit(2)
     if links and not a.png:
         gc.notify_admins("🎬 B tasarımı önizlemesi (uygulamada değişiklik yok)\n\n" + "\n\n".join(links))
 
