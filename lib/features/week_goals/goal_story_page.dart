@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:video_player/video_player.dart';
 
 import '../../core/services/instagram_share.dart';
+import '../../core/services/store_review.dart';
 import '../../core/services/whatsapp_share.dart';
 import '../../core/widgets/admin_form.dart' show kAdminMuted;
 import '../../core/widgets/admin_page.dart';
@@ -55,6 +56,7 @@ Future<void> openGoalStories(
       ),
     ),
   );
+  StoreReview.maybeAsk();
 }
 
 class GoalStoryPage extends StatefulWidget {
@@ -150,6 +152,7 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
         !v.isPlaying &&
         !_held &&
         !_sheetOpen) {
+      StoreReview.videoWatched();
       _next();
       return;
     }

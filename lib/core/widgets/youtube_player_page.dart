@@ -11,6 +11,7 @@ import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
 import '../services/app_session.dart';
 import '../services/app_settings.dart';
+import '../services/store_review.dart';
 import 'app_name_band.dart';
 import 'mp4_clip_page.dart';
 import '../../features/auth/signup_gate.dart';
@@ -280,6 +281,7 @@ Future<void> openYoutubeClip(
               Mp4ClipPage(url: clipUrl!, title: title, storyUrl: storyUrl),
         ),
       );
+      StoreReview.maybeAsk();
       return;
     }
   }

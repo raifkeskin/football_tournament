@@ -8,6 +8,7 @@ import '../services/instagram_share.dart';
 import '../services/whatsapp_share.dart';
 import 'app_name_band.dart';
 import '../utils/orientation_lock.dart';
+import '../services/store_review.dart';
 import 'youtube_player_page.dart' show resetPlayerOrientation;
 import 'admin_page.dart';
 import '../../features/auth/signup_gate.dart';
@@ -159,6 +160,7 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
             !v.isPlaying);
     if (atEnd) {
       _c.pause();
+      StoreReview.videoWatched();
       setState(() => _ended = true);
     } else {
       setState(() {});
