@@ -2837,40 +2837,93 @@ class _MediaAdderDialogState extends State<_MediaAdderDialog> {
                                   setState(() => _pickedFiles = [one]);
                                   return;
                                 }
-                                // Çoklu seçim; sınırı aşanlar alınmaz.
-                                final picked = await ImagePicker()
-                                    .pickMultiImage(
-                                      imageQuality: 85,
-                                      limit: room > 1 && limit > 0
-                                          ? room
-                                          : null,
-                                    );
-                                if (picked.isEmpty || !mounted) return;
-                                setState(
-                                  () =>
-                                      _pickedFiles = picked.take(room).toList(),
-                                );
-                                if (picked.length > room) {
+                                // Çoklu seçim; her seçim öncekilere EKLENİR
+                                // (Android seçicisi tek seferde en çok 100
+                                // fotoğraf seçtirir). Aynı fotoğraf bir kez.
+                                final have = _pickedFiles.length;
+                                final left = room - have;
+                                if (left <= 0) {
                                   messenger.showSnackBar(
                                     SnackBar(
                                       content: Text(
-                                        'Sınır nedeniyle ilk $room fotoğraf '
+                                        'Sınır doldu: en çok $room fotoğraf '
+                                        'eklenebilir.',
+                                      ),
+                                    ),
+                                  );
+                                  return;
+                                }
+                                final picked = await ImagePicker()
+                                    .pickMultiImage(
+                                      imageQuality: 85,
+                                      limit: left > 1 && limit > 0
+                                          ? left
+                                          : null,
+                                    );
+                                if (picked.isEmpty || !mounted) return;
+                                final seen = <String>{};
+                                final merged = <XFile>[];
+                                for (final f in [..._pickedFiles, ...picked]) {
+                                  int size = 0;
+                                  try {
+                                    size = await f.length();
+                                  } catch (_) {}
+                                  if (seen.add('${f.name}|$size')) {
+                                    merged.add(f);
+                                  }
+                                }
+                                if (!mounted) return;
+                                final added = merged.length - have;
+                                setState(
+                                  () =>
+                                      _pickedFiles = merged.take(room).toList(),
+                                );
+                                if (merged.length > room) {
+                                  messenger.showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        'Sınır nedeniyle $room fotoğraf '
                                         'alındı.',
+                                      ),
+                                    ),
+                                  );
+                                } else if (added < picked.length) {
+                                  messenger.showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        '${picked.length - added} fotoğraf '
+                                        'zaten seçiliydi.',
                                       ),
                                     ),
                                   );
                                 }
                               },
-                        trailing: const Icon(
-                          Icons.chevron_right_rounded,
-                          color: Colors.white54,
-                        ),
+                        trailing: _pickedFiles.length > 1 && !_isUploading
+                            ? IconButton(
+                                tooltip: 'Seçimi temizle',
+                                visualDensity: VisualDensity.compact,
+                                onPressed: () =>
+                                    setState(() => _pickedFiles = const []),
+                                icon: const Icon(
+                                  Icons.close_rounded,
+                                  color: Colors.white54,
+                                ),
+                              )
+                            : const Icon(
+                                Icons.chevron_right_rounded,
+                                color: Colors.white54,
+                              ),
                         child: Text(
                           _pickedFiles.isEmpty
                               ? (_selectedType == 'Maçın Adamı' ||
                                         _selectedType == 'Takım Fotosu'
                                     ? 'Galeriden bir fotoğraf seçin'
                                     : 'Galeriden seçin (birden çok seçilebilir)')
+                              : _pickedFiles.length > 1 && limit > 0
+                              ? '${_pickedFiles.length} seçildi · '
+                                    '${(limit - _photoCount - _pickedFiles.length).clamp(0, 1 << 20)} hak kaldı · eklemek için dokun'
+                              : _pickedFiles.length > 1
+                              ? '${_pickedFiles.length} seçildi · eklemek için dokun'
                               : '${_pickedFiles.length} fotoğraf seçildi',
                           style: TextStyle(
                             color: _pickedFiles.isEmpty
