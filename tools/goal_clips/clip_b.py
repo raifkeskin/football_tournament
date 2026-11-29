@@ -7,7 +7,7 @@ Sezonda clip_style = 'b' ise goal_clips.make() bunları kullanır:
          görüntüsünün altında kalır, üstünü kapatmaz.
   yatay: iki katman. Taban (hep): sağ üstte skor, sağ altta Lig Masası.
          Tam (ilk ~6 sn, sonra söner): sol altta dekupe + etiket + oyuncu +
-         asist, sol üstte turnuva. Golden önce kaybolur, gol anını kapatmaz.
+         asist. Golden önce kaybolur, gol anını kapatmaz.
 Ayarlar sezonda: clip_cutout_goals, clip_cutout_moments, clip_story_zoom.
 """
 import math
@@ -449,7 +449,7 @@ def wide(c, base_out, full_out, logos, cut):
     bd.text((x0 + 14 + 76 + 14, y0 + 22), 'LİG MASASI', font=fy, fill=WHITE)
     base.save(base_out)
 
-    # Tam: sol alt koyu geçiş, turnuva, dekupe, etiket, oyuncu, asist.
+    # Tam: sol alt koyu geçiş, dekupe, etiket, oyuncu, asist.
     im = Image.new('RGBA', (WW, WH), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     gh = Image.linear_gradient('L').rotate(-90).resize((1150, 380))  # soldan sağa söner
@@ -458,13 +458,7 @@ def wide(c, base_out, full_out, logos, cut):
     dark = Image.new('RGBA', (1150, 380), (11, 18, 32, 255))
     dark.putalpha(g)
     im.alpha_composite(dark, (0, WH - 380))
-    lf = XB(32)
-    ln = tr_upper(c['league'])
-    lw = d.textlength(ln, font=lf)
-    d.rounded_rectangle((40, 36, 40 + 12 + 56 + 14 + lw + 24, 36 + 76), 38, fill=(11, 18, 32, 155))
-    paste_logo(im, logos.get('league'), 40 + 12 + 28, 36 + 38, 56)
-    d.text((40 + 12 + 56 + 14, 36 + 18), ln, font=lf, fill=GOLD)
-
+    # Sol üstte turnuva yazılmaz: yayıncıların skor tabelası çoğunlukla orada.
     label, col, icn = kind_info(c)
     _face(im, cut, logos.get('team'), col, (30, 730, 320, 1060), (175, 912), 118, 150)
     has_assist = bool(c.get('assist'))
