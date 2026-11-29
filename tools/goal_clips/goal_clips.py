@@ -485,7 +485,11 @@ def make(c, tmp, fmt=FMT_HQ, crf='17', preset='slow', zoom=1.18):
     except Exception as e:
         log('sponsor sırası alınamadı:', str(e)[-120:])
     ov, ovw = os.path.join(tmp, 'story.png'), os.path.join(tmp, 'wide.png')
-    story_overlay(c, ov, logos, zoom)
+    if c.get('plain'):
+        # Önemli an: bant tasarımı henüz yok; hikâyede yazısız (boş katman).
+        Image.new('RGBA', (1080, 1920), (0, 0, 0, 0)).save(ov)
+    else:
+        story_overlay(c, ov, logos, zoom)
     wide_overlay(ovw)
     story, wide = os.path.join(tmp, 'story.mp4'), os.path.join(tmp, 'wide.mp4')
     t2 = time.time()
@@ -757,6 +761,7 @@ def main():
     clips = [c for c in clips if fast_scan.local_source(c.get('video_id'))] + remote[:args.limit]
     if not clips:
         release()
+        moment_clips()
         finish_streams()
         return
     prev_remote = False
@@ -793,6 +798,7 @@ def main():
             if int(c.get('tries') or 0) + 1 >= MAX_TRIES:
                 fail_alert(c, name, msg)
         release()
+    moment_clips()
     finish_streams()
 
 
@@ -807,6 +813,49 @@ def fail_alert(c, name, msg):
         psql(f"update public.match_highlights set clip_alerted_at = now() where id = {q(c['id'])}")
     except Exception as e:
         log('hata uyarısı gönderilemedi:', str(e)[-200:])
+
+
+MOMENTS = """
+select coalesce(json_agg(x), '[]') from (
+  select k.id, k.match_id, k.video_id, k.start_sec as start, k.minute, k.clip_tries as tries,
+         m.league_id, k.moment_type
+    from public.key_moments k
+    join public.matches m on m.id = k.match_id
+   where k.status = 'approved' and k.clip_url is null and k.clip_tries < {tries}
+     and k.video_id !~ '^http'
+     and k.created_at > now() - interval '21 days'
+   order by k.created_at desc
+   limit 20) x
+"""
+
+
+def moment_clips(limit=4):
+    """Onaylı önemli anların MP4'leri (yatay + yazısız hikâye); doğrudan
+    key_moments.clip_url / story_url'e yazılır (bekleme alanı yok)."""
+    try:
+        items = json.loads(psql(MOMENTS.format(tries=MAX_TRIES)) or '[]')
+    except Exception as e:
+        log('önemli an listesi okunamadı:', str(e)[-200:])
+        return
+    local = [c for c in items if fast_scan.local_source(c.get('video_id'))]
+    remote = [c for c in items if not fast_scan.local_source(c.get('video_id'))]
+    for c in local + remote[:limit]:
+        c['plain'] = True
+        name = f"{c.get('minute') or '?'}' önemli an ({c.get('moment_type')})"
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                wide, story = make(c, tmp, zoom=1.0)
+                key = f"moments/{c['match_id']}/{c['id']}"
+                wide_url = upload(wide, f'{key}.mp4')
+                story_url = upload(story, f'{key}_story.mp4')
+            psql(f"update public.key_moments set clip_url = {q(wide_url)}, story_url = {q(story_url)}, "
+                 f"clip_error = null where id = {q(c['id'])}")
+            log('önemli an hazır:', name, f"[maç {c['match_id'][:8]}]")
+        except Exception as e:
+            msg = str(e)[-300:]
+            log('önemli an HATA:', name, msg)
+            psql(f"update public.key_moments set clip_tries = clip_tries + 1, clip_error = {q(msg)} "
+                 f"where id = {q(c['id'])}")
 
 
 def finish_streams():

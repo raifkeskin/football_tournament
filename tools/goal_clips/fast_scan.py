@@ -282,6 +282,7 @@ select coalesce(json_agg(x order by x.updated_at), '[]') from (
          extract(epoch from m.second_half_at)::bigint as sh,
          coalesce(nullif(s.match_period_duration, 0), 45) as period,
          s.ai_clips_auto_publish is not false as auto_publish,
+         s.ai_moments_enabled as moments,
          th.name as home, ta.name as away,
          (select mm.url from public.match_media mm
            where mm.match_id = m.id and mm.media_type = 'Maç Yayın Linki'
@@ -625,6 +626,14 @@ def run_all():
             _save_meta(vid, meta)
             g.log(f'hızlı yol: {name} 480p indirme {t_dl} sn, analiz {t_an} sn, '
                   f'{found} gol ({missing} eksik), {cost:.3f} $')
+            # Önemli anlar (sezonda açıksa): tam yayın silinmeden, gollerden sonra.
+            if m.get('moments'):
+                try:
+                    import moments_scan
+                    mfound, mcost = moments_scan.scan(m['id'])
+                    g.log(f'önemli anlar: {name} {len(mfound)} an, {mcost:.3f} $')
+                except Exception as e:
+                    g.log('önemli anlar HATA:', name, str(e)[-300:])
             if full_proc:
                 try:
                     _wait(full_proc, vid, 'full.mp4', FMT_FULL)
