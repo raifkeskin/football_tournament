@@ -505,7 +505,6 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
                         g.isMoment
                             ? [
                                 if (g.minuteText.isNotEmpty) g.minuteText,
-                                'ÖNEMLİ AN',
                                 g.momentLabel.trUpper,
                               ].join(' · ')
                             : '${g.minuteText} · GOL${g.penalty ? ' (P)' : ''}',

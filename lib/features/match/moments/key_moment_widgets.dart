@@ -5,6 +5,7 @@ import '../../../core/utils/string_utils.dart';
 import '../../../core/utils/team_colors.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
+import '../../../core/widgets/match_event_icons.dart';
 import '../../../core/widgets/youtube_player_page.dart';
 import '../models/match.dart';
 import '../services/match_highlight_service.dart';
@@ -32,8 +33,14 @@ class KeyMomentIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     switch (icon) {
+      case 'redcard':
+        return SizedBox.square(
+          dimension: size,
+          child: Center(child: RefereeCardIcon.red(height: size * 0.95)),
+        );
       case 'post':
       case 'miss':
+      case 'penalty':
         return CustomPaint(
           size: Size.square(size),
           painter: _MomentPainter(icon, color),
@@ -67,6 +74,26 @@ class _MomentPainter extends CustomPainter {
       ..strokeWidth = w * 0.11
       ..strokeCap = StrokeCap.round;
     final fill = Paint()..color = color;
+    if (kind == 'penalty') {
+      // Penaltı noktası + çarpı (kaçan penaltı).
+      canvas.drawCircle(Offset(w * 0.5, w * 0.82), w * 0.11, fill);
+      final x = Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = w * 0.13
+        ..strokeCap = StrokeCap.round;
+      canvas.drawLine(
+        Offset(w * 0.24, w * 0.12),
+        Offset(w * 0.76, w * 0.62),
+        x,
+      );
+      canvas.drawLine(
+        Offset(w * 0.76, w * 0.12),
+        Offset(w * 0.24, w * 0.62),
+        x,
+      );
+      return;
+    }
     if (kind == 'post') {
       // Kale çerçevesi + direğe çarpan top.
       final p = Path()
@@ -116,7 +143,8 @@ class KeyMomentBadge extends StatelessWidget {
   }
 }
 
-Widget _typeTag(KeyMoment m, {bool dropdown = false}) {
+/// Tür etiketi: kullanıcıya görünen ad; admin sayfasında ([detail]) asıl tür.
+Widget _typeTag(KeyMoment m, {bool dropdown = false, bool detail = false}) {
   final c = keyMomentColor(m.typeColor);
   return Container(
     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -125,7 +153,9 @@ Widget _typeTag(KeyMoment m, {bool dropdown = false}) {
       borderRadius: BorderRadius.circular(5),
     ),
     child: Text(
-      dropdown ? '${_upper(m.typeLabel)} ▾' : _upper(m.typeLabel),
+      dropdown
+          ? '${_upper(detail ? m.typeDetail : m.typeLabel)} ▾'
+          : _upper(detail ? m.typeDetail : m.typeLabel),
       style: TextStyle(
         color: c,
         fontSize: 10.5,
@@ -683,7 +713,7 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
               const SizedBox(width: 8),
               InkWell(
                 onTap: busy ? null : () => _pickType(m),
-                child: _typeTag(m, dropdown: true),
+                child: _typeTag(m, dropdown: true, detail: true),
               ),
               const SizedBox(width: 8),
               Text(
