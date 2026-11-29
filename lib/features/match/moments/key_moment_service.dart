@@ -1,0 +1,238 @@
+import 'package:flutter/foundation.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../services/match_detail_bundle.dart';
+
+/// Önemli an türü (app_settings.moment_types; sürüm gerektirmeden değişir).
+class KeyMomentType {
+  const KeyMomentType({
+    required this.key,
+    required this.label,
+    required this.icon,
+    this.color,
+  });
+
+  final String key;
+  final String label;
+
+  /// Uygulamadaki çizim anahtarı (glove, post, miss …; bkz. KeyMomentIcon).
+  final String icon;
+
+  /// '#RRGGBB'; yoksa varsayılan renk.
+  final String? color;
+
+  static KeyMomentType? fromMap(Object? v) {
+    if (v is! Map) return null;
+    final key = (v['key'] ?? '').toString().trim();
+    if (key.isEmpty) return null;
+    return KeyMomentType(
+      key: key,
+      label: (v['label'] ?? key).toString(),
+      icon: (v['icon'] ?? 'star').toString(),
+      color: v['color']?.toString(),
+    );
+  }
+}
+
+/// Maçın önemli anı (kurtarış, direk, kıl payı …). Gol kesitlerinden ayrı
+/// tabloda (key_moments): onaysız an yalnız maçı yönetene görünür.
+class KeyMoment {
+  const KeyMoment({
+    required this.id,
+    required this.matchId,
+    required this.type,
+    required this.typeLabel,
+    required this.typeIcon,
+    this.typeColor,
+    this.teamId,
+    this.playerId,
+    this.playerName,
+    this.jersey,
+    this.minute,
+    this.addedMinute,
+    required this.videoId,
+    required this.startSec,
+    required this.endSec,
+    this.description,
+    this.confidence,
+    required this.status,
+    this.clipUrl,
+    this.storyUrl,
+    this.reviewedAt,
+    this.createdAt,
+  });
+
+  final String id;
+  final String matchId;
+  final String type;
+  final String typeLabel;
+  final String typeIcon;
+  final String? typeColor;
+  final String? teamId;
+  final String? playerId;
+  final String? playerName;
+  final int? jersey;
+  final int? minute;
+  final int? addedMinute;
+  final String videoId;
+  final int startSec;
+  final int endSec;
+  final String? description;
+  final String? confidence;
+  final String status;
+  final String? clipUrl;
+  final String? storyUrl;
+  final DateTime? reviewedAt;
+  final DateTime? createdAt;
+
+  bool get isApproved => status == 'approved';
+  bool get isPending => status == 'pending';
+
+  static int? _int(Object? v) =>
+      v is num ? v.toInt() : int.tryParse('${v ?? ''}');
+
+  static String? _str(Object? v) {
+    final s = (v ?? '').toString().trim();
+    return s.isEmpty ? null : s;
+  }
+
+  factory KeyMoment.fromMap(Map<String, dynamic> m) => KeyMoment(
+    id: '${m['id']}',
+    matchId: '${m['match_id']}',
+    type: _str(m['type']) ?? '',
+    typeLabel: _str(m['type_label']) ?? 'Önemli An',
+    typeIcon: _str(m['type_icon']) ?? 'star',
+    typeColor: _str(m['type_color']),
+    teamId: _str(m['team_id']),
+    playerId: _str(m['player_id']),
+    playerName: _str(m['player_name']),
+    jersey: _int(m['jersey']),
+    minute: _int(m['minute']),
+    addedMinute: _int(m['added_minute']),
+    videoId: _str(m['video_id']) ?? '',
+    startSec: _int(m['start_sec']) ?? 0,
+    endSec: _int(m['end_sec']) ?? 0,
+    description: _str(m['description']),
+    confidence: _str(m['confidence']),
+    status: _str(m['status']) ?? 'pending',
+    clipUrl: _str(m['clip_url']),
+    storyUrl: _str(m['story_url']),
+    reviewedAt: DateTime.tryParse('${m['reviewed_at'] ?? ''}')?.toLocal(),
+    createdAt: DateTime.tryParse('${m['created_at'] ?? ''}')?.toLocal(),
+  );
+}
+
+class KeyMomentService {
+  KeyMomentService._();
+
+  static SupabaseClient get _db => Supabase.instance.client;
+
+  /// Bir maçın anları değişti (onay, silme, tür / oyuncu değişikliği).
+  static final ValueNotifier<int> changes = ValueNotifier<int>(0);
+  static final Map<String, List<KeyMoment>> _cache = {};
+  static final Map<String, Future<List<KeyMoment>>> _loading = {};
+
+  /// Bellekteki son liste (yoksa null).
+  static List<KeyMoment>? cached(String matchId) => _cache[matchId];
+
+  /// Maçın görünen anları: kullanıcıya onaylılar, maçı yönetene bekleyenler de.
+  /// İlk okuma maç paketinden.
+  static Future<List<KeyMoment>> fetch(String matchId, {bool force = false}) {
+    if (!force) {
+      final running = _loading[matchId];
+      if (running != null) return running;
+    }
+    final f = _fetch(matchId).whenComplete(() => _loading.remove(matchId));
+    _loading[matchId] = f;
+    return f;
+  }
+
+  static Future<List<KeyMoment>> _fetch(String matchId) async {
+    final seed = await MatchDetailBundle.take(matchId, 'moments');
+    final raw = seed is List
+        ? seed
+        : await _db.rpc('key_moments_json', params: {'p_match_id': matchId});
+    final list = [
+      if (raw is List)
+        for (final r in raw)
+          if (r is Map) KeyMoment.fromMap(Map<String, dynamic>.from(r)),
+    ];
+    final prev = _cache[matchId];
+    _cache[matchId] = list;
+    if (prev == null || !_same(prev, list)) changes.value++;
+    return list;
+  }
+
+  static bool _same(List<KeyMoment> a, List<KeyMoment> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      final x = a[i], y = b[i];
+      if (x.id != y.id ||
+          x.status != y.status ||
+          x.type != y.type ||
+          x.playerId != y.playerId ||
+          x.clipUrl != y.clipUrl) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  static List<KeyMomentType>? _types;
+
+  /// Tür listesi (onay ekranındaki tür seçimi için).
+  static Future<List<KeyMomentType>> types() async {
+    final t = _types;
+    if (t != null) return t;
+    final row = await _db
+        .from('app_settings')
+        .select('value')
+        .eq('key', 'moment_types')
+        .maybeSingle();
+    final v = row?['value'];
+    final list = <KeyMomentType>[
+      if (v is List)
+        for (final x in v) ?KeyMomentType.fromMap(x),
+    ];
+    return _types = list;
+  }
+
+  static Future<void> _patch(KeyMoment m, Map<String, dynamic> patch) async {
+    await _db.from('key_moments').update(patch).eq('id', m.id);
+    MatchDetailBundle.forget(m.matchId);
+    await fetch(m.matchId, force: true);
+    changes.value++;
+  }
+
+  static Future<void> approve(KeyMoment m) => _patch(m, {
+    'status': 'approved',
+    'reviewed_by': _db.auth.currentUser?.id,
+    'reviewed_at': DateTime.now().toUtc().toIso8601String(),
+  });
+
+  /// Onayı geri al: yeniden bekleyen.
+  static Future<void> unapprove(KeyMoment m) => _patch(m, {
+    'status': 'pending',
+    'reviewed_by': null,
+    'reviewed_at': null,
+  });
+
+  /// Sil: kayıt "reddedildi" olur (tarama aynı anı yeniden önermez).
+  static Future<void> reject(KeyMoment m) => _patch(m, {
+    'status': 'rejected',
+    'reviewed_by': _db.auth.currentUser?.id,
+    'reviewed_at': DateTime.now().toUtc().toIso8601String(),
+  });
+
+  static Future<void> setType(KeyMoment m, String type) =>
+      _patch(m, {'moment_type': type});
+
+  static Future<void> setPlayer(
+    KeyMoment m, {
+    required String? playerId,
+    required String? teamId,
+  }) => _patch(m, {'player_id': playerId, 'team_id': ?teamId});
+
+  static Future<void> setDescription(KeyMoment m, String text) =>
+      _patch(m, {'description': text.trim().isEmpty ? null : text.trim()});
+}

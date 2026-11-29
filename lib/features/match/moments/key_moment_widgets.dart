@@ -1,0 +1,856 @@
+import 'package:flutter/material.dart';
+
+import '../../../core/utils/friendly_error.dart';
+import '../../../core/utils/string_utils.dart';
+import '../../../core/utils/team_colors.dart';
+import '../../../core/widgets/admin_form.dart';
+import '../../../core/widgets/admin_page.dart';
+import '../../../core/widgets/youtube_player_page.dart';
+import '../models/match.dart';
+import '../services/match_highlight_service.dart';
+import '../utils/minute_label.dart';
+import 'key_moment_service.dart';
+
+/// Türün rengi (sunucudaki '#RRGGBB'; yoksa sarı).
+Color keyMomentColor(String? hex) =>
+    parseHexColor(hex) ?? const Color(0xFFFBBF24);
+
+/// Türün ikonu. Anahtarlar app_settings.moment_types'taki `icon` alanı;
+/// bilinmeyen anahtar yıldız olur (yeni tür sürüm beklemeden görünür).
+class KeyMomentIcon extends StatelessWidget {
+  const KeyMomentIcon({
+    super.key,
+    required this.icon,
+    required this.color,
+    this.size = 16,
+  });
+
+  final String icon;
+  final Color color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    switch (icon) {
+      case 'post':
+      case 'miss':
+        return CustomPaint(
+          size: Size.square(size),
+          painter: _MomentPainter(icon, color),
+        );
+    }
+    final data = switch (icon) {
+      'glove' => Icons.back_hand_rounded,
+      'card' => Icons.style_rounded,
+      'whistle' => Icons.sports_rounded,
+      'shield' => Icons.shield_rounded,
+      'bolt' => Icons.bolt_rounded,
+      'flag' => Icons.flag_rounded,
+      _ => Icons.star_rounded,
+    };
+    return Icon(data, size: size, color: color);
+  }
+}
+
+class _MomentPainter extends CustomPainter {
+  _MomentPainter(this.kind, this.color);
+
+  final String kind;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    final w = s.width;
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w * 0.11
+      ..strokeCap = StrokeCap.round;
+    final fill = Paint()..color = color;
+    if (kind == 'post') {
+      // Kale çerçevesi + direğe çarpan top.
+      final p = Path()
+        ..moveTo(w * 0.14, w * 0.9)
+        ..lineTo(w * 0.14, w * 0.16)
+        ..lineTo(w * 0.86, w * 0.16)
+        ..lineTo(w * 0.86, w * 0.9);
+      canvas.drawPath(p, stroke);
+      canvas.drawCircle(Offset(w * 0.66, w * 0.38), w * 0.14, fill);
+    } else {
+      // Hedef + dışına düşen top (kıl payı).
+      canvas.drawCircle(Offset(w * 0.45, w * 0.55), w * 0.36, stroke);
+      canvas.drawCircle(
+        Offset(w * 0.45, w * 0.55),
+        w * 0.14,
+        stroke..strokeWidth = w * 0.09,
+      );
+      canvas.drawCircle(Offset(w * 0.86, w * 0.16), w * 0.12, fill);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MomentPainter old) =>
+      old.kind != kind || old.color != color;
+}
+
+/// Türün küçük ikon kutusu (renkli zemin).
+class KeyMomentBadge extends StatelessWidget {
+  const KeyMomentBadge({super.key, required this.moment, this.size = 24});
+
+  final KeyMoment moment;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = keyMomentColor(moment.typeColor);
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: c.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(7),
+      ),
+      alignment: Alignment.center,
+      child: KeyMomentIcon(icon: moment.typeIcon, color: c, size: size * 0.66),
+    );
+  }
+}
+
+Widget _typeTag(KeyMoment m, {bool dropdown = false}) {
+  final c = keyMomentColor(m.typeColor);
+  return Container(
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+    decoration: BoxDecoration(
+      color: c.withValues(alpha: 0.15),
+      borderRadius: BorderRadius.circular(5),
+    ),
+    child: Text(
+      dropdown ? '${_upper(m.typeLabel)} ▾' : _upper(m.typeLabel),
+      style: TextStyle(
+        color: c,
+        fontSize: 10.5,
+        fontWeight: FontWeight.w800,
+        letterSpacing: 0.6,
+      ),
+    ),
+  );
+}
+
+String _upper(String s) => s.trUpper;
+
+String _clipTitle(KeyMoment m) {
+  final min = minuteLabel(m.minute, m.addedMinute);
+  final who = m.playerName == null ? '' : ' · ${m.playerName}';
+  return [if (min.isNotEmpty) min, '${m.typeLabel}$who'].join(' ');
+}
+
+void playKeyMoment(BuildContext context, KeyMoment m) => openYoutubeClip(
+  context,
+  videoId: m.videoId,
+  startSec: m.startSec,
+  endSec: m.endSec,
+  clipUrl: m.clipUrl,
+  storyUrl: m.storyUrl,
+  title: _clipTitle(m),
+);
+
+/// Anlar sekmesindeki satır: dakika, tür ikonu, oyuncu + açıklama, tür
+/// etiketi, oynat. Sol şerit takım tarafı (ev sarı, deplasman mavi).
+class KeyMomentRow extends StatelessWidget {
+  const KeyMomentRow({
+    super.key,
+    required this.moment,
+    required this.home,
+    required this.fallbackName,
+  });
+
+  final KeyMoment moment;
+  final bool home;
+
+  /// Oyuncu yoksa yazılan (takım adı).
+  final String fallbackName;
+
+  @override
+  Widget build(BuildContext context) {
+    final m = moment;
+    final stripe = home ? const Color(0xFFFBBF24) : const Color(0xFF3B82F6);
+    final desc = (m.description ?? '').trim();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Material(
+        color: const Color(0xFF1E293B).withValues(alpha: 0.7),
+        borderRadius: BorderRadius.circular(12),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => playKeyMoment(context, m),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(10, 9, 8, 9),
+            decoration: BoxDecoration(
+              border: Border(left: BorderSide(color: stripe, width: 3)),
+            ),
+            child: Row(
+              children: [
+                SizedBox(
+                  width: 38,
+                  child: Text(
+                    minuteLabel(m.minute, m.addedMinute),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 14,
+                      fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+                KeyMomentBadge(moment: m),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        m.playerName ?? fallbackName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      if (desc.isNotEmpty)
+                        Text(
+                          desc,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: kAdminMuted,
+                            fontSize: 12,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 6),
+                _typeTag(m),
+                const SizedBox(width: 8),
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.play_arrow_rounded,
+                    color: Colors.white,
+                    size: 20,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Medya › Anlar sekmesi: maçı yönetene onay girişi, altında onaylı anlar.
+class KeyMomentsView extends StatelessWidget {
+  const KeyMomentsView({
+    super.key,
+    required this.match,
+    required this.moments,
+    required this.homeName,
+    required this.awayName,
+    required this.canReview,
+  });
+
+  final MatchModel match;
+  final List<KeyMoment> moments;
+  final String homeName;
+  final String awayName;
+  final bool canReview;
+
+  @override
+  Widget build(BuildContext context) {
+    final approved = [
+      for (final m in moments)
+        if (m.isApproved) m,
+    ];
+    final pending = moments.where((m) => m.isPending).length;
+    return ListView(
+      // Altta sağdaki menü düğmesi son kartı örtmesin.
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 104),
+      children: [
+        if (canReview) ...[
+          Material(
+            color: const Color(0xFF1E293B),
+            borderRadius: BorderRadius.circular(14),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => KeyMomentReviewPage(
+                    match: match,
+                    homeName: homeName,
+                    awayName: awayName,
+                  ),
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.star_rounded,
+                      color: kAdminAmber,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Text(
+                        'Önemli Anlar',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      pending > 0 ? '$pending onay bekliyor' : 'Düzenle',
+                      style: TextStyle(
+                        color: pending > 0 ? kAdminAmber : kAdminMuted,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      color: Colors.white54,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+        ],
+        if (approved.isEmpty)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 40),
+            child: Center(
+              child: Text(
+                'Onaylanmış an yok.',
+                style: TextStyle(color: Colors.white60),
+              ),
+            ),
+          )
+        else
+          for (final m in approved)
+            KeyMomentRow(
+              moment: m,
+              home: m.teamId == match.homeTeamId,
+              fallbackName: m.teamId == match.awayTeamId ? awayName : homeName,
+            ),
+      ],
+    );
+  }
+}
+
+/// Önemli anların onay sayfası (admin, kurucu, bölge sorumlusu): tür
+/// değiştir, oyuncu seç, onayla / sil / onayı geri al.
+class KeyMomentReviewPage extends StatefulWidget {
+  const KeyMomentReviewPage({
+    super.key,
+    required this.match,
+    required this.homeName,
+    required this.awayName,
+  });
+
+  final MatchModel match;
+  final String homeName;
+  final String awayName;
+
+  @override
+  State<KeyMomentReviewPage> createState() => _KeyMomentReviewPageState();
+}
+
+class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
+  List<KeyMoment> _items = const [];
+  bool _loading = true;
+  final Set<String> _busy = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _items = KeyMomentService.cached(widget.match.id) ?? const [];
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    try {
+      final l = await KeyMomentService.fetch(widget.match.id, force: true);
+      if (mounted) setState(() => _items = l);
+    } catch (e) {
+      _snack(friendlyErrorText(e));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _snack(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> _run(KeyMoment m, Future<void> Function() f) async {
+    if (_busy.contains(m.id)) return;
+    setState(() => _busy.add(m.id));
+    try {
+      await f();
+      if (mounted) {
+        setState(
+          () => _items = KeyMomentService.cached(widget.match.id) ?? _items,
+        );
+      }
+    } catch (e) {
+      _snack(friendlyErrorText(e));
+    } finally {
+      if (mounted) setState(() => _busy.remove(m.id));
+    }
+  }
+
+  String _teamName(String? teamId) => teamId == widget.match.awayTeamId
+      ? widget.awayName
+      : teamId == widget.match.homeTeamId
+      ? widget.homeName
+      : '';
+
+  Future<void> _pickType(KeyMoment m) async {
+    List<KeyMomentType> types;
+    try {
+      types = await KeyMomentService.types();
+    } catch (e) {
+      _snack(friendlyErrorText(e));
+      return;
+    }
+    if (!mounted) return;
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: const Color(0xFF0F172A),
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final t in types)
+              ListTile(
+                leading: KeyMomentIcon(
+                  icon: t.icon,
+                  color: keyMomentColor(t.color),
+                  size: 20,
+                ),
+                title: Text(t.label),
+                trailing: t.key == m.type
+                    ? Icon(Icons.check_rounded, color: kAdminAccent)
+                    : null,
+                onTap: () => Navigator.pop(ctx, t.key),
+              ),
+            ListTile(
+              leading: const Icon(
+                Icons.close_rounded,
+                color: kAdminMuted,
+                size: 20,
+              ),
+              title: const Text(
+                'Önemli an değil (sil)',
+                style: TextStyle(color: kAdminMuted),
+              ),
+              onTap: () => Navigator.pop(ctx, '-'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (picked == null || picked == m.type) return;
+    if (picked == '-') {
+      await _reject(m);
+      return;
+    }
+    await _run(m, () => KeyMomentService.setType(m, picked));
+  }
+
+  Future<void> _pickPlayer(KeyMoment m) async {
+    final match = widget.match;
+    List<HighlightRosterPlayer> roster;
+    try {
+      roster = await MatchHighlightService.roster(
+        matchId: match.id,
+        seasonId: match.seasonId,
+        teamIds: [match.homeTeamId, match.awayTeamId],
+      );
+    } catch (e) {
+      _snack(friendlyErrorText(e));
+      return;
+    }
+    if (!mounted) return;
+    Widget team(BuildContext ctx, String teamId, String name) {
+      final list = roster.where((p) => p.teamId == teamId).toList();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+            child: Text(
+              name,
+              style: const TextStyle(
+                color: kAdminMuted,
+                fontWeight: FontWeight.w800,
+                fontSize: 12,
+                letterSpacing: 0.8,
+              ),
+            ),
+          ),
+          for (final p in list)
+            ListTile(
+              dense: true,
+              leading: SizedBox(
+                width: 30,
+                child: Text(
+                  p.jersey == null ? '' : '#${p.jersey}',
+                  style: const TextStyle(color: kAdminMuted),
+                ),
+              ),
+              title: Text(p.name),
+              trailing: p.playerId == m.playerId
+                  ? Icon(Icons.check_rounded, color: kAdminAccent)
+                  : null,
+              onTap: () => Navigator.pop(ctx, (p.playerId, p.teamId)),
+            ),
+        ],
+      );
+    }
+
+    final picked = await showModalBottomSheet<(String?, String?)>(
+      context: context,
+      backgroundColor: const Color(0xFF0F172A),
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(ctx).size.height * 0.75,
+          ),
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              team(ctx, match.homeTeamId, widget.homeName),
+              team(ctx, match.awayTeamId, widget.awayName),
+              ListTile(
+                dense: true,
+                leading: const SizedBox(width: 30),
+                title: const Text(
+                  'Oyuncu yok',
+                  style: TextStyle(color: kAdminMuted),
+                ),
+                onTap: () => Navigator.pop(ctx, (null, null)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (picked == null || picked.$1 == m.playerId) return;
+    await _run(
+      m,
+      () =>
+          KeyMomentService.setPlayer(m, playerId: picked.$1, teamId: picked.$2),
+    );
+  }
+
+  Future<void> _editDescription(KeyMoment m) async {
+    final text = await showAdminTextInputDialog(
+      context: context,
+      title: 'Açıklama',
+      icon: Icons.notes_rounded,
+      label: 'Açıklama',
+      fieldIcon: Icons.notes_rounded,
+      initialValue: m.description ?? '',
+    );
+    if (text == null) return;
+    await _run(m, () => KeyMomentService.setDescription(m, text));
+  }
+
+  Future<void> _reject(KeyMoment m) async {
+    final ok = await showAdminConfirmDialog(
+      context: context,
+      title: 'Anı Sil',
+      message: m.isApproved
+          ? 'Bu an yayından kalkar ve listeden silinir.'
+          : 'Bu an listeden silinir.',
+      cancelLabel: 'Vazgeç',
+    );
+    if (!ok) return;
+    await _run(m, () => KeyMomentService.reject(m));
+  }
+
+  String _two(int v) => v.toString().padLeft(2, '0');
+
+  String? _times(KeyMoment m) {
+    final c = m.createdAt;
+    if (c == null) return null;
+    String at(DateTime d, {bool day = true}) =>
+        '${day ? '${_two(d.day)}.${_two(d.month)} ' : ''}'
+        '${_two(d.hour)}:${_two(d.minute)}';
+    final r = m.reviewedAt;
+    final sameDay =
+        r != null && r.year == c.year && r.month == c.month && r.day == c.day;
+    return [
+      'Bulundu ${at(c)}',
+      if (m.isApproved && r != null) 'Onay ${at(r, day: !sameDay)}',
+      if (m.isApproved) m.clipUrl != null ? 'MP4 hazır' : 'MP4 yok',
+    ].join(' · ');
+  }
+
+  Widget _card(KeyMoment m) {
+    final busy = _busy.contains(m.id);
+    final conf = switch (m.confidence) {
+      'high' => ('Yüksek', const Color(0xFF22C55E)),
+      'medium' => ('Orta', kAdminAmber),
+      'low' => ('Düşük', const Color(0xFFF87171)),
+      _ => null,
+    };
+    final team = _teamName(m.teamId);
+    final player = m.playerName == null
+        ? 'Oyuncu seç'
+        : [
+            if (m.jersey != null) '#${m.jersey}',
+            m.playerName!,
+            if (team.isNotEmpty) '· $team',
+          ].join(' ');
+    final times = _times(m);
+    Widget btn(
+      String label,
+      VoidCallback? onTap, {
+      Color? color,
+      bool primary = false,
+    }) => Padding(
+      padding: const EdgeInsets.only(left: 8),
+      child: primary
+          ? FilledButton(
+              onPressed: busy ? null : onTap,
+              style: FilledButton.styleFrom(
+                backgroundColor: kAdminAccent,
+                visualDensity: VisualDensity.compact,
+              ),
+              child: Text(label),
+            )
+          : OutlinedButton(
+              onPressed: busy ? null : onTap,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: color ?? Colors.white70,
+                side: BorderSide(
+                  color: (color ?? Colors.white).withValues(alpha: 0.3),
+                ),
+                visualDensity: VisualDensity.compact,
+              ),
+              child: Text(label),
+            ),
+    );
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.fromLTRB(12, 11, 12, 10),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1E293B).withValues(alpha: 0.94),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: m.isPending
+              ? kAdminAmber.withValues(alpha: 0.45)
+              : Colors.white.withValues(alpha: 0.08),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              KeyMomentBadge(moment: m),
+              const SizedBox(width: 8),
+              InkWell(
+                onTap: busy ? null : () => _pickType(m),
+                child: _typeTag(m, dropdown: true),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                minuteLabel(m.minute, m.addedMinute),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 15,
+                ),
+              ),
+              const Spacer(),
+              if (busy)
+                const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              else if (conf != null && m.isPending)
+                Text(
+                  conf.$1,
+                  style: TextStyle(
+                    color: conf.$2,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Material(
+            color: Colors.white.withValues(alpha: 0.04),
+            borderRadius: BorderRadius.circular(9),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(9),
+              onTap: busy ? null : () => _pickPlayer(m),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
+                child: Row(
+                  children: [
+                    const SizedBox(
+                      width: 62,
+                      child: Text(
+                        'Oyuncu',
+                        style: TextStyle(color: kAdminMuted, fontSize: 12.5),
+                      ),
+                    ),
+                    Expanded(
+                      child: Text(
+                        player,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: m.playerName == null
+                              ? kAdminAmber
+                              : Colors.white,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 13.5,
+                        ),
+                      ),
+                    ),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      color: Colors.white38,
+                      size: 18,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          InkWell(
+            onTap: busy ? null : () => _editDescription(m),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Text(
+                (m.description ?? '').trim().isEmpty
+                    ? 'Açıklama yok'
+                    : m.description!,
+                style: TextStyle(
+                  color: (m.description ?? '').trim().isEmpty
+                      ? Colors.white38
+                      : Colors.white70,
+                  fontSize: 13,
+                ),
+              ),
+            ),
+          ),
+          if (times != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                times,
+                style: const TextStyle(color: kAdminMuted, fontSize: 11.5),
+              ),
+            ),
+          const SizedBox(height: 8),
+          Wrap(
+            alignment: WrapAlignment.end,
+            runSpacing: 6,
+            children: [
+              btn('İzle', () => playKeyMoment(context, m)),
+              if (m.isPending) ...[
+                btn('Sil', () => _reject(m), color: const Color(0xFFF87171)),
+                btn(
+                  'Onayla',
+                  () => _run(m, () => KeyMomentService.approve(m)),
+                  primary: true,
+                ),
+              ] else ...[
+                btn('Sil', () => _reject(m), color: const Color(0xFFF87171)),
+                btn(
+                  'Onayı Geri Al',
+                  () => _run(m, () => KeyMomentService.unapprove(m)),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final pending = _items.where((m) => m.isPending).toList();
+    final approved = _items.where((m) => m.isApproved).toList();
+    return AdminPageScaffold(
+      title: 'Önemli Anlar',
+      body: RefreshIndicator(
+        onRefresh: _refresh,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+          children: [
+            if (_loading && _items.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(24),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (_items.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 40),
+                child: Center(
+                  child: Text(
+                    'Bu maçta önemli an yok.',
+                    style: TextStyle(color: Colors.white60),
+                  ),
+                ),
+              )
+            else ...[
+              if (pending.isNotEmpty)
+                AdminFormSection(
+                  title: 'Onay bekleyen (${pending.length})',
+                  child: Column(children: [for (final m in pending) _card(m)]),
+                ),
+              if (approved.isNotEmpty)
+                AdminFormSection(
+                  title: 'Yayında (${approved.length})',
+                  child: Column(children: [for (final m in approved) _card(m)]),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

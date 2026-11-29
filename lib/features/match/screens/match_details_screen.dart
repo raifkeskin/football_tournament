@@ -76,6 +76,8 @@ import '../widgets/minute_input_dialog.dart';
 import '../services/match_detail_bundle.dart';
 import '../services/match_highlight_service.dart';
 import '../widgets/match_highlights_section.dart';
+import '../moments/key_moment_service.dart';
+import '../moments/key_moment_widgets.dart';
 import '../../videos/video_sections.dart';
 import '../../videos/videos.dart';
 import '../../media_credits/media_credit.dart';
@@ -3332,11 +3334,16 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
   void initState() {
     super.initState();
     widget.selection.addListener(_onSelection);
+    KeyMomentService.changes.addListener(_onSelection);
+    if (widget.match.status == MatchStatus.finished) {
+      KeyMomentService.fetch(widget.match.id).catchError((_) => <KeyMoment>[]);
+    }
   }
 
   @override
   void dispose() {
     widget.selection.removeListener(_onSelection);
+    KeyMomentService.changes.removeListener(_onSelection);
     super.dispose();
   }
 
@@ -3362,7 +3369,13 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
     }
   }
 
-  Widget _sectionSwitch(int selected, int photoCount) {
+  /// [moments]: Anlar sekmesi görünsün mü ve etiketteki sayı (onaylı an;
+  /// yalnız bekleyen varsa sayısız).
+  Widget _sectionSwitch(
+    int selected,
+    int photoCount, {
+    ({int approved})? moments,
+  }) {
     final accent = ActiveTournament.theme.value?.secondary ?? kAdminAccent;
     Widget item(int i, IconData icon, String label) {
       final on = selected == i;
@@ -3376,24 +3389,28 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
               color: on ? accent : Colors.transparent,
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  icon,
-                  size: 16,
-                  color: on ? onColorOf(accent) : Colors.white60,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  label,
-                  style: TextStyle(
+            // Dört sekmede dar ekranda yazı sığmazsa küçülür.
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    icon,
+                    size: 16,
                     color: on ? onColorOf(accent) : Colors.white60,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 13,
                   ),
-                ),
-              ],
+                  const SizedBox(width: 6),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      color: on ? onColorOf(accent) : Colors.white60,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -3412,6 +3429,12 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
         child: Row(
           children: [
             item(0, Icons.movie_outlined, 'Goller'),
+            if (moments != null)
+              item(
+                3,
+                Icons.star_outline_rounded,
+                moments.approved == 0 ? 'Anlar' : 'Anlar (${moments.approved})',
+              ),
             item(
               1,
               Icons.photo_outlined,
@@ -3454,16 +3477,46 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
         final hasStream = all.any(
           (m) => m.mediaType == 'Maç Yayın Linki' && m.url.trim().isNotEmpty,
         );
+        // Önemli anlar (Anlar sekmesi yalnız an varsa; kullanıcı onaylıları,
+        // maçı yöneten bekleyenleri de görür).
+        final moments =
+            KeyMomentService.cached(widget.match.id) ?? const <KeyMoment>[];
+        final canReviewMoments =
+            session.canManageLeague(widget.match.leagueId) ||
+            session.regionsInSeason(widget.match.seasonId).isNotEmpty;
         // Varsayılan: yayın ya da video varsa Gol Videoları.
-        final section =
+        var section =
             _section ??
             (hasStream || videos.isNotEmpty || photos.isEmpty ? 0 : 1);
+        if (section == 3 && moments.isEmpty) section = 0;
         if (_mediaShownSection.value != section) {
           WidgetsBinding.instance.addPostFrameCallback(
             (_) => _mediaShownSection.value = section,
           );
         }
-        final switcher = _sectionSwitch(section, photos.length);
+        final switcher = _sectionSwitch(
+          section,
+          photos.length,
+          moments: moments.isEmpty
+              ? null
+              : (approved: moments.where((m) => m.isApproved).length),
+        );
+        if (section == 3) {
+          return Column(
+            children: [
+              switcher,
+              Expanded(
+                child: KeyMomentsView(
+                  match: widget.match,
+                  moments: moments,
+                  homeName: widget.homeName,
+                  awayName: widget.awayName,
+                  canReview: canReviewMoments,
+                ),
+              ),
+            ],
+          );
+        }
         if (section == 2) {
           final m = widget.match;
           return Column(
@@ -6559,6 +6612,11 @@ class _DetailTabState extends State<_DetailTab>
     MatchHighlightService.cached(widget.match.id),
   );
 
+  /// Onaylı önemli anlar (akışta dakika sırasıyla, "ÖNEMLİ AN" alt satırıyla).
+  late List<KeyMoment> _moments = _approvedMoments(
+    KeyMomentService.cached(widget.match.id),
+  );
+
   /// Maçın bölgesinin sorumlusu mu (olaya uzun basınca düzenle/sil).
   bool _regionOwner = false;
 
@@ -6566,17 +6624,33 @@ class _DetailTabState extends State<_DetailTab>
   void initState() {
     super.initState();
     MatchHighlightService.changes.addListener(_onClipsChanged);
+    KeyMomentService.changes.addListener(_onMomentsChanged);
     if (widget.match.status == MatchStatus.finished) {
       MatchHighlightService.fetch(
         widget.match.id,
       ).then((_) => _onClipsChanged()).catchError((_) {});
+      KeyMomentService.fetch(widget.match.id).catchError((_) => <KeyMoment>[]);
     }
   }
 
   @override
   void dispose() {
     MatchHighlightService.changes.removeListener(_onClipsChanged);
+    KeyMomentService.changes.removeListener(_onMomentsChanged);
     super.dispose();
+  }
+
+  static List<KeyMoment> _approvedMoments(List<KeyMoment>? l) => [
+    for (final m in l ?? const <KeyMoment>[])
+      if (m.isApproved && m.minute != null && m.teamId != null) m,
+  ];
+
+  void _onMomentsChanged() {
+    if (!mounted) return;
+    setState(
+      () =>
+          _moments = _approvedMoments(KeyMomentService.cached(widget.match.id)),
+    );
   }
 
   bool _regionChecked = false;
@@ -6630,6 +6704,7 @@ class _DetailTabState extends State<_DetailTab>
       eventsStream: _eventsStream,
       settingsFuture: _settingsFuture,
       clips: _clips,
+      moments: _moments,
       regionOwner: _regionOwner,
       homeColor: widget.homeColor,
       awayColor: widget.awayColor,
@@ -6642,6 +6717,9 @@ class _DetailTabView extends StatelessWidget {
   final Stream<List<Map<String, dynamic>>> eventsStream;
   final Future<SeasonMatchSettings> settingsFuture;
   final Map<String, MatchHighlight> clips;
+
+  /// Onaylı önemli anlar (dakikalı, takımı belli).
+  final List<KeyMoment> moments;
   final bool regionOwner;
   final Color? homeColor;
   final Color? awayColor;
@@ -6650,6 +6728,7 @@ class _DetailTabView extends StatelessWidget {
     required this.eventsStream,
     required this.settingsFuture,
     this.clips = const {},
+    this.moments = const [],
     this.regionOwner = false,
     this.homeColor,
     this.awayColor,
@@ -6869,6 +6948,21 @@ class _DetailTabView extends StatelessWidget {
           }
         }
 
+        // Onaylı önemli anlar akışa dakikasıyla girer (olay değildir:
+        // uzun basınca düzenle/sil açılmaz).
+        for (final km in moments) {
+          normalized.add({
+            'id': km.id,
+            'type': 'key_moment',
+            'minute': km.minute,
+            'added_minute': km.addedMinute,
+            'team_id': km.teamId,
+            'player_id': km.playerId,
+            'player_name': km.playerName ?? km.typeLabel,
+            '_moment': km,
+          });
+        }
+
         normalized.sort((a, b) {
           final am = _readMinute(a['minute']);
           final bm = _readMinute(b['minute']);
@@ -6971,7 +7065,12 @@ class _DetailTabView extends StatelessWidget {
                       ? match.awayTeamId
                       : match.homeTeamId)
                 : teamId;
-            final eventId = system ? '' : _readString(e['id']);
+            final keyMoment = e['_moment'] is KeyMoment
+                ? e['_moment'] as KeyMoment
+                : null;
+            final eventId = system || keyMoment != null
+                ? ''
+                : _readString(e['id']);
             String? idOf(String snake, String camel) {
               final s = _readString(e[snake]).isNotEmpty
                   ? _readString(e[snake])
@@ -7005,6 +7104,7 @@ class _DetailTabView extends StatelessWidget {
                       isPenalty: isPenalty,
                     ),
               clip: type == 'goal' ? clips[eventId] : null,
+              moment: keyMoment,
               regionOwner: regionOwner,
               isPenalty: type == 'goal' && isPenalty,
               isOwnGoal: type == 'goal' && isOwnGoal,
@@ -7027,6 +7127,10 @@ class _DetailTabView extends StatelessWidget {
                   ? 'Çift sarıdan ihraç'
                   : type == 'penalty_missed'
                   ? 'Penaltı kaçtı'
+                  : keyMoment != null
+                  ? (keyMoment.playerName == null
+                        ? 'ÖNEMLİ AN'
+                        : 'ÖNEMLİ AN · ${keyMoment.typeLabel}')
                   : null,
               subInName: type == 'substitution' ? subIn : '',
               teamId: sideTeamId,
@@ -7551,6 +7655,10 @@ class _DetailEventTile extends StatelessWidget {
   /// Onaylı YZ gol kesiti; varsa gol satırında video ikonu çıkar.
   final MatchHighlight? clip;
 
+  /// Önemli an satırı (type 'key_moment'): tür ikonu, renkli alt satır,
+  /// oynat şeridi.
+  final KeyMoment? moment;
+
   /// Maçın bölge sorumlusu (turnuva sorumlusu) da olayı düzenler/siler.
   final bool regionOwner;
 
@@ -7565,6 +7673,7 @@ class _DetailEventTile extends StatelessWidget {
     this.awayColor,
     this.event,
     this.clip,
+    this.moment,
     this.regionOwner = false,
     required this.match,
     this.isPenalty = false,
@@ -7704,12 +7813,17 @@ class _DetailEventTile extends StatelessWidget {
             sub,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 11,
+              fontSize: moment != null ? 10 : 11,
               height: 1.15,
               color: cancelled
                   ? const Color(0xFFF87171)
+                  : moment != null
+                  ? keyMomentColor(moment!.typeColor)
                   : const Color(0xFF94A3B8),
-              fontWeight: cancelled ? FontWeight.w800 : FontWeight.w500,
+              fontWeight: cancelled || moment != null
+                  ? FontWeight.w800
+                  : FontWeight.w500,
+              letterSpacing: moment != null ? 0.6 : null,
             ),
           ),
       ],
@@ -7720,6 +7834,27 @@ class _DetailEventTile extends StatelessWidget {
   /// solda, deplasmanda en sağda) durur, oyuncu adından ayrıdır; böylece
   /// oynat düğmesine basarken oyuncu kartı açılmaz.
   Widget _clipStrip() {
+    final km = moment;
+    if (km != null) {
+      return Builder(
+        builder: (context) => Material(
+          color: keyMomentColor(km.typeColor).withValues(alpha: 0.16),
+          child: InkWell(
+            onTap: () => playKeyMoment(context, km),
+            child: SizedBox(
+              width: 38,
+              child: Center(
+                child: Icon(
+                  Icons.play_arrow_rounded,
+                  size: 26,
+                  color: keyMomentColor(km.typeColor),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final c = clip!;
     return Builder(
       builder: (context) => Material(
@@ -7829,6 +7964,16 @@ class _DetailEventTile extends StatelessWidget {
         case 'goal_cancelled':
           icon = const _CancelledGoalIcon();
           break;
+        case 'key_moment':
+          final km = moment;
+          icon = km == null
+              ? const Icon(Icons.star_rounded, size: 16)
+              : KeyMomentIcon(
+                  icon: km.typeIcon,
+                  color: keyMomentColor(km.typeColor),
+                  size: 15,
+                );
+          break;
         case 'red_card_cancelled':
           icon = const _CancelledGoalIcon(
             base: Center(child: RefereeCardIcon.grey()),
@@ -7906,7 +8051,7 @@ class _DetailEventTile extends StatelessWidget {
                 children: [
                   Expanded(
                     child: isHome
-                        ? (clip != null
+                        ? (clip != null || moment != null
                               ? _clipCard(
                                   home: true,
                                   content: Row(
@@ -7962,7 +8107,7 @@ class _DetailEventTile extends StatelessWidget {
                   Expanded(
                     child: isHome
                         ? const SizedBox.shrink()
-                        : (clip != null
+                        : (clip != null || moment != null
                               ? _clipCard(
                                   home: false,
                                   content: Row(
