@@ -378,7 +378,7 @@ class _MatchSummaryStripState extends State<MatchSummaryStrip> {
 
   // ---------------------------------------------------------------- B
   Widget _cards() {
-    const w = 84.0, h = 108.0;
+    const w = 84.0, h = 108.0, band = 18.0;
     return SizedBox(
       height: h,
       child: ListView.separated(
@@ -390,6 +390,15 @@ class _MatchSummaryStripState extends State<MatchSummaryStrip> {
           final it = _items[i];
           final bg = _teamBg(it);
           final (first, last) = it.nameParts;
+          // Alt bant: golde sarı "⚽ GOL · 1–0", önemli anda tür renginde tür adı.
+          final bandColor = it.isMoment
+              ? it.momentColor
+              : const Color(0xFFF2C14E);
+          final bandText = it.isMoment
+              ? it.goal.momentLabel.trUpper
+              : (it.scoreAfter.isEmpty
+                    ? '⚽ GOL'
+                    : '⚽ GOL · ${it.scoreAfter.replaceAll(' ', '')}');
           return GestureDetector(
             onTap: () => _open(i),
             child: Container(
@@ -398,12 +407,7 @@ class _MatchSummaryStripState extends State<MatchSummaryStrip> {
               clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: it.isMoment
-                      ? it.momentColor
-                      : Colors.white.withValues(alpha: 0.10),
-                  width: it.isMoment ? 1.6 : 1,
-                ),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
@@ -419,15 +423,15 @@ class _MatchSummaryStripState extends State<MatchSummaryStrip> {
                     left: 6,
                     right: 6,
                     top: 6,
-                    bottom: 30,
-                    child: _face(it, size: 72),
+                    bottom: band + 22,
+                    child: _face(it, size: 64),
                   ),
                   Positioned(
                     left: 0,
                     right: 0,
-                    bottom: 0,
+                    bottom: band,
                     child: Container(
-                      padding: const EdgeInsets.fromLTRB(6, 14, 6, 5),
+                      padding: const EdgeInsets.fromLTRB(6, 12, 6, 3),
                       decoration: const BoxDecoration(
                         gradient: LinearGradient(
                           begin: Alignment.topCenter,
@@ -461,20 +465,33 @@ class _MatchSummaryStripState extends State<MatchSummaryStrip> {
                               fontWeight: FontWeight.w900,
                             ),
                           ),
-                          Text(
-                            it.isMoment
-                                ? it.goal.momentLabel.trUpper
-                                : '⚽ ${it.scoreAfter}',
-                            maxLines: 1,
-                            style: TextStyle(
-                              color: it.isMoment
-                                  ? it.momentColor
-                                  : Colors.white60,
-                              fontSize: 9.5,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
                         ],
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    height: band,
+                    child: Container(
+                      color: bandColor,
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          bandText,
+                          maxLines: 1,
+                          style: TextStyle(
+                            color: bandColor.computeLuminance() > 0.45
+                                ? const Color(0xFF111111)
+                                : Colors.white,
+                            fontSize: 9.5,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 0.4,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -491,23 +508,6 @@ class _MatchSummaryStripState extends State<MatchSummaryStrip> {
                       ),
                     ),
                   ),
-                  if (it.isMoment)
-                    Positioned(
-                      right: 5,
-                      top: 5,
-                      child: Container(
-                        padding: const EdgeInsets.all(3),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.45),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: KeyMomentIcon(
-                          icon: it.momentIcon,
-                          color: it.momentColor,
-                          size: 13,
-                        ),
-                      ),
-                    ),
                 ],
               ),
             ),
