@@ -2035,7 +2035,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                             // Tam genişlikte sekme satırı: başlığın altında
                             // ayrı bir şerit, seçili sekmenin altı çizili.
                             Container(
-                              height: 50,
+                              height: 42,
                               margin: const EdgeInsets.only(top: 6),
                               decoration: BoxDecoration(
                                 color: const Color(0xFF111A2E),
@@ -2081,7 +2081,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                                       const SizedBox(
                                         width: infoW,
                                         child: Tab(
-                                          height: 50,
+                                          height: 42,
                                           child: Tooltip(
                                             message: 'Maç bilgisi',
                                             child: Icon(
@@ -7062,7 +7062,7 @@ class _DetailTabView extends StatelessWidget {
             !normalized.any((e) => pickType(e) == 'man_of_the_match');
         return ListView.separated(
           // Altta sağdaki menü düğmesi son satırları örtmesin.
-          padding: const EdgeInsets.fromLTRB(12, 16, 12, 104),
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 104),
           // 0: Maç Özeti şeridi (klip yoksa yer kaplamaz), sonra akış.
           itemCount: normalized.length + (autoMotm ? 1 : 0) + 1,
           separatorBuilder: (_, i) => i == 0
@@ -7304,7 +7304,7 @@ class _MinutelessSummary extends StatelessWidget {
         final hasGoals = goals.values.any((m) => m.isNotEmpty);
         return ListView(
           // Altta sağdaki menü düğmesi son satırları örtmesin.
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 104),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 104),
           children: [
             MatchSummaryStrip(match: match),
             // Gol yoksa bölüm hiç çıkmaz ("Gol yok" yazılmaz).
@@ -8879,12 +8879,12 @@ class _IconTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Tab(
-      height: 50,
-      iconMargin: const EdgeInsets.only(bottom: 2),
+      height: 42,
+      iconMargin: const EdgeInsets.only(bottom: 1),
       icon: Stack(
         clipBehavior: Clip.none,
         children: [
-          Icon(icon, size: 19),
+          Icon(icon, size: 17),
           if (live) const Positioned(top: -2, right: -6, child: _LiveDot()),
         ],
       ),

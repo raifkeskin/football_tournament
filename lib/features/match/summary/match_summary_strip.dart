@@ -126,7 +126,7 @@ class _MatchSummaryStripState extends State<MatchSummaryStrip> {
     if (_items.isEmpty) return const SizedBox.shrink();
     // Başlık yok: kartlar doğrudan (gol kurdelesi / an ikonu türü anlatır).
     return Padding(
-      padding: const EdgeInsets.fromLTRB(0, 6, 0, 10),
+      padding: const EdgeInsets.fromLTRB(0, 0, 0, 10),
       child: _cards(),
     );
   }
