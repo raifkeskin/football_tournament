@@ -3438,7 +3438,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     Widget center;
     if (m.status == MatchStatus.postponed ||
         m.status == MatchStatus.cancelled) {
-      // Ertelenen maçta yeni tarih (verildiyse), yoksa "TARİH YOK".
+      // Ertelenen maçta yeni tarih verildiyse altında tarih; yoksa yalnız ERT.
       final postponed = m.status == MatchStatus.postponed;
       final t = kickoff == null ? null : _tr(kickoff);
       String two(int v) => v.toString().padLeft(2, '0');
@@ -3449,16 +3449,15 @@ class _HomeDashboardState extends State<HomeDashboard> {
             postponed ? 'ERT' : 'İPT',
             style: _condensed(size: 18, color: DashColors.yellow),
           ),
-          Text(
-            !postponed
-                ? 'İPTAL'
-                : (t == null ? 'TARİH YOK' : '${two(t.day)}.${two(t.month)}'),
-            style: _barlow(
-              size: 10,
-              weight: FontWeight.w700,
-              color: DashColors.muted,
+          if (!postponed || t != null)
+            Text(
+              !postponed ? 'İPTAL' : '${two(t!.day)}.${two(t.month)}',
+              style: _barlow(
+                size: 10,
+                weight: FontWeight.w700,
+                color: DashColors.muted,
+              ),
             ),
-          ),
         ],
       );
     } else if (live || finished) {
