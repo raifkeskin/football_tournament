@@ -48,6 +48,7 @@ dependencies:
   archive: ^3.6.1
   google_fonts: ^8.2.1
   shared_preferences: ^2.5.3
+  in_app_review: ^2.0.10
   youtube_player_iframe: ^6.0.2
   webview_flutter: ^4.14.1
   webview_flutter_android: ^4.14.1
