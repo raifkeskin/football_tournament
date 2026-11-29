@@ -39,6 +39,8 @@ class WeekGoal {
     required this.likes,
     required this.comments,
     required this.liked,
+    this.momentLabel = '',
+    this.momentColor = '',
   });
 
   factory WeekGoal.fromMap(Map<String, dynamic> m) {
@@ -74,6 +76,8 @@ class WeekGoal {
       likes: i(m['likes']) ?? 0,
       comments: i(m['comments']) ?? 0,
       liked: m['liked'] == true,
+      momentLabel: s(m['moment_label']),
+      momentColor: s(m['moment_color']),
     );
   }
 
@@ -110,6 +114,15 @@ class WeekGoal {
   int likes;
   int comments;
   bool liked;
+
+  /// Maç Özeti'nde önemli an (kurtarış, direk …): tür adı ve rengi ('#RRGGBB').
+  /// Gol için boş. Anlarda beğeni / yorum / paylaş yok.
+  final String momentLabel;
+  final String momentColor;
+  bool get isMoment => momentLabel.isNotEmpty;
+
+  /// Oynatılacak MP4: dikey hikâye, yoksa yatay kesit.
+  String get playUrl => storyUrl.isNotEmpty ? storyUrl : clipUrl;
 
   /// "15'" / "45+2'" ya da (dakikasız) boş.
   String get minuteText => minute == null
