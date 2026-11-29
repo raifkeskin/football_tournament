@@ -683,9 +683,30 @@ def _recover_stale():
 
 # --- bitirme: Drive'a taşı, temizle ------------------------------------------------
 
+def _keep_until(meta):
+    """Tam yayının en az saklanacağı an (unix sn): maç gününden N gün sonra
+    saat H (İstanbul). Ayar app_settings.stream_keep = {"days": 1, "hour": 18};
+    yoksa varsayılan bu. {"days": 0, "hour": 0} → eski davranış (beklemez).
+    Bu sürede onaylanan önemli an / düzeltilen kesit YouTube'u beklemeden
+    buradan hazırlanır."""
+    try:
+        raw = g.psql("select value from public.app_settings where key = 'stream_keep'")
+        cfg = json.loads(raw) if raw else {}
+    except Exception:
+        cfg = {}
+    days, hour = int(cfg.get('days', 1)), int(cfg.get('hour', 18))
+    if days <= 0 and hour <= 0:
+        return 0
+    ist = datetime.timezone(datetime.timedelta(hours=3))
+    base = meta.get('finished') or meta.get('started') or time.time()
+    day = datetime.datetime.fromtimestamp(base, ist).date() + datetime.timedelta(days=days)
+    return datetime.datetime(day.year, day.month, day.day, hour, tzinfo=ist).timestamp()
+
+
 def finish():
-    """Bütün kesitleri biten maçın tam yayını silinir; yalnız kesiti olmayan
-    gol varsa 2 güne kadar yerelde kalır. Drive'daki eski tam yayınlar silinir."""
+    """Tam yayın en az maçtan sonraki gün 18:00'e kadar (stream_keep ayarı)
+    yerelde kalır; sonra bütün kesitleri biten maçınki silinir, kesiti
+    olmayan gol varsa 2 güne kadar kalır. Drive'daki eski tam yayınlar silinir."""
     for d in glob.glob(os.path.join(CACHE, '*')):
         vid = os.path.basename(d)
         meta = _meta(vid)
@@ -699,6 +720,8 @@ def finish():
             if age > 3 * 24 * 3600:
                 shutil.rmtree(d, ignore_errors=True)
             continue
+        if time.time() < _keep_until(meta):
+            continue  # maçtan sonraki gün (ayar) 18:00'e kadar yerelde kalır
         try:
             left = int(g.psql(
                 "select count(*) from public.match_highlights where kind = 'goal' "

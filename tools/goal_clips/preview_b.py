@@ -43,11 +43,37 @@ begin
 end $$;""")
 
 
+_orig_local = gc.fast_scan.local_source
+
+
+def use_clip(c, item_id, tmp):
+    """Hazır yatay gol videosu kaynak olur (20 sn, baştan). Köşedeki eski
+    Lig Masası kutusu delogo ile silinir (Y2 aynı yere yenisini koyar)."""
+    import urllib.request
+    url = gc.psql(f"select clip_url from public.match_highlights where id = {gc.q(item_id)}")
+    if not url:
+        raise RuntimeError('hazır gol videosu yok')
+    raw, clean = os.path.join(tmp, 'clip_raw.mp4'), os.path.join(tmp, 'clip_clean.mp4')
+    urllib.request.urlretrieve(url, raw)
+    from PIL import Image, ImageDraw
+    tw = ImageDraw.Draw(Image.new('RGB', (1, 1))).textlength('LİG MASASI', font=clip_b.XB(44))
+    bw = int(76 + 14 + tw + 28)
+    gc.run([f'{gc.BREW}/ffmpeg', '-v', 'error', '-y', '-i', raw, '-vf',
+            f'delogo=x={1920 - bw - 32}:y={1080 - 132}:w={bw + 4}:h=104',
+            '-c:v', 'h264_videotoolbox', '-b:v', '25M', '-c:a', 'copy', clean])
+    gc.fast_scan.local_source = lambda vid, p=clean: p
+    c['start'] = 0
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('match')
     ap.add_argument('--png')
     ap.add_argument('--only')
+    ap.add_argument('--kind', choices=['goal', 'moment'])
+    ap.add_argument('--from-clip', action='store_true',
+                    help='gol kaynağı YouTube yerine hazır yatay gol videosu '
+                         '(köşedeki eski Lig Masası yazısı silinir)')
     ap.add_argument('--quiet-fail', action='store_true',
                     help='hiçbiri hazırlanamazsa Telegram gönderme, çıkış kodu 2')
     a = ap.parse_args()
@@ -57,6 +83,8 @@ def main():
     links = []
     for i in ids:
         c = clip_b.enrich(gc.psql, gc.q, i)
+        if a.kind and c['kind'] != a.kind:
+            continue
         c['style'] = 'b'
         label = 'GOL' if c['kind'] == 'goal' else clip_b.tr_upper(c.get('m_label'))
         name = f"{clip_b.minute_text(c)} {clip_b.who(c)} · {label}"
@@ -77,7 +105,12 @@ def main():
             continue
         try:
             with tempfile.TemporaryDirectory() as tmp:
-                wide, story = gc.make(c, tmp)
+                if a.from_clip and c['kind'] == 'goal':
+                    use_clip(c, i, tmp)
+                try:
+                    wide, story = gc.make(c, tmp)
+                finally:
+                    gc.fast_scan.local_source = _orig_local
                 key = f"preview/{a.match}/{i}"
                 wu = gc.upload(wide, f'{key}.mp4')
                 su = gc.upload(story, f'{key}_story.mp4')
