@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:share_plus/share_plus.dart';
 import 'package:video_player/video_player.dart';
 
 import '../services/instagram_share.dart';
@@ -83,7 +84,7 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
     });
   }
 
-  /// Paylaşım sürerken hangi düğme ('ig' / 'wa').
+  /// Paylaşım sürerken hangi düğme ('ig' / 'wa' / 'wide').
   String? _sharing;
   late final Future<bool> _igAvailable = (widget.storyUrl ?? '').isEmpty
       ? Future.value(false)
@@ -116,6 +117,41 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
           const SnackBar(content: Text('Instagram açılamadı.')),
         );
       }
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Video indirilemedi. Tekrar deneyin.')),
+      );
+    } finally {
+      if (mounted) setState(() => _sharing = null);
+    }
+  }
+
+  /// Yatay MP4'ü (oynayan dosya) indirip telefonun paylaş menüsünü açar.
+  Future<void> _shareWide(BuildContext ctx) async {
+    if (_c.value.isPlaying) await _c.pause();
+    if (!mounted || await signupGate(context)) return;
+    if (!mounted || !ctx.mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final box = ctx.findRenderObject() as RenderBox?;
+    final origin = box == null
+        ? null
+        : box.localToGlobal(Offset.zero) & box.size;
+    setState(() => _sharing = 'wide');
+    try {
+      final r = await http.get(Uri.parse(widget.url));
+      if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [
+            XFile.fromData(
+              r.bodyBytes,
+              mimeType: 'video/mp4',
+              name: 'lig-masasi.mp4',
+            ),
+          ],
+          sharePositionOrigin: origin,
+        ),
+      );
     } catch (_) {
       messenger.showSnackBar(
         const SnackBar(content: Text('Video indirilemedi. Tekrar deneyin.')),
@@ -223,14 +259,53 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
         Positioned(
           top: 12,
           right: 12,
-          child: IconButton.filledTonal(
-            tooltip: 'Küçült',
-            onPressed: () => _setFull(false),
-            style: IconButton.styleFrom(
-              backgroundColor: Colors.black54,
-              foregroundColor: Colors.white,
-            ),
-            icon: const Icon(Icons.fullscreen_exit_rounded),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Yatay paylaşım: oynayan yatay MP4 telefonun paylaş menüsüne.
+              if ((widget.storyUrl ?? '').isNotEmpty) ...[
+                Builder(
+                  builder: (ctx) => FilledButton.icon(
+                    onPressed: _sharing == null ? () => _shareWide(ctx) : null,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.black54,
+                      foregroundColor: Colors.white,
+                      disabledBackgroundColor: Colors.black38,
+                      disabledForegroundColor: Colors.white70,
+                    ),
+                    icon: _sharing == 'wide'
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : Icon(
+                            isGuest(context)
+                                ? Icons.lock_rounded
+                                : Icons.ios_share_rounded,
+                            size: 20,
+                          ),
+                    label: const Text(
+                      'Paylaş',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
+              IconButton.filledTonal(
+                tooltip: 'Küçült',
+                onPressed: () => _setFull(false),
+                style: IconButton.styleFrom(
+                  backgroundColor: Colors.black54,
+                  foregroundColor: Colors.white,
+                ),
+                icon: const Icon(Icons.fullscreen_exit_rounded),
+              ),
+            ],
           ),
         ),
       ],
@@ -296,23 +371,6 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
                                 Icons.play_circle_fill_rounded,
                                 size: 64,
                                 color: Colors.white70,
-                              ),
-                            ),
-                          ),
-                        if (!_ended)
-                          Positioned(
-                            right: 6,
-                            bottom: 6,
-                            child: IconButton(
-                              tooltip: 'Tam ekran',
-                              onPressed: () => _setFull(true),
-                              style: IconButton.styleFrom(
-                                backgroundColor: Colors.black45,
-                              ),
-                              icon: const Icon(
-                                Icons.fullscreen_rounded,
-                                color: Colors.white,
-                                size: 28,
                               ),
                             ),
                           ),
@@ -399,6 +457,26 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
                         ),
                       ),
                     ),
+                  // Tam ekran (yatay paylaşım tam ekrandaki Paylaş'tan).
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: OutlinedButton.icon(
+                      onPressed: () => _setFull(true),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: const BorderSide(color: Colors.white38),
+                        minimumSize: const Size(0, 42),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      icon: const Icon(Icons.fullscreen_rounded),
+                      label: const Text(
+                        'Tam Ekran',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ),
                 ],
               ),
       ),
