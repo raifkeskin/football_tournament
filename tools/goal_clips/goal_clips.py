@@ -485,24 +485,47 @@ def make(c, tmp, fmt=FMT_HQ, crf='17', preset='slow', zoom=1.18):
     except Exception as e:
         log('sponsor sırası alınamadı:', str(e)[-120:])
     ov, ovw = os.path.join(tmp, 'story.png'), os.path.join(tmp, 'wide.png')
-    if c.get('plain'):
+    ovf = os.path.join(tmp, 'wide_full.png')
+    style_b = c.get('style') == 'b'
+    if style_b:
+        # B (dikey) + Y2 (yatay); dekupe sezon ayarına göre (yoksa arma).
+        zoom = float(c.get('zoom') or 1)
+        logos['team'] = logos['away'] if c.get('side') == 'away' else logos['home']
+        use_cut = c.get('cut_moments') if c.get('kind') == 'moment' else c.get('cut_goals')
+        cut = fetch(c.get('cutout'), os.path.join(tmp, 'cutout.png')) \
+            if use_cut and c.get('cutout') else None
+        clip_b.story(c, ov, logos, cut, zoom)
+        clip_b.wide(c, ovw, ovf, logos, cut)
+    elif c.get('plain'):
         # Önemli an: bant tasarımı henüz yok; hikâyede yazısız (boş katman).
         Image.new('RGBA', (1080, 1920), (0, 0, 0, 0)).save(ov)
     else:
         story_overlay(c, ov, logos, zoom)
-    wide_overlay(ovw)
+    if not style_b:
+        wide_overlay(ovw)
+    story_y = '530+(740-h)/2' if style_b else ('(H-h)/2' if zoom == 1 else '545+(735-h)/2')
+    if style_b:
+        # Tam katman ilk saniyelerde görünür, sonra yarım saniyede söner.
+        fade = clip_b.WIDE_FULL_SEC - 0.5
+        wide_in = ['-i', ovw, '-loop', '1', '-t', str(LENGTH), '-i', ovf]
+        wide_fc = ('[0:v]scale=1920:1080:flags=lanczos[v];[v][1:v]overlay=0:0[v1];'
+                   f'[2:v]format=rgba,fade=t=out:st={fade}:d=0.5:alpha=1[f];'
+                   '[v1][f]overlay=0:0:shortest=1,format=yuv420p[out]')
+    else:
+        wide_in = ['-i', ovw]
+        wide_fc = '[0:v]scale=1920:1080:flags=lanczos[v];[v][1:v]overlay=0:0,format=yuv420p[out]'
     story, wide = os.path.join(tmp, 'story.mp4'), os.path.join(tmp, 'wide.mp4')
     t2 = time.time()
     run_parallel([[f'{BREW}/ffmpeg', '-v', 'error', '-y', '-i', src, '-i', ov, '-filter_complex',
          '[0:v]split[a][b];[a]scale=-2:1920,crop=1080:1920,gblur=sigma=40,eq=brightness=-0.18[bg];'
          f'[b]scale={round(1080 * zoom / 2) * 2}:-2:flags=lanczos,crop=1080:ih[fg];'
          # Büyütülen görüntü maç sonucu bandı (545) ile GOL! (1280) arasına.
-         f"[bg][fg]overlay=0:{'(H-h)/2' if zoom == 1 else '545+(735-h)/2'}[v];"
+         f"[bg][fg]overlay=0:{story_y}[v];"
          '[v][1:v]overlay=0:0,format=yuv420p[out]',
          '-map', '[out]', '-map', '0:a?', *venc('story', crf, preset),
          '-r', '30', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', story],
-        [f'{BREW}/ffmpeg', '-v', 'error', '-y', '-i', src, '-i', ovw, '-filter_complex',
-         '[0:v]scale=1920:1080:flags=lanczos[v];[v][1:v]overlay=0:0,format=yuv420p[out]',
+        [f'{BREW}/ffmpeg', '-v', 'error', '-y', '-i', src, *wide_in, '-filter_complex',
+         wide_fc,
          '-map', '[out]', '-map', '0:a?', *venc('wide', crf, preset),
          '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', wide]])
     check_video(wide, 'yatay video')
@@ -773,6 +796,7 @@ def main():
         prev_remote = is_remote
         name = f"{c['minute']}' {c.get('scorer') or ''} · {short(c['home'])}-{short(c['away'])}"
         t_start = time.time()
+        apply_style(c)
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 wide, story = make(c, tmp)
@@ -800,6 +824,18 @@ def main():
         release()
     moment_clips()
     finish_streams()
+
+
+def apply_style(c):
+    """Sezon clip_style = 'b' ise B/Y2 için gereken bilgiler (dekupe, tür,
+    sezon ayarları) eklenir; 'classic' ise kayıt olduğu gibi kalır."""
+    try:
+        e = clip_b.enrich(psql, q, c['id'])
+    except Exception as ex:
+        log('tasarım bilgisi okunamadı:', str(ex)[-200:])
+        return
+    if e and e.get('style') == 'b':
+        c.update(e)
 
 
 def fail_alert(c, name, msg):
@@ -841,6 +877,7 @@ def moment_clips(limit=4):
     remote = [c for c in items if not fast_scan.local_source(c.get('video_id'))]
     for c in local + remote[:limit]:
         c['plain'] = True
+        apply_style(c)
         name = f"{c.get('minute') or '?'}' önemli an ({c.get('moment_type')})"
         try:
             with tempfile.TemporaryDirectory() as tmp:
@@ -905,6 +942,7 @@ select coalesce(json_agg(x), '[]') from (
 # ikinci kopya yüklenmesin).
 sys.modules.setdefault('goal_clips', sys.modules[__name__])
 import fast_scan  # noqa: E402
+import clip_b  # noqa: E402
 
 if __name__ == '__main__':
     lock = os.path.join(tempfile.gettempdir(), 'ligmasasi_goal_clips.lock')
