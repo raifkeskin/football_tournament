@@ -78,6 +78,7 @@ import '../services/match_highlight_service.dart';
 import '../widgets/match_highlights_section.dart';
 import '../moments/key_moment_service.dart';
 import '../moments/key_moment_widgets.dart';
+import '../summary/match_summary_strip.dart';
 import '../../videos/video_sections.dart';
 import '../../videos/videos.dart';
 import '../../media_credits/media_credit.dart';
@@ -7017,10 +7018,17 @@ class _DetailTabView extends StatelessWidget {
         return ListView.separated(
           // Altta sağdaki menü düğmesi son satırları örtmesin.
           padding: const EdgeInsets.fromLTRB(12, 16, 12, 104),
-          itemCount: normalized.length + (autoMotm ? 1 : 0),
-          separatorBuilder: (_, _) =>
-              const SizedBox(height: 2, child: Center(child: _TimelineLine())),
-          itemBuilder: (context, i) {
+          // 0: Maç Özeti şeridi (klip yoksa yer kaplamaz), sonra akış.
+          itemCount: normalized.length + (autoMotm ? 1 : 0) + 1,
+          separatorBuilder: (_, i) => i == 0
+              ? const SizedBox.shrink()
+              : const SizedBox(
+                  height: 2,
+                  child: Center(child: _TimelineLine()),
+                ),
+          itemBuilder: (context, index) {
+            if (index == 0) return MatchSummaryStrip(match: match);
+            final i = index - 1;
             if (i == normalized.length) return _AutoMotmRow(match: match);
             final e = normalized[i];
             final type = secondYellows.contains(e)
@@ -7255,6 +7263,7 @@ class _MinutelessSummary extends StatelessWidget {
           // Altta sağdaki menü düğmesi son satırları örtmesin.
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 104),
           children: [
+            MatchSummaryStrip(match: match),
             // Gol yoksa bölüm hiç çıkmaz ("Gol yok" yazılmaz).
             if (hasGoals)
               _section(

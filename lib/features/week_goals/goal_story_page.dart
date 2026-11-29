@@ -9,6 +9,8 @@ import '../../core/widgets/admin_form.dart' show kAdminMuted;
 import '../../core/widgets/admin_page.dart';
 import '../../core/widgets/web_safe_image.dart';
 import '../auth/signup_gate.dart';
+import '../../core/utils/string_utils.dart';
+import '../../core/utils/team_colors.dart';
 import 'goal_comments_sheet.dart';
 import 'week_goals_service.dart';
 
@@ -103,7 +105,7 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
   }
 
   VideoPlayerController _player(int i) => _players.putIfAbsent(i, () {
-    final c = VideoPlayerController.networkUrl(Uri.parse(_g[i].storyUrl));
+    final c = VideoPlayerController.networkUrl(Uri.parse(_g[i].playUrl));
     c
         .initialize()
         .then((_) {
@@ -486,18 +488,27 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  if (g.minuteText.isNotEmpty)
+                  if (g.minuteText.isNotEmpty || g.isMoment)
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 7,
                         vertical: 2,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF2C14E),
+                        color: g.isMoment
+                            ? (parseHexColor(g.momentColor) ??
+                                  const Color(0xFFF2C14E))
+                            : const Color(0xFFF2C14E),
                         borderRadius: BorderRadius.circular(6),
                       ),
                       child: Text(
-                        '${g.minuteText} · GOL${g.penalty ? ' (P)' : ''}',
+                        g.isMoment
+                            ? [
+                                if (g.minuteText.isNotEmpty) g.minuteText,
+                                'ÖNEMLİ AN',
+                                g.momentLabel.trUpper,
+                              ].join(' · ')
+                            : '${g.minuteText} · GOL${g.penalty ? ' (P)' : ''}',
                         style: const TextStyle(
                           color: Color(0xFF111111),
                           fontWeight: FontWeight.w900,
@@ -538,38 +549,41 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
             ),
           ),
         ),
-        // Sağ düğmeler
-        Positioned(
-          right: 10,
-          bottom: pad.bottom + 110,
-          child: Column(
-            children: [
-              _action(
-                icon: g.liked
-                    ? Icons.favorite_rounded
-                    : Icons.favorite_border_rounded,
-                color: g.liked ? const Color(0xFFFF4D5E) : Colors.white,
-                label: '${g.likes}',
-                locked: guest,
-                onTap: () => _like(g),
-              ),
-              const SizedBox(height: 16),
-              _action(
-                icon: Icons.mode_comment_outlined,
-                label: '${g.comments}',
-                onTap: () => _comments(g),
-              ),
-              const SizedBox(height: 16),
-              _action(
-                icon: Icons.send_rounded,
-                label: 'Paylaş',
-                locked: guest,
-                busy: _sharing != null && i == _index,
-                onTap: () => _share(g),
-              ),
-            ],
+        // Sağ düğmeler (önemli anda yok: beğeni / yorum gol kesitine bağlı)
+        if (!g.isMoment)
+          Positioned(
+            right: 10,
+            bottom: pad.bottom + 110,
+            child: Column(
+              children: [
+                _action(
+                  icon: g.liked
+                      ? Icons.favorite_rounded
+                      : Icons.favorite_border_rounded,
+                  color: g.liked ? const Color(0xFFFF4D5E) : Colors.white,
+                  label: '${g.likes}',
+                  locked: guest,
+                  onTap: () => _like(g),
+                ),
+                const SizedBox(height: 16),
+                _action(
+                  icon: Icons.mode_comment_outlined,
+                  label: '${g.comments}',
+                  onTap: () => _comments(g),
+                ),
+                if (g.storyUrl.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  _action(
+                    icon: Icons.send_rounded,
+                    label: 'Paylaş',
+                    locked: guest,
+                    busy: _sharing != null && i == _index,
+                    onTap: () => _share(g),
+                  ),
+                ],
+              ],
+            ),
           ),
-        ),
       ],
     );
   }
