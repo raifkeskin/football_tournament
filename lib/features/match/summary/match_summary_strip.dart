@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../../core/services/app_session.dart';
 import '../../../core/utils/string_utils.dart';
 import '../../../core/utils/team_colors.dart';
-import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../week_goals/goal_story_page.dart';
 import '../../week_goals/week_goals_service.dart';
@@ -76,13 +74,11 @@ class MatchSummaryService {
   }
 }
 
-/// Önizleme: admin şeridin köşesinden A / B seçer (yalnız bu oturumda).
-/// Karar verilince seçici ve diğer iki tasarım kaldırılacak.
-final matchSummaryDesign = ValueNotifier<String>('B');
-
-/// Bitmiş maçta goller ve onaylı önemli anlar, maçtaki sırasıyla. Dokununca
-/// tam ekran hikâye oynatıcı (Haftanın Golleri ile aynı) o klipten başlar.
-/// Klip yoksa hiç yer kaplamaz.
+/// Bitmiş maçta goller ve onaylı önemli anlar, maçtaki sırasıyla (kart
+/// şeridi). Gol kartında sağ üstte çapraz "GOL" kurdelesi + altta beyaz skor
+/// bandı; önemli anda sağ üstte tür ikonu + altta tür renginde bant.
+/// Dokununca tam ekran hikâye oynatıcı o klipten başlar. Klip yoksa yer
+/// kaplamaz.
 class MatchSummaryStrip extends StatefulWidget {
   const MatchSummaryStrip({super.key, required this.match});
 
@@ -95,30 +91,20 @@ class MatchSummaryStrip extends StatefulWidget {
 class _MatchSummaryStripState extends State<MatchSummaryStrip> {
   late List<MatchSummaryItem> _items =
       MatchSummaryService.cached(widget.match.id) ?? const [];
-  Set<String> _seen = const {};
 
   @override
   void initState() {
     super.initState();
     MatchHighlightService.changes.addListener(_load);
     KeyMomentService.changes.addListener(_load);
-    WeekGoalsService.changes.addListener(_loadSeen);
-    matchSummaryDesign.addListener(_onDesign);
     _load();
-    _loadSeen();
   }
 
   @override
   void dispose() {
     MatchHighlightService.changes.removeListener(_load);
     KeyMomentService.changes.removeListener(_load);
-    WeekGoalsService.changes.removeListener(_loadSeen);
-    matchSummaryDesign.removeListener(_onDesign);
     super.dispose();
-  }
-
-  void _onDesign() {
-    if (mounted) setState(() {});
   }
 
   Future<void> _load() async {
@@ -129,32 +115,21 @@ class _MatchSummaryStripState extends State<MatchSummaryStrip> {
     } catch (_) {}
   }
 
-  Future<void> _loadSeen() async {
-    final s = await WeekGoalsService.seen();
-    if (mounted) setState(() => _seen = {...s});
-  }
-
-  Future<void> _open(int i) async {
-    await openGoalStories(
-      context,
-      goals: [for (final it in _items) it.goal],
-      initial: i,
-    );
-    _loadSeen();
-  }
+  Future<void> _open(int i) => openGoalStories(
+    context,
+    goals: [for (final it in _items) it.goal],
+    initial: i,
+  );
 
   @override
   Widget build(BuildContext context) {
     if (_items.isEmpty) return const SizedBox.shrink();
-    final admin = AppSession.of(context).value.isAdmin;
-    final d = matchSummaryDesign.value;
     final goals = _items.where((e) => !e.isMoment).length;
     final moments = _items.length - goals;
     final count = [
       if (goals > 0) '$goals gol',
       if (moments > 0) '$moments önemli an',
     ].join(' · ');
-    final body = d == 'A' ? _rings() : _cards();
     return Padding(
       padding: const EdgeInsets.fromLTRB(0, 4, 0, 10),
       child: Column(
@@ -164,74 +139,36 @@ class _MatchSummaryStripState extends State<MatchSummaryStrip> {
             padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
             child: Row(
               children: [
-                ...[
-                  const Text(
-                    'MAÇ ÖZETİ',
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontWeight: FontWeight.w800,
+                const Text(
+                  'MAÇ ÖZETİ',
+                  style: TextStyle(
+                    color: Colors.white70,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                    letterSpacing: 1.2,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    count,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white38,
                       fontSize: 12,
-                      letterSpacing: 1.2,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      count,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white38,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-                const Spacer(),
-                if (admin) _designPicker(d),
+                ),
               ],
             ),
           ),
-          body,
+          _cards(),
         ],
       ),
     );
   }
-
-  Widget _designPicker(String d) => Container(
-    padding: const EdgeInsets.all(2),
-    decoration: BoxDecoration(
-      color: Colors.white.withValues(alpha: 0.06),
-      borderRadius: BorderRadius.circular(8),
-    ),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final k in const ['A', 'B'])
-          GestureDetector(
-            onTap: () => matchSummaryDesign.value = k,
-            child: Container(
-              width: 24,
-              height: 20,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: d == k ? kAdminAccent : Colors.transparent,
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Text(
-                k,
-                style: TextStyle(
-                  color: d == k ? Colors.black : Colors.white60,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 11,
-                ),
-              ),
-            ),
-          ),
-      ],
-    ),
-  );
 
   /// Dekupe → fotoğraf → arma.
   Widget _face(MatchSummaryItem it, {required double size}) {
@@ -260,118 +197,6 @@ class _MatchSummaryStripState extends State<MatchSummaryStrip> {
       it.teamColor ??
       (it.isHome ? const Color(0xFFB91C1C) : const Color(0xFF1D4ED8));
 
-  // ---------------------------------------------------------------- A
-  Widget _rings() {
-    const ring = 58.0;
-    return SizedBox(
-      height: ring + 22,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 2),
-        itemCount: _items.length + 1,
-        separatorBuilder: (_, _) => const SizedBox(width: 10),
-        itemBuilder: (context, i) {
-          if (i == 0) {
-            return _ringBox(
-              ring: ring,
-              border: SweepGradient(colors: [kAdminAccent, kAdminAccent]),
-              inner: Container(
-                color: const Color(0xFF1E293B),
-                child: Icon(
-                  Icons.play_arrow_rounded,
-                  color: kAdminAccent,
-                  size: 28,
-                ),
-              ),
-              label: const Text(
-                'Tümü',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              onTap: () => _open(0),
-            );
-          }
-          final it = _items[i - 1];
-          final seen = _seen.contains(it.goal.id);
-          final c = it.isMoment ? it.momentColor : kAdminAccent;
-          return _ringBox(
-            ring: ring,
-            border: seen
-                ? const SweepGradient(colors: [Colors.white24, Colors.white24])
-                : SweepGradient(colors: [c, c.withValues(alpha: 0.6), c]),
-            inner: Container(
-              color: Color.lerp(_teamBg(it), Colors.black, 0.35),
-              child: _face(it, size: ring),
-            ),
-            label: Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: '${it.goal.minuteText} ',
-                    style: const TextStyle(color: Colors.white),
-                  ),
-                  TextSpan(text: _lastName(it)),
-                ],
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white70,
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            onTap: () => _open(i - 1),
-          );
-        },
-      ),
-    );
-  }
-
-  /// Halka altında soyad (yoksa takım).
-  static String _lastName(MatchSummaryItem it) {
-    final n = it.goal.scorer.trim();
-    if (n.isEmpty) return it.goal.team;
-    return n.split(RegExp(r'\s+')).last;
-  }
-
-  Widget _ringBox({
-    required double ring,
-    required Gradient border,
-    required Widget inner,
-    required Widget label,
-    required VoidCallback onTap,
-  }) => GestureDetector(
-    onTap: onTap,
-    child: SizedBox(
-      width: ring + 6,
-      child: Column(
-        children: [
-          Container(
-            width: ring,
-            height: ring,
-            padding: const EdgeInsets.all(2.5),
-            decoration: BoxDecoration(shape: BoxShape.circle, gradient: border),
-            child: Container(
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-                color: Color(0xFF0F172A),
-              ),
-              padding: const EdgeInsets.all(2),
-              child: ClipOval(child: inner),
-            ),
-          ),
-          const SizedBox(height: 4),
-          label,
-        ],
-      ),
-    ),
-  );
-
-  // ---------------------------------------------------------------- B
   Widget _cards() {
     const w = 84.0, h = 108.0, band = 18.0;
     return SizedBox(
@@ -385,15 +210,10 @@ class _MatchSummaryStripState extends State<MatchSummaryStrip> {
           final it = _items[i];
           final bg = _teamBg(it);
           final (first, last) = it.nameParts;
-          // Alt bant: golde sarı "⚽ GOL · 1–0", önemli anda tür renginde tür adı.
-          final bandColor = it.isMoment
-              ? it.momentColor
-              : const Color(0xFFF2C14E);
+          final bandColor = it.isMoment ? it.momentColor : Colors.white;
           final bandText = it.isMoment
               ? it.goal.momentLabel.trUpper
-              : (it.scoreAfter.isEmpty
-                    ? '⚽ GOL'
-                    : '⚽ GOL · ${it.scoreAfter.replaceAll(' ', '')}');
+              : (it.scoreAfter.isEmpty ? '⚽ GOL' : '⚽ ${it.scoreAfter}');
           return GestureDetector(
             onTap: () => _open(i),
             child: Container(
@@ -480,7 +300,7 @@ class _MatchSummaryStripState extends State<MatchSummaryStrip> {
                           maxLines: 1,
                           style: TextStyle(
                             color: bandColor.computeLuminance() > 0.45
-                                ? const Color(0xFF111111)
+                                ? const Color(0xFF0F172A)
                                 : Colors.white,
                             fontSize: 9.5,
                             fontWeight: FontWeight.w900,
@@ -503,6 +323,54 @@ class _MatchSummaryStripState extends State<MatchSummaryStrip> {
                       ),
                     ),
                   ),
+                  if (it.isMoment)
+                    Positioned(
+                      right: 5,
+                      top: 5,
+                      child: Container(
+                        width: 21,
+                        height: 21,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.5),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: KeyMomentIcon(
+                          icon: it.momentIcon,
+                          color: it.momentColor,
+                          size: 14,
+                        ),
+                      ),
+                    )
+                  else
+                    // Çapraz "GOL" kurdelesi (sağ üst köşe).
+                    Positioned(
+                      top: 9,
+                      right: -22,
+                      child: Transform.rotate(
+                        angle: 0.7,
+                        child: Container(
+                          width: 80,
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          alignment: Alignment.center,
+                          decoration: const BoxDecoration(
+                            color: Color(0xFF22C55E),
+                            boxShadow: [
+                              BoxShadow(color: Colors.black45, blurRadius: 6),
+                            ],
+                          ),
+                          child: const Text(
+                            'GOL',
+                            style: TextStyle(
+                              color: Color(0xFF052E16),
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 1,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),

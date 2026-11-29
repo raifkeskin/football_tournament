@@ -42,6 +42,7 @@ class KeyMoment {
     required this.matchId,
     required this.type,
     required this.typeLabel,
+    this.typeDetail = '',
     required this.typeIcon,
     this.typeColor,
     this.teamId,
@@ -65,8 +66,16 @@ class KeyMoment {
   final String id;
   final String matchId;
   final String type;
+
+  /// Kullanıcıya görünen ad (ör. "Önemli An", "Kırmızı Kart").
   final String typeLabel;
+
+  /// Asıl tür adı (admin onay sayfası; ör. "Kurtarış").
+  final String typeDetail;
   final String typeIcon;
+
+  /// Maçta olay olarak da girilen türler: akışta o olay satırına bağlanır.
+  bool get isEventType => type == 'red' || type == 'penalty';
   final String? typeColor;
   final String? teamId;
   final String? playerId;
@@ -101,6 +110,7 @@ class KeyMoment {
     matchId: '${m['match_id']}',
     type: _str(m['type']) ?? '',
     typeLabel: _str(m['type_label']) ?? 'Önemli An',
+    typeDetail: _str(m['type_detail']) ?? _str(m['type_label']) ?? 'Önemli An',
     typeIcon: _str(m['type_icon']) ?? 'star',
     typeColor: _str(m['type_color']),
     teamId: _str(m['team_id']),

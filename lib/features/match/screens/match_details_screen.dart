@@ -79,6 +79,7 @@ import '../widgets/match_highlights_section.dart';
 import '../moments/key_moment_service.dart';
 import '../moments/key_moment_widgets.dart';
 import '../summary/match_summary_strip.dart';
+import '../../../core/utils/string_utils.dart';
 import '../../videos/video_sections.dart';
 import '../../videos/videos.dart';
 import '../../media_credits/media_credit.dart';
@@ -6969,6 +6970,32 @@ class _DetailTabView extends StatelessWidget {
         // Onaylı önemli anlar akışa dakikasıyla girer (olay değildir:
         // uzun basınca düzenle/sil açılmaz).
         for (final km in moments) {
+          // Kırmızı kart / kaçan penaltı maçta olay olarak da var: video o
+          // satıra bağlanır (ayrı satır açılmaz).
+          if (km.isEventType) {
+            final types = km.type == 'red'
+                ? const {'red_card', 'yellow_card'}
+                : const {'penalty_missed'};
+            Map<String, dynamic>? hit;
+            for (final e in normalized) {
+              if (e['_moment'] != null) continue;
+              if (!types.contains(pickType(e))) continue;
+              if (_readMinute(e['minute']) != km.minute) continue;
+              if (km.teamId != null && pickTeamId(e) != km.teamId) continue;
+              final pid = _readString(e['player_id']).isNotEmpty
+                  ? _readString(e['player_id'])
+                  : _readString(e['playerId']);
+              if (km.playerId != null && pid.isNotEmpty && pid != km.playerId) {
+                continue;
+              }
+              hit = e;
+              break;
+            }
+            if (hit != null) {
+              hit['_moment'] = km;
+              continue;
+            }
+          }
           normalized.add({
             'id': km.id,
             'type': 'key_moment',
@@ -7093,7 +7120,7 @@ class _DetailTabView extends StatelessWidget {
             final keyMoment = e['_moment'] is KeyMoment
                 ? e['_moment'] as KeyMoment
                 : null;
-            final eventId = system || keyMoment != null
+            final eventId = system || pickType(e) == 'key_moment'
                 ? ''
                 : _readString(e['id']);
             String? idOf(String snake, String camel) {
@@ -7152,10 +7179,8 @@ class _DetailTabView extends StatelessWidget {
                   ? 'Çift sarıdan ihraç'
                   : type == 'penalty_missed'
                   ? 'Penaltı kaçtı'
-                  : keyMoment != null
-                  ? (keyMoment.playerName == null
-                        ? 'ÖNEMLİ AN'
-                        : 'ÖNEMLİ AN · ${keyMoment.typeLabel}')
+                  : type == 'key_moment' && keyMoment != null
+                  ? keyMoment.typeLabel.trUpper
                   : null,
               subInName: type == 'substitution' ? subIn : '',
               teamId: sideTeamId,
@@ -7681,9 +7706,11 @@ class _DetailEventTile extends StatelessWidget {
   /// Onaylı YZ gol kesiti; varsa gol satırında video ikonu çıkar.
   final MatchHighlight? clip;
 
-  /// Önemli an satırı (type 'key_moment'): tür ikonu, renkli alt satır,
-  /// oynat şeridi.
+  /// Önemli an: 'key_moment' satırında tür ikonu + renkli alt satır; kırmızı
+  /// kart / kaçan penaltı olay satırında yalnız oynat şeridi.
   final KeyMoment? moment;
+
+  bool get momentRow => moment != null && type == 'key_moment';
 
   /// Maçın bölge sorumlusu (turnuva sorumlusu) da olayı düzenler/siler.
   final bool regionOwner;
@@ -7839,17 +7866,17 @@ class _DetailEventTile extends StatelessWidget {
             sub,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: moment != null ? 10 : 11,
+              fontSize: momentRow ? 10 : 11,
               height: 1.15,
               color: cancelled
                   ? const Color(0xFFF87171)
-                  : moment != null
+                  : momentRow
                   ? keyMomentColor(moment!.typeColor)
                   : const Color(0xFF94A3B8),
-              fontWeight: cancelled || moment != null
+              fontWeight: cancelled || momentRow
                   ? FontWeight.w800
                   : FontWeight.w500,
-              letterSpacing: moment != null ? 0.6 : null,
+              letterSpacing: momentRow ? 0.6 : null,
             ),
           ),
       ],

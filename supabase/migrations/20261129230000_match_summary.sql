@@ -39,7 +39,7 @@ as $$
     union all
     select k.id, 'moment', k.minute, k.added_minute, k.start_sec,
            k.story_url, k.clip_url, k.player_id, k.team_id, false, false, 0, 0, false,
-           coalesce(t->>'label', 'Önemli An'), t->>'color', coalesce(t->>'icon', 'star'),
+           coalesce(t->>'display', t->>'label', 'Önemli An'), t->>'color', coalesce(t->>'icon', 'star'),
            null
       from public.key_moments k
       left join lateral (
