@@ -76,7 +76,7 @@ class MatchSummaryService {
   }
 }
 
-/// Önizleme: admin şeridin köşesinden A / B / C seçer (yalnız bu oturumda).
+/// Önizleme: admin şeridin köşesinden A / B seçer (yalnız bu oturumda).
 /// Karar verilince seçici ve diğer iki tasarım kaldırılacak.
 final matchSummaryDesign = ValueNotifier<String>('B');
 
@@ -154,50 +154,45 @@ class _MatchSummaryStripState extends State<MatchSummaryStrip> {
       if (goals > 0) '$goals gol',
       if (moments > 0) '$moments önemli an',
     ].join(' · ');
-    final body = switch (d) {
-      'A' => _rings(),
-      'C' => _banner(count),
-      _ => _cards(),
-    };
+    final body = d == 'A' ? _rings() : _cards();
     return Padding(
       padding: const EdgeInsets.fromLTRB(0, 4, 0, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (d != 'C' || admin)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-              child: Row(
-                children: [
-                  if (d != 'C') ...[
-                    const Text(
-                      'MAÇ ÖZETİ',
-                      style: TextStyle(
-                        color: Colors.white70,
-                        fontWeight: FontWeight.w800,
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+            child: Row(
+              children: [
+                ...[
+                  const Text(
+                    'MAÇ ÖZETİ',
+                    style: TextStyle(
+                      color: Colors.white70,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 12,
+                      letterSpacing: 1.2,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      count,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white38,
                         fontSize: 12,
-                        letterSpacing: 1.2,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        count,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white38,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                  const Spacer(),
-                  if (admin) _designPicker(d),
+                  ),
                 ],
-              ),
+                const Spacer(),
+                if (admin) _designPicker(d),
+              ],
             ),
+          ),
           body,
         ],
       ),
@@ -213,7 +208,7 @@ class _MatchSummaryStripState extends State<MatchSummaryStrip> {
     child: Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (final k in const ['A', 'B', 'C'])
+        for (final k in const ['A', 'B'])
           GestureDetector(
             onTap: () => matchSummaryDesign.value = k,
             child: Container(
@@ -513,140 +508,6 @@ class _MatchSummaryStripState extends State<MatchSummaryStrip> {
             ),
           );
         },
-      ),
-    );
-  }
-
-  // ---------------------------------------------------------------- C
-  Widget _banner(String count) {
-    final home = _items.firstWhere(
-      (e) => e.isHome && e.teamColor != null,
-      orElse: () => _items.first,
-    );
-    final away = _items.firstWhere(
-      (e) => !e.isHome && e.teamColor != null,
-      orElse: () => _items.last,
-    );
-    return GestureDetector(
-      onTap: () => _open(0),
-      child: Container(
-        height: 96,
-        clipBehavior: Clip.antiAlias,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          gradient: LinearGradient(
-            colors: [
-              Color.lerp(_teamBg(home), Colors.black, 0.45)!,
-              const Color(0xFF0F172A),
-              Color.lerp(_teamBg(away), Colors.black, 0.45)!,
-            ],
-          ),
-        ),
-        child: Stack(
-          children: [
-            // Kliplerin yüzleri sağda soluk sıra.
-            Positioned(
-              right: 0,
-              top: 0,
-              bottom: 0,
-              child: Opacity(
-                opacity: 0.35,
-                child: Row(
-                  children: [
-                    for (final it in _items.take(4))
-                      SizedBox(width: 46, child: _face(it, size: 96)),
-                  ],
-                ),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: kAdminAccent,
-                          shape: BoxShape.circle,
-                        ),
-                        child: const Icon(
-                          Icons.play_arrow_rounded,
-                          color: Colors.black,
-                          size: 26,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'MAÇ ÖZETİ',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w900,
-                                fontSize: 18,
-                                letterSpacing: 0.6,
-                              ),
-                            ),
-                            Text(
-                              count,
-                              style: const TextStyle(
-                                color: Colors.white70,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const Spacer(),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        for (var i = 0; i < _items.length; i++)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 5),
-                            child: GestureDetector(
-                              onTap: () => _open(i),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 7,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(99),
-                                ),
-                                child: Text(
-                                  _items[i].isMoment
-                                      ? '${_items[i].goal.minuteText} ${_items[i].goal.momentLabel}'
-                                      : '${_items[i].goal.minuteText} ⚽',
-                                  style: TextStyle(
-                                    color: _items[i].isMoment
-                                        ? _items[i].momentColor
-                                        : Colors.white,
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
