@@ -140,7 +140,7 @@ with h as (
    where e.event_type = 'goal' and e.match_id in (select match_id from h)
 )
 select json_agg(json_build_object(
-  'id', h.id, 'match_id', h.match_id, 'video_id', h.video_id,
+  'id', h.id, 'match_id', h.match_id, 'video_id', h.video_id, 'tries', h.clip_tries,
   'start', h.start_sec, 'minute', h.minute, 'added', h.added_minute,
   'week', h.week, 'date', h.match_date,
   'league', l.name, 'league_logo', l.logo_url, 'league_id', h.league_id,
@@ -413,6 +413,26 @@ def run_parallel(cmds):
         raise RuntimeError(' | '.join(errs))
 
 
+def check_video(path, what, min_sec=LENGTH * 0.6, min_bytes=300_000):
+    """Boş / görüntüsüz dosya yayına çıkmasın: süre ve boyut denetimi."""
+    if not os.path.exists(path):
+        raise RuntimeError(f'{what}: dosya oluşmadı')
+    size = os.path.getsize(path)
+    env = dict(os.environ, PATH=f"{BREW}:{os.environ.get('PATH', '')}")
+    r = subprocess.run([f'{BREW}/ffprobe', '-v', 'error', '-select_streams', 'v:0',
+                        '-show_entries', 'format=duration:stream=codec_type',
+                        '-of', 'json', path], capture_output=True, text=True, env=env)
+    try:
+        info = json.loads(r.stdout or '{}')
+        dur = float((info.get('format') or {}).get('duration') or 0)
+        has_video = bool(info.get('streams'))
+    except Exception:
+        dur, has_video = 0, False
+    if not has_video or dur < min_sec or size < min_bytes:
+        raise RuntimeError(f'{what}: bozuk video (görüntü {"var" if has_video else "yok"}, '
+                           f'{dur:.1f} sn, {size} bayt)')
+
+
 def make(c, tmp, fmt=FMT_HQ, crf='17', preset='slow', zoom=1.18):
     """zoom > 1: hikâyede maç görüntüsü yanlardan kırpılıp büyütülür.
 
@@ -441,6 +461,7 @@ def make(c, tmp, fmt=FMT_HQ, crf='17', preset='slow', zoom=1.18):
         if os.path.exists(src):
             os.remove(src)
         run(dl[:-3] + ['--force-keyframes-at-cuts'] + dl[-3:])
+    check_video(src, 'indirilen kesit')
     t1 = time.time()
     logos = {k: fetch(c.get(f'{k}_logo') if k != 'league' else c.get('league_logo'),
                       os.path.join(tmp, f'{k}.png'))
@@ -480,6 +501,8 @@ def make(c, tmp, fmt=FMT_HQ, crf='17', preset='slow', zoom=1.18):
          '[0:v]scale=1920:1080:flags=lanczos[v];[v][1:v]overlay=0:0,format=yuv420p[out]',
          '-map', '[out]', '-map', '0:a?', *venc('wide', crf, preset),
          '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', wide]])
+    check_video(wide, 'yatay video')
+    check_video(story, 'hikâye videosu')
     c['_t'] = {'indirme': round(t1 - t0), 'hazirlik': round(t2 - t1),
                'donusturme': round(time.time() - t2)}
     return wide, story
@@ -767,8 +790,23 @@ def main():
             log('HATA:', name, msg)
             psql(f"update public.match_highlights set clip_tries = clip_tries + 1, "
                  f"clip_error = {q(msg)} where id = {q(c['id'])}")
+            if int(c.get('tries') or 0) + 1 >= MAX_TRIES:
+                fail_alert(c, name, msg)
         release()
     finish_streams()
+
+
+def fail_alert(c, name, msg):
+    """Son deneme de başarısızsa adminlere hemen Telegram (gece de)."""
+    text = (f"⚠️ Gol videosu (MP4) hazırlanamadı\n{name}\n"
+            f"{MAX_TRIES} deneme de başarısız; video yayına açılmadı.\n"
+            f"Son hata: {msg[-200:]}")
+    try:
+        psql("select public.telegram_notify(array(select user_id from public.admins "
+             f"where user_id is not null), {q(text)})")
+        psql(f"update public.match_highlights set clip_alerted_at = now() where id = {q(c['id'])}")
+    except Exception as e:
+        log('hata uyarısı gönderilemedi:', str(e)[-200:])
 
 
 def finish_streams():
