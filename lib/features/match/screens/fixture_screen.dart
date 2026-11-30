@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/match_weather.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -1301,7 +1302,7 @@ class _MatchCard extends StatelessWidget {
                             ),
                           ),
                           // Skor sütunu: iki skor tek panelde (oynanmamışta
-                          // başlama saati); iptalde yerine "İPTAL" etiketi.
+                          // hava ya da VS); iptalde yerine "İPTAL" etiketi.
                           if (!cancelled)
                             _scoreColumn(
                               accent: accent,
@@ -1360,7 +1361,7 @@ class _MatchCard extends StatelessWidget {
   }
 
   /// Skor sütunu: bitmiş maçta turnuva renginde dolu (kaybeden skor soluk),
-  /// canlıda kırmızı, oynanmamışta başlama saati, ertelenende "ERT".
+  /// canlıda kırmızı, oynanmamışta hava (yoksa VS), ertelenende "ERT".
   Widget _scoreColumn({
     required Color accent,
     required bool live,
@@ -1402,25 +1403,52 @@ class _MatchCard extends StatelessWidget {
       fontFeatures: const [FontFeature.tabularFigures()],
     );
     final Widget body;
-    if (!live && (postponed || !showScore)) {
-      body = Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Text(
-            postponed ? 'ERT' : (time.isEmpty ? '--:--' : time),
-            style: TextStyle(
-              fontFamily: 'BarlowCondensed',
-              fontWeight: FontWeight.w900,
-              fontSize: 16,
-              color: fg,
-            ),
+    if (!live && postponed) {
+      body = Center(
+        child: Text(
+          'ERT',
+          style: TextStyle(
+            fontFamily: 'BarlowCondensed',
+            fontWeight: FontWeight.w900,
+            fontSize: 16,
+            color: fg,
           ),
-          if (!postponed)
-            const Text(
-              'başlama',
-              style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10),
-            ),
-        ],
+        ),
+      );
+    } else if (!live && !showScore) {
+      // Oynanmamış maç: maç saatindeki hava (ikon + sıcaklık); hava bilgisi
+      // henüz yoksa (birkaç gün sonraki maç) VS. Saat soldaki çizelgede.
+      body = ValueListenableBuilder<MatchWeather?>(
+        valueListenable: MatchWeatherService.of(match.id),
+        builder: (context, w, _) => w == null
+            ? Center(
+                child: Text(
+                  'VS',
+                  style: TextStyle(
+                    fontFamily: 'BarlowCondensed',
+                    fontWeight: FontWeight.w900,
+                    fontSize: 18,
+                    color: fg,
+                  ),
+                ),
+              )
+            : Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  WeatherGlyph(code: w.code, isDay: w.isDay, size: 24),
+                  const SizedBox(height: 2),
+                  Text(
+                    w.tempLabel,
+                    style: TextStyle(
+                      fontFamily: 'BarlowCondensed',
+                      fontWeight: FontWeight.w900,
+                      fontSize: 17,
+                      height: 1,
+                      color: fg,
+                    ),
+                  ),
+                ],
+              ),
       );
     } else {
       // Kaybeden skor soluk (canlıda ikisi de tam).
