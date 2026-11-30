@@ -3544,29 +3544,22 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
         return Column(
           children: [
             ...header,
-            // Toplu indirme: şimdilik yalnız admin, yalnız uygulamada.
-            if (!kIsWeb && session.isAdmin && shown.isNotEmpty)
+            // Seçim: tek tek dokunarak ya da "Tümünü Seç"; seçilenler
+            // indirilir (yalnız admin, yalnız uygulamada) ya da silinir (alt
+            // düğmeler). Seçim kapalıyken admin "Seç ve İndir" ile açar.
+            if (widget.selection.value != null && shown.isNotEmpty)
+              _selectBar(shown, canDownload: !kIsWeb && session.isAdmin)
+            else if (!kIsWeb && session.isAdmin && shown.isNotEmpty)
               Align(
                 alignment: Alignment.centerLeft,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
                   child: TextButton.icon(
-                    onPressed: _bulkBusy ? null : () => _downloadAll(shown),
-                    icon: _bulkBusy
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white70,
-                            ),
-                          )
-                        : const Icon(Icons.download_rounded, size: 18),
-                    label: Text(
-                      _bulkBusy
-                          ? 'İndiriliyor $_bulkDone / ${shown.length}'
-                          : 'Tümünü indir (${shown.length})',
-                    ),
+                    onPressed: _bulkBusy
+                        ? null
+                        : () => widget.selection.value = <String>{},
+                    icon: const Icon(Icons.checklist_rounded, size: 18),
+                    label: Text('Seç ve İndir (${shown.length})'),
                   ),
                 ),
               ),
@@ -3621,6 +3614,69 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
 
   bool _bulkBusy = false;
   int _bulkDone = 0;
+
+  /// Seçim modunda ızgaranın üstü: Tümünü Seç / Seçimi Kaldır, seçili sayısı
+  /// ve (admin, uygulama) seçilenleri indirme.
+  Widget _selectBar(List<MatchMediaModel> shown, {required bool canDownload}) {
+    final sel = widget.selection.value ?? const <String>{};
+    final ids = {for (final m in shown) m.id};
+    final allOn = ids.isNotEmpty && ids.every(sel.contains);
+    final picked = [
+      for (final m in shown)
+        if (sel.contains(m.id)) m,
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 4, 12, 0),
+      child: Row(
+        children: [
+          TextButton.icon(
+            onPressed: _bulkBusy
+                ? null
+                : () => widget.selection.value = allOn
+                      ? (Set<String>.of(sel)..removeAll(ids))
+                      : {...sel, ...ids},
+            icon: Icon(
+              allOn
+                  ? Icons.check_box_rounded
+                  : Icons.check_box_outline_blank_rounded,
+              size: 20,
+            ),
+            label: Text(allOn ? 'Seçimi Kaldır' : 'Tümünü Seç'),
+          ),
+          const SizedBox(width: 4),
+          Text(
+            '${sel.length} seçili',
+            style: const TextStyle(color: Colors.white60, fontSize: 13),
+          ),
+          const Spacer(),
+          if (canDownload)
+            TextButton.icon(
+              onPressed: _bulkBusy || picked.isEmpty
+                  ? null
+                  : () async {
+                      await _downloadAll(picked);
+                      if (mounted) widget.selection.value = null;
+                    },
+              icon: _bulkBusy
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white70,
+                      ),
+                    )
+                  : const Icon(Icons.download_rounded, size: 18),
+              label: Text(
+                _bulkBusy
+                    ? 'İndiriliyor $_bulkDone / ${picked.length.clamp(0, 100)}'
+                    : 'İndir (${picked.length})',
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 
   /// Görünen fotoğrafları sırayla galeriye kaydeder (en çok 100).
   Future<void> _downloadAll(List<MatchMediaModel> list) async {
