@@ -17,6 +17,8 @@ import '../../../core/utils/table_feed.dart';
 import '../../../core/services/active_tournament.dart';
 import '../../../core/widgets/app_logo.dart';
 import '../../../core/widgets/app_name_band.dart';
+import '../../../core/widgets/icons_3d.dart';
+import '../../../core/utils/string_utils.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../match/models/match.dart';
 import '../../match/screens/fixture_screen.dart';
@@ -434,21 +436,24 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            const SizedBox(height: 8),
-                            // Birden fazla grup varsa sekmelerin üstünde ortalı
+                            // Sekme bandı doğrudan uygulama bandının altında,
+                            // kenardan kenara.
+                            _HubTabBar(
+                              controller: _tabs,
+                              accent: accent,
+                              tabs: _visible,
+                            ),
+                            // Birden fazla grup varsa sekmelerin altında ortalı
                             // grup çipleri; tek gruplu turnuvada satır yok.
-                            if (groups.length > 1 && group != null)
+                            if (groups.length > 1 && group != null) ...[
+                              const SizedBox(height: 8),
                               _GroupChips(
                                 groups: groups,
                                 selectedId: group.id,
                                 accent: accent,
                                 onSelect: (id) => setState(() => _groupId = id),
                               ),
-                            _HubTabBar(
-                              controller: _tabs,
-                              accent: accent,
-                              tabs: _visible,
-                            ),
+                            ],
                             Expanded(
                               child: season == null || group == null
                                   ? Center(
@@ -794,6 +799,18 @@ class _BandSeasonButton extends StatelessWidget {
   }
 }
 
+/// Sekmelerin 3B ikonları.
+const _tabArt = {
+  TournamentHubTab.standings: Icon3DKind.podium,
+  TournamentHubTab.playoff: Icon3DKind.trophy,
+  TournamentHubTab.fixture: Icon3DKind.calendar,
+  TournamentHubTab.stats: Icon3DKind.bars,
+  TournamentHubTab.news: Icon3DKind.news,
+};
+
+/// Sekme bandı: koyu nötr (turnuva renginden bağımsız), uygulama bandına
+/// yapışık, kenardan kenara. Seçili sekme turnuva vurgusunda hap (3B ikon +
+/// ad); diğerleri yalnız 3B ikon (basılı tutunca adı).
 class _HubTabBar extends StatelessWidget {
   const _HubTabBar({
     required this.controller,
@@ -807,37 +824,83 @@ class _HubTabBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final onAccent = accent.computeLuminance() > 0.45
+        ? const Color(0xFF0B1220)
+        : Colors.white;
     return Container(
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 4),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.3),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: const BoxDecoration(
+        color: Color(0xFF0B1220),
+        border: Border(bottom: BorderSide(color: Color(0x14FFFFFF))),
       ),
-      child: TabBar(
-        controller: controller,
-        isScrollable: false,
-        dividerColor: Colors.transparent,
-        indicatorSize: TabBarIndicatorSize.tab,
-        indicatorPadding: const EdgeInsets.all(4),
-        indicator: BoxDecoration(
-          color: accent.withValues(alpha: 0.22),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: accent.withValues(alpha: 0.6)),
-        ),
-        labelColor: Colors.white,
-        unselectedLabelColor: Colors.white60,
-        labelPadding: EdgeInsets.zero,
-        // Beş sekmede yazı biraz küçülür (dar ekranda sığsın).
-        labelStyle: TextStyle(
-          fontSize: tabs.length > 4 ? 11.5 : 12.5,
-          fontWeight: FontWeight.w800,
-        ),
-        unselectedLabelStyle: TextStyle(
-          fontSize: tabs.length > 4 ? 11.5 : 12.5,
-          fontWeight: FontWeight.w600,
-        ),
-        tabs: [for (final t in tabs) Tab(text: _tabLabels[t], height: 40)],
+      child: ListenableBuilder(
+        listenable: controller,
+        builder: (context, _) {
+          final sel = controller.index;
+          return Row(
+            children: [
+              for (var i = 0; i < tabs.length; i++)
+                if (i == sel)
+                  Semantics(
+                    button: true,
+                    selected: true,
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      height: 44,
+                      padding: const EdgeInsets.only(left: 8, right: 14),
+                      decoration: BoxDecoration(
+                        color: accent,
+                        borderRadius: BorderRadius.circular(12),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Colors.black38,
+                            blurRadius: 10,
+                            offset: Offset(0, 3),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon3D(_tabArt[tabs[i]]!, size: 28),
+                          const SizedBox(width: 7),
+                          Text(
+                            (_tabLabels[tabs[i]] ?? '').trUpper,
+                            style: TextStyle(
+                              fontFamily: 'BarlowCondensed',
+                              fontWeight: FontWeight.w900,
+                              fontSize: 15.5,
+                              letterSpacing: .4,
+                              color: onAccent,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else
+                  Expanded(
+                    child: Tooltip(
+                      message: _tabLabels[tabs[i]] ?? '',
+                      child: Semantics(
+                        button: true,
+                        label: _tabLabels[tabs[i]],
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(12),
+                          onTap: () => controller.animateTo(i),
+                          child: SizedBox(
+                            height: 44,
+                            child: Center(
+                              child: Icon3D(_tabArt[tabs[i]]!, size: 30),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+            ],
+          );
+        },
       ),
     );
   }

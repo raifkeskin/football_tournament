@@ -4,7 +4,21 @@ import 'package:flutter/material.dart';
 
 /// Hacimli (3B görünümlü) ikonlar: renk geçişi, üstte parlama, altta gölge,
 /// koyu dış çizgi. Çizimle üretilir (görsel dosyası yok); her boyutta net.
-enum Icon3DKind { ball, assist, star, cards, ban, yellowCard, redCard }
+enum Icon3DKind {
+  ball,
+  assist,
+  star,
+  cards,
+  ban,
+  yellowCard,
+  redCard,
+  // Turnuva sekmeleri
+  podium,
+  trophy,
+  calendar,
+  bars,
+  news,
+}
 
 class Icon3D extends StatelessWidget {
   const Icon3D(this.kind, {super.key, this.size = 24});
@@ -25,6 +39,9 @@ const _blue = [Color(0xFF93C5FD), Color(0xFF2563EB), Color(0xFF1E3A8A)];
 const _red = [Color(0xFFFCA5A5), Color(0xFFEF4444), Color(0xFF991B1B)];
 const _yel = [Color(0xFFFEF08A), Color(0xFFFACC15), Color(0xFFA16207)];
 const _paper = [Color(0xFFFFFFFF), Color(0xFFE2E8F0), Color(0xFF94A3B8)];
+const _silver = [Color(0xFFF8FAFC), Color(0xFFCBD5E1), Color(0xFF64748B)];
+const _bronze = [Color(0xFFFED7AA), Color(0xFFF97316), Color(0xFF9A3412)];
+const _green = [Color(0xFFBBF7D0), Color(0xFF22C55E), Color(0xFF166534)];
 
 class _Icon3DPainter extends CustomPainter {
   const _Icon3DPainter(this.kind);
@@ -246,7 +263,213 @@ class _Icon3DPainter extends CustomPainter {
           height: 8,
         );
         canvas.drawOval(g, _gloss(g, .6));
+      case Icon3DKind.podium:
+        _shadow(canvas, 24, 44, 20, 2.5);
+        _block(
+          canvas,
+          const Rect.fromLTWH(4, 26, 13, 16),
+          _silver,
+          const Color(0xFF334155),
+          const Color(0xFFF8FAFC),
+        );
+        _block(
+          canvas,
+          const Rect.fromLTWH(31, 30, 13, 12),
+          _bronze,
+          const Color(0xFF7C2D12),
+          const Color(0xFFFED7AA),
+        );
+        _block(
+          canvas,
+          const Rect.fromLTWH(17, 18, 14, 24),
+          _gold,
+          const Color(0xFF78350F),
+          const Color(0xFFFEF3C7),
+        );
+        _text(canvas, '1', 24, 34, 11, const Color(0xFF78350F));
+      case Icon3DKind.trophy:
+        _shadow(canvas, 24, 45, 12, 2.2);
+        final handle = _stroke(const Color(0xFFD97706), 3.5);
+        canvas.drawPath(
+          Path()
+            ..moveTo(13, 9)
+            ..cubicTo(5, 9, 5, 22, 15, 23),
+          handle,
+        );
+        canvas.drawPath(
+          Path()
+            ..moveTo(35, 9)
+            ..cubicTo(43, 9, 43, 22, 33, 23),
+          handle,
+        );
+        final cup = Path()
+          ..moveTo(12, 6)
+          ..lineTo(36, 6)
+          ..cubicTo(36, 20, 31, 27, 24, 27)
+          ..cubicTo(17, 27, 12, 20, 12, 6)
+          ..close();
+        canvas.drawPath(cup, _fill(_gold, cup.getBounds()));
+        canvas.drawPath(cup, _stroke(const Color(0xFF78350F), 1.2));
+        canvas.drawOval(
+          Rect.fromCenter(center: const Offset(24, 6.5), width: 24, height: 4),
+          Paint()..color = const Color(0xFFFEF3C7),
+        );
+        canvas.drawRect(
+          const Rect.fromLTWH(21.5, 27, 5, 7),
+          Paint()..color = const Color(0xFFD97706),
+        );
+        final base = RRect.fromRectAndRadius(
+          const Rect.fromLTWH(14, 34, 20, 8),
+          const Radius.circular(2),
+        );
+        canvas.drawRRect(base, _fill(_gold, base.outerRect));
+        canvas.drawRRect(base, _stroke(const Color(0xFF78350F), 1));
+        canvas.drawPath(
+          Path()
+            ..moveTo(15.5, 9)
+            ..cubicTo(15.5, 16, 18, 21, 21, 23),
+          _stroke(Colors.white.withValues(alpha: .65), 2.5)
+            ..strokeCap = StrokeCap.round,
+        );
+      case Icon3DKind.calendar:
+        _shadow(canvas, 24, 45, 17, 2.2);
+        final page = RRect.fromRectAndRadius(
+          const Rect.fromLTWH(6, 9, 36, 33),
+          const Radius.circular(5),
+        );
+        canvas.drawRRect(page, _fill(_paper, page.outerRect));
+        final head = RRect.fromRectAndCorners(
+          const Rect.fromLTWH(6, 9, 36, 10),
+          topLeft: const Radius.circular(5),
+          topRight: const Radius.circular(5),
+        );
+        canvas.drawRRect(head, _fill(_red, head.outerRect));
+        canvas.drawRRect(page, _stroke(const Color(0xFF334155), 1.2));
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            const Rect.fromLTWH(9, 10.5, 30, 3.5),
+            const Radius.circular(1.75),
+          ),
+          Paint()..color = Colors.white.withValues(alpha: .4),
+        );
+        for (final x in const [14.0, 30.0]) {
+          final ring = RRect.fromRectAndRadius(
+            Rect.fromLTWH(x, 5, 4, 9),
+            const Radius.circular(2),
+          );
+          canvas.drawRRect(ring, _fill(_silver, ring.outerRect));
+          canvas.drawRRect(ring, _stroke(const Color(0xFF334155), .8));
+        }
+        _text(canvas, '12', 24, 36.5, 16, const Color(0xFF0F172A));
+      case Icon3DKind.bars:
+        _shadow(canvas, 24, 44.5, 19, 2.3);
+        _bar(
+          canvas,
+          const Rect.fromLTWH(7, 24, 9, 18),
+          _blue,
+          const Color(0xFF1E3A8A),
+        );
+        _bar(
+          canvas,
+          const Rect.fromLTWH(19.5, 14, 9, 28),
+          _green,
+          const Color(0xFF14532D),
+        );
+        _bar(
+          canvas,
+          const Rect.fromLTWH(32, 6, 9, 36),
+          _gold,
+          const Color(0xFF78350F),
+        );
+      case Icon3DKind.news:
+        _shadow(canvas, 24, 45, 17, 2.2);
+        canvas.save();
+        canvas.translate(26, 22);
+        canvas.rotate(6 * math.pi / 180);
+        canvas.translate(-26, -22);
+        final back = RRect.fromRectAndRadius(
+          const Rect.fromLTWH(11, 5, 31, 34),
+          const Radius.circular(3),
+        );
+        canvas.drawRRect(back, _fill(_silver, back.outerRect));
+        canvas.drawRRect(back, _stroke(const Color(0xFF334155), 1));
+        canvas.restore();
+        final front = RRect.fromRectAndRadius(
+          const Rect.fromLTWH(6, 8, 32, 34),
+          const Radius.circular(3),
+        );
+        canvas.drawRRect(front, _fill(_paper, front.outerRect));
+        canvas.drawRRect(front, _stroke(const Color(0xFF334155), 1.2));
+        void rr(double x, double y, double w, double h, Paint p) =>
+            canvas.drawRRect(
+              RRect.fromRectAndRadius(
+                Rect.fromLTWH(x, y, w, h),
+                Radius.circular(math.min(w, h) / 2.5),
+              ),
+              p,
+            );
+        rr(10, 12, 24, 5, Paint()..color = const Color(0xFF0F172A));
+        rr(10, 20, 11, 9, _fill(_blue, const Rect.fromLTWH(10, 20, 11, 9)));
+        final line = Paint()..color = const Color(0xFF64748B);
+        rr(23, 20, 11, 2, line);
+        rr(23, 24, 11, 2, line);
+        rr(23, 28, 8, 2, line);
+        rr(10, 33, 24, 2, line);
+        rr(10, 37, 18, 2, line);
     }
+  }
+
+  /// Podyum basamağı: ön yüz renk geçişli, üstte açık renkli eğik yüz.
+  void _block(Canvas c, Rect r, List<Color> colors, Color edge, Color top) {
+    c.drawRect(r, _fill(colors, r));
+    c.drawRect(r, _stroke(edge, 1));
+    c.drawPath(
+      _poly([
+        r.left, r.top, r.left + 3, r.top - 3, //
+        r.right + 3, r.top - 3, r.right, r.top,
+      ]),
+      Paint()..color = top,
+    );
+  }
+
+  /// Sütun: renk geçişi, koyu çizgi, solda parlama şeridi.
+  void _bar(Canvas c, Rect r, List<Color> colors, Color edge) {
+    final rr = RRect.fromRectAndRadius(r, const Radius.circular(2));
+    c.drawRRect(rr, _fill(colors, r));
+    c.drawRRect(rr, _stroke(edge, 1));
+    c.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(r.left + 1.6, r.top + 1.5, 2.2, r.height - 3),
+        const Radius.circular(1.1),
+      ),
+      Paint()..color = Colors.white.withValues(alpha: .5),
+    );
+  }
+
+  /// Ortalı kalın yazı; [baseline] yazının alt çizgisi.
+  void _text(
+    Canvas c,
+    String t,
+    double cx,
+    double baseline,
+    double size,
+    Color color,
+  ) {
+    final tp = TextPainter(
+      text: TextSpan(
+        text: t,
+        style: TextStyle(
+          fontFamily: 'BarlowCondensed',
+          fontWeight: FontWeight.w900,
+          fontSize: size,
+          color: color,
+          height: 1,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final b = tp.computeDistanceToActualBaseline(TextBaseline.alphabetic);
+    tp.paint(c, Offset(cx - tp.width / 2, baseline - b));
   }
 
   void _card(
