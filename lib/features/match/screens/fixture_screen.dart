@@ -682,6 +682,7 @@ class _FixtureViewState extends State<FixtureView> {
                         // Başlık listeyle birlikte kayar; aşağı kaydırınca
                         // ekranın tamamı maçlara kalır.
                         return _FixtureList(
+                          accent: widget.accent,
                           header: header,
                           dayKeys: _dayKeys,
                           matches: matches,
@@ -752,8 +753,11 @@ class _FixtureList extends StatelessWidget {
     required this.canEditSchedule,
     required this.canActOnGroup,
     required this.onDataChanged,
+    required this.accent,
   });
 
+  /// Turnuva Sayfası'nın rengi (seçili turnuvadan farklı olabilir).
+  final Color accent;
   final bool canEditSchedule;
   final bool canActOnGroup;
   final Widget header;
@@ -873,6 +877,7 @@ class _FixtureList extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 0, 16, 0),
             child: _MatchCard(
+              accent: accent,
               match: m,
               teamLogoById: teamLogoById,
               teamNameById: teamNameById,
@@ -892,6 +897,7 @@ class _FixtureList extends StatelessWidget {
 
 class _MatchCard extends StatelessWidget {
   const _MatchCard({
+    required this.accent,
     required this.match,
     required this.teamLogoById,
     required this.teamNameById,
@@ -901,6 +907,9 @@ class _MatchCard extends StatelessWidget {
     required this.canActOnGroup,
     required this.onDataChanged,
   });
+
+  /// Turnuva Sayfası'nın rengi (cam kart ışığı, skor sütunu, MS).
+  final Color accent;
 
   /// Tarih / saat düzenleme düğmesi ve maç menüsü (admin, kurucu, bölge
   /// sorumlusu).
@@ -1091,7 +1100,6 @@ class _MatchCard extends StatelessWidget {
     String? liveMinute,
   ) {
     const mid = Color(0xFF94A3B8);
-    final accent = kAdminAccent;
     const live = Color(0xFFF87171);
 
     final rawTime = (match.matchTime ?? '').trim();
