@@ -37,7 +37,12 @@ class StatsView extends StatefulWidget {
     this.groupId,
     this.leagueId,
     this.shareAction,
+    this.accent,
   });
+
+  /// Turnuva Sayfası'nın rengi (seçili turnuvadan farklı olabilir); yoksa
+  /// uygulamanın vurgusu.
+  final Color? accent;
 
   final String seasonId;
 
@@ -177,7 +182,14 @@ class _StatsViewState extends State<StatsView> {
   }
 
   @override
+  void dispose() {
+    if (_viewAccent == widget.accent) _viewAccent = null;
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    _viewAccent = widget.accent;
     final cs = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.only(top: 10),
@@ -296,7 +308,9 @@ class _MiniTeamLogo extends StatelessWidget {
 // Krallıklar: kategori düğmeleri, lider kartı ve çubuklu sıralama listesi.
 // ---------------------------------------------------------------------------
 
-Color get _accent => kAdminAccent;
+/// Açık İstatistik ekranının turnuva rengi (StatsView verir).
+Color? _viewAccent;
+Color get _accent => _viewAccent ?? kAdminAccent;
 
 /// Krallık / cezalı afişinde bu cihazda son seçilen tasarım sekmesi.
 const _kKingDesignPref = 'king_poster_design';

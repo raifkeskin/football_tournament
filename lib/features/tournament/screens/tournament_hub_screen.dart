@@ -563,6 +563,7 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
             groupId: group.id,
             leagueId: widget.leagueId,
             shareAction: _statsShare,
+            accent: accent,
           ),
         );
       case TournamentHubTab.news:
