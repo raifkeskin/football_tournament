@@ -1,66 +1,137 @@
 {
-  "hosting": {
-    "site": "masterfutbol",
-    "public": "build/web",
-    "ignore": [
-      "firebase.json",
-      "**/.DS_Store",
-      "**/.last_build_id",
-      "**/node_modules/**",
-      "**/*.map"
-    ],
-    "rewrites": [
-      {
-        "source": "/katilim/**",
-        "destination": "/katilim.html"
-      },
-      {
-        "source": "/haber/**",
-        "destination": "/haber.html"
-      },
-      {
-        "source": "**",
-        "destination": "/index.html"
-      }
-    ],
-    "headers": [
-      {
-        "source": "/push*.js",
-        "headers": [
-          {
-            "key": "Cache-Control",
-            "value": "no-cache"
-          }
-        ]
-      },
-      {
-        "source": "/mac-onu/**",
-        "headers": [
-          {
-            "key": "Cache-Control",
-            "value": "no-cache"
-          }
-        ]
-      },
-      {
-        "source": "/@(panel|katilim|teklif|sozlesme|kosullar|indir)?(.html)",
-        "headers": [
-          {
-            "key": "Cache-Control",
-            "value": "no-cache"
-          }
-        ]
-      },
-      {
-        "source": "/.well-known/apple-app-site-association",
-        "headers": [
-          {
-            "key": "Content-Type",
-            "value": "application/json"
-          }
-        ]
-      }
-    ],
-    "cleanUrls": true
-  }
+  "hosting": [
+    {
+      "site": "masterfutbol",
+      "public": "build/site",
+      "ignore": [
+        "firebase.json",
+        "**/.DS_Store"
+      ],
+      "cleanUrls": true,
+      "redirects": [
+        {
+          "source": "/panel",
+          "destination": "https://yonetim.ligmasasi.com/panel",
+          "type": 301
+        },
+        {
+          "source": "/panel.html",
+          "destination": "https://yonetim.ligmasasi.com/panel",
+          "type": 301
+        }
+      ],
+      "rewrites": [
+        {
+          "source": "/katilim/**",
+          "destination": "/katilim.html"
+        },
+        {
+          "source": "/haber/**",
+          "destination": "/haber.html"
+        }
+      ],
+      "headers": [
+        {
+          "source": "/",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        },
+        {
+          "source": "/mac-onu/**",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        },
+        {
+          "source": "/@(index|404|katilim|haber|teklif|sozlesme|kosullar|indir)?(.html)",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        },
+        {
+          "source": "/.well-known/apple-app-site-association",
+          "headers": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "site": "ligmasasi-yonetim",
+      "public": "build/web",
+      "ignore": [
+        "firebase.json",
+        "**/.DS_Store",
+        "**/.last_build_id",
+        "**/node_modules/**",
+        "**/*.map"
+      ],
+      "rewrites": [
+        {
+          "source": "/katilim/**",
+          "destination": "/katilim.html"
+        },
+        {
+          "source": "/haber/**",
+          "destination": "/haber.html"
+        },
+        {
+          "source": "**",
+          "destination": "/index.html"
+        }
+      ],
+      "headers": [
+        {
+          "source": "/push*.js",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        },
+        {
+          "source": "/mac-onu/**",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        },
+        {
+          "source": "/@(panel|katilim|teklif|sozlesme|kosullar|indir)?(.html)",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        },
+        {
+          "source": "/.well-known/apple-app-site-association",
+          "headers": [
+            {
+              "key": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        }
+      ],
+      "cleanUrls": true
+    }
+  ]
 }
