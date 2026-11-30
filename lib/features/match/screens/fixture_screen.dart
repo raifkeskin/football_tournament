@@ -1218,109 +1218,136 @@ class _MatchCard extends StatelessWidget {
           Expanded(
             child: Padding(
               padding: const EdgeInsets.only(bottom: 6),
+              // Cam kart: yarı saydam, üstte turnuva renginde ince ışık.
               child: Material(
-                color: const Color(0xFF152036).withValues(alpha: 0.9),
+                color: Colors.transparent,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
                   side: BorderSide(
                     color: isLive
                         ? live.withValues(alpha: 0.45)
-                        : Colors.white.withValues(alpha: 0.06),
+                        : Colors.white.withValues(alpha: 0.12),
                   ),
                 ),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(14),
-                  onTap: onTap,
-                  onLongPress: () => _onLongPress(context),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 7, 12, 7),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              if (match.cupLabel != null)
-                                Padding(
-                                  padding: const EdgeInsets.only(bottom: 4),
-                                  child: Text(
-                                    match.cupLabel!.trUpper,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Color(0xFF60A5FA),
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 10,
-                                      letterSpacing: 0.6,
-                                    ),
-                                  ),
-                                ),
-                              _teamLine(
-                                homeName,
-                                (teamLogoById[match.homeTeamId] ?? '').trim(),
-                                showScore ? '$hs' : '-',
-                                !showScore || (winner ?? true),
-                                isLive,
-                                scoreBox: !cancelled,
-                                pens: showScore ? match.homePens : null,
-                              ),
-                              const SizedBox(height: 4),
-                              _teamLine(
-                                awayName,
-                                (teamLogoById[match.awayTeamId] ?? '').trim(),
-                                showScore ? '$as' : '-',
-                                !showScore || !(winner ?? false),
-                                isLive,
-                                scoreBox: !cancelled,
-                                pens: showScore ? match.awayPens : null,
-                              ),
-                              // Hızlı skorla bitti, olaylar sonradan girilecek.
-                              if (match.status == MatchStatus.finished &&
-                                  match.detailsPending)
-                                const Padding(
-                                  padding: EdgeInsets.only(top: 5),
-                                  child: Text(
-                                    'Maç detayları işleniyor...',
-                                    style: TextStyle(
-                                      color: Color(0xFF94A3B8),
-                                      fontStyle: FontStyle.italic,
-                                      fontSize: 11,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                        // İptal maçta "-" kutuları yerine tek "İPTAL" etiketi.
-                        if (cancelled)
-                          Container(
-                            margin: const EdgeInsets.only(left: 12),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(
-                                0xFFEF4444,
-                              ).withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(
-                                color: const Color(
-                                  0xFFEF4444,
-                                ).withValues(alpha: 0.4),
-                              ),
-                            ),
-                            child: const Text(
-                              'İPTAL',
-                              style: TextStyle(
-                                color: Color(0xFFFCA5A5),
-                                fontWeight: FontWeight.w800,
-                                fontSize: 12,
-                                letterSpacing: 0.6,
-                              ),
-                            ),
-                          ),
+                clipBehavior: Clip.antiAlias,
+                child: Ink(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        accent.withValues(alpha: 0.30),
+                        accent.withValues(alpha: 0.12),
+                        Colors.white.withValues(alpha: 0.04),
                       ],
+                      stops: const [0, 0.06, 0.5],
+                    ),
+                  ),
+                  child: InkWell(
+                    onTap: onTap,
+                    onLongPress: () => _onLongPress(context),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                if (match.cupLabel != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 4),
+                                    child: Text(
+                                      match.cupLabel!.trUpper,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Color(0xFF60A5FA),
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 10,
+                                        letterSpacing: 0.6,
+                                      ),
+                                    ),
+                                  ),
+                                _teamLine(
+                                  homeName,
+                                  (teamLogoById[match.homeTeamId] ?? '').trim(),
+                                  !showScore || (winner ?? true),
+                                  pens: showScore ? match.homePens : null,
+                                ),
+                                const SizedBox(height: 8),
+                                _teamLine(
+                                  awayName,
+                                  (teamLogoById[match.awayTeamId] ?? '').trim(),
+                                  !showScore || !(winner ?? false),
+                                  pens: showScore ? match.awayPens : null,
+                                ),
+                                // Hızlı skorla bitti, olaylar sonradan girilecek.
+                                if (match.status == MatchStatus.finished &&
+                                    match.detailsPending)
+                                  const Padding(
+                                    padding: EdgeInsets.only(top: 5),
+                                    child: Text(
+                                      'Maç detayları işleniyor...',
+                                      style: TextStyle(
+                                        color: Color(0xFF94A3B8),
+                                        fontStyle: FontStyle.italic,
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          // Skor sütunu: iki skor tek panelde (oynanmamışta
+                          // başlama saati); iptalde yerine "İPTAL" etiketi.
+                          if (!cancelled)
+                            _scoreColumn(
+                              accent: accent,
+                              live: isLive,
+                              postponed: unplayed,
+                              showScore: showScore,
+                              home: '$hs',
+                              away: '$as',
+                              winner: winner,
+                              time: time,
+                            ),
+                          if (cancelled)
+                            Center(
+                              child: Container(
+                                margin: const EdgeInsets.only(
+                                  left: 12,
+                                  right: 4,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 9,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(
+                                    0xFFEF4444,
+                                  ).withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: const Color(
+                                      0xFFEF4444,
+                                    ).withValues(alpha: 0.4),
+                                  ),
+                                ),
+                                child: const Text(
+                                  'İPTAL',
+                                  style: TextStyle(
+                                    color: Color(0xFFFCA5A5),
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 12,
+                                    letterSpacing: 0.6,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -1332,15 +1359,100 @@ class _MatchCard extends StatelessWidget {
     );
   }
 
-  Widget _teamLine(
-    String name,
-    String logo,
-    String score,
-    bool strong,
-    bool isLive, {
-    bool scoreBox = true,
-    int? pens,
+  /// Skor sütunu: bitmiş maçta turnuva renginde dolu (kaybeden skor soluk),
+  /// canlıda kırmızı, oynanmamışta başlama saati, ertelenende "ERT".
+  Widget _scoreColumn({
+    required Color accent,
+    required bool live,
+    required bool postponed,
+    required bool showScore,
+    required String home,
+    required String away,
+    required bool? winner,
+    required String time,
   }) {
+    const red = Color(0xFFF87171);
+    final onAccent = accent.computeLuminance() > 0.45
+        ? const Color(0xFF0B1220)
+        : Colors.white;
+    final Color bg, border, fg;
+    if (live) {
+      bg = red.withValues(alpha: 0.20);
+      border = red.withValues(alpha: 0.5);
+      fg = red;
+    } else if (postponed || !showScore) {
+      bg = postponed
+          ? Colors.white.withValues(alpha: 0.06)
+          : accent.withValues(alpha: 0.14);
+      border = postponed
+          ? Colors.white.withValues(alpha: 0.14)
+          : accent.withValues(alpha: 0.4);
+      fg = postponed ? Colors.white54 : accent;
+    } else {
+      bg = accent;
+      border = accent;
+      fg = onAccent;
+    }
+    TextStyle num(double o) => TextStyle(
+      fontFamily: 'BarlowCondensed',
+      fontWeight: FontWeight.w900,
+      fontSize: 19,
+      height: 1.15,
+      color: fg.withValues(alpha: o),
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final Widget body;
+    if (!live && (postponed || !showScore)) {
+      body = Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            postponed ? 'ERT' : (time.isEmpty ? '--:--' : time),
+            style: TextStyle(
+              fontFamily: 'BarlowCondensed',
+              fontWeight: FontWeight.w900,
+              fontSize: 16,
+              color: fg,
+            ),
+          ),
+          if (!postponed)
+            const Text(
+              'başlama',
+              style: TextStyle(color: Color(0xFF94A3B8), fontSize: 10),
+            ),
+        ],
+      );
+    } else {
+      // Kaybeden skor soluk (canlıda ikisi de tam).
+      final homeO = live || winner == null || winner ? 1.0 : 0.55;
+      final awayO = live || winner == null || !winner ? 1.0 : 0.55;
+      body = Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(home, style: num(homeO)),
+          Container(
+            width: 18,
+            height: 1,
+            margin: const EdgeInsets.symmetric(vertical: 3),
+            color: fg.withValues(alpha: 0.35),
+          ),
+          Text(away, style: num(awayO)),
+        ],
+      );
+    }
+    return Container(
+      width: 54,
+      margin: const EdgeInsets.only(left: 10),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: border),
+      ),
+      child: body,
+    );
+  }
+
+  Widget _teamLine(String name, String logo, bool strong, {int? pens}) {
     return Row(
       children: [
         WebSafeImage(
@@ -1363,42 +1475,11 @@ class _MatchCard extends StatelessWidget {
             ),
           ),
         ),
-        // Uzun ad kesilse bile "…" skora yapışmasın.
-        if (scoreBox) const SizedBox(width: 12),
-        // Penaltı skoru: skor kutusunun solunda sarı "4 P".
-        if (scoreBox && pens != null) ...[
+        // Penaltı skoru: skor sütununun solunda sarı "4 P".
+        if (pens != null) ...[
+          const SizedBox(width: 8),
           PenaltyBadge(pens, size: 11),
-          const SizedBox(width: 6),
         ],
-        // Skor kutusu: yeşil kare; canlı maçta kırmızı.
-        if (scoreBox)
-          Container(
-            width: 30,
-            height: 25,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: isLive
-                  ? const Color(0xFFF87171).withValues(alpha: 0.22)
-                  : const Color(0xFF064E3B),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color:
-                    (isLive ? const Color(0xFFF87171) : const Color(0xFF10B981))
-                        .withValues(alpha: 0.35),
-              ),
-            ),
-            child: Text(
-              score,
-              style: TextStyle(
-                color: isLive
-                    ? const Color(0xFFF87171)
-                    : (strong ? Colors.white : Colors.white60),
-                fontWeight: FontWeight.w800,
-                fontSize: 14,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-            ),
-          ),
       ],
     );
   }
