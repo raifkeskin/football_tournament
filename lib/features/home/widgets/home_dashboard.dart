@@ -1422,7 +1422,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
                 if (session.playerId != null && MyWeekCard.enabledFor(session))
                   MyWeekCard(
                     leagueId: widget.league.id,
-                    nextActions: (id) => _nextActions(session, data, id),
+                    nextActions: (id, homeId, awayId) =>
+                        _nextActions(session, data, id, homeId, awayId),
                   ),
                 // Futbolcuda "Bu hafta sen"in altında; diğerlerinde en üstte.
                 WeekGoalsStrip(leagueId: widget.league.id),
@@ -3000,9 +3001,33 @@ class _HomeDashboardState extends State<HomeDashboard> {
     String myName,
     String rivalName,
   })
-  _esameInfo(AppSessionState session, _DashData d, MatchModel m) {
-    final home = d.teams[m.homeTeamId];
-    final away = d.teams[m.awayTeamId];
+  _esameInfo(AppSessionState session, _DashData d, MatchModel m) =>
+      _esameInfoFor(
+        session,
+        m,
+        openHours: d.openHours,
+        homeName: d.teams[m.homeTeamId]?.name ?? '',
+        awayName: d.teams[m.awayTeamId]?.name ?? '',
+        mine: d.myTeamIds.contains,
+      );
+
+  /// [_esameInfo]'nun turnuva verisinden bağımsız hali (seçili turnuva
+  /// dışındaki maç da aynı kuralla).
+  ({
+    String esame,
+    bool esameOpen,
+    String? managedTeamId,
+    String myName,
+    String rivalName,
+  })
+  _esameInfoFor(
+    AppSessionState session,
+    MatchModel m, {
+    required int openHours,
+    required String homeName,
+    required String awayName,
+    required bool Function(String teamId) mine,
+  }) {
     final kickoff = _kickoff(m);
     final hasTime = RegExp(
       r'^\d{1,2}:\d{2}',
@@ -3010,7 +3035,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     // Esame maç günü 00:00'dan (TR) açık; turnuva süresi daha erkense o.
     DateTime? openAt;
     if (kickoff != null && hasTime) {
-      final byHours = kickoff.subtract(Duration(hours: d.openHours));
+      final byHours = kickoff.subtract(Duration(hours: openHours));
       final local = kickoff.add(const Duration(hours: 3));
       final dayStart = DateTime.utc(
         local.year,
@@ -3022,15 +3047,13 @@ class _HomeDashboardState extends State<HomeDashboard> {
     final now = DateTime.now().toUtc();
     // Sorumlusu olunan takım (iki takımın da sorumlusuysa ev sahibi).
     final managedTeamId =
-        d.myTeamIds.contains(m.homeTeamId) &&
-            session.managesTeam(m.seasonId, m.homeTeamId)
+        mine(m.homeTeamId) && session.managesTeam(m.seasonId, m.homeTeamId)
         ? m.homeTeamId
-        : d.myTeamIds.contains(m.awayTeamId) &&
-              session.managesTeam(m.seasonId, m.awayTeamId)
+        : mine(m.awayTeamId) && session.managesTeam(m.seasonId, m.awayTeamId)
         ? m.awayTeamId
         : null;
-    final myName = (managedTeamId == m.homeTeamId ? home : away)?.name ?? '';
-    final rivalName = (managedTeamId == m.homeTeamId ? away : home)?.name ?? '';
+    final myName = managedTeamId == m.homeTeamId ? homeName : awayName;
+    final rivalName = managedTeamId == m.homeTeamId ? awayName : homeName;
 
     String esame;
     var esameOpen = false;
@@ -3297,25 +3320,75 @@ class _HomeDashboardState extends State<HomeDashboard> {
   }
 
   /// Bu hafta sen › BU HAFTA: seçili maçın altında esame / katılım. Takım
-  /// sorumlusu: Esame + katılım anketi (Sıradaki Maç kartındakinin aynısı);
-  /// futbolcu: esamenin ne zaman açılacağı. Maç bu turnuvada değilse ya da
-  /// gösterilecek bir şey yoksa null.
-  Widget? _nextActions(AppSessionState session, _DashData? d, String id) {
-    if (d == null) return null;
+  /// sorumlusu: Esame + katılım anketi (Sıradaki Maç kartındakinin aynısı).
+  /// Maç seçili turnuvada değilse (çoklu turnuva) maç ayrıca okunur; takım
+  /// sorumlusu değilse ya da gösterilecek bir şey yoksa null.
+  Widget? _nextActions(
+    AppSessionState session,
+    _DashData? d,
+    String id,
+    String homeId,
+    String awayId,
+  ) {
     MatchModel? m;
-    for (final x in d.matches) {
+    for (final x in d?.matches ?? const <MatchModel>[]) {
       if (x.id == id) {
         m = x;
         break;
       }
     }
-    if (m == null ||
+    if (m == null) {
+      // Başka turnuvanın maçı: yalnız o takımlardan birinin sorumlusuna.
+      final manages = session.managedTeams.any(
+        (t) => t.teamId == homeId || t.teamId == awayId,
+      );
+      if (!manages) return null;
+      return _OtherMatchActions(
+        key: ValueKey('wk-other-$id'),
+        matchId: id,
+        builder: (o) {
+          final om = o.match;
+          if (om.status == MatchStatus.finished ||
+              om.status == MatchStatus.cancelled) {
+            return null;
+          }
+          final info = _esameInfoFor(
+            session,
+            om,
+            openHours: o.openHours,
+            homeName: o.homeName,
+            awayName: o.awayName,
+            mine: (_) => true,
+          );
+          return _actionsFor(
+            om,
+            info,
+            basket: ActiveTournament.isBasketball(om.leagueId),
+          );
+        },
+      );
+    }
+    if (d == null ||
         m.status == MatchStatus.finished ||
         m.status == MatchStatus.cancelled) {
       return null;
     }
-    final match = m;
-    final info = _esameInfo(session, d, match);
+    return _actionsFor(m, _esameInfo(session, d, m), basket: _basket);
+  }
+
+  /// Esame + anket düğmeleri ve altında esame şeridi / açılış zamanı.
+  Widget? _actionsFor(
+    MatchModel match,
+    ({
+      String esame,
+      bool esameOpen,
+      String? managedTeamId,
+      String myName,
+      String rivalName,
+    })
+    info, {
+    required bool basket,
+  }) {
     final managedTeamId = info.managedTeamId;
     final accent = DashColors.accent();
     // Esame bilgisi yalnız takım sorumlusuna.
@@ -3351,7 +3424,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
             ),
           ],
         ),
-        if (info.esameOpen && !_basket)
+        if (info.esameOpen && !basket)
           _EsameMissingStrip(
             key: ValueKey('wk-esame-${match.id}-$managedTeamId'),
             matchId: match.id,
@@ -3858,6 +3931,88 @@ class _HomeDashboardState extends State<HomeDashboard> {
               ),
       ),
     );
+  }
+}
+
+/// Seçili turnuva dışındaki maç (Bu hafta sen çoklu turnuva): esame /
+/// anket düğmeleri için maç, takım adları ve esame süresi.
+class _OtherMatch {
+  const _OtherMatch(this.match, this.openHours, this.homeName, this.awayName);
+
+  final MatchModel match;
+  final int openHours;
+  final String homeName;
+  final String awayName;
+}
+
+/// [_OtherMatch]'ı okuyup [builder] ile düğmeleri çizer. Bellekteki kopya
+/// hemen gösterilir, arkada tazelenir; okunana dek düğme yüksekliğinde boşluk.
+class _OtherMatchActions extends StatefulWidget {
+  const _OtherMatchActions({
+    super.key,
+    required this.matchId,
+    required this.builder,
+  });
+
+  final String matchId;
+  final Widget? Function(_OtherMatch o) builder;
+
+  static final _cache = <String, _OtherMatch>{};
+
+  @override
+  State<_OtherMatchActions> createState() => _OtherMatchActionsState();
+}
+
+class _OtherMatchActionsState extends State<_OtherMatchActions> {
+  _OtherMatch? _o;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _o = _OtherMatchActions._cache[widget.matchId];
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final row = await Supabase.instance.client
+          .from('matches')
+          .select(
+            '*, pitches(name), leagues!fk_matches_league(roster_open_hours), '
+            'home:teams!matches_home_team_id_fkey(name), '
+            'away:teams!matches_away_team_id_fkey(name)',
+          )
+          .eq('id', widget.matchId)
+          .isFilter('deleted_at', null)
+          .maybeSingle();
+      if (!mounted) return;
+      if (row == null) {
+        setState(() => _failed = true);
+        return;
+      }
+      final map = Map<String, dynamic>.from(row)
+        ..['pitch_name'] = (row['pitches'] as Map?)?['name'];
+      final o = _OtherMatch(
+        MatchModel.fromMap(map, row['id'].toString()),
+        ((row['leagues'] as Map?)?['roster_open_hours'] as num?)?.toInt() ?? 1,
+        ((row['home'] as Map?)?['name'] ?? '').toString(),
+        ((row['away'] as Map?)?['name'] ?? '').toString(),
+      );
+      _OtherMatchActions._cache[widget.matchId] = o;
+      setState(() => _o = o);
+    } catch (_) {
+      if (mounted && _o == null) setState(() => _failed = true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final o = _o;
+    if (o == null) {
+      return _failed ? const SizedBox.shrink() : const SizedBox(height: 38);
+    }
+    return widget.builder(o) ?? const SizedBox.shrink();
   }
 }
 
