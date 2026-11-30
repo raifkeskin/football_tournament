@@ -45,6 +45,7 @@ import '../../tournament/services/interfaces/i_league_service.dart';
 import '../services/interfaces/i_match_service.dart';
 import '../../team/services/interfaces/i_team_service.dart';
 import '../../../core/services/service_locator.dart';
+import '../../../core/widgets/match_photo_uploads.dart';
 import 'admin_match_event_screen.dart';
 import '../../tournament/screens/formation_tab.dart';
 import '../../share/poster_background.dart';
@@ -2492,9 +2493,6 @@ class _MediaAdderDialogState extends State<_MediaAdderDialog> {
   List<XFile> _pickedFiles = const [];
   bool _isUploading = false;
 
-  /// Yükleme sırasında "3 / 5" ilerlemesi.
-  int _uploaded = 0;
-
   /// Takım Fotosu seçiminde gösterilen takım adları.
   String _homeName = 'Ev Sahibi';
   String _awayName = 'Deplasman';
@@ -2711,7 +2709,9 @@ class _MediaAdderDialogState extends State<_MediaAdderDialog> {
       stream: _mediaStream,
       builder: (context, snap) {
         final all = snap.data ?? const <MatchMediaModel>[];
-        _photoCount = all.where((m) => m.isPhoto).length;
+        _photoCount =
+            all.where((m) => m.isPhoto).length +
+            MatchPhotoUploads.instance.pendingFor(widget.match.id);
         _hasManOfMatch = all.any((m) => m.mediaType == 'Maçın Adamı');
         final m = widget.match;
         final done = {
@@ -3022,14 +3022,6 @@ class _MediaAdderDialogState extends State<_MediaAdderDialog> {
                     ),
                   ),
                 ],
-                if (_isUploading && _pickedFiles.length > 1) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    'Yükleniyor: $_uploaded / ${_pickedFiles.length}',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.white70),
-                  ),
-                ],
                 const SizedBox(height: 22),
                 AdminPrimaryButton(
                   label: 'KAYDET',
@@ -3119,49 +3111,19 @@ class _MediaAdderDialogState extends State<_MediaAdderDialog> {
     final files = limit > 0
         ? _pickedFiles.take((limit - _photoCount).clamp(0, 1 << 20)).toList()
         : _pickedFiles.toList();
-    setState(() {
-      _isUploading = true;
-      _uploaded = 0;
-    });
-    var added = 0;
-    String? error;
-    final uploader = SupabaseImageUploadService();
-    for (final f in files) {
-      String? url;
-      try {
-        url = await uploader.uploadImage(f, folder: MediaFolder.matches);
-        if (url == null) throw Exception('Görsel yüklenemedi.');
-        await ServiceLocator.matchService.addMatchMedia(media(url));
-        added++;
-      } catch (e) {
-        // Kayıt reddedildiyse (ör. sınır aynı anda doldu) dosya kalmasın.
-        if (url != null) unawaited(uploader.deleteImageByUrl(url));
-        error = e is PostgrestException ? e.message : '$e';
-        break;
-      }
-      if (mounted) setState(() => _uploaded = added);
-    }
-    if (!mounted) return;
-    setState(() => _isUploading = false);
-    if (added > 0) {
-      // Ekleme sonrası Fotoğraflar sekmesi açık kalır.
-      _mediaSectionByMatch[m.id] = 1;
-      Navigator.pop(context);
-      widget.onSuccess();
-    }
-    if (error != null) {
-      snack(
-        added > 0
-            ? '$added fotoğraf eklendi; kalanlar eklenemedi: $error'
-            : 'Yükleme hatası: $error',
-        color: Colors.red,
-      );
-    } else {
-      snack(
-        added == 1 ? 'Fotoğraf eklendi.' : '$added fotoğraf eklendi.',
-        color: Colors.green,
-      );
-    }
+    // Yükleme arka planda sürer (pencere hemen kapanır; ilerleme altta
+    // şeritte görünür, bkz. MatchPhotoUploads).
+    MatchPhotoUploads.instance.add(
+      files,
+      matchId: m.id,
+      mediaType: _selectedType,
+      description: desc,
+      teamId: teamId,
+    );
+    // Ekleme sonrası Fotoğraflar sekmesi açık kalır.
+    _mediaSectionByMatch[m.id] = 1;
+    Navigator.pop(context);
+    widget.onSuccess();
   }
 }
 
