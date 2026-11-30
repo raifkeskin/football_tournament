@@ -3,8 +3,9 @@
 Sezonda clip_style = 'b' ise goal_clips.make() bunları kullanır:
   dikey: üstte maç sonucu bandı (klasikle aynı), altta tür renginde çapraz
          bant, solda dekupe (ayar açık ve varsa; yoksa takım arması),
-         dakika + oyuncu, asist, takım; sponsor bandı. Dekupe maç
-         görüntüsünün altında kalır, üstünü kapatmaz.
+         dakika + oyuncu, asist, takım (golde yanında golle gelen skor);
+         sponsor bandı. Dekupe maç görüntüsünün altında kalır, bandın
+         üstüne biner; ikonlar 3D (icons3d/).
   yatay: iki katman. Taban (hep): sağ üstte skor, sağ altta Lig Masası.
          Tam (ilk ~6 sn, sonra söner): sol altta dekupe + etiket + oyuncu +
          asist. Golden önce kaybolur, gol anını kapatmaz.
@@ -28,6 +29,10 @@ INK = (12, 18, 32, 255)
 GREEN = (52, 211, 153, 255)
 GOAL_COLOR = '#22C55E'
 WIDE_FULL_SEC = 6  # yatayda dekupe + bant bu kadar görünür, sonra söner
+# 3D ikonlar (dikey bant): gol = hız izli top, önemli an türleri adıyla
+# (glove, post, miss, redcard, penalty, star). Üretici: icons3d/make_icons.py (+ make_ball.py; gol topu = ball_b → goal.png)
+ICONS3D = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'icons3d')
+BALL = os.path.join(ICONS3D, 'goal.png')
 
 # Önemli an / gol bilgisi (tek kayıt). {id} yerine tırnaklı kimlik gelir.
 ENRICH = """
@@ -337,7 +342,17 @@ def _face(im, cut, team_logo, col, box, circle_center, circle_r, crest_size):
     """Dekupe (alt kenarı kutunun altına oturur) ya da çember içinde arma."""
     x0, y0, x1, y1 = box
     if cut:
-        paste_logo(im, cut, (x0 + x1) / 2, y1, (x1 - x0, y1 - y0), shadow=True, bottom=True)
+        # Boş kenarlar kırpılır, kutuya sığana dek büyütülür (küçük kaynak da
+        # kutuyu doldurur).
+        src = Image.open(cut).convert('RGBA')
+        bb = src.getchannel('A').point(lambda v: 255 if v > 24 else 0).getbbox()
+        if bb:
+            src = src.crop(bb)
+        k = min((x1 - x0) / src.width, (y1 - y0) / src.height)
+        fit = cut + '.fit.png'
+        src.resize((max(1, round(src.width * k)), max(1, round(src.height * k))),
+                   Image.LANCZOS).save(fit)
+        paste_logo(im, fit, (x0 + x1) / 2, y1, (x1 - x0, y1 - y0), shadow=True, bottom=True)
         return
     cx, cy = circle_center
     lay = Image.new('RGBA', im.size, (0, 0, 0, 0))
@@ -361,11 +376,22 @@ def story(c, out, logos, cut, zoom=1.0):
     lay = Image.new('RGBA', (1200, 300), (0, 0, 0, 0))
     ld = ImageDraw.Draw(lay)
     ld.rectangle((0, 91, 1200, 209), fill=col)
-    isz = 70
-    lay.alpha_composite(icon(icn, fg, isz), (460, 150 - isz // 2))
-    fo = fit_font(ld, label, XBI, 92, 1200 - 460 - isz - 18 - 120, 60)
+    goal = c.get('kind') != 'moment'
+    lx = 470
+    p3d = BALL if goal else os.path.join(ICONS3D, f'{icn}.png')
+    if p3d and os.path.exists(p3d):
+        bi = Image.open(p3d).convert('RGBA')
+        bh = 100
+        bi = bi.resize((round(bi.width * bh / bi.height), bh), Image.LANCZOS)
+        lay.alpha_composite(bi, (lx + 96 - bi.width, 150 - bh // 2))
+        tx = lx + 96 + 16
+    else:
+        isz = 70
+        lay.alpha_composite(icon(icn, fg, isz), (lx, 150 - isz // 2))
+        tx = lx + isz + 18
+    fo = fit_font(ld, label, XBI, 92, 1200 - tx - 120, 60)
     asc, desc = fo.getmetrics()
-    ld.text((460 + isz + 18, 150 - (asc + desc) // 2 + 4), label, font=fo, fill=fg)
+    ld.text((tx, 150 - (asc + desc) // 2 + 4), label, font=fo, fill=fg)
     sh = Image.new('RGBA', lay.size, (0, 0, 0, 0))
     sh.putalpha(lay.getchannel('A').point(lambda v: int(v * 0.45)))
     sh = sh.filter(ImageFilter.GaussianBlur(12))
@@ -376,11 +402,13 @@ def story(c, out, logos, cut, zoom=1.0):
     im.alpha_composite(lay, (-60, by - 91))
 
     # Dekupe / arma: görüntünün altından başlar, üstüne taşmaz.
-    ftop = max(1240, vbot + 8)
-    _face(im, cut, logos.get('team'), col, (40, ftop, 350, 1640), (195, 1470), 132, 170)
+    # Sponsor bandı varsa (y 1664) dekupe onun üstünde biter.
+    sp = c.get('sponsor_logos') or {}
+    fbot = 1650 if (sp.get('main') or sp.get('sub')) else 1684
+    _face(im, cut, logos.get('team'), col, (24, max(1262, vbot + 40), 384, fbot), (204, 1490), 140, 180)
 
     # Dakika + oyuncu, asist, takım
-    x = 404
+    x = 414
     mt = minute_text(c)
     mf = XB(68)
     mw = d.textlength(mt, font=mf) + (18 if mt else 0)
@@ -406,9 +434,30 @@ def story(c, out, logos, cut, zoom=1.0):
         paste_logo(im, logos.get('team'), x + 22, y + 24, 44)
         tf = font('Barlow-SemiBold.ttf', 32)
         tn = short(c['team'])
-        while d.textlength(tn, font=tf) > W - 40 - x - 60 and len(tn) > 4:
+        goal = c.get('kind') != 'moment' and c.get('rh') is not None
+        # Golde takım adının yanında golle gelen skor (golü atan taraf altın).
+        sf = XB(44)
+        hs, as_ = str(c.get('rh', '')), str(c.get('ra', ''))
+        wh, wd, wa = (d.textlength(t, font=sf) for t in (hs, '-', as_))
+        pw = (12 + 40 + 10 + wh + 8 + wd + 8 + wa + 10 + 40 + 12) if goal else 0
+        room = W - 40 - x - 58 - (pw + 22 if goal else 0)
+        while d.textlength(tn, font=tf) > room and len(tn) > 4:
             tn = tn[:-2].rstrip() + '…'
         d.text((x + 58, y + 4), tn, font=tf, fill=SLATE)
+        if goal:
+            px0 = x + 58 + d.textlength(tn, font=tf) + 22
+            py0 = y - 4
+            d.rounded_rectangle((px0, py0, px0 + pw, py0 + 56), 28, fill=(11, 18, 32, 230),
+                                outline=(226, 184, 69, 170), width=2)
+            paste_logo(im, logos.get('home'), px0 + 12 + 20, py0 + 28, 40)
+            paste_logo(im, logos.get('away'), px0 + pw - 12 - 20, py0 + 28, 40)
+            xx = px0 + 12 + 40 + 10
+            ty = py0 + 28 - sum(sf.getmetrics()) // 2 + 2
+            d.text((xx, ty), hs, font=sf, fill=GOLD if c.get('side') == 'home' else WHITE)
+            xx += wh + 8
+            d.text((xx, ty), '-', font=sf, fill=SLATE)
+            xx += wd + 8
+            d.text((xx, ty), as_, font=sf, fill=GOLD if c.get('side') == 'away' else WHITE)
 
     _sponsor(im, d, c)
     _watermark(im, d, vbot)
