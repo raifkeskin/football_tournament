@@ -41,8 +41,10 @@ class MyWeekCard extends StatefulWidget {
   final String leagueId;
 
   /// BU HAFTA sekmesinde seçili maçın altında esame / katılım düğmeleri
-  /// (ana sayfa verir; maç o turnuvada değilse null döner).
-  final Widget? Function(String matchId)? nextActions;
+  /// (ana sayfa verir; seçili turnuva dışındaki maçta da, takım sorumlusuna;
+  /// gösterilecek bir şey yoksa null döner).
+  final Widget? Function(String matchId, String homeId, String awayId)?
+  nextActions;
 
   /// BU HAFTA sekmesi: bugün + önümüzdeki 7 günün maçları (bütün
   /// turnuvalar); açıkken futbolcuda ayrı Sıradaki Maç kartı çıkmaz.
@@ -1607,7 +1609,9 @@ class _MyWeekCardState extends State<MyWeekCard> {
   /// altında seçili maçın esame / katılım düğmeleri (ana sayfadan).
   Widget _todayTab(List<_Today> list, {required bool many}) {
     final sel = list[_todayIdx.clamp(0, list.length - 1)];
-    final actions = _upcoming ? widget.nextActions?.call(sel.id) : null;
+    final actions = _upcoming
+        ? widget.nextActions?.call(sel.id, sel.homeId, sel.awayId)
+        : null;
     final body = many ? _todayList(list) : _todayPage(list);
     if (actions == null) return body;
     return Column(
