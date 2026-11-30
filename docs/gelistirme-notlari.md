@@ -412,3 +412,17 @@ Uygulamada yapılan ve panele de dokunan değişiklikler buraya yazılır. Kulla
 - **Kararlar (2026-11-30):** tasarım **C** ("Senden Beklenenler" listesi). Çocuğun telefonu varsa anketi çocuk cevaplar, veli onaylar ya da değiştirir; telefonu yoksa veli doğrudan cevaplar. Alt yaş kategorilerinde kurucu / takım sorumlusu futbolcu kaydına **futbolcu telefonu (varsa), anne telefonu, baba telefonu** ayrı ayrı girer; anne-baba yoksa **vasi adı + vasi telefonu** kullanılır. Numarayı kurucu/sorumlu girdiği için veli o numarayla girince çocuk kendiliğinden bağlanır (ayrı bağlantı onayı yok). İkisine de ayrı bildirim; hangisi önce onaylarsa geçerli, son cevap geçerli.
 - **Açık sorular:** veli hiç onaylamazsa sorumlu çocuğun cevabını sayar mı (öneri: sayar, sarı "onay bekliyor" görünür); velinin hesabı yoksa ilk davet SMS mi WhatsApp mı; 18'ini dolduran futbolcuda veli akışı kendiliğinden kapanır.
 - **Eski sürüm:** veli kartı yalnız yeni sürümde; eski sürümde sorumlu WhatsApp bağlantısıyla devam eder.
+
+## 43. Canlı kura: başka turnuvaya sunum + Instagram canlı yayını — KONUŞMA AŞAMASI (2026-11-30)
+- **İstek:** Henüz başlamamış lig için yaptığımız canlı kurayı başka bir turnuvaya sunum olarak göstermek, kurayı turnuva sahibine devretmek ve kurayı aynı anda turnuvanın Instagram hesabında canlı yayınlamak.
+- **Bugünkü durum (kod gerekmez):**
+  - Canlı kurayı yalnız admin değil, **kurucu başkan ve bölge sorumlusu** da başlatabiliyor (`create_live_draw`: `owns_league` / `owns_season`). Akış: Fikstür → **Fikstür Kurası** → **Canlı yayınla** → Başlangıç + Süre.
+  - Şart: sezon + grup + takımlar girili, grupta hiç maç yok. Kura bitince maçlar yazılır; Yönetim Paneli › Canlı Kuralar'dan iptal / geri alma var.
+  - `get_live_draw` anon'a açık, yani kayıtsız izleyiciye web sayfası açmak için sunucu hazır. Bugün kuraya doğrudan açılan bir web linki (deep link) yok; kura uygulamada haber kartından açılıyor.
+- **Sunum yolu:** demo lige boş bir sezon/grup (ör. 8 takımlı "Sunum Kupası") açıp toplantıda canlı kurayı başlatmak; sonra Canlı Kuralar → Geri Al ile temizlemek. Gerçek turnuvada kurayı sahibi kendi hesabından başlatır.
+- **Instagram canlı:** uygulama Instagram'da kendiliğinden canlı açamaz (Instagram dışarıdan canlı başlatma API'si vermiyor). Çalışan yol: bilgisayarda **OBS** (ücretsiz) → Instagram **Canlı Yayın Yapımcısı** (masaüstü instagram.com, profesyonel hesap, yayın anahtarı / RTMP). OBS'de kura ekranı (web) + isteğe bağlı kamera (sunucu) + turnuva logosu. Instagram dikey (9:16); telefon görünümündeki kura ekranı bu ölçüye uyar. İkinci telefonla ekran çekmek mümkün ama kalitesiz.
+- **Geliştirilebilecekler (onay bekliyor):**
+  - **Web'de canlı kura görünümü / yayın modu:** menü ve bant yok, tam ekran, büyük yazı, köşede "Lig Masası'nda izle" + QR. Yalnız web'de yapılırsa eski sürümler etkilenmez. Maliyeti düşük.
+  - **Herkese açık link** (ligmasasi.com/kura/<id>): kayıtsız izleyici tarayıcıdan izler. Maliyeti düşük-orta. Yeni sayfaya `?v=` eklenmeli (hosting önbelleği 1 saat).
+  - Turnuva sahibine tek sayfalık "Kura yayını nasıl yapılır" rehberi (OBS + Instagram adımları).
+- **Sıra:** web'de canlı kura görünümünün tasarımı sonraki konuşmada detaylandırılacak (önizleme → onay → kod).
