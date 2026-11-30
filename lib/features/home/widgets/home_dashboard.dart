@@ -1428,11 +1428,12 @@ class _HomeDashboardState extends State<HomeDashboard> {
                   ),
                 // Futbolcuda "Bu hafta sen"in altında; diğerlerinde en üstte.
                 WeekGoalsStrip(leagueId: widget.league.id),
+                content,
+                // Turnuvanın Enleri en altta.
                 TournamentInfoCard(
                   seasonId: data?.seasonId,
                   leagueName: widget.league.name,
                 ),
-                content,
               ],
             ),
           ),
@@ -3921,7 +3922,12 @@ class _HomeDashboardState extends State<HomeDashboard> {
       padding: const EdgeInsets.all(1.5),
       decoration: BoxDecoration(shape: BoxShape.circle, color: ring),
       child: ClipOval(
-        child: WebSafeImage(url: photo, width: 35, height: 35, fit: BoxFit.cover),
+        child: WebSafeImage(
+          url: photo,
+          width: 35,
+          height: 35,
+          fit: BoxFit.cover,
+        ),
       ),
     );
     if (photo.isEmpty) return crest;

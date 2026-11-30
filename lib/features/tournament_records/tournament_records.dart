@@ -59,8 +59,6 @@ List<Map<String, dynamic>> _l(Object? v) => [
 const _card = Color(0xFF141E31);
 const _card2 = Color(0xFF1A2740);
 const _gold = Color(0xFFF2C14E);
-const _silver = Color(0xFFC9D2DE);
-const _bronze = Color(0xFFD99A62);
 
 TextStyle _num(double size, [Color color = Colors.white]) => TextStyle(
   color: color,
@@ -145,11 +143,8 @@ class _TournamentInfoCardState extends State<TournamentInfoCard> {
       return const SizedBox.shrink();
     }
     final c = _m(d['counts']);
-    if (_i(c['played']) == 0 && _i(c['teams']) == 0) {
-      return const SizedBox.shrink();
-    }
-    final king = _l(_m(d['boards'])['goals']).firstOrNull;
-    final big = _m(d['biggest']);
+    // Başlamamış turnuvada (oynanmış maç yok) kart görünmez.
+    if (_i(c['played']) == 0) return const SizedBox.shrink();
     final played = _i(c['played']), total = _i(c['total']);
     final perMatch = played == 0 ? 0.0 : _i(c['goals']) / played;
     Widget counter(String v, String l) => Expanded(
@@ -170,40 +165,6 @@ class _TournamentInfoCardState extends State<TournamentInfoCard> {
                 fontSize: 10,
                 letterSpacing: 0.6,
                 fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-    Widget teaser(String label, String value) => Expanded(
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-        decoration: BoxDecoration(
-          color: _card2,
-          borderRadius: BorderRadius.circular(11),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              style: const TextStyle(
-                color: kAdminMuted,
-                fontSize: 10,
-                letterSpacing: 0.6,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 3),
-            Text(
-              value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w800,
-                fontSize: 14,
               ),
             ),
           ],
@@ -236,13 +197,20 @@ class _TournamentInfoCardState extends State<TournamentInfoCard> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    // Sıfır olan sayaç gösterilmez.
                     Row(
                       children: [
-                        counter('${_i(c['teams'])}', 'TAKIM'),
-                        const SizedBox(width: 7),
-                        counter('${_i(c['players'])}', 'FUTBOLCU'),
-                        const SizedBox(width: 7),
-                        counter('${_i(c['goals'])}', 'GOL'),
+                        for (final (i, e) in [
+                          for (final x in [
+                            (_i(c['teams']), 'TAKIM'),
+                            (_i(c['players']), 'FUTBOLCU'),
+                            (_i(c['goals']), 'GOL'),
+                          ])
+                            if (x.$1 > 0) x,
+                        ].indexed) ...[
+                          if (i > 0) const SizedBox(width: 7),
+                          counter('${e.$1}', e.$2),
+                        ],
                       ],
                     ),
                     const SizedBox(height: 10),
@@ -277,25 +245,6 @@ class _TournamentInfoCardState extends State<TournamentInfoCard> {
                         valueColor: AlwaysStoppedAnimation(kAdminAccent),
                       ),
                     ),
-                    if (king != null || big.isNotEmpty) ...[
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          if (king != null)
-                            teaser(
-                              'GOL KRALI',
-                              '${_s(king['name'])} · ${_i(king['n'])}',
-                            ),
-                          if (king != null && big.isNotEmpty)
-                            const SizedBox(width: 7),
-                          if (big.isNotEmpty)
-                            teaser(
-                              'EN FARKLI SKOR',
-                              '${_i(big['hs'])}-${_i(big['as'])}',
-                            ),
-                        ],
-                      ),
-                    ],
                   ],
                 ),
               ),
@@ -547,8 +496,8 @@ class _TournamentRecordsScreenState extends State<TournamentRecordsScreen> {
                   padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
                   child: Row(
                     children: [
+                      // Oyuncu sıralamaları İstatistikler'de; burada yok.
                       for (final (i, t) in const [
-                        'Oyuncular',
                         'Takımlar',
                         'Rekorlar',
                         'Sezon',
@@ -586,9 +535,8 @@ class _TournamentRecordsScreenState extends State<TournamentRecordsScreen> {
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(12, 8, 12, 28),
                     children: switch (_tab) {
-                      0 => _players(d),
-                      1 => _teams(d),
-                      2 => _records(d),
+                      0 => _teams(d),
+                      1 => _records(d),
                       _ => _season(d),
                     },
                   ),
@@ -615,175 +563,6 @@ class _TournamentRecordsScreenState extends State<TournamentRecordsScreen> {
     padding: const EdgeInsets.symmetric(vertical: 10),
     child: Text(t, style: const TextStyle(color: kAdminMuted)),
   );
-
-  Widget _avatar(String photo, String name, double size, Color ring) {
-    final initials = name
-        .split(RegExp(r'\s+'))
-        .where((e) => e.isNotEmpty)
-        .take(2)
-        .map((e) => e.characters.first)
-        .join();
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(color: ring, width: 2),
-        color: _card2,
-      ),
-      clipBehavior: Clip.antiAlias,
-      alignment: Alignment.center,
-      child: photo.isNotEmpty
-          ? WebSafeImage(url: photo, width: size, height: size)
-          : Text(
-              initials,
-              style: TextStyle(
-                color: ring,
-                fontWeight: FontWeight.w900,
-                fontSize: size * 0.34,
-              ),
-            ),
-    );
-  }
-
-  Widget _podium(List<Map<String, dynamic>> rows) {
-    if (rows.isEmpty) return _empty('Henüz gol yok.');
-    Widget pod(Map<String, dynamic>? r, Color color, double face, double pad) {
-      if (r == null) return const Expanded(child: SizedBox());
-      return Expanded(
-        child: GestureDetector(
-          onTap: () => _openPlayer(_s(r['id'])),
-          child: Container(
-            padding: EdgeInsets.fromLTRB(6, pad, 6, 10),
-            decoration: BoxDecoration(
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(14),
-                bottom: Radius.circular(8),
-              ),
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [color.withValues(alpha: 0.24), _card],
-              ),
-            ),
-            child: Column(
-              children: [
-                _avatar(_s(r['photo']), _s(r['name']), face, color),
-                const SizedBox(height: 6),
-                Text(
-                  _s(r['name']),
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 13,
-                    height: 1.1,
-                  ),
-                ),
-                Text(
-                  _s(r['team']),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: kAdminMuted, fontSize: 10.5),
-                ),
-                const SizedBox(height: 4),
-                Text('${_i(r['n'])}', style: _num(24, color)),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        pod(rows.length > 1 ? rows[1] : null, _silver, 46, 14),
-        const SizedBox(width: 6),
-        pod(rows[0], _gold, 58, 8),
-        const SizedBox(width: 6),
-        pod(rows.length > 2 ? rows[2] : null, _bronze, 46, 14),
-      ],
-    );
-  }
-
-  Widget _rows(List<Map<String, dynamic>> rows, {int from = 0}) => Column(
-    children: [
-      for (final (i, r) in rows.skip(from).indexed)
-        Container(
-          decoration: const BoxDecoration(
-            border: Border(bottom: BorderSide(color: kAppListDivider)),
-          ),
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(10),
-              onTap: () => _openPlayer(_s(r['id'])),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 8,
-                ),
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 22,
-                      child: Text(
-                        '${i + from + 1}',
-                        style: const TextStyle(
-                          color: kAdminMuted,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _s(r['name']),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          if (_s(r['team']).isNotEmpty)
-                            Text(
-                              _s(r['team']),
-                              style: const TextStyle(
-                                color: kAdminMuted,
-                                fontSize: 11,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    Text('${_i(r['n'])}', style: _num(17)),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-    ],
-  );
-
-  List<Widget> _players(Map<String, dynamic> d) {
-    final b = _m(d['boards']);
-    final goals = _l(b['goals']), assists = _l(b['assists']);
-    final motm = _l(b['motm']);
-    return [
-      _title('GOL KRALLIĞI'),
-      _podium(goals),
-      const SizedBox(height: 8),
-      _rows(goals, from: 3),
-      _title('ASİST'),
-      if (assists.isEmpty) _empty('Henüz asist yok.') else _rows(assists),
-      if (_motm && motm.isNotEmpty) ...[_title('MAÇIN OYUNCUSU'), _rows(motm)],
-    ];
-  }
 
   List<Widget> _teams(Map<String, dynamic> d) {
     final teams = _l(d['teams']);
@@ -1059,19 +838,23 @@ class _TournamentRecordsScreenState extends State<TournamentRecordsScreen> {
       ),
       const SizedBox(height: 8),
       _grid([
-        _tile('TAKIM', '${_i(c['teams'])}', ''),
-        _tile('FUTBOLCU', '${_i(c['players'])}', ''),
-        _tile(
-          'GOL',
-          '${_i(c['goals'])}',
-          played == 0
-              ? ''
-              : 'maç başı ${(_i(c['goals']) / played).toStringAsFixed(1).replaceAll('.', ',')}',
-        ),
-        _tile('GOL VİDEOSU', '${_i(c['clips'])}', ''),
-        _tile('CANLI YAYIN', '${_i(c['streams'])}', 'maç'),
-        _tile('FOTOĞRAF', '${_i(c['photos'])}', ''),
-        _tile('KART', '${_i(c['cards'])}', 'sarı + kırmızı'),
+        // Sıfır olan bilgi gösterilmez (canlı yayın yoksa kutusu da yok).
+        if (_i(c['teams']) > 0) _tile('TAKIM', '${_i(c['teams'])}', ''),
+        if (_i(c['players']) > 0) _tile('FUTBOLCU', '${_i(c['players'])}', ''),
+        if (_i(c['goals']) > 0)
+          _tile(
+            'GOL',
+            '${_i(c['goals'])}',
+            played == 0
+                ? ''
+                : 'maç başı ${(_i(c['goals']) / played).toStringAsFixed(1).replaceAll('.', ',')}',
+          ),
+        if (_i(c['clips']) > 0) _tile('GOL VİDEOSU', '${_i(c['clips'])}', ''),
+        if (_i(c['streams']) > 0)
+          _tile('CANLI YAYIN', '${_i(c['streams'])}', 'maç'),
+        if (_i(c['photos']) > 0) _tile('FOTOĞRAF', '${_i(c['photos'])}', ''),
+        if (_i(c['cards']) > 0)
+          _tile('KART', '${_i(c['cards'])}', 'sarı + kırmızı'),
         if (_i(c['avg_age']) > 0)
           _tile(
             'YAŞ ORTALAMASI',
