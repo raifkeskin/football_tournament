@@ -12,6 +12,7 @@ import '../../../core/services/data_versions.dart';
 
 import '../../../core/services/active_tournament.dart';
 import '../../../core/services/app_session.dart';
+import '../../../core/services/photo_cutouts.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../match/models/match.dart';
@@ -3235,8 +3236,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
     );
   }
 
-  /// İlk 3 oyuncu: fotoğrafı varsa fotoğraf, yoksa baş harf; dokununca
-  /// oyuncu kartı.
+  /// İlk 3 oyuncu: dekupesi varsa arka plansız görsel (köşede küçük arma),
+  /// yoksa yuvarlak fotoğraf, o da yoksa takım arması; dokununca oyuncu kartı.
   Widget _leaders(
     _DashData d,
     List<_Scorer> list,
@@ -3245,6 +3246,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     bool penalty = false,
   }) {
     final top = list.take(limit).toList();
+    PhotoCutouts.ensureLoaded();
     return _card(
       padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
       child: Column(
@@ -3266,7 +3268,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                       ),
                 child: Row(
                   children: [
-                    _avatar(top[i], highlight: i == 0),
+                    _avatar(top[i], d.teams[top[i].teamId], highlight: i == 0),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(
@@ -3309,34 +3311,63 @@ class _HomeDashboardState extends State<HomeDashboard> {
     );
   }
 
-  Widget _avatar(_Scorer p, {required bool highlight}) {
+  Widget _avatar(_Scorer p, _TeamInfo? team, {required bool highlight}) {
     final ring = highlight ? DashColors.accent() : Colors.white24;
-    final initial = Container(
-      alignment: Alignment.center,
-      color: highlight ? DashColors.accent() : const Color(0xFF334155),
-      child: Text(
-        p.name.isEmpty ? '?' : _trUpper(p.name[0]),
-        style: _condensed(
-          size: 16,
-          color: highlight ? DashColors.onAccent() : Colors.white,
-        ),
-      ),
+    final logo = (team?.logoUrl ?? '').trim();
+    final photo = p.photoUrl.trim();
+    // Fotoğraf yoksa takım arması (o da yoksa takım renginde baş harfler).
+    final crest = TeamBadge(
+      name: team?.name ?? p.name,
+      logoUrl: logo,
+      color: team?.color,
+      size: 38,
     );
-    return Container(
+    final round = Container(
       width: 38,
       height: 38,
       padding: const EdgeInsets.all(1.5),
       decoration: BoxDecoration(shape: BoxShape.circle, color: ring),
       child: ClipOval(
-        child: p.photoUrl.isEmpty
-            ? initial
-            : WebSafeImage(
-                url: p.photoUrl,
-                width: 35,
-                height: 35,
-                fit: BoxFit.cover,
-              ),
+        child: WebSafeImage(url: photo, width: 35, height: 35, fit: BoxFit.cover),
       ),
+    );
+    if (photo.isEmpty) return crest;
+    return ValueListenableBuilder<Map<String, String>>(
+      valueListenable: PhotoCutouts.map,
+      builder: (context, cutouts, _) {
+        final cut = PhotoCutouts.visible(context) ? cutouts[photo] : null;
+        if (cut == null || cut.isEmpty) return round;
+        // Dekupe: daire yok, satırdan biraz taşar; köşede küçük arma.
+        return SizedBox(
+          width: 38,
+          height: 38,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned(
+                left: -4,
+                right: -4,
+                bottom: 0,
+                height: 48,
+                child: Image.network(
+                  cut,
+                  fit: BoxFit.contain,
+                  alignment: Alignment.bottomCenter,
+                  errorBuilder: (_, _, _) => round,
+                ),
+              ),
+              if (logo.isNotEmpty)
+                Positioned(
+                  right: -6,
+                  bottom: -3,
+                  width: 17,
+                  height: 17,
+                  child: WebSafeImage(url: logo, fit: BoxFit.contain),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
