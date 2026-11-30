@@ -129,7 +129,8 @@ class _LoginScreenState extends State<LoginScreen> {
     final label = await BiometricLogin.label();
     if (!mounted) return;
     setState(() => _bioLabel = label);
-    if (!widget.gate) return;
+    // Uygulamadan çıkış yapılıp gelindiyse kendiliğinden açılmaz (düğme durur).
+    if (!widget.gate || AppSessionController.signedOutThisRun) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _bioLogin(AppSession.of(context));
     });
