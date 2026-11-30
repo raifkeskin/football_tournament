@@ -302,7 +302,13 @@ class AppSessionController extends ValueNotifier<AppSessionState> {
     });
   }
 
+  /// Bu çalışmada kullanıcı kendi çıkış yaptı mı (yalnız bellekte; uygulama
+  /// yeniden açılınca sıfırlanır). Giriş ekranı parmak izini o zaman
+  /// kendiliğinden açmaz, düğme durur.
+  static bool signedOutThisRun = false;
+
   Future<void> signOut() async {
+    signedOutThisRun = true;
     _signingOut = true;
     await setRememberMe(false);
     await setBiometricSession(false);
