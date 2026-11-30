@@ -402,3 +402,12 @@ Uygulamada yapılan ve panele de dokunan değişiklikler buraya yazılır. Kulla
 - **Faz 2 içerik:** afişler, otomatik haberler, Haftanın Enleri, maçın oyuncusu, Instagram şablonları basketbol sürümleri.
 - **Gerçek basketbol ligi açılmadan önce (zorunlu):** `rls_visible_league_ids` / `can_view_league`'e spor kapısı (basketbol ligi kapı dışındakilere ve eski sürümlere görünmesin); `matches_result_news` / `matches_preview_news` / maç push tetikleyicilerine spor kontrolü (futbol metni üretmesinler). O zamana dek basketbol ligleri gizli + demo, `auto_result_news` / `auto_preview_news` kapalı.
 - **Sonra karar:** spor ayrımı giriş ekranında mı yapılsın (şimdilik menüde, herkese görünür).
+
+## 42. Veli hesabı: 18 yaş altı futbolcunun anketini veli cevaplasın — TASARIM AŞAMASI (2026-11-30)
+- **İstek:** Telefonu olmayan 18 yaş altı futbolcunun katılım anketini (ve izinlerini) veli kendi ana sayfasında görüp cevaplayabilsin.
+- **A — uygulamasız yol (düşük maliyet, önce bu):** futbolcu kaydına "Veli telefonu"; ankette WhatsApp düğmesi çocuğun telefonu yoksa kişisel bağlantıyı (ligmasasi.com/katilim) veliye gönderir. Eksik: veliye kendiliğinden bildirim yok.
+- **B — veli hesabı (orta maliyet):** Kayıt Ol'da "Veli" rolü; "Çocuğumu Bağla" → bağlantıyı takım sorumlusu onaylar (bir velinin birden çok çocuğu, bir çocuğun iki velisi olabilir). Veli ana sayfasında çocuk kartı: sıradaki maç + Geliyor/Gelemiyor, geçen maç. Anket açılınca veliye de push (push_players_only kuralına veli istisnası). Sorumlunun listesinde "Veli: Ayşe K. cevapladı".
+- **Hukuk bağlantısı:** not 35'teki veli onayı (KVKK, foto/video, sağlık beyanı) aynı veli hesabından verilir; avukat cevabı bekleniyor. Mağaza beyanları (çocuk verisi) güncellenecek.
+- **Tasarım önizlemesi:** https://claude.ai/artifact/G9sNkRoFDcsiMYzGP6BkkP — A tek büyük "Çocuğum" kartı, B çocuk hapları (çok çocuklu veli), C "Senden Beklenenler" listesi (anket + izin + sağlık beyanı), D sorumlu tarafı (cevabı kim verdi, veliye WhatsApp, bağlantı talebi).
+- **Karar bekleyenler:** tasarım seçimi (A/B/C); anketi yalnız veli mi cevaplar yoksa çocuk cevaplar + veli onaylar mı; veli bağlantısını kim onaylar (takım sorumlusu / kurucu).
+- **Eski sürüm:** veli kartı yalnız yeni sürümde; eski sürümde sorumlu WhatsApp bağlantısıyla devam eder.
