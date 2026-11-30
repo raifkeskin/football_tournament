@@ -46,7 +46,19 @@ done
 # Links): derleme gizli klasörü atlarsa diye açıkça kopyalanır.
 cp -R web/.well-known build/web/
 
-echo "==> firebase deploy --only hosting"
-firebase deploy --only hosting
+# Tanıtım sitesi (ligmasasi.com) build/web'deki statik sayfalardan toplanır.
+./scripts/build_site.sh
+
+# İki site: ligmasasi.com = tanıtım (masterfutbol), yonetim.ligmasasi.com =
+# web uygulaması (ligmasasi-yonetim). Yönetim alan adı henüz yanıt vermiyorsa
+# tanıtım yayınlanmaz; yoksa web uygulaması erişilemez olurdu.
+if curl -fsS -o /dev/null --max-time 15 https://yonetim.ligmasasi.com/; then
+  echo "==> firebase deploy --only hosting (tanıtım + yönetim)"
+  firebase deploy --only hosting
+else
+  echo "==> yonetim.ligmasasi.com hazır değil: yalnız yönetim sitesi yayınlanıyor"
+  echo "    (ligmasasi.com eski web uygulaması olarak kalır)"
+  firebase deploy --only hosting:ligmasasi-yonetim
+fi
 
 echo "==> Yayın tamamlandı."
