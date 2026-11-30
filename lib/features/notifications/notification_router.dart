@@ -109,7 +109,9 @@ class NotificationRouter {
       // Gol videosu hazır: golün videosu açılır (Instagram / WhatsApp).
       case 'clip':
         if (ref != null) await _openClip(context, ref);
+      // Habere yorum / tepki (newsreact-…) bildirimi: haberin detayı.
       case 'news':
+      case 'newsreact':
         if (ref != null) await _openNews(context, ref);
       // Onaya düşen otomatik haber: turnuvanın onay bekleyen haberleri.
       case 'newsreview':
