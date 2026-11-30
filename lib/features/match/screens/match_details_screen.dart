@@ -2404,6 +2404,11 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
     VoidCallback onSuccess, {
     String? type,
   }) async {
+    // Fotoğraflar sekmesinde bir takım (ya da Karışık) seçiliyse pencere
+    // "Maçtan Fotoğraflar" ve o takım seçili açılır.
+    final filter = type == null && _mediaShownSection.value == 1
+        ? _photoTeamByMatch[matchModel.id]
+        : null;
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -2411,6 +2416,8 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
         match: matchModel,
         onSuccess: onSuccess,
         liveLinkOnly: type == kMediaLiveLink,
+        initialType: filter == null ? null : 'Önemli An',
+        initialPhotoTeamId: filter == _kMixedPhotos ? null : filter,
       ),
     );
   }
@@ -2456,10 +2463,14 @@ class _MediaAdderDialog extends StatefulWidget {
     required this.onSuccess,
     this.liveLinkOnly = false,
     this.initialType,
+    this.initialPhotoTeamId,
   });
 
   /// Açılışta seçili medya türü (ör. panelden "Önemli An").
   final String? initialType;
+
+  /// "Maçtan Fotoğraflar"ın açılıştaki takımı (null: Karışık).
+  final String? initialPhotoTeamId;
 
   @override
   State<_MediaAdderDialog> createState() => _MediaAdderDialogState();
@@ -2482,6 +2493,9 @@ class _MediaAdderDialogState extends State<_MediaAdderDialog> {
   /// Takım Fotosu'nun takımı; varsayılan yok, yanlış takıma gitmesin diye
   /// her yüklemede seçilir.
   bool? _isHomeTeam;
+
+  /// "Maçtan Fotoğraflar"ın takımı; '' = Karışık (iki takım birden).
+  late String _photoTeamId = widget.initialPhotoTeamId ?? '';
 
   /// Seçilen görseller (galeriden çoklu seçim).
   List<XFile> _pickedFiles = const [];
@@ -2954,6 +2968,32 @@ class _MediaAdderDialogState extends State<_MediaAdderDialog> {
                                 }
                               },
                       ),
+                    if (_selectedType == 'Önemli An')
+                      AdminSelectRow(
+                        icon: Icons.shield_outlined,
+                        label: 'Takım',
+                        value: _photoTeamLabel(_photoTeamId),
+                        placeholder: 'Karışık (iki takım)',
+                        onTap: _isUploading
+                            ? null
+                            : () async {
+                                final m = widget.match;
+                                final v = await showAdminOptionPicker<String>(
+                                  context: context,
+                                  title: 'Takım',
+                                  items: [
+                                    '',
+                                    if (m.homeTeamId.isNotEmpty) m.homeTeamId,
+                                    if (m.awayTeamId.isNotEmpty) m.awayTeamId,
+                                  ],
+                                  labelBuilder: _photoTeamLabel,
+                                  selected: _photoTeamId,
+                                );
+                                if (v != null && mounted) {
+                                  setState(() => _photoTeamId = v);
+                                }
+                              },
+                      ),
                     _inputRow(
                       icon: Icons.notes_rounded,
                       label: 'Açıklama (İsteğe Bağlı)',
@@ -3030,6 +3070,12 @@ class _MediaAdderDialogState extends State<_MediaAdderDialog> {
     );
   }
 
+  String _photoTeamLabel(String id) => id == widget.match.homeTeamId
+      ? _homeName
+      : id == widget.match.awayTeamId
+      ? _awayName
+      : 'Karışık (iki takım)';
+
   Future<void> _save() async {
     final m = widget.match;
     final desc = _descCtrl.text.trim().isEmpty ? null : _descCtrl.text.trim();
@@ -3042,7 +3088,9 @@ class _MediaAdderDialogState extends State<_MediaAdderDialog> {
     }
     final teamId = _selectedType == 'Takım Fotosu'
         ? (_isHomeTeam! ? m.homeTeamId : m.awayTeamId)
-        : null;
+        : (_selectedType == 'Önemli An' && _photoTeamId.isNotEmpty
+              ? _photoTeamId
+              : null);
     MatchMediaModel media(String url) => MatchMediaModel(
       id: '',
       matchId: m.id,
@@ -3339,9 +3387,15 @@ final Map<String, int> _mediaSectionByMatch = {};
 /// fotoğraf silme düğmesi yalnız Fotoğraflar'da görünür.
 final _mediaShownSection = ValueNotifier<int>(0);
 
+/// Fotoğraflar sekmesindeki takım süzgeci maç başına (null: Tümü,
+/// [_kMixedPhotos]: takımsız). "Medya Ekle" bu takımla açılır.
+final Map<String, String?> _photoTeamByMatch = {};
+const _kMixedPhotos = '_mixed';
+
 class _HighlightsTabViewState extends State<_HighlightsTabView> {
-  /// null: tümü; aksi hâlde takım id'si.
-  String? _teamFilter;
+  /// null: tümü; [_kMixedPhotos]: takımsız; aksi hâlde takım id'si.
+  String? get _teamFilter => _photoTeamByMatch[widget.match.id];
+  set _teamFilter(String? v) => _photoTeamByMatch[widget.match.id] = v;
 
   @override
   void initState() {
@@ -3532,10 +3586,64 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
           switcher,
           for (final a in albums) _albumCard(context, a),
         ];
+        final m = widget.match;
+        bool isTeam(MatchMediaModel p) =>
+            p.teamId == m.homeTeamId || p.teamId == m.awayTeamId;
+        final homeCount = photos.where((p) => p.teamId == m.homeTeamId).length;
+        final awayCount = photos.where((p) => p.teamId == m.awayTeamId).length;
+        final mixedCount = photos.length - homeCount - awayCount;
+        // Yükleyebilen her zaman görür (takım seçip Medya Ekle der);
+        // izleyen yalnız takımlı fotoğraf varsa.
+        final canAdd = session.canManageLeague(m.leagueId) ||
+            session.regionsInSeason(m.seasonId).isNotEmpty ||
+            session.teamId == m.homeTeamId ||
+            session.teamId == m.awayTeamId;
+        final showFilter = homeCount > 0 || awayCount > 0 || canAdd;
+        // Süzgeçteki seçim bu maçın takımı değilse (eski kayıt) Tümü.
+        final f = _teamFilter;
+        final filter =
+            f == null ||
+                f == _kMixedPhotos ||
+                f == m.homeTeamId ||
+                f == m.awayTeamId
+            ? f
+            : null;
+        final shown = filter == null
+            ? photos
+            : filter == _kMixedPhotos
+            ? photos.where((p) => !isTeam(p)).toList()
+            : photos.where((p) => p.teamId == filter).toList();
+        final filterBar = !showFilter
+            ? null
+            : SizedBox(
+                height: 48,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                  children: [
+                    _filterChip('Tümü', photos.length, null),
+                    if (m.homeTeamId.isNotEmpty)
+                      _filterChip(
+                        shortTeamName(widget.homeName),
+                        homeCount,
+                        m.homeTeamId,
+                      ),
+                    if (m.awayTeamId.isNotEmpty)
+                      _filterChip(
+                        shortTeamName(widget.awayName),
+                        awayCount,
+                        m.awayTeamId,
+                      ),
+                    if (mixedCount > 0 || canAdd)
+                      _filterChip('Karışık', mixedCount, _kMixedPhotos),
+                  ],
+                ),
+              );
         if (photos.isEmpty) {
           return Column(
             children: [
               ...header,
+              ?filterBar,
               const Expanded(
                 child: Center(
                   child: Text(
@@ -3547,14 +3655,6 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
             ],
           );
         }
-
-        final m = widget.match;
-        final homeCount = photos.where((p) => p.teamId == m.homeTeamId).length;
-        final awayCount = photos.where((p) => p.teamId == m.awayTeamId).length;
-        final showFilter = homeCount > 0 || awayCount > 0;
-        final shown = _teamFilter == null
-            ? photos
-            : photos.where((p) => p.teamId == _teamFilter).toList();
 
         return Column(
           children: [
@@ -3585,35 +3685,15 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
                   ),
                 ),
               ),
-            if (showFilter)
-              SizedBox(
-                height: 48,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-                  children: [
-                    _filterChip('Tümü', photos.length, null),
-                    if (homeCount > 0)
-                      _filterChip(
-                        shortTeamName(widget.homeName),
-                        homeCount,
-                        m.homeTeamId,
-                      ),
-                    if (awayCount > 0)
-                      _filterChip(
-                        shortTeamName(widget.awayName),
-                        awayCount,
-                        m.awayTeamId,
-                      ),
-                  ],
-                ),
-              ),
+            ?filterBar,
             Expanded(
               child: shown.isEmpty
-                  ? const Center(
+                  ? Center(
                       child: Text(
-                        'Bu takım için fotoğraf yok.',
-                        style: TextStyle(color: Colors.white60),
+                        filter == _kMixedPhotos
+                            ? 'Karışık fotoğraf yok.'
+                            : 'Bu takım için fotoğraf yok.',
+                        style: const TextStyle(color: Colors.white60),
                       ),
                     )
                   : GridView.builder(
@@ -3682,7 +3762,13 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
   }
 
   Widget _filterChip(String label, int count, String? teamId) {
-    final on = _teamFilter == teamId;
+    final f = _teamFilter;
+    final m = widget.match;
+    final cur =
+        f == null || f == _kMixedPhotos || f == m.homeTeamId || f == m.awayTeamId
+        ? f
+        : null;
+    final on = cur == teamId;
     return Padding(
       padding: const EdgeInsets.only(right: 8),
       child: ChoiceChip(
