@@ -1,5 +1,6 @@
 import 'core/widgets/keyboard_inset_guard.dart';
 import 'core/widgets/app_snack_messenger.dart';
+import 'core/widgets/match_photo_uploads.dart';
 import 'core/services/screen_trail.dart';
 import 'core/services/keyboard_dismiss_observer.dart';
 import 'core/app_navigator.dart';
@@ -535,7 +536,14 @@ class _MyAppState extends State<MyApp> {
                         ? const EdgeInsets.only(bottom: 24)
                         : EdgeInsets.zero,
                     child: AppNameBand(
-                      child: ErrorRecoveryOverlay(child: child),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          ErrorRecoveryOverlay(child: child),
+                          // Maç fotoğrafları arka planda yüklenirken şerit.
+                          const MatchPhotoUploadStrip(),
+                        ],
+                      ),
                     ),
                   ),
                 ),
