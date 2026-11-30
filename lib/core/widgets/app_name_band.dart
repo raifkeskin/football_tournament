@@ -9,7 +9,6 @@ import '../services/active_tournament.dart';
 import '../services/app_session.dart';
 import '../services/app_settings.dart';
 import '../services/follows.dart';
-import '../services/menu_v2.dart';
 import '../services/season_category.dart';
 import 'admin_page.dart';
 import 'app_logo.dart';
@@ -849,18 +848,16 @@ class LeagueSwitchButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isAdmin = AppSession.of(context).value.isAdmin;
     return ListenableBuilder(
       listenable: Listenable.merge([
         ActiveTournament.myLeagues,
         LeagueSwitchScope.enabled,
-        AppSettings.menuV2Enabled,
       ]),
       builder: (context, _) {
-        // Yeni menüde turnuva seçimi yan menüde: bantta ad yalnız bilgi.
+        // Yalnız Ana Sayfa'da (enabled) ve 2+ turnuvada. Yeni menüde de
+        // açık (2026-12-01): seçim hem menüden hem banttan, aynı liste.
         if (ActiveTournament.myLeagues.value.length < 2 ||
-            !LeagueSwitchScope.enabled.value ||
-            MenuV2.on(isAdmin: isAdmin)) {
+            !LeagueSwitchScope.enabled.value) {
           return const SizedBox.shrink();
         }
         return GestureDetector(
@@ -1527,7 +1524,6 @@ class _TournamentBand extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isAdmin = AppSession.of(context).value.isAdmin;
-    final menuV2 = MenuV2.on(isAdmin: isAdmin);
     // Solda menü düğmesi: zil menüdeyse bantta yok, okunmamış varsa düğme
     // zil + sayı kapsülü olur (yer sabit: sayı gelince ad kaymaz).
     final menuButtonLeft =
@@ -1598,7 +1594,7 @@ class _TournamentBand extends StatelessWidget {
                 onTap: () {
                   if (leading == null &&
                       ActiveTournament.myLeagues.value.length > 1 &&
-                      !menuV2) {
+                      LeagueSwitchScope.enabled.value) {
                     showLeagueSwitcher();
                   }
                 },
