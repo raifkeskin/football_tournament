@@ -130,6 +130,17 @@ class ActiveTournament {
   /// Üst üste gelen refresh çağrılarında yalnızca sonuncusu uygulanır.
   static int _generation = 0;
 
+  /// Giriş yapmış kişinin turnuva listesi bu oturumda sunucudan okunabildi
+  /// mi. Okunamadıysa (girişte anlık bağlantı / oturum gecikmesi) liste boş
+  /// kalıyor, tema dolu olduğu için de yeniden denenmiyordu: seçici hiç
+  /// açılmıyordu (2026-11-30, Erol Sancaklı). Okunamazsa kademeli yeniden
+  /// denenir; uygulama öne gelince de bir kez daha.
+  static String? _leaguesLoadedFor;
+  static int _retries = 0;
+  static bool get _leaguesLoaded =>
+      _leaguesLoadedFor != null &&
+      _leaguesLoadedFor == _sb.auth.currentUser?.id;
+
   static SupabaseClient get _sb => Supabase.instance.client;
 
   /// Giriş yapmış (misafir olmayan) kullanıcı mı.
@@ -172,6 +183,10 @@ class ActiveTournament {
   /// uygulama kapatılana kadar eski kalıyordu.
   static void _onForeground() {
     if (!AppActivity.foreground.value) return;
+    if (_isRealUser && !_leaguesLoaded) {
+      refresh();
+      return;
+    }
     final id = currentLeagueId.value;
     if (id == null || id.isEmpty) return;
     final now = DateTime.now();
@@ -216,7 +231,11 @@ class ActiveTournament {
       if (_isRealUser) {
         final uid = _sb.auth.currentUser!.id;
         final raw = await _loadMyLeagues();
-        if (gen == _generation) _setLeagues(raw);
+        if (gen == _generation) {
+          _setLeagues(raw);
+          _leaguesLoadedFor = uid;
+          _retries = 0;
+        }
         // Seçim kararları kapıdan geçmiş listeyle (kapı kapalıyken
         // basketbol turnuvası açılışta seçilmez).
         final choices = _gated(raw);
@@ -259,9 +278,19 @@ class ActiveTournament {
     } catch (e) {
       debugPrint('Turnuva teması belirlenemedi: $e');
       // Bağlantı hatası: bant genel kimlikte kalmasın, bir kez yeniden dene.
-      Future<void>.delayed(const Duration(seconds: 6), () {
-        if (gen == _generation && theme.value == null) refresh();
-      });
+      // Liste okunamadıysa da (tema dolu olsa bile) yeniden denenir:
+      // 3, 6, 12, 24 sn; sonra uygulama öne gelince.
+      final listMissing = _isRealUser && !_leaguesLoaded;
+      if (theme.value == null || (listMissing && _retries < 4)) {
+        final wait = Duration(seconds: 3 << _retries);
+        if (listMissing) _retries++;
+        Future<void>.delayed(wait, () {
+          if (gen != _generation) return;
+          if (theme.value == null || (_isRealUser && !_leaguesLoaded)) {
+            refresh();
+          }
+        });
+      }
     }
   }
 
@@ -321,7 +350,10 @@ class ActiveTournament {
 
     try {
       final choices = await _loadMyLeagues(guest: !realUser);
-      if (gen == _generation) _setLeagues(choices);
+      if (gen == _generation) {
+        _setLeagues(choices);
+        if (realUser) _leaguesLoadedFor = _sb.auth.currentUser?.id;
+      }
     } catch (e) {
       debugPrint('Turnuva seçici listesi güncellenemedi: $e');
     }
