@@ -38,6 +38,9 @@ class _AttendanceCardState extends State<AttendanceCard> {
   _Summary? _s;
   bool _busy = false;
 
+  /// Cevap verilmişse Geliyorum / Gelemiyorum gizlidir; "Değiştir" açar.
+  bool _changing = false;
+
   /// Yanıt verdiyse kart küçük satıra iner; dokununca açılır.
   bool _expanded = false;
 
@@ -157,6 +160,12 @@ class _AttendanceCardState extends State<AttendanceCard> {
         ),
       ),
     );
+  }
+
+  /// Kendi cevabı: kaydedilince seçenekler yeniden gizlenir.
+  Future<void> _answer(String playerId, String status) async {
+    await _set(playerId, status);
+    if (mounted) setState(() => _changing = false);
   }
 
   Future<void> _set(String playerId, String? status) => _run(() async {
@@ -337,7 +346,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
         _title(closed: s.closed),
         const SizedBox(height: 10),
         _Counts(summary: s),
-        if (canAnswer) ...[
+        if (canAnswer && (me.status == null || _changing)) ...[
           const SizedBox(height: 12),
           Row(
             children: [
@@ -346,7 +355,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
                   'Geliyorum',
                   kAdminAccent,
                   me.status == 'yes',
-                  () => _set(me.id, 'yes'),
+                  () => _answer(me.id, 'yes'),
                 ),
               ),
               const SizedBox(width: 8),
@@ -355,7 +364,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
                   'Gelemiyorum',
                   kAdminDanger,
                   me.status == 'no',
-                  () => _set(me.id, 'no'),
+                  () => _answer(me.id, 'no'),
                 ),
               ),
             ],
@@ -371,6 +380,16 @@ class _AttendanceCardState extends State<AttendanceCard> {
                 onTap: _showList,
               ),
             ),
+            if (canAnswer && me.status != null && !_changing) ...[
+              const SizedBox(width: 8),
+              Expanded(
+                child: _button(
+                  label: 'Değiştir',
+                  icon: Icons.edit_rounded,
+                  onTap: () => setState(() => _changing = true),
+                ),
+              ),
+            ],
             if (s.canManage) ...[
               const SizedBox(width: 8),
               Expanded(
@@ -496,7 +515,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
                 style: const TextStyle(fontWeight: FontWeight.w800),
               ),
             )
-          : OutlinedButton.icon(
+          : OutlinedButton(
               onPressed: _busy ? null : onTap,
               style: OutlinedButton.styleFrom(
                 foregroundColor: kAdminAccent,
@@ -506,12 +525,19 @@ class _AttendanceCardState extends State<AttendanceCard> {
                   borderRadius: BorderRadius.circular(10),
                 ),
               ),
-              icon: Icon(icon, size: 17),
-              label: FittedBox(
+              child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(
-                  label,
-                  style: const TextStyle(fontWeight: FontWeight.w800),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 17),
+                    const SizedBox(width: 6),
+                    Text(
+                      label,
+                      maxLines: 1,
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ],
                 ),
               ),
             ),

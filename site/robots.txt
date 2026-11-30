@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /katilim
+Disallow: /teklif
+Disallow: /sozlesme
+Disallow: /instagram-baglandi
+Sitemap: https://ligmasasi.com/sitemap.xml

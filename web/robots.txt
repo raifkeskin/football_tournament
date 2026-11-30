@@ -1,0 +1,4 @@
+# yonetim.ligmasasi.com (web uygulaması) arama motorlarında listelenmez;
+# tanıtım ligmasasi.com'da.
+User-agent: *
+Disallow: /

@@ -428,3 +428,13 @@ Uygulamada yapılan ve panele de dokunan değişiklikler buraya yazılır. Kulla
 - **İstisna sınırı 2026: 5,3 milyon TL** (kullanıcı teyit etti; yakın vadede aşılması beklenmiyor).
 - **Kapalı altyapı:** önce kod kurulur, kapı kapalı; açmak sürüm gerektirmez (önizleme: https://claude.ai/artifact/UZNvxuXvs79qbqVwiJPYVe). Apple ilk ürünü yeni derlemeyle incelemeye ister → demo hesabı deneme listesinde.
 - **Muhasebeciye sorulacak:** Apple/Google'a fatura gerekip gerekmediği; sınır aşılırsa ne olacağı.
+
+## 42. Veli hesabı: 18 yaş altı futbolcunun anketini veli cevaplasın — TASARIM AŞAMASI (2026-11-30)
+- **İstek:** Telefonu olmayan 18 yaş altı futbolcunun katılım anketini (ve izinlerini) veli kendi ana sayfasında görüp cevaplayabilsin.
+- **A — uygulamasız yol (düşük maliyet, önce bu):** futbolcu kaydına "Veli telefonu"; ankette WhatsApp düğmesi çocuğun telefonu yoksa kişisel bağlantıyı (ligmasasi.com/katilim) veliye gönderir. Eksik: veliye kendiliğinden bildirim yok.
+- **B — veli hesabı (orta maliyet):** Kayıt Ol'da "Veli" rolü; "Çocuğumu Bağla" → bağlantıyı takım sorumlusu onaylar (bir velinin birden çok çocuğu, bir çocuğun iki velisi olabilir). Veli ana sayfasında çocuk kartı: sıradaki maç + Geliyor/Gelemiyor, geçen maç. Anket açılınca veliye de push (push_players_only kuralına veli istisnası). Sorumlunun listesinde "Veli: Ayşe K. cevapladı".
+- **Hukuk bağlantısı:** not 35'teki veli onayı (KVKK, foto/video, sağlık beyanı) aynı veli hesabından verilir; avukat cevabı bekleniyor. Mağaza beyanları (çocuk verisi) güncellenecek.
+- **Tasarım önizlemesi:** https://claude.ai/artifact/G9sNkRoFDcsiMYzGP6BkkP — A tek büyük "Çocuğum" kartı, B çocuk hapları (çok çocuklu veli), C "Senden Beklenenler" listesi (anket + izin + sağlık beyanı), D sorumlu tarafı (cevabı kim verdi, veliye WhatsApp, bağlantı talebi).
+- **Kararlar (2026-11-30):** tasarım **C** ("Senden Beklenenler" listesi). Çocuğun telefonu varsa anketi çocuk cevaplar, veli onaylar ya da değiştirir; telefonu yoksa veli doğrudan cevaplar. Alt yaş kategorilerinde kurucu / takım sorumlusu futbolcu kaydına **futbolcu telefonu (varsa), anne telefonu, baba telefonu** ayrı ayrı girer; anne-baba yoksa **vasi adı + vasi telefonu** kullanılır. Numarayı kurucu/sorumlu girdiği için veli o numarayla girince çocuk kendiliğinden bağlanır (ayrı bağlantı onayı yok). İkisine de ayrı bildirim; hangisi önce onaylarsa geçerli, son cevap geçerli.
+- **Açık sorular:** veli hiç onaylamazsa sorumlu çocuğun cevabını sayar mı (öneri: sayar, sarı "onay bekliyor" görünür); velinin hesabı yoksa ilk davet SMS mi WhatsApp mı; 18'ini dolduran futbolcuda veli akışı kendiliğinden kapanır.
+- **Eski sürüm:** veli kartı yalnız yeni sürümde; eski sürümde sorumlu WhatsApp bağlantısıyla devam eder.
