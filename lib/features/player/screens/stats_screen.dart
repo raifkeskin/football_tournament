@@ -873,8 +873,9 @@ class _StatsTabsState extends State<_StatsTabs> {
   }
 }
 
-/// Kategori şeridi: kenardan kenara eşit bölmeler (3B ikon + ad); seçili
-/// bölme beyaz hap. Kaydırma yok, en çok 4 kategori.
+/// Kategori şeridi: kenardan kenara eşit bölmeler (3B ikon + ad); zemin
+/// turnuva renginin koyusu, seçili bölme turnuva renginde hap. Kaydırma yok,
+/// en çok 4 kategori.
 class _CategoryStrip extends StatelessWidget {
   const _CategoryStrip({
     required this.categories,
@@ -888,13 +889,21 @@ class _CategoryStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final accent = _accent;
+    final onAccent = _onAccent(accent);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      decoration: const BoxDecoration(
-        color: Color(0xFF172033),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.lerp(accent, _ink, 0.62)!,
+            Color.lerp(accent, _ink, 0.80)!,
+          ],
+        ),
         border: Border(
-          top: BorderSide(color: Color(0xFF2A3446)),
-          bottom: BorderSide(color: Color(0xFF2A3446)),
+          bottom: BorderSide(color: accent.withValues(alpha: 0.35)),
         ),
       ),
       child: Row(
@@ -913,7 +922,7 @@ class _CategoryStrip extends StatelessWidget {
                     height: 52,
                     padding: const EdgeInsets.symmetric(horizontal: 2),
                     decoration: BoxDecoration(
-                      color: i == selected ? Colors.white : Colors.transparent,
+                      color: i == selected ? accent : Colors.transparent,
                       borderRadius: BorderRadius.circular(10),
                       boxShadow: i == selected
                           ? const [
@@ -938,8 +947,8 @@ class _CategoryStrip extends StatelessWidget {
                             style: _kCond(
                               12.5,
                               color: i == selected
-                                  ? _ink
-                                  : const Color(0xFFCBD5E1),
+                                  ? onAccent
+                                  : Colors.white.withValues(alpha: 0.85),
                               w: i == selected
                                   ? FontWeight.w900
                                   : FontWeight.w700,
@@ -1430,7 +1439,9 @@ class _PlayerAvatar extends StatelessWidget {
 // lider yeşil zeminde; 4-10 sade satırlar. Paylaşım afişleriyle aynı dil.
 // ---------------------------------------------------------------------------
 
-const _lime = Color(0xFFA3E635);
+/// Turnuva vurgusu üstünde okunur yazı rengi.
+Color _onAccent(Color c) =>
+    c.computeLuminance() > 0.45 ? const Color(0xFF0B1220) : Colors.white;
 const _ink = Color(0xFF0B1220);
 
 TextStyle _kCond(
@@ -1649,25 +1660,34 @@ class _KingTopCard extends StatelessWidget {
   /// Kart; [cut] doluysa fotoğraf yuvası boş kalır (dekupe üstte çizilir).
   Widget _body(String? cut) {
     final h = leader ? 104.0 : 80.0;
-    final ink = leader ? _ink : Colors.white;
+    const ink = Colors.white;
     final played = row.stats.matchesPlayed;
+    final accent = _accent;
+    // Koyu kart; liderde fotoğrafın arkasında turnuva renginde ışıma.
     return Container(
       height: h,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14),
         gradient: leader
-            ? const LinearGradient(
-                colors: [Color(0xFF84CC16), _lime, Color(0xFFD9F99D)],
+            ? RadialGradient(
+                center: const Alignment(-0.64, 0.4),
+                radius: 2.9,
+                colors: [
+                  accent.withValues(alpha: 0.55),
+                  accent.withValues(alpha: 0.12),
+                  _ink,
+                ],
+                stops: const [0, 0.38, 0.70],
               )
             : null,
-        color: leader ? null : _card,
-        border: leader
-            ? null
-            : Border.all(
-                color: isMe ? _accent : const Color(0xFF334155),
-                width: isMe ? 1.5 : 1,
-              ),
+        color: leader ? null : const Color(0xFF0F172A),
+        border: Border.all(
+          color: leader || isMe
+              ? accent.withValues(alpha: leader ? 0.45 : 1)
+              : accent.withValues(alpha: 0.30),
+          width: isMe && !leader ? 1.5 : 1,
+        ),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1693,9 +1713,9 @@ class _KingTopCard extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.end,
                     children: [
                       if (leader)
-                        const Icon(
+                        Icon(
                           Icons.workspace_premium_rounded,
-                          color: _ink,
+                          color: accent,
                           size: 22,
                         ),
                       _KingPhoto(
@@ -1704,9 +1724,9 @@ class _KingTopCard extends StatelessWidget {
                         width: leader ? 74 : 60,
                         height: leader ? 76 : 70,
                         fill: leader
-                            ? _ink.withValues(alpha: 0.2)
+                            ? Colors.white.withValues(alpha: 0.10)
                             : const Color(0xFF334155),
-                        textColor: leader ? _ink : Colors.white70,
+                        textColor: Colors.white70,
                       ),
                     ],
                   ),
@@ -1721,13 +1741,13 @@ class _KingTopCard extends StatelessWidget {
                 if (leader)
                   Text(
                     category.crown,
-                    style: _kCond(12, color: _ink, w: FontWeight.w800),
+                    style: _kCond(12, color: accent, w: FontWeight.w800),
                   ),
                 if (leader) const SizedBox(height: 3),
                 _kName(
                   name,
                   leader ? 22 : 20,
-                  first: leader ? _ink : const Color(0xFFCBD5E1),
+                  first: const Color(0xFFCBD5E1),
                   last: ink,
                 ),
                 const SizedBox(height: 4),
@@ -1745,7 +1765,7 @@ class _KingTopCard extends StatelessWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            color: leader ? _ink : _muted,
+                            color: _muted,
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
                           ),
@@ -1759,19 +1779,23 @@ class _KingTopCard extends StatelessWidget {
           if (leader)
             Container(
               width: 80,
-              color: _ink,
               alignment: Alignment.center,
+              decoration: BoxDecoration(
+                border: Border(
+                  left: BorderSide(color: accent.withValues(alpha: 0.35)),
+                ),
+              ),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Text(
                     '${row.value}',
-                    style: _kCond(44, color: _lime, w: FontWeight.w900),
+                    style: _kCond(44, color: accent, w: FontWeight.w900),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     category.unit.trUpper,
-                    style: _kCond(11, color: _lime, w: FontWeight.w700),
+                    style: _kCond(11, color: accent, w: FontWeight.w700),
                   ),
                   if (played > 0) ...[
                     const SizedBox(height: 4),
@@ -1793,22 +1817,23 @@ class _KingTopCard extends StatelessWidget {
               margin: const EdgeInsets.fromLTRB(4, 8, 10, 8),
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: _lime,
+                color: accent.withValues(alpha: 0.14),
                 borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: accent.withValues(alpha: 0.45)),
               ),
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Text(
                     '${row.value}',
-                    style: _kCond(30, color: _ink, w: FontWeight.w900),
+                    style: _kCond(30, color: accent, w: FontWeight.w900),
                   ),
                   if (played > 0) ...[
                     const SizedBox(height: 3),
                     Text(
                       '$played maçta',
-                      style: const TextStyle(
-                        color: _ink,
+                      style: TextStyle(
+                        color: accent,
                         fontSize: 10.5,
                         fontWeight: FontWeight.w600,
                       ),
@@ -1924,14 +1949,14 @@ class _KingListRow extends StatelessWidget {
             decoration: BoxDecoration(
               color: _card,
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: _lime),
+              border: Border.all(color: _accent.withValues(alpha: 0.45)),
             ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Text(
                   '${row.value}',
-                  style: _kCond(22, color: _lime, w: FontWeight.w900),
+                  style: _kCond(22, color: _accent, w: FontWeight.w900),
                 ),
                 if (row.stats.matchesPlayed > 0) ...[
                   const SizedBox(height: 2),
