@@ -861,10 +861,14 @@ select coalesce(json_agg(x), '[]') from (
          m.league_id, k.moment_type
     from public.key_moments k
     join public.matches m on m.id = k.match_id
-   where k.status = 'approved' and k.clip_url is null and k.clip_tries < {tries}
+   where (k.status = 'approved'
+          -- 2026-12-01: yüksek güvenli bekleyen anın MP4'ü onay beklemeden
+          -- (sorumlu onaylayınca hemen görünür; onaylanmazsa 7 günde silinir).
+          or (k.status = 'pending' and k.confidence = 'high'))
+     and k.clip_url is null and k.clip_tries < {tries}
      and k.video_id !~ '^http'
      and k.created_at > now() - interval '21 days'
-   order by k.created_at desc
+   order by (k.status = 'approved') desc, k.created_at desc
    limit 20) x
 """
 
@@ -921,7 +925,8 @@ def clean_moment_clips():
 
 
 def moment_clips(limit=4):
-    """Onaylı önemli anların MP4'leri (yatay + yazısız hikâye); doğrudan
+    """Onaylı ve yüksek güvenli bekleyen önemli anların MP4'leri (yatay +
+    yazısız hikâye); doğrudan
     key_moments.clip_url / story_url'e yazılır (bekleme alanı yok)."""
     clean_moment_clips()
     try:
