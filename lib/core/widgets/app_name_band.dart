@@ -901,10 +901,13 @@ class LeagueSwitchButton extends StatelessWidget {
 Future<void> showLeagueSwitcher() async {
   final nav = appNavigatorKey.currentState;
   final box = _bandKey.currentContext?.findRenderObject() as RenderBox?;
-  if (nav == null ||
-      box == null ||
-      _switcherOpen.value ||
-      !LeagueSwitchScope.enabled.value) {
+  // Liste açıkken banda yeniden dokunmak listeyi kapatır (seçim yok).
+  if (_switcherOpen.value) {
+    final r = _switcherRoute;
+    if (r != null && r.isCurrent) r.navigator?.pop();
+    return;
+  }
+  if (nav == null || box == null || !LeagueSwitchScope.enabled.value) {
     return;
   }
   // Liste gezginin katmanında çizilir; gezgin bandın altından başladığı
