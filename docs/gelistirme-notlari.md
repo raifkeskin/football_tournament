@@ -452,3 +452,17 @@ Uygulamada yapılan ve panele de dokunan değişiklikler buraya yazılır. Kulla
   - **Herkese açık link** (ligmasasi.com/kura/<id>): kayıtsız izleyici tarayıcıdan izler. Maliyeti düşük-orta. Yeni sayfaya `?v=` eklenmeli (hosting önbelleği 1 saat).
   - Turnuva sahibine tek sayfalık "Kura yayını nasıl yapılır" rehberi (OBS + Instagram adımları).
 - **Sıra:** web'de canlı kura görünümünün tasarımı sonraki konuşmada detaylandırılacak (önizleme → onay → kod).
+
+## 44. Önemli an / gol videoları: 50+ turnuvada MP4 planı — KISMEN YAPILDI (2026-12-01)
+- **Yapıldı (release):**
+  - Onaylanmamış önemli anların MP4'leri siliniyor (reddedilen, 7 günden eski bekleyen, yayını maçtan kaldırılmış). Onaylılar kalır; yalnız `moments/` dosyaları silinir (bir an gol dosyasını gösterebiliyor).
+  - Yeni MP4'ler küçük: yatay 720p 3 Mbps, hikâye 1080×1920 4 Mbps (20 sn ≈ 7-10 MB; önce ~20 MB).
+  - Yüksek güvenli bekleyen anların MP4'ü onay beklemeden hazırlanır; sorumlu onaylayınca hemen görünür.
+- **Ölçüm (2026-12-01):** `clips` kovası ~7,4 GB (goller 6,3 GB, anlar 770 MB); maç başı ~300 MB. 50 turnuva tahmini: ayda ~500 GB depolama, haftada ~4 TB izlenme trafiği. Asıl maliyet trafik.
+- **Sırada (onay bekliyor):**
+  - **Kartta MP4 durumu:** onay sayfasında "MP4 hazırlanıyor / hazır / hazırlanamadı"; İzle hazırsa MP4'ü oynatır.
+  - **Kesiti kaydır + yeniden oluştur:** Düzenle penceresinde başlangıç/bitiş için −5 / +5 sn; kaydedince eski MP4 silinir, yeni kesit bir sonraki çalışmada hazırlanır (YouTube önizlemesiyle kontrol).
+  - **Faz 3 — Cloudflare R2:** yeni MP4'ler R2'ye (izlenme trafiği ücretsiz), eskiler bir kerelik taşınır; eski sürümler eski adresi okuduğu için bir süre iki yerde. ~10 turnuvaya gelmeden.
+  - **Faz 4 — bulutta üretim:** Mac yerine kuyruklu bulut işçisi (ffmpeg), maç bitince sıraya girer, paralel üretim; Mac yedek. ~20+ turnuvada.
+  - **Faz 5 — saklama kuralı:** biten sezonda gol + onaylı an videoları kalır; pasif turnuvada 1 yıl sonra düşük kaliteye inme ya da yalnız YouTube bağlantısı (karar kullanıcıda).
+  - **Faz 6 — paket bazlı kota:** ücretsiz pakette yalnız gol MP4'ü, ücretli pakette önemli anlar da ya da maç başı MP4 sınırı (gelir modeliyle, not 41).
