@@ -17,6 +17,8 @@ Future<void> openLivePitch(
   void Function(BuildContext context)? onSummary,
   Future<void> Function(BuildContext context, String teamId, String playerId)?
   onMoments,
+  Future<void> Function(BuildContext context, String action)? onPhase,
+  VoidCallback? onOpenRoster,
 }) => Navigator.of(context).push(
   MaterialPageRoute<void>(
     fullscreenDialog: true,
@@ -28,6 +30,8 @@ Future<void> openLivePitch(
       awayColor: awayColor ?? const Color(0xFF3B82F6),
       onMoments: onMoments,
       onSummary: onSummary,
+      onPhase: onPhase,
+      onOpenRoster: onOpenRoster,
     ),
   ),
 );
@@ -41,7 +45,15 @@ class _LivePitchScreen extends StatefulWidget {
     required this.awayColor,
     this.onMoments,
     this.onSummary,
+    this.onPhase,
+    this.onOpenRoster,
   });
+
+  /// Maç akışı (İY / 2. yarı / maç sonu); verilmezse düğme yok.
+  final Future<void> Function(BuildContext context, String action)? onPhase;
+
+  /// "Esame Gir": tam ekran kapanır, Kadro sekmesi açılır.
+  final VoidCallback? onOpenRoster;
 
   /// Maç özeti: Detay sekmesiyle aynı görünüm (verilmezse sade liste).
   final void Function(BuildContext context)? onSummary;
@@ -387,7 +399,12 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
                 ),
           ]..sort((a, b) => _jersey(a.number).compareTo(_jersey(b.number)));
           return builder(
-            _LiveSide(teamId: teamId, layout: layout, bench: bench),
+            _LiveSide(
+              teamId: teamId,
+              layout: layout,
+              bench: bench,
+              noRoster: rs.hasData && rosters.isEmpty,
+            ),
           );
         },
       ),
@@ -419,42 +436,6 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  /// Ad boyu: A− / A+ (yalnız bu tam ekran; seçim cihazda kalır).
-  Widget _nameSizeButtons() {
-    Widget btn(String t, int d) {
-      final next = _nameLevel + d;
-      final on = next >= _minLevel && next <= _maxLevel;
-      return InkWell(
-        borderRadius: BorderRadius.circular(8),
-        onTap: on ? () => _setNameLevel(next) : null,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          child: Text(
-            t,
-            style: TextStyle(
-              color: on ? Colors.white : Colors.white24,
-              fontWeight: FontWeight.w900,
-              fontSize: d > 0 ? 15 : 12.5,
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      margin: const EdgeInsets.only(left: 4),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.white12),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [btn('A−', -1), btn('A+', 1)],
       ),
     );
   }
@@ -498,116 +479,286 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
     );
   }
 
-  Widget _topBar() {
+  /// Takım rengi üstünde okunur yazı rengi.
+  Color _onColor(Color c) =>
+      c.computeLuminance() > 0.6 ? const Color(0xFF0B1220) : Colors.white;
+
+  bool _phaseBusy = false;
+
+  Future<void> _runPhase(String action) async {
+    final run = widget.onPhase;
+    if (run == null || _phaseBusy) return;
+    setState(() => _phaseBusy = true);
+    try {
+      await run(context, action);
+    } finally {
+      if (mounted) setState(() => _phaseBusy = false);
+    }
+  }
+
+  /// Skor altındaki devre / dakika yazısı.
+  String _periodLabel() {
+    final m = _m;
+    if (m.status == MatchStatus.halftime) return 'Devre Arası';
+    if (m.status != MatchStatus.live) {
+      return m.status == MatchStatus.finished ? 'Maç Sonu' : 'Başlamadı';
+    }
+    if (m.shootout != null) return 'Penaltılar';
+    if (m.extraTimeAt != null) return 'Uzatma';
+    final half = m.secondHalfAt == null ? '1. Y' : '2. Y';
+    if (!_tracksMinutes) return half;
     final mn = _minute;
+    if (mn == null) return half;
+    return "$half · ${mn.minute}${mn.added == null ? '' : '+${mn.added}'}'";
+  }
+
+  /// Üst bant (B): skor tam ortada; solda kapat, maç özeti, yazı boyu ve ev
+  /// sahibi; sağda deplasman ve sıradaki maç adımı. Yükseklik ekrana göre:
+  /// küçük telefonda 40, tablette 60 — sahaya yer kalır.
+  Widget _topBar() {
+    final short = MediaQuery.sizeOf(context).shortestSide;
+    final band = (short * 0.105).clamp(40.0, 60.0);
+    final iconBox = math.max(32.0, band - 10);
     final live = _m.status == MatchStatus.live;
-    String name(String n) => shortTeamName(n);
-    return SizedBox(
-      height: 44,
+    final next = widget.onPhase == null ? null : nextMatchFlowStep(_m);
+
+    Widget roundIcon({
+      required Widget child,
+      required String tip,
+      VoidCallback? onTap,
+      bool border = true,
+    }) => Tooltip(
+      message: tip,
+      child: SizedBox(
+        width: iconBox,
+        height: iconBox,
+        child: Material(
+          color: Colors.transparent,
+          shape: CircleBorder(
+            side: border
+                ? const BorderSide(color: Color(0xFF2C3446))
+                : BorderSide.none,
+          ),
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: Center(child: child),
+          ),
+        ),
+      ),
+    );
+
+    Widget team(String name, Color color, bool left) {
+      final fg = _onColor(color);
+      return ClipPath(
+        clipper: _SlantClipper(left: left),
+        child: Container(
+          color: color,
+          padding: EdgeInsets.only(left: left ? 18 : 10, right: left ? 10 : 18),
+          alignment: left ? Alignment.centerRight : Alignment.centerLeft,
+          child: Text(
+            shortTeamName(name),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: left ? TextAlign.right : TextAlign.left,
+            style: TextStyle(
+              color: fg,
+              fontWeight: FontWeight.w800,
+              fontSize: math.max(14.0, band * 0.34),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final scoreW = band * 2.7;
+    return Container(
+      height: band,
+      color: const Color(0xFF0B1120),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          TextButton.icon(
-            onPressed: () => Navigator.pop(context),
-            icon: const Icon(Icons.close_rounded, color: Colors.white),
-            label: const Text(
-              'Tam ekranı kapat',
-              style: TextStyle(
-                color: Colors.white70,
-                fontWeight: FontWeight.w700,
-                fontSize: 12.5,
-              ),
-            ),
-          ),
-          TextButton.icon(
-            onPressed: () => widget.onSummary == null
-                ? _showSummary()
-                : widget.onSummary!(context),
-            icon: Icon(Icons.receipt_long_rounded, color: _accent, size: 18),
-            label: const Text(
-              'Maç özeti',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w800,
-                fontSize: 12.5,
-              ),
-            ),
-          ),
-          _nameSizeButtons(),
           Expanded(
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Flexible(
-                  child: Text(
-                    name(widget.homeName),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: TextAlign.right,
-                    style: const TextStyle(
+                const SizedBox(width: 4),
+                Center(
+                  child: roundIcon(
+                    tip: 'Tam ekranı kapat',
+                    border: false,
+                    onTap: () => Navigator.pop(context),
+                    child: const Icon(
+                      Icons.close_rounded,
                       color: Colors.white,
-                      fontWeight: FontWeight.w800,
+                      size: 22,
                     ),
                   ),
                 ),
-                Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 10),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    '${_m.homeScore} - ${_m.awayScore}',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w900,
+                const SizedBox(width: 4),
+                Center(
+                  child: roundIcon(
+                    tip: 'Maç özeti',
+                    onTap: () => widget.onSummary == null
+                        ? _showSummary()
+                        : widget.onSummary!(context),
+                    child: const Icon(
+                      Icons.receipt_long_rounded,
+                      color: Color(0xFFF87171),
+                      size: 18,
                     ),
                   ),
                 ),
-                Flexible(
-                  child: Text(
-                    name(widget.awayName),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
+                const SizedBox(width: 6),
+                Center(child: _nameSizeMenu(iconBox)),
+                const SizedBox(width: 6),
+                Expanded(child: team(widget.homeName, widget.homeColor, true)),
               ],
             ),
           ),
-          if (_tracksMinutes)
-            Padding(
-              padding: const EdgeInsets.only(right: 10),
-              child: ActionChip(
-                onPressed: _editMinute,
-                avatar: Icon(
-                  live ? Icons.timer_outlined : Icons.edit_outlined,
-                  size: 16,
-                  color: live ? _accent : Colors.white70,
-                ),
-                label: Text(
-                  mn == null
-                      ? 'Dakika'
-                      : "${mn.minute}${mn.added == null ? '' : '+${mn.added}'}'",
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
+          SizedBox(
+            width: scoreW,
+            child: InkWell(
+              onTap: _tracksMinutes && live ? _editMinute : null,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        '${_m.homeScore} – ${_m.awayScore}',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w900,
+                          fontSize: band * 0.5,
+                          height: 1.05,
+                        ),
+                      ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (live && _tracksMinutes) ...[
+                            Icon(
+                              Icons.edit_rounded,
+                              size: math.max(10.0, band * 0.22),
+                              color: _manualMinute != null
+                                  ? _accent
+                                  : const Color(0xFFF5C518),
+                            ),
+                            const SizedBox(width: 3),
+                          ],
+                          Text(
+                            _periodLabel(),
+                            style: TextStyle(
+                              color: _manualMinute != null
+                                  ? _accent
+                                  : const Color(0xFFF5C518),
+                              fontWeight: FontWeight.w800,
+                              fontSize: math.max(11.0, band * 0.25),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
-                ),
-                backgroundColor: Colors.white.withValues(alpha: 0.08),
-                side: BorderSide(
-                  color: _manualMinute != null ? _accent : Colors.white24,
                 ),
               ),
             ),
+          ),
+          Expanded(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: team(widget.awayName, widget.awayColor, false)),
+                if (next != null)
+                  Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: SizedBox(
+                        height: iconBox,
+                        child: FilledButton.icon(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: next.color,
+                            foregroundColor: Colors.white,
+                            shape: const StadiumBorder(),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          onPressed: _phaseBusy
+                              ? null
+                              : () => _runPhase(next.action),
+                          icon: _phaseBusy
+                              ? const SizedBox(
+                                  width: 14,
+                                  height: 14,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : Icon(next.icon, size: 16),
+                          label: Text(
+                            next.label,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: math.max(12.0, band * 0.28),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  const SizedBox(width: 8),
+              ],
+            ),
+          ),
         ],
+      ),
+    );
+  }
+
+  /// Yazı boyu (Aa): küçült / büyüt; seçim cihazda kalır.
+  Widget _nameSizeMenu(double box) {
+    return PopupMenuButton<int>(
+      tooltip: 'Yazı boyu',
+      color: const Color(0xFF1E2739),
+      onSelected: (d) => _setNameLevel(_nameLevel + d),
+      itemBuilder: (_) => [
+        PopupMenuItem(
+          value: 1,
+          enabled: _nameLevel < _maxLevel,
+          child: const Text(
+            'A+  Büyüt',
+            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+          ),
+        ),
+        PopupMenuItem(
+          value: -1,
+          enabled: _nameLevel > _minLevel,
+          child: const Text(
+            'A−  Küçült',
+            style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+          ),
+        ),
+      ],
+      child: Container(
+        width: box,
+        height: box,
+        alignment: Alignment.center,
+        decoration: const ShapeDecoration(
+          shape: CircleBorder(side: BorderSide(color: Color(0xFF2C3446))),
+        ),
+        child: const Text(
+          'Aa',
+          style: TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w900,
+            fontSize: 14,
+          ),
+        ),
       ),
     );
   }
@@ -668,10 +819,10 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
                 for (final p in locked)
                   _benchChip(ins, side.teamId, p, color, enabled: false),
                 if (side.bench.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 12),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
                     child: Text(
-                      'Yedek yok',
+                      side.noRoster ? 'Esame yok' : 'Yedek yok',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: Colors.white38, fontSize: 11),
                     ),
@@ -863,6 +1014,116 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
     });
   }
 
+  /// Esamesi girilmemiş takım: oyuncu yok; kart, asist ve değişiklik
+  /// girilemez. Gol oyuncusuz kaydedilir (oyuncu sonradan düzenlenir).
+  Widget _noRosterPanel(String teamId, String name, Color color) {
+    return Container(
+      color: Colors.black.withValues(alpha: 0.45),
+      padding: const EdgeInsets.all(12),
+      alignment: Alignment.center,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '${shortTeamName(name)} esamesi girilmedi',
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w800,
+                fontSize: 16,
+              ),
+            ),
+            const SizedBox(height: 6),
+            const SizedBox(
+              width: 260,
+              child: Text(
+                'Kart ve değişiklik girilemez. Gol oyuncusuz kaydedilir; '
+                'esame girilince golü düzenleyip oyuncu eklenebilir.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white70, fontSize: 12),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: color,
+                    foregroundColor: _onColor(color),
+                    shape: const StadiumBorder(),
+                  ),
+                  onPressed: _saving ? null : () => _rosterlessGoal(teamId),
+                  icon: const Icon(Icons.sports_soccer_rounded, size: 18),
+                  label: const Text(
+                    'Oyuncusuz Gol',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+                if (widget.onOpenRoster != null) ...[
+                  const SizedBox(width: 8),
+                  OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      side: const BorderSide(color: Colors.white70),
+                      shape: const StadiumBorder(),
+                    ),
+                    onPressed: () {
+                      Navigator.pop(context);
+                      widget.onOpenRoster!();
+                    },
+                    child: const Text(
+                      'Esame Gir',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _rosterlessGoal(String teamId) async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final id = await saveRosterlessGoal(
+        context,
+        _m,
+        teamId: teamId,
+        minute: _minute,
+      );
+      if (!mounted) return;
+      _lastTimer?.cancel();
+      final name = shortTeamName(
+        teamId == _m.homeTeamId ? widget.homeName : widget.awayName,
+      );
+      setState(() {
+        _saving = false;
+        _last = id == null ? null : (id: id, label: 'Gol · $name (oyuncusuz)');
+      });
+      _lastTimer = Timer(const Duration(seconds: 8), () {
+        if (mounted) setState(() => _last = null);
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            e is PostgrestException ? e.message : 'Kaydedilemedi: $e',
+          ),
+        ),
+      );
+    }
+  }
+
   Widget _pitchArea(MatchInsights ins, _LiveSide home, _LiveSide away) {
     _sideHome = home;
     _sideAway = away;
@@ -984,7 +1245,27 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
                 }
               }
             }
-            if (home.layout == null && away.layout == null) {
+            // Esamesiz takımın yarı sahası: oyuncusuz gol ve esame girişi.
+            for (final (side, left) in [(home, true), (away, false)]) {
+              if (!side.noRoster) continue;
+              children.add(
+                Positioned(
+                  left: left ? 0 : w / 2,
+                  width: w / 2,
+                  top: 0,
+                  bottom: 0,
+                  child: _noRosterPanel(
+                    side.teamId,
+                    left ? widget.homeName : widget.awayName,
+                    left ? widget.homeColor : widget.awayColor,
+                  ),
+                ),
+              );
+            }
+            if (home.layout == null &&
+                away.layout == null &&
+                !home.noRoster &&
+                !away.noRoster) {
               children.add(
                 const Center(
                   child: Text(
@@ -1489,12 +1770,43 @@ class _LiveSide {
     required this.teamId,
     required this.layout,
     required this.bench,
+    this.noRoster = false,
   });
 
   final String teamId;
   final _Layout? layout;
   final List<_PitchPlayer> bench;
+
+  /// Esamesi girilmemiş: yalnız oyuncusuz gol.
+  final bool noRoster;
 }
 
 /// Tam ekranda yer yeterli: oyuncu adları kısaltılmadan yazılır.
 String _fullName(String n) => n.trim().replaceAll(RegExp(r'\s+'), ' ');
+
+/// Takım bloğunun dış ucu eğik: ev sahibinde sol, deplasmanda sağ.
+class _SlantClipper extends CustomClipper<Path> {
+  const _SlantClipper({required this.left});
+  final bool left;
+
+  @override
+  Path getClip(Size size) {
+    const d = 12.0;
+    return left
+        ? (Path()
+            ..moveTo(d, 0)
+            ..lineTo(size.width, 0)
+            ..lineTo(size.width, size.height)
+            ..lineTo(0, size.height)
+            ..close())
+        : (Path()
+            ..moveTo(0, 0)
+            ..lineTo(size.width, 0)
+            ..lineTo(size.width - d, size.height)
+            ..lineTo(0, size.height)
+            ..close());
+  }
+
+  @override
+  bool shouldReclip(_SlantClipper old) => old.left != left;
+}
