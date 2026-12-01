@@ -9,7 +9,6 @@ import '../../core/services/whatsapp_share.dart';
 import '../../core/widgets/admin_page.dart';
 import '../../core/widgets/web_safe_image.dart';
 import '../auth/signup_gate.dart';
-import '../billing/premium_gate.dart';
 import 'goal_comments_sheet.dart';
 import 'week_goals_service.dart';
 
@@ -215,8 +214,6 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
 
   Future<void> _share(WeekGoal g) async {
     if (await signupGate(context)) return;
-    if (!mounted) return;
-    if (await premiumGate(context, PremiumFeature.goalVideoShare)) return;
     if (!mounted) return;
     _players[_index]?.pause();
     setState(() => _sheetOpen = true);
