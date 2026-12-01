@@ -92,5 +92,41 @@ class SeasonMatchSettings {
   static void invalidate(String seasonId) {
     _futures.remove(seasonId.trim());
     _cache.remove(seasonId.trim());
+    SeasonMotm.invalidate(seasonId);
+  }
+}
+
+/// Sezonda maçın adamı tutuluyor mu (`seasons.motm_tracked`). Sezon başına
+/// bir kez okunur; okunamazsa açık sayılır.
+class SeasonMotm {
+  SeasonMotm._();
+
+  static final Map<String, bool> _cache = {};
+  static final Map<String, Future<bool>> _futures = {};
+
+  static bool? cached(String seasonId) => _cache[seasonId.trim()];
+
+  static Future<bool> tracked(String seasonId) {
+    final sid = seasonId.trim();
+    if (sid.isEmpty) return Future.value(true);
+    return _futures.putIfAbsent(sid, () async {
+      try {
+        final r = await Supabase.instance.client
+            .from('seasons')
+            .select('motm_tracked')
+            .eq('id', sid)
+            .maybeSingle();
+        return _cache[sid] = r?['motm_tracked'] != false;
+      } catch (_) {
+        _futures.remove(sid);
+        return true;
+      }
+    });
+  }
+
+  /// Sezon formu kaydedilince.
+  static void invalidate(String seasonId) {
+    _cache.remove(seasonId.trim());
+    _futures.remove(seasonId.trim());
   }
 }

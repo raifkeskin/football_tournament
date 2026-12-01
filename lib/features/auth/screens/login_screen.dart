@@ -50,6 +50,7 @@ class GuestMode {
 
   static Future<void> set(bool value) async {
     chosen = value;
+    ActiveTournament.guestChosen = value;
     if (kIsWeb) {
       try {
         final prefs = await SharedPreferences.getInstance();
@@ -563,15 +564,6 @@ class _LoginScreenState extends State<LoginScreen> {
                           fontSize: 28,
                           fontWeight: FontWeight.w900,
                           fontStyle: FontStyle.italic,
-                          shadows: shadow,
-                        ),
-                      ),
-                      const Text(
-                        'Turnuvaların için giriş yap',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
                           shadows: shadow,
                         ),
                       ),

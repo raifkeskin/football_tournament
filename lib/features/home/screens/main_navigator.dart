@@ -22,6 +22,8 @@ import '../../team/screens/standings_list_screen.dart';
 import 'home_screen.dart';
 import '../../player/screens/profile_screen.dart';
 import '../../../core/widgets/app_name_band.dart';
+import '../../../core/widgets/notification_bell.dart';
+import '../../../core/services/notification_center.dart';
 import '../../../core/widgets/app_logo.dart';
 import '../../../core/design_flags.dart';
 import '../../../core/widgets/admin_page.dart';
@@ -36,6 +38,7 @@ import '../../identity/verified_badge.dart';
 import '../../../core/services/follows.dart';
 import '../../follows/follow_list_screen.dart';
 import '../../team/screens/tournament_teams_screen.dart';
+import '../../team/widgets/my_team_menu.dart';
 import '../../basketball/screens/basket_teams_screen.dart';
 import '../../search/search_screen.dart';
 import '../../tournament/regulations/regulations_screen.dart';
@@ -973,12 +976,13 @@ class _MenuDrawer extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                // Futbol | Basketbol sekmesi en üst kenarda, kenardan kenara
+                // (basketbol kapısı kapalıyken görünmez).
+                SportSwitch(accent: accent, onSwitched: onSportSwitched),
                 Expanded(
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(12, 14, 12, 8),
                     children: [
-                      // Basketbol kapısı kapalıyken boş (görünmez).
-                      SportSwitch(accent: accent, onSwitched: onSportSwitched),
                       _TournamentPicker(
                         theme: theme,
                         season: sum?.season ?? '',
@@ -992,7 +996,11 @@ class _MenuDrawer extends StatelessWidget {
                         videoCount: videoCount,
                         onPick: (id) => onPickLeague?.call(id),
                       ),
-                      if (theme != null)
+                      // Sezon şeridi açıksa kategori seçimi yalnız ana
+                      // sayfadaki şeritte (iki yerde olmasın).
+                      if (theme != null &&
+                          !(session.isAdmin ||
+                              AppSettings.seasonStripEnabled.value))
                         SeasonCategoryChips(
                           leagueId: theme.leagueId,
                           accent: accent,
@@ -1006,6 +1014,14 @@ class _MenuDrawer extends StatelessWidget {
                         const SizedBox(height: 10),
                         _panelButton(accent, sum?.live ?? 0),
                       ],
+                      // Takım sorumlusu: TAKIMIM başlığı + takım düğmeleri
+                      // (paneli olanlarda panelin altında).
+                      if (loggedIn && MyTeamMenuSection.visible(session))
+                        MyTeamMenuSection(
+                          session: session,
+                          leagueId: theme?.leagueId,
+                          accent: accent,
+                        ),
                       const SizedBox(height: 10),
                       for (final r in const [0, 2]) ...[
                         if (r > 0) const SizedBox(height: 8),
@@ -1054,9 +1070,7 @@ class _MenuDrawer extends StatelessWidget {
                             final ctx = nav.context;
                             nav.pop(); // çekmeceyi kapat
                             // Basketbol turnuvasında ayrı ekran.
-                            if (ActiveTournament.isBasketball(
-                              theme.leagueId,
-                            )) {
+                            if (ActiveTournament.isBasketball(theme.leagueId)) {
                               BasketTeamsScreen.open(ctx, theme.leagueId);
                             } else {
                               TournamentTeamsScreen.open(ctx, theme.leagueId);
@@ -1098,15 +1112,24 @@ class _MenuDrawer extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
                   child: loggedIn
-                      ? IntrinsicHeight(
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              Expanded(child: _userBlock(accent)),
-                              const SizedBox(width: 8),
-                              _logoutTile(),
-                            ],
-                          ),
+                      // Profil kartı tam genişlik; altında dar Bildirimler
+                      // (zil menüdeyse) ve Çıkış düğmeleri.
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            _userBlock(accent),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                if (NotificationBell.inMenu(
+                                  isAdmin: session.isAdmin,
+                                ))
+                                  _bellTile(context),
+                                const Spacer(),
+                                _logoutTile(),
+                              ],
+                            ),
+                          ],
                         )
                       : _loginButton(accent),
                 ),
@@ -1131,30 +1154,35 @@ class _MenuDrawer extends StatelessWidget {
     );
   }
 
-  /// Yeni menü: profil kartının yanında Çıkış.
-  Widget _logoutTile() {
-    const red = Color(0xFFF87171);
+  /// Yeni menü: profil kartının altında dar düğme (ikon + ad).
+  Widget _smallButton({
+    required Widget icon,
+    required String label,
+    required Color color,
+    required VoidCallback? onTap,
+  }) {
     return Material(
       color: _surface,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(12),
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onLogout,
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
         child: Container(
-          width: 66,
+          height: 38,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(12),
             border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
           ),
-          child: const Column(
-            mainAxisAlignment: MainAxisAlignment.center,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.logout_rounded, color: red, size: 22),
-              SizedBox(height: 3),
+              icon,
+              const SizedBox(width: 7),
               Text(
-                'Çıkış',
+                label,
                 style: TextStyle(
-                  color: red,
+                  color: color,
                   fontSize: 12.5,
                   fontWeight: FontWeight.w800,
                 ),
@@ -1163,6 +1191,65 @@ class _MenuDrawer extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+
+  /// Bildirimler: altın zil, okunmamış varsa yanında kırmızı sayı;
+  /// dokununca menü kapanır, bildirimler açılır.
+  Widget _bellTile(BuildContext context) {
+    return ValueListenableBuilder<int>(
+      valueListenable: NotificationCenter.unread,
+      builder: (context, n, _) => _smallButton(
+        icon: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.notifications_rounded,
+              color: Color(0xFFFBC02D),
+              size: 20,
+            ),
+            if (n > 0) ...[
+              const SizedBox(width: 4),
+              Container(
+                constraints: const BoxConstraints(minWidth: 18),
+                height: 18,
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEF4444),
+                  borderRadius: BorderRadius.circular(9),
+                ),
+                child: Text(
+                  n > 9 ? '9+' : '$n',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    height: 1,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+        label: 'Bildirimler',
+        color: Colors.white,
+        onTap: () {
+          Navigator.of(context).pop(); // çekmeceyi kapat
+          NotificationBell.open();
+        },
+      ),
+    );
+  }
+
+  /// Çıkış: profil kartının altında, sağda.
+  Widget _logoutTile() {
+    const red = Color(0xFFF87171);
+    return _smallButton(
+      icon: const Icon(Icons.logout_rounded, color: red, size: 19),
+      label: 'Çıkış',
+      color: red,
+      onTap: onLogout,
     );
   }
 
@@ -2147,6 +2234,13 @@ class _TournamentPickerState extends State<_TournamentPicker> {
   }
 
   @override
+  void didUpdateWidget(covariant _TournamentPicker old) {
+    super.didUpdateWidget(old);
+    // Turnuva / spor değişince açık kalan liste kapanır (boş çerçeve kalmasın).
+    if (old.theme?.leagueId != widget.theme?.leagueId) _open = false;
+  }
+
+  @override
   Widget build(BuildContext context) {
     final t = widget.theme;
     final canSwitch = ActiveTournament.myLeagues.value.length >= 2;
@@ -2336,7 +2430,9 @@ class _TournamentPickerState extends State<_TournamentPicker> {
           duration: const Duration(milliseconds: 200),
           curve: Curves.easeOutCubic,
           alignment: Alignment.topCenter,
-          child: !_open
+          // Değiştirilecek turnuva yoksa (tek turnuva / spor değişimi) liste
+          // çerçevesi boş görünmesin.
+          child: !_open || !canSwitch
               ? const SizedBox(width: double.infinity)
               : Padding(
                   padding: const EdgeInsets.only(top: 6),

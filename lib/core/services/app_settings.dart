@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../theme/app_fonts.dart';
 import 'league_access.dart';
+import 'standings_rules.dart';
 
 /// Uygulama geneli ayarlar (`app_settings` tablosu; herkes okur, admin yazar).
 class AppSettings {
@@ -55,6 +57,7 @@ class AppSettings {
   static const _kPanelPostpone = 'panel_postpone_enabled';
   static const _kBasketball = 'basketball_enabled';
   static const _kBasketballUsers = 'basketball_users';
+  static const _kBasketballVisible = 'basketball_visible';
   static const _kSelfPhoto = 'self_photo_upload_enabled';
   static const _kGuidedPhoto = 'guided_photo_enabled';
   static const _kSelfGuidedPhoto = 'self_guided_photo_enabled';
@@ -71,6 +74,11 @@ class AppSettings {
   static const _kSubTeams = 'sub_teams_enabled';
   static const _kSearch = 'search_enabled';
   static const _kInviteFriend = 'invite_friend_enabled';
+  static const _kMyTeamMenu = 'my_team_menu_enabled';
+  static const _kBellInMenu = 'bell_in_menu_enabled';
+  static const _kBodyFontSaira = 'body_font_saira';
+  static const _kSeasonStrip = 'season_strip_enabled';
+  static const _kFollowCard = 'follow_card_enabled';
   static const _kMatchBundle = 'match_bundle_enabled';
   static const _kMyWeekPoster = 'my_week_poster_enabled';
   static const _kTeamPoster = 'team_result_poster_enabled';
@@ -280,6 +288,11 @@ class AppSettings {
   static final basketballEnabled = ValueNotifier<bool>(false);
   static final basketballUsers = ValueNotifier<Set<String>>({});
 
+  /// Basketbol görünür mü (basketball_visible, admin panelindeki anahtar):
+  /// kapalıyken admin dahil kimse basketbolu görmez (menüdeki Futbol |
+  /// Basketbol seçimi ve basketbol turnuvaları gizli). Satır yoksa açık.
+  static final basketballVisible = ValueNotifier<bool>(true);
+
   /// Futbolcu / taraftar kendi profil fotoğrafını ekleyebilir mi (sunucu da
   /// self_photo_allowed() ile uygular). Kapalıyken fotoğraf düğmesi
   /// "Fotoğrafını turnuva sorumlusu ekler" der. Admin, kurucu başkan ve bölge
@@ -345,6 +358,21 @@ class AppSettings {
   /// Arkadaşını Davet Et (ana sayfa şeridi + menü); kapalıyken yalnız admin.
   static final inviteFriendEnabled = ValueNotifier<bool>(false);
 
+  /// Menüde takım sorumlusuna TAKIMIM bölümü; kapalıyken yalnız admin.
+  static final myTeamMenuEnabled = ValueNotifier<bool>(false);
+
+  /// Bildirim zili bantta değil menüde (profilin yanında); okunmamış varsa
+  /// menü düğmesi zil + sayı kapsülü. Kapalıyken yalnız admin.
+  static final bellInMenuEnabled = ValueNotifier<bool>(false);
+
+  /// Ana sayfada çok sezonlu turnuvada sezon şeridi (bant/menü seçimi
+  /// kalkar); kapalıyken yalnız admin.
+  static final seasonStripEnabled = ValueNotifier<bool>(false);
+
+  /// Ana sayfada Takip Ettiklerim kartı (sıradaki maç kartı yalnız takım
+  /// sorumlusuna); kapalıyken yalnız admin.
+  static final followCardEnabled = ValueNotifier<bool>(false);
+
   /// Maç detayı tek istekte (match_detail_bundle) herkese açık mı (admin
   /// her zaman kullanır). Sorun çıkarsa kapatılır, eski okuma yoluna döner.
   static final matchBundleEnabled = ValueNotifier<bool>(false);
@@ -401,10 +429,14 @@ class AppSettings {
   static SupabaseClient get _sb => Supabase.instance.client;
 
   static Future<void> load() async {
+    // Puan durumu sıralama kuralları ayarlarla birlikte (paralel) okunur.
+    final rules = StandingsRules.load();
     try {
       final rows = await _sb.from('app_settings').select('key, value');
       for (final r in rows) {
-        if (r['key'] == _kPrivateLeagues) {
+        if (r['key'] == _kBodyFontSaira) {
+          await AppFonts.apply(r['value'] == true);
+        } else if (r['key'] == _kPrivateLeagues) {
           privateLeaguesEnabled.value = r['value'] == true;
         } else if (r['key'] == _kBottomNav) {
           bottomNavEnabled.value = r['value'] != false;
@@ -561,6 +593,16 @@ class AppSettings {
           searchEnabled.value = r['value'] == true;
         } else if (r['key'] == _kInviteFriend) {
           inviteFriendEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kBasketballVisible) {
+          basketballVisible.value = r['value'] != false;
+        } else if (r['key'] == _kMyTeamMenu) {
+          myTeamMenuEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kBellInMenu) {
+          bellInMenuEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kSeasonStrip) {
+          seasonStripEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kFollowCard) {
+          followCardEnabled.value = r['value'] == true;
         } else if (r['key'] == _kMatchBundle) {
           matchBundleEnabled.value = r['value'] == true;
         } else if (r['key'] == _kMyWeekPoster) {
@@ -599,6 +641,21 @@ class AppSettings {
     } catch (e) {
       debugPrint('Uygulama ayarları okunamadı: $e');
     }
+    await rules;
+  }
+
+  /// Gövde yazı tipi Saira mı (false: Barlow). Admin panelinden değişir.
+  static ValueNotifier<bool> get bodyFontSaira => AppFonts.saira;
+
+  /// Yalnızca admin. Gövde yazı tipini değiştirir (tüm kullanıcılarda sonraki
+  /// açılışta; admin'de hemen).
+  static Future<void> setBodyFontSaira(bool v) async {
+    await _sb.from('app_settings').upsert({
+      'key': _kBodyFontSaira,
+      'value': v,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    await AppFonts.apply(v);
   }
 
   /// Yalnızca admin. Görünürlük değiştiği için ekranlar verilerini yeniler.
@@ -621,6 +678,17 @@ class AppSettings {
       'updated_at': DateTime.now().toUtc().toIso8601String(),
     });
     proLeagues.value = ids;
+  }
+
+  /// Yalnızca admin. Basketbolu (menüdeki sekme + turnuvalar) gösterir /
+  /// gizler.
+  static Future<void> setBasketballVisible(bool visible) async {
+    await _sb.from('app_settings').upsert({
+      'key': _kBasketballVisible,
+      'value': visible,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    basketballVisible.value = visible;
   }
 
   /// Yalnızca admin. Profesyonel lig verisi için API-Football Pro paketi.

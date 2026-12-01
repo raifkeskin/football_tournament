@@ -329,7 +329,7 @@ class _CourtIconPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter old) => false;
 }
 
-/// Kayıt Ol (yeni giriş ekranından): "Nasıl katılıyorsun?" — Saha,
+/// Kayıt Ol (yeni giriş ekranından): rol seçimi — Saha,
 /// Kulübe, Taraftar. Seçince bugünkü kayıt adımları.
 class RegisterRoleScreen extends StatelessWidget {
   const RegisterRoleScreen({super.key, required this.sport});
@@ -478,17 +478,6 @@ class RegisterRoleScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 18),
-                const Text(
-                  'NASIL KATILIYORSUN?',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 26,
-                    fontWeight: FontWeight.w900,
-                    fontStyle: FontStyle.italic,
-                    shadows: [Shadow(blurRadius: 8, color: Colors.black54)],
-                  ),
-                ),
-                const SizedBox(height: 16),
                 role(
                   colors: [accent, dark],
                   icon: Icon(
@@ -500,7 +489,7 @@ class RegisterRoleScreen extends StatelessWidget {
                   ),
                   title: 'Saha',
                   subtitle: basket ? 'Basketbolcuyum' : 'Futbolcuyum',
-                  detail: 'Takımımın kadrosundayım',
+                  detail: 'Takım kadrosundayım',
                   onTap: () => _push(
                     context,
                     'RegisterPlayerScreen',
@@ -538,18 +527,6 @@ class RegisterRoleScreen extends StatelessWidget {
                     context,
                     'RegisterFanScreen',
                     const RegisterFanScreen(),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'Rolünü seç; telefonunla hesap açma adımları devam eder.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.85),
-                    fontSize: 13,
-                    shadows: const [
-                      Shadow(blurRadius: 4, color: Colors.black54),
-                    ],
                   ),
                 ),
               ],

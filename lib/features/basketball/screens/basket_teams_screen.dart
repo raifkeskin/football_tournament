@@ -5,6 +5,7 @@ import '../../../core/services/app_session.dart';
 import '../../../core/services/follows.dart';
 import '../../../core/services/season_category.dart';
 import '../../../core/widgets/admin_page.dart';
+import '../../../core/widgets/app_name_band.dart';
 import '../../team/club_link_dialog.dart';
 import '../../team/sub_teams.dart';
 import '../services/basketball_service.dart';
@@ -225,7 +226,7 @@ class _BasketTeamsScreenState extends State<BasketTeamsScreen> {
           if (gName.isNotEmpty) {
             children.add(
               Padding(
-                padding: const EdgeInsets.fromLTRB(4, 10, 4, 8),
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
                 child: Text(
                   gName.toUpperCase(),
                   style: const TextStyle(
@@ -272,24 +273,39 @@ class _BasketTeamsScreenState extends State<BasketTeamsScreen> {
         onRefresh: _load,
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(14, 12, 14, 24),
+          padding: const EdgeInsets.only(bottom: 24),
           children: children,
         ),
       );
     }
-    return AdminPageScaffold(
-      title: count == 0 ? 'Takımlar' : 'Takımlar ($count)',
-      actions: [
-        AdminBarAction(
+    // Geri (bant ← / telefon): önce açık alt takım listesi, sonra arama kapanır.
+    return PopScope(
+      canPop: _expanded.isEmpty && !_searchOpen,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        setState(() {
+          if (_expanded.isNotEmpty) {
+            _expanded.clear();
+          } else {
+            _searchOpen = false;
+            _search.clear();
+          }
+        });
+      },
+      child: AdminPageScaffold(
+        title: count == 0 ? 'Takımlar' : 'Takımlar ($count)',
+        // Arama: bandın sağında büyüteç.
+        bandTrailing: BandIconButton(
           icon: _searchOpen ? Icons.close_rounded : Icons.search_rounded,
+          size: 34,
           tooltip: _searchOpen ? 'Aramayı kapat' : 'Takım ara',
-          onPressed: () => setState(() {
+          onTap: () => setState(() {
             _searchOpen = !_searchOpen;
             if (!_searchOpen) _search.clear();
           }),
         ),
-      ],
-      body: body,
+        body: body,
+      ),
     );
   }
 }

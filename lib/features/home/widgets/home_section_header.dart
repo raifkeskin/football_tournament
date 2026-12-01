@@ -1,3 +1,4 @@
+import 'package:football_tournament/core/theme/app_fonts.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/services/active_tournament.dart';
@@ -13,6 +14,7 @@ class HomeSectionHeader extends StatelessWidget {
     this.action,
     this.onTap,
     this.topGap = 18,
+    this.attached = false,
   });
 
   final String title;
@@ -22,6 +24,10 @@ class HomeSectionHeader extends StatelessWidget {
   /// Üstteki boşluk (ilk bölümde daha az).
   final double topGap;
 
+  /// Altındaki içerikle tek kart (tasarım A): alt boşluk yok, yalnız üst
+  /// köşeler yuvarlak.
+  final bool attached;
+
   @override
   Widget build(BuildContext context) {
     final t = ActiveTournament.theme.value;
@@ -30,7 +36,7 @@ class HomeSectionHeader extends StatelessWidget {
     final s = t?.secondary ?? Colors.white;
     final act = (action ?? '').trim();
     return Padding(
-      padding: EdgeInsets.only(top: topGap, bottom: 8),
+      padding: EdgeInsets.only(top: topGap, bottom: attached ? 0 : 8),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
@@ -38,7 +44,9 @@ class HomeSectionHeader extends StatelessWidget {
           height: 36,
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: attached
+                ? const BorderRadius.vertical(top: Radius.circular(14))
+                : BorderRadius.circular(10),
             gradient: LinearGradient(colors: [pd, p]),
           ),
           // İçerik şeridin tam yüksekliğini alır: yazı dikeyde ortalı, solda.
@@ -87,8 +95,8 @@ class HomeSectionHeader extends StatelessWidget {
                             ),
                             child: Text(
                               '$act ›',
-                              style: const TextStyle(
-                                fontFamily: 'Barlow',
+                              style: TextStyle(
+                                fontFamily: AppFonts.body,
                                 fontSize: 12,
                                 fontWeight: FontWeight.w700,
                                 color: Colors.white,

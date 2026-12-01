@@ -48,6 +48,7 @@ dependencies:
   archive: ^3.6.1
   google_fonts: ^8.2.1
   shared_preferences: ^2.5.3
+  in_app_review: ^2.0.10
   youtube_player_iframe: ^6.0.2
   webview_flutter: ^4.14.1
   webview_flutter_android: ^4.14.1
@@ -162,6 +163,20 @@ flutter:
         - asset: assets/fonts/Barlow-Bold.ttf
           weight: 700
         - asset: assets/fonts/Barlow-ExtraBold.ttf
+          weight: 800
+    # Gövde yazı tipi seçeneği (admin: Yönetim > Yazı Tipi; OFL,
+    # assets/fonts/OFL-SairaSemiCondensed.txt).
+    - family: SairaSemiCondensed
+      fonts:
+        - asset: assets/fonts/SairaSemiCondensed-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/SairaSemiCondensed-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/SairaSemiCondensed-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/SairaSemiCondensed-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/SairaSemiCondensed-ExtraBold.ttf
           weight: 800
     # Haber detayındaki gazete küpürü (OFL, assets/fonts/OFL-PlayfairDisplay.txt
     # ve OFL-OldStandard.txt); Latin + Türkçe harflere küçültülmüş.

@@ -403,6 +403,32 @@ Uygulamada yapılan ve panele de dokunan değişiklikler buraya yazılır. Kulla
 - **Gerçek basketbol ligi açılmadan önce (zorunlu):** `rls_visible_league_ids` / `can_view_league`'e spor kapısı (basketbol ligi kapı dışındakilere ve eski sürümlere görünmesin); `matches_result_news` / `matches_preview_news` / maç push tetikleyicilerine spor kontrolü (futbol metni üretmesinler). O zamana dek basketbol ligleri gizli + demo, `auto_result_news` / `auto_preview_news` kapalı.
 - **Sonra karar:** spor ayrımı giriş ekranında mı yapılsın (şimdilik menüde, herkese görünür).
 
+## 40. Taraftar Eşleşmeleri: bildirimle futbolcu profiline yönlendirme — SONRA (2026-11-26)
+- **Sorun:** Taraftar olarak kaydolan kişi turnuvada futbolcu çıkıyor (ad soyad birebir eşleşiyor); liste kapanmıyor çünkü `fan_link_enabled` kapalı ve kayıtların çoğunda soru hiç sorulmamış. "Farklı kişi" yalnız eşleşmeyi kapatır, hesaplara dokunmaz, kişiye bir şey gitmez.
+- **Güvenlik:** yalnız "Evet" ile bağlanmaz (ad soyad herkese açık, profil ele geçirilebilir); evet → kimlik okut → admin onayı (mevcut akış).
+- **1. Taraftar Eşleşmeleri'nde "BİLDİRİM GÖNDER":** her satırda; basınca önizleme (kime, metin), admin GÖNDER der. Gönderim admin elinde.
+  - Örnek metin — Başlık: "Feriköy Masterlar'da oynuyor musun?" İçerik: "Champions Master League'de Orçun Özdemir adına bir futbolcu profili var. Senin profilinse kimliğini okut; maç videolarını, gol ve istatistiklerini, afişlerini uygulamada gör."
+  - Bildirime basınca kart: EVET, BENİM → kimlik okutma ekranı → Telegram admin onayı; HAYIR → eşleşme kendiliğinden "farklı kişi".
+  - Satırda "Bildirim gönderildi · tarih" + cevap; tekrar gönderilebilir. `push_players_only` bu bildirimi engellemez; 22–10 arası göndermede uyarı.
+  - Eski sürüm / iOS 1.0.9: bildirim gider, kart açılmaz (yalnız uygulama açılır). WhatsApp düğmesi ileride.
+  - Kapı arkasında, önce yalnız admin. Maliyet orta (sunucu: bildirim + cevap kaydı; uygulama: önizleme, kart, ekran).
+- **2. Kadro listesinde telefon (ayrı iş):** takımlar ilk listeyi verirken her futbolcu için telefon istensin; dolu numara hesabı kendiliğinden bağlar (`players_link_auth`), eşleşme listesi baştan oluşmaz. Kadro içe aktarma ve kadroya ekleme ekranları incelenip öneri getirilecek.
+
+## 41. Satış ve Reklam — KONUŞMA, geliştirme yok (2026-11-28)
+- **Vergi yolu:** GİB'e 20/B (mobil uygulama geliştiriciliği) başvurusu yapıldı; onaylı belgeyle bankada özel hesap açılacak. Apple/Google'dan gelen paradan banka %15 stopaj keser, yıllık sınırı aşmazsan vergi biter. **İstisna yalnız mağaza/platform gelirini kapsar;** web/IBAN/EFT ile doğrudan alınan para kapsam dışı (şahıs şirketi + fatura + KDV gerekir). Şirket kurmadan en hızlı yol: her şey uygulama içi satın alma.
+- **Turnuva ücreti:** her sezon maç sayısı × maç başı fiyat (örn. 40 maç × 1000 TL = 40 bin TL). Sonradan takım eklenip maç artarsa fark ödemesi (50 maç → +10 bin TL).
+  - Mağazada fiyat sabit olmalı → "maç paketi" ürünleri (örn. 1 / 5 / 10 / 20 / 50 maçlık tüketilebilir ürün); sunucu sezon başına alınan maç kredisini tutar, fark için küçük paketler alınır.
+  - Akış: turnuva talebi onaylanır → bildirim / WhatsApp mesajındaki bağlantı uygulamadaki ödeme ekranını açar → Apple/Google ile öder → sunucu makbuzu doğrular → sezon açılır.
+  - Kesinti: küçük işletme programıyla %15 komisyon + %15 stopaj (40 bin TL → elde ~28.900 TL). Apple ödemeyi ay kapanışından ~1 ay sonra yapar.
+  - **Uygulama içinde EFT/havale veya WhatsApp'tan IBAN'a ödeme YOK:** Apple 3.1.1 / Google ödeme politikasına aykırı (ret veya kaldırma riski) ve 20/B hesabına platform dışı para girer (vergi riski).
+- **Premium:** gol videosu paylaşımı, afişler, detay istatistik vb.; aylık/yıllık ucuz abonelik; alıcı taraftar / futbolcu / takım sorumlusu. Uygulama içi otomatik yenilenen abonelik; "Satın Alımları Geri Yükle" düğmesi zorunlu.
+- **Hesap kurulumu (hesap açılınca):** Apple: Paid Apps sözleşmesi + banka (yeni IBAN) + vergi formu + Small Business Program başvurusu. Google: ödeme profili + banka + vergi + %15 hesap grubu kaydı. Gizlilik metni ve mağaza veri beyanları güncellenir.
+- **Reklam (AdMob):** gelir = gösterim ÷ 1000 × eCPM. TR yaklaşık eCPM: banner 0,1–0,3 $, tam ekran 1–3 $, ödüllü video 2–5 $. Günde 500 aktif kullanıcıyla ayda ~30–60 $; ödeme eşiği 100 $. Gerekenler: AdMob hesabı, `app-ads.txt`, iOS ATT, AB onay penceresi, 18 yaş altı için çocuğa uygun reklam, beyan güncellemesi.
+  - **Öneri:** bu ölçekte AdMob yerine yerel sponsor (mevcut sponsor şeridi + afiş sponsor bandı); reklam eklenirse "reklamsız" premium avantajı olsun.
+- **İstisna sınırı 2026: 5,3 milyon TL** (kullanıcı teyit etti; yakın vadede aşılması beklenmiyor).
+- **Kapalı altyapı:** önce kod kurulur, kapı kapalı; açmak sürüm gerektirmez (önizleme: https://claude.ai/artifact/UZNvxuXvs79qbqVwiJPYVe). Apple ilk ürünü yeni derlemeyle incelemeye ister → demo hesabı deneme listesinde.
+- **Muhasebeciye sorulacak:** Apple/Google'a fatura gerekip gerekmediği; sınır aşılırsa ne olacağı.
+
 ## 42. Veli hesabı: 18 yaş altı futbolcunun anketini veli cevaplasın — TASARIM AŞAMASI (2026-11-30)
 - **İstek:** Telefonu olmayan 18 yaş altı futbolcunun katılım anketini (ve izinlerini) veli kendi ana sayfasında görüp cevaplayabilsin.
 - **A — uygulamasız yol (düşük maliyet, önce bu):** futbolcu kaydına "Veli telefonu"; ankette WhatsApp düğmesi çocuğun telefonu yoksa kişisel bağlantıyı (ligmasasi.com/katilim) veliye gönderir. Eksik: veliye kendiliğinden bildirim yok.

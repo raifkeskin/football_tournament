@@ -32,6 +32,7 @@ class Season {
     this.goalkeeperAddAnytime = false,
     this.rollingSubs = false,
     this.refereesTracked = true,
+    this.motmTracked = true,
     this.singlePitchId,
   });
 
@@ -95,6 +96,10 @@ class Season {
   /// yok. Yalnız okunur; formda ayrıca yazılır (toJson'a girmez, eski
   /// kayıt akışları sıfırlamasın).
   final bool refereesTracked;
+
+  /// `seasons.motm_tracked`: false ise sezonda maçın adamı tutulmaz;
+  /// istatistik ekranlarında gösterilmez.
+  final bool motmTracked;
 
   /// `seasons.single_pitch_id`: tüm maçlar bu sahada (yeni maça sunucu yazar).
   final String? singlePitchId;
@@ -198,6 +203,7 @@ class Season {
         v('refereesTracked', 'referees_tracked'),
         fallback: true,
       ),
+      motmTracked: boolFrom(v('motmTracked', 'motm_tracked'), fallback: true),
       singlePitchId: nullableTrimmed(v('singlePitchId', 'single_pitch_id')),
       transferStartDate: _readDate(
         v('transferStartDate', 'transfer_start_date'),
@@ -245,6 +251,7 @@ class Season {
       'number_of_player_changes': numberOfPlayerChanges,
       'is_double_round': isDoubleRound,
       'track_goal_minutes': trackGoalMinutes,
+      'motm_tracked': motmTracked,
       'assistant_referees_enabled': assistantReferees,
       'live_stream_enabled': liveStreamEnabled,
       'broadcaster_enabled': broadcasterEnabled,
@@ -290,6 +297,7 @@ class Season {
         'numberOfPlayerChanges': numberOfPlayerChanges,
         'isDoubleRound': isDoubleRound,
         'trackGoalMinutes': trackGoalMinutes,
+        'motmTracked': motmTracked,
         'assistantReferees': assistantReferees,
         'liveStreamEnabled': liveStreamEnabled,
         'broadcasterEnabled': broadcasterEnabled,

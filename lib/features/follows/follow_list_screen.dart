@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/services/active_tournament.dart';
 import '../../core/services/app_session.dart';
 import '../../core/services/follows.dart';
 import '../../core/widgets/admin_page.dart';
@@ -8,6 +9,7 @@ import '../../core/widgets/app_list_row.dart';
 import '../../core/widgets/web_safe_image.dart';
 import '../player/widgets/player_card.dart';
 import '../team/screens/team_squad_screen.dart';
+import 'follow_teams_sheet.dart';
 import '../../core/services/app_accent.dart';
 
 /// Takip Listem: yıldızlanan turnuvalar, takımlar ve futbolcular; yıldıza
@@ -136,6 +138,59 @@ class _FollowListScreenState extends State<FollowListScreen> {
           teamName: t.name,
           teamLogoUrl: t.logo,
         ),
+      ),
+    );
+  }
+
+  /// Seçili turnuvanın takımlarından takip edilecekleri seçer; eklenenler
+  /// listeye gelsin diye liste yeniden yüklenir.
+  Future<void> _addTeams() async {
+    final leagueId = ActiveTournament.currentLeagueId.value;
+    if (leagueId == null || leagueId.isEmpty) return;
+    List<FollowTeam> teams;
+    try {
+      teams = await FollowTeamsSheet.leagueTeams(leagueId);
+    } catch (_) {
+      teams = const [];
+    }
+    if (!mounted) return;
+    if (teams.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Bu turnuvada takım bulunamadı.')),
+      );
+      return;
+    }
+    await FollowTeamsSheet.open(context, leagueId: leagueId, teams: teams);
+    if (mounted) await _load();
+  }
+
+  Widget _addTeamRow() {
+    return AppListBlock(
+      onTap: _addTeams,
+      padding: const EdgeInsets.fromLTRB(kAppListSidePad, 10, 8, 10),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: _green.withValues(alpha: 0.14),
+            ),
+            child: Icon(Icons.add_rounded, color: _green),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'Takım Ekle',
+              style: TextStyle(
+                color: _green,
+                fontWeight: FontWeight.w800,
+                fontSize: 15,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -331,11 +386,11 @@ class _FollowListScreenState extends State<FollowListScreen> {
                     ),
                     if (total == 0 && _own.isEmpty)
                       const Padding(
-                        padding: EdgeInsets.fromLTRB(24, 32, 24, 0),
+                        padding: EdgeInsets.fromLTRB(24, 32, 24, 8),
                         child: Text(
-                          'Henüz takip ettiğin yok. Turnuva seçicide, takım '
-                          'sayfasında ya da futbolcu profilinde yıldıza '
-                          'dokunarak ekleyebilirsin.',
+                          'Henüz takip ettiğin yok. Aşağıdan takım ekleyebilir '
+                          'ya da takım sayfasında, futbolcu profilinde yıldıza '
+                          'dokunabilirsin.',
                           textAlign: TextAlign.center,
                           style: TextStyle(color: _muted, height: 1.4),
                         ),
@@ -347,6 +402,8 @@ class _FollowListScreenState extends State<FollowListScreen> {
                       ]),
                     if (_tab == 0 || _tab == 2)
                       _section('TAKIMLAR', [
+                        if (ActiveTournament.currentLeagueId.value != null)
+                          _addTeamRow(),
                         for (final t in _own)
                           _row(
                             t,

@@ -45,6 +45,7 @@ import '../../tournament/services/interfaces/i_league_service.dart';
 import '../services/interfaces/i_match_service.dart';
 import '../../team/services/interfaces/i_team_service.dart';
 import '../../../core/services/service_locator.dart';
+import '../../../core/widgets/match_photo_uploads.dart';
 import 'admin_match_event_screen.dart';
 import '../../tournament/screens/formation_tab.dart';
 import '../../share/poster_background.dart';
@@ -76,6 +77,10 @@ import '../widgets/minute_input_dialog.dart';
 import '../services/match_detail_bundle.dart';
 import '../services/match_highlight_service.dart';
 import '../widgets/match_highlights_section.dart';
+import '../moments/key_moment_service.dart';
+import '../moments/key_moment_widgets.dart';
+import '../summary/match_summary_strip.dart';
+import '../../../core/utils/string_utils.dart';
 import '../../videos/video_sections.dart';
 import '../../videos/videos.dart';
 import '../../media_credits/media_credit.dart';
@@ -1609,7 +1614,9 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                             m.status == MatchStatus.live ||
                             m.status == MatchStatus.halftime,
                         open: _streamOpen,
-                        onTap: () => setState(() => _streamOpen = !_streamOpen),
+                        onTap: () async {
+                          setState(() => _streamOpen = !_streamOpen);
+                        },
                       )
                     : showKickoff
                     ? null
@@ -2029,7 +2036,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                             // Tam genişlikte sekme satırı: başlığın altında
                             // ayrı bir şerit, seçili sekmenin altı çizili.
                             Container(
-                              height: 50,
+                              height: 42,
                               margin: const EdgeInsets.only(top: 6),
                               decoration: BoxDecoration(
                                 color: const Color(0xFF111A2E),
@@ -2075,7 +2082,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                                       const SizedBox(
                                         width: infoW,
                                         child: Tab(
-                                          height: 50,
+                                          height: 42,
                                           child: Tooltip(
                                             message: 'Maç bilgisi',
                                             child: Icon(
@@ -2403,6 +2410,11 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
     VoidCallback onSuccess, {
     String? type,
   }) async {
+    // Fotoğraflar sekmesinde bir takım (ya da Karışık) seçiliyse pencere
+    // "Maçtan Fotoğraflar" ve o takım seçili açılır.
+    final filter = type == null && _mediaShownSection.value == 1
+        ? _photoTeamByMatch[matchModel.id]
+        : null;
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -2410,6 +2422,8 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
         match: matchModel,
         onSuccess: onSuccess,
         liveLinkOnly: type == kMediaLiveLink,
+        initialType: filter == null ? null : 'Önemli An',
+        initialPhotoTeamId: filter == _kMixedPhotos ? null : filter,
       ),
     );
   }
@@ -2455,10 +2469,14 @@ class _MediaAdderDialog extends StatefulWidget {
     required this.onSuccess,
     this.liveLinkOnly = false,
     this.initialType,
+    this.initialPhotoTeamId,
   });
 
   /// Açılışta seçili medya türü (ör. panelden "Önemli An").
   final String? initialType;
+
+  /// "Maçtan Fotoğraflar"ın açılıştaki takımı (null: Karışık).
+  final String? initialPhotoTeamId;
 
   @override
   State<_MediaAdderDialog> createState() => _MediaAdderDialogState();
@@ -2482,12 +2500,12 @@ class _MediaAdderDialogState extends State<_MediaAdderDialog> {
   /// her yüklemede seçilir.
   bool? _isHomeTeam;
 
+  /// "Maçtan Fotoğraflar"ın takımı; '' = Karışık (iki takım birden).
+  late String _photoTeamId = widget.initialPhotoTeamId ?? '';
+
   /// Seçilen görseller (galeriden çoklu seçim).
   List<XFile> _pickedFiles = const [];
   bool _isUploading = false;
-
-  /// Yükleme sırasında "3 / 5" ilerlemesi.
-  int _uploaded = 0;
 
   /// Takım Fotosu seçiminde gösterilen takım adları.
   String _homeName = 'Ev Sahibi';
@@ -2705,7 +2723,9 @@ class _MediaAdderDialogState extends State<_MediaAdderDialog> {
       stream: _mediaStream,
       builder: (context, snap) {
         final all = snap.data ?? const <MatchMediaModel>[];
-        _photoCount = all.where((m) => m.isPhoto).length;
+        _photoCount =
+            all.where((m) => m.isPhoto).length +
+            MatchPhotoUploads.instance.pendingFor(widget.match.id);
         _hasManOfMatch = all.any((m) => m.mediaType == 'Maçın Adamı');
         final m = widget.match;
         final done = {
@@ -2831,40 +2851,93 @@ class _MediaAdderDialogState extends State<_MediaAdderDialog> {
                                   setState(() => _pickedFiles = [one]);
                                   return;
                                 }
-                                // Çoklu seçim; sınırı aşanlar alınmaz.
-                                final picked = await ImagePicker()
-                                    .pickMultiImage(
-                                      imageQuality: 85,
-                                      limit: room > 1 && limit > 0
-                                          ? room
-                                          : null,
-                                    );
-                                if (picked.isEmpty || !mounted) return;
-                                setState(
-                                  () =>
-                                      _pickedFiles = picked.take(room).toList(),
-                                );
-                                if (picked.length > room) {
+                                // Çoklu seçim; her seçim öncekilere EKLENİR
+                                // (Android seçicisi tek seferde en çok 100
+                                // fotoğraf seçtirir). Aynı fotoğraf bir kez.
+                                final have = _pickedFiles.length;
+                                final left = room - have;
+                                if (left <= 0) {
                                   messenger.showSnackBar(
                                     SnackBar(
                                       content: Text(
-                                        'Sınır nedeniyle ilk $room fotoğraf '
+                                        'Sınır doldu: en çok $room fotoğraf '
+                                        'eklenebilir.',
+                                      ),
+                                    ),
+                                  );
+                                  return;
+                                }
+                                final picked = await ImagePicker()
+                                    .pickMultiImage(
+                                      imageQuality: 85,
+                                      limit: left > 1 && limit > 0
+                                          ? left
+                                          : null,
+                                    );
+                                if (picked.isEmpty || !mounted) return;
+                                final seen = <String>{};
+                                final merged = <XFile>[];
+                                for (final f in [..._pickedFiles, ...picked]) {
+                                  int size = 0;
+                                  try {
+                                    size = await f.length();
+                                  } catch (_) {}
+                                  if (seen.add('${f.name}|$size')) {
+                                    merged.add(f);
+                                  }
+                                }
+                                if (!mounted) return;
+                                final added = merged.length - have;
+                                setState(
+                                  () =>
+                                      _pickedFiles = merged.take(room).toList(),
+                                );
+                                if (merged.length > room) {
+                                  messenger.showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        'Sınır nedeniyle $room fotoğraf '
                                         'alındı.',
+                                      ),
+                                    ),
+                                  );
+                                } else if (added < picked.length) {
+                                  messenger.showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        '${picked.length - added} fotoğraf '
+                                        'zaten seçiliydi.',
                                       ),
                                     ),
                                   );
                                 }
                               },
-                        trailing: const Icon(
-                          Icons.chevron_right_rounded,
-                          color: Colors.white54,
-                        ),
+                        trailing: _pickedFiles.length > 1 && !_isUploading
+                            ? IconButton(
+                                tooltip: 'Seçimi temizle',
+                                visualDensity: VisualDensity.compact,
+                                onPressed: () =>
+                                    setState(() => _pickedFiles = const []),
+                                icon: const Icon(
+                                  Icons.close_rounded,
+                                  color: Colors.white54,
+                                ),
+                              )
+                            : const Icon(
+                                Icons.chevron_right_rounded,
+                                color: Colors.white54,
+                              ),
                         child: Text(
                           _pickedFiles.isEmpty
                               ? (_selectedType == 'Maçın Adamı' ||
                                         _selectedType == 'Takım Fotosu'
                                     ? 'Galeriden bir fotoğraf seçin'
                                     : 'Galeriden seçin (birden çok seçilebilir)')
+                              : _pickedFiles.length > 1 && limit > 0
+                              ? '${_pickedFiles.length} seçildi · '
+                                    '${(limit - _photoCount - _pickedFiles.length).clamp(0, 1 << 20)} hak kaldı · eklemek için dokun'
+                              : _pickedFiles.length > 1
+                              ? '${_pickedFiles.length} seçildi · eklemek için dokun'
                               : '${_pickedFiles.length} fotoğraf seçildi',
                           style: TextStyle(
                             color: _pickedFiles.isEmpty
@@ -2898,6 +2971,32 @@ class _MediaAdderDialogState extends State<_MediaAdderDialog> {
                                 );
                                 if (v != null && mounted) {
                                   setState(() => _isHomeTeam = v);
+                                }
+                              },
+                      ),
+                    if (_selectedType == 'Önemli An')
+                      AdminSelectRow(
+                        icon: Icons.shield_outlined,
+                        label: 'Takım',
+                        value: _photoTeamLabel(_photoTeamId),
+                        placeholder: 'Karışık (iki takım)',
+                        onTap: _isUploading
+                            ? null
+                            : () async {
+                                final m = widget.match;
+                                final v = await showAdminOptionPicker<String>(
+                                  context: context,
+                                  title: 'Takım',
+                                  items: [
+                                    '',
+                                    if (m.homeTeamId.isNotEmpty) m.homeTeamId,
+                                    if (m.awayTeamId.isNotEmpty) m.awayTeamId,
+                                  ],
+                                  labelBuilder: _photoTeamLabel,
+                                  selected: _photoTeamId,
+                                );
+                                if (v != null && mounted) {
+                                  setState(() => _photoTeamId = v);
                                 }
                               },
                       ),
@@ -2963,14 +3062,6 @@ class _MediaAdderDialogState extends State<_MediaAdderDialog> {
                     ),
                   ),
                 ],
-                if (_isUploading && _pickedFiles.length > 1) ...[
-                  const SizedBox(height: 10),
-                  Text(
-                    'Yükleniyor: $_uploaded / ${_pickedFiles.length}',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.white70),
-                  ),
-                ],
                 const SizedBox(height: 22),
                 AdminPrimaryButton(
                   label: 'KAYDET',
@@ -2985,6 +3076,12 @@ class _MediaAdderDialogState extends State<_MediaAdderDialog> {
     );
   }
 
+  String _photoTeamLabel(String id) => id == widget.match.homeTeamId
+      ? _homeName
+      : id == widget.match.awayTeamId
+      ? _awayName
+      : 'Karışık (iki takım)';
+
   Future<void> _save() async {
     final m = widget.match;
     final desc = _descCtrl.text.trim().isEmpty ? null : _descCtrl.text.trim();
@@ -2997,7 +3094,9 @@ class _MediaAdderDialogState extends State<_MediaAdderDialog> {
     }
     final teamId = _selectedType == 'Takım Fotosu'
         ? (_isHomeTeam! ? m.homeTeamId : m.awayTeamId)
-        : null;
+        : (_selectedType == 'Önemli An' && _photoTeamId.isNotEmpty
+              ? _photoTeamId
+              : null);
     MatchMediaModel media(String url) => MatchMediaModel(
       id: '',
       matchId: m.id,
@@ -3060,49 +3159,19 @@ class _MediaAdderDialogState extends State<_MediaAdderDialog> {
     final files = limit > 0
         ? _pickedFiles.take((limit - _photoCount).clamp(0, 1 << 20)).toList()
         : _pickedFiles.toList();
-    setState(() {
-      _isUploading = true;
-      _uploaded = 0;
-    });
-    var added = 0;
-    String? error;
-    final uploader = SupabaseImageUploadService();
-    for (final f in files) {
-      String? url;
-      try {
-        url = await uploader.uploadImage(f, folder: MediaFolder.matches);
-        if (url == null) throw Exception('Görsel yüklenemedi.');
-        await ServiceLocator.matchService.addMatchMedia(media(url));
-        added++;
-      } catch (e) {
-        // Kayıt reddedildiyse (ör. sınır aynı anda doldu) dosya kalmasın.
-        if (url != null) unawaited(uploader.deleteImageByUrl(url));
-        error = e is PostgrestException ? e.message : '$e';
-        break;
-      }
-      if (mounted) setState(() => _uploaded = added);
-    }
-    if (!mounted) return;
-    setState(() => _isUploading = false);
-    if (added > 0) {
-      // Ekleme sonrası Fotoğraflar sekmesi açık kalır.
-      _mediaSectionByMatch[m.id] = 1;
-      Navigator.pop(context);
-      widget.onSuccess();
-    }
-    if (error != null) {
-      snack(
-        added > 0
-            ? '$added fotoğraf eklendi; kalanlar eklenemedi: $error'
-            : 'Yükleme hatası: $error',
-        color: Colors.red,
-      );
-    } else {
-      snack(
-        added == 1 ? 'Fotoğraf eklendi.' : '$added fotoğraf eklendi.',
-        color: Colors.green,
-      );
-    }
+    // Yükleme arka planda sürer (pencere hemen kapanır; ilerleme altta
+    // şeritte görünür, bkz. MatchPhotoUploads).
+    MatchPhotoUploads.instance.add(
+      files,
+      matchId: m.id,
+      mediaType: _selectedType,
+      description: desc,
+      teamId: teamId,
+    );
+    // Ekleme sonrası Fotoğraflar sekmesi açık kalır.
+    _mediaSectionByMatch[m.id] = 1;
+    Navigator.pop(context);
+    widget.onSuccess();
   }
 }
 
@@ -3324,19 +3393,30 @@ final Map<String, int> _mediaSectionByMatch = {};
 /// fotoğraf silme düğmesi yalnız Fotoğraflar'da görünür.
 final _mediaShownSection = ValueNotifier<int>(0);
 
+/// Fotoğraflar sekmesindeki takım süzgeci maç başına (null: Tümü,
+/// [_kMixedPhotos]: takımsız). "Medya Ekle" bu takımla açılır.
+final Map<String, String?> _photoTeamByMatch = {};
+const _kMixedPhotos = '_mixed';
+
 class _HighlightsTabViewState extends State<_HighlightsTabView> {
-  /// null: tümü; aksi hâlde takım id'si.
-  String? _teamFilter;
+  /// null: tümü; [_kMixedPhotos]: takımsız; aksi hâlde takım id'si.
+  String? get _teamFilter => _photoTeamByMatch[widget.match.id];
+  set _teamFilter(String? v) => _photoTeamByMatch[widget.match.id] = v;
 
   @override
   void initState() {
     super.initState();
     widget.selection.addListener(_onSelection);
+    KeyMomentService.changes.addListener(_onSelection);
+    if (widget.match.status == MatchStatus.finished) {
+      KeyMomentService.fetch(widget.match.id).catchError((_) => <KeyMoment>[]);
+    }
   }
 
   @override
   void dispose() {
     widget.selection.removeListener(_onSelection);
+    KeyMomentService.changes.removeListener(_onSelection);
     super.dispose();
   }
 
@@ -3362,13 +3442,27 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
     }
   }
 
-  Widget _sectionSwitch(int selected, int photoCount) {
+  /// [moments]: Anlar sekmesi görünsün mü ve etiketteki sayı (onaylı an;
+  /// yalnız bekleyen varsa sayısız).
+  Widget _sectionSwitch(
+    int selected,
+    int photoCount, {
+    ({int approved})? moments,
+  }) {
     final accent = ActiveTournament.theme.value?.secondary ?? kAdminAccent;
     Widget item(int i, IconData icon, String label) {
       final on = selected == i;
       return Expanded(
         child: GestureDetector(
-          onTap: () => setState(() => _section = i),
+          onTap: () async {
+            // Misafir: Fotoğraflar kayıt ister (gol videoları oynatıcıda
+            // kayıt ister).
+            if (i != 0 &&
+                await signupGate(context, kind: GateKind.media)) {
+              return;
+            }
+            if (mounted) setState(() => _section = i);
+          },
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 180),
             padding: const EdgeInsets.symmetric(vertical: 8),
@@ -3376,24 +3470,28 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
               color: on ? accent : Colors.transparent,
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  icon,
-                  size: 16,
-                  color: on ? onColorOf(accent) : Colors.white60,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  label,
-                  style: TextStyle(
+            // Dört sekmede dar ekranda yazı sığmazsa küçülür.
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    icon,
+                    size: 16,
                     color: on ? onColorOf(accent) : Colors.white60,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 13,
                   ),
-                ),
-              ],
+                  const SizedBox(width: 6),
+                  Text(
+                    label,
+                    style: TextStyle(
+                      color: on ? onColorOf(accent) : Colors.white60,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -3412,6 +3510,12 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
         child: Row(
           children: [
             item(0, Icons.movie_outlined, 'Goller'),
+            if (moments != null)
+              item(
+                3,
+                Icons.star_outline_rounded,
+                moments.approved == 0 ? 'Anlar' : 'Anlar (${moments.approved})',
+              ),
             item(
               1,
               Icons.photo_outlined,
@@ -3454,16 +3558,48 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
         final hasStream = all.any(
           (m) => m.mediaType == 'Maç Yayın Linki' && m.url.trim().isNotEmpty,
         );
+        // Önemli anlar (Anlar sekmesi yalnız an varsa; kullanıcı onaylıları,
+        // maçı yöneten bekleyenleri de görür).
+        final moments =
+            KeyMomentService.cached(widget.match.id) ?? const <KeyMoment>[];
+        final canReviewMoments =
+            session.canManageLeague(widget.match.leagueId) ||
+            session.regionsInSeason(widget.match.seasonId).isNotEmpty;
         // Varsayılan: yayın ya da video varsa Gol Videoları.
-        final section =
-            _section ??
-            (hasStream || videos.isNotEmpty || photos.isEmpty ? 0 : 1);
+        // Misafir hep Goller'de (fotoğraf / röportaj / anlar kayıt ister).
+        var section = isGuest(context)
+            ? 0
+            : _section ??
+                  (hasStream || videos.isNotEmpty || photos.isEmpty ? 0 : 1);
+        if (section == 3 && moments.isEmpty) section = 0;
         if (_mediaShownSection.value != section) {
           WidgetsBinding.instance.addPostFrameCallback(
             (_) => _mediaShownSection.value = section,
           );
         }
-        final switcher = _sectionSwitch(section, photos.length);
+        final switcher = _sectionSwitch(
+          section,
+          photos.length,
+          moments: moments.isEmpty
+              ? null
+              : (approved: moments.where((m) => m.isApproved).length),
+        );
+        if (section == 3) {
+          return Column(
+            children: [
+              switcher,
+              Expanded(
+                child: KeyMomentsView(
+                  match: widget.match,
+                  moments: moments,
+                  homeName: widget.homeName,
+                  awayName: widget.awayName,
+                  canReview: canReviewMoments,
+                ),
+              ),
+            ],
+          );
+        }
         if (section == 2) {
           final m = widget.match;
           return Column(
@@ -3517,10 +3653,64 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
           switcher,
           for (final a in albums) _albumCard(context, a),
         ];
+        final m = widget.match;
+        bool isTeam(MatchMediaModel p) =>
+            p.teamId == m.homeTeamId || p.teamId == m.awayTeamId;
+        final homeCount = photos.where((p) => p.teamId == m.homeTeamId).length;
+        final awayCount = photos.where((p) => p.teamId == m.awayTeamId).length;
+        final mixedCount = photos.length - homeCount - awayCount;
+        // Yükleyebilen her zaman görür (takım seçip Medya Ekle der);
+        // izleyen yalnız takımlı fotoğraf varsa.
+        final canAdd = session.canManageLeague(m.leagueId) ||
+            session.regionsInSeason(m.seasonId).isNotEmpty ||
+            session.teamId == m.homeTeamId ||
+            session.teamId == m.awayTeamId;
+        final showFilter = homeCount > 0 || awayCount > 0 || canAdd;
+        // Süzgeçteki seçim bu maçın takımı değilse (eski kayıt) Tümü.
+        final f = _teamFilter;
+        final filter =
+            f == null ||
+                f == _kMixedPhotos ||
+                f == m.homeTeamId ||
+                f == m.awayTeamId
+            ? f
+            : null;
+        final shown = filter == null
+            ? photos
+            : filter == _kMixedPhotos
+            ? photos.where((p) => !isTeam(p)).toList()
+            : photos.where((p) => p.teamId == filter).toList();
+        final filterBar = !showFilter
+            ? null
+            : SizedBox(
+                height: 48,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                  children: [
+                    _filterChip('Tümü', photos.length, null),
+                    if (m.homeTeamId.isNotEmpty)
+                      _filterChip(
+                        shortTeamName(widget.homeName),
+                        homeCount,
+                        m.homeTeamId,
+                      ),
+                    if (m.awayTeamId.isNotEmpty)
+                      _filterChip(
+                        shortTeamName(widget.awayName),
+                        awayCount,
+                        m.awayTeamId,
+                      ),
+                    if (mixedCount > 0 || canAdd)
+                      _filterChip('Karışık', mixedCount, _kMixedPhotos),
+                  ],
+                ),
+              );
         if (photos.isEmpty) {
           return Column(
             children: [
               ...header,
+              ?filterBar,
               const Expanded(
                 child: Center(
                   child: Text(
@@ -3532,14 +3722,6 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
             ],
           );
         }
-
-        final m = widget.match;
-        final homeCount = photos.where((p) => p.teamId == m.homeTeamId).length;
-        final awayCount = photos.where((p) => p.teamId == m.awayTeamId).length;
-        final showFilter = homeCount > 0 || awayCount > 0;
-        final shown = _teamFilter == null
-            ? photos
-            : photos.where((p) => p.teamId == _teamFilter).toList();
 
         return Column(
           children: [
@@ -3563,35 +3745,15 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
                   ),
                 ),
               ),
-            if (showFilter)
-              SizedBox(
-                height: 48,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-                  children: [
-                    _filterChip('Tümü', photos.length, null),
-                    if (homeCount > 0)
-                      _filterChip(
-                        shortTeamName(widget.homeName),
-                        homeCount,
-                        m.homeTeamId,
-                      ),
-                    if (awayCount > 0)
-                      _filterChip(
-                        shortTeamName(widget.awayName),
-                        awayCount,
-                        m.awayTeamId,
-                      ),
-                  ],
-                ),
-              ),
+            ?filterBar,
             Expanded(
               child: shown.isEmpty
-                  ? const Center(
+                  ? Center(
                       child: Text(
-                        'Bu takım için fotoğraf yok.',
-                        style: TextStyle(color: Colors.white60),
+                        filter == _kMixedPhotos
+                            ? 'Karışık fotoğraf yok.'
+                            : 'Bu takım için fotoğraf yok.',
+                        style: const TextStyle(color: Colors.white60),
                       ),
                     )
                   : GridView.builder(
@@ -3723,7 +3885,13 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
   }
 
   Widget _filterChip(String label, int count, String? teamId) {
-    final on = _teamFilter == teamId;
+    final f = _teamFilter;
+    final m = widget.match;
+    final cur =
+        f == null || f == _kMixedPhotos || f == m.homeTeamId || f == m.awayTeamId
+        ? f
+        : null;
+    final on = cur == teamId;
     return Padding(
       padding: const EdgeInsets.only(right: 8),
       child: ChoiceChip(
@@ -3759,6 +3927,11 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
           onTap: () async {
+            // Misafir: fotoğraf albümü kayıt ister (video / röportaj açık).
+            if ((!isVideo && await signupGate(context, kind: GateKind.media)) ||
+                !context.mounted) {
+              return;
+            }
             if (isVideo) {
               await openMatchVideo(context, album.url);
               return;
@@ -6615,6 +6788,11 @@ class _DetailTabState extends State<_DetailTab>
     MatchHighlightService.cached(widget.match.id),
   );
 
+  /// Onaylı önemli anlar (akışta dakika sırasıyla, "ÖNEMLİ AN" alt satırıyla).
+  late List<KeyMoment> _moments = _approvedMoments(
+    KeyMomentService.cached(widget.match.id),
+  );
+
   /// Maçın bölgesinin sorumlusu mu (olaya uzun basınca düzenle/sil).
   bool _regionOwner = false;
 
@@ -6622,17 +6800,33 @@ class _DetailTabState extends State<_DetailTab>
   void initState() {
     super.initState();
     MatchHighlightService.changes.addListener(_onClipsChanged);
+    KeyMomentService.changes.addListener(_onMomentsChanged);
     if (widget.match.status == MatchStatus.finished) {
       MatchHighlightService.fetch(
         widget.match.id,
       ).then((_) => _onClipsChanged()).catchError((_) {});
+      KeyMomentService.fetch(widget.match.id).catchError((_) => <KeyMoment>[]);
     }
   }
 
   @override
   void dispose() {
     MatchHighlightService.changes.removeListener(_onClipsChanged);
+    KeyMomentService.changes.removeListener(_onMomentsChanged);
     super.dispose();
+  }
+
+  static List<KeyMoment> _approvedMoments(List<KeyMoment>? l) => [
+    for (final m in l ?? const <KeyMoment>[])
+      if (m.isApproved && m.minute != null && m.teamId != null) m,
+  ];
+
+  void _onMomentsChanged() {
+    if (!mounted) return;
+    setState(
+      () =>
+          _moments = _approvedMoments(KeyMomentService.cached(widget.match.id)),
+    );
   }
 
   bool _regionChecked = false;
@@ -6686,6 +6880,7 @@ class _DetailTabState extends State<_DetailTab>
       eventsStream: _eventsStream,
       settingsFuture: _settingsFuture,
       clips: _clips,
+      moments: _moments,
       regionOwner: _regionOwner,
       homeColor: widget.homeColor,
       awayColor: widget.awayColor,
@@ -6698,6 +6893,9 @@ class _DetailTabView extends StatelessWidget {
   final Stream<List<Map<String, dynamic>>> eventsStream;
   final Future<SeasonMatchSettings> settingsFuture;
   final Map<String, MatchHighlight> clips;
+
+  /// Onaylı önemli anlar (dakikalı, takımı belli).
+  final List<KeyMoment> moments;
   final bool regionOwner;
   final Color? homeColor;
   final Color? awayColor;
@@ -6706,6 +6904,7 @@ class _DetailTabView extends StatelessWidget {
     required this.eventsStream,
     required this.settingsFuture,
     this.clips = const {},
+    this.moments = const [],
     this.regionOwner = false,
     this.homeColor,
     this.awayColor,
@@ -6925,6 +7124,48 @@ class _DetailTabView extends StatelessWidget {
           }
         }
 
+        // Onaylı önemli anlar akışa dakikasıyla girer (olay değildir:
+        // uzun basınca düzenle/sil açılmaz).
+        for (final km in moments) {
+          // Kırmızı kart / kaçan penaltı maçta olay olarak da var: video o
+          // satıra bağlanır (ayrı satır açılmaz).
+          if (km.isEventType) {
+            final types = km.type == 'red'
+                ? const {'red_card', 'yellow_card'}
+                : const {'penalty_missed'};
+            Map<String, dynamic>? hit;
+            for (final e in normalized) {
+              if (e['_moment'] != null) continue;
+              if (!types.contains(pickType(e))) continue;
+              if (_readMinute(e['minute']) != km.minute) continue;
+              if (km.teamId != null && pickTeamId(e) != km.teamId) continue;
+              final pid = _readString(e['player_id']).isNotEmpty
+                  ? _readString(e['player_id'])
+                  : _readString(e['playerId']);
+              if (km.playerId != null && pid.isNotEmpty && pid != km.playerId) {
+                continue;
+              }
+              hit = e;
+              break;
+            }
+            if (hit != null) {
+              hit['_moment'] = km;
+              continue;
+            }
+          }
+          normalized.add({
+            'id': km.id,
+            'type': 'key_moment',
+            'minute': km.minute,
+            'added_minute': km.addedMinute,
+            'team_id': km.teamId,
+            'player_id': km.playerId,
+            // Oyuncu bilinmiyorsa takım adı.
+            'player_name': km.playerName ?? km.teamName ?? km.typeLabel,
+            '_moment': km,
+          });
+        }
+
         normalized.sort((a, b) {
           final am = _readMinute(a['minute']);
           final bm = _readMinute(b['minute']);
@@ -6978,11 +7219,18 @@ class _DetailTabView extends StatelessWidget {
             !normalized.any((e) => pickType(e) == 'man_of_the_match');
         return ListView.separated(
           // Altta sağdaki menü düğmesi son satırları örtmesin.
-          padding: const EdgeInsets.fromLTRB(12, 16, 12, 104),
-          itemCount: normalized.length + (autoMotm ? 1 : 0),
-          separatorBuilder: (_, _) =>
-              const SizedBox(height: 2, child: Center(child: _TimelineLine())),
-          itemBuilder: (context, i) {
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 104),
+          // 0: Maç Özeti şeridi (klip yoksa yer kaplamaz), sonra akış.
+          itemCount: normalized.length + (autoMotm ? 1 : 0) + 1,
+          separatorBuilder: (_, i) => i == 0
+              ? const SizedBox.shrink()
+              : const SizedBox(
+                  height: 2,
+                  child: Center(child: _TimelineLine()),
+                ),
+          itemBuilder: (context, index) {
+            if (index == 0) return MatchSummaryStrip(match: match);
+            final i = index - 1;
             if (i == normalized.length) return _AutoMotmRow(match: match);
             final e = normalized[i];
             final type = secondYellows.contains(e)
@@ -7027,7 +7275,12 @@ class _DetailTabView extends StatelessWidget {
                       ? match.awayTeamId
                       : match.homeTeamId)
                 : teamId;
-            final eventId = system ? '' : _readString(e['id']);
+            final keyMoment = e['_moment'] is KeyMoment
+                ? e['_moment'] as KeyMoment
+                : null;
+            final eventId = system || pickType(e) == 'key_moment'
+                ? ''
+                : _readString(e['id']);
             String? idOf(String snake, String camel) {
               final s = _readString(e[snake]).isNotEmpty
                   ? _readString(e[snake])
@@ -7061,6 +7314,7 @@ class _DetailTabView extends StatelessWidget {
                       isPenalty: isPenalty,
                     ),
               clip: type == 'goal' ? clips[eventId] : null,
+              moment: keyMoment,
               regionOwner: regionOwner,
               isPenalty: type == 'goal' && isPenalty,
               isOwnGoal: type == 'goal' && isOwnGoal,
@@ -7083,6 +7337,8 @@ class _DetailTabView extends StatelessWidget {
                   ? 'Çift sarıdan ihraç'
                   : type == 'penalty_missed'
                   ? 'Penaltı kaçtı'
+                  : type == 'key_moment' && keyMoment != null
+                  ? keyMoment.typeLabel.trUpper
                   : null,
               subInName: type == 'substitution' ? subIn : '',
               teamId: sideTeamId,
@@ -7205,8 +7461,9 @@ class _MinutelessSummary extends StatelessWidget {
         final hasGoals = goals.values.any((m) => m.isNotEmpty);
         return ListView(
           // Altta sağdaki menü düğmesi son satırları örtmesin.
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 104),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 104),
           children: [
+            MatchSummaryStrip(match: match),
             // Gol yoksa bölüm hiç çıkmaz ("Gol yok" yazılmaz).
             if (hasGoals)
               _section(
@@ -7607,6 +7864,12 @@ class _DetailEventTile extends StatelessWidget {
   /// Onaylı YZ gol kesiti; varsa gol satırında video ikonu çıkar.
   final MatchHighlight? clip;
 
+  /// Önemli an: 'key_moment' satırında tür ikonu + renkli alt satır; kırmızı
+  /// kart / kaçan penaltı olay satırında yalnız oynat şeridi.
+  final KeyMoment? moment;
+
+  bool get momentRow => moment != null && type == 'key_moment';
+
   /// Maçın bölge sorumlusu (turnuva sorumlusu) da olayı düzenler/siler.
   final bool regionOwner;
 
@@ -7621,6 +7884,7 @@ class _DetailEventTile extends StatelessWidget {
     this.awayColor,
     this.event,
     this.clip,
+    this.moment,
     this.regionOwner = false,
     required this.match,
     this.isPenalty = false,
@@ -7760,12 +8024,17 @@ class _DetailEventTile extends StatelessWidget {
             sub,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 11,
+              fontSize: momentRow ? 10 : 11,
               height: 1.15,
               color: cancelled
                   ? const Color(0xFFF87171)
+                  : momentRow
+                  ? keyMomentColor(moment!.typeColor)
                   : const Color(0xFF94A3B8),
-              fontWeight: cancelled ? FontWeight.w800 : FontWeight.w500,
+              fontWeight: cancelled || momentRow
+                  ? FontWeight.w800
+                  : FontWeight.w500,
+              letterSpacing: momentRow ? 0.6 : null,
             ),
           ),
       ],
@@ -7776,6 +8045,27 @@ class _DetailEventTile extends StatelessWidget {
   /// solda, deplasmanda en sağda) durur, oyuncu adından ayrıdır; böylece
   /// oynat düğmesine basarken oyuncu kartı açılmaz.
   Widget _clipStrip() {
+    final km = moment;
+    if (km != null) {
+      return Builder(
+        builder: (context) => Material(
+          color: keyMomentColor(km.typeColor).withValues(alpha: 0.16),
+          child: InkWell(
+            onTap: () => playKeyMoment(context, km),
+            child: SizedBox(
+              width: 38,
+              child: Center(
+                child: Icon(
+                  Icons.play_arrow_rounded,
+                  size: 26,
+                  color: keyMomentColor(km.typeColor),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final c = clip!;
     return Builder(
       builder: (context) => Material(
@@ -7885,6 +8175,16 @@ class _DetailEventTile extends StatelessWidget {
         case 'goal_cancelled':
           icon = const _CancelledGoalIcon();
           break;
+        case 'key_moment':
+          final km = moment;
+          icon = km == null
+              ? const Icon(Icons.star_rounded, size: 16)
+              : KeyMomentIcon(
+                  icon: km.typeIcon,
+                  color: keyMomentColor(km.typeColor),
+                  size: 15,
+                );
+          break;
         case 'red_card_cancelled':
           icon = const _CancelledGoalIcon(
             base: Center(child: RefereeCardIcon.grey()),
@@ -7962,7 +8262,7 @@ class _DetailEventTile extends StatelessWidget {
                 children: [
                   Expanded(
                     child: isHome
-                        ? (clip != null
+                        ? (clip != null || moment != null
                               ? _clipCard(
                                   home: true,
                                   content: Row(
@@ -8018,7 +8318,7 @@ class _DetailEventTile extends StatelessWidget {
                   Expanded(
                     child: isHome
                         ? const SizedBox.shrink()
-                        : (clip != null
+                        : (clip != null || moment != null
                               ? _clipCard(
                                   home: false,
                                   content: Row(
@@ -8736,12 +9036,12 @@ class _IconTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Tab(
-      height: 50,
-      iconMargin: const EdgeInsets.only(bottom: 2),
+      height: 42,
+      iconMargin: const EdgeInsets.only(bottom: 1),
       icon: Stack(
         clipBehavior: Clip.none,
         children: [
-          Icon(icon, size: 19),
+          Icon(icon, size: 17),
           if (live) const Positioned(top: -2, right: -6, child: _LiveDot()),
         ],
       ),

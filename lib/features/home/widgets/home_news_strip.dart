@@ -1,3 +1,4 @@
+import 'package:football_tournament/core/theme/app_fonts.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/services/app_session.dart';
@@ -99,11 +100,11 @@ class _HomeNewsStripState extends State<HomeNewsStrip> {
                   padding: const EdgeInsets.fromLTRB(4, 18, 0, 8),
                   child: Row(
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           'HABERLER',
                           style: TextStyle(
-                            fontFamily: 'Barlow',
+                            fontFamily: AppFonts.body,
                             fontSize: 13,
                             fontWeight: FontWeight.w800,
                             color: DashColors.muted,
@@ -126,7 +127,7 @@ class _HomeNewsStripState extends State<HomeNewsStrip> {
                           child: Text(
                             'Tümü ›',
                             style: TextStyle(
-                              fontFamily: 'Barlow',
+                              fontFamily: AppFonts.body,
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
                               color: accent,

@@ -9,6 +9,7 @@ import '../../../core/widgets/admin_page.dart';
 import '../password_input.dart';
 import '../widgets/phone_input.dart';
 import 'fan_membership_terms.dart';
+import 'legal_consent.dart';
 import 'fan_privacy_notice.dart';
 import 'fan_registration_service.dart';
 import 'register_player_screen.dart';
@@ -71,68 +72,6 @@ class _RegisterFanScreenState extends State<RegisterFanScreen> {
       setState(() => _resendLeft--);
       if (_resendLeft <= 0) timer.cancel();
     });
-  }
-
-  Future<void> _showDocument(String title, String text) async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: const Color(0xFF0F172A),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      builder: (context) => SafeArea(
-        child: SizedBox(
-          height: MediaQuery.sizeOf(context).height * 0.86,
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 18, 12, 12),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        title,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.close, color: Colors.white70),
-                    ),
-                  ],
-                ),
-              ),
-              const Divider(color: Colors.white24, height: 1),
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(20),
-                  child: SelectableText(
-                    text,
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.9),
-                      fontSize: 14,
-                      height: 1.55,
-                    ),
-                  ),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-                child: AdminPrimaryButton(
-                  label: 'KAPAT',
-                  onPressed: () => Navigator.pop(context),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 
   Future<void> _sendCode() async {
@@ -382,57 +321,15 @@ class _RegisterFanScreenState extends State<RegisterFanScreen> {
     );
   }
 
-  Widget _termsCheckbox() => Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Checkbox(
-        value: _termsAccepted,
-        activeColor: const Color(0xFF2563EB),
-        onChanged: _busy
-            ? null
-            : (value) => setState(() => _termsAccepted = value ?? false),
-      ),
-      Expanded(
-        child: Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: Wrap(
-            children: [
-              const Text(
-                'Üyelik ve Kullanım Koşulları’nı kabul ediyorum. ',
-                style: TextStyle(color: Colors.white70, height: 1.45),
-              ),
-              InkWell(
-                onTap: () => _showDocument(
-                  'Üyelik ve Kullanım Koşulları',
-                  fanMembershipTerms,
-                ),
-                child: const Text(
-                  'Metni görüntüle',
-                  style: TextStyle(
-                    color: Color(0xFF60A5FA),
-                    decoration: TextDecoration.underline,
-                  ),
-                ),
-              ),
-              const Text('  '),
-              InkWell(
-                onTap: () => _showDocument(
-                  'Kişisel Verilerin İşlenmesi Hakkında',
-                  fanPrivacyNotice,
-                ),
-                child: const Text(
-                  'Aydınlatma Metni',
-                  style: TextStyle(
-                    color: Color(0xFF60A5FA),
-                    decoration: TextDecoration.underline,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ],
+  Widget _termsCheckbox() => LegalConsentBlock(
+    accepted: _termsAccepted,
+    enabled: !_busy,
+    onChanged: (v) => setState(() => _termsAccepted = v),
+    termsTitle: 'Üyelik ve Kullanım Koşulları',
+    termsSuffix: '’nı',
+    termsText: fanMembershipTerms,
+    privacyTitle: 'Aydınlatma Metni',
+    privacyText: fanPrivacyNotice,
   );
 
   Widget _detailsStep() => Column(

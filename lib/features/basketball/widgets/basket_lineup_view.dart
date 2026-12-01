@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/services/photo_cutouts.dart';
+import '../../../core/utils/string_utils.dart';
 import '../../../core/widgets/admin_page.dart';
+import '../../../core/widgets/web_safe_image.dart';
 import '../screens/basket_match_screen.dart';
 import '../screens/basket_player_screen.dart';
 import '../services/basketball_service.dart';
@@ -53,21 +56,23 @@ class _BasketLineupViewState extends State<BasketLineupView> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 6, 12, 24),
       children: [
-        SegmentedButton<bool>(
-          segments: [
-            ButtonSegment(value: true, label: Text(_label(d.home))),
-            ButtonSegment(value: false, label: Text(_label(d.away))),
-          ],
-          selected: {_home},
-          showSelectedIcon: false,
-          onSelectionChanged: (s) => setState(() => _home = s.first),
-          style: SegmentedButton.styleFrom(
-            foregroundColor: Colors.white70,
-            selectedForegroundColor: Colors.white,
-            selectedBackgroundColor: kAdminAccent.withValues(alpha: 0.35),
+        BasketTeamSwitch(
+          home: d.home,
+          away: d.away,
+          homeSelected: _home,
+          onChanged: (h) => setState(() => _home = h),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          'İLK 5',
+          style: TextStyle(
+            color: kAdminAccent,
+            fontWeight: FontWeight.w800,
+            fontSize: 12,
+            letterSpacing: 0.8,
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 6),
         AspectRatio(
           aspectRatio: 0.94,
           child: LayoutBuilder(
@@ -169,8 +174,6 @@ class _BasketLineupViewState extends State<BasketLineupView> {
     );
   }
 
-  String _label(BasketTeam? t) => t?.shortName ?? t?.name ?? '';
-
   static Color _teamColor(BasketTeam? t) {
     final v = (t?.color ?? '').trim();
     if (!RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(v)) {
@@ -234,8 +237,25 @@ class _Marker extends StatelessWidget {
   final int points;
   final bool showPoints;
 
+  static const _nameShadow = [
+    Shadow(color: Colors.black87, blurRadius: 3, offset: Offset(0, 1)),
+  ];
+
   @override
   Widget build(BuildContext context) {
+    PhotoCutouts.ensureLoaded();
+    return ValueListenableBuilder<Map<String, String>>(
+      valueListenable: PhotoCutouts.map,
+      builder: (context, map, _) => _build(context, map),
+    );
+  }
+
+  Widget _build(BuildContext context, Map<String, String> map) {
+    final photo = (player.photoUrl ?? '').trim();
+    final c = photo.isEmpty || !PhotoCutouts.visible(context)
+        ? null
+        : map[photo];
+    final cutout = (c ?? '').isEmpty ? null : c;
     return GestureDetector(
       onTap: () => BasketPlayerScreen.open(context, player),
       child: Column(
@@ -244,27 +264,65 @@ class _Marker extends StatelessWidget {
           Stack(
             clipBehavior: Clip.none,
             children: [
-              Container(
-                width: 40,
-                height: 40,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: color,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 2),
-                  boxShadow: const [
-                    BoxShadow(color: Colors.black45, blurRadius: 6),
-                  ],
-                ),
-                child: Text(
-                  '${player.jersey ?? ''}',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 15,
+              if (cutout != null)
+                // Dekupe: arka plansız oyuncu, altında forma numarası rozeti.
+                SizedBox(
+                  width: 56,
+                  height: 62,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    alignment: Alignment.bottomCenter,
+                    children: [
+                      Positioned.fill(
+                        child: WebSafeImage(url: cutout, fit: BoxFit.contain),
+                      ),
+                      Positioned(
+                        left: -4,
+                        bottom: 0,
+                        child: Container(
+                          width: 22,
+                          height: 22,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                            color: color,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 1.5),
+                          ),
+                          child: Text(
+                            '${player.jersey ?? ''}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w900,
+                              fontSize: 10.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                Container(
+                  width: 40,
+                  height: 40,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: color,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 2),
+                    boxShadow: const [
+                      BoxShadow(color: Colors.black45, blurRadius: 6),
+                    ],
+                  ),
+                  child: Text(
+                    '${player.jersey ?? ''}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 15,
+                    ),
                   ),
                 ),
-              ),
               if (showPoints)
                 Positioned(
                   right: -14,
@@ -292,21 +350,44 @@ class _Marker extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 3),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.6),
-              borderRadius: BorderRadius.circular(6),
-            ),
-            child: Text(
-              player.shortName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-              ),
+          // Futbol dizilişiyle aynı: ad kalın, altında soyad ince büyük harf.
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 96),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (player.name.trim().isNotEmpty)
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      player.name.trim(),
+                      maxLines: 1,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        height: 1.1,
+                        shadows: _nameShadow,
+                      ),
+                    ),
+                  ),
+                if (player.surname.trim().isNotEmpty)
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      player.surname.trim().trUpper,
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.92),
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w400,
+                        height: 1.1,
+                        letterSpacing: 0.2,
+                        shadows: _nameShadow,
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
           const SizedBox(height: 2),

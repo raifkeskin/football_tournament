@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/services/app_session.dart';
 import '../../core/services/app_settings.dart';
+import '../news/news_talk.dart';
 
 /// Haftanın Golleri: turnuvanın son 7 günündeki MP4 hikâye kesiti hazır
 /// golleri (week_goals RPC), beğeni ve yorumlar.
@@ -38,6 +39,8 @@ class WeekGoal {
     required this.likes,
     required this.comments,
     required this.liked,
+    this.momentLabel = '',
+    this.momentColor = '',
   });
 
   factory WeekGoal.fromMap(Map<String, dynamic> m) {
@@ -73,6 +76,8 @@ class WeekGoal {
       likes: i(m['likes']) ?? 0,
       comments: i(m['comments']) ?? 0,
       liked: m['liked'] == true,
+      momentLabel: s(m['moment_label']),
+      momentColor: s(m['moment_color']),
     );
   }
 
@@ -109,6 +114,15 @@ class WeekGoal {
   int likes;
   int comments;
   bool liked;
+
+  /// Maç Özeti'nde önemli an (kurtarış, direk …): tür adı ve rengi ('#RRGGBB').
+  /// Gol için boş. Anlarda beğeni / yorum / paylaş yok.
+  final String momentLabel;
+  final String momentColor;
+  bool get isMoment => momentLabel.isNotEmpty;
+
+  /// Oynatılacak MP4: dikey hikâye, yoksa yatay kesit.
+  String get playUrl => storyUrl.isNotEmpty ? storyUrl : clipUrl;
 
   /// "15'" / "45+2'" ya da (dakikasız) boş.
   String get minuteText => minute == null
@@ -239,7 +253,13 @@ class WeekGoalsService {
         .eq('highlight_id', highlightId)
         .order('created_at', ascending: false)
         .limit(200);
-    return [for (final r in rows) GoalComment.fromMap(r)];
+    // Engellediğim kişilerin yorumları görünmez (haber yorumlarıyla ortak
+    // engel listesi).
+    final blocked = await NewsTalkService.blocks();
+    return [
+      for (final r in rows)
+        if (!blocked.containsKey('${r['user_id']}')) GoalComment.fromMap(r),
+    ];
   }
 
   /// Dönen: 'published' ya da 'pending' (onaya düştü).
@@ -262,6 +282,13 @@ class WeekGoalsService {
       g.comments--;
       changes.value++;
     }
+  }
+
+  /// Yorumun yazarını engeller (yorumları artık görünmez); yorum ayrıca
+  /// şikâyet edilir.
+  static Future<void> block(GoalComment c) async {
+    await _db.rpc('goal_comment_block', params: {'p_comment_id': c.id});
+    NewsTalkService.forgetBlocks();
   }
 
   static Future<void> report(GoalComment c) =>

@@ -99,7 +99,41 @@ class BasketRules {
     this.forfeitPoints = 0,
     this.tiebreak = 'h2h',
     this.foulStopsClock = true,
+    this.trackMisses = true,
+    this.trackRebounds = true,
+    this.trackRebSplit = true,
+    this.trackAssists = true,
+    this.trackSteals = true,
+    this.trackBlocks = true,
+    this.trackTurnovers = true,
   });
+
+  // Sezonda tutulan istatistikler (varsayılan hepsi). Kapalı olan canlı
+  // girişte düğme olarak, maç detayında ve oyuncu ekranında görünmez;
+  // girilmiş veri silinmez. Sayı ve faul her zaman tutulur.
+  final bool trackMisses;
+  final bool trackRebounds;
+  final bool trackRebSplit;
+  final bool trackAssists;
+  final bool trackSteals;
+  final bool trackBlocks;
+  final bool trackTurnovers;
+
+  /// Hücum / savunma ribaundu ayrı mı (ribaund tutuluyorsa).
+  bool get reboundSplit => trackRebounds && trackRebSplit;
+
+  /// Olay türü bu sezon tutuluyor mu (sayı, faul, mola her zaman).
+  bool tracks(String type) => switch (type) {
+    BasketEventType.miss1 ||
+    BasketEventType.miss2 ||
+    BasketEventType.miss3 => trackMisses,
+    BasketEventType.oreb || BasketEventType.dreb => trackRebounds,
+    BasketEventType.assist => trackAssists,
+    BasketEventType.steal => trackSteals,
+    BasketEventType.block => trackBlocks,
+    BasketEventType.turnover => trackTurnovers,
+    _ => true,
+  };
 
   /// Faul girilince maç saati dursun.
   final bool foulStopsClock;
@@ -136,6 +170,13 @@ class BasketRules {
       forfeitPoints: i('forfeit_points', 0),
       tiebreak: r['tiebreak'] == 'overall' ? 'overall' : 'h2h',
       foulStopsClock: r['foul_stops_clock'] != false,
+      trackMisses: r['track_misses'] != false,
+      trackRebounds: r['track_rebounds'] != false,
+      trackRebSplit: r['track_reb_split'] != false,
+      trackAssists: r['track_assists'] != false,
+      trackSteals: r['track_steals'] != false,
+      trackBlocks: r['track_blocks'] != false,
+      trackTurnovers: r['track_turnovers'] != false,
     );
   }
 
@@ -151,6 +192,13 @@ class BasketRules {
     'forfeit_points': forfeitPoints,
     'tiebreak': tiebreak,
     'foul_stops_clock': foulStopsClock,
+    'track_misses': trackMisses,
+    'track_rebounds': trackRebounds,
+    'track_reb_split': trackRebSplit,
+    'track_assists': trackAssists,
+    'track_steals': trackSteals,
+    'track_blocks': trackBlocks,
+    'track_turnovers': trackTurnovers,
   };
 
   /// Çeyrek adı: 1–4 → "1. Ç", sonrası "UZ1".
@@ -352,6 +400,30 @@ class BasketballService {
         .eq('season_id', seasonId)
         .maybeSingle();
     return BasketRules.fromMap(r);
+  }
+
+  /// Birden çok sezonda tutulanların birleşimi (oyuncu kariyeri): bir
+  /// istatistik herhangi bir sezonda tutuluyorsa görünür.
+  static Future<BasketRules> trackedAny(Iterable<String> seasonIds) async {
+    final ids = seasonIds.toSet().toList();
+    if (ids.isEmpty) return const BasketRules();
+    final rows = await _sb
+        .from('basket_season_rules')
+        .select()
+        .inFilter('season_id', ids);
+    final list = [for (final r in rows) BasketRules.fromMap(r)];
+    // Kuralı kaydedilmemiş sezon varsayılanla (hepsi açık) sayılır.
+    if (list.length < ids.length) list.add(const BasketRules());
+    bool any(bool Function(BasketRules) f) => list.any(f);
+    return BasketRules(
+      trackMisses: any((r) => r.trackMisses),
+      trackRebounds: any((r) => r.trackRebounds),
+      trackRebSplit: any((r) => r.reboundSplit),
+      trackAssists: any((r) => r.trackAssists),
+      trackSteals: any((r) => r.trackSteals),
+      trackBlocks: any((r) => r.trackBlocks),
+      trackTurnovers: any((r) => r.trackTurnovers),
+    );
   }
 
   static Future<void> saveRules(String seasonId, BasketRules rules) async {
@@ -833,4 +905,112 @@ class BasketballService {
       for (final r in rows) {...r, 'seasons': byId[r['season_id'].toString()]},
     ];
   }
+
+  /// Oyuncunun maç maç istatistiği (olayı olan maçlar, yeniden eskiye):
+  /// maç bilgisi + olay türü sayıları + rakip takım.
+  static Future<List<BasketPlayerGame>> playerGames(String playerId) async {
+    final ev =
+        (await _sb
+                .from('basket_match_events')
+                .select('match_id, team_id, event_type')
+                .eq('player_id', playerId))
+            .cast<Map<String, dynamic>>();
+    if (ev.isEmpty) return const [];
+    final counts = <String, Map<String, int>>{};
+    final teamOf = <String, String>{};
+    for (final e in ev) {
+      final m = '${e['match_id']}';
+      final c = counts.putIfAbsent(m, () => {});
+      final t = '${e['event_type']}';
+      c[t] = (c[t] ?? 0) + 1;
+      teamOf[m] = '${e['team_id']}';
+    }
+    final matches = await _sb
+        .from('matches')
+        .select(
+          'id, match_date, match_time, home_team_id, away_team_id, '
+          'home_score, away_score, status',
+        )
+        .inFilter('id', counts.keys.toList());
+    final teamIds = <String>{
+      for (final m in matches) ...[
+        '${m['home_team_id']}',
+        '${m['away_team_id']}',
+      ],
+    };
+    final teams = await _sb
+        .from('teams')
+        .select('id, name')
+        .inFilter('id', teamIds.toList());
+    final names = {for (final t in teams) '${t['id']}': '${t['name'] ?? ''}'};
+    final list = <BasketPlayerGame>[];
+    for (final m in matches) {
+      final id = '${m['id']}';
+      final mine = teamOf[id] ?? '';
+      final home = '${m['home_team_id']}' == mine;
+      final opp = home ? '${m['away_team_id']}' : '${m['home_team_id']}';
+      final my = (home ? m['home_score'] : m['away_score']) as num?;
+      final their = (home ? m['away_score'] : m['home_score']) as num?;
+      list.add(
+        BasketPlayerGame(
+          matchId: id,
+          date: DateTime.tryParse('${m['match_date'] ?? ''}'),
+          opponent: names[opp] ?? '',
+          myScore: my?.toInt(),
+          oppScore: their?.toInt(),
+          finished: '${m['status']}' == 'finished',
+          counts: counts[id] ?? const {},
+        ),
+      );
+    }
+    list.sort(
+      (a, b) => (b.date ?? DateTime(2000)).compareTo(a.date ?? DateTime(2000)),
+    );
+    return list;
+  }
+
+  /// Takım adı (oyuncu kartı başlığı için).
+  static Future<String> teamName(String teamId) async {
+    if (teamId.isEmpty) return '';
+    final r = await _sb
+        .from('teams')
+        .select('name')
+        .eq('id', teamId)
+        .maybeSingle();
+    return '${r?['name'] ?? ''}';
+  }
+}
+
+/// Oyuncunun tek maçtaki istatistiği.
+class BasketPlayerGame {
+  const BasketPlayerGame({
+    required this.matchId,
+    required this.date,
+    required this.opponent,
+    required this.myScore,
+    required this.oppScore,
+    required this.finished,
+    required this.counts,
+  });
+
+  final String matchId;
+  final DateTime? date;
+  final String opponent;
+  final int? myScore;
+  final int? oppScore;
+  final bool finished;
+  final Map<String, int> counts;
+
+  int n(String type) => counts[type] ?? 0;
+  int nAny(Set<String> types) => types.fold(0, (s, t) => s + n(t));
+  int get points =>
+      n(BasketEventType.pt1) +
+      2 * n(BasketEventType.pt2) +
+      3 * n(BasketEventType.pt3);
+  int get rebounds => nAny(BasketEventType.rebounds);
+
+  /// G / M / null (oynanmadı ya da skor yok).
+  bool? get won => !finished || myScore == null || oppScore == null
+      ? null
+      : myScore! > oppScore!;
 }

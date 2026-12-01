@@ -1,5 +1,6 @@
 import '../../basketball/services/basketball_service.dart';
 import '../../basketball/screens/basket_player_screen.dart';
+import '../../basketball/widgets/basket_team_season_stats.dart';
 import 'package:football_tournament/core/services/season_category.dart';
 import '../../identity/id_card_reader.dart';
 import '../../../core/utils/friendly_error.dart';
@@ -1104,6 +1105,23 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
   int _tab = 0;
   String? _selectedPosition;
 
+  /// Seçili sezon basketbol mu: mevki sekmeleri yok (tek liste), İstatistik
+  /// basketbol istatistiği, oyuncuya dokununca basketbolcu kartı.
+  String? _basketFor;
+  bool _isBasket = false;
+
+  void _checkBasket(String seasonId) {
+    if (_basketFor == seasonId) return;
+    _basketFor = seasonId;
+    BasketballService.isBasketballSeason(seasonId).then((v) {
+      if (!mounted || _basketFor != seasonId || v == _isBasket) return;
+      setState(() {
+        _isBasket = v;
+        if (v) _selectedPosition = null;
+      });
+    });
+  }
+
   /// Takım renkleri (üst bandın zemini) ve takım sorumlusunun adı; bir kez
   /// okunur.
   /// Kadro satırlarındaki forma yuvarlakları için takım renkleri.
@@ -1832,7 +1850,7 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
     // Basketbol sezonunda basketbolcu kartı (mevki sahası, futbol
     // istatistiği yok).
     final season = (_selectedTournamentId ?? widget.tournamentId).trim();
-    if (await BasketballService.isBasketballSeason(season)) {
+    if (_isBasket || await BasketballService.isBasketballSeason(season)) {
       if (!mounted) return;
       final parts = rosterPlayer.name.trim().split(RegExp(r'\s+'));
       final surname = parts.length > 1 ? parts.removeLast() : '';
@@ -2163,7 +2181,10 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
         : (_teamTournaments.isEmpty && widgetTournamentId.isNotEmpty
               ? widgetTournamentId
               : null);
-    if (effectiveTournamentId != null) _ensureAgeRules(effectiveTournamentId);
+    if (effectiveTournamentId != null) {
+      _ensureAgeRules(effectiveTournamentId);
+      _checkBasket(effectiveTournamentId);
+    }
     final Stream<List<PlayerModel>>? playersStream =
         effectiveTournamentId == null
         ? null
@@ -2298,7 +2319,8 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                                               p.name.toLowerCase().contains(q),
                                         )
                                         .toList();
-                              final players = _selectedPosition == null
+                              final players =
+                                  _selectedPosition == null || _isBasket
                                   ? searchedPlayers
                                   : searchedPlayers
                                         .where(
@@ -2458,7 +2480,8 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                                             seasonId: effectiveTournamentId,
                                             teamId: widget.teamId,
                                           ),
-                                        if (_tab == 0) ...[
+                                        // Basketbolda mevki sekmeleri yok.
+                                        if (_tab == 0 && !_isBasket) ...[
                                           const SizedBox(height: 8),
                                           _positionFilter(allPlayers),
                                         ],
@@ -2473,7 +2496,15 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                                             teamId: widget.teamId,
                                             teamName: titleTeam,
                                           ),
-                                        if (_tab == 2)
+                                        if (_tab == 2 && _isBasket)
+                                          BasketTeamSeasonStats(
+                                            key: ValueKey(
+                                              effectiveTournamentId,
+                                            ),
+                                            seasonId: effectiveTournamentId,
+                                            teamId: widget.teamId,
+                                          )
+                                        else if (_tab == 2)
                                           TeamStatsTab(
                                             seasonId: effectiveTournamentId,
                                             teamId: widget.teamId,
@@ -2511,7 +2542,11 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                                             )
                                           else
                                             for (final section
-                                                in _positionSections(players))
+                                                in _isBasket
+                                                    ? _jerseySection(players)
+                                                    : _positionSections(
+                                                        players,
+                                                      ))
                                               _SquadSection(
                                                 title: section.key,
                                                 count: section.value.length,
@@ -3170,19 +3205,28 @@ class _SmallActionButton extends StatelessWidget {
 Future<bool?> showPlayerFormPopup(BuildContext context, PlayerFormScreen form) {
   return showDialog<bool>(
     context: context,
-    builder: (ctx) => Dialog(
-      backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
-      child: AdminDialogCloseOverlay(
-        onClose: () => Navigator.pop(ctx),
-        child: Container(
-          height: MediaQuery.of(ctx).size.height * 0.9,
-          clipBehavior: Clip.antiAlias,
-          decoration: adminDialogDecoration(),
-          child: form,
+    builder: (ctx) {
+      // Klavye açılınca popup ortada küçülmesin: üst bandın hemen altından
+      // başlar (bandı örtmez), klavyenin üstüne kadar uzar.
+      final mq = MediaQuery.of(ctx);
+      final kb = mq.viewInsets.bottom > 0;
+      return Dialog(
+        backgroundColor: Colors.transparent,
+        alignment: kb ? Alignment.topCenter : Alignment.center,
+        insetPadding: kb
+            ? EdgeInsets.fromLTRB(12, mq.padding.top + 62, 12, 8)
+            : const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
+        child: AdminDialogCloseOverlay(
+          onClose: () => Navigator.pop(ctx),
+          child: Container(
+            constraints: BoxConstraints(maxHeight: mq.size.height * 0.9),
+            clipBehavior: Clip.antiAlias,
+            decoration: adminDialogDecoration(),
+            child: form,
+          ),
         ),
-      ),
-    ),
+      );
+    },
   );
 }
 
@@ -3201,6 +3245,9 @@ class PlayerFormScreen extends StatefulWidget {
   final PlayerModel? editing;
   final bool standalone;
   final String Function(String raw) normalizeUrl;
+
+  /// Lisanstan eklemede takıma da eklendiyse bilgi balonunun metni.
+  static String? lastRosterNote;
 
   static String _defaultNormalizeUrl(String raw) {
     final url = raw.trim();
@@ -3234,6 +3281,12 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
   TcPendingInfo? _tcInfo;
 
   bool get _isAdmin => AppSession.of(context).value.isAdmin;
+
+  /// Lisanstan yeni futbolcu eklerken isteğe bağlı aktif sezon takımı.
+  String? _rosterSeasonId;
+  String _rosterSeasonLabel = '';
+  String? _rosterTeamId;
+  String _rosterTeamName = '';
 
   static const String _unsetOption = 'Seçilmedi';
 
@@ -3787,6 +3840,23 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
         }
       }
 
+      // Lisanstan eklemede seçilen aktif sezon takımına da eklenir.
+      if (widget.standalone &&
+          !isEditing &&
+          playerId.isNotEmpty &&
+          _rosterSeasonId != null &&
+          _rosterTeamId != null) {
+        await _teamService.upsertRosterEntry(
+          tournamentId: _rosterSeasonId!,
+          teamId: _rosterTeamId!,
+          playerPhone: playerId,
+          playerName: fullName,
+          jerseyNumber: number,
+        );
+        PlayerFormScreen.lastRosterNote =
+            'Futbolcu eklendi ve $_rosterTeamName kadrosuna alındı.';
+      }
+
       // Basketbol mevkisi (kadro kaydından sonra: yetki kadroya bağlı).
       if (_basket && playerId.isNotEmpty && _basketPos != _basketPosLoaded) {
         await BasketballService.saveBasketPosition(playerId, _basketPos);
@@ -3867,6 +3937,110 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
       _showError(text);
       setState(() => _saving = false);
     }
+  }
+
+  Widget _rosterSection() {
+    final has = _rosterTeamId != null;
+    return AdminFormSection(
+      title: 'Takıma Ekle (İsteğe Bağlı)',
+      child: AdminFieldGroup(
+        children: [
+          AdminSelectRow(
+            icon: Icons.shield_outlined,
+            label: 'Takım',
+            value: has ? '$_rosterTeamName · $_rosterSeasonLabel' : null,
+            placeholder: 'Seçilmedi',
+            onClear: () => setState(() {
+              _rosterSeasonId = null;
+              _rosterTeamId = null;
+              _rosterSeasonLabel = '';
+              _rosterTeamName = '';
+            }),
+            onTap: _saving ? null : _pickRosterTeam,
+          ),
+          if (has)
+            _textRow(
+              icon: Icons.numbers_rounded,
+              label: 'Forma No',
+              controller: _numberController,
+              keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(3),
+              ],
+              hint: 'Örn. 10',
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Önce aktif sezon (turnuva · sezon), sonra o sezonun takımı.
+  Future<void> _pickRosterTeam() async {
+    final db = Supabase.instance.client;
+    List<(String, String)> seasons;
+    try {
+      final rows = await db
+          .from('seasons')
+          .select('id, name, subtitle, leagues(name)')
+          .eq('is_active', true)
+          .isFilter('deleted_at', null)
+          .order('name');
+      seasons = [
+        for (final r in rows)
+          (
+            '${r['id']}',
+            [
+              '${(r['leagues'] as Map?)?['name'] ?? ''}'.trim(),
+              ('${r['subtitle'] ?? ''}'.trim().isNotEmpty
+                      ? '${r['subtitle']}'
+                      : '${r['name'] ?? ''}')
+                  .trim(),
+            ].where((x) => x.isNotEmpty).join(' · '),
+          ),
+      ]..sort((a, b) => a.$2.compareTo(b.$2));
+    } catch (e) {
+      if (mounted) _showError(friendlyErrorText(e));
+      return;
+    }
+    if (!mounted) return;
+    final season = await showAdminOptionPicker<(String, String)>(
+      context: context,
+      title: 'Sezon',
+      items: seasons,
+      labelBuilder: (x) => x.$2,
+      emptyText: 'Aktif sezon yok.',
+    );
+    if (season == null || !mounted) return;
+    List<(String, String)> teams;
+    try {
+      final rows = await db
+          .from('season_teams')
+          .select('team_id, teams(name)')
+          .eq('season_id', season.$1);
+      teams = [
+        for (final r in rows)
+          ('${r['team_id']}', '${(r['teams'] as Map?)?['name'] ?? ''}'.trim()),
+      ]..sort((a, b) => a.$2.compareTo(b.$2));
+    } catch (e) {
+      if (mounted) _showError(friendlyErrorText(e));
+      return;
+    }
+    if (!mounted) return;
+    final team = await showAdminOptionPicker<(String, String)>(
+      context: context,
+      title: 'Takım',
+      items: teams,
+      labelBuilder: (x) => x.$2,
+      emptyText: 'Bu sezonda takım yok.',
+    );
+    if (team == null || !mounted) return;
+    setState(() {
+      _rosterSeasonId = season.$1;
+      _rosterSeasonLabel = season.$2;
+      _rosterTeamId = team.$1;
+      _rosterTeamName = team.$2;
+    });
   }
 
   Future<void> _pickOption({
@@ -4130,6 +4304,7 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
                         enabled: !_saving,
                         onSent: (v) => setState(() => _tcSent = v),
                       ),
+                    if (widget.standalone && !editing) _rosterSection(),
                   ],
                   // Takım bilgisi yalnızca kadrodan açılınca (lisansta takım yok).
                   // Takım sorumlusu Takım Yönetimi'nden seçilir.
@@ -4604,12 +4779,25 @@ class _FootballerLicenseScreenState extends State<FootballerLicenseScreen> {
   }
 
   Future<void> _openPlayerForm({PlayerModel? editing}) async {
-    await showPlayerFormPopup(
+    final saved = await showPlayerFormPopup(
       context,
       PlayerFormScreen(standalone: true, editing: editing),
     );
+    if (!mounted) return;
+    if (saved == true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            editing != null
+                ? 'Futbolcu güncellendi.'
+                : (PlayerFormScreen.lastRosterNote ?? 'Futbolcu eklendi.'),
+          ),
+        ),
+      );
+    }
+    PlayerFormScreen.lastRosterNote = null;
     // Liste sunucudan geliyor: ekleme / düzenleme sonrası yenilenir.
-    if (mounted) _reload();
+    _reload();
   }
 
   Future<void> _openPlayerCard(PlayerModel p) {
@@ -5369,6 +5557,19 @@ String _positionGroup(PlayerModel p) {
     return 'Orta Saha';
   }
   return _unknownPosition;
+}
+
+/// Basketbol: mevki grubu yok; tek "Kadro" bölümü, forma numarasına göre.
+List<MapEntry<String, List<PlayerModel>>> _jerseySection(
+  List<PlayerModel> players,
+) {
+  int no(PlayerModel p) => int.tryParse((p.number ?? '').trim()) ?? 1000;
+  final list = [...players]
+    ..sort((a, b) {
+      final c = no(a).compareTo(no(b));
+      return c != 0 ? c : a.name.compareTo(b.name);
+    });
+  return [MapEntry('Kadro', list)];
 }
 
 /// Mevkiye göre bölümler; bölüm içinde forma numarası olanlar önce.

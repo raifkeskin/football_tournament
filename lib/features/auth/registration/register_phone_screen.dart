@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/admin_form.dart';
+import 'legal_consent.dart';
 import 'phone_verify_card.dart';
 import 'registration_service.dart';
 
@@ -16,7 +17,13 @@ class RegisterPhoneScreen extends StatefulWidget {
     required this.successMessage,
     required this.submit,
     this.then,
+    this.terms,
   });
+
+  /// Verilirse butonun üstünde zorunlu sözleşme kutusu + aydınlatma satırı
+  /// (başlık, metin, aydınlatma başlığı, aydınlatma metni).
+  final ({String title, String text, String privacyTitle, String privacyText})?
+  terms;
 
   /// 'player' ya da 'organizer'.
   final String kind;
@@ -36,6 +43,7 @@ class RegisterPhoneScreen extends StatefulWidget {
 class _RegisterPhoneScreenState extends State<RegisterPhoneScreen> {
   final _phone = PhoneVerifyController();
   bool _busy = false;
+  bool _accepted = false;
   String? _error;
 
   @override
@@ -56,6 +64,10 @@ class _RegisterPhoneScreenState extends State<RegisterPhoneScreen> {
 
   Future<void> _submit() async {
     if (!_phone.ready) return;
+    if (widget.terms != null && !_accepted) {
+      setState(() => _error = 'Üyelik Sözleşmesi’ni kabul etmen gerekiyor.');
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -114,6 +126,22 @@ class _RegisterPhoneScreenState extends State<RegisterPhoneScreen> {
               name: () => widget.name,
               enabled: !_busy,
             ),
+            if (widget.terms case final t?)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: LegalConsentBlock(
+                  accepted: _accepted,
+                  enabled: !_busy,
+                  onChanged: (v) => setState(() {
+                    _accepted = v;
+                    _error = null;
+                  }),
+                  termsTitle: t.title,
+                  termsText: t.text,
+                  privacyTitle: t.privacyTitle,
+                  privacyText: t.privacyText,
+                ),
+              ),
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 12),

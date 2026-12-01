@@ -1,13 +1,17 @@
 import 'package:flutter/foundation.dart';
+
 import '../../../core/utils/friendly_error.dart';
+
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../utils/minute_label.dart';
 
 import '../../../core/widgets/match_event_icons.dart';
+
 import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
 import '../../../core/utils/team_name.dart';
@@ -21,6 +25,7 @@ import '../utils/season_match_settings.dart';
 import '../../../core/services/app_session.dart';
 import '../../../core/utils/realtime_signal.dart';
 import '../../../core/utils/resilient_stream.dart';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Videodaki an girişi: alan hep "dakika:saniye" (00:00) düzenindedir.
@@ -176,9 +181,8 @@ class _MatchHighlightsStripState extends State<MatchHighlightsStrip> {
   /// Sezonda gol dakikası tutulmuyorsa (halısaha) YZ tüm videoyu tarar
   /// (pahalı): analiz/inceleme yalnız admin'e görünür. Onaylı kesitler
   /// herkese görünmeye devam eder.
-  late bool? _tracksMinutes = SeasonMatchSettings.cached(
-    widget.match.seasonId,
-  )?.tracksGoalMinutes;
+  late bool? _tracksMinutes = SeasonMatchSettings.cached(widget.match.seasonId)
+      ?.tracksGoalMinutes;
 
   /// Yeni biten maçta kesitler (otomatik analiz) maç detayı açıkken gelir:
   /// `match:<id>` Broadcast konusundan dinlenir. Eski maçlarda kanal açılmaz.
@@ -809,6 +813,9 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
   /// Kendi [_refresh]'imizin artırdığı [changes] yeniden okuma tetiklemesin.
   bool _selfBump = false;
 
+  /// Yalnız admin: kesit zamanları (bulundu, onay, MP4, yayın, deneme, hata).
+  Map<String, _ClipTimes> _times = const {};
+
   String get _label =>
       '${shortTeamName(widget.homeName)} – ${shortTeamName(widget.awayName)}';
 
@@ -856,6 +863,7 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
         _loading = false;
       });
       _loadScorers();
+      if (AppSession.of(context).value.isAdmin) _loadTimes();
       _retry?.cancel();
       MatchHighlightService.offline.value = false;
       _selfBump = true;
@@ -874,6 +882,99 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
       _retry?.cancel();
       _retry = Timer(const Duration(seconds: 8), _refresh);
     }
+  }
+
+  Future<void> _loadTimes() async {
+    try {
+      final rows = await Supabase.instance.client.rpc(
+        'admin_highlight_times',
+        params: {'p_match_id': widget.match.id},
+      );
+      DateTime? t(Object? v) => DateTime.tryParse('${v ?? ''}')?.toLocal();
+      final map = <String, _ClipTimes>{
+        if (rows is List)
+          for (final r in rows)
+            if (r is Map)
+              '${r['highlight_id']}': _ClipTimes(
+                found: t(r['found_at']),
+                approved: t(r['approved_at']),
+                mp4: t(r['mp4_at']),
+                released: t(r['released_at']),
+                tries: (r['tries'] as num?)?.toInt() ?? 0,
+                error: (r['error'] ?? '').toString().trim(),
+              ),
+      };
+      if (mounted) setState(() => _times = map);
+    } catch (_) {
+      // Zaman satırı gizli kalır.
+    }
+  }
+
+  /// "Bulundu 28.11 22:47 · Onay 22:50 · MP4 23:26 · Yayında 23:28";
+  /// MP4 yoksa deneme / hata durumu.
+  Widget _timesLine(_ClipTimes c) {
+    String two(int v) => v.toString().padLeft(2, '0');
+    DateTime? prev;
+    String at(DateTime d) {
+      final p = prev;
+      final sameDay =
+          p != null && p.year == d.year && p.month == d.month && p.day == d.day;
+      prev = d;
+      final hm = '${two(d.hour)}:${two(d.minute)}';
+      return sameDay ? hm : '${two(d.day)}.${two(d.month)} $hm';
+    }
+
+    final parts = <String>[
+      if (c.found != null) 'Bulundu ${at(c.found!)}',
+      if (c.approved != null) 'Onay ${at(c.approved!)}',
+      if (c.mp4 != null) 'MP4 ${at(c.mp4!)}',
+      if (c.released != null) 'Yayında ${at(c.released!)}',
+    ];
+    final problem = c.mp4 != null
+        ? null
+        : c.error.isNotEmpty
+        ? 'MP4 hazırlanamadı (${c.tries} deneme): ${c.error}'
+        : c.tries > 0
+        ? 'MP4 bekliyor (${c.tries} deneme)'
+        : null;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.schedule_rounded, size: 13, color: kAdminMuted),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  parts.isEmpty ? 'Zaman bilgisi yok' : parts.join(' · '),
+                  style: const TextStyle(
+                    color: kAdminMuted,
+                    fontSize: 11.5,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (problem != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 3, left: 18),
+              child: Text(
+                problem,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: kAdminDanger,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 
   Future<void> _loadScorers() async {
@@ -944,6 +1045,71 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
       );
       if (mounted) setState(() => _goalScores = scores);
     } catch (_) {}
+  }
+
+  /// Admin: bulunamayan golü elle ekler (gol kaydı + videodaki gol anı).
+  Future<void> _addGoal() async {
+    if (_goals.isEmpty) await _loadScorers();
+    if (!mounted) return;
+    if (_goals.isEmpty) {
+      _snack('Maç detayında gol kaydı yok.');
+      return;
+    }
+    final free = [
+      for (final g in _goals)
+        if (!_items.any(
+          (x) => x.matchEventId == g.id && x.status != 'rejected',
+        ))
+          g,
+    ];
+    final goal = await showAdminOptionPicker<HighlightGoal>(
+      context: context,
+      title: 'Hangi Gol?',
+      items: free.isEmpty ? _goals : free,
+      selected: null,
+      labelBuilder: _goalLabel,
+      emptyText: 'Maç detayında gol kaydı yok.',
+    );
+    if (goal == null || !mounted) return;
+    final text = await showAdminTextInputDialog(
+      context: context,
+      title: 'Gol Anı',
+      icon: Icons.sports_soccer_rounded,
+      label: 'VİDEODAKİ GOL ANI',
+      fieldIcon: Icons.schedule_rounded,
+      initialValue: '',
+      hint: 'dakika:saniye, örn. 37:12',
+      subtitle:
+          'Topun ağlara girdiği an. Kesit 12 sn önceden başlar, 20 sn sürer.',
+      keyboardType: TextInputType.number,
+      inputFormatters: [_ClockInputFormatter()],
+      validator: (v) =>
+          _parseClock(v) == null ? 'Saati 37:12 biçiminde yazın.' : null,
+    );
+    if (text == null || !mounted) return;
+    final sec = _parseClock(text)!;
+    final videoId =
+        (_items.isNotEmpty ? _items.first.videoId : null) ??
+        await MatchHighlightService.streamVideoId(widget.match.id);
+    if (!mounted) return;
+    if (videoId == null || videoId.isEmpty) {
+      _snack('Maçın yayın linki yok.');
+      return;
+    }
+    try {
+      await MatchHighlightService.addManual(
+        matchId: widget.match.id,
+        videoId: videoId,
+        goal: goal,
+        homeTeamId: widget.match.homeTeamId,
+        awayTeamId: widget.match.awayTeamId,
+        goalSec: sec,
+      );
+      await _refresh();
+      _snack('Gol eklendi; MP4 birkaç dakika içinde hazırlanır.');
+    } catch (_) {
+      _snack('Gol eklenemedi; bağlantıyı kontrol edin.');
+    }
   }
 
   /// Golü atanı esameden (yoksa kadrodan) seçer; kesitin takımı biliniyorsa
@@ -1312,6 +1478,25 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
           children: [
             _statusCard(running),
+            if (AppSession.of(context).value.isAdmin && !running) ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _addGoal,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: kAdminAccent,
+                    side: BorderSide(color: kAdminAccent),
+                    minimumSize: const Size(0, 44),
+                  ),
+                  icon: const Icon(Icons.add_rounded, size: 20),
+                  label: const Text(
+                    'Gol Ekle',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
+              ),
+            ],
             const SizedBox(height: 18),
             if (_loading && _items.isEmpty)
               const Padding(
@@ -1359,7 +1544,10 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
           'Son analiz başarısız: ${MatchHighlightService.friendlyError(job?.error)}';
       color = kAdminDanger;
     } else if (job?.status == 'done') {
-      text = 'Son analizde ${job?.found ?? 0} gol bulundu.';
+      final miss = job?.missing ?? 0;
+      text =
+          'Son analizde ${job?.found ?? 0} gol bulundu'
+          '${miss > 0 ? ', $miss gol bulunamadı (Gol Ekle ile girin)' : ''}.';
     } else {
       text =
           'Maçın YouTube yayınında, maç detayına girilen gollerin '
@@ -1843,10 +2031,30 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
               ],
             ],
           ),
+          if (_times[h.id] != null) _timesLine(_times[h.id]!),
         ],
       ),
     );
   }
+}
+
+/// Bir kesitin zamanları (admin; admin_highlight_times).
+class _ClipTimes {
+  const _ClipTimes({
+    required this.found,
+    required this.approved,
+    required this.mp4,
+    required this.released,
+    required this.tries,
+    required this.error,
+  });
+
+  final DateTime? found;
+  final DateTime? approved;
+  final DateTime? mp4;
+  final DateTime? released;
+  final int tries;
+  final String error;
 }
 
 class _HighlightPlayerPopup extends StatefulWidget {

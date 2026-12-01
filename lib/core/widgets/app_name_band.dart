@@ -6,12 +6,14 @@ import 'package:flutter/scheduler.dart';
 
 import '../app_navigator.dart';
 import '../services/active_tournament.dart';
+import '../services/app_session.dart';
 import '../services/app_settings.dart';
 import '../services/follows.dart';
 import '../services/season_category.dart';
 import 'admin_page.dart';
 import 'app_logo.dart';
 import 'notification_bell.dart';
+import '../services/notification_center.dart';
 import 'season_region_picker.dart';
 import 'web_safe_image.dart';
 import '../services/app_accent.dart';
@@ -177,7 +179,12 @@ class AppNameBand extends StatelessWidget {
                                 children: [
                                   const LeagueSwitchButton(),
                                   ?LeagueSwitchScope.tabAction.value,
-                                  const NotificationBell(),
+                                  // Zil menüdeyse bantta yok (menü düğmesi
+                                  // kapsül olur).
+                                  NotificationBell(
+                                    hideWhenInMenu:
+                                        LeagueSwitchScope.homeTab.value,
+                                  ),
                                 ],
                               ),
                             );
@@ -209,7 +216,7 @@ class AppNameBand extends StatelessWidget {
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const NotificationBell(),
+                                // Yönetim panelinde zil yok.
                                 if (actions.onLogout != null)
                                   actions.logoutButton(),
                               ],
@@ -287,7 +294,12 @@ class AppNameBand extends StatelessWidget {
                     child: Row(
                       children: [
                         const Expanded(child: SizedBox()),
-                        center,
+                        // Bant Scaffold dışında: Material yoksa yazılar sarı
+                        // çift alt çizgi ve yedek yazı tipiyle çıkar.
+                        Material(
+                          type: MaterialType.transparency,
+                          child: center,
+                        ),
                         Expanded(
                           child: Align(
                             alignment: Alignment.centerRight,
@@ -1724,6 +1736,12 @@ class _TournamentBand extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isAdmin = AppSession.of(context).value.isAdmin;
+    // Solda menü düğmesi: zil menüdeyse bantta yok, okunmamış varsa düğme
+    // zil + sayı kapsülü olur (yer sabit: sayı gelince ad kaymaz).
+    final menuButtonLeft =
+        leading == null && actions == null && LeagueSwitchScope.homeTab.value;
+    final capsule = menuButtonLeft && NotificationBell.inMenu(isAdmin: isAdmin);
     final Widget left =
         leading ??
         (actions != null
@@ -1744,7 +1762,9 @@ class _TournamentBand extends StatelessWidget {
               LeagueSwitchScope.tabAction.value!,
               const SizedBox(width: 4),
             ],
-            const NotificationBell(),
+            // Yönetim panelinde zil yok.
+            if (actions == null)
+              NotificationBell(hideWhenInMenu: menuButtonLeft),
             if (actions?.onLogout != null)
               actions!.logoutButton()
             else
@@ -1756,7 +1776,8 @@ class _TournamentBand extends StatelessWidget {
     // Sağda tek simge düğmesi (ör. panelde turnuva seçici) zil kadar yer
     // kaplar; ad kesilmesin.
     final iconOnly = trailing is IconButton || trailing is BandIconButton;
-    final side = (trailing != null && !iconOnly) || actions?.onLogout != null
+    final side =
+        (trailing != null && !iconOnly) || actions?.onLogout != null || capsule
         ? 104.0
         : LeagueSwitchScope.tabAction.value != null
         ? 88.0
@@ -1805,11 +1826,15 @@ class _TournamentBand extends StatelessWidget {
                           // altında seçilebilir kategori satırı.
                           ? ValueListenableBuilder<int>(
                               valueListenable: SeasonCategory.changes,
+                              // Sezon şeridi açıksa seçim ana sayfadaki
+                              // şeritte; bantta yalnız turnuva adı.
                               builder: (context, _, _) =>
                                   SeasonCategory.activeCached(
-                                        theme.leagueId,
-                                      ).length <
-                                      2
+                                            theme.leagueId,
+                                          ).length <
+                                          2 ||
+                                      AppSession.of(context).value.isAdmin ||
+                                      AppSettings.seasonStripEnabled.value
                                   ? _BandTitle(_trUpper(theme.name))
                                   : Column(
                                       mainAxisSize: MainAxisSize.min,
@@ -1988,6 +2013,23 @@ class _BandMenuButtonState extends State<BandMenuButton>
     // ağaç yeniden çizilir (AppAccent).
     final ring = _themedBandRing();
     _controller.duration = Duration(milliseconds: ring != null ? 380 : 560);
+    final isAdmin = AppSession.of(context).value.isAdmin;
+    return ListenableBuilder(
+      listenable: NotificationBell.changes,
+      builder: (context, _) {
+        final n = NotificationCenter.unread.value;
+        final button = _button(isOpen, ring, n);
+        if (n <= 0 ||
+            !NotificationCenter.enabled.value ||
+            !NotificationBell.inMenu(isAdmin: isAdmin)) {
+          return button;
+        }
+        return _MenuBellCapsule(count: n, child: button);
+      },
+    );
+  }
+
+  Widget _button(bool isOpen, Color? ring, int unread) {
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
@@ -1998,7 +2040,11 @@ class _BandMenuButtonState extends State<BandMenuButton>
           height: widget.size,
           child: Semantics(
             button: true,
-            label: isOpen ? 'Menüyü kapat' : 'Menüyü aç',
+            label: isOpen
+                ? 'Menüyü kapat'
+                : unread > 0
+                ? 'Menüyü aç, $unread okunmamış bildirim'
+                : 'Menüyü aç',
             child: AnimatedBuilder(
               animation: _controller,
               builder: (context, _) => CustomPaint(
@@ -2011,6 +2057,67 @@ class _BandMenuButtonState extends State<BandMenuButton>
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Okunmamış bildirim varken menü düğmesi: yarı saydam kapsülde düğme ve
+/// yanında altın zil + sayı (9+). Kapsülün tamamı menüyü açar; zil
+/// menüde, profilin yanında.
+class _MenuBellCapsule extends StatelessWidget {
+  const _MenuBellCapsule({required this.count, required this.child});
+
+  final int count;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: LeagueSwitchScope.toggleMenu,
+      child: Container(
+        padding: const EdgeInsets.only(right: 6),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            child,
+            const SizedBox(width: 2),
+            Container(
+              height: 20,
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFBC02D),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.notifications_rounded,
+                    size: 13,
+                    color: Color(0xFF3B2600),
+                  ),
+                  const SizedBox(width: 2),
+                  Text(
+                    count > 9 ? '9+' : '$count',
+                    style: const TextStyle(
+                      color: Color(0xFF3B2600),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      height: 1,
+                      decoration: TextDecoration.none,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

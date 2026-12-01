@@ -96,19 +96,21 @@ class _BasketStandingsViewState extends State<BasketStandingsView> {
                         odd: i.isOdd,
                         onTap: widget.leagueId == null
                             ? null
-                            : () => Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  settings: const RouteSettings(
-                                    name: 'TeamSquadScreen',
+                            : () async {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    settings: const RouteSettings(
+                                      name: 'TeamSquadScreen',
+                                    ),
+                                    builder: (_) => TeamSquadScreen(
+                                      teamId: rows[i].team.id,
+                                      tournamentId: widget.leagueId!,
+                                      teamName: rows[i].team.name,
+                                      teamLogoUrl: rows[i].team.logoUrl,
+                                    ),
                                   ),
-                                  builder: (_) => TeamSquadScreen(
-                                    teamId: rows[i].team.id,
-                                    tournamentId: widget.leagueId!,
-                                    teamName: rows[i].team.name,
-                                    teamLogoUrl: rows[i].team.logoUrl,
-                                  ),
-                                ),
-                              ),
+                                );
+                              },
                       ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),

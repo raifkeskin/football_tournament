@@ -4,8 +4,8 @@ import 'package:http/http.dart' as http;
 import 'package:video_player/video_player.dart';
 
 import '../../core/services/instagram_share.dart';
+import '../../core/services/store_review.dart';
 import '../../core/services/whatsapp_share.dart';
-import '../../core/widgets/admin_form.dart' show kAdminMuted;
 import '../../core/widgets/admin_page.dart';
 import '../../core/widgets/web_safe_image.dart';
 import '../auth/signup_gate.dart';
@@ -52,6 +52,7 @@ Future<void> openGoalStories(
       ),
     ),
   );
+  StoreReview.maybeAsk();
 }
 
 class GoalStoryPage extends StatefulWidget {
@@ -103,7 +104,7 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
   }
 
   VideoPlayerController _player(int i) => _players.putIfAbsent(i, () {
-    final c = VideoPlayerController.networkUrl(Uri.parse(_g[i].storyUrl));
+    final c = VideoPlayerController.networkUrl(Uri.parse(_g[i].playUrl));
     c
         .initialize()
         .then((_) {
@@ -147,6 +148,7 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
         !v.isPlaying &&
         !_held &&
         !_sheetOpen) {
+      StoreReview.videoWatched();
       _next();
       return;
     }
@@ -467,109 +469,77 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
             ),
           ],
         ),
-        // Alt bilgi
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: IgnorePointer(
-            child: Container(
-              padding: EdgeInsets.fromLTRB(16, 40, 90, pad.bottom + 18),
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Colors.transparent, Color(0xCC000000)],
+        // Alt bilgi: dakika, oyuncu ve skor videonun kendi bandında yazılı
+        // (tekrar olmasın); burada yalnız yorum sayısı.
+        if (g.comments > 0)
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: IgnorePointer(
+              child: Container(
+                padding: EdgeInsets.fromLTRB(16, 40, 90, pad.bottom + 18),
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Colors.transparent, Color(0xCC000000)],
+                  ),
                 ),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (g.minuteText.isNotEmpty)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF2C14E),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        '${g.minuteText} · GOL${g.penalty ? ' (P)' : ''}',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (g.comments > 0) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        '${g.comments} yorumun hepsini gör',
                         style: const TextStyle(
-                          color: Color(0xFF111111),
-                          fontWeight: FontWeight.w900,
-                          fontSize: 11.5,
+                          color: Colors.white70,
+                          fontSize: 12,
                         ),
                       ),
-                    ),
-                  const SizedBox(height: 6),
-                  Text(
-                    g.who,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 22,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    g.scoreLine,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: kAdminMuted, fontSize: 12.5),
-                  ),
-                  if (g.comments > 0) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      '${g.comments} yorumun hepsini gör',
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 12,
-                      ),
-                    ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
-        ),
-        // Sağ düğmeler
-        Positioned(
-          right: 10,
-          bottom: pad.bottom + 110,
-          child: Column(
-            children: [
-              _action(
-                icon: g.liked
-                    ? Icons.favorite_rounded
-                    : Icons.favorite_border_rounded,
-                color: g.liked ? const Color(0xFFFF4D5E) : Colors.white,
-                label: '${g.likes}',
-                locked: guest,
-                onTap: () => _like(g),
-              ),
-              const SizedBox(height: 16),
-              _action(
-                icon: Icons.mode_comment_outlined,
-                label: '${g.comments}',
-                onTap: () => _comments(g),
-              ),
-              const SizedBox(height: 16),
-              _action(
-                icon: Icons.send_rounded,
-                label: 'Paylaş',
-                locked: guest,
-                busy: _sharing != null && i == _index,
-                onTap: () => _share(g),
-              ),
-            ],
+        // Sağ düğmeler (önemli anda yok: beğeni / yorum gol kesitine bağlı)
+        if (!g.isMoment)
+          Positioned(
+            right: 10,
+            bottom: pad.bottom + 110,
+            child: Column(
+              children: [
+                _action(
+                  icon: g.liked
+                      ? Icons.favorite_rounded
+                      : Icons.favorite_border_rounded,
+                  color: g.liked ? const Color(0xFFFF4D5E) : Colors.white,
+                  label: '${g.likes}',
+                  locked: guest,
+                  onTap: () => _like(g),
+                ),
+                const SizedBox(height: 16),
+                _action(
+                  icon: Icons.mode_comment_outlined,
+                  label: '${g.comments}',
+                  onTap: () => _comments(g),
+                ),
+                if (g.storyUrl.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  _action(
+                    icon: Icons.send_rounded,
+                    label: 'Paylaş',
+                    locked: guest,
+                    busy: _sharing != null && i == _index,
+                    onTap: () => _share(g),
+                  ),
+                ],
+              ],
+            ),
           ),
-        ),
       ],
     );
   }

@@ -197,17 +197,19 @@ class _Side extends StatelessWidget {
       // Logoya / ada dokununca takımın sayfası.
       onTap: t == null
           ? null
-          : () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                settings: const RouteSettings(name: 'TeamSquadScreen'),
-                builder: (_) => TeamSquadScreen(
-                  teamId: t.id,
-                  tournamentId: seasonId,
-                  teamName: t.name,
-                  teamLogoUrl: t.logoUrl,
+          : () async {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  settings: const RouteSettings(name: 'TeamSquadScreen'),
+                  builder: (_) => TeamSquadScreen(
+                    teamId: t.id,
+                    tournamentId: seasonId,
+                    teamName: t.name,
+                    teamLogoUrl: t.logoUrl,
+                  ),
                 ),
-              ),
-            ),
+              );
+            },
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

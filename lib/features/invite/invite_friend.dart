@@ -93,140 +93,150 @@ class _InviteSheetState extends State<_InviteSheet> {
   @override
   Widget build(BuildContext context) {
     final accent = kAdminAccent;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Text(
-          'Arkadaşını Davet Et',
-          style: TextStyle(
-            color: Colors.white,
-            fontSize: 18,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-        const SizedBox(height: 2),
-        Text(
-          kIsWeb ? 'Numarayı yaz' : 'Numarayı yaz ya da rehberinden seç',
-          style: const TextStyle(color: kAdminMuted, fontSize: 12.5),
-        ),
-        const SizedBox(height: 14),
-        Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _phone,
-                keyboardType: TextInputType.phone,
-                inputFormatters: [PhoneMaskFormatter()],
-                onChanged: (_) => setState(() => _name = null),
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 15,
-                  fontWeight: FontWeight.w600,
-                ),
-                cursorColor: accent,
-                decoration: adminInputDecoration(
-                  hint: '(5XX) XXX XX XX',
-                  icon: Icons.phone_rounded,
-                ).copyWith(prefixText: '0 '),
-              ),
-            ),
-            if (!kIsWeb) ...[
-              const SizedBox(width: 8),
-              SizedBox(
-                height: 48,
-                child: OutlinedButton.icon(
-                  onPressed: _pick,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    side: BorderSide(
-                      color: Colors.white.withValues(alpha: 0.18),
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  icon: const Icon(Icons.contacts_rounded, size: 18),
-                  label: const Text('Rehber'),
-                ),
-              ),
-            ],
-          ],
-        ),
-        if (_name != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 6, left: 4),
-            child: Text(
-              _name!,
-              style: TextStyle(color: accent, fontSize: 12.5),
-            ),
-          ),
-        const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.04),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-          ),
-          child: const Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    // Popup kenar boşluğu vermez: yazılar çerçeveye dayanmasın.
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Başlık + sağ üstte kapat (✕).
+          Row(
             children: [
-              Text(
-                'MESAJ',
-                style: TextStyle(
-                  color: kAdminMuted,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 1,
+              const Expanded(
+                child: Text(
+                  'Arkadaşını Davet Et',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
               ),
-              SizedBox(height: 4),
-              Text(
-                InviteFriend.message,
-                style: TextStyle(
+              IconButton(
+                onPressed: () => Navigator.pop(context),
+                tooltip: 'Kapat',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(
+                  Icons.close_rounded,
                   color: Colors.white70,
-                  fontSize: 13,
-                  height: 1.4,
+                  size: 22,
                 ),
               ),
             ],
           ),
-        ),
-        const SizedBox(height: 14),
-        SizedBox(
-          height: 50,
-          child: FilledButton.icon(
-            onPressed: _valid && !_busy ? _send : null,
-            style: FilledButton.styleFrom(
-              backgroundColor: InviteFriend._waGreen,
-              foregroundColor: Colors.white,
-              disabledBackgroundColor: InviteFriend._waGreen.withValues(
-                alpha: 0.35,
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _phone,
+                  keyboardType: TextInputType.phone,
+                  inputFormatters: [PhoneMaskFormatter()],
+                  onChanged: (_) => setState(() => _name = null),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  cursorColor: accent,
+                  decoration: adminInputDecoration(
+                    hint: '(5XX) XXX XX XX',
+                    icon: Icons.phone_rounded,
+                  ).copyWith(prefixText: '0 '),
+                ),
               ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-              textStyle: const TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            icon: const BrandIcon(
-              BrandIcons.whatsapp,
-              color: Colors.white,
-              size: 18,
-            ),
-            label: const Text('WhatsApp\'ta Gönder'),
+              if (!kIsWeb) ...[
+                const SizedBox(width: 8),
+                SizedBox(
+                  height: 48,
+                  child: OutlinedButton.icon(
+                    onPressed: _pick,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      side: BorderSide(
+                        color: Colors.white.withValues(alpha: 0.18),
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    icon: const Icon(Icons.contacts_rounded, size: 18),
+                    label: const Text('Rehber'),
+                  ),
+                ),
+              ],
+            ],
           ),
-        ),
-        const SizedBox(height: 8),
-        const Text(
-          'WhatsApp mesajı hazır açar, göndermek sende.',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: kAdminMuted, fontSize: 11.5),
-        ),
-      ],
+          if (_name != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6, left: 4),
+              child: Text(
+                _name!,
+                style: TextStyle(color: accent, fontSize: 12.5),
+              ),
+            ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.04),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+            ),
+            child: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'MESAJ',
+                  style: TextStyle(
+                    color: kAdminMuted,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1,
+                  ),
+                ),
+                SizedBox(height: 4),
+                Text(
+                  InviteFriend.message,
+                  style: TextStyle(
+                    color: Colors.white70,
+                    fontSize: 13,
+                    height: 1.4,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            height: 50,
+            child: FilledButton.icon(
+              onPressed: _valid && !_busy ? _send : null,
+              style: FilledButton.styleFrom(
+                backgroundColor: InviteFriend._waGreen,
+                foregroundColor: Colors.white,
+                disabledBackgroundColor: InviteFriend._waGreen.withValues(
+                  alpha: 0.35,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                textStyle: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              icon: const BrandIcon(
+                BrandIcons.whatsapp,
+                color: Colors.white,
+                size: 18,
+              ),
+              label: const Text('WhatsApp\'ta Gönder'),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

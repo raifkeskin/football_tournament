@@ -7,7 +7,6 @@ import '../../core/services/app_settings.dart';
 import '../../core/services/follows.dart';
 import '../../core/widgets/admin_page.dart';
 import '../../core/widgets/web_safe_image.dart';
-import '../auth/signup_gate.dart';
 import 'screens/team_squad_screen.dart';
 
 /// Kulübün alt yaş takımı (U19, U15 …) ya da bağlı olduğu ana takım.
@@ -165,9 +164,6 @@ class SubTeams {
   static Future<void> open(BuildContext context, SubTeam t) async {
     final season = t.seasonId;
     if (season == null) return;
-    if (await signupGate(context, kind: GateKind.team) || !context.mounted) {
-      return;
-    }
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 'TeamSquadScreen'),

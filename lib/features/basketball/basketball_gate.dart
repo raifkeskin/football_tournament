@@ -20,6 +20,8 @@ abstract final class BasketballGate {
   static bool isAdmin = false;
 
   static bool get on {
+    // Admin panelinden gizlendiyse admin dahil kimse görmez.
+    if (!AppSettings.basketballVisible.value) return false;
     if (isAdmin || AppSettings.basketballEnabled.value) return true;
     final uid = Supabase.instance.client.auth.currentUser?.id;
     return uid != null && AppSettings.basketballUsers.value.contains(uid);
