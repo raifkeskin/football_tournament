@@ -282,6 +282,7 @@ select coalesce(json_agg(x order by x.updated_at), '[]') from (
          extract(epoch from m.second_half_at)::bigint as sh,
          coalesce(nullif(s.match_period_duration, 0), 45) as period,
          s.ai_clips_auto_publish is not false as auto_publish,
+         s.ai_moments_enabled as moments,
          th.name as home, ta.name as away,
          (select mm.url from public.match_media mm
            where mm.match_id = m.id and mm.media_type = 'Maç Yayın Linki'
@@ -625,10 +626,24 @@ def run_all():
             _save_meta(vid, meta)
             g.log(f'hızlı yol: {name} 480p indirme {t_dl} sn, analiz {t_an} sn, '
                   f'{found} gol ({missing} eksik), {cost:.3f} $')
+            g.notify_admins(
+                f"📥 {m['home']} - {m['away']}\nYayın bilgisayara indi (480p, {max(1, round(t_dl / 60))} dk). "
+                f"Gol taraması: {found} gol bulundu" + (f", {missing} eksik" if missing else ", eksik yok")
+                + f" ({cost:.2f} $). Gol videoları için 1080p iniyor.")
+            # Önemli anlar (sezonda açıksa): tam yayın silinmeden, gollerden sonra.
+            if m.get('moments'):
+                try:
+                    import moments_scan
+                    mfound, mcost = moments_scan.scan(m['id'])
+                    g.log(f'önemli anlar: {name} {len(mfound)} an, {mcost:.3f} $')
+                except Exception as e:
+                    g.log('önemli anlar HATA:', name, str(e)[-300:])
             if full_proc:
                 try:
                     _wait(full_proc, vid, 'full.mp4', FMT_FULL)
                     g.log(f'hızlı yol: {name} 1080p hazır ({round(time.time() - t0)} sn)')
+                    g.notify_admins(f"📥 {m['home']} - {m['away']}\n1080p yayın bilgisayara indi "
+                                    f"({max(1, round((time.time() - t0) / 60))} dk); gol videoları hazırlanıyor.")
                 except Exception as e:
                     # Kesitler YouTube'dan (eski yol) hazırlanır.
                     g.log('hızlı yol: 1080p inmedi:', str(e)[-200:])
@@ -668,9 +683,30 @@ def _recover_stale():
 
 # --- bitirme: Drive'a taşı, temizle ------------------------------------------------
 
+def _keep_until(meta):
+    """Tam yayının en az saklanacağı an (unix sn): maç gününden N gün sonra
+    saat H (İstanbul). Ayar app_settings.stream_keep = {"days": 1, "hour": 18};
+    yoksa varsayılan bu. {"days": 0, "hour": 0} → eski davranış (beklemez).
+    Bu sürede onaylanan önemli an / düzeltilen kesit YouTube'u beklemeden
+    buradan hazırlanır."""
+    try:
+        raw = g.psql("select value from public.app_settings where key = 'stream_keep'")
+        cfg = json.loads(raw) if raw else {}
+    except Exception:
+        cfg = {}
+    days, hour = int(cfg.get('days', 1)), int(cfg.get('hour', 18))
+    if days <= 0 and hour <= 0:
+        return 0
+    ist = datetime.timezone(datetime.timedelta(hours=3))
+    base = meta.get('finished') or meta.get('started') or time.time()
+    day = datetime.datetime.fromtimestamp(base, ist).date() + datetime.timedelta(days=days)
+    return datetime.datetime(day.year, day.month, day.day, hour, tzinfo=ist).timestamp()
+
+
 def finish():
-    """Bütün kesitleri biten maçın tam yayını silinir; yalnız kesiti olmayan
-    gol varsa 2 güne kadar yerelde kalır. Drive'daki eski tam yayınlar silinir."""
+    """Tam yayın en az maçtan sonraki gün 18:00'e kadar (stream_keep ayarı)
+    yerelde kalır; sonra bütün kesitleri biten maçınki silinir, kesiti
+    olmayan gol varsa 2 güne kadar kalır. Drive'daki eski tam yayınlar silinir."""
     for d in glob.glob(os.path.join(CACHE, '*')):
         vid = os.path.basename(d)
         meta = _meta(vid)
@@ -684,6 +720,8 @@ def finish():
             if age > 3 * 24 * 3600:
                 shutil.rmtree(d, ignore_errors=True)
             continue
+        if time.time() < _keep_until(meta):
+            continue  # maçtan sonraki gün (ayar) 18:00'e kadar yerelde kalır
         try:
             left = int(g.psql(
                 "select count(*) from public.match_highlights where kind = 'goal' "
