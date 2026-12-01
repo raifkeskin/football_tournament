@@ -1649,6 +1649,8 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                           awayName,
                           sides.home,
                           sides.away,
+                          homeLogo,
+                          awayLogo,
                         ),
                         icon: const Icon(Icons.fullscreen_rounded),
                         label: const Text(
@@ -2280,6 +2282,8 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
     String awayName,
     Color homeColor,
     Color awayColor,
+    String homeLogo,
+    String awayLogo,
   ) {
     final s = AppSession.of(context).value;
     final staff = s.isAdmin || s.canManageLeague(m.leagueId) || s.isRegionOwner;
@@ -2293,6 +2297,8 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
       onSummary: (ctx) => showMatchDetailPopup(ctx, m),
       onPhase: (ctx, action) => _runPhaseAction(m, action, ctx),
       onOpenRoster: _openRosterTab,
+      homeLogo: homeLogo,
+      awayLogo: awayLogo,
       onMoments: !staff
           ? null
           : (ctx, teamId, playerId) async {
@@ -5341,6 +5347,8 @@ class _LineupTabState extends State<_LineupTab>
       onSummary: (ctx) => showMatchDetailPopup(ctx, m),
       onPhase: widget.onPhase,
       onOpenRoster: widget.onOpenRoster,
+      homeLogo: widget.homeLogo,
+      awayLogo: widget.awayLogo,
       onMoments: _momentsAction(m) == null
           ? null
           : (ctx, teamId, playerId) async {

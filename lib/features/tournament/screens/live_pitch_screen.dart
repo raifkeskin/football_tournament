@@ -19,6 +19,8 @@ Future<void> openLivePitch(
   onMoments,
   Future<void> Function(BuildContext context, String action)? onPhase,
   VoidCallback? onOpenRoster,
+  String homeLogo = '',
+  String awayLogo = '',
 }) => Navigator.of(context).push(
   MaterialPageRoute<void>(
     fullscreenDialog: true,
@@ -32,6 +34,8 @@ Future<void> openLivePitch(
       onSummary: onSummary,
       onPhase: onPhase,
       onOpenRoster: onOpenRoster,
+      homeLogo: homeLogo,
+      awayLogo: awayLogo,
     ),
   ),
 );
@@ -47,7 +51,13 @@ class _LivePitchScreen extends StatefulWidget {
     this.onSummary,
     this.onPhase,
     this.onOpenRoster,
+    this.homeLogo = '',
+    this.awayLogo = '',
   });
+
+  /// Bantta takım armaları (yoksa baş harfli rozet).
+  final String homeLogo;
+  final String awayLogo;
 
   /// Maç akışı (İY / 2. yarı / maç sonu); verilmezse düğme yok.
   final Future<void> Function(BuildContext context, String action)? onPhase;
@@ -548,24 +558,51 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
       ),
     );
 
-    Widget team(String name, Color color, bool left) {
+    Widget team(String name, String logo, Color color, bool left) {
       final fg = _onColor(color);
+      final crestSize = band * 0.68;
+      final crest = Container(
+        width: crestSize,
+        height: crestSize,
+        padding: EdgeInsets.all(crestSize * 0.08),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          shape: BoxShape.circle,
+        ),
+        child: ClipOval(
+          child: TeamCrest(
+            name: name,
+            logoUrl: logo,
+            size: crestSize * 0.84,
+            circle: true,
+          ),
+        ),
+      );
+      final text = Flexible(
+        child: Text(
+          shortTeamName(name),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textAlign: left ? TextAlign.right : TextAlign.left,
+          style: TextStyle(
+            color: fg,
+            fontWeight: FontWeight.w800,
+            fontSize: math.max(14.0, band * 0.34),
+          ),
+        ),
+      );
       return ClipPath(
         clipper: _SlantClipper(left: left),
         child: Container(
           color: color,
-          padding: EdgeInsets.only(left: left ? 18 : 10, right: left ? 10 : 18),
-          alignment: left ? Alignment.centerRight : Alignment.centerLeft,
-          child: Text(
-            shortTeamName(name),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: left ? TextAlign.right : TextAlign.left,
-            style: TextStyle(
-              color: fg,
-              fontWeight: FontWeight.w800,
-              fontSize: math.max(14.0, band * 0.34),
-            ),
+          padding: EdgeInsets.only(left: left ? 18 : 8, right: left ? 8 : 18),
+          child: Row(
+            mainAxisAlignment: left
+                ? MainAxisAlignment.end
+                : MainAxisAlignment.start,
+            children: left
+                ? [text, const SizedBox(width: 8), crest]
+                : [crest, const SizedBox(width: 8), text],
           ),
         ),
       );
@@ -612,7 +649,14 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
                 const SizedBox(width: 6),
                 Center(child: _nameSizeMenu(iconBox)),
                 const SizedBox(width: 6),
-                Expanded(child: team(widget.homeName, widget.homeColor, true)),
+                Expanded(
+                  child: team(
+                    widget.homeName,
+                    widget.homeLogo,
+                    widget.homeColor,
+                    true,
+                  ),
+                ),
               ],
             ),
           ),
@@ -671,7 +715,14 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(child: team(widget.awayName, widget.awayColor, false)),
+                Expanded(
+                  child: team(
+                    widget.awayName,
+                    widget.awayLogo,
+                    widget.awayColor,
+                    false,
+                  ),
+                ),
                 if (next != null)
                   Center(
                     child: Padding(
