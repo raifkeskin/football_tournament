@@ -56,9 +56,18 @@ if curl -fsS -o /dev/null --max-time 15 https://yonetim.ligmasasi.com/; then
   echo "==> firebase deploy --only hosting (tanıtım + yönetim)"
   firebase deploy --only hosting
 else
-  echo "==> yonetim.ligmasasi.com hazır değil: yalnız yönetim sitesi yayınlanıyor"
-  echo "    (ligmasasi.com eski web uygulaması olarak kalır)"
-  firebase deploy --only hosting:ligmasasi-yonetim
+  # Geçiş dönemi: ligmasasi.com web uygulaması olarak güncellenir (yönetim
+  # sitesinin ayarı masterfutbol'a uygulanır); tanıtım alan adı hazır olunca.
+  echo "==> yonetim.ligmasasi.com hazır değil: web uygulaması ligmasasi.com'a da yayınlanıyor"
+  python3 - <<'PY'
+import json
+c = json.load(open('firebase.json'))
+app = next(h for h in c['hosting'] if h.get('site') == 'ligmasasi-yonetim')
+c['hosting'] = [app, dict(app, site='masterfutbol')]
+json.dump(c, open('firebase.app-only.json', 'w'), ensure_ascii=False, indent=2)
+PY
+  trap 'rm -f firebase.app-only.json' EXIT
+  firebase deploy --only hosting --config firebase.app-only.json
 fi
 
 echo "==> Yayın tamamlandı."
