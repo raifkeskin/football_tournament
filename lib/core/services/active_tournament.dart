@@ -524,10 +524,26 @@ class ActiveTournament {
         if (c.sport == sport) c,
     ];
     if (list.isEmpty) return false;
-    final pick = list.firstWhere((c) => c.isOwn, orElse: () => list.first);
+    // O sporda en son açık olan turnuva (2026-12-01: basketbola geçip
+    // dönünce Champions yerine başka turnuva açılıyordu); yoksa sıraya göre
+    // ilk (yönettiği → oynadığı → takip → diğer).
+    final prefs = await SharedPreferences.getInstance();
+    final last = prefs.getString(_kLastBySport(sport));
+    final ordered = [...list]
+      ..sort((a, b) {
+        final r = a.rank.compareTo(b.rank);
+        if (r != 0) return r;
+        return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+      });
+    final pick = ordered.firstWhere(
+      (c) => c.id == last,
+      orElse: () => ordered.first,
+    );
     await choose(pick.id);
     return true;
   }
+
+  static String _kLastBySport(String sport) => 'last_league_$sport';
 
   /// Giriş ekranında seçilen spor: turnuva listesi gelince o spora geçer
   /// (o sporda turnuvası yoksa bir şey yapmaz; en fazla 20 sn bekler).
@@ -636,6 +652,8 @@ class ActiveTournament {
       await prefs.remove(_kTheme);
     } else {
       await prefs.setString(_kTheme, jsonEncode(next.toJson()));
+      // Spor değiştirip dönünce bu turnuva açılsın.
+      await prefs.setString(_kLastBySport(next.sport), next.leagueId);
     }
     if (cached && leagueId != null) {
       _themeCheckedAt = DateTime.now();
