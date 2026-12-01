@@ -14,6 +14,7 @@ class AppSettings {
   static const _kSmsOtp = 'sms_otp_enabled';
   static const _kSmsOtpProvider = 'sms_otp_provider';
   static const _kMatchPhotoLimit = 'match_photo_limit';
+  static const _kLeagueQuickLimit = 'league_quick_limit';
   static const _kTournamentRequests = 'tournament_requests_enabled';
   static const _kSelfRegistration = 'self_registration_enabled';
   static const _kIdentity = 'identity_verification_enabled';
@@ -117,6 +118,10 @@ class AppSettings {
   /// Bir maça eklenebilecek en fazla fotoğraf (yayın ve albüm linki hariç).
   /// Veritabanı da aynı sınırı uygular (match_media tetikleyicisi).
   static final matchPhotoLimit = ValueNotifier<int>(20);
+
+  /// Bant / menü turnuva seçicisinde en çok kaç turnuva (kendi + takip);
+  /// gerisi "Tüm Turnuvalar"da. Sunucu ayarı league_quick_limit.
+  static final leagueQuickLimit = ValueNotifier<int>(3);
 
   /// Maç başına fotoğraf sınırı yok mu (ayar 0).
   static bool get matchPhotosUnlimited => matchPhotoLimit.value == 0;
@@ -680,6 +685,9 @@ class AppSettings {
           final v = r['value'];
           // 0: sınırsız.
           if (v is num && v >= 0) matchPhotoLimit.value = v.toInt();
+        } else if (r['key'] == _kLeagueQuickLimit) {
+          final v = r['value'];
+          if (v is num && v >= 1) leagueQuickLimit.value = v.toInt();
         }
       }
     } catch (e) {

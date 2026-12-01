@@ -206,12 +206,10 @@ class ActiveTournament {
     try {
       final row = await _sb
           .from('leagues')
-          .select(
-            'id, name, short_name, logo_url, theme_primary, theme_secondary, '
-            'instagram_url, facebook_url, youtube_url, website_url, sport',
-          )
+          .select(_themeCols)
           .eq('id', leagueId)
           .maybeSingle();
+      if (row != null) _themeRows[leagueId] = row;
       if (row == null || gen != _generation) return;
       if (currentLeagueId.value != leagueId) return;
       final next = TournamentTheme.fromRow(row);
@@ -318,6 +316,10 @@ class ActiveTournament {
   static Future<void> choose(String id) async {
     final gen = ++_generation;
     GlobalFilter.setLeague(id);
+    // Seçici penceresinde seçilen bölge (grup) yeni turnuvayla gelir.
+    final pg = _pendingGroup;
+    _pendingGroup = null;
+    if (pg != null && pg.league == id) GlobalFilter.setGroup(pg.group);
     try {
       final prefs = await SharedPreferences.getInstance();
       if (_isRealUser) {
@@ -366,6 +368,22 @@ class ActiveTournament {
     }
   }
 
+  /// Seçici sıralaması (my_league_directory): rol sırası, takım adı,
+  /// son 7 gün aktif kullanıcı, aktif sezon sayısı. Okunamazsa boş (liste
+  /// eski kuralla sıralanır).
+  static Future<Map<String, Map<String, dynamic>>> _loadDirectory() async {
+    try {
+      final res = await _sb.rpc('my_league_directory');
+      return {
+        for (final r in (res as List? ?? const []))
+          (r as Map)['league_id'].toString(): Map<String, dynamic>.from(r),
+      };
+    } catch (e) {
+      debugPrint('Turnuva dizini okunamadı: $e');
+      return const {};
+    }
+  }
+
   /// Kişinin turnuvaları: admin ve misafir tüm aktif turnuvalar (gizli
   /// turnuvalar veritabanı kuralıyla misafire gelmez), diğerleri
   /// my_league_ids: kendi turnuvaları (my_own_league_ids: oyuncu, sorumlu,
@@ -376,7 +394,7 @@ class ActiveTournament {
     final all = guest || admin;
     var query = _sb
         .from('leagues')
-        .select('id, name, short_name, logo_url, status, sport');
+        .select('$_themeCols, status');
     Set<String>? own;
     if (!all) {
       List<String> ids(dynamic res) =>
@@ -390,7 +408,17 @@ class ActiveTournament {
       if (visible.isEmpty) return const [];
       query = query.inFilter('id', visible);
     }
-    final rows = await query.order('name');
+    final results = await Future.wait<dynamic>([
+      query.order('name'),
+      _loadDirectory(),
+    ]);
+    final rows = results[0] as List<dynamic>;
+    final dir = results[1] as Map<String, Map<String, dynamic>>;
+    // Seçicideki turnuvaların tema bilgisi: seçimde sunucu beklenmeden
+    // anında uygulanır.
+    for (final r in rows) {
+      _themeRows[r['id'].toString()] = Map<String, dynamic>.from(r);
+    }
     final list = [
       for (final r in rows)
         if (r['status'] == 'active')
@@ -400,6 +428,18 @@ class ActiveTournament {
             logoUrl: (r['logo_url'] ?? '').toString(),
             isOwn: own == null || own.contains(r['id'].toString()),
             sport: Sport.parse(r['sport']),
+            rank:
+                (dir[r['id'].toString()]?['rank'] as num?)?.toInt() ??
+                (own != null && own.contains(r['id'].toString()) ? 2 : 4),
+            teamName: (dir[r['id'].toString()]?['team_name'] ?? '')
+                .toString(),
+            activeUsers:
+                (dir[r['id'].toString()]?['active_users'] as num?)?.toInt() ??
+                0,
+            seasonCount:
+                (dir[r['id'].toString()]?['active_seasons'] as num?)
+                    ?.toInt() ??
+                1,
           ),
     ];
     // Kendi turnuvaları önce (sıralama kararlı: kendi içinde ada göre).
@@ -524,18 +564,49 @@ class ActiveTournament {
     } catch (_) {}
   }
 
+  static ({String league, String? group})? _pendingGroup;
+
+  /// Sezon/bölge penceresinde seçilen bölge: turnuva zaten açıksa hemen,
+  /// değilse [choose] ile birlikte uygulanır.
+  static void requestGroup(String leagueId, String? groupId) {
+    if (currentLeagueId.value == leagueId) {
+      _pendingGroup = null;
+      if (groupId != null) GlobalFilter.setGroup(groupId);
+    } else {
+      _pendingGroup = (league: leagueId, group: groupId);
+    }
+  }
+
+  /// Turnuvanın ana rengi (seçici listesiyle okunan tema satırından).
+  static Color? themeColorOf(String leagueId) {
+    final row = _themeRows[leagueId];
+    return row == null ? null : TournamentTheme.fromRow(row)?.primary;
+  }
+
+  /// Turnuva tema satırları (seçici listesiyle birlikte okunur).
+  static final Map<String, Map<String, dynamic>> _themeRows = {};
+  static const _themeCols =
+      'id, name, short_name, logo_url, theme_primary, theme_secondary, '
+      'instagram_url, facebook_url, youtube_url, website_url, sport';
+
   static Future<void> _apply(String? leagueId, {int? gen}) async {
     TournamentTheme? next;
+    var cached = false;
     if ((leagueId ?? '').isNotEmpty) {
-      final row = await _sb
+      // Listede olan turnuva anında (2026-12-01: bantta seçim bazen
+      // gecikiyor / bağlantı düşünce hiç olmuyordu); güncel bilgi arkadan
+      // _reloadTheme ile gelir.
+      var row = _themeRows[leagueId];
+      cached = row != null;
+      row ??= await _sb
           .from('leagues')
-          .select(
-            'id, name, short_name, logo_url, theme_primary, theme_secondary, '
-            'instagram_url, facebook_url, youtube_url, website_url, sport',
-          )
+          .select(_themeCols)
           .eq('id', leagueId!)
           .maybeSingle();
-      if (row != null) next = TournamentTheme.fromRow(row);
+      if (row != null) {
+        _themeRows[leagueId!] = row;
+        next = TournamentTheme.fromRow(row);
+      }
       // Misafirin son turnuvası artık okunamıyor (gizli turnuvanın kodu bu
       // oturumda yok, silinmiş…): bant genel kimliğe düşmesin, varsayılan
       // turnuvaya geçilir.
@@ -566,6 +637,10 @@ class ActiveTournament {
     } else {
       await prefs.setString(_kTheme, jsonEncode(next.toJson()));
     }
+    if (cached && leagueId != null) {
+      _themeCheckedAt = DateTime.now();
+      unawaited(_reloadTheme(leagueId));
+    }
   }
 }
 
@@ -578,7 +653,27 @@ class LeagueChoice {
     required this.logoUrl,
     this.isOwn = true,
     this.sport = Sport.football,
+    this.rank = 4,
+    this.teamName = '',
+    this.activeUsers = 0,
+    this.seasonCount = 1,
   });
+
+  /// Sunucudaki sıra: 1 yönettiği, 2 oynadığı, 3 takip ettiği, 4 diğer.
+  final int rank;
+
+  /// Yönettiği / oynadığı takım (alt satır).
+  final String teamName;
+
+  /// Son 7 günde uygulamayı açan oyuncu / sorumlu / takipçi sayısı.
+  final int activeUsers;
+
+  /// Aktif sezon (kategori) sayısı; 2+ ise seçimde sezon penceresi.
+  final int seasonCount;
+
+  /// Takip anlık değişebildiği için 3/4 cihazdaki takip listesinden.
+  int rankWith(Set<String> followed) =>
+      rank <= 2 ? rank : (followed.contains(id) ? 3 : 4);
 
   /// Turnuvanın sporu (leagues.sport).
   final String sport;
