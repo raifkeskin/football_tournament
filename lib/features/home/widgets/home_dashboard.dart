@@ -11,6 +11,7 @@ import '../../../core/push/push_prompt.dart';
 import '../../../core/services/data_versions.dart';
 
 import '../../../core/services/active_tournament.dart';
+import '../../../core/services/global_filter.dart';
 import '../../../core/services/app_session.dart';
 import '../../../core/services/photo_cutouts.dart';
 import '../../../core/widgets/admin_page.dart';
@@ -392,6 +393,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
     super.initState();
     HomeDashboard.scrollTop.addListener(_toTop);
     SeasonCategory.chosen.addListener(_onCategory);
+    // Turnuva seçicinin sezon/bölge penceresinde seçilen bölge.
+    _pickedGroupId = GlobalFilter.groupId.value;
+    GlobalFilter.groupId.addListener(_onGlobalGroup);
     // Birden çok kategorili turnuvada futbolcu kendi kategorisiyle açılır.
     SeasonCategory.activeOf(widget.league.id).then((_) {
       if (!mounted) return;
@@ -445,6 +449,12 @@ class _HomeDashboardState extends State<HomeDashboard> {
     });
   }
 
+  void _onGlobalGroup() {
+    final g = GlobalFilter.groupId.value;
+    if (!mounted || g == null || g == _pickedGroupId) return;
+    setState(() => _pickedGroupId = g);
+  }
+
   /// Kategori (+40 / +47) değişince pano o sezonla yeniden yüklenir.
   void _onCategory() {
     if (!mounted) return;
@@ -454,6 +464,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
   @override
   void dispose() {
     SeasonCategory.chosen.removeListener(_onCategory);
+    GlobalFilter.groupId.removeListener(_onGlobalGroup);
     HomeDashboard.scrollTop.removeListener(_toTop);
     _scroll.dispose();
     _tick?.cancel();
