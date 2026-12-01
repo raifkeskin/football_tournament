@@ -7,6 +7,7 @@ import '../../../core/utils/team_name.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../models/match.dart';
 import '../utils/match_clock.dart';
+import '../utils/match_flow.dart';
 import '../utils/minute_label.dart';
 import '../utils/season_match_settings.dart';
 import 'minute_input_dialog.dart';
@@ -24,7 +25,12 @@ class QuickEventBar extends StatelessWidget {
     this.onMoment,
     this.homeColor,
     this.awayColor,
+    this.rosterless = const {},
   });
+
+  /// Esamesi girilmemiş takımlar: yalnız oyuncusuz GOL girilir (asist,
+  /// kart, değişiklik yok; oyuncu sonradan golü düzenleyerek eklenir).
+  final Set<String> rosterless;
 
   final MatchModel match;
   final String homeName;
@@ -59,6 +65,8 @@ class QuickEventBar extends StatelessWidget {
             borderRadius: BorderRadius.circular(12),
             onTap: () => kind == null
                 ? onMoment?.call(teamId)
+                : rosterless.contains(teamId)
+                ? _rosterlessGoal(context, teamId)
                 : _open(context, teamId, kind),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -109,23 +117,38 @@ class QuickEventBar extends StatelessWidget {
             primary: true,
           ),
           const SizedBox(height: 6),
-          Row(
-            children: [
-              Expanded(child: button('KART', _Kind.card)),
-              const SizedBox(width: 6),
-              Expanded(
-                child: button(
-                  'DEĞ.',
-                  _Kind.sub,
-                  icon: onMoment == null ? Icons.swap_vert_rounded : null,
+          if (rosterless.contains(teamId))
+            const SizedBox(
+              height: 40,
+              child: Center(
+                child: Text(
+                  'Esame yok · yalnız gol',
+                  style: TextStyle(
+                    color: Color(0xFF94A3B8),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
-              if (onMoment != null) ...[
+            )
+          else
+            Row(
+              children: [
+                Expanded(child: button('KART', _Kind.card)),
                 const SizedBox(width: 6),
-                Expanded(child: button('OLAY', null)),
+                Expanded(
+                  child: button(
+                    'DEĞ.',
+                    _Kind.sub,
+                    icon: onMoment == null ? Icons.swap_vert_rounded : null,
+                  ),
+                ),
+                if (onMoment != null) ...[
+                  const SizedBox(width: 6),
+                  Expanded(child: button('OLAY', null)),
+                ],
               ],
-            ],
-          ),
+            ),
         ],
       );
     }
@@ -161,6 +184,50 @@ class QuickEventBar extends StatelessWidget {
     );
   }
 
+  /// Esamesiz takıma oyuncusuz gol; "Kaydedildi" + GERİ AL.
+  Future<void> _rosterlessGoal(BuildContext context, String teamId) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final id = await saveRosterlessGoal(context, match, teamId: teamId);
+      if (id == null) return;
+      final name = shortTeamName(
+        teamId == match.homeTeamId ? homeName : awayName,
+      );
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            persist: false,
+            duration: const Duration(seconds: 4),
+            content: Text('Kaydedildi: Gol · $name (oyuncusuz)'),
+            action: SnackBarAction(
+              label: 'GERİ AL',
+              onPressed: () async {
+                try {
+                  await ServiceLocator.matchService.deleteMatchEvent(id);
+                  messenger.showSnackBar(
+                    const SnackBar(content: Text('Olay geri alındı.')),
+                  );
+                } catch (e) {
+                  messenger.showSnackBar(
+                    SnackBar(content: Text('Geri alınamadı: $e')),
+                  );
+                }
+              },
+            ),
+          ),
+        );
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            e is PostgrestException ? e.message : 'Kaydedilemedi: $e',
+          ),
+        ),
+      );
+    }
+  }
+
   Future<void> _open(BuildContext context, String teamId, _Kind kind) async {
     final messenger = ScaffoldMessenger.of(context);
     final saved = await showModalBottomSheet<MatchEvent>(
@@ -180,6 +247,65 @@ class QuickEventBar extends StatelessWidget {
     if (saved == null) return;
     _showSaved(messenger, saved);
   }
+}
+
+/// [QuickEventBar] + esame izleme: esamesi olmayan takımda yalnız GOL.
+class QuickEventBarLive extends StatefulWidget {
+  const QuickEventBarLive({
+    super.key,
+    required this.match,
+    required this.homeName,
+    required this.awayName,
+    this.onMoment,
+    this.homeColor,
+    this.awayColor,
+  });
+
+  final MatchModel match;
+  final String homeName;
+  final String awayName;
+  final Color? homeColor;
+  final Color? awayColor;
+  final void Function(String teamId)? onMoment;
+
+  @override
+  State<QuickEventBarLive> createState() => _QuickEventBarLiveState();
+}
+
+class _QuickEventBarLiveState extends State<QuickEventBarLive> {
+  late final _home = ServiceLocator.matchService.watchMatchRosters(
+    widget.match.id,
+    widget.match.homeTeamId,
+  );
+  late final _away = ServiceLocator.matchService.watchMatchRosters(
+    widget.match.id,
+    widget.match.awayTeamId,
+  );
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder(
+    stream: _home,
+    builder: (context, h) => StreamBuilder(
+      stream: _away,
+      builder: (context, a) {
+        final m = widget.match;
+        // Akış gelene kadar esame var sayılır (düğmeler zıplamasın).
+        final rosterless = {
+          if (h.hasData && h.data!.isEmpty) m.homeTeamId,
+          if (a.hasData && a.data!.isEmpty) m.awayTeamId,
+        };
+        return QuickEventBar(
+          match: m,
+          homeName: widget.homeName,
+          awayName: widget.awayName,
+          homeColor: widget.homeColor,
+          awayColor: widget.awayColor,
+          onMoment: widget.onMoment,
+          rosterless: rosterless,
+        );
+      },
+    ),
+  );
 }
 
 /// "Kaydedildi" bildirimi; GERİ AL ile olay silinir.

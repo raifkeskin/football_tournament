@@ -71,6 +71,7 @@ import 'package:football_tournament/core/widgets/picked_image.dart';
 
 import '../../../core/services/photo_cutouts.dart';
 import '../utils/match_clock.dart';
+import '../utils/match_flow.dart';
 import '../utils/minute_label.dart';
 import '../utils/poster_scorers.dart';
 import '../widgets/minute_input_dialog.dart';
@@ -502,64 +503,7 @@ class _MatchFlowBarState extends State<_MatchFlowBar> {
   @override
   Widget build(BuildContext context) {
     final m = widget.match;
-    final ({String action, String label, IconData icon, Color color})? next =
-        switch (m.status) {
-          // Ertelenen maç yeni tarihinde doğrudan başlatılır.
-          MatchStatus.notStarted || MatchStatus.postponed => (
-            action: 'start',
-            label: 'Başlama Düdüğü',
-            icon: Icons.sports_rounded,
-            color: const Color(0xFF10B981),
-          ),
-          MatchStatus.live when m.secondHalfAt == null => (
-            action: 'end_first_half',
-            label: 'İlk Yarıyı Bitir',
-            icon: Icons.pause_circle_outline_rounded,
-            color: const Color(0xFFF59E0B),
-          ),
-          MatchStatus.halftime => (
-            action: 'start_second_half',
-            label: '2. Yarıyı Başlat',
-            icon: Icons.play_circle_outline_rounded,
-            color: const Color(0xFF10B981),
-          ),
-          // Eleme maçı berabere: önce uzatma (kural izin veriyorsa), sonra
-          // penaltılar. Atışlar sürerken düğme yerine atış paneli görünür.
-          MatchStatus.live
-              when m.isKnockout &&
-                  m.homeScore == m.awayScore &&
-                  m.shootout == null &&
-                  m.tiebreak == 'et_pens' &&
-                  m.extraTimeAt == null =>
-            (
-              action: 'start_extra_time',
-              label: 'Uzatmaya Geç',
-              icon: Icons.more_time_rounded,
-              color: const Color(0xFFF59E0B),
-            ),
-          MatchStatus.live
-              when m.isKnockout &&
-                  m.homeScore == m.awayScore &&
-                  m.shootout == null =>
-            (
-              action: 'start_shootout',
-              label: 'Penaltılara Geç',
-              icon: Icons.sports_soccer_rounded,
-              color: const Color(0xFFF59E0B),
-            ),
-          MatchStatus.live
-              when m.shootout != null &&
-                  m.homeScore == m.awayScore &&
-                  !shootoutDecided(m.shootout!) =>
-            null,
-          MatchStatus.live => (
-            action: 'finish',
-            label: 'Maçı Bitir',
-            icon: Icons.sports_score_rounded,
-            color: const Color(0xFFEF4444),
-          ),
-          _ => null,
-        };
+    final next = nextMatchFlowStep(m);
     final undo =
         widget.canUndo &&
         m.status != MatchStatus.notStarted &&
@@ -700,6 +644,9 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
   final ILeagueService _leagueService = ServiceLocator.leagueService;
 
   late final TabController _tabController;
+
+  /// Son çizimdeki takım adları (esame uyarısı için).
+  (String, String) _names = ('Ev Sahibi', 'Deplasman');
 
   /// Bilgi sekmesi hariç sekme numarası (Detay=0, Medya=2); Bilgi'de -1.
   int get _tab => _tabController.index - 1;
@@ -1597,6 +1544,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
             final awayName = (nameMap[m.awayTeamId] ?? '').trim().isEmpty
                 ? 'Deplasman'
                 : (nameMap[m.awayTeamId] ?? '').trim();
+            _names = (homeName, awayName);
             // Başlamamış maçta ortada skor yerine maç saati ve tarihi.
             final showKickoff = m.status == MatchStatus.notStarted;
 
@@ -1682,8 +1630,35 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
               // Maçın bölge sorumlusu Maç sekmesinde tarih girişini, Medya
               // sekmesinde medya menüsünü görür.
               floatingActionButton:
-                  !(isSuperAdmin ||
-                      (_matchRegionOwner && (_tab == 0 || _tab == 2)))
+                  _tab == 0 &&
+                      isSuperAdmin &&
+                      canControl &&
+                      (m.status == MatchStatus.live ||
+                          m.status == MatchStatus.halftime) &&
+                      (AppSession.of(context).value.isAdmin ||
+                          AppSettings.livePitchEnabled.value)
+                  ? Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: FloatingActionButton.extended(
+                        heroTag: 'fab_live_pitch_${m.id}',
+                        backgroundColor: kAdminAccent,
+                        foregroundColor: Colors.white,
+                        onPressed: () => _openLivePitchFromDetail(
+                          m,
+                          homeName,
+                          awayName,
+                          sides.home,
+                          sides.away,
+                        ),
+                        icon: const Icon(Icons.fullscreen_rounded),
+                        label: const Text(
+                          'Tam Ekran Saha',
+                          style: TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    )
+                  : !(isSuperAdmin ||
+                        (_matchRegionOwner && (_tab == 0 || _tab == 2)))
                   ? null
                   : _buildTabFab(
                       match: m,
@@ -1709,22 +1684,25 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                   ? MatchInsightsBuilder(
                       key: ValueKey('quick_insights_${m.id}'),
                       match: m,
-                      builder: (context, insights) => QuickEventBar(
-                        match: m,
-                        homeName: homeName,
-                        awayName: awayName,
-                        homeColor: sides.home,
-                        awayColor: sides.away,
-                        onMoment: insights == null || !insights.rules.enabled
-                            ? null
-                            : (teamId) => openMatchMoments(
-                                context,
-                                match: m,
-                                insights: insights,
-                                homeName: homeName,
-                                awayName: awayName,
-                                teamId: teamId,
-                              ),
+                      builder: (context, insights) => _keepInsights(
+                        insights,
+                        QuickEventBarLive(
+                          match: m,
+                          homeName: homeName,
+                          awayName: awayName,
+                          homeColor: sides.home,
+                          awayColor: sides.away,
+                          onMoment: insights == null || !insights.rules.enabled
+                              ? null
+                              : (teamId) => openMatchMoments(
+                                  context,
+                                  match: m,
+                                  insights: insights,
+                                  homeName: homeName,
+                                  awayName: awayName,
+                                  teamId: teamId,
+                                ),
+                        ),
                       ),
                     )
                   : null,
@@ -2178,6 +2156,11 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                                               m.status == MatchStatus.halftime),
                                       showLiveSubs: showLiveSubs,
                                       onLockedEdit: lockedEdit,
+                                      onPhase: canControl
+                                          ? (ctx, action) =>
+                                                _runPhaseAction(m, action, ctx)
+                                          : null,
+                                      onOpenRoster: _openRosterTab,
                                     ),
 
                                     _HighlightsTab(
@@ -2282,8 +2265,75 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
   }
 
   /// Akış adımını uygular; maç sonu için skor onayı ister.
-  Future<void> _runPhaseAction(MatchModel m, String action) async {
+  /// Alttaki olay çubuğunun puan bilgisi (tam ekrandaki OLAY için).
+  MatchInsights? _barInsights;
+
+  Widget _keepInsights(MatchInsights? i, Widget w) {
+    _barInsights = i;
+    return w;
+  }
+
+  /// Detay'daki yüzen düğme: tam ekran yatay saha (hızlı olay girişi).
+  void _openLivePitchFromDetail(
+    MatchModel m,
+    String homeName,
+    String awayName,
+    Color homeColor,
+    Color awayColor,
+  ) {
+    final s = AppSession.of(context).value;
+    final staff = s.isAdmin || s.canManageLeague(m.leagueId) || s.isRegionOwner;
+    openLivePitch(
+      context,
+      match: m,
+      homeName: homeName,
+      awayName: awayName,
+      homeColor: homeColor,
+      awayColor: awayColor,
+      onSummary: (ctx) => showMatchDetailPopup(ctx, m),
+      onPhase: (ctx, action) => _runPhaseAction(m, action, ctx),
+      onOpenRoster: _openRosterTab,
+      onMoments: !staff
+          ? null
+          : (ctx, teamId, playerId) async {
+              final ins = _barInsights;
+              if (ins == null || !ins.rules.enabled) return;
+              await openMatchMoments(
+                ctx,
+                match: m,
+                insights: ins,
+                homeName: homeName,
+                awayName: awayName,
+                teamId: teamId,
+                playerId: playerId,
+              );
+            },
+    );
+  }
+
+  /// Kadro sekmesine geçer (esame girişi orada).
+  void _openRosterTab() {
+    if (_tabController.length > 2) _tabController.animateTo(2);
+  }
+
+  Future<void> _runPhaseAction(
+    MatchModel m,
+    String action, [
+    BuildContext? from,
+  ]) async {
+    // Tam ekrandan çağrılınca pencereler oranın üstünde açılır.
+    final context = from ?? this.context;
     if (action == 'clock') return _setClock(m);
+    if (action == 'start') {
+      final ok = await confirmStartWithRosters(
+        context,
+        m,
+        homeName: _names.$1,
+        awayName: _names.$2,
+        onOpenRoster: from == null ? _openRosterTab : null,
+      );
+      if (!ok || !mounted || !context.mounted) return;
+    }
     if (action == 'undo') {
       // Önce ne geri alınacağı: son olay (saat değişmez) ya da aşama.
       Map<String, dynamic>? pv;
@@ -2296,7 +2346,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
               as Map,
         );
       } catch (_) {}
-      if (!mounted) return;
+      if (!mounted || !context.mounted) return;
       final event = pv?['kind'] == 'event';
       final resets = pv?['resets_clock'] == true;
       final label = pv?['label']?.toString();
@@ -2340,7 +2390,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
     try {
       await _matchService.advanceMatchPhase(matchId: m.id, action: action);
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || !context.mounted) return;
       final msg = e is PostgrestException ? e.message : '$e';
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
     }
@@ -3457,8 +3507,7 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
           onTap: () async {
             // Misafir: Fotoğraflar kayıt ister (gol videoları oynatıcıda
             // kayıt ister).
-            if (i != 0 &&
-                await signupGate(context, kind: GateKind.media)) {
+            if (i != 0 && await signupGate(context, kind: GateKind.media)) {
               return;
             }
             if (mounted) setState(() => _section = i);
@@ -3661,7 +3710,8 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
         final mixedCount = photos.length - homeCount - awayCount;
         // Yükleyebilen her zaman görür (takım seçip Medya Ekle der);
         // izleyen yalnız takımlı fotoğraf varsa.
-        final canAdd = session.canManageLeague(m.leagueId) ||
+        final canAdd =
+            session.canManageLeague(m.leagueId) ||
             session.regionsInSeason(m.seasonId).isNotEmpty ||
             session.teamId == m.homeTeamId ||
             session.teamId == m.awayTeamId;
@@ -3888,7 +3938,10 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
     final f = _teamFilter;
     final m = widget.match;
     final cur =
-        f == null || f == _kMixedPhotos || f == m.homeTeamId || f == m.awayTeamId
+        f == null ||
+            f == _kMixedPhotos ||
+            f == m.homeTeamId ||
+            f == m.awayTeamId
         ? f
         : null;
     final on = cur == teamId;
@@ -4854,7 +4907,15 @@ class _LineupTab extends StatefulWidget {
     this.onLockedEdit,
     this.homeLogo = '',
     this.awayLogo = '',
+    this.onPhase,
+    this.onOpenRoster,
   });
+
+  /// Tam ekranda maç akışı düğmesi (İY / 2. yarı / maç sonu).
+  final Future<void> Function(BuildContext context, String action)? onPhase;
+
+  /// Tam ekrandaki "Esame Gir": Kadro sekmesine geçer.
+  final VoidCallback? onOpenRoster;
 
   /// Logolu takım seçici (Kadro içi dizilişle birlikte).
   final String homeLogo;
@@ -5278,6 +5339,8 @@ class _LineupTabState extends State<_LineupTab>
       homeColor: widget.homeColor,
       awayColor: widget.awayColor,
       onSummary: (ctx) => showMatchDetailPopup(ctx, m),
+      onPhase: widget.onPhase,
+      onOpenRoster: widget.onOpenRoster,
       onMoments: _momentsAction(m) == null
           ? null
           : (ctx, teamId, playerId) async {
