@@ -2352,8 +2352,8 @@ class _TournamentPickerState extends State<_TournamentPicker> {
                     child: Padding(
                       padding: const EdgeInsets.symmetric(vertical: 6),
                       child: LeagueChoiceList(
-                        // Çok turnuvada ilk 3 + "Tümünü gör".
-                        limit: 3,
+                        // Kendi + takip (en çok league_quick_limit, 3) ve
+                        // altta "Tüm Turnuvalar".
                         onPick: (id) {
                           setState(() => _open = false);
                           widget.onPick(id);
