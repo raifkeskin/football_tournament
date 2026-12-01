@@ -1136,7 +1136,10 @@ class _LeagueChoiceListState extends State<LeagueChoiceList> {
               total: ActiveTournament.myLeagues.value.length,
               accent: accent,
               onTap: () async {
-                final id = await LeagueChoiceScreen.open(context);
+                // Menü kapanır; ekrandan dönünce açık kalmasın.
+                final nav = Navigator.of(context);
+                Scaffold.maybeOf(context)?.closeDrawer();
+                final id = await nav.push<String>(LeagueChoiceScreen.route());
                 if (id != null) widget.onPick(id);
               },
             ),

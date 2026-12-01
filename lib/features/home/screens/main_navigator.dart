@@ -2355,7 +2355,8 @@ class _TournamentPickerState extends State<_TournamentPicker> {
                         // Kendi + takip (en çok league_quick_limit, 3) ve
                         // altta "Tüm Turnuvalar".
                         onPick: (id) {
-                          setState(() => _open = false);
+                          // Tüm Turnuvalar'dan dönüşte menü kapanmış olabilir.
+                          if (mounted) setState(() => _open = false);
                           widget.onPick(id);
                         },
                       ),
