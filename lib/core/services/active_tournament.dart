@@ -200,12 +200,10 @@ class ActiveTournament {
     try {
       final row = await _sb
           .from('leagues')
-          .select(
-            'id, name, short_name, logo_url, theme_primary, theme_secondary, '
-            'instagram_url, facebook_url, youtube_url, website_url, sport',
-          )
+          .select(_themeCols)
           .eq('id', leagueId)
           .maybeSingle();
+      if (row != null) _themeRows[leagueId] = row;
       if (row == null || gen != _generation) return;
       if (currentLeagueId.value != leagueId) return;
       final next = TournamentTheme.fromRow(row);
@@ -369,7 +367,7 @@ class ActiveTournament {
     final all = guest || admin;
     var query = _sb
         .from('leagues')
-        .select('id, name, short_name, logo_url, status, sport');
+        .select('$_themeCols, status');
     Set<String>? own;
     if (!all) {
       List<String> ids(dynamic res) =>
@@ -384,6 +382,11 @@ class ActiveTournament {
       query = query.inFilter('id', visible);
     }
     final rows = await query.order('name');
+    // Seçicideki turnuvaların tema bilgisi: seçimde sunucu beklenmeden
+    // anında uygulanır.
+    for (final r in rows) {
+      _themeRows[r['id'].toString()] = Map<String, dynamic>.from(r);
+    }
     final list = [
       for (final r in rows)
         if (r['status'] == 'active')
@@ -511,18 +514,30 @@ class ActiveTournament {
     } catch (_) {}
   }
 
+  /// Turnuva tema satırları (seçici listesiyle birlikte okunur).
+  static final Map<String, Map<String, dynamic>> _themeRows = {};
+  static const _themeCols =
+      'id, name, short_name, logo_url, theme_primary, theme_secondary, '
+      'instagram_url, facebook_url, youtube_url, website_url, sport';
+
   static Future<void> _apply(String? leagueId, {int? gen}) async {
     TournamentTheme? next;
+    var cached = false;
     if ((leagueId ?? '').isNotEmpty) {
-      final row = await _sb
+      // Listede olan turnuva anında (2026-12-01: bantta seçim bazen
+      // gecikiyor / bağlantı düşünce hiç olmuyordu); güncel bilgi arkadan
+      // _reloadTheme ile gelir.
+      var row = _themeRows[leagueId];
+      cached = row != null;
+      row ??= await _sb
           .from('leagues')
-          .select(
-            'id, name, short_name, logo_url, theme_primary, theme_secondary, '
-            'instagram_url, facebook_url, youtube_url, website_url, sport',
-          )
+          .select(_themeCols)
           .eq('id', leagueId!)
           .maybeSingle();
-      if (row != null) next = TournamentTheme.fromRow(row);
+      if (row != null) {
+        _themeRows[leagueId!] = row;
+        next = TournamentTheme.fromRow(row);
+      }
       // Misafirin son turnuvası artık okunamıyor (gizli turnuvanın kodu bu
       // oturumda yok, silinmiş…): bant genel kimliğe düşmesin, varsayılan
       // turnuvaya geçilir.
@@ -552,6 +567,10 @@ class ActiveTournament {
       await prefs.remove(_kTheme);
     } else {
       await prefs.setString(_kTheme, jsonEncode(next.toJson()));
+    }
+    if (cached && leagueId != null) {
+      _themeCheckedAt = DateTime.now();
+      unawaited(_reloadTheme(leagueId));
     }
   }
 }
