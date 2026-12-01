@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/services/active_tournament.dart';
 import '../../../core/services/app_session.dart';
@@ -210,6 +211,7 @@ class _SeasonStripState extends State<SeasonStrip> {
       transitionDuration: const Duration(milliseconds: 150),
       pageBuilder: (ctx, _, _) => _Popover(
         top: top + 6,
+        leagueId: widget.leagueId,
         seasons: list,
         selected: sel,
         groups: groups.cast<SeasonStripGroup>(),
@@ -219,6 +221,8 @@ class _SeasonStripState extends State<SeasonStrip> {
       transitionBuilder: (_, a, _, child) =>
           FadeTransition(opacity: a, child: child),
     );
+    // Sezon pencerede seçilince hemen uygulanır (bölgeli sezonda pencere
+    // açık kalır); burada yalnız bölge.
     if (picked == null) return;
     if (picked.$1 == 's') {
       await SeasonCategory.choose(widget.leagueId, picked.$2);
@@ -229,9 +233,12 @@ class _SeasonStripState extends State<SeasonStrip> {
 }
 
 /// Açılır liste (A): üstte sezonlar, altında seçili sezonun bölgeleri.
-class _Popover extends StatelessWidget {
+/// 2026-12-01: bölgesi olan sezona dokununca liste kapanmaz, o sezonun
+/// bölgeleri gelir (başka bölge seçilebilsin); bölgesi yoksa kapanır.
+class _Popover extends StatefulWidget {
   const _Popover({
     required this.top,
+    required this.leagueId,
     required this.seasons,
     required this.selected,
     required this.groups,
@@ -240,11 +247,82 @@ class _Popover extends StatelessWidget {
   });
 
   final double top;
+  final String leagueId;
   final List<CategorySeason> seasons;
   final String selected;
   final List<SeasonStripGroup> groups;
   final String? currentGroup;
   final Color accent;
+
+  @override
+  State<_Popover> createState() => _PopoverState();
+}
+
+class _PopoverState extends State<_Popover> {
+  late String selected = widget.selected;
+  late List<SeasonStripGroup> groups = widget.groups;
+  late String? currentGroup = widget.currentGroup;
+  bool _loading = false;
+
+  double get top => widget.top;
+  List<CategorySeason> get seasons => widget.seasons;
+  Color get accent => widget.accent;
+
+  /// Sezonun bölgeleri (grup + takım sayısı).
+  Future<List<SeasonStripGroup>> _groupsOf(String seasonId) async {
+    final sb = Supabase.instance.client;
+    final res = await Future.wait<List<dynamic>>([
+      sb
+          .from('groups')
+          .select('id, name')
+          .eq('season_id', seasonId)
+          .isFilter('deleted_at', null),
+      sb.from('season_teams').select('group_id').eq('season_id', seasonId),
+    ]);
+    final counts = <String, int>{};
+    for (final r in res[1]) {
+      final g = r['group_id']?.toString();
+      if (g != null) counts[g] = (counts[g] ?? 0) + 1;
+    }
+    return [
+      for (final r in res[0])
+        SeasonStripGroup(
+          id: r['id'].toString(),
+          label: (r['name'] ?? '').toString(),
+          teams: counts[r['id'].toString()] ?? 0,
+        ),
+    ]..sort((a, b) => a.label.toLowerCase().compareTo(b.label.toLowerCase()));
+  }
+
+  Future<void> _pickSeason(String id) async {
+    if (id == selected) {
+      if (groups.length < 2) Navigator.pop(context, ('s', id));
+      return;
+    }
+    setState(() {
+      selected = id;
+      groups = const [];
+      currentGroup = null;
+      _loading = true;
+    });
+    // Sezon hemen uygulanır; pencere bölgeler için açık kalabilir.
+    SeasonCategory.choose(widget.leagueId, id);
+    List<SeasonStripGroup> list;
+    try {
+      list = await _groupsOf(id);
+    } catch (_) {
+      list = const [];
+    }
+    if (!mounted || selected != id) return;
+    if (list.length < 2) {
+      Navigator.pop(context, ('s', id));
+      return;
+    }
+    setState(() {
+      groups = list;
+      _loading = false;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -258,7 +336,7 @@ class _Popover extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
         child: InkWell(
           borderRadius: BorderRadius.circular(8),
-          onTap: () => Navigator.pop(context, ('s', s.id)),
+          onTap: () => _pickSeason(s.id),
           child: Padding(
             padding: EdgeInsets.symmetric(
               horizontal: short ? 6 : 12,
@@ -325,6 +403,20 @@ class _Popover extends StatelessWidget {
                                 children: [for (final s in seasons) season(s)],
                               ),
                       ),
+                      if (_loading)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 14),
+                          child: Center(
+                            child: SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white54,
+                              ),
+                            ),
+                          ),
+                        ),
                       for (final g in groups)
                         _groupRow(context, g, g.id == currentGroup),
                     ],
