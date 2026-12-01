@@ -27,6 +27,7 @@ import '../../match/utils/match_flow.dart';
 import '../../match/utils/season_match_settings.dart';
 import '../../match/widgets/minute_input_dialog.dart';
 import '../../../core/widgets/admin_page.dart';
+import '../../../core/widgets/team_crest.dart';
 import '../../../core/services/app_accent.dart';
 import '../../../core/utils/string_utils.dart';
 
