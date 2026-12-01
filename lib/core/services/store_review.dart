@@ -11,12 +11,16 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 /// Ayar `app_settings.store_review` (sürümsüz değişir):
 /// `{"enabled": true, "every_days": 30, "min_videos": 3, "min_days": 7}`
 /// min_days: ilk izlenen videodan bu yana geçmesi gereken gün.
+/// Deneme: `"test_users": ["<auth uid>"], "test_round": 1` — listedeki hesap
+/// uygulamayı açınca pencere sayaçlara bakılmadan bir kez istenir;
+/// test_round artırılınca yeniden istenir.
 class StoreReview {
   StoreReview._();
 
   static const _kCount = 'store_review_videos';
   static const _kLast = 'store_review_last';
   static const _kFirst = 'store_review_first';
+  static const _kTestRound = 'store_review_test_round';
 
   static Map<String, dynamic>? _cfg;
   static bool _askedThisSession = false;
@@ -40,6 +44,26 @@ class StoreReview {
   static int _int(Map<String, dynamic> c, String k, int d) {
     final v = c[k];
     return v is num ? v.toInt() : int.tryParse('${v ?? ''}') ?? d;
+  }
+
+  /// Açılışta: deneme listesindeki hesaba pencere bir kez istenir.
+  static Future<void> maybeAskTester() async {
+    if (kIsWeb || _askedThisSession) return;
+    try {
+      final uid = Supabase.instance.client.auth.currentUser?.id;
+      if (uid == null) return;
+      final c = await _config();
+      final users = c['test_users'];
+      if (users is! List || !users.contains(uid)) return;
+      final round = _int(c, 'test_round', 1);
+      final p = await SharedPreferences.getInstance();
+      if ((p.getInt(_kTestRound) ?? 0) >= round) return;
+      final r = InAppReview.instance;
+      if (!await r.isAvailable()) return;
+      _askedThisSession = true;
+      await p.setInt(_kTestRound, round);
+      await r.requestReview();
+    } catch (_) {}
   }
 
   /// Bir video sonuna kadar izlendi.

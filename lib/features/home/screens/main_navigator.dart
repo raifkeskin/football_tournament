@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show SystemNavigator;
 
 import '../../../core/services/app_session.dart';
+import '../../../core/services/store_review.dart';
 import '../../auth/screens/login_screen.dart';
 import '../../../core/services/active_tournament.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -104,6 +105,8 @@ class _MainNavigatorState extends State<MainNavigator> {
         PushPrompt.maybeShow(context, PushPromptReason.login);
       }
     });
+    // Mağaza puanı denemesi (store_review.test_users).
+    Future<void>.delayed(const Duration(seconds: 6), StoreReview.maybeAskTester);
     AppSettings.bottomNavEnabled.addListener(_onSettings);
     AppSettings.menuV2Enabled.addListener(_onSettings);
     // Talimatname kısayolu (Ana Sayfa bandı, menü) seçili turnuvaya bağlı.
