@@ -419,7 +419,20 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
   void initState() {
     super.initState();
     _items = KeyMomentService.cached(widget.match.id) ?? const [];
+    // Arkadan tazelenen liste (onay / düzenleme sonrası) ekrana gelsin.
+    KeyMomentService.changes.addListener(_onChanges);
     _refresh();
+  }
+
+  @override
+  void dispose() {
+    KeyMomentService.changes.removeListener(_onChanges);
+    super.dispose();
+  }
+
+  void _onChanges() {
+    final l = KeyMomentService.cached(widget.match.id);
+    if (mounted && l != null) setState(() => _items = l);
   }
 
   Future<void> _refresh() async {

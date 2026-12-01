@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -95,6 +96,34 @@ class KeyMoment {
   final String? storyUrl;
   final DateTime? reviewedAt;
   final DateTime? createdAt;
+
+  /// Aynı an, yeni durumla (onay / geri al / sil anında kartta).
+  KeyMoment withStatus(String s) => KeyMoment(
+    id: id,
+    matchId: matchId,
+    type: type,
+    typeLabel: typeLabel,
+    typeDetail: typeDetail,
+    typeIcon: typeIcon,
+    typeColor: typeColor,
+    teamId: teamId,
+    teamName: teamName,
+    playerId: playerId,
+    playerName: playerName,
+    jersey: jersey,
+    minute: minute,
+    addedMinute: addedMinute,
+    videoId: videoId,
+    startSec: startSec,
+    endSec: endSec,
+    description: description,
+    confidence: confidence,
+    status: s,
+    clipUrl: clipUrl,
+    storyUrl: storyUrl,
+    reviewedAt: s == 'pending' ? null : DateTime.now(),
+    createdAt: createdAt,
+  );
 
   bool get isApproved => status == 'approved';
   bool get isPending => status == 'pending';
@@ -210,11 +239,29 @@ class KeyMomentService {
     return _types = list;
   }
 
+  /// 2026-12-01: kayıt yazılınca kart hemen güncellenir; liste arkadan
+  /// tazelenir (yavaş bağlantıda Onayla'dan sonra kart dönüp kalıyordu).
   static Future<void> _patch(KeyMoment m, Map<String, dynamic> patch) async {
-    await _db.from('key_moments').update(patch).eq('id', m.id);
+    await _db
+        .from('key_moments')
+        .update(patch)
+        .eq('id', m.id)
+        .timeout(const Duration(seconds: 20));
     MatchDetailBundle.forget(m.matchId);
-    await fetch(m.matchId, force: true);
-    changes.value++;
+    final st = patch['status'];
+    final list = _cache[m.matchId];
+    if (st is String && list != null) {
+      _cache[m.matchId] = [
+        for (final x in list) x.id == m.id ? x.withStatus(st) : x,
+      ];
+      changes.value++;
+    }
+    unawaited(
+      fetch(
+        m.matchId,
+        force: true,
+      ).catchError((Object _) => _cache[m.matchId] ?? const <KeyMoment>[]),
+    );
   }
 
   static Future<void> approve(KeyMoment m) => _patch(m, {
