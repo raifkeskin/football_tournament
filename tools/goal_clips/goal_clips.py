@@ -388,7 +388,11 @@ FMT_HQ = 'bv*[height<=2160]+ba/b'
 # Bit hızı eski CRF 17 dosyalarından biraz düşük (görünür fark yok,
 # 2026-11-15 karşılaştırması: SSIM 0,98).
 HW_ENCODE = True
-HW_RATE = {'story': '8M', 'wide': '10M'}
+# 2026-12-01 (50+ turnuva planı, faz 2): yatay 720p 3 Mbps, hikâye 1080x1920
+# 4 Mbps; 20 sn'lik dosyalar ~20 MB'tan ~7-10 MB'a iner (telefonda fark
+# görünmez). Eski: story 8M, wide 10M, yatay 1080p.
+HW_RATE = {'story': '4M', 'wide': '3M'}
+WIDE_OUT = 'scale=1280:720:flags=lanczos,'
 
 
 def venc(kind, crf, preset):
@@ -510,10 +514,10 @@ def make(c, tmp, fmt=FMT_HQ, crf='17', preset='slow', zoom=1.18):
         wide_in = ['-i', ovw, '-loop', '1', '-t', str(LENGTH), '-i', ovf]
         wide_fc = ('[0:v]scale=1920:1080:flags=lanczos[v];[v][1:v]overlay=0:0[v1];'
                    f'[2:v]format=rgba,fade=t=out:st={fade}:d=0.5:alpha=1[f];'
-                   '[v1][f]overlay=0:0:shortest=1,format=yuv420p[out]')
+                   f'[v1][f]overlay=0:0:shortest=1,{WIDE_OUT}format=yuv420p[out]')
     else:
         wide_in = ['-i', ovw]
-        wide_fc = '[0:v]scale=1920:1080:flags=lanczos[v];[v][1:v]overlay=0:0,format=yuv420p[out]'
+        wide_fc = f'[0:v]scale=1920:1080:flags=lanczos[v];[v][1:v]overlay=0:0,{WIDE_OUT}format=yuv420p[out]'
     story, wide = os.path.join(tmp, 'story.mp4'), os.path.join(tmp, 'wide.mp4')
     t2 = time.time()
     run_parallel([[f'{BREW}/ffmpeg', '-v', 'error', '-y', '-i', src, '-i', ov, '-filter_complex',
@@ -865,9 +869,61 @@ select coalesce(json_agg(x), '[]') from (
 """
 
 
+# Onaylanmamış önemli anların MP4'leri silinir (onaylılar kalır): reddedilen,
+# 7 günden eski bekleyen ya da yayını maçtan kaldırılmış an.
+CLEAN_MOMENTS = """
+select coalesce(json_agg(x), '[]') from (
+  select k.id, k.clip_url, k.story_url
+    from public.key_moments k
+   where k.status <> 'approved'
+     and (k.clip_url is not null or k.story_url is not null)
+     and (k.status = 'rejected'
+          or k.created_at < now() - interval '7 days'
+          or not exists (select 1 from public.match_media mm
+                          where mm.match_id = k.match_id
+                            and mm.url like '%' || k.video_id || '%'))
+   limit 50) x
+"""
+
+
+def delete_clips(urls):
+    """Depodaki MP4'leri siler (clips kovası, genel adresten anahtar)."""
+    mark = '/object/public/clips/'
+    # Yalnız önemli an dosyaları: bir an gol videosunu gösterebilir
+    # (goals/...); o dosya golde kullanılıyor, silinmez.
+    keys = [k for k in (u.split(mark, 1)[1] for u in urls if u and mark in u)
+            if k.startswith('moments/')]
+    if not keys:
+        return
+    req = urllib.request.Request(
+        f'{SUPABASE_URL}/storage/v1/object/clips', method='DELETE',
+        data=json.dumps({'prefixes': keys}).encode(),
+        headers={'apikey': anon_key(), 'Authorization': f'Bearer {admin_token()}',
+                 'Content-Type': 'application/json'})
+    urllib.request.urlopen(req).read()
+
+
+def clean_moment_clips():
+    try:
+        items = json.loads(psql(CLEAN_MOMENTS) or '[]')
+    except Exception as e:
+        log('önemli an temizliği okunamadı:', str(e)[-200:])
+        return
+    for c in items:
+        try:
+            delete_clips([c.get('clip_url'), c.get('story_url')])
+            psql("update public.key_moments set clip_url = null, story_url = null "
+                 f"where id = {q(c['id'])}")
+        except Exception as e:
+            log('önemli an MP4 silinemedi:', c['id'][:8], str(e)[-200:])
+    if items:
+        log('önemli an temizliği:', len(items), 'anın MP4\'ü silindi')
+
+
 def moment_clips(limit=4):
     """Onaylı önemli anların MP4'leri (yatay + yazısız hikâye); doğrudan
     key_moments.clip_url / story_url'e yazılır (bekleme alanı yok)."""
+    clean_moment_clips()
     try:
         items = json.loads(psql(MOMENTS.format(tries=MAX_TRIES)) or '[]')
     except Exception as e:
