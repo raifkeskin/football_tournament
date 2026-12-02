@@ -72,6 +72,40 @@ String _place(Map<String, dynamic> r) => [
   (r['district'] ?? '').toString().trim(),
 ].where((s) => s.isNotEmpty).join(' / ');
 
+/// "Eleme: 4 takım (her gruptan 2) · tek maç · üçüncülük var".
+String? _knockoutLine(Map<String, dynamic> r) {
+  if (r['knockout'] != true) return null;
+  final n = r['ko_teams'] as int?;
+  if (n == null) return 'Var (ayrıntı yok)';
+  final per = r['ko_per_group'] as int?;
+  return [
+    '$n takım${per != null ? ' (her gruptan $per)' : ''} · '
+        '${knockoutRoundsLabel(n)}',
+    if (n > 2) r['ko_double'] == true ? 'rövanşlı' : 'tek maç',
+    if (r['third_place'] == true) 'üçüncülük maçı var',
+  ].join(' · ');
+}
+
+const _serviceNames = {'live': 'Canlı yayın', 'photo': 'Fotoğrafçı'};
+const _scopeNames = {
+  'all': 'tüm maçlar',
+  'knockout': 'eleme maçları',
+  'talk': 'görüşelim',
+};
+
+/// "Canlı yayın (tüm maçlar), Fotoğrafçı (eleme maçları)".
+String? _servicesLine(Map<String, dynamic> r) {
+  final m = r['services'];
+  if (m is! Map || m.isEmpty) return null;
+  return m.entries
+      .map(
+        (e) =>
+            '${_serviceNames[e.key] ?? e.key} '
+            '(${_scopeNames[e.value] ?? e.value})',
+      )
+      .join(', ');
+}
+
 String _summary(Map<String, dynamic> r) {
   final groups = (r['group_count'] as int?) ?? 1;
   return [
@@ -82,6 +116,7 @@ String _summary(Map<String, dynamic> r) {
     if (r['knockout'] == true) 'eleme',
     playersFormatLabel(r['players_format']?.toString()),
     if (r['est_matches'] != null) '~${r['est_matches']} maç',
+    if (_servicesLine(r) != null) 'ek hizmet teklifi',
   ].where((s) => s.isNotEmpty).join(' · ');
 }
 
@@ -602,6 +637,16 @@ class _AdminTournamentRequestsScreenState
                     r['start_hint']?.toString(),
                   ),
                   row(Icons.account_tree_outlined, 'Format', _summary(r)),
+                  row(
+                    Icons.emoji_events_outlined,
+                    'Eleme',
+                    _knockoutLine(r),
+                  ),
+                  row(
+                    Icons.videocam_outlined,
+                    'Ek hizmet teklifi istiyor',
+                    _servicesLine(r),
+                  ),
                   row(Icons.add_task_rounded, 'Ek istekler', extras),
                   row(
                     Icons.edit_note_rounded,

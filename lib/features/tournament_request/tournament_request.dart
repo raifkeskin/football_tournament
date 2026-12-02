@@ -201,3 +201,12 @@ List<String> sortedProvinces(List<String> cities) {
 
   return [...cities]..sort((a, b) => key(a).compareTo(key(b)));
 }
+
+/// "4 takım" → eleme turlarının adı.
+String knockoutRoundsLabel(int koTeams) => switch (koTeams) {
+  2 => 'Yalnız final',
+  4 => 'Yarı final + final',
+  8 => 'Çeyrek finalden',
+  16 => "Son 16'dan",
+  _ => '$koTeams takım',
+};
