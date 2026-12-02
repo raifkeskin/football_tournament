@@ -9,7 +9,9 @@ import '../../../core/utils/string_utils.dart';
 import '../../../core/utils/resilient_stream.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/web_safe_image.dart';
+import '../../auth/signup_gate.dart';
 import '../../match/models/match.dart';
+import '../posters/basket_match_posters.dart';
 import '../services/basketball_service.dart';
 import 'basket_court_entry_screen.dart';
 import 'basket_player_screen.dart';
@@ -291,6 +293,14 @@ class _BasketMatchScreenState extends State<BasketMatchScreen>
         (uid != null && widget.match.observerId == uid);
   }
 
+  bool _showPoster(BuildContext context, BasketMatchData d) {
+    if (d.isFinished) return false;
+    if (loggedInPosterAccess(context) == PosterAccess.hidden) return false;
+    final st = d.match.status;
+    return AppSession.of(context).value.isAdmin ||
+        (st != MatchStatus.postponed && st != MatchStatus.cancelled);
+  }
+
   Future<void> _openEntry() async {
     final d = _data;
     if (d == null) return;
@@ -307,6 +317,20 @@ class _BasketMatchScreenState extends State<BasketMatchScreen>
       title: 'Maç Detayı',
       // Bantta uygulama adı yerine maçın turnuvası (tasarım B).
       bandCenter: _TournamentBandTitle(match: widget.match),
+      actions: [
+        // Maç önü afişi: girişli herkes; misafir kayıt penceresi. Biten
+        // maçta yok (sonuç afişi sonraki adım); ertelenen / iptal yalnız
+        // admin.
+        if (d != null && _showPoster(context, d))
+          AdminBarAction(
+            icon: Icons.ios_share_rounded,
+            tooltip: 'Maç afişini paylaş',
+            onPressed: () =>
+                loggedInPosterAccess(context) == PosterAccess.signup
+                ? signupGate(context, kind: GateKind.poster)
+                : shareBasketMatchPoster(context, d.match),
+          ),
+      ],
       bottomBar: canEnter && d != null
           ? FilledButton.icon(
               style: FilledButton.styleFrom(

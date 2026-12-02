@@ -595,8 +595,12 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
       child: const Icon(Icons.ios_share_rounded),
     );
     final seasonId = _seasonId;
-    // Basketbol afişleri sonraki fazda.
-    if (ActiveTournament.isBasketball(widget.leagueId)) return null;
+    // Basketbol: yalnız fikstür afişi (basketbol tasarımı); puan durumu ve
+    // istatistik afişleri sonraki fazda.
+    if (ActiveTournament.isBasketball(widget.leagueId) &&
+        _current != TournamentHubTab.fixture) {
+      return null;
+    }
     switch (_current) {
       case TournamentHubTab.standings:
         // Afişi girişli herkes (taraftar dahil) paylaşır; misafir düğmeyi
@@ -624,7 +628,10 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
           listenable: Listenable.merge([_fixtureShare, _fixtureVideo]),
           builder: (context, _) {
             final share = _fixtureShare.value;
-            final video = _fixtureVideo.value;
+            // Günün maçları videosu futbola özel.
+            final video = ActiveTournament.isBasketball(widget.leagueId)
+                ? null
+                : _fixtureVideo.value;
             return Row(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.center,

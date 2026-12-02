@@ -20,6 +20,8 @@ import '../../../core/widgets/web_safe_image.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../share/poster_background.dart';
+import '../../../core/services/active_tournament.dart';
+import '../../basketball/posters/basket_match_posters.dart';
 import '../../share/fixture_poster.dart';
 import '../../share/standings_poster_designs.dart';
 import '../../share/standings_poster_picker.dart';
@@ -243,6 +245,23 @@ class _FixtureViewState extends State<FixtureView> {
     required Map<String, String> teamNameById,
     required Map<String, String> teamLogoById,
   }) async {
+    // Basketbol turnuvası: basketbol fikstür afişi.
+    if (ActiveTournament.isBasketball(league.id)) {
+      return shareBasketFixturePoster(
+        context,
+        leagueId: league.id,
+        leagueName: league.name,
+        leagueLogo: league.logoUrl,
+        themePrimary: league.themePrimary,
+        themeSecondary: league.themeSecondary,
+        seasonId: _seasonId,
+        groupName: groupName,
+        week: week,
+        matches: matches,
+        teamNameById: teamNameById,
+        teamLogoById: teamLogoById,
+      );
+    }
     // Yeni tasarımlar (Çapraz / Hap + sponsor seçimi): admin ya da kapı açık.
     final designs =
         AppSession.of(context).value.isAdmin ||
