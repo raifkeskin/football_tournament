@@ -293,8 +293,53 @@ class _BasketMatchScreenState extends State<BasketMatchScreen>
         (uid != null && widget.match.observerId == uid);
   }
 
+  /// Sonuç afişinin verisi: skor, çeyrekler (uzatmalar "U"), oyuncular.
+  BasketResultInputs _resultInputs(BasketMatchData d) {
+    final m = d.match;
+    final hasEvents = d.events.isNotEmpty;
+    final regular = d.rules.quarters;
+    final count = d.quarterCount;
+    final ots = count - regular;
+    final played = {
+      for (final e in d.events)
+        if ((e.playerId ?? '').isNotEmpty) e.playerId!,
+    };
+    return BasketResultInputs(
+      homeScore: hasEvents ? d.score(m.homeTeamId) : m.homeScore,
+      awayScore: hasEvents ? d.score(m.awayTeamId) : m.awayScore,
+      quarters: !hasEvents
+          ? const []
+          : [
+              for (var q = 1; q <= count; q++)
+                (
+                  q <= regular
+                      ? '$qÇ'
+                      : ots == 1
+                      ? 'U'
+                      : 'U${q - regular}',
+                  d.quarterScore(m.homeTeamId, q),
+                  d.quarterScore(m.awayTeamId, q),
+                ),
+            ],
+      players: [
+        for (final p in d.players)
+          if (played.contains(p.id))
+            (
+              id: p.id,
+              home: p.teamId == m.homeTeamId,
+              name: p.fullName,
+              photo: (p.photoUrl ?? '').trim(),
+              points: d.playerPoints(p.id),
+              rebounds: d.rebounds(p.id),
+              assists: d.count(p.id, BasketEventType.assist),
+            ),
+      ],
+      showRebounds: d.rules.trackRebounds,
+      showAssists: d.rules.trackAssists,
+    );
+  }
+
   bool _showPoster(BuildContext context, BasketMatchData d) {
-    if (d.isFinished) return false;
     if (loggedInPosterAccess(context) == PosterAccess.hidden) return false;
     final st = d.match.status;
     return AppSession.of(context).value.isAdmin ||
@@ -318,16 +363,23 @@ class _BasketMatchScreenState extends State<BasketMatchScreen>
       // Bantta uygulama adı yerine maçın turnuvası (tasarım B).
       bandCenter: _TournamentBandTitle(match: widget.match),
       actions: [
-        // Maç önü afişi: girişli herkes; misafir kayıt penceresi. Biten
-        // maçta yok (sonuç afişi sonraki adım); ertelenen / iptal yalnız
-        // admin.
+        // Maç önü / sonuç afişi: girişli herkes; misafir kayıt penceresi.
+        // Ertelenen / iptal yalnız admin.
         if (d != null && _showPoster(context, d))
           AdminBarAction(
             icon: Icons.ios_share_rounded,
-            tooltip: 'Maç afişini paylaş',
+            tooltip: d.isFinished
+                ? 'Maç sonucunu paylaş'
+                : 'Maç afişini paylaş',
             onPressed: () =>
                 loggedInPosterAccess(context) == PosterAccess.signup
                 ? signupGate(context, kind: GateKind.poster)
+                : d.isFinished
+                ? shareBasketResultPoster(
+                    context,
+                    match: d.match,
+                    inputs: _resultInputs(d),
+                  )
                 : shareBasketMatchPoster(context, d.match),
           ),
       ],

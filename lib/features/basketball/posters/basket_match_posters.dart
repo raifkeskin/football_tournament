@@ -10,6 +10,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/services/app_accent.dart';
 import '../../../core/services/app_session.dart';
 import '../../../core/services/app_settings.dart';
+import '../../../core/services/photo_cutouts.dart';
 import '../../../core/utils/string_utils.dart';
 import '../../../core/utils/team_colors.dart';
 import '../../../core/utils/team_name.dart';
@@ -1027,7 +1028,22 @@ Widget _posterFor(BasketPosterInfo info, _Pick p, List<Sponsor> sponsors) {
 /// Basketbol maç önü afişini hazırlayıp paylaşım penceresini açar: Tasarım
 /// (Parke / Çapraz / Takım), Zemin (Fotoğraflı / Sade), Takım afişinde takım
 /// ve slogan, sponsorlar. Tasarım ve zemin seçimi cihazda hatırlanır.
-Future<void> shareBasketMatchPoster(BuildContext context, MatchModel m) async {
+/// Afişlerin ortak bilgisi (turnuva, sezon, takımlar, salon, sponsorlar) ve
+/// cihazda saklanan tasarım / zemin seçimi; bağlam kapandıysa null.
+Future<
+  ({
+    BasketPosterInfo info,
+    List<Sponsor> sponsors,
+    String? design,
+    BasketPosterBg bg,
+  })?
+>
+_loadBase(
+  BuildContext context,
+  MatchModel m, {
+  required String designKey,
+  required String bgKey,
+}) async {
   final sb = Supabase.instance.client;
   final session = AppSession.of(context).value;
   final sponsorsOn =
@@ -1038,7 +1054,7 @@ Future<void> shareBasketMatchPoster(BuildContext context, MatchModel m) async {
   final teams = <String, Map<String, dynamic>>{};
   var pitchName = (m.pitchName ?? '').trim();
   var sponsors = const <Sponsor>[];
-  var design = BasketPosterDesign.parke;
+  String? design;
   var bg = BasketPosterBg.photo;
 
   await Future.wait<void>([
@@ -1095,20 +1111,16 @@ Future<void> shareBasketMatchPoster(BuildContext context, MatchModel m) async {
     () async {
       try {
         final p = await SharedPreferences.getInstance();
-        design =
-            BasketPosterDesign.values
-                .where((e) => e.name == p.getString(_kPrefDesign))
-                .firstOrNull ??
-            design;
+        design = p.getString(designKey);
         bg =
             BasketPosterBg.values
-                .where((e) => e.name == p.getString(_kPrefBg))
+                .where((e) => e.name == p.getString(bgKey))
                 .firstOrNull ??
             bg;
       } catch (_) {}
     }(),
   ]);
-  if (!context.mounted) return;
+  if (!context.mounted) return null;
 
   PosterSide side(String id) {
     final t = teams[id];
@@ -1148,8 +1160,27 @@ Future<void> shareBasketMatchPoster(BuildContext context, MatchModel m) async {
 
   // Varsayılan salon fotoğrafı PNG'ye çizilmeden önce hazır olsun.
   await precacheImage(kBasketPosterPhoto, context, onError: (_, _) {});
-  if (!context.mounted) return;
+  if (!context.mounted) return null;
+  return (info: info, sponsors: sponsors, design: design, bg: bg);
+}
 
+/// Basketbol maç önü afişi (bkz. [_loadBase]).
+Future<void> shareBasketMatchPoster(BuildContext context, MatchModel m) async {
+  final base = await _loadBase(
+    context,
+    m,
+    designKey: _kPrefDesign,
+    bgKey: _kPrefBg,
+  );
+  if (base == null || !context.mounted) return;
+  final info = base.info;
+  final sponsors = base.sponsors;
+  final design =
+      BasketPosterDesign.values
+          .where((e) => e.name == base.design)
+          .firstOrNull ??
+      BasketPosterDesign.parke;
+  final bg = base.bg;
   final pick = ValueNotifier(
     _Pick(
       design: design,
@@ -1819,5 +1850,1180 @@ Future<void> shareBasketFixturePoster(
     );
   } finally {
     pick.dispose();
+  }
+}
+
+// ------------------------------------------------------------------ Sonuç
+
+/// Sonuç afişinde bir oyuncunun maç istatistiği.
+@immutable
+class BasketResultPlayer {
+  const BasketResultPlayer({
+    required this.id,
+    required this.home,
+    required this.name,
+    required this.photo,
+    required this.cutout,
+    required this.points,
+    required this.rebounds,
+    required this.assists,
+  });
+
+  final String id;
+
+  /// Ev sahibi takımın oyuncusu mu.
+  final bool home;
+
+  /// Ad soyad.
+  final String name;
+  final String photo;
+
+  /// Dekupe fotoğraf (yoksa boş).
+  final String cutout;
+  final int points;
+  final int rebounds;
+  final int assists;
+}
+
+/// Maç sonucu afişinin bilgisi.
+@immutable
+class BasketResultInfo {
+  const BasketResultInfo({
+    required this.base,
+    required this.homeScore,
+    required this.awayScore,
+    required this.quarters,
+    required this.players,
+    required this.showRebounds,
+    required this.showAssists,
+  });
+
+  final BasketPosterInfo base;
+  final int homeScore;
+  final int awayScore;
+
+  /// (başlık, ev, deplasman): "1Ç" … "4Ç", uzatmalar "U" / "U1".
+  final List<(String, int, int)> quarters;
+
+  /// İstatistiği olan oyuncular, sayıya göre çoktan aza.
+  final List<BasketResultPlayer> players;
+  final bool showRebounds;
+  final bool showAssists;
+
+  BasketResultPlayer? bestOf(bool home) =>
+      players.where((p) => p.home == home).firstOrNull;
+
+  /// Maçın en çok sayı atanı.
+  String? get starId => players.firstOrNull?.id;
+
+  String statLine(BasketResultPlayer p) => [
+    '${p.points} SAY',
+    if (showRebounds) '${p.rebounds} RİB',
+    if (showAssists) '${p.assists} AST',
+  ].join(' · ');
+
+  /// Kazanan beyaz, kaybeden soluk; berabere ikisi de beyaz.
+  Color scoreColor(bool home) {
+    final mine = home ? homeScore : awayScore;
+    final other = home ? awayScore : homeScore;
+    return mine < other ? Colors.white.withValues(alpha: 0.55) : Colors.white;
+  }
+
+  /// "17 KASIM SALI · Sinan Erdem Spor Salonu · U17"
+  String get footLine =>
+      [base.dateText, base.venueLine].where((e) => e.isNotEmpty).join(' · ');
+}
+
+/// Sonuç afişi tasarımları.
+enum BasketResultDesign {
+  board('Skor Tabelası'),
+  capraz('Çapraz'),
+  star('Oyuncu');
+
+  const BasketResultDesign(this.label);
+
+  final String label;
+}
+
+/// Parke zemini (maç önü ve sonuç afişleri).
+List<Widget> _parkeGround(Color accent, bool plain) => plain
+    ? [
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: RadialGradient(
+              center: const Alignment(0, -0.1),
+              radius: 0.95,
+              colors: [
+                Color.lerp(accent, _navy, 0.5)!,
+                _navy,
+                const Color(0xFF0A0F1C),
+              ],
+              stops: const [0, 0.62, 1],
+            ),
+          ),
+        ),
+        const CustomPaint(painter: _CourtPainter()),
+      ]
+    : const [
+        _PhotoLayer(),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Color(0xDB0A0E1A),
+                Color(0x730A0E1A),
+                Color(0x990A0E1A),
+                Color(0xED0A0E1A),
+              ],
+              stops: [0, 0.4, 0.62, 1],
+            ),
+          ),
+        ),
+      ];
+
+/// Turnuva renginde eğik şerit.
+class _Ribbon extends StatelessWidget {
+  const _Ribbon({required this.text, required this.accent, required this.ink});
+
+  final String text;
+  final Color accent;
+  final Color ink;
+
+  @override
+  Widget build(BuildContext context) {
+    final st = PosterOptions.of(context);
+    return ClipPath(
+      clipper: _RibbonClipper(),
+      child: Container(
+        color: accent,
+        padding: EdgeInsets.symmetric(horizontal: 26, vertical: st.pick(6, 4)),
+        child: Text(
+          text,
+          maxLines: 1,
+          style: _cond(st.pick(19, 16), color: ink, spacing: 2),
+        ),
+      ),
+    );
+  }
+}
+
+/// A · Skor Tabelası: armaların altında büyük skor, çeyrek tablosu ve iki
+/// takımın en çok sayı atanı.
+class BasketBoardPoster extends StatelessWidget {
+  const BasketBoardPoster({
+    super.key,
+    required this.info,
+    required this.plain,
+    this.sponsors = const [],
+  });
+
+  final BasketResultInfo info;
+  final bool plain;
+  final List<Sponsor> sponsors;
+
+  @override
+  Widget build(BuildContext context) {
+    final st = PosterOptions.of(context);
+    final b = info.base;
+    Widget side(PosterSide s, bool home) => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        PosterLogo(
+          url: s.logo,
+          name: s.name,
+          size: st.pick(92, 70),
+          shadow: true,
+        ),
+        const SizedBox(height: 8),
+        Text(
+          s.fullLabel,
+          maxLines: 2,
+          textAlign: TextAlign.center,
+          style: _cond(st.pick(19, 17), height: 1.02, shadows: _shadow),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          '${home ? info.homeScore : info.awayScore}',
+          style: _cond(
+            st.pick(68, 54),
+            color: info.scoreColor(home),
+            shadows: _shadow,
+          ),
+        ),
+      ],
+    );
+    final best = [
+      for (final home in [true, false])
+        if (info.bestOf(home) case final p?) (home, p),
+    ];
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ..._parkeGround(b.accent, plain),
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            st.pick(20, 12),
+            16,
+            st.pick(14, 10),
+          ),
+          child: Column(
+            children: [
+              _TourHead(info: b),
+              SizedBox(height: st.pick(12, 6)),
+              _Ribbon(
+                text: b.weekText.isEmpty
+                    ? 'MAÇ SONUCU'
+                    : '${b.weekText} · MAÇ SONUCU',
+                accent: b.accent,
+                ink: b.onAccent,
+              ),
+              Expanded(
+                child: Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: SizedBox(
+                      width: 328,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: side(b.home, true)),
+                              const SizedBox(width: 18),
+                              Expanded(child: side(b.away, false)),
+                            ],
+                          ),
+                          if (info.quarters.isNotEmpty) ...[
+                            const SizedBox(height: 14),
+                            _QuarterGlass(info: info),
+                          ],
+                          if (best.isNotEmpty) ...[
+                            const SizedBox(height: 12),
+                            for (final (i, (home, p)) in best.indexed) ...[
+                              if (i > 0) const SizedBox(height: 6),
+                              _BestLine(
+                                logo: (home ? b.home : b.away).logo,
+                                team: (home ? b.home : b.away).name,
+                                name: p.name,
+                                stats: info.statLine(p),
+                                accent: b.accent,
+                              ),
+                            ],
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              if (info.footLine.isNotEmpty) ...[
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    info.footLine,
+                    maxLines: 1,
+                    style: _body(st.pick(13, 12)),
+                  ),
+                ),
+                SizedBox(height: st.pick(10, 6)),
+              ],
+              _Foot(sponsors: sponsors),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Cam zeminde çeyrek tablosu; çeyreği kazananın sayısı turnuva renginde.
+class _QuarterGlass extends StatelessWidget {
+  const _QuarterGlass({required this.info});
+
+  final BasketResultInfo info;
+
+  @override
+  Widget build(BuildContext context) {
+    final b = info.base;
+    final line = Colors.white.withValues(alpha: 0.22);
+    final head = _body(
+      10,
+      color: Colors.white.withValues(alpha: 0.7),
+    ).copyWith(letterSpacing: 1.2, fontWeight: FontWeight.w700);
+    Widget cell(String t, {TextStyle? style, double width = 34}) => SizedBox(
+      width: width,
+      child: Text(t, textAlign: TextAlign.center, style: style),
+    );
+    TableRow team(bool home) {
+      final s = home ? b.home : b.away;
+      final total = home ? info.homeScore : info.awayScore;
+      final other = home ? info.awayScore : info.homeScore;
+      return TableRow(
+        decoration: home
+            ? null
+            : BoxDecoration(
+                border: Border(top: BorderSide(color: line)),
+              ),
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Text(
+              s.shortLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: _cond(14.5),
+            ),
+          ),
+          for (final (_, h, a) in info.quarters)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: cell(
+                '${home ? h : a}',
+                style: _cond(
+                  15,
+                  color: (home ? h > a : a > h) ? b.accent : Colors.white,
+                ),
+              ),
+            ),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: cell(
+              '$total',
+              width: 40,
+              style: _cond(17, color: total > other ? b.accent : Colors.white),
+            ),
+          ),
+        ],
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+      decoration: BoxDecoration(
+        color: const Color(0x8C111A2E),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.5)),
+      ),
+      child: Table(
+        defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+        columnWidths: const {0: FlexColumnWidth()},
+        defaultColumnWidth: const IntrinsicColumnWidth(),
+        children: [
+          TableRow(
+            children: [
+              const SizedBox(),
+              for (final (label, _, _) in info.quarters)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 3),
+                  child: cell(label, style: head),
+                ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 3),
+                child: cell('TOP.', width: 40, style: head),
+              ),
+            ],
+          ),
+          team(true),
+          team(false),
+        ],
+      ),
+    );
+  }
+}
+
+/// "arma · Ad Soyad · 18 SAY · 3 RİB · 4 AST"
+class _BestLine extends StatelessWidget {
+  const _BestLine({
+    required this.logo,
+    required this.team,
+    required this.name,
+    required this.stats,
+    required this.accent,
+  });
+
+  final String logo;
+  final String team;
+  final String name;
+  final String stats;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    decoration: BoxDecoration(
+      color: Colors.white.withValues(alpha: 0.09),
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: Row(
+      children: [
+        PosterLogo(url: logo, name: team, size: 22),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: _cond(16),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(stats, maxLines: 1, style: _cond(15, color: accent)),
+      ],
+    ),
+  );
+}
+
+/// B · Çapraz sonuç: takımlar topa eşit uzaklıkta, skorlar topa yakın.
+class BasketCrossResultPoster extends StatelessWidget {
+  const BasketCrossResultPoster({
+    super.key,
+    required this.info,
+    required this.plain,
+    this.sponsors = const [],
+  });
+
+  final BasketResultInfo info;
+  final bool plain;
+  final List<Sponsor> sponsors;
+
+  @override
+  Widget build(BuildContext context) {
+    final st = PosterOptions.of(context);
+    final b = info.base;
+    final head = [
+      'MAÇ SONUCU',
+      b.weekText,
+    ].where((e) => e.isNotEmpty).join(' · ');
+    return LayoutBuilder(
+      builder: (context, box) {
+        final h = box.maxHeight;
+        final cy = h / 2;
+        final r = st.pick(38.0, 28.0);
+        final gap = st.pick(18.0, 10.0);
+        final topPad = st.pick(20.0, 12.0);
+        final bottomPad = st.pick(14.0, 10.0);
+        final headH =
+            topPad +
+            (b.leagueLogo.trim().isNotEmpty
+                ? st.pick(46, 34) + st.pick(6, 4)
+                : 0) +
+            st.pick(15, 13) +
+            st.pick(8, 4);
+        final infoH =
+            st.pick(19, 16) +
+            (info.footLine.isEmpty ? 0 : 4 + st.pick(16, 14)) +
+            st.pick(12, 8);
+        final bottomH = bottomPad + _Foot.heightOf(st, sponsors) + infoH;
+        final nameSize = st.pick(24.0, 19.0);
+        final scoreSize = st.pick(58.0, 42.0);
+        final textH = nameSize * 1.02 + scoreSize + 8;
+        final avail = math.min(
+          cy - r - gap - headH,
+          (h - bottomH) - (cy + r + gap),
+        );
+        final crest = (avail - textH).clamp(30.0, st.pick(76.0, 56.0));
+        Widget block(bool home) {
+          final s = home ? b.home : b.away;
+          final logo = PosterLogo(
+            url: s.logo,
+            name: s.name,
+            size: crest,
+            shadow: true,
+          );
+          final name = FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              s.fullLabel,
+              maxLines: 1,
+              style: _cond(nameSize, height: 1.02, shadows: _shadow),
+            ),
+          );
+          final score = Text(
+            '${home ? info.homeScore : info.awayScore}',
+            style: _cond(
+              scoreSize,
+              color: info.scoreColor(home),
+              shadows: _shadow,
+            ),
+          );
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: home
+                ? [
+                    logo,
+                    const SizedBox(height: 4),
+                    name,
+                    const SizedBox(height: 4),
+                    score,
+                  ]
+                : [
+                    score,
+                    const SizedBox(height: 4),
+                    name,
+                    const SizedBox(height: 4),
+                    logo,
+                  ],
+          );
+        }
+
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            if (!plain) const _PhotoLayer(),
+            ColoredBox(
+              color: _ground(b.away.first).withValues(alpha: plain ? 1 : 0.82),
+            ),
+            ClipPath(
+              clipper: _DiagonalClipper(),
+              child: ColoredBox(
+                color: _ground(
+                  b.home.first,
+                ).withValues(alpha: plain ? 1 : 0.86),
+              ),
+            ),
+            Positioned(
+              top: topPad,
+              left: 0,
+              right: 0,
+              child: _TourHead(info: b),
+            ),
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: h - (cy - r - gap),
+              child: block(true),
+            ),
+            Center(
+              child: _Ball(size: r * 2, ring: b.accent),
+            ),
+            Positioned(
+              left: 16,
+              right: 16,
+              top: cy + r + gap,
+              child: block(false),
+            ),
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: bottomPad,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    head,
+                    maxLines: 1,
+                    style: _cond(st.pick(19, 16), spacing: 1, shadows: _shadow),
+                  ),
+                  if (info.footLine.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        info.footLine,
+                        maxLines: 1,
+                        style: _body(st.pick(13.5, 12)),
+                      ),
+                    ),
+                  ],
+                  SizedBox(height: st.pick(12, 8)),
+                  _Foot(sponsors: sponsors),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// C · Oyuncu: seçilen oyuncu (dekupe fotoğrafıyla) ve maç istatistiği;
+/// maçın en çok sayı atanıysa "MAÇIN YILDIZI".
+class BasketStarPoster extends StatelessWidget {
+  const BasketStarPoster({
+    super.key,
+    required this.info,
+    required this.plain,
+    required this.player,
+    this.sponsors = const [],
+  });
+
+  final BasketResultInfo info;
+  final bool plain;
+  final BasketResultPlayer player;
+  final List<Sponsor> sponsors;
+
+  @override
+  Widget build(BuildContext context) {
+    final st = PosterOptions.of(context);
+    final b = info.base;
+    final t = player.home ? b.home : b.away;
+    final base = _ground(t.first);
+    final light = Color.lerp(base, Colors.white, 0.18)!;
+    final deep = _dark(base, 0.45);
+    final crestFallback = Center(
+      child: PosterLogo(
+        url: t.logo,
+        name: t.name,
+        size: st.pick(170, 120),
+        shadow: true,
+      ),
+    );
+    final Widget photo;
+    if (player.cutout.isNotEmpty) {
+      photo = Image.network(
+        player.cutout,
+        fit: BoxFit.contain,
+        alignment: Alignment.bottomCenter,
+        filterQuality: FilterQuality.high,
+        errorBuilder: (_, _, _) => crestFallback,
+      );
+    } else if (player.photo.isNotEmpty) {
+      final d = st.pick(190.0, 132.0);
+      photo = Center(
+        child: Container(
+          width: d,
+          height: d,
+          clipBehavior: Clip.antiAlias,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: _cream, width: 4),
+            boxShadow: const [
+              BoxShadow(color: Color(0x88000000), blurRadius: 18),
+            ],
+          ),
+          child: Image.network(
+            player.photo,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => ColoredBox(color: deep),
+          ),
+        ),
+      );
+    } else {
+      photo = crestFallback;
+    }
+    final stats = [
+      ('SAYI', player.points),
+      if (info.showRebounds) ('RİBAUND', player.rebounds),
+      if (info.showAssists) ('ASİST', player.assists),
+    ];
+    Widget resTeam(PosterSide s) =>
+        PosterLogo(url: s.logo, name: s.name, size: st.pick(26, 22));
+    final resStyle = _body(
+      12,
+      color: _ink,
+    ).copyWith(fontWeight: FontWeight.w700);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (!plain) const _PhotoLayer(),
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: RadialGradient(
+              center: const Alignment(0, -0.35),
+              radius: 1.0,
+              colors: [
+                light.withValues(alpha: plain ? 1 : 0.6),
+                base.withValues(alpha: plain ? 1 : 0.84),
+                deep.withValues(alpha: plain ? 1 : 0.96),
+              ],
+              stops: const [0, 0.45, 1],
+            ),
+          ),
+        ),
+        if (plain) const CustomPaint(painter: _BallLinesPainter()),
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            16,
+            st.pick(20, 12),
+            16,
+            st.pick(14, 10),
+          ),
+          child: Column(
+            children: [
+              _TourHead(info: b),
+              SizedBox(height: st.pick(12, 6)),
+              _Ribbon(
+                text: player.id == info.starId
+                    ? 'MAÇIN YILDIZI'
+                    : 'MAÇ PERFORMANSI',
+                accent: b.accent,
+                ink: b.onAccent,
+              ),
+              SizedBox(height: st.pick(8, 4)),
+              Expanded(
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (player.cutout.isNotEmpty)
+                      Center(
+                        child: Opacity(
+                          opacity: 0.2,
+                          child: PosterLogo(
+                            url: t.logo,
+                            name: t.name,
+                            size: st.pick(200, 140),
+                          ),
+                        ),
+                      ),
+                    photo,
+                  ],
+                ),
+              ),
+              SizedBox(height: st.pick(10, 6)),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  player.name.trUpper,
+                  maxLines: 1,
+                  style: _cond(st.pick(36, 28), shadows: _shadow),
+                ),
+              ),
+              const SizedBox(height: 6),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  PosterLogo(url: t.logo, name: t.name, size: 22),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      t.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: _body(st.pick(14, 13)),
+                    ),
+                  ),
+                ],
+              ),
+              SizedBox(height: st.pick(12, 8)),
+              Row(
+                children: [
+                  for (final (i, (label, v)) in stats.indexed) ...[
+                    if (i > 0) const SizedBox(width: 8),
+                    Expanded(
+                      child: Container(
+                        padding: EdgeInsets.symmetric(vertical: st.pick(6, 4)),
+                        decoration: BoxDecoration(
+                          color: const Color(0x73111A2E),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            Text('$v', style: _cond(st.pick(30, 24))),
+                            const SizedBox(height: 2),
+                            Text(
+                              label,
+                              style: _body(10).copyWith(
+                                letterSpacing: 1.4,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              SizedBox(height: st.pick(12, 8)),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: _cream,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  children: [
+                    resTeam(b.home),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerRight,
+                        child: Text(
+                          b.home.shortLabel,
+                          maxLines: 1,
+                          style: resStyle,
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Text(
+                        '${info.homeScore} – ${info.awayScore}',
+                        style: _cond(st.pick(22, 19), color: _ink),
+                      ),
+                    ),
+                    Expanded(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          b.away.shortLabel,
+                          maxLines: 1,
+                          style: resStyle,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    resTeam(b.away),
+                  ],
+                ),
+              ),
+              SizedBox(height: st.pick(12, 8)),
+              _Foot(sponsors: sponsors),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Sonuç penceresindeki seçimler.
+@immutable
+class _RPick {
+  const _RPick({
+    required this.design,
+    required this.bg,
+    required this.playerId,
+    required this.sponsors,
+  });
+
+  final BasketResultDesign design;
+  final BasketPosterBg bg;
+  final String? playerId;
+  final Set<String> sponsors;
+
+  _RPick copyWith({
+    BasketResultDesign? design,
+    BasketPosterBg? bg,
+    String? playerId,
+    Set<String>? sponsors,
+  }) => _RPick(
+    design: design ?? this.design,
+    bg: bg ?? this.bg,
+    playerId: playerId ?? this.playerId,
+    sponsors: sponsors ?? this.sponsors,
+  );
+}
+
+const _kPrefResultDesign = 'basket_result_poster_design';
+
+/// Biten basketbol maçının sonuç afişi: Skor Tabelası / Çapraz / Oyuncu,
+/// Fotoğraflı / Sade; Oyuncu tasarımında maçta istatistiği olan her oyuncu
+/// seçilebilir (varsayılan maçın en çok sayı atanı).
+Future<void> shareBasketResultPoster(
+  BuildContext context, {
+  required MatchModel match,
+  required BasketResultInputs inputs,
+}) async {
+  final base = await _loadBase(
+    context,
+    match,
+    designKey: _kPrefResultDesign,
+    bgKey: _kPrefBg,
+  );
+  if (base == null || !context.mounted) return;
+  await PhotoCutouts.ensureLoaded();
+  if (!context.mounted) return;
+  final cutouts = PhotoCutouts.visible(context)
+      ? PhotoCutouts.map.value
+      : const <String, String>{};
+  final players =
+      [
+        for (final p in inputs.players)
+          BasketResultPlayer(
+            id: p.id,
+            home: p.home,
+            name: p.name,
+            photo: p.photo,
+            cutout: p.photo.isEmpty ? '' : (cutouts[p.photo] ?? ''),
+            points: p.points,
+            rebounds: p.rebounds,
+            assists: p.assists,
+          ),
+      ]..sort((a, b) {
+        final c = b.points.compareTo(a.points);
+        if (c != 0) return c;
+        return (b.rebounds + b.assists).compareTo(a.rebounds + a.assists);
+      });
+  final info = BasketResultInfo(
+    base: base.info,
+    homeScore: inputs.homeScore,
+    awayScore: inputs.awayScore,
+    quarters: inputs.quarters,
+    players: players,
+    showRebounds: inputs.showRebounds,
+    showAssists: inputs.showAssists,
+  );
+  final sponsors = base.sponsors;
+  final designs = [
+    BasketResultDesign.board,
+    BasketResultDesign.capraz,
+    if (players.isNotEmpty) BasketResultDesign.star,
+  ];
+  final saved = designs.where((e) => e.name == base.design).firstOrNull;
+  final pick = ValueNotifier(
+    _RPick(
+      design: saved ?? BasketResultDesign.board,
+      bg: base.bg,
+      playerId: info.starId,
+      sponsors: {for (final s in sponsors) s.id},
+    ),
+  );
+  final slug = '${info.base.home.name}_${info.base.away.name}'.replaceAll(
+    RegExp(r'\s+'),
+    '_',
+  );
+  BasketResultPlayer? selected(_RPick p) =>
+      players.where((e) => e.id == p.playerId).firstOrNull ??
+      players.firstOrNull;
+  try {
+    await showPosterPreview(
+      context: context,
+      title: 'Maç Sonucunu Paylaş',
+      fileName: 'basket_sonuc_$slug',
+      fileNameOf: () => 'basket_sonuc_${pick.value.design.name}_$slug',
+      imageUrls: {
+        info.base.leagueLogo,
+        info.base.home.logo,
+        info.base.away.logo,
+        for (final p in players.take(3))
+          p.cutout.isNotEmpty ? p.cutout : p.photo,
+        for (final s in sponsors)
+          if (s.logoUrl.trim().isNotEmpty) s.logoUrl,
+      }.where((u) => u.trim().isNotEmpty).toList(),
+      leagueId: match.leagueId,
+      kind: PosterKind.match,
+      formats: const [PosterFormat.post, PosterFormat.story],
+      controls: ValueListenableBuilder<_RPick>(
+        valueListenable: pick,
+        builder: (context, p, _) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _TabsRow<BasketResultDesign>(
+              label: 'Tasarım',
+              values: designs,
+              current: p.design,
+              labelOf: (d) => d.label,
+              onSelect: (d) {
+                pick.value = pick.value.copyWith(design: d);
+                SharedPreferences.getInstance()
+                    .then((sp) => sp.setString(_kPrefResultDesign, d.name))
+                    .catchError((_) => true);
+              },
+            ),
+            _TabsRow<BasketPosterBg>(
+              label: 'Zemin',
+              values: BasketPosterBg.values,
+              current: p.bg,
+              labelOf: (b) => b.label,
+              onSelect: (b) {
+                pick.value = pick.value.copyWith(bg: b);
+                SharedPreferences.getInstance()
+                    .then((sp) => sp.setString(_kPrefBg, b.name))
+                    .catchError((_) => true);
+              },
+            ),
+            if (p.design == BasketResultDesign.star)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: PosterControlRow(
+                  label: 'Oyuncu',
+                  child: _PlayerPicker(
+                    players: players,
+                    info: info,
+                    value: selected(p)?.id,
+                    onChanged: (id) =>
+                        pick.value = pick.value.copyWith(playerId: id),
+                  ),
+                ),
+              ),
+            if (sponsors.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: PosterControlRow(
+                  label: 'Sponsorlar',
+                  child: PosterSponsorField(
+                    selected: _RSponsorSel(pick),
+                    onChanged: (v) =>
+                        pick.value = pick.value.copyWith(sponsors: v),
+                    sponsors: sponsors,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+      poster: ValueListenableBuilder<_RPick>(
+        valueListenable: pick,
+        builder: (_, p, _) {
+          final plain = p.bg == BasketPosterBg.plain;
+          final sp = [
+            for (final s in sponsors)
+              if (p.sponsors.contains(s.id)) s,
+          ];
+          final who = selected(p);
+          return switch (p.design) {
+            BasketResultDesign.board => BasketBoardPoster(
+              info: info,
+              plain: plain,
+              sponsors: sp,
+            ),
+            BasketResultDesign.capraz => BasketCrossResultPoster(
+              info: info,
+              plain: plain,
+              sponsors: sp,
+            ),
+            BasketResultDesign.star when who != null => BasketStarPoster(
+              info: info,
+              plain: plain,
+              player: who,
+              sponsors: sp,
+            ),
+            BasketResultDesign.star => BasketBoardPoster(
+              info: info,
+              plain: plain,
+              sponsors: sp,
+            ),
+          };
+        },
+      ),
+    );
+  } finally {
+    pick.dispose();
+  }
+}
+
+/// Sonuç afişinin maç verisi (maç ekranı hazırlar).
+@immutable
+class BasketResultInputs {
+  const BasketResultInputs({
+    required this.homeScore,
+    required this.awayScore,
+    required this.quarters,
+    required this.players,
+    required this.showRebounds,
+    required this.showAssists,
+  });
+
+  final int homeScore;
+  final int awayScore;
+  final List<(String, int, int)> quarters;
+  final List<
+    ({
+      String id,
+      bool home,
+      String name,
+      String photo,
+      int points,
+      int rebounds,
+      int assists,
+    })
+  >
+  players;
+  final bool showRebounds;
+  final bool showAssists;
+}
+
+class _RSponsorSel implements ValueListenable<Set<String>> {
+  const _RSponsorSel(this._pick);
+
+  final ValueNotifier<_RPick> _pick;
+
+  @override
+  Set<String> get value => _pick.value.sponsors;
+
+  @override
+  void addListener(VoidCallback listener) => _pick.addListener(listener);
+
+  @override
+  void removeListener(VoidCallback listener) => _pick.removeListener(listener);
+}
+
+/// Oyuncu seçimi: iki takımın istatistiği olan oyuncuları, sayıya göre.
+class _PlayerPicker extends StatelessWidget {
+  const _PlayerPicker({
+    required this.players,
+    required this.info,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final List<BasketResultPlayer> players;
+  final BasketResultInfo info;
+  final String? value;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<String>(
+          value: value,
+          isExpanded: true,
+          dropdownColor: const Color(0xFF1E293B),
+          iconEnabledColor: Colors.white70,
+          menuMaxHeight: 360,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 14,
+            fontWeight: FontWeight.w700,
+          ),
+          items: [
+            for (final p in players)
+              DropdownMenuItem(
+                value: p.id,
+                child: Row(
+                  children: [
+                    PosterLogo(
+                      url: (p.home ? info.base.home : info.base.away).logo,
+                      name: (p.home ? info.base.home : info.base.away).name,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        p.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    Text(
+                      '${p.points} sayı',
+                      style: const TextStyle(
+                        color: Colors.white60,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+          onChanged: (id) {
+            if (id != null) onChanged(id);
+          },
+        ),
+      ),
+    );
   }
 }
