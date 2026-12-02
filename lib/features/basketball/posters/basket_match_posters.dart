@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:intl/intl.dart';
+import 'package:intl/intl.dart' hide TextDirection;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -16,6 +16,7 @@ import '../../../core/utils/team_colors.dart';
 import '../../../core/utils/team_name.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../match/models/match.dart';
+import '../services/basketball_service.dart';
 import '../../share/match_poster_designs.dart' show PosterSide;
 import '../../share/poster_background.dart';
 import '../../share/poster_share.dart';
@@ -3025,5 +3026,978 @@ class _PlayerPicker extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+// ------------------------------------------------------------------ Puan durumu
+
+/// Puan durumu afişinde bir takım satırı.
+@immutable
+class BasketStandingLine {
+  const BasketStandingLine({
+    required this.name,
+    required this.logo,
+    required this.played,
+    required this.won,
+    required this.lost,
+    required this.diff,
+    required this.points,
+  });
+
+  /// Afiş adı (büyük harf, "… Spor Kulübü" → "SK").
+  final String name;
+  final String logo;
+  final int played;
+  final int won;
+  final int lost;
+  final int diff;
+  final int points;
+
+  String get diffText => diff > 0
+      ? '+$diff'
+      : diff < 0
+      ? '−${-diff}'
+      : '0';
+}
+
+/// Puan durumu afişinin bilgisi.
+@immutable
+class BasketStandingsInfo {
+  const BasketStandingsInfo({
+    required this.leagueName,
+    required this.leagueLogo,
+    required this.accent,
+    required this.onAccent,
+    required this.week,
+    required this.category,
+    required this.groupName,
+    required this.lines,
+  });
+
+  final String leagueName;
+  final String leagueLogo;
+  final Color accent;
+  final Color onAccent;
+
+  /// Son oynanan hafta (yoksa null).
+  final int? week;
+  final String category;
+
+  /// Tek gruplu sezonda boş.
+  final String groupName;
+  final List<BasketStandingLine> lines;
+
+  /// "2. Hafta Sonu · A Takım · Anadolu Yakası Grubu"
+  String get subtitle => [
+    if ((week ?? 0) > 0) '$week. Hafta Sonu',
+    category,
+    groupName,
+  ].where((e) => e.trim().isNotEmpty).join(' · ');
+
+  /// Açık zeminde okunur vurgu (B tasarımı).
+  Color get accentOnLight {
+    var h = HSLColor.fromColor(accent);
+    var c = accent;
+    double lum(Color x) => x.computeLuminance();
+    const bg = Color(0xFFEFEEEA);
+    double contrast(Color a) {
+      final x = lum(a), y = lum(bg);
+      return (math.max(x, y) + 0.05) / (math.min(x, y) + 0.05);
+    }
+
+    for (var i = 0; i < 40 && contrast(c) < 4.5; i++) {
+      h = h.withLightness((h.lightness - 0.02).clamp(0.0, 1.0));
+      c = h.toColor();
+    }
+    return c;
+  }
+}
+
+/// Puan durumu afiş tasarımları.
+enum BasketStandingsDesign {
+  dark('Koyu Tablo'),
+  light('Açık Tablo'),
+  slant('Eğik Bant');
+
+  const BasketStandingsDesign(this.label);
+
+  final String label;
+}
+
+/// Sütun genişlikleri (360 genişlikli afişte): sıra, arma, MAÇ, G, M, AV, P.
+const _wRank = 14.0;
+const _wCrest = 26.0;
+const _wPlayed = 20.0;
+const _wWL = 16.0;
+const _wDiff = 34.0;
+const _wPts = 26.0;
+const _colGap = 4.0;
+
+/// Bütün adlar için tek punto: en uzun adın tek satıra sığdığı en büyük boy
+/// (19 → 13); 13'te de sığmayan ad iki satıra iner.
+double _fitNameSize(List<String> names, double width) {
+  for (var size = 19.0; size >= 13; size -= 0.5) {
+    final style = _cond(size);
+    final ok = names.every((n) {
+      final tp = TextPainter(
+        text: TextSpan(text: n, style: style),
+        maxLines: 1,
+        textDirection: TextDirection.ltr,
+      )..layout();
+      return tp.width <= width;
+    });
+    if (ok) return size;
+  }
+  return 13;
+}
+
+/// Satırın sayı hücreleri (MAÇ, G, M, AV).
+List<Widget> _numCells(BasketStandingLine l, Color color, double size) {
+  Widget c(String t, double w) => SizedBox(
+    width: w,
+    child: Text(
+      t,
+      maxLines: 1,
+      textAlign: TextAlign.center,
+      style: _cond(size, color: color),
+    ),
+  );
+  return [
+    c('${l.played}', _wPlayed),
+    const SizedBox(width: _colGap),
+    c('${l.won}', _wWL),
+    const SizedBox(width: _colGap),
+    c('${l.lost}', _wWL),
+    const SizedBox(width: _colGap),
+    c(l.diffText, _wDiff),
+  ];
+}
+
+/// Başlık satırı hücreleri (MAÇ, G, M, AV).
+List<Widget> _headCells(TextStyle st) {
+  Widget c(String t, double w) => SizedBox(
+    width: w,
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(t, maxLines: 1, style: st),
+    ),
+  );
+  return [
+    c('MAÇ', _wPlayed),
+    const SizedBox(width: _colGap),
+    c('G', _wWL),
+    const SizedBox(width: _colGap),
+    c('M', _wWL),
+    const SizedBox(width: _colGap),
+    c('AV', _wDiff),
+  ];
+}
+
+/// Takım satırları sığmazsa birlikte küçülür; [fill] ise (A) satırlar
+/// kutunun boyunu eşit paylaşır, değilse (B, C) aralık sabit, tablo üstte.
+Widget _fitRows({
+  required List<Widget> rows,
+  required Widget header,
+  required double rowH,
+  required double gap,
+  required bool fill,
+}) {
+  return LayoutBuilder(
+    builder: (context, box) {
+      final natural =
+          rowH * rows.length + gap * math.max(0, rows.length - 1) + rowH * 0.7;
+      if (fill && natural <= box.maxHeight) {
+        return Column(
+          children: [
+            header,
+            for (final r in rows) Expanded(child: Center(child: r)),
+          ],
+        );
+      }
+      final col = SizedBox(
+        width: box.maxWidth,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            header,
+            for (final (i, r) in rows.indexed) ...[
+              if (i > 0) SizedBox(height: gap),
+              SizedBox(
+                height: rowH,
+                child: Center(child: r),
+              ),
+            ],
+          ],
+        ),
+      );
+      return Align(
+        alignment: Alignment.topCenter,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.topCenter,
+          child: col,
+        ),
+      );
+    },
+  );
+}
+
+/// A · Koyu Tablo / B · Açık Tablo / C · Eğik Bant.
+class BasketStandingsPoster extends StatelessWidget {
+  const BasketStandingsPoster({
+    super.key,
+    required this.info,
+    required this.design,
+    required this.plain,
+    this.sponsors = const [],
+  });
+
+  final BasketStandingsInfo info;
+  final BasketStandingsDesign design;
+  final bool plain;
+  final List<Sponsor> sponsors;
+
+  @override
+  Widget build(BuildContext context) {
+    final st = PosterOptions.of(context);
+    final light = design == BasketStandingsDesign.light;
+    final slant = design == BasketStandingsDesign.slant;
+    final ink = light ? const Color(0xFF15192A) : Colors.white;
+    final deep = info.accentOnLight;
+    final headStyle = _body(
+      10,
+      color: light ? deep : Colors.white.withValues(alpha: 0.7),
+    ).copyWith(fontWeight: FontWeight.w800, letterSpacing: 0.6);
+    final rowH = st.pick(36.0, 30.0);
+    final numSize = st.pick(16.0, 15.0);
+
+    Widget crest(BasketStandingLine l) => SizedBox(
+      width: _wCrest,
+      child: PosterLogo(url: l.logo, name: l.name, size: _wCrest),
+    );
+
+    // Ad sütunu genişliği: afiş 360 − kenar boşlukları − sabit sütunlar.
+    const sidePad = 10.0;
+    final boxPad = design == BasketStandingsDesign.dark ? 8.0 : 0.0;
+    final fixed = slant
+        ? _wCrest +
+              _wPts +
+              2 * _colGap +
+              16 +
+              _wPlayed +
+              2 * _wWL +
+              _wDiff +
+              4 * _colGap
+        : _wRank + _wCrest + _wPlayed + 2 * _wWL + _wDiff + _wPts + 7 * _colGap;
+    final nameW = 360 - 2 * sidePad - 2 * boxPad - fixed;
+    final nameSize = _fitNameSize([for (final l in info.lines) l.name], nameW);
+
+    Widget name(BasketStandingLine l, Color c) => Text(
+      l.name,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: _cond(nameSize, color: c, height: 1),
+    );
+
+    Widget pts(BasketStandingLine l, bool lead) {
+      final t = Text(
+        '${l.points}',
+        textAlign: TextAlign.center,
+        style: _cond(
+          st.pick(19, 17),
+          color: slant
+              ? info.accent
+              : lead
+              ? (light ? deep : info.onAccent)
+              : ink,
+        ),
+      );
+      return SizedBox(
+        width: _wPts,
+        child: lead && design == BasketStandingsDesign.dark
+            ? Container(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                decoration: BoxDecoration(
+                  color: info.accent,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: t,
+              )
+            : t,
+      );
+    }
+
+    Widget row(int i, BasketStandingLine l) {
+      final lead = i == 0;
+      if (slant) {
+        return Row(
+          children: [
+            crest(l),
+            const SizedBox(width: _colGap),
+            Expanded(
+              child: CustomPaint(
+                painter: _SkewBoxPainter(
+                  border: lead
+                      ? info.accent
+                      : Colors.white.withValues(alpha: 0.55),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(child: name(l, Colors.white)),
+                      const SizedBox(width: _colGap),
+                      ..._numCells(l, Colors.white, numSize),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: _colGap),
+            pts(l, lead),
+          ],
+        );
+      }
+      return Row(
+        children: [
+          SizedBox(
+            width: _wRank,
+            child: Text(
+              '${i + 1}',
+              textAlign: TextAlign.center,
+              style: _cond(15, color: ink),
+            ),
+          ),
+          const SizedBox(width: _colGap),
+          crest(l),
+          const SizedBox(width: _colGap),
+          Expanded(
+            child: name(
+              l,
+              lead && design == BasketStandingsDesign.dark ? info.accent : ink,
+            ),
+          ),
+          const SizedBox(width: _colGap),
+          ..._numCells(l, ink, numSize),
+          const SizedBox(width: _colGap),
+          pts(l, lead),
+        ],
+      );
+    }
+
+    final header = Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: slant
+          ? Row(
+              children: [
+                const SizedBox(width: _wCrest + _colGap + 8),
+                const Spacer(),
+                ..._headCells(headStyle),
+                const SizedBox(width: 8 + _colGap),
+                SizedBox(
+                  width: _wPts,
+                  child: Text(
+                    'P',
+                    textAlign: TextAlign.center,
+                    style: headStyle,
+                  ),
+                ),
+              ],
+            )
+          : Row(
+              children: [
+                SizedBox(
+                  width: _wRank,
+                  child: Text(
+                    light ? '' : '#',
+                    textAlign: TextAlign.center,
+                    style: headStyle,
+                  ),
+                ),
+                const SizedBox(width: _colGap * 2 + _wCrest),
+                Expanded(child: Text(light ? '' : 'TAKIM', style: headStyle)),
+                const SizedBox(width: _colGap),
+                ..._headCells(headStyle),
+                const SizedBox(width: _colGap),
+                SizedBox(
+                  width: _wPts,
+                  child: Text(
+                    'P',
+                    textAlign: TextAlign.center,
+                    style: headStyle,
+                  ),
+                ),
+              ],
+            ),
+    );
+
+    final rows = [for (final (i, l) in info.lines.indexed) row(i, l)];
+    // Ayırıcı çizgili satırlar (A ve B).
+    final lineColor = light
+        ? const Color(0x2415192A)
+        : Colors.white.withValues(alpha: 0.14);
+    final separated = [
+      for (final (i, r) in rows.indexed)
+        DecoratedBox(
+          decoration: BoxDecoration(
+            border: i == 0 || slant
+                ? null
+                : Border(top: BorderSide(color: lineColor)),
+          ),
+          child: r,
+        ),
+    ];
+
+    final table = _fitRows(
+      rows: separated,
+      header: header,
+      rowH: rowH,
+      gap: slant ? 6 : 0,
+      fill: design == BasketStandingsDesign.dark,
+    );
+
+    // Başlık
+    final logo = info.leagueLogo.trim().isEmpty
+        ? null
+        : PosterLogo(
+            url: info.leagueLogo,
+            name: info.leagueName,
+            size: st.pick(44, 32),
+            shadow: !light,
+          );
+    final Widget head;
+    if (slant) {
+      head = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              if (logo != null) ...[logo, const SizedBox(width: 10)],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      info.leagueName.trUpper,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: _cond(
+                        13,
+                        spacing: 1.6,
+                      ).copyWith(color: Colors.white.withValues(alpha: 0.85)),
+                    ),
+                    const SizedBox(height: 3),
+                    Text('PUAN DURUMU', style: _cond(st.pick(32, 26))),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: st.pick(10, 6)),
+          Row(
+            children: [
+              if ((info.week ?? 0) > 0)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: info.accent,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    '${info.week}. HAFTA',
+                    style: _cond(15, color: info.onAccent),
+                  ),
+                ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    [
+                      info.category,
+                      info.groupName,
+                    ].where((e) => e.trim().isNotEmpty).join(' · ').trUpper,
+                    maxLines: 1,
+                    style: _cond(st.pick(19, 16)),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
+    } else {
+      head = Column(
+        children: [
+          ?logo,
+          SizedBox(height: logo == null ? 0 : 4),
+          if (light)
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                [
+                  info.leagueName,
+                  info.subtitle,
+                ].where((e) => e.trim().isNotEmpty).join(' · ').trUpper,
+                maxLines: 1,
+                style: _body(
+                  11.5,
+                  color: deep,
+                ).copyWith(fontWeight: FontWeight.w700, letterSpacing: 1),
+              ),
+            )
+          else
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                info.leagueName.trUpper,
+                maxLines: 1,
+                style: _cond(13, spacing: 2, shadows: _shadow),
+              ),
+            ),
+          const SizedBox(height: 4),
+          Text(
+            'PUAN DURUMU',
+            style: _cond(
+              light ? st.pick(42, 34) : st.pick(34, 28),
+              color: light ? const Color(0xFF111111) : Colors.white,
+            ),
+          ),
+          if (!light && info.subtitle.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                info.subtitle,
+                maxLines: 1,
+                style: _body(12.5, color: info.accent),
+              ),
+            ),
+          ],
+        ],
+      );
+    }
+
+    final List<Widget> ground;
+    switch (design) {
+      case BasketStandingsDesign.light:
+        ground = [
+          if (!plain) ...[
+            const ColorFiltered(
+              colorFilter: ColorFilter.matrix(<double>[
+                0.33, 0.33, 0.33, 0, 0, //
+                0.33, 0.33, 0.33, 0, 0, //
+                0.33, 0.33, 0.33, 0, 0, //
+                0, 0, 0, 1, 0,
+              ]),
+              child: _PhotoLayer(),
+            ),
+            const ColoredBox(color: Color(0xDBF4F3EF)),
+          ] else
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: Alignment(0, -1),
+                  radius: 1.2,
+                  colors: [
+                    Color(0xFFFFFFFF),
+                    Color(0xFFEFEEEA),
+                    Color(0xFFE4E2DC),
+                  ],
+                  stops: [0, 0.6, 1],
+                ),
+              ),
+            ),
+          const Opacity(
+            opacity: 0.5,
+            child: CustomPaint(painter: _CourtPainterDark()),
+          ),
+        ];
+      case BasketStandingsDesign.dark:
+      case BasketStandingsDesign.slant:
+        ground = [
+          if (!plain) ...[
+            const _PhotoLayer(),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Color(0xE60A0E1A),
+                    Color(0xC20A0E1A),
+                    Color(0xED0A0E1A),
+                  ],
+                  stops: [0, 0.45, 1],
+                ),
+              ),
+            ),
+          ] else
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: slant
+                      ? const Alignment(1, -1)
+                      : const Alignment(0, -0.7),
+                  radius: slant ? 1.1 : 0.9,
+                  colors: [
+                    Color.lerp(info.accent, _navy, 0.6)!,
+                    _navy,
+                    const Color(0xFF0A0F1C),
+                  ],
+                  stops: const [0, 0.55, 1],
+                ),
+              ),
+            ),
+        ];
+    }
+
+    final body = design == BasketStandingsDesign.dark
+        ? Container(
+            padding: EdgeInsets.symmetric(horizontal: boxPad, vertical: 4),
+            decoration: BoxDecoration(
+              color: const Color(0x8C111A2E),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
+            ),
+            child: table,
+          )
+        : table;
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ...ground,
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            sidePad,
+            st.pick(18, 12),
+            sidePad,
+            st.pick(12, 8),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              head,
+              SizedBox(height: st.pick(14, 8)),
+              Expanded(child: body),
+              SizedBox(height: st.pick(10, 6)),
+              if (light && sponsors.isNotEmpty) ...[
+                PosterSponsorBand(sponsors: sponsors),
+                SizedBox(height: st.pick(8, 5)),
+              ],
+              if (light)
+                // Açık zeminde imza koyu kapsül içinde (yazısı açık renk).
+                Center(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF15192A),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: const IntrinsicWidth(child: PosterAppMark()),
+                  ),
+                )
+              else
+                _Foot(sponsors: sponsors),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Eğik çerçeve (C tasarımı satırı).
+class _SkewBoxPainter extends CustomPainter {
+  const _SkewBoxPainter({required this.border});
+
+  final Color border;
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    const k = 6.0;
+    final path = Path()
+      ..moveTo(k, 0)
+      ..lineTo(s.width, 0)
+      ..lineTo(s.width - k, s.height)
+      ..lineTo(0, s.height)
+      ..close();
+    canvas.drawPath(path, Paint()..color = const Color(0x80111A2E));
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..color = border,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_SkewBoxPainter old) => old.border != border;
+}
+
+/// Açık zeminde soluk saha çizgileri.
+class _CourtPainterDark extends CustomPainter {
+  const _CourtPainterDark();
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    final p = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 3
+      ..color = Colors.black.withValues(alpha: 0.12);
+    final cx = s.width / 2;
+    final keyW = s.width * 0.36, keyH = s.height * 0.25;
+    canvas.drawRect(Rect.fromLTRB(cx - keyW / 2, -2, cx + keyW / 2, keyH), p);
+    canvas.drawCircle(Offset(cx, keyH), s.width * 0.145, p);
+    canvas.drawLine(Offset(0, s.height / 2), Offset(s.width, s.height / 2), p);
+    canvas.drawCircle(Offset(cx, s.height / 2), s.width * 0.12, p);
+  }
+
+  @override
+  bool shouldRepaint(_CourtPainterDark old) => false;
+}
+
+const _kPrefStandingsDesign = 'basket_standings_poster_design';
+
+/// Turnuva ekranı › Puan Durumu: grubun basketbol puan durumu afişi.
+Future<void> shareBasketStandingsPoster(
+  BuildContext context, {
+  required String leagueId,
+  required String seasonId,
+  required String groupId,
+}) async {
+  final sb = Supabase.instance.client;
+  final session = AppSession.of(context).value;
+  final sponsorsOn =
+      session.isAdmin || AppSettings.matchPosterSponsorsEnabled.value;
+  Map<String, dynamic>? league;
+  Map<String, dynamic>? season;
+  var groups = const <Map<String, dynamic>>[];
+  var rows = const <BasketStandingRow>[];
+  int? week;
+  var sponsors = const <Sponsor>[];
+  String? savedDesign;
+  var bg = BasketPosterBg.photo;
+  await Future.wait<void>([
+    () async {
+      try {
+        league = await sb
+            .from('leagues')
+            .select('name, logo_url, theme_primary, theme_secondary')
+            .eq('id', leagueId)
+            .maybeSingle();
+      } catch (_) {}
+    }(),
+    () async {
+      try {
+        season = await sb
+            .from('seasons')
+            .select('name, subtitle')
+            .eq('id', seasonId)
+            .maybeSingle();
+      } catch (_) {}
+    }(),
+    () async {
+      try {
+        groups =
+            (await sb
+                    .from('groups')
+                    .select('id, name')
+                    .eq('season_id', seasonId)
+                    .isFilter('deleted_at', null))
+                .cast<Map<String, dynamic>>();
+      } catch (_) {}
+    }(),
+    () async {
+      try {
+        rows = await BasketballService.standings(
+          seasonId: seasonId,
+          groupId: groupId,
+        );
+      } catch (_) {}
+    }(),
+    () async {
+      try {
+        final r = await sb
+            .from('matches')
+            .select('week')
+            .eq('season_id', seasonId)
+            .eq('group_id', groupId)
+            .eq('status', 'finished')
+            .isFilter('deleted_at', null)
+            .order('week', ascending: false)
+            .limit(1)
+            .maybeSingle();
+        week = (r?['week'] as num?)?.toInt();
+      } catch (_) {}
+    }(),
+    () async {
+      if (!sponsorsOn) return;
+      try {
+        sponsors =
+            (await SponsorFeed.cached(leagueId) ??
+                    await SponsorFeed.fetch(leagueId))
+                .sponsors;
+      } catch (_) {}
+    }(),
+    () async {
+      try {
+        final p = await SharedPreferences.getInstance();
+        savedDesign = p.getString(_kPrefStandingsDesign);
+        bg =
+            BasketPosterBg.values
+                .where((e) => e.name == p.getString(_kPrefBg))
+                .firstOrNull ??
+            bg;
+      } catch (_) {}
+    }(),
+  ]);
+  if (!context.mounted) return;
+  if (rows.isEmpty) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Puan durumu okunamadı.')));
+    return;
+  }
+  final primary =
+      parseHexColor(league?['theme_primary']?.toString()) ??
+      const Color(0xFF064E3B);
+  final secondary =
+      parseHexColor(league?['theme_secondary']?.toString()) ?? primary;
+  final accent = AppAccent.fromTournament(primary, secondary);
+  final sub = '${season?['subtitle'] ?? ''}'.trim();
+  final groupName = groups.length > 1
+      ? '${groups.where((g) => '${g['id']}' == groupId).firstOrNull?['name'] ?? ''}'
+            .trim()
+      : '';
+  final info = BasketStandingsInfo(
+    leagueName: '${league?['name'] ?? ''}'.trim(),
+    leagueLogo: '${league?['logo_url'] ?? ''}'.trim(),
+    accent: accent,
+    onAccent: AppAccent.onColorFor(accent),
+    week: week,
+    category: sub.isNotEmpty ? sub : '${season?['name'] ?? ''}'.trim(),
+    groupName: groupName,
+    lines: [
+      for (final r in rows)
+        BasketStandingLine(
+          name: posterTeamName(r.team.name).trUpper,
+          logo: r.team.logoUrl,
+          played: r.played,
+          won: r.won,
+          lost: r.lost,
+          diff: r.diff,
+          points: r.points,
+        ),
+    ],
+  );
+  await precacheImage(kBasketPosterPhoto, context, onError: (_, _) {});
+  if (!context.mounted) return;
+
+  final design = ValueNotifier(
+    BasketStandingsDesign.values
+            .where((e) => e.name == savedDesign)
+            .firstOrNull ??
+        BasketStandingsDesign.dark,
+  );
+  final pick = ValueNotifier(
+    _Pick(
+      design: BasketPosterDesign.parke,
+      bg: bg,
+      homeSide: true,
+      word: _kWords.first,
+      sponsors: {for (final s in sponsors) s.id},
+    ),
+  );
+  try {
+    await showPosterPreview(
+      context: context,
+      title: 'Puan Durumunu Paylaş',
+      fileName: 'basket_puan_durumu',
+      fileNameOf: () => 'basket_puan_durumu_${design.value.name}',
+      imageUrls: {
+        info.leagueLogo,
+        for (final l in info.lines) l.logo,
+        for (final s in sponsors)
+          if (s.logoUrl.trim().isNotEmpty) s.logoUrl,
+      }.where((u) => u.trim().isNotEmpty).toList(),
+      leagueId: leagueId,
+      kind: PosterKind.match,
+      formats: const [PosterFormat.story, PosterFormat.post],
+      rememberFormat: false,
+      controls: ListenableBuilder(
+        listenable: Listenable.merge([design, pick]),
+        builder: (context, _) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _TabsRow<BasketStandingsDesign>(
+              label: 'Tasarım',
+              values: BasketStandingsDesign.values,
+              current: design.value,
+              labelOf: (d) => d.label,
+              onSelect: (d) {
+                design.value = d;
+                SharedPreferences.getInstance()
+                    .then((sp) => sp.setString(_kPrefStandingsDesign, d.name))
+                    .catchError((_) => true);
+              },
+            ),
+            _TabsRow<BasketPosterBg>(
+              label: 'Zemin',
+              values: BasketPosterBg.values,
+              current: pick.value.bg,
+              labelOf: (b) => b.label,
+              onSelect: (b) {
+                pick.value = pick.value.copyWith(bg: b);
+                SharedPreferences.getInstance()
+                    .then((sp) => sp.setString(_kPrefBg, b.name))
+                    .catchError((_) => true);
+              },
+            ),
+            if (sponsors.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: PosterControlRow(
+                  label: 'Sponsorlar',
+                  child: PosterSponsorField(
+                    selected: _SponsorSel(pick),
+                    onChanged: (v) =>
+                        pick.value = pick.value.copyWith(sponsors: v),
+                    sponsors: sponsors,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+      poster: ListenableBuilder(
+        listenable: Listenable.merge([design, pick]),
+        builder: (_, _) => BasketStandingsPoster(
+          info: info,
+          design: design.value,
+          plain: pick.value.bg == BasketPosterBg.plain,
+          sponsors: [
+            for (final s in sponsors)
+              if (pick.value.sponsors.contains(s.id)) s,
+          ],
+        ),
+      ),
+    );
+  } finally {
+    design.dispose();
+    pick.dispose();
   }
 }

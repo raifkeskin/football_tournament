@@ -1,3 +1,4 @@
+import '../../basketball/posters/basket_match_posters.dart';
 import '../../basketball/screens/basket_standings_view.dart';
 import 'dart:math' as math;
 
@@ -595,10 +596,12 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
       child: const Icon(Icons.ios_share_rounded),
     );
     final seasonId = _seasonId;
-    // Basketbol: yalnız fikstür afişi (basketbol tasarımı); puan durumu ve
-    // istatistik afişleri sonraki fazda.
-    if (ActiveTournament.isBasketball(widget.leagueId) &&
-        _current != TournamentHubTab.fixture) {
+    // Basketbol: fikstür ve puan durumu afişleri (basketbol tasarımı);
+    // istatistik afişi sonraki fazda.
+    final basket = ActiveTournament.isBasketball(widget.leagueId);
+    if (basket &&
+        _current != TournamentHubTab.fixture &&
+        _current != TournamentHubTab.standings) {
       return null;
     }
     switch (_current) {
@@ -615,12 +618,19 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
             break;
         }
         return fab(
-          () => shareGroupStandings(
-            context,
-            leagueId: widget.leagueId,
-            seasonId: seasonId,
-            groupId: group.id,
-          ),
+          () => basket
+              ? shareBasketStandingsPoster(
+                  context,
+                  leagueId: widget.leagueId,
+                  seasonId: seasonId,
+                  groupId: group.id,
+                )
+              : shareGroupStandings(
+                  context,
+                  leagueId: widget.leagueId,
+                  seasonId: seasonId,
+                  groupId: group.id,
+                ),
         );
       case TournamentHubTab.fixture:
         // Gün videosu paylaş düğmesinin solunda, ikincil renkte.
@@ -629,9 +639,7 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
           builder: (context, _) {
             final share = _fixtureShare.value;
             // Günün maçları videosu futbola özel.
-            final video = ActiveTournament.isBasketball(widget.leagueId)
-                ? null
-                : _fixtureVideo.value;
+            final video = basket ? null : _fixtureVideo.value;
             return Row(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.center,
