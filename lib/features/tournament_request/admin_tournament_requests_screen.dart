@@ -66,6 +66,12 @@ const _extraNames = {
   'instagram': 'Instagram paylaşımları',
 };
 
+/// "İl / İlçe" (eski sürümden gelen talepte ilçe city içinde serbest metin).
+String _place(Map<String, dynamic> r) => [
+  (r['city'] ?? '').toString().trim(),
+  (r['district'] ?? '').toString().trim(),
+].where((s) => s.isNotEmpty).join(' / ');
+
 String _summary(Map<String, dynamic> r) {
   final groups = (r['group_count'] as int?) ?? 1;
   return [
@@ -74,7 +80,7 @@ String _summary(Map<String, dynamic> r) {
     groups > 1 ? '$groups grup' : 'tek lig',
     r['double_round'] == true ? 'çift devre' : 'tek devre',
     if (r['knockout'] == true) 'eleme',
-    (r['players_format'] ?? '').toString(),
+    playersFormatLabel(r['players_format']?.toString()),
     if (r['est_matches'] != null) '~${r['est_matches']} maç',
   ].where((s) => s.isNotEmpty).join(' · ');
 }
@@ -302,7 +308,7 @@ class _AdminTournamentRequestsScreenState
               Text(
                 [
                   title,
-                  (r['city'] ?? '').toString(),
+                  _place(r),
                 ].where((s) => s.trim().isNotEmpty).join(' · '),
                 style: const TextStyle(color: Colors.white70),
               ),
@@ -584,7 +590,12 @@ class _AdminTournamentRequestsScreenState
                     'Turnuva',
                     r['name']?.toString(),
                   ),
-                  row(Icons.place_outlined, 'Şehir', r['city']?.toString()),
+                  row(Icons.place_outlined, 'İl / İlçe', _place(r)),
+                  row(
+                    Icons.live_tv_rounded,
+                    'Canlı yayın',
+                    liveStreamLabel(r['live_stream']),
+                  ),
                   row(
                     Icons.event_outlined,
                     'Başlangıç',

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/constants/app_constants.dart';
 import '../../core/services/error_reporter.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
@@ -415,9 +416,11 @@ class _TournamentRequestFormScreenState
 
   bool _infoOnly = false;
   final _name = TextEditingController();
-  final _city = TextEditingController();
+  String? _province;
+  final _district = TextEditingController();
   final _start = TextEditingController();
   String? _kind;
+  String? _live;
 
   int _teams = 8;
   int _groups = 1;
@@ -434,7 +437,7 @@ class _TournamentRequestFormScreenState
 
   @override
   void dispose() {
-    for (final c in [_name, _city, _start, _contact, _phone, _org, _note]) {
+    for (final c in [_name, _district, _start, _contact, _phone, _org, _note]) {
       c.dispose();
     }
     super.dispose();
@@ -492,7 +495,7 @@ class _TournamentRequestFormScreenState
         params: {
           'p_info_only': _infoOnly,
           'p_name': _infoOnly ? null : _name.text,
-          'p_city': _infoOnly ? null : _city.text,
+          'p_city': _infoOnly ? null : _province,
           'p_start_hint': _infoOnly ? null : _start.text,
           'p_kind': _kind,
           'p_team_count': _teams,
@@ -508,6 +511,8 @@ class _TournamentRequestFormScreenState
           'p_note': _note.text,
           'p_platform': ErrorReporter.platform,
           'p_app_version': ErrorReporter.version,
+          'p_district': _infoOnly ? null : _district.text,
+          'p_live_stream': _infoOnly ? null : _live,
         },
       );
       if (!mounted) return;
@@ -696,11 +701,19 @@ class _TournamentRequestFormScreenState
               controller: _name,
               hint: 'Örn. Kadıköy Masterlar Kupası',
             ),
-            _textRow(
+            AdminSelectRow(
               icon: Icons.place_outlined,
-              label: 'Şehir / ilçe · isteğe bağlı',
-              controller: _city,
-              maxLength: 80,
+              label: 'İl · isteğe bağlı',
+              value: _province,
+              placeholder: 'İl seçin',
+              onTap: _pickProvince,
+              onClear: () => setState(() => _province = null),
+            ),
+            _textRow(
+              icon: Icons.signpost_outlined,
+              label: 'İlçe · isteğe bağlı',
+              controller: _district,
+              maxLength: 60,
             ),
             _textRow(
               icon: Icons.event_outlined,
@@ -720,10 +733,36 @@ class _TournamentRequestFormScreenState
         onChanged: (v) => setState(() {
           _kind = v;
           _error = null;
+          // Halı sahada en çok 7+1 (8 kişi) oynanır.
+          if (v == 'halisaha' && _format == '11') _format = '7+1';
         }),
       ),
     ),
+    if (!_infoOnly)
+      AdminFormSection(
+        title: 'Turnuvanız canlı yayınlanıyor mu? · isteğe bağlı',
+        child: _Choices<String>(
+          options: const [
+            ('yes', 'Evet'),
+            ('planned', 'Planlıyoruz'),
+            ('no', 'Hayır'),
+          ],
+          value: _live,
+          onChanged: (v) => setState(() => _live = _live == v ? null : v),
+        ),
+      ),
   ];
+
+  Future<void> _pickProvince() async {
+    final picked = await showAdminOptionPicker<String>(
+      context: context,
+      title: 'İl Seçin',
+      items: sortedProvinces(AppConstants.turkeyCities),
+      labelBuilder: (c) => c,
+      selected: _province,
+    );
+    if (picked != null && mounted) setState(() => _province = picked);
+  }
 
   List<Widget> _stepFormat() => [
     AdminFormSection(
@@ -770,11 +809,9 @@ class _TournamentRequestFormScreenState
     AdminFormSection(
       title: 'Kaç kişilik',
       child: _Choices<String>(
-        options: const [
-          ('5+1', '5+1'),
-          ('6+1', '6+1'),
-          ('7+1', '7+1'),
-          ('11', '11'),
+        options: [
+          for (final f in kPlayersFormats)
+            if (f != '11' || _kind != 'halisaha') (f, playersFormatLabel(f)),
         ],
         value: _format,
         onChanged: (v) => setState(() => _format = v),
