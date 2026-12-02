@@ -4001,3 +4001,1189 @@ Future<void> shareBasketStandingsPoster(
     pick.dispose();
   }
 }
+
+// ------------------------------------------------------------------ Oyuncu sezon
+
+/// Oyuncu sezon afişinin bilgisi (bir sezonun toplamları ve lig sıraları).
+@immutable
+class BasketPlayerPosterInfo {
+  const BasketPlayerPosterInfo({
+    required this.leagueName,
+    required this.leagueLogo,
+    required this.accent,
+    required this.onAccent,
+    required this.seasonLabel,
+    required this.name,
+    required this.team,
+    required this.photo,
+    required this.cutout,
+    required this.games,
+    required this.points,
+    required this.rebounds,
+    required this.assists,
+    required this.steals,
+    required this.fg2,
+    required this.fg3,
+    required this.ft,
+    required this.showRebounds,
+    required this.showAssists,
+    required this.showSteals,
+    required this.showShots,
+    required this.rankPoints,
+    required this.rankRebounds,
+    required this.rankAssists,
+  });
+
+  final String leagueName;
+  final String leagueLogo;
+  final Color accent;
+  final Color onAccent;
+
+  /// "2026 Sezonu · A Takım"
+  final String seasonLabel;
+
+  /// Ad soyad.
+  final String name;
+  final PosterSide team;
+  final String photo;
+  final String cutout;
+  final int games;
+  final int points;
+  final int rebounds;
+  final int assists;
+  final int steals;
+
+  /// (isabet, deneme): 2 sayı, 3 sayı, serbest atış.
+  final (int, int) fg2;
+  final (int, int) fg3;
+  final (int, int) ft;
+  final bool showRebounds;
+  final bool showAssists;
+  final bool showSteals;
+  final bool showShots;
+
+  /// Sezondaki tüm oyuncular arasında sıra (1 = en çok); null = yok.
+  final int? rankPoints;
+  final int? rankRebounds;
+  final int? rankAssists;
+
+  String avg(int total) =>
+      games <= 0 ? '0.0' : (total / games).toStringAsFixed(1);
+
+  /// En iyi sıralı istatistik: (başlık "ASİSTTE LİGDE", sıra); eşitlikte sayı.
+  (String, int)? get best {
+    final c = <(String, int?)>[
+      ('SAYIDA LİGDE', rankPoints),
+      if (showRebounds) ('RİBAUNDDA LİGDE', rankRebounds),
+      if (showAssists) ('ASİSTTE LİGDE', rankAssists),
+    ];
+    (String, int)? out;
+    for (final (label, r) in c) {
+      if (r == null) continue;
+      if (out == null || r < out.$2) out = (label, r);
+    }
+    return out;
+  }
+}
+
+/// Oyuncu sezon afişi tasarımları.
+enum BasketPlayerDesign {
+  vitrin('Sezon Vitrini'),
+  card('İstatistik'),
+  rank('Lig Sırası');
+
+  const BasketPlayerDesign(this.label);
+
+  final String label;
+}
+
+/// Oyuncunun fotoğrafı: dekupe (alttan hizalı), yoksa yuvarlak fotoğraf, o
+/// da yoksa takım arması.
+Widget _playerPhoto(
+  BasketPlayerPosterInfo info, {
+  required double circle,
+  bool ghostCrest = true,
+}) {
+  final t = info.team;
+  final crest = Center(
+    child: PosterLogo(url: t.logo, name: t.name, size: circle, shadow: true),
+  );
+  if (info.cutout.isNotEmpty) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (ghostCrest)
+          Center(
+            child: Opacity(
+              opacity: 0.2,
+              child: PosterLogo(url: t.logo, name: t.name, size: circle * 1.1),
+            ),
+          ),
+        Image.network(
+          info.cutout,
+          fit: BoxFit.contain,
+          alignment: Alignment.bottomCenter,
+          filterQuality: FilterQuality.high,
+          errorBuilder: (_, _, _) => crest,
+        ),
+      ],
+    );
+  }
+  if (info.photo.isNotEmpty) {
+    return Center(
+      child: Container(
+        width: circle,
+        height: circle,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: _cream, width: 4),
+          boxShadow: const [
+            BoxShadow(color: Color(0x88000000), blurRadius: 18),
+          ],
+        ),
+        child: Image.network(
+          info.photo,
+          fit: BoxFit.cover,
+          alignment: Alignment.topCenter,
+          errorBuilder: (_, _, _) => ColoredBox(color: _dark(t.first, 0.5)),
+        ),
+      ),
+    );
+  }
+  return crest;
+}
+
+/// Takım rengi zemini (fotoğraflıda yarı saydam).
+List<Widget> _teamGround(Color teamColor, bool plain) {
+  final base = _ground(teamColor);
+  final light = Color.lerp(base, Colors.white, 0.18)!;
+  final deep = _dark(base, 0.45);
+  return [
+    if (!plain) const _PhotoLayer(),
+    DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: RadialGradient(
+          center: const Alignment(0, -0.35),
+          radius: 1.0,
+          colors: [
+            light.withValues(alpha: plain ? 1 : 0.6),
+            base.withValues(alpha: plain ? 1 : 0.84),
+            deep.withValues(alpha: plain ? 1 : 0.96),
+          ],
+          stops: const [0, 0.45, 1],
+        ),
+      ),
+    ),
+    if (plain) const CustomPaint(painter: _BallLinesPainter()),
+  ];
+}
+
+/// Ad (tek satıra sığacak kadar küçülür) ve altında arma + takım adı.
+Widget _nameTeam(BuildContext context, BasketPlayerPosterInfo info) {
+  final st = PosterOptions.of(context);
+  return Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          info.name.trUpper,
+          maxLines: 1,
+          style: _cond(st.pick(36, 28), shadows: _shadow),
+        ),
+      ),
+      const SizedBox(height: 6),
+      Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          PosterLogo(url: info.team.logo, name: info.team.name, size: 22),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              info.team.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: _body(st.pick(14, 13)),
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+/// Kutu: büyük değer + küçük etiket (isteğe bağlı vurgu zemini).
+Widget _tile(
+  BuildContext context,
+  String value,
+  String label, {
+  Color? fill,
+  Color ink = Colors.white,
+}) {
+  final st = PosterOptions.of(context);
+  return Container(
+    padding: EdgeInsets.symmetric(vertical: st.pick(6, 4)),
+    decoration: BoxDecoration(
+      color: fill ?? const Color(0x7A111A2E),
+      borderRadius: BorderRadius.circular(12),
+      border: fill == null
+          ? Border.all(color: Colors.white.withValues(alpha: 0.35))
+          : null,
+    ),
+    child: Column(
+      children: [
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(value, style: _cond(st.pick(28, 22), color: ink)),
+        ),
+        const SizedBox(height: 2),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            label,
+            maxLines: 1,
+            style: _body(
+              9.5,
+              color: ink,
+            ).copyWith(fontWeight: FontWeight.w700, letterSpacing: 0.6),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// A · Sezon Vitrini.
+class BasketPlayerVitrinPoster extends StatelessWidget {
+  const BasketPlayerVitrinPoster({
+    super.key,
+    required this.info,
+    required this.plain,
+    this.sponsors = const [],
+  });
+
+  final BasketPlayerPosterInfo info;
+  final bool plain;
+  final List<Sponsor> sponsors;
+
+  @override
+  Widget build(BuildContext context) {
+    final st = PosterOptions.of(context);
+    final avgs = [
+      (info.avg(info.points), 'SAYI ORT.'),
+      if (info.showRebounds) (info.avg(info.rebounds), 'RİBAUND ORT.'),
+      if (info.showAssists) (info.avg(info.assists), 'ASİST ORT.'),
+    ];
+    final totals = [
+      (info.points, 'SAYI'),
+      if (info.showRebounds) (info.rebounds, 'RİBAUND'),
+      if (info.showAssists) (info.assists, 'ASİST'),
+    ];
+    const gameFlex = 4, statFlex = 5;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ..._teamGround(info.team.first, plain),
+        Padding(
+          padding: EdgeInsets.fromLTRB(14, st.pick(18, 12), 14, st.pick(12, 8)),
+          child: Column(
+            children: [
+              _TourHead.of(name: info.leagueName, logo: info.leagueLogo),
+              SizedBox(height: st.pick(10, 6)),
+              _Ribbon(
+                text: info.seasonLabel.trUpper,
+                accent: info.accent,
+                ink: info.onAccent,
+              ),
+              SizedBox(height: st.pick(6, 4)),
+              Expanded(child: _playerPhoto(info, circle: st.pick(190, 130))),
+              SizedBox(height: st.pick(8, 4)),
+              _nameTeam(context, info),
+              SizedBox(height: st.pick(10, 6)),
+              Row(
+                children: [
+                  Expanded(
+                    flex: gameFlex,
+                    child: _tile(
+                      context,
+                      '${info.games}',
+                      'MAÇ',
+                      fill: info.accent,
+                      ink: info.onAccent,
+                    ),
+                  ),
+                  for (final (v, l) in avgs) ...[
+                    const SizedBox(width: 6),
+                    Expanded(flex: statFlex, child: _tile(context, v, l)),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    flex: gameFlex,
+                    child: Text(
+                      'TOPLAM',
+                      textAlign: TextAlign.center,
+                      style: _body(
+                        9,
+                      ).copyWith(fontWeight: FontWeight.w700, letterSpacing: 1),
+                    ),
+                  ),
+                  for (final (v, l) in totals) ...[
+                    const SizedBox(width: 6),
+                    Expanded(
+                      flex: statFlex,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.baseline,
+                            textBaseline: TextBaseline.alphabetic,
+                            children: [
+                              Text('$v', style: _cond(18)),
+                              const SizedBox(width: 4),
+                              Text(
+                                l,
+                                style: _body(
+                                  9,
+                                ).copyWith(fontWeight: FontWeight.w700),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              SizedBox(height: st.pick(10, 6)),
+              _Foot(sponsors: sponsors),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// B · İstatistik Kartı (koyu).
+class BasketPlayerCardPoster extends StatelessWidget {
+  const BasketPlayerCardPoster({
+    super.key,
+    required this.info,
+    required this.plain,
+    this.sponsors = const [],
+  });
+
+  final BasketPlayerPosterInfo info;
+  final bool plain;
+  final List<Sponsor> sponsors;
+
+  @override
+  Widget build(BuildContext context) {
+    final st = PosterOptions.of(context);
+    final circle = st.pick(112.0, 88.0);
+    final line = Colors.white.withValues(alpha: 0.2);
+    final big = [
+      ('${info.games}', 'MAÇ'),
+      (info.avg(info.points), 'SAYI ORT.'),
+      if (info.showRebounds) (info.avg(info.rebounds), 'RİBAUND ORT.'),
+      if (info.showAssists) (info.avg(info.assists), 'ASİST ORT.'),
+    ];
+    final rows = [
+      ('Sayı', info.points),
+      if (info.showRebounds) ('Ribaund', info.rebounds),
+      if (info.showAssists) ('Asist', info.assists),
+      if (info.showSteals) ('Top Çalma', info.steals),
+    ];
+    final shots = [
+      ('2S', info.fg2),
+      ('3S', info.fg3),
+      ('SA', info.ft),
+    ].where((e) => e.$2.$2 > 0).toList();
+    final photo = info.cutout.isNotEmpty ? info.cutout : info.photo;
+    final cell = _cond(st.pick(16, 14), height: 1);
+    final head = _body(
+      10,
+      color: Colors.white.withValues(alpha: 0.6),
+    ).copyWith(fontWeight: FontWeight.w700, letterSpacing: 1);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (plain)
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                center: const Alignment(0, -0.6),
+                radius: 0.95,
+                colors: [
+                  Color.lerp(info.accent, _navy, 0.62)!,
+                  _navy,
+                  const Color(0xFF0A0F1C),
+                ],
+                stops: const [0, 0.55, 1],
+              ),
+            ),
+          )
+        else ...const [
+          _PhotoLayer(),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0xDB0A0E1A),
+                  Color(0xB30A0E1A),
+                  Color(0xF00A0E1A),
+                ],
+                stops: [0, 0.45, 1],
+              ),
+            ),
+          ),
+        ],
+        Padding(
+          padding: EdgeInsets.fromLTRB(14, st.pick(18, 12), 14, st.pick(12, 8)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _TourHead.of(name: info.leagueName, logo: info.leagueLogo),
+              SizedBox(height: st.pick(14, 8)),
+              Row(
+                children: [
+                  Container(
+                    width: circle,
+                    height: circle,
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Color.lerp(_ground(info.team.first), _navy, 0.4),
+                      border: Border.all(color: info.accent, width: 3),
+                    ),
+                    child: photo.isEmpty
+                        ? Center(
+                            child: PosterLogo(
+                              url: info.team.logo,
+                              name: info.team.name,
+                              size: circle * 0.7,
+                            ),
+                          )
+                        : Image.network(
+                            photo,
+                            fit: BoxFit.cover,
+                            alignment: Alignment.topCenter,
+                            errorBuilder: (_, _, _) => const SizedBox(),
+                          ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          info.name.trUpper,
+                          maxLines: 2,
+                          style: _cond(st.pick(28, 23), height: 0.95),
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            PosterLogo(
+                              url: info.team.logo,
+                              name: info.team.name,
+                              size: 22,
+                            ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                info.team.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: _body(st.pick(13.5, 12.5)),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          info.seasonLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: _body(12, color: info.accent),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              SizedBox(height: st.pick(14, 8)),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border.symmetric(horizontal: BorderSide(color: line)),
+                ),
+                child: IntrinsicHeight(
+                  child: Row(
+                    children: [
+                      for (final (i, (v, l)) in big.indexed) ...[
+                        if (i > 0) VerticalDivider(width: 1, color: line),
+                        Expanded(
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(
+                              vertical: st.pick(10, 6),
+                            ),
+                            child: Column(
+                              children: [
+                                Text(
+                                  v,
+                                  style: _cond(
+                                    st.pick(32, 26),
+                                    color: info.accent,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    l,
+                                    style: _body(10).copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 0.8,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              SizedBox(height: st.pick(10, 4)),
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.topCenter,
+                  child: SizedBox(
+                    width: 332,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          children: [
+                            const Spacer(),
+                            SizedBox(
+                              width: 64,
+                              child: Text(
+                                'TOPLAM',
+                                textAlign: TextAlign.center,
+                                style: head,
+                              ),
+                            ),
+                            SizedBox(
+                              width: 72,
+                              child: Text(
+                                'MAÇ BAŞI',
+                                textAlign: TextAlign.center,
+                                style: head,
+                              ),
+                            ),
+                          ],
+                        ),
+                        for (final (l, v) in rows)
+                          Container(
+                            padding: const EdgeInsets.symmetric(vertical: 7),
+                            decoration: BoxDecoration(
+                              border: Border(
+                                top: BorderSide(
+                                  color: Colors.white.withValues(alpha: 0.12),
+                                ),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(child: Text(l, style: cell)),
+                                SizedBox(
+                                  width: 64,
+                                  child: Text(
+                                    '$v',
+                                    textAlign: TextAlign.center,
+                                    style: cell,
+                                  ),
+                                ),
+                                SizedBox(
+                                  width: 72,
+                                  child: Text(
+                                    info.avg(v),
+                                    textAlign: TextAlign.center,
+                                    style: cell,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        if (info.showShots && shots.isNotEmpty) ...[
+                          const SizedBox(height: 10),
+                          for (final (l, (made, att)) in shots)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 7),
+                              child: Row(
+                                children: [
+                                  SizedBox(
+                                    width: 30,
+                                    child: Text(l, style: _cond(14)),
+                                  ),
+                                  Expanded(
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(5),
+                                      child: LinearProgressIndicator(
+                                        value: att == 0 ? 0 : made / att,
+                                        minHeight: 9,
+                                        backgroundColor: Colors.white
+                                            .withValues(alpha: 0.14),
+                                        valueColor: AlwaysStoppedAnimation(
+                                          info.accent,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: 84,
+                                    child: Text(
+                                      '$made/$att · %${(made * 100 / att).round()}',
+                                      textAlign: TextAlign.right,
+                                      style: _cond(14).copyWith(
+                                        color: Colors.white.withValues(
+                                          alpha: 0.85,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              _Foot(sponsors: sponsors),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// C · Lig Sıralaması.
+class BasketPlayerRankPoster extends StatelessWidget {
+  const BasketPlayerRankPoster({
+    super.key,
+    required this.info,
+    required this.plain,
+    this.sponsors = const [],
+  });
+
+  final BasketPlayerPosterInfo info;
+  final bool plain;
+  final List<Sponsor> sponsors;
+
+  @override
+  Widget build(BuildContext context) {
+    final st = PosterOptions.of(context);
+    final best = info.best;
+    final boxes = [
+      (
+        'SAYI',
+        info.rankPoints,
+        '${info.points} Sayı / ${info.avg(info.points)} Ort.',
+      ),
+      if (info.showRebounds)
+        (
+          'RİBAUND',
+          info.rankRebounds,
+          '${info.rebounds} Rib. / ${info.avg(info.rebounds)} Ort.',
+        ),
+      if (info.showAssists)
+        (
+          'ASİST',
+          info.rankAssists,
+          '${info.assists} Ast. / ${info.avg(info.assists)} Ort.',
+        ),
+    ];
+    final bestLabel = best == null
+        ? ''
+        : switch (best.$1) {
+            'RİBAUNDDA LİGDE' => 'RİBAUND',
+            'ASİSTTE LİGDE' => 'ASİST',
+            _ => 'SAYI',
+          };
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ..._teamGround(info.team.first, plain),
+        Padding(
+          padding: EdgeInsets.fromLTRB(14, st.pick(18, 12), 14, st.pick(12, 8)),
+          child: Column(
+            children: [
+              _TourHead.of(name: info.leagueName, logo: info.leagueLogo),
+              SizedBox(height: st.pick(10, 6)),
+              _Ribbon(
+                text: 'SEZON PERFORMANSI',
+                accent: info.accent,
+                ink: info.onAccent,
+              ),
+              SizedBox(height: st.pick(6, 4)),
+              Expanded(
+                child: _playerPhoto(
+                  info,
+                  circle: st.pick(170, 110),
+                  ghostCrest: false,
+                ),
+              ),
+              SizedBox(height: st.pick(8, 4)),
+              _nameTeam(context, info),
+              const SizedBox(height: 4),
+              Text(
+                [
+                  info.seasonLabel.split(' · ').first,
+                  '${info.games} maç',
+                ].where((e) => e.isNotEmpty).join(' · '),
+                style: _body(12),
+              ),
+              if (best != null) ...[
+                SizedBox(height: st.pick(8, 4)),
+                Text(
+                  best.$1,
+                  style: _body(
+                    12,
+                  ).copyWith(fontWeight: FontWeight.w700, letterSpacing: 2),
+                ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Text(
+                      '${best.$2}.',
+                      style: _cond(
+                        st.pick(54, 40),
+                        color: info.accent,
+                        shadows: _shadow,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      'SIRA',
+                      style: _cond(st.pick(26, 20), shadows: _shadow),
+                    ),
+                  ],
+                ),
+              ],
+              SizedBox(height: st.pick(10, 6)),
+              Row(
+                children: [
+                  for (final (i, (label, rank, sub)) in boxes.indexed) ...[
+                    if (i > 0) const SizedBox(width: 7),
+                    Expanded(
+                      child: Container(
+                        padding: EdgeInsets.symmetric(
+                          vertical: st.pick(6, 4),
+                          horizontal: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: label == bestLabel
+                              ? Color.alphaBlend(
+                                  info.accent.withValues(alpha: 0.22),
+                                  const Color(0x80111A2E),
+                                )
+                              : const Color(0x80111A2E),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: label == bestLabel
+                                ? info.accent
+                                : Colors.white.withValues(alpha: 0.3),
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.only(bottom: 4),
+                              margin: const EdgeInsets.symmetric(horizontal: 6),
+                              decoration: BoxDecoration(
+                                border: Border(
+                                  bottom: BorderSide(
+                                    color: Colors.white.withValues(alpha: 0.3),
+                                  ),
+                                ),
+                              ),
+                              child: Center(
+                                child: Text(
+                                  label,
+                                  style: _body(11).copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 1.2,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.baseline,
+                              textBaseline: TextBaseline.alphabetic,
+                              children: [
+                                Text(
+                                  rank == null ? '–' : '$rank.',
+                                  style: _cond(st.pick(24, 20)),
+                                ),
+                                const SizedBox(width: 2),
+                                Text(
+                                  'SIRA',
+                                  style: _cond(12).copyWith(
+                                    color: Colors.white.withValues(alpha: 0.85),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 2),
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                sub,
+                                maxLines: 1,
+                                style: _body(9.5).copyWith(
+                                  color: Colors.white.withValues(alpha: 0.8),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              SizedBox(height: st.pick(10, 6)),
+              _Foot(sponsors: sponsors),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+const _kPrefPlayerDesign = 'basket_player_poster_design';
+
+/// Basketbolcu kartından oyuncu sezon afişi. [seasons]: oyuncunun sezon
+/// istatistik satırları (basket_player_season_stats); birden fazlaysa
+/// pencerede sezon seçilir (varsayılan en çok maç oynanan).
+Future<void> shareBasketPlayerPoster(
+  BuildContext context, {
+  required BasketPlayer player,
+  required List<Map<String, dynamic>> seasons,
+}) async {
+  if (seasons.isEmpty) return;
+  final sb = Supabase.instance.client;
+  final session = AppSession.of(context).value;
+  final sponsorsOn =
+      session.isAdmin || AppSettings.matchPosterSponsorsEnabled.value;
+  final sorted = [...seasons]
+    ..sort(
+      (a, b) =>
+          ((b['games'] as num?) ?? 0).compareTo((a['games'] as num?) ?? 0),
+    );
+  final seasonIds = [for (final r in sorted) '${r['season_id']}'];
+  final teamIds = {for (final r in sorted) '${r['team_id']}'}.toList();
+
+  final seasonRows = <String, Map<String, dynamic>>{};
+  final leagueRows = <String, Map<String, dynamic>>{};
+  final teamRows = <String, Map<String, dynamic>>{};
+  final rules = <String, BasketRules>{};
+  final ranks = <String, (int?, int?, int?)>{};
+  var sponsors = const <Sponsor>[];
+  String? savedDesign;
+  var bg = BasketPosterBg.photo;
+
+  int? rankOf(List<Map<String, dynamic>> all, String key, num mine) {
+    if (all.isEmpty) return null;
+    return 1 + all.where((r) => ((r[key] as num?) ?? 0) > mine).length;
+  }
+
+  try {
+    final rows = await sb
+        .from('seasons')
+        .select('id, name, subtitle, league_id')
+        .inFilter('id', seasonIds);
+    for (final r in rows) {
+      seasonRows['${r['id']}'] = Map<String, dynamic>.from(r);
+    }
+  } catch (_) {}
+  final leagueIds = {
+    for (final s in seasonRows.values) '${s['league_id']}',
+  }.toList();
+  await Future.wait<void>([
+    () async {
+      try {
+        final rows = await sb
+            .from('leagues')
+            .select('id, name, logo_url, theme_primary, theme_secondary')
+            .inFilter('id', leagueIds);
+        for (final r in rows) {
+          leagueRows['${r['id']}'] = Map<String, dynamic>.from(r);
+        }
+      } catch (_) {}
+    }(),
+    () async {
+      try {
+        final rows = await sb
+            .from('teams')
+            .select('id, name, logo_url, first_color, second_color')
+            .inFilter('id', teamIds);
+        for (final r in rows) {
+          teamRows['${r['id']}'] = Map<String, dynamic>.from(r);
+        }
+      } catch (_) {}
+    }(),
+    for (final sid in seasonIds)
+      () async {
+        try {
+          rules[sid] = await BasketballService.rules(sid);
+        } catch (_) {}
+        try {
+          final all =
+              (await sb
+                      .from('basket_player_season_stats')
+                      .select('player_id, points, rebounds, assists')
+                      .eq('season_id', sid))
+                  .cast<Map<String, dynamic>>();
+          final mine = sorted.firstWhere((r) => '${r['season_id']}' == sid);
+          ranks[sid] = (
+            rankOf(all, 'points', (mine['points'] as num?) ?? 0),
+            rankOf(all, 'rebounds', (mine['rebounds'] as num?) ?? 0),
+            rankOf(all, 'assists', (mine['assists'] as num?) ?? 0),
+          );
+        } catch (_) {}
+      }(),
+    () async {
+      if (!sponsorsOn || leagueIds.isEmpty) return;
+      try {
+        sponsors =
+            (await SponsorFeed.cached(leagueIds.first) ??
+                    await SponsorFeed.fetch(leagueIds.first))
+                .sponsors;
+      } catch (_) {}
+    }(),
+    () async {
+      try {
+        final p = await SharedPreferences.getInstance();
+        savedDesign = p.getString(_kPrefPlayerDesign);
+        bg =
+            BasketPosterBg.values
+                .where((e) => e.name == p.getString(_kPrefBg))
+                .firstOrNull ??
+            bg;
+      } catch (_) {}
+    }(),
+    PhotoCutouts.ensureLoaded(),
+  ]);
+  if (!context.mounted) return;
+  final photo = (player.photoUrl ?? '').trim();
+  final cutout = photo.isEmpty || !PhotoCutouts.visible(context)
+      ? ''
+      : (PhotoCutouts.map.value[photo] ?? '');
+
+  BasketPlayerPosterInfo infoFor(Map<String, dynamic> r) {
+    final sid = '${r['season_id']}';
+    final s = seasonRows[sid];
+    final l = leagueRows['${s?['league_id']}'];
+    final t = teamRows['${r['team_id']}'];
+    final rl = rules[sid] ?? const BasketRules();
+    final primary =
+        parseHexColor(l?['theme_primary']?.toString()) ??
+        const Color(0xFF064E3B);
+    final secondary =
+        parseHexColor(l?['theme_secondary']?.toString()) ?? primary;
+    final accent = AppAccent.fromTournament(primary, secondary);
+    final sName = '${s?['name'] ?? ''}'.trim();
+    final sSub = '${s?['subtitle'] ?? ''}'.trim();
+    final seasonLabel = [
+      if (sName.isNotEmpty)
+        sSub.isNotEmpty && sName.endsWith(sSub)
+            ? sName.substring(0, sName.length - sSub.length).trim()
+            : sName,
+      if (sSub.isNotEmpty) sSub,
+    ].join(' · ');
+    int n(String k) => ((r[k] as num?) ?? 0).toInt();
+    final rk = ranks[sid];
+    return BasketPlayerPosterInfo(
+      leagueName: '${l?['name'] ?? ''}'.trim(),
+      leagueLogo: '${l?['logo_url'] ?? ''}'.trim(),
+      accent: accent,
+      onAccent: AppAccent.onColorFor(accent),
+      seasonLabel: seasonLabel,
+      name: player.fullName,
+      team: PosterSide.of(
+        id: '${r['team_id']}',
+        name: '${t?['name'] ?? ''}'.trim(),
+        logo: '${t?['logo_url'] ?? ''}'.trim(),
+        firstHex: t?['first_color']?.toString(),
+        secondHex: t?['second_color']?.toString(),
+      ),
+      photo: photo,
+      cutout: cutout,
+      games: n('games'),
+      points: n('points'),
+      rebounds: n('rebounds'),
+      assists: n('assists'),
+      steals: n('steals'),
+      fg2: (n('fg2_made'), n('fg2_att')),
+      fg3: (n('threes'), n('fg3_att')),
+      ft: (n('free_throws'), n('ft_att')),
+      showRebounds: rl.trackRebounds,
+      showAssists: rl.trackAssists,
+      showSteals: rl.trackSteals,
+      showShots: rl.trackMisses,
+      rankPoints: rk?.$1,
+      rankRebounds: rl.trackRebounds ? rk?.$2 : null,
+      rankAssists: rl.trackAssists ? rk?.$3 : null,
+    );
+  }
+
+  final infos = {for (final r in sorted) '${r['season_id']}': infoFor(r)};
+  await precacheImage(kBasketPosterPhoto, context, onError: (_, _) {});
+  if (!context.mounted) return;
+
+  final design = ValueNotifier(
+    BasketPlayerDesign.values.where((e) => e.name == savedDesign).firstOrNull ??
+        BasketPlayerDesign.vitrin,
+  );
+  final season = ValueNotifier(seasonIds.first);
+  final pick = ValueNotifier(
+    _Pick(
+      design: BasketPosterDesign.parke,
+      bg: bg,
+      homeSide: true,
+      word: _kWords.first,
+      sponsors: {for (final s in sponsors) s.id},
+    ),
+  );
+  final slug = player.fullName.replaceAll(RegExp(r'\s+'), '_');
+  try {
+    await showPosterPreview(
+      context: context,
+      title: 'Sezon Afişini Paylaş',
+      fileName: 'basket_oyuncu_$slug',
+      fileNameOf: () => 'basket_oyuncu_${design.value.name}_$slug',
+      imageUrls: {
+        for (final i in infos.values) ...[i.leagueLogo, i.team.logo],
+        if (cutout.isNotEmpty) cutout,
+        if (photo.isNotEmpty) photo,
+        for (final s in sponsors)
+          if (s.logoUrl.trim().isNotEmpty) s.logoUrl,
+      }.where((u) => u.trim().isNotEmpty).toList(),
+      leagueId: leagueIds.firstOrNull,
+      kind: PosterKind.match,
+      formats: const [PosterFormat.story, PosterFormat.post],
+      controls: ListenableBuilder(
+        listenable: Listenable.merge([design, season, pick]),
+        builder: (context, _) => Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _TabsRow<BasketPlayerDesign>(
+              label: 'Tasarım',
+              values: BasketPlayerDesign.values,
+              current: design.value,
+              labelOf: (d) => d.label,
+              onSelect: (d) {
+                design.value = d;
+                SharedPreferences.getInstance()
+                    .then((sp) => sp.setString(_kPrefPlayerDesign, d.name))
+                    .catchError((_) => true);
+              },
+            ),
+            _TabsRow<BasketPosterBg>(
+              label: 'Zemin',
+              values: BasketPosterBg.values,
+              current: pick.value.bg,
+              labelOf: (b) => b.label,
+              onSelect: (b) {
+                pick.value = pick.value.copyWith(bg: b);
+                SharedPreferences.getInstance()
+                    .then((sp) => sp.setString(_kPrefBg, b.name))
+                    .catchError((_) => true);
+              },
+            ),
+            if (seasonIds.length > 1)
+              _TabsRow<String>(
+                label: 'Sezon',
+                values: seasonIds.take(3).toList(),
+                current: season.value,
+                labelOf: (id) => infos[id]?.seasonLabel ?? '',
+                onSelect: (id) => season.value = id,
+              ),
+            if (sponsors.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: PosterControlRow(
+                  label: 'Sponsorlar',
+                  child: PosterSponsorField(
+                    selected: _SponsorSel(pick),
+                    onChanged: (v) =>
+                        pick.value = pick.value.copyWith(sponsors: v),
+                    sponsors: sponsors,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+      poster: ListenableBuilder(
+        listenable: Listenable.merge([design, season, pick]),
+        builder: (_, _) {
+          final info = infos[season.value]!;
+          final plain = pick.value.bg == BasketPosterBg.plain;
+          final sp = [
+            for (final s in sponsors)
+              if (pick.value.sponsors.contains(s.id)) s,
+          ];
+          return switch (design.value) {
+            BasketPlayerDesign.vitrin => BasketPlayerVitrinPoster(
+              info: info,
+              plain: plain,
+              sponsors: sp,
+            ),
+            BasketPlayerDesign.card => BasketPlayerCardPoster(
+              info: info,
+              plain: plain,
+              sponsors: sp,
+            ),
+            BasketPlayerDesign.rank => BasketPlayerRankPoster(
+              info: info,
+              plain: plain,
+              sponsors: sp,
+            ),
+          };
+        },
+      ),
+    );
+  } finally {
+    design.dispose();
+    season.dispose();
+    pick.dispose();
+  }
+}
