@@ -13,6 +13,7 @@ import '../../../core/widgets/admin_page.dart';
 import '../utils/match_clock.dart';
 import '../utils/minute_label.dart';
 import '../utils/season_match_settings.dart';
+import 'package:football_tournament/core/utils/db_error_text.dart';
 
 class AdminMatchEventScreen extends StatefulWidget {
   final MatchModel match;
@@ -390,7 +391,7 @@ class _AdminMatchEventScreenState extends State<AdminMatchEventScreen> {
       } catch (e) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Hata: $e'), backgroundColor: Colors.red),
+          SnackBar(content: Text('Hata: ${dbErrorText(e)}'), backgroundColor: Colors.red),
         );
       } finally {
         if (mounted) setState(() => _isLoading = false);
@@ -438,7 +439,7 @@ class _AdminMatchEventScreenState extends State<AdminMatchEventScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Hata: $e'), backgroundColor: Colors.red),
+        SnackBar(content: Text('Hata: ${dbErrorText(e)}'), backgroundColor: Colors.red),
       );
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -494,7 +495,7 @@ class _AdminMatchEventScreenState extends State<AdminMatchEventScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Hata: $e'), backgroundColor: Colors.red),
+        SnackBar(content: Text('Hata: ${dbErrorText(e)}'), backgroundColor: Colors.red),
       );
     } finally {
       if (mounted) setState(() => _isLoading = false);

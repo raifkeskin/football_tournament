@@ -12,6 +12,7 @@ import '../features/match/services/youtube_autolink_service.dart';
 import '../features/match/widgets/youtube_find_sheet.dart';
 import '../core/utils/team_name.dart';
 import '../features/admin_panel/duplicate_players_view.dart';
+import 'package:football_tournament/core/utils/db_error_text.dart';
 
 enum _Filter { all, profile, roster, broadcast, news, dups, history }
 
@@ -91,7 +92,7 @@ class _AdminPendingActionsScreenState extends State<AdminPendingActionsScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Hata: $e')));
+      ).showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -139,7 +140,7 @@ class _AdminPendingActionsScreenState extends State<AdminPendingActionsScreen> {
       );
       await _reload();
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Hata: $e')));
+      messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -206,7 +207,7 @@ class _AdminPendingActionsScreenState extends State<AdminPendingActionsScreen> {
       );
       await _reload();
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Hata: $e')));
+      messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -377,7 +378,7 @@ class _AdminPendingActionsScreenState extends State<AdminPendingActionsScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Hata: $e'), backgroundColor: Colors.red),
+        SnackBar(content: Text('Hata: ${dbErrorText(e)}'), backgroundColor: Colors.red),
       );
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -419,7 +420,7 @@ class _AdminPendingActionsScreenState extends State<AdminPendingActionsScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Hata: $e'), backgroundColor: Colors.red),
+        SnackBar(content: Text('Hata: ${dbErrorText(e)}'), backgroundColor: Colors.red),
       );
     } finally {
       if (mounted) setState(() => _busy = false);

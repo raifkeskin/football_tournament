@@ -18,6 +18,7 @@ import 'admin_live_draws_screen.dart';
 import 'fixture_draw_screen.dart';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:football_tournament/core/utils/db_error_text.dart';
 
 class AdminFixtureEntryScreen extends StatefulWidget {
   const AdminFixtureEntryScreen({
@@ -1002,7 +1003,7 @@ class _AdminFixtureEntryScreenState extends State<AdminFixtureEntryScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Hata: $e'), backgroundColor: Colors.red),
+        SnackBar(content: Text('Hata: ${dbErrorText(e)}'), backgroundColor: Colors.red),
       );
     } finally {
       if (mounted) setState(() => _isLoading = false);

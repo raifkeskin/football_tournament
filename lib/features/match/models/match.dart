@@ -143,6 +143,10 @@ class MatchModel {
   /// Maç bilgisi: hakemin adı (Maçı Düzenle'den girilir).
   final String? refereeName;
 
+  /// Erteleme nedeni (not 38): weather | pitch | team_request | other.
+  final String? postponeReason;
+  final String? postponeNote;
+
   /// Hakem listesinden seçilen orta hakem ve yardımcılar (`referees`).
   final String? refereeId;
   final String? assistantReferee1Id;
@@ -198,6 +202,8 @@ class MatchModel {
     this.pitchId,
     this.pitchName,
     this.refereeName,
+    this.postponeReason,
+    this.postponeNote,
     this.refereeId,
     this.assistantReferee1Id,
     this.assistantReferee2Id,
@@ -404,6 +410,17 @@ class MatchModel {
       pitchId: pitchIdRaw.isEmpty ? null : pitchIdRaw,
       pitchName: pitchNameRaw.isEmpty ? null : pitchNameRaw,
       refereeName: refereeRaw.isEmpty ? null : refereeRaw,
+      postponeReason: (v('postponeReason', 'postpone_reason') ?? '')
+              .toString()
+              .isEmpty
+          ? null
+          : v('postponeReason', 'postpone_reason').toString(),
+      postponeNote: (v('postponeNote', 'postpone_note') ?? '')
+              .toString()
+              .trim()
+              .isEmpty
+          ? null
+          : v('postponeNote', 'postpone_note').toString().trim(),
       refereeId: idOrNull(v('refereeId', 'referee_id')),
       assistantReferee1Id: idOrNull(
         v('assistantReferee1Id', 'assistant_referee1_id'),

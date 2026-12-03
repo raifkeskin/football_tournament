@@ -67,6 +67,7 @@ import '../../../core/utils/string_utils.dart';
 import '../../pro_scores/pro_scores.dart';
 import '../../invite/invite_friend.dart';
 import '../../../core/services/season_category.dart';
+import '../../match/utils/postpone_reason.dart';
 
 /// Yeni tasarımın renk sistemi: temel renkler sabit, turnuva yalnızca ana ve
 /// vurgu rengini getirir, durum renkleri her turnuvada aynı.
@@ -2520,7 +2521,11 @@ class _HomeDashboardState extends State<HomeDashboard> {
       chipBg = DashColors.live;
       chipFg = Colors.white;
     } else if (postponed) {
-      chip = 'ERTELENDİ';
+      // Neden varsa çipte (ör. ERTELENDİ · HAVA DURUMU).
+      final why = postponeReasonLabel(m.postponeReason, m.postponeNote);
+      chip = why == null
+          ? 'ERTELENDİ'
+          : 'ERTELENDİ · ${why.trUpper}';
       chipBg = DashColors.yellow.withValues(alpha: 0.16);
       chipFg = DashColors.yellow;
     } else if (today) {

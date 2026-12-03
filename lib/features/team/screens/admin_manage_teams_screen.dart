@@ -25,6 +25,7 @@ import '../../../core/utils/reveal_search.dart';
 import '../../../core/widgets/list_filter.dart';
 import '../../auth/widgets/phone_input.dart';
 import '../../../core/services/app_accent.dart';
+import 'package:football_tournament/core/utils/db_error_text.dart';
 
 class AdminManageTeamsScreen extends StatefulWidget {
   const AdminManageTeamsScreen({
@@ -726,7 +727,7 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
         if (!mounted) return;
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Hata: $e')));
+        ).showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
         if (sheetContext.mounted) setSheetState(() => saving = false);
       }
     }
@@ -1361,7 +1362,7 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Hata: $e')));
+      ).showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     }
   }
 
@@ -1873,7 +1874,7 @@ class _EditTeamScreenState extends State<EditTeamScreen> {
     } catch (e) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Hata: $e')));
+      ).showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }

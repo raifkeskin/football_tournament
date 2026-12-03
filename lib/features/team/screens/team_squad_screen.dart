@@ -69,6 +69,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 
 import '../../../core/utils/reveal_search.dart';
 import '../../../core/services/app_accent.dart';
+import 'package:football_tournament/core/utils/db_error_text.dart';
 
 class TeamSquadScreen extends StatefulWidget {
   final String teamId;
@@ -141,7 +142,7 @@ Future<void> showSquadBulkUploadDialog({
             if (!dialogContext.mounted) return;
             ScaffoldMessenger.of(
               dialogContext,
-            ).showSnackBar(SnackBar(content: Text('Hata: $e')));
+            ).showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
           } finally {
             setDialogState(() => busy = false);
           }
@@ -423,7 +424,7 @@ Future<void> showSquadBulkUploadDialog({
             if (!dialogContext.mounted) return;
             ScaffoldMessenger.of(
               dialogContext,
-            ).showSnackBar(SnackBar(content: Text('Hata: $e')));
+            ).showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
           } finally {
             setDialogState(() => busy = false);
           }

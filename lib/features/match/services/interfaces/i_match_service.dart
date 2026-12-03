@@ -140,6 +140,10 @@ abstract class IMatchService {
 
     /// true: tarih ve saat silinir (ertelendi, yeni tarih belirlenmedi).
     bool clearDate = false,
+
+    /// Erteleme nedeni (not 38); erteleme dışında durumlarda temizlenir.
+    String? postponeReason,
+    String? postponeNote,
   });
 
   /// [detailsPending]: olaylar sonradan girilecek ("Maç detayları

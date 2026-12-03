@@ -16,6 +16,7 @@ import '../../../core/widgets/custom_popup_selector.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../player/player_columns.dart';
 import '../../player/services/penalty_service.dart';
+import 'package:football_tournament/core/utils/db_error_text.dart';
 
 class AdminPenaltyManagementScreen extends StatefulWidget {
   const AdminPenaltyManagementScreen({
@@ -471,7 +472,7 @@ class _AdminPenaltyManagementScreenState
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Hata: $e')));
+      ).showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     }
   }
 
@@ -1298,7 +1299,7 @@ class _PenaltyEditorSheetState extends State<_PenaltyEditorSheet> {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Hata: $e')));
+      ).showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -1569,7 +1570,7 @@ class _PendingPenaltiesCardState extends State<_PendingPenaltiesCard> {
         ),
       );
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Hata: $e')));
+      messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     } finally {
       if (mounted) setState(() => _busy.remove(p.id));
     }

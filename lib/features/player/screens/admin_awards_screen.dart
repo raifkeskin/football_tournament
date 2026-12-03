@@ -9,6 +9,7 @@ import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/app_list_row.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/custom_popup_selector.dart';
+import 'package:football_tournament/core/utils/db_error_text.dart';
 
 class AdminAwardsScreen extends StatefulWidget {
   const AdminAwardsScreen({super.key});
@@ -71,7 +72,7 @@ class _AdminAwardsScreenState extends State<AdminAwardsScreen> {
         if (ctx.mounted) Navigator.pop(ctx);
         if (mounted) _snack('Ödül kaydedildi.');
       } catch (e) {
-        if (mounted) _snack('Hata: $e', error: true);
+        if (mounted) _snack('Hata: ${dbErrorText(e)}', error: true);
         if (ctx.mounted) setLocal(() => saving = false);
       }
     }
@@ -179,7 +180,7 @@ class _AdminAwardsScreenState extends State<AdminAwardsScreen> {
       await _leagueService.deleteAward(award.id);
       if (mounted) _snack('Ödül silindi.');
     } catch (e) {
-      if (mounted) _snack('Hata: $e', error: true);
+      if (mounted) _snack('Hata: ${dbErrorText(e)}', error: true);
     }
   }
 

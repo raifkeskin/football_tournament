@@ -23,6 +23,7 @@ import '../../../core/services/app_settings.dart';
 import '../registration/register_choice_screen.dart';
 import '../../basketball/basketball_gate.dart';
 import 'login_v2.dart';
+import 'package:football_tournament/core/utils/db_error_text.dart';
 
 /// Açılışta "Misafir olarak devam et" seçildi mi (cihazda saklanır). Giriş
 /// isteğe bağlıdır (Apple 5.1.1); hesap yalnız takip/yorum gibi işler için.
@@ -303,7 +304,7 @@ class _LoginScreenState extends State<LoginScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Hata: $e')));
+      ).showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     } finally {
       if (mounted) setState(() => _loading = false);
     }

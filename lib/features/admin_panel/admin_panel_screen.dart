@@ -43,6 +43,7 @@ import '../match/screens/match_details_screen.dart';
 import '../../core/services/app_accent.dart';
 import '../../core/services/menu_v2.dart';
 import '../../core/utils/string_utils.dart';
+import '../match/utils/postpone_reason.dart';
 
 /// Menüdeki Yönetim Paneli: admin, kurucu başkan, bölge sorumlusu.
 /// Ayar kapalıyken (admin_panel_enabled) yalnız admin görür.
@@ -1442,6 +1443,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     final messenger = ScaffoldMessenger.of(context);
     final choice = await _askPostpone(row);
     if (choice == null || !mounted) return;
+    final (dateMode, why) = choice;
     final prevDate = '${row['date'] ?? ''}'.trim();
     final prevTime = '${row['time'] ?? ''}'.trim();
     try {
@@ -1449,12 +1451,14 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
         matchId: id,
         status: MatchStatus.postponed,
         clearDate: true,
+        postponeReason: why.reason,
+        postponeNote: why.note,
       );
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('Maç ertelenemedi: $e')));
       return;
     }
-    if (choice == 'dated' && mounted) {
+    if (dateMode == 'dated' && mounted) {
       final m = await _model(id);
       if (m != null && mounted) {
         await showMatchScheduleDialog(context, match: m, onDataChanged: () {});
@@ -1483,11 +1487,12 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     );
   }
 
-  /// "Maçı Ertele" penceresi: 'dated' (yeni tarih belli), 'undated' ya da
+  /// "Maçı Ertele" penceresi: ('dated' | 'undated', neden) ya da
   /// vazgeçilirse null.
-  Future<String?> _askPostpone(Map row) {
+  Future<(String, PostponeReason)?> _askPostpone(Map row) {
     var dated = true;
-    return showModalBottomSheet<String>(
+    var reason = const PostponeReason(null, null);
+    return showModalBottomSheet<(String, PostponeReason)>(
       context: context,
       backgroundColor: const Color(0xFF13203A),
       showDragHandle: true,
@@ -1587,6 +1592,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                     'Tarih sonra belirlenecek',
                     'Maç Sıradaki sekmesinde tarih bekleyenlerde durur.',
                   ),
+                  const SizedBox(height: 14),
+                  PostponeReasonPicker(onChanged: (r) => reason = r),
                   const SizedBox(height: 16),
                   Row(
                     children: [
@@ -1621,8 +1628,10 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                                 borderRadius: BorderRadius.circular(12),
                               ),
                             ),
-                            onPressed: () =>
-                                Navigator.pop(ctx, dated ? 'dated' : 'undated'),
+                            onPressed: () => Navigator.pop(ctx, (
+                              dated ? 'dated' : 'undated',
+                              reason,
+                            )),
                             child: const Text(
                               'ERTELE',
                               style: TextStyle(fontWeight: FontWeight.w800),
@@ -2490,6 +2499,13 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       ),
     );
     final postponed = m['status'] == 'postponed';
+    // Erteleme nedeni (not 38).
+    final why = postponed
+        ? postponeReasonLabel(
+            m['postpone_reason']?.toString(),
+            m['postpone_note']?.toString(),
+          )
+        : null;
     // Tarihsiz ertelenen maç: yeni tarih verilene kadar saha/hakem satırları
     // gösterilmez.
     if (postponed && undated) {
@@ -2502,6 +2518,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
           compact: true,
         ),
         children: [
+          if (why != null) info(Icons.help_outline_rounded, 'Neden: $why'),
           info(
             Icons.event_busy_rounded,
             PanelPostpone.on(isAdmin: AppSession.of(context).value.isAdmin)
@@ -2524,6 +2541,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
         compact: true,
       ),
       children: [
+        if (why != null) info(Icons.help_outline_rounded, 'Erteleme nedeni: $why'),
         if (undated)
           info(Icons.event_busy_rounded, 'Tarih/saat girilmemiş', warn: true),
         info(

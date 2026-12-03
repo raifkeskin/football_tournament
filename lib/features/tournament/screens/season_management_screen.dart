@@ -37,6 +37,7 @@ import 'age_rules_dialog.dart';
 import 'league_format_screen.dart';
 import '../../match/utils/season_match_settings.dart';
 import '../../../core/utils/reveal_search.dart';
+import 'package:football_tournament/core/utils/db_error_text.dart';
 
 // Fikstür / Ana Sayfa ile ortak renkler
 const _bgDark = Color(0xFF0F172A);
@@ -103,7 +104,7 @@ class SeasonManagementScreen extends StatelessWidget {
       if (sheetContext.mounted) Navigator.of(sheetContext).pop();
       messenger.showSnackBar(const SnackBar(content: Text('Sezon silindi.')));
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Hata: $e')));
+      messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     }
   }
 
@@ -447,12 +448,12 @@ class SeasonManagementScreen extends StatelessWidget {
                 SnackBar(content: Text('$n maça saha yazıldı.')),
               );
             } catch (e) {
-              messenger.showSnackBar(SnackBar(content: Text('Hata: $e')));
+              messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
             }
           }
         }
       } catch (e) {
-        messenger.showSnackBar(SnackBar(content: Text('Hata: $e')));
+        messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
         if (sheetContext.mounted) setSheetState(() => saving = false);
       }
     }
@@ -1753,7 +1754,7 @@ class _SeasonGroupsScreenState extends State<SeasonGroupsScreen> {
         messenger.showSnackBar(const SnackBar(content: Text('Grup eklendi.')));
         await _refreshTeamCounts();
       } catch (e) {
-        messenger.showSnackBar(SnackBar(content: Text('Hata: $e')));
+        messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
         if (sheetContext.mounted) setSheetState(() => saving = false);
       }
     }
@@ -1851,7 +1852,7 @@ class _SeasonGroupsScreenState extends State<SeasonGroupsScreen> {
         if (sheetContext.mounted) Navigator.of(sheetContext).pop();
         messenger.showSnackBar(const SnackBar(content: Text('Güncellendi.')));
       } catch (e) {
-        messenger.showSnackBar(SnackBar(content: Text('Hata: $e')));
+        messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
         if (sheetContext.mounted) setSheetState(() => saving = false);
       }
     }
@@ -1938,7 +1939,7 @@ class _SeasonGroupsScreenState extends State<SeasonGroupsScreen> {
       messenger.showSnackBar(const SnackBar(content: Text('Grup silindi.')));
       await _refreshTeamCounts();
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Hata: $e')));
+      messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     }
   }
 
@@ -1968,7 +1969,7 @@ class _SeasonGroupsScreenState extends State<SeasonGroupsScreen> {
       );
       messenger.showSnackBar(const SnackBar(content: Text('Kaydedildi.')));
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Hata: $e')));
+      messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -3460,7 +3461,7 @@ Future<bool> _addRegion(
     messenger.showSnackBar(SnackBar(content: Text('$picked bölgesi eklendi.')));
     return true;
   } catch (e) {
-    messenger.showSnackBar(SnackBar(content: Text('Hata: $e')));
+    messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     return false;
   }
 }
@@ -3636,7 +3637,7 @@ class _SeasonRegionsScreenState extends State<SeasonRegionsScreen> {
           .eq('id', r.id);
       _reload();
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Hata: $e')));
+      messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     }
   }
 

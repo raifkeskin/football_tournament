@@ -22,6 +22,7 @@ import '../widgets/sponsored_news.dart';
 import '../../auth/widgets/phone_input.dart';
 import '../polls/poll.dart';
 import '../polls/poll_editor_screen.dart';
+import 'package:football_tournament/core/utils/db_error_text.dart';
 
 class AdminManageNewsScreen extends StatefulWidget {
   const AdminManageNewsScreen({
@@ -164,7 +165,7 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
         _snack(next ? 'Haber yayınlandı.' : 'Haber yayından kaldırıldı.');
       }
     } catch (e) {
-      if (mounted) _snack('Hata: $e');
+      if (mounted) _snack('Hata: ${dbErrorText(e)}');
     } finally {
       if (mounted) setState(() => _busyIds.remove(newsId));
     }
@@ -184,7 +185,7 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
     } on PostgrestException catch (e) {
       if (mounted) _snack(e.message);
     } catch (e) {
-      if (mounted) _snack('Hata: $e');
+      if (mounted) _snack('Hata: ${dbErrorText(e)}');
     } finally {
       if (mounted) setState(() => _busyIds.remove(newsId));
     }
@@ -454,7 +455,7 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
         if (ctx.mounted) Navigator.pop(ctx);
         if (mounted) _snack(isEdit ? 'Haber güncellendi.' : 'Haber eklendi.');
       } catch (e) {
-        if (mounted) _snack('Hata: $e');
+        if (mounted) _snack('Hata: ${dbErrorText(e)}');
         if (ctx.mounted) setLocal(() => saving = false);
       } finally {
         if (isEdit && mounted) setState(() => _busyIds.remove(item.id));
@@ -1039,7 +1040,7 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
       }
       if (mounted) _snack('Haber silindi.');
     } catch (e) {
-      if (mounted) _snack('Hata: $e');
+      if (mounted) _snack('Hata: ${dbErrorText(e)}');
     } finally {
       if (mounted) setState(() => _busyIds.remove(newsId));
     }
