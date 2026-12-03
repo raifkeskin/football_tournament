@@ -22,6 +22,7 @@ import '../../screens/admin_pending_actions_screen.dart';
 import '../tournament/screens/tournament_hub_screen.dart';
 import '../news/widgets/news_talk_widgets.dart';
 import '../../core/widgets/youtube_player_page.dart';
+import '../fan_link/fan_match_invite_screen.dart';
 
 /// Bildirimin açtığı ekran: maç bildirimleri maç detayını, haber Turnuva
 /// Sayfası'nın Haberler sekmesini, onay bekleyen ceza ceza onaylarını açar.
@@ -129,6 +130,9 @@ class NotificationRouter {
             builder: (_) => const AdminPendingActionsScreen(),
           ),
         );
+      // Not 40: Taraftar Eşleşmeleri'nden davet → "Bu profil senin mi?".
+      case 'fanmatch':
+        if (ref != null) await FanMatchInviteScreen.open(context, ref);
       case 'penalty':
         await Navigator.of(context).push(
           MaterialPageRoute<void>(
