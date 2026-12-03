@@ -33,6 +33,7 @@ import '../../../core/utils/team_name.dart';
 import '../../../core/widgets/app_date_picker.dart';
 import '../../../core/utils/string_utils.dart';
 import 'package:football_tournament/core/utils/db_error_text.dart';
+import '../utils/postpone_reason.dart';
 
 /// Bir turnuva + sezon + grubun haftalık fikstürü (üstte hafta şeridi).
 /// Başlık çubuğu yok; Turnuva Sayfası'nın Fikstür sekmesinde gösterilir.
@@ -1000,6 +1001,9 @@ class _MatchCard extends StatelessWidget {
   /// seçilirse maçın tarihi ve saati silinir (tarihsiz ertelenmiş kalır);
   /// pencere kapatılırsa hiçbir şey değişmez.
   Future<void> _postpone(BuildContext context) async {
+    // Önce neden (isteğe bağlı), sonra yeni tarih.
+    final why = await showPostponeReasonDialog(context);
+    if (!context.mounted || why == null) return;
     final current = DateTime.tryParse((match.matchDate ?? '').trim());
     final picked = await showAppDatePicker(
       context: context,
@@ -1035,6 +1039,8 @@ class _MatchCard extends StatelessWidget {
           : '${date.year}-${two(date.month)}-${two(date.day)}',
       matchTime: time == null ? null : '${two(time.hour)}:${two(time.minute)}',
       clearDate: noDate,
+      postponeReason: why.reason,
+      postponeNote: why.note,
     );
   }
 
@@ -1045,6 +1051,8 @@ class _MatchCard extends StatelessWidget {
     String? matchDate,
     String? matchTime,
     bool clearDate = false,
+    String? postponeReason,
+    String? postponeNote,
   }) async {
     final messenger = ScaffoldMessenger.of(context);
     if (confirm != null) {
@@ -1066,6 +1074,8 @@ class _MatchCard extends StatelessWidget {
         matchDate: matchDate,
         matchTime: matchTime,
         clearDate: clearDate,
+        postponeReason: postponeReason,
+        postponeNote: postponeNote,
       );
       onDataChanged();
     } catch (e) {

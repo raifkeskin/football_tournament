@@ -114,6 +114,7 @@ import '../utils/season_match_settings.dart';
 import '../../team/screens/groups_screen.dart' show StandingsView;
 import '../../../core/services/app_accent.dart';
 import 'package:football_tournament/core/utils/db_error_text.dart';
+import '../utils/postpone_reason.dart';
 
 // --- YARDIMCI WIDGETLAR ---
 
@@ -383,19 +384,40 @@ class _MatchPhaseLabel extends StatelessWidget {
             match.status == MatchStatus.finished;
         // Kapsülsüz durum (ERTELENEN MAÇ…): dar sütunda harf ortasından
         // bölünmesin; kelimeler alt alta, sığmazsa yazı küçülür.
+        // Ertelemede neden (not 38) etiketin altında küçük yazı.
+        final why = match.status == MatchStatus.postponed
+            ? postponeReasonLabel(match.postponeReason, match.postponeNote)
+            : null;
         final Widget label = !pill
             ? FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(
-                  text.split(' ').join('\n'),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: color,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 13,
-                    height: 1.15,
-                    shadows: shadows,
-                  ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      text.split(' ').join('\n'),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: color,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13,
+                        height: 1.15,
+                        shadows: shadows,
+                      ),
+                    ),
+                    if (why != null)
+                      Text(
+                        why,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Color(0xFFFBBF24),
+                          fontWeight: FontWeight.w700,
+                          fontSize: 11,
+                          height: 1.3,
+                          shadows: shadows,
+                        ),
+                      ),
+                  ],
                 ),
               )
             : Container(
