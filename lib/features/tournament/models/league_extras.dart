@@ -51,7 +51,17 @@ class NewsItem {
     this.commentCount = 0,
     this.poll = const {},
     this.pinnedAt,
+    this.sponsorId,
+    this.sponsorName = '',
+    this.sponsorLogo,
   });
+
+  /// Sponsorlu içerik: haberin sponsoru (null değilse reklam).
+  final String? sponsorId;
+  final String sponsorName;
+  final String? sponsorLogo;
+
+  bool get isSponsored => sponsorId != null;
 
   /// Turnuvanın haber akışında en üste sabitlendiği an (turnuva başına en
   /// çok 3); null ise sabit değil.

@@ -25,6 +25,7 @@ import '../features/tournament_request/admin_tournament_requests_screen.dart';
 import '../features/referees/admin_referees_screen.dart';
 import '../features/referees/referee_service.dart';
 import '../features/pro_scores/pro_leagues_admin_screen.dart';
+import '../features/team/photos/league_photos_overview.dart';
 
 /// Yönetim paneli. Admin tüm kartları görür; kurucu başkan ve bölge
 /// sorumlusu yalnızca yetkili oldukları kartları (veriler ekranlarda kendi
@@ -285,6 +286,21 @@ class AdminPanelWidget extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Column(
               children: [
+                // Turnuva fotoğrafları: admin, kurucu, bölge sorumlusu.
+                _buildSmallActionTile(
+                  context,
+                  'Fotoğraf Durumu',
+                  Icons.photo_library_outlined,
+                  () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      settings: const RouteSettings(
+                        name: 'LeaguePhotoStatusScreen',
+                      ),
+                      builder: (_) => const LeaguePhotoStatusScreen(),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
                 if (isAdmin) ...[
                   _buildSmallActionTile(
                     context,

@@ -18,6 +18,8 @@ import '../../../core/widgets/custom_popup_selector.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import 'package:football_tournament/core/widgets/picked_image.dart';
 import 'week_awards_screen.dart';
+import '../widgets/sponsored_news.dart';
+import '../../auth/widgets/phone_input.dart';
 import '../polls/poll.dart';
 import '../polls/poll_editor_screen.dart';
 
@@ -205,7 +207,41 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
     final controller = TextEditingController(text: bodyText);
     const kickers = ['DUYURU', 'TRANSFER', 'MAÇ GÜNÜ', 'GENEL'];
     var kicker = kickers.contains(item?.kicker) ? item!.kicker! : 'DUYURU';
-    final linkController = TextEditingController(text: item?.linkUrl ?? '');
+    // Sponsorlu içerik (not 45): sponsor, düğme, en üstte tutma.
+    var sponsored = item?.isSponsored ?? false;
+    String? sponsorId = item?.sponsorId;
+    var sponsorPin = sponsored && item?.pinnedAt != null;
+    var cta = sponsorCtaOf(item?.linkUrl) ?? SponsorCta.site;
+    var ctaNone = sponsored && (item?.linkUrl ?? '').isEmpty;
+    String linkText(String? l) {
+      final v = (l ?? '').trim();
+      if (v.startsWith('tel:')) return normalizePhoneToRaw10(v);
+      if (v.contains('wa.me/')) return normalizePhoneToRaw10(v.split('wa.me/').last);
+      return v;
+    }
+
+    final linkController = TextEditingController(text: linkText(item?.linkUrl));
+    // Turnuvanın etkin sponsorları (id → ad).
+    final sponsorsByLeague = <String, List<(String, String)>>{};
+    Future<void> loadSponsors(String tId, StateSetter setLocal) async {
+      if (tId.isEmpty || sponsorsByLeague.containsKey(tId)) return;
+      try {
+        final rows = await Supabase.instance.client
+            .from('sponsors')
+            .select('id, name, tier')
+            .eq('league_id', tId)
+            .eq('is_active', true)
+            .order('sort_order');
+        sponsorsByLeague[tId] = [
+          for (final r in rows)
+            (
+              r['id'].toString(),
+              '${r['name']}${r['tier'] == 'main' ? ' · Ana' : ''}',
+            ),
+        ];
+        setLocal(() {});
+      } catch (_) {}
+    }
     // Fotoğraflar (en fazla 5): kayıtlı adresler ve yeni seçilen dosyalar,
     // gösterim sırasıyla. İlki kapak olur.
     const maxPhotos = 5;
@@ -256,6 +292,7 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
       if (picked != null) {
         setLocal(() {
           formTournamentId = picked;
+          sponsorId = null;
           formRegionId = defaultRegion(picked);
         });
       }
@@ -323,10 +360,28 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
         _snack('Lütfen bölge seçin.');
         return;
       }
+      if (sponsored && sponsorId == null) {
+        _snack('Sponsor seçin.');
+        return;
+      }
       var link = linkController.text.trim();
-      if (link.isNotEmpty && !link.contains('://')) link = 'https://$link';
+      final phoneCta =
+          sponsored && !ctaNone && cta != SponsorCta.site;
+      if (sponsored && ctaNone) link = '';
+      if (phoneCta) {
+        final raw = normalizePhoneToRaw10(link);
+        if (!RegExp(r'^\d{10}$').hasMatch(raw)) {
+          _snack('Geçerli bir telefon numarası girin.');
+          return;
+        }
+        link = cta == SponsorCta.call ? 'tel:+90$raw' : 'https://wa.me/90$raw';
+      }
+      if (!phoneCta && link.isNotEmpty && !link.contains('://')) {
+        link = 'https://$link';
+      }
       final linkUri = Uri.tryParse(link);
-      if (link.isNotEmpty &&
+      if (!phoneCta &&
+          link.isNotEmpty &&
           (linkUri == null ||
               !(linkUri.scheme == 'http' || linkUri.scheme == 'https') ||
               linkUri.host.isEmpty)) {
@@ -362,9 +417,16 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
             linkUrl: link.isEmpty ? null : link,
             headline: title,
             kicker: kicker,
+            sponsorId: sponsored ? sponsorId : null,
           );
+          if (sponsored || item.isSponsored) {
+            await Supabase.instance.client.rpc(
+              'news_sponsor_pin',
+              params: {'p_news': item.id, 'p_pinned': sponsored && sponsorPin},
+            );
+          }
         } else {
-          await _leagueService.addNews(
+          final newId = await _leagueService.addNews(
             tournamentId: tId,
             content: text,
             imageUrls: urls,
@@ -374,7 +436,14 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
             linkUrl: link.isEmpty ? null : link,
             headline: title,
             kicker: kicker,
+            sponsorId: sponsored ? sponsorId : null,
           );
+          if (sponsored && sponsorPin && newId != null) {
+            await Supabase.instance.client.rpc(
+              'news_sponsor_pin',
+              params: {'p_news': newId, 'p_pinned': true},
+            );
+          }
         }
         // Formdan kaldırılan eski fotoğraflar depodan da silinir.
         for (final old in existingUrls) {
@@ -713,6 +782,170 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
                               ),
                             ],
                           ),
+                          if (AppSession.of(
+                            context,
+                          ).value.canManageLeague(formTournamentId)) ...[
+                            const SizedBox(height: 16),
+                            Builder(
+                              builder: (_) {
+                                loadSponsors(formTournamentId, setLocal);
+                                return const SizedBox.shrink();
+                              },
+                            ),
+                            AdminFieldGroup(
+                              children: [
+                                SwitchListTile(
+                                  value: sponsored,
+                                  activeThumbColor: Colors.white,
+                                  activeTrackColor: kAdminAccent,
+                                  onChanged: saving
+                                      ? null
+                                      : (v) => setLocal(() {
+                                          sponsored = v;
+                                          if (v) sponsorPin = true;
+                                        }),
+                                  title: const Text(
+                                    'Sponsorlu içerik',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  subtitle: const Text(
+                                    '"Sponsorlu · Reklam" etiketi görünür, '
+                                    'bildirim gitmez',
+                                    style: TextStyle(
+                                      color: Color(0xFF94A3B8),
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
+                                if (sponsored) ...[
+                                  AdminSelectRow(
+                                    icon: Icons.storefront_outlined,
+                                    label: 'Sponsor · Sponsor Yönetimi\'nden',
+                                    value: () {
+                                      for (final e
+                                          in sponsorsByLeague[formTournamentId] ??
+                                              const <(String, String)>[]) {
+                                        if (e.$1 == sponsorId) return e.$2;
+                                      }
+                                      return null;
+                                    }(),
+                                    placeholder:
+                                        (sponsorsByLeague[formTournamentId] ??
+                                                const [])
+                                            .isEmpty
+                                        ? 'Bu turnuvada sponsor yok'
+                                        : 'Sponsor seçin',
+                                    onTap: saving
+                                        ? null
+                                        : () async {
+                                            final list =
+                                                sponsorsByLeague[formTournamentId] ??
+                                                const <(String, String)>[];
+                                            final picked =
+                                                await showAdminOptionPicker<
+                                                  (String, String)
+                                                >(
+                                                  context: context,
+                                                  title: 'Sponsor Seçin',
+                                                  items: list,
+                                                  labelBuilder: (e) => e.$2,
+                                                  emptyText:
+                                                      'Önce Sponsor Yönetimi\'nden '
+                                                      'sponsor ekleyin.',
+                                                );
+                                            if (picked != null) {
+                                              setLocal(
+                                                () => sponsorId = picked.$1,
+                                              );
+                                            }
+                                          },
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(
+                                      12,
+                                      10,
+                                      12,
+                                      4,
+                                    ),
+                                    child: Wrap(
+                                      spacing: 8,
+                                      runSpacing: 6,
+                                      children: [
+                                        for (final c in SponsorCta.values)
+                                          ChoiceChip(
+                                            label: Text(sponsorCtaLabel(c)),
+                                            selected: !ctaNone && cta == c,
+                                            onSelected: saving
+                                                ? null
+                                                : (_) => setLocal(() {
+                                                    cta = c;
+                                                    ctaNone = false;
+                                                  }),
+                                          ),
+                                        ChoiceChip(
+                                          label: const Text('Düğme yok'),
+                                          selected: ctaNone,
+                                          onSelected: saving
+                                              ? null
+                                              : (_) => setLocal(
+                                                  () => ctaNone = true,
+                                                ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  if (!ctaNone)
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        12,
+                                        0,
+                                        12,
+                                        6,
+                                      ),
+                                      child: Text(
+                                        cta == SponsorCta.site
+                                            ? 'Düğmenin adresi yukarıdaki '
+                                                  'bağlantı alanına yazılır.'
+                                            : 'Telefon numarası yukarıdaki '
+                                                  'bağlantı alanına yazılır '
+                                                  '(05XX…).',
+                                        style: const TextStyle(
+                                          color: Color(0xFF94A3B8),
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ),
+                                  SwitchListTile(
+                                    value: sponsorPin,
+                                    activeThumbColor: Colors.white,
+                                    activeTrackColor: kAdminAccent,
+                                    onChanged: saving
+                                        ? null
+                                        : (v) => setLocal(() => sponsorPin = v),
+                                    title: const Text(
+                                      'İlk sırada tut',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    subtitle: const Text(
+                                      'Tüm haberlerin üstünde; turnuvada '
+                                      'tek sabit sponsorlu haber olur. Bitiş '
+                                      'tarihi gelince kendiliğinden iner.',
+                                      style: TextStyle(
+                                        color: Color(0xFF94A3B8),
+                                        fontSize: 12,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ],
                           if (!isEdit) ...[
                             const SizedBox(height: 8),
                             SwitchListTile(
@@ -859,6 +1092,10 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
               ],
             ),
             const SizedBox(height: 8),
+          ],
+          if (doc.isSponsored) ...[
+            _SponsorStatsLine(item: doc),
+            const SizedBox(height: 6),
           ],
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1224,5 +1461,40 @@ class _PhotoButton extends StatelessWidget {
     );
     final tip = tooltip;
     return tip == null ? child : Tooltip(message: tip, child: child);
+  }
+}
+
+
+/// Sponsorlu haber: sponsor, sabit mi, görüntülenme / tıklama toplamı.
+class _SponsorStatsLine extends StatelessWidget {
+  const _SponsorStatsLine({required this.item});
+
+  final NewsItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<dynamic>(
+      future: Supabase.instance.client.rpc(
+        'news_sponsor_totals',
+        params: {'p_news': item.id},
+      ),
+      builder: (context, snap) {
+        final m = snap.data is Map ? snap.data as Map : const {};
+        return Text(
+          [
+            'SPONSORLU${item.sponsorName.isEmpty ? '' : ' · ${item.sponsorName}'}',
+            if (item.pinnedAt != null) 'en üstte',
+            if (snap.hasData)
+              '${m['views'] ?? 0} görüntülenme · ${m['clicks'] ?? 0} tıklama',
+          ].join(' · '),
+          maxLines: 2,
+          style: const TextStyle(
+            color: Color(0xFFFBBF24),
+            fontSize: 12,
+            fontWeight: FontWeight.w800,
+          ),
+        );
+      },
+    );
   }
 }

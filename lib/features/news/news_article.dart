@@ -31,6 +31,7 @@ extension NewsItemKind on NewsItem {
 
   /// Kart ve listedeki küçük etiket.
   String get tag {
+    if (isSponsored) return 'SPONSORLU';
     if (isMatchResult) return 'MAÇ SONUCU';
     if (isWeekResults) return 'HAFTA ÖZETİ';
     if (isMatchPreview || isDayPreview) return 'MAÇ GÜNÜ';

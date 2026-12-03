@@ -6,6 +6,7 @@ import '../../basketball/services/basketball_service.dart';
 import 'package:football_tournament/core/services/season_category.dart';
 import 'dart:async';
 import '../../team/photos/league_photo_flow.dart';
+import '../../team/photos/league_photos_overview.dart';
 import 'dart:convert';
 import 'dart:ui' show ImageFilter;
 
@@ -1959,18 +1960,22 @@ class _PlayerCardState extends State<PlayerCard> {
                 // Turnuva fotoğrafı: sorumlular (kapı açıkken; admin her
                 // zaman) ve anahtar açıksa futbolcunun kendisi. Hangi
                 // turnuva için olduğu sorulur; kesin yetki sunucuda.
+                // Turnuva Fotoğrafları ekranı: turnuva başına fotoğraf ve
+                // durum; futbolcu kendi kartında da durumu görür.
                 if (LeaguePhotoFlow.mayShow(
-                  AppSession.of(context).value,
-                  _cardPlayerId,
-                ))
+                      AppSession.of(context).value,
+                      _cardPlayerId,
+                    ) ||
+                    (_cardPlayerId.isNotEmpty &&
+                        AppSession.of(context).value.playerId ==
+                            _cardPlayerId))
                   _headBtn(
                     IconButton(
-                      tooltip: 'Turnuva fotoğrafı',
-                      onPressed: () => LeaguePhotoFlow.start(
+                      tooltip: 'Turnuva fotoğrafları',
+                      onPressed: () => PlayerLeaguePhotosScreen.open(
                         context,
                         playerId: _cardPlayerId,
                         name: widget.name,
-                        currentPhoto: _normalizeUrl(widget.photoUrl),
                       ),
                       icon: const Icon(
                         Icons.photo_camera_rounded,
