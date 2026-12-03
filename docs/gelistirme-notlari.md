@@ -466,3 +466,19 @@ Uygulamada yapılan ve panele de dokunan değişiklikler buraya yazılır. Kulla
   - **Faz 4 — bulutta üretim:** Mac yerine kuyruklu bulut işçisi (ffmpeg), maç bitince sıraya girer, paralel üretim; Mac yedek. ~20+ turnuvada.
   - **Faz 5 — saklama kuralı:** biten sezonda gol + onaylı an videoları kalır; pasif turnuvada 1 yıl sonra düşük kaliteye inme ya da yalnız YouTube bağlantısı (karar kullanıcıda).
   - **Faz 6 — paket bazlı kota:** ücretsiz pakette yalnız gol MP4'ü, ücretli pakette önemli anlar da ya da maç başı MP4 sınırı (gelir modeliyle, not 41).
+
+## 45. Haberlerde sponsor reklamı — ONAYLANDI, CUMA 4 ARALIK 22:00'DEN SONRA YAPILACAK (2026-12-03)
+- **Neden bekliyor:** haftalık kullanım kotası doldu; sıfırlama 4 Aralık 22:00.
+- **Önizleme:** https://claude.ai/artifact/1gAnEzMbagCUborFY2bgfG
+- **Akış:** en üstte sabit kart, sarı bantta "SPONSORLU · REKLAM", sponsor görseli + logo + başlık + Siteye Git ("Tümü"nde de en üstte).
+- **Detay:** "Bu yazı X reklamıdır" uyarısı, Siteye Git / Ara düğmeleri, yorum ve tepki kapalı.
+- **Haber Ekle:** Sponsorlu içerik anahtarı, sponsor seçimi (Sponsor Yönetimi'nden), düğme türü + bağlantı, İlk sırada tut, yayın aralığı (bitince kendiliğinden iner).
+- **Kurallar:** turnuva başına aynı anda en çok 1 sabit sponsorlu haber; bildirim yok; görüntülenme ve tıklama sayılır.
+- **Eski sürüm:** sponsorlu haber normal duyuru gibi görünür (etiketsiz, düğmesiz).
+- **Mağaza:** Play "Reklam içerir" beyanı güncellenecek.
+
+## 46. Turnuva fotoğrafları: kişi ve turnuva görünümü — CUMA 4 ARALIK 22:00'DEN SONRA YAPILACAK (2026-12-03)
+- **Önizleme:** https://claude.ai/artifact/1depxrpYrdLLbLErDmzqW9
+- **Oyuncu kartı › Fotoğraflar sekmesi:** her turnuva bir satır (fotoğraf, takım, sezon, çekim tarihi); durum Dekupe hazır / Dekupe bekliyor / Fotoğraf eksik; yetkiliye DEĞİŞTİR / ÇEK; üstte "2 / 3" sayacı; futbolcu yalnız durumu görür.
+- **Yönetim Paneli › Fotoğraf Durumu:** turnuva + sezon + bölge seçimi; Çekilmiş / Eksik / Dekupe bekliyor sayıları; takımlar eksiği çok olan üstte, ilerleme çubuğu; takıma dokununca mevcut Kadro Fotoğrafları açılır. Kurucu kendi turnuvasını, bölge sorumlusu kendi bölgesini görür.
+- **Altyapı:** `player_league_photos` (oyuncu + turnuva), `photo_targets`, dekupe tabloları hazır; yeni özet RPC'si gerekir.
