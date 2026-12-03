@@ -166,3 +166,47 @@ class TournamentRequestLoginCard extends StatelessWidget {
     );
   }
 }
+
+/// Talep formundaki "Kaç kişilik" seçenekleri (halı sahada 11 yok).
+const kPlayersFormats = ['5+1', '6+1', '7+1', '11'];
+
+/// "7+1" → "7+1 (8 kişi)", "11" → "11'e 11"; bilinmeyen değer aynen.
+String playersFormatLabel(String? f) {
+  final v = (f ?? '').trim();
+  if (v == '11') return "11'e 11";
+  final m = RegExp(r'^(\d+)\+1$').firstMatch(v);
+  if (m != null) return '$v (${int.parse(m.group(1)!) + 1} kişi)';
+  return v;
+}
+
+/// Talepteki canlı yayın cevabı.
+String? liveStreamLabel(Object? v) => switch (v) {
+  'yes' => 'Canlı yayınlanıyor',
+  'planned' => 'Canlı yayın planlanıyor',
+  'no' => 'Canlı yayın yok',
+  _ => null,
+};
+
+const _trAlphabet = 'abcçdefgğhıijklmnoöprsştuüvyz';
+
+/// Türkçe alfabe sırasıyla iller (AppConstants plaka sırasında değil).
+List<String> sortedProvinces(List<String> cities) {
+  String key(String s) {
+    final lower = s.replaceAll('İ', 'i').replaceAll('I', 'ı').toLowerCase();
+    return lower.runes.map((r) {
+      final i = _trAlphabet.indexOf(String.fromCharCode(r));
+      return String.fromCharCode(i < 0 ? 200 + r : 100 + i);
+    }).join();
+  }
+
+  return [...cities]..sort((a, b) => key(a).compareTo(key(b)));
+}
+
+/// "4 takım" → eleme turlarının adı.
+String knockoutRoundsLabel(int koTeams) => switch (koTeams) {
+  2 => 'Yalnız final',
+  4 => 'Yarı final + final',
+  8 => 'Çeyrek finalden',
+  16 => "Son 16'dan",
+  _ => '$koTeams takım',
+};
