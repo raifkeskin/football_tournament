@@ -146,7 +146,7 @@ _Eklendi: 2026-10-14_
 - **Gösterim:** Detay sekmesinin en altında "Maç Görevlileri" kartı. Hakem girilmemişse kart görünmez. Üst bant zaten dolu olduğu için oraya konmadı.
 - **Yük:** Orta (migration + yönetim ekranı + maç formu + detay kartı).
 
-## 18. Sponsor reklam haberi (kampanya)
+## 18. Sponsor reklam haberi (kampanya) — NOT 45 İLE YAPILDI (2026-12-03); kampanya kodu + kopyala düğmesi ve şeritten kampanyaya geçiş yapılmadı
 - Sponsorlar kampanya duyurusu verebilsin; Haberler'de "REKLAM" etiketli haber olarak çıkar.
 - Örnek: "BMR Otomotiv'den %10 indirim. 1–31 Ekim tarihleri arasında INDIRIM10 koduyla gelen müşterilerimize %10 indirim uygulanacaktır."
 - Olası alanlar: sponsor (sponsorlar listesinden), başlık, metin, kampanya kodu (kopyala düğmesi), geçerlilik tarihleri (bitince otomatik kalkar), görsel.
@@ -467,7 +467,7 @@ Uygulamada yapılan ve panele de dokunan değişiklikler buraya yazılır. Kulla
   - **Faz 5 — saklama kuralı:** biten sezonda gol + onaylı an videoları kalır; pasif turnuvada 1 yıl sonra düşük kaliteye inme ya da yalnız YouTube bağlantısı (karar kullanıcıda).
   - **Faz 6 — paket bazlı kota:** ücretsiz pakette yalnız gol MP4'ü, ücretli pakette önemli anlar da ya da maç başı MP4 sınırı (gelir modeliyle, not 41).
 
-## 45. Haberlerde sponsor reklamı — ONAYLANDI, CUMA 4 ARALIK 22:00'DEN SONRA YAPILACAK (2026-12-03)
+## 45. Haberlerde sponsor reklamı — YAPILDI (2026-12-03, release 627c55b; APK bekliyor)
 - **Neden bekliyor:** haftalık kullanım kotası doldu; sıfırlama 4 Aralık 22:00.
 - **Önizleme:** https://claude.ai/artifact/1gAnEzMbagCUborFY2bgfG
 - **Akış:** en üstte sabit kart, sarı bantta "SPONSORLU · REKLAM", sponsor görseli + logo + başlık + Siteye Git ("Tümü"nde de en üstte).
@@ -475,9 +475,9 @@ Uygulamada yapılan ve panele de dokunan değişiklikler buraya yazılır. Kulla
 - **Haber Ekle:** Sponsorlu içerik anahtarı, sponsor seçimi (Sponsor Yönetimi'nden), düğme türü + bağlantı, İlk sırada tut, yayın aralığı (bitince kendiliğinden iner).
 - **Kurallar:** turnuva başına aynı anda en çok 1 sabit sponsorlu haber; bildirim yok; görüntülenme ve tıklama sayılır.
 - **Eski sürüm:** sponsorlu haber normal duyuru gibi görünür (etiketsiz, düğmesiz).
-- **Mağaza:** Play "Reklam içerir" beyanı güncellenecek.
+- **Mağaza:** Play "Reklam içerir": ilk sponsorlu haber yayına girdiği gün "Evet" yapılacak (Google sponsorlu makale / akış içi reklamı reklam sayıyor); sayım anonim olduğu için Veri güvenliği formu değişmez.
 
-## 46. Turnuva fotoğrafları: kişi ve turnuva görünümü — CUMA 4 ARALIK 22:00'DEN SONRA YAPILACAK (2026-12-03)
+## 46. Turnuva fotoğrafları: kişi ve turnuva görünümü — YAPILDI (2026-12-03, release 627c55b; APK bekliyor)
 - **Önizleme:** https://claude.ai/artifact/1depxrpYrdLLbLErDmzqW9
 - **Oyuncu kartı › Fotoğraflar sekmesi:** her turnuva bir satır (fotoğraf, takım, sezon, çekim tarihi); durum Dekupe hazır / Dekupe bekliyor / Fotoğraf eksik; yetkiliye DEĞİŞTİR / ÇEK; üstte "2 / 3" sayacı; futbolcu yalnız durumu görür.
 - **Yönetim Paneli › Fotoğraf Durumu:** turnuva + sezon + bölge seçimi; Çekilmiş / Eksik / Dekupe bekliyor sayıları; takımlar eksiği çok olan üstte, ilerleme çubuğu; takıma dokununca mevcut Kadro Fotoğrafları açılır. Kurucu kendi turnuvasını, bölge sorumlusu kendi bölgesini görür.
