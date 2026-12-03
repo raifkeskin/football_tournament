@@ -22,19 +22,6 @@ _Eklendi: 2026-10-11_
   - Dosyayı her değişiklikte yeniden üreten bir mekanizma gerekir (tetikleyici → Edge Function → Storage).
 - **Tahmini iş:** ~1 gün.
 
-## 13. Halısaha videolarından gol kesitleri (dakikasız)
-_Eklendi: 2026-10-14_
-
-- **Şu an:** Kesitler, maç detayındaki gol dakikalarının çevresinde aranıyor (maç başına ~0,04 $). Sezonda "Gol Dakikası" kapalıysa (halısaha) onaylı gol videoları herkese görünüyor, ama YZ analizini yalnız admin başlatabiliyor ve tüm video taranıyor; tahmini maliyet sınırı aşarsa analiz başlamıyor.
-- **Sorun:** Dakika yoksa 60 dakikanın tamamını taramak gerekir. Tahmini maliyet kamera başına 0,40–0,60 $, yani mevcut 0,50 $/maç limitine takılır. Bazı halısahalarda iki kamera var; bu da maliyeti ikiye katlar.
-- **Önerilen yol:**
-  - Başlama vuruşu bulunur, iki kamera bununla senkronlanır.
-  - Video düşük kare hızında (ör. 10 sn'de 1 kare) taranır, yalnız kutlama ve santra anları işaretlenir. Maçtaki gol sayısı ve sırası bilindiği için sonuç doğrulanabilir.
-  - Bulunan anlar çevresinde ±1 dakikalık ayrıntılı kesit alınır.
-  - İki kamerada gol yalnız birinde (geniş açı) aranır. Her gol için diğer kameranın ±30 sn'sine bakılıp "kaleye yakın ve net olan" seçilir. Devre arası taraf değiştiği için karar gol başına verilir.
-  - Maç medyasında video linkine "Kamera 1 / Kamera 2" etiketi gerekir.
-- **Önce:** Gerçek bir halısaha videosuyla maliyet ölçülecek.
-
 ## 14. Haberleri ve maç sonucu kartını Instagram'a paylaşmak (Instagram B2)
 _Eklendi: 2026-10-14_
 
