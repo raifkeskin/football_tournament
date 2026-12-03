@@ -120,6 +120,59 @@ class _AdminFanLinksScreenState extends State<AdminFanLinksScreen> {
     await _refresh();
   }
 
+  /// Bildirim Gönder (not 40): önizleme (kime, başlık, metin) → GÖNDER.
+  Future<void> _invite(Map<String, dynamic> m) async {
+    Map<String, dynamic> text;
+    try {
+      final r = await _sb.rpc(
+        'fan_match_invite',
+        params: {'p_id': m['id'], 'p_send': false},
+      );
+      text = Map<String, dynamic>.from(r as Map);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Yapılamadı: $e')));
+      }
+      return;
+    }
+    if (!mounted) return;
+    final h = DateTime.now().hour;
+    final quiet = h >= 22 || h < 10;
+    final ok = await showAdminConfirmDialog(
+      context: context,
+      title: 'Bildirim Gönder',
+      message:
+          'Kime: ${m['fan_name']} · ${_phone(m['fan_phone'])}\n\n'
+          '${text['title']}\n${text['body']}'
+          '${quiet ? '\n\nŞu an gece saatleri (22–10); bildirim hemen gider.' : ''}',
+      confirmLabel: 'GÖNDER',
+      cancelLabel: 'VAZGEÇ',
+      destructive: false,
+      icon: Icons.notifications_active_outlined,
+    );
+    if (!ok || !mounted) return;
+    try {
+      await _sb.rpc(
+        'fan_match_invite',
+        params: {'p_id': m['id'], 'p_send': true},
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Bildirim gönderildi.')));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Gönderilemedi: $e')));
+      }
+    }
+    await _refresh();
+  }
+
   Future<void> _dismiss(Map<String, dynamic> m) async {
     final ok = await showAdminConfirmDialog(
       context: context,
@@ -352,8 +405,40 @@ class _AdminFanLinksScreenState extends State<AdminFanLinksScreen> {
       ),
       _line(Icons.help_outline_rounded, 'Soru', answer),
       _line(Icons.schedule_rounded, 'Kayıt', _when(m['created_at'])),
+      if (m['invited_at'] != null)
+        _line(
+          Icons.notifications_active_outlined,
+          'Bildirim',
+          [
+            '${(m['invite_count'] ?? 1)}. kez · ${_when(m['invited_at'])}',
+            switch (m['fan_reply']) {
+              'yes' => 'Cevap: Evet, benim (kimlik bekleniyor)',
+              'no' => 'Cevap: Ben değilim',
+              _ => 'Cevap yok',
+            },
+          ].join('\n'),
+        ),
       const SizedBox(height: 8),
-      AdminSecondaryButton(label: 'FARKLI KİŞİ', onPressed: () => _dismiss(m)),
+      Row(
+        children: [
+          Expanded(
+            child: AdminSecondaryButton(
+              label: 'FARKLI KİŞİ',
+              onPressed: () => _dismiss(m),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: AdminPrimaryButton(
+              label: m['invited_at'] == null
+                  ? 'BİLDİRİM GÖNDER'
+                  : 'TEKRAR GÖNDER',
+              icon: Icons.notifications_active_outlined,
+              onPressed: () => _invite(m),
+            ),
+          ),
+        ],
+      ),
     ]);
   }
 
