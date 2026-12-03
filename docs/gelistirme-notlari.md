@@ -213,6 +213,7 @@ Uygulamada yapılan ve panele de dokunan değişiklikler buraya yazılır. Kulla
 - **Akış:** kayıtta sözleşme + aydınlatma (zorunlu kutu) → kayıttan hemen sonra Sporcu Açık Rıza ekranı (5 ayrı seçim, işaretsiz) → sağlık beyanı turnuva/sezon kadrosuna girişte → web'de çerez bandı. Mevcut kullanıcılara uygulamaya ilk girişte yeni metinler gösterilir.
 - **Karar:** Fotoğraf/boy-kilo görünürlüğü yalnız kayıtlı kullanıcılara (misafir görmez); boy-kilo ayrıca kullanıcı izin verdiyse. Yaş kontrolü yalnız kontenjan kuralı olan turnuvalarda. Reklam çerezi yok.
 - **2026-12-03:** Bundan sonrası avukata sorulmadan bizim tarafımızda toparlanacak: metin maddeleri toplanıp kategorize edilecek, eksikler ve öneriler konuşulacak (not 8, 38 ve transfer işinden sonra).
+- **Toparlama dosyası:** `docs/hukuk/toparlama.md` — A) bizim kararlarımız (12 madde, öneriyle), B) uygulama boşlukları (8), C) şirket kurulunca değişecekler; sıra önerisi.
 
 ## 34. Yönetim Paneli: takım bilgileri ve panel içi işlem — SONRA (2026-11-12)
 - **Karar (2026-11-12):** Yönetim Paneli yetkisi olan herkes için panel her açılışta doğrudan açılır ("boş mu" kontrolü ve geri dönüş yok); ana sayfaya geçiş butonla. Kart cezası, haber ve yorum onayları ana sayfadan panele taşınır, bölge sorumlusu da kendi bölgesi için ceza onayını görür. Tek bölgenin sorumlusu yalnız o bölgenin maçlarında işlem yapar; diğer bölgeleri ana sayfada görüntüler, düzenleyemez.
