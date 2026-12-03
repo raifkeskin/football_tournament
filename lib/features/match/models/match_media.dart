@@ -29,6 +29,10 @@ class MatchMediaModel {
   final String? description;
   final DateTime? createdAt;
 
+  /// Fotoğraf Drive'dan geldiyse dosya kimliği: orijinal (yüksek
+  /// çözünürlük) indirilebilir (not 26).
+  final String? driveFileId;
+
   /// Fotoğraf mı (link türleri hariç)? Maç başı fotoğraf sınırına sayılır.
   bool get isPhoto =>
       mediaType != kMediaLiveLink && mediaType != kMediaAlbumLink;
@@ -41,6 +45,7 @@ class MatchMediaModel {
     required this.url,
     this.description,
     this.createdAt,
+    this.driveFileId,
   });
 
   factory MatchMediaModel.fromMap(Map<String, dynamic> map, String id) {
@@ -66,6 +71,9 @@ class MatchMediaModel {
           ? null
           : (v('description', 'description') ?? '').toString().trim(),
       createdAt: readDate(v('createdAt', 'created_at')),
+      driveFileId: (v('driveFileId', 'drive_file_id') ?? '').toString().isEmpty
+          ? null
+          : v('driveFileId', 'drive_file_id').toString(),
     );
   }
 

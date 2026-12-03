@@ -334,6 +334,8 @@ Deno.serve(async (req) => {
               media_type: teamId ? "Takım Fotosu" : MEDIA_TYPE,
               team_id: teamId ?? null,
               url,
+              // Not 26: orijinali indirmek için Drive dosyası.
+              drive_file_id: f.id,
             })
             .select("id")
             .single();

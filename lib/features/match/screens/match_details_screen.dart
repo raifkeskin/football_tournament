@@ -4282,6 +4282,53 @@ class _PhotoGalleryScreenState extends State<_PhotoGalleryScreen> {
     }
   }
 
+  /// Not 26: Drive'dan gelen fotoğrafın orijinali (yüksek çözünürlük).
+  /// İşlev dosyayı bağlantıyla indirilebilir yapar; indirme Google'dan.
+  Future<void> _downloadOriginal(MatchMediaModel photo) async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _downloading = true);
+    try {
+      final r = await Supabase.instance.client.functions.invoke(
+        'drive-original',
+        body: {'media_id': photo.id},
+      );
+      final url = r.data is Map ? (r.data as Map)['url']?.toString() : null;
+      if (url == null || url.isEmpty) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Orijinal fotoğraf bulunamadı.')),
+        );
+        return;
+      }
+      if (kIsWeb) {
+        // Tarayıcıda Drive indirmesi yeni sekmede (CORS).
+        await launchUrl(Uri.parse(url), webOnlyWindowName: '_blank');
+      } else {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('Yüksek çözünürlüklü fotoğraf indiriliyor…'),
+          ),
+        );
+        await savePhotoToGallery(url, messenger);
+      }
+    } on FunctionException catch (e) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            e.status == 410
+                ? 'Orijinal fotoğraf Drive\'dan kaldırılmış.'
+                : 'Orijinal indirilemedi.',
+          ),
+        ),
+      );
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Orijinal indirilemedi.')),
+      );
+    } finally {
+      if (mounted) setState(() => _downloading = false);
+    }
+  }
+
   late final PageController _page = PageController(
     initialPage: widget.initialIndex,
   );
@@ -4387,6 +4434,12 @@ class _PhotoGalleryScreenState extends State<_PhotoGalleryScreen> {
                     : Colors.white,
               ),
               onPressed: () => _toggleStar(current.id),
+            ),
+          if (current.driveFileId != null)
+            IconButton(
+              tooltip: 'Orijinali İndir (yüksek çözünürlük)',
+              icon: const Icon(Icons.hd_rounded),
+              onPressed: _downloading ? null : () => _downloadOriginal(current),
             ),
           IconButton(
             tooltip: 'İndir',
