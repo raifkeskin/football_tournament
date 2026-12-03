@@ -20,6 +20,7 @@ import '../../../core/widgets/web_safe_image.dart';
 import '../../tournament/models/league_extras.dart';
 import '../news_article.dart';
 import '../widgets/news_talk_widgets.dart';
+import '../widgets/sponsored_news.dart';
 import '../widgets/result_news_cards.dart';
 import '../week_awards.dart';
 import '../widgets/week_awards_cards.dart';
@@ -80,6 +81,7 @@ bool weekPagesOn(BuildContext context, NewsItem n) =>
         AppSettings.weekCarouselEnabled.value);
 
 Future<void> openNewsDetail(BuildContext context, NewsItem item) async {
+  if (item.isSponsored) return openSponsoredNews(context, item);
   // Hafta özeti: sayfalar hazır değilse en çok yarım saniye beklenir; detay
   // ilk sayfayla açılsın, yükleme görünmesin.
   if (weekPagesOn(context, item) && !WeekResultsPages.isReady(item)) {
@@ -570,10 +572,24 @@ class _NewsListBodyState extends State<NewsListBody> {
               const SliverToBoxAdapter(child: SizedBox(height: 8)),
               SliverList.list(children: [for (final n in items) _Row(item: n)]),
             ] else ...[
-              SliverToBoxAdapter(child: _Featured(item: items.first)),
-              SliverList.list(
-                children: [for (final n in items.skip(1)) _Row(item: n)],
-              ),
+              // Sabit sponsorlu haber ayrı kartla en üstte.
+              if (items.first.isSponsored && items.first.pinnedAt != null)
+                SliverToBoxAdapter(
+                  child: SponsoredNewsCard(item: items.first),
+                ),
+              ...() {
+                final rest =
+                    items.first.isSponsored && items.first.pinnedAt != null
+                    ? items.skip(1).toList()
+                    : items;
+                if (rest.isEmpty) return const <Widget>[];
+                return [
+                  SliverToBoxAdapter(child: _Featured(item: rest.first)),
+                  SliverList.list(
+                    children: [for (final n in rest.skip(1)) _Row(item: n)],
+                  ),
+                ];
+              }(),
               const SliverToBoxAdapter(child: SizedBox(height: 32)),
             ],
           ],
