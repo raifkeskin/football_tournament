@@ -26,6 +26,7 @@ import '../features/referees/admin_referees_screen.dart';
 import '../features/referees/referee_service.dart';
 import '../features/pro_scores/pro_leagues_admin_screen.dart';
 import '../features/team/photos/league_photos_overview.dart';
+import '../features/match/screens/draw_launcher_screen.dart';
 
 /// Yönetim paneli. Admin tüm kartları görür; kurucu başkan ve bölge
 /// sorumlusu yalnızca yetkili oldukları kartları (veriler ekranlarda kendi
@@ -132,6 +133,15 @@ class AdminPanelWidget extends StatelessWidget {
         },
       ),
       // Sponsorlar: yalnızca admin ve kurucu başkan (bölge sorumlusu değil).
+      // Not 43: kurucu başkan canlı kurayı buradan başlatır (Fikstür
+      // Planlama yalnız admin).
+      if (!isAdmin && session.isLeagueOwner)
+        _AdminMenuData(
+          baslik: 'Fikstür Kurası',
+          renkler: const [Color(0xFF60A5FA), Color(0xFF2563EB)],
+          ikon: Icons.casino_rounded,
+          onPressed: () => DrawLauncherScreen.open(context),
+        ),
       if (isAdmin || session.isLeagueOwner)
         _AdminMenuData(
           baslik: 'Sponsor Yönetimi',

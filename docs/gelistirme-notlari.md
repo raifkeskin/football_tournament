@@ -146,15 +146,6 @@ Uygulamada yapılan ve panele de dokunan değişiklikler buraya yazılır. Kulla
 - **Fotoğrafçıya sorulacak:** Drive'ında sezon boyunca yeterli yer var mı?
 - **Bağlı olduğu iş:** Drive'dan otomatik alma akışı (yayıncı gol MP4'leri ve fotoğraflar). Bu akış henüz yapılmadı; yayıncının ve fotoğrafçının cevapları bekleniyor.
 
-## 27. Maç fotoğraflarında "Bu benim" ve oyuncu galerisi — "BU BENİM" YILDIZI YAPILDI; OYUNCU KARTINDA GALERİ KALDI (2026-10-27)
-- **İstek:** Futbolcu maç albümünde kendisinin olduğu fotoğrafa "Bu benim" diyebilsin. İşaretlediği fotoğraflar oyuncu kartında ve profilinde "Galeri" bölümünde görünsün.
-- **Bağlam:** Ana profil fotoğrafı vesikalık olarak kalır. Galeriye ayrıca fotoğraf yüklenmez, yalnız maç albümündeki fotoğraflar işaretlenir.
-- **Açık sorular (kullanıcıyla sonra konuşulacak):**
-  - İşaret onaya gitsin mi, yoksa doğrudan mı görünsün?
-  - Bir fotoğrafta birden çok futbolcu kendini işaretleyebilsin mi?
-  - Galeride en fazla kaç fotoğraf olsun?
-- **Vazgeçildi:** Instagram hesabı bağlama ve ikonu (2026-10-27).
-
 ## 28. Kapışma maç afişi (sorumlular karşılıklı bakışıyor) — 2026-11-06 SONRASI (2026-11-04)
 - **Hedef görünüm:** Gemini'nin tek seferde ürettiği kafa kafaya görsel (önizleme "Kafa kafaya" panosu). İki sorumlu tam yan profilde, öne eğik, gözler birbirine kilitli. Kafalar aynı boyda ve aynı göz hizasında, ama tokuşmuyor; arada VS için dar bir boşluk var. Kalıp görsel: `docs/tanitim/kapisma-kalip.jpg`.
 - **Önizleme:** https://claude.ai/artifact/APYNZqsMquAfNRMrQAH1aM (D panosu = kalıpla üretilen tekli görsellerin birleşimi).
@@ -281,7 +272,7 @@ Uygulamada yapılan ve panele de dokunan değişiklikler buraya yazılır. Kulla
 - **Açık sorular:** veli hiç onaylamazsa sorumlu çocuğun cevabını sayar mı (öneri: sayar, sarı "onay bekliyor" görünür); velinin hesabı yoksa ilk davet SMS mi WhatsApp mı; 18'ini dolduran futbolcuda veli akışı kendiliğinden kapanır.
 - **Eski sürüm:** veli kartı yalnız yeni sürümde; eski sürümde sorumlu WhatsApp bağlantısıyla devam eder.
 
-## 43. Canlı kura: başka turnuvaya sunum + Instagram canlı yayını — KONUŞMA AŞAMASI (2026-11-30)
+## 43. Canlı kura: başka turnuvaya sunum + Instagram canlı yayını — KURUCUYA KURA YAPILDI; WEB GÖRÜNÜMÜ TASARIMI BEKLİYOR (2026-11-30)
 - **İstek:** Henüz başlamamış lig için yaptığımız canlı kurayı başka bir turnuvaya sunum olarak göstermek, kurayı turnuva sahibine devretmek ve kurayı aynı anda turnuvanın Instagram hesabında canlı yayınlamak.
 - **Bugünkü durum (kod gerekmez):**
   - **Düzeltme (2026-12-03):** sunucu kurucu başkan ve bölge sorumlusuna izin veriyor (`create_live_draw`: `owns_league` / `owns_season`), ama uygulamada **Fikstür Planlama yalnız admine açık**; yani kurucu bugün canlı kurayı uygulamadan başlatamıyor. Kurucuya açmak ayrı karar (yalnız Fikstür Kurası ekranını açmak yeterli olabilir). Akış: Fikstür → **Fikstür Kurası** → **Canlı yayınla** → Başlangıç + Süre.
@@ -294,6 +285,7 @@ Uygulamada yapılan ve panele de dokunan değişiklikler buraya yazılır. Kulla
   - **Herkese açık link** (ligmasasi.com/kura/<id>): kayıtsız izleyici tarayıcıdan izler. Maliyeti düşük-orta. Yeni sayfaya `?v=` eklenmeli (hosting önbelleği 1 saat).
   - Turnuva sahibine tek sayfalık "Kura yayını nasıl yapılır" rehberi (OBS + Instagram adımları).
 - **Sıra:** web'de canlı kura görünümünün tasarımı sonraki konuşmada detaylandırılacak (önizleme → onay → kod).
+- **2026-12-04 YAPILDI:** Yönetim Paneli › **Fikstür Kurası** (kurucu başkan): turnuvanın son sezonundaki gruplar; fikstürü olmayan grupta Kura Çek (canlı yayın seçeneği kura ekranında), planlanan/süren kurayı açma, Canlı Kuralar listesi. Fikstür Planlama yalnız admin kalır.
 
 ## 44. Önemli an / gol videoları: 50+ turnuvada MP4 planı — KISMEN YAPILDI (2026-12-01)
 - **Yapıldı (release):**
@@ -302,8 +294,8 @@ Uygulamada yapılan ve panele de dokunan değişiklikler buraya yazılır. Kulla
   - Yüksek güvenli bekleyen anların MP4'ü onay beklemeden hazırlanır; sorumlu onaylayınca hemen görünür.
 - **Ölçüm (2026-12-01):** `clips` kovası ~7,4 GB (goller 6,3 GB, anlar 770 MB); maç başı ~300 MB. 50 turnuva tahmini: ayda ~500 GB depolama, haftada ~4 TB izlenme trafiği. Asıl maliyet trafik.
 - **Sırada (onay bekliyor):**
-  - **Kartta MP4 durumu:** onay sayfasında "MP4 hazırlanıyor / hazır / hazırlanamadı"; İzle hazırsa MP4'ü oynatır.
-  - **Kesiti kaydır + yeniden oluştur:** Düzenle penceresinde başlangıç/bitiş için −5 / +5 sn; kaydedince eski MP4 silinir, yeni kesit bir sonraki çalışmada hazırlanır (YouTube önizlemesiyle kontrol).
+  - **YAPILDI (2026-12-04) — Kartta MP4 durumu:** onay sayfasında "MP4 hazırlanıyor / hazır / hazırlanamadı"; İzle hazırsa MP4'ü oynatır.
+  - **YAPILDI (2026-12-04) — Kesiti kaydır + yeniden oluştur:** Düzenle penceresinde başlangıç/bitiş için −5 / +5 sn; kaydedince eski MP4 silinir, yeni kesit bir sonraki çalışmada hazırlanır (YouTube önizlemesiyle kontrol).
   - **Faz 3 — Cloudflare R2:** yeni MP4'ler R2'ye (izlenme trafiği ücretsiz), eskiler bir kerelik taşınır; eski sürümler eski adresi okuduğu için bir süre iki yerde. ~10 turnuvaya gelmeden.
   - **Faz 4 — bulutta üretim:** Mac yerine kuyruklu bulut işçisi (ffmpeg), maç bitince sıraya girer, paralel üretim; Mac yedek. ~20+ turnuvada.
   - **Faz 5 — saklama kuralı:** biten sezonda gol + onaylı an videoları kalır; pasif turnuvada 1 yıl sonra düşük kaliteye inme ya da yalnız YouTube bağlantısı (karar kullanıcıda).
@@ -327,6 +319,7 @@ Yapılan notlar ayrıntısıyla git geçmişinde; burada tek satır.
 - **20. Instagram → Haberler (#ligmasasi)** — 2026-10-18.
 - **21. Esame kağıdını kamerayla okutma** — 2026-10-20.
 - **24. Takım sorumlusu telefonla** — 2026-10-19. Küçük kalan: kurucu başkan ve bölge sorumlusu pencerelerinde telefonla otomatik ad.
+- **27. Maç fotoğraflarında "Bu benim" + oyuncu galerisi** — yıldız ve oyuncu kartında Medya sekmesi (izin varsa herkese açık) yapılmış; 2026-12-04'te doğrulandı.
 - **36. Lisans Yönetimi'nde TC girişi** — yapıldı (bekleyen özet, kimlik okutulunca eşleşme).
 - **37. Transfer** — 2026-12-03: Kadroya Futbolcu Ekle'de "Başka takımda · Transfer Et" (yalnız ekleme açıkken), transfer penceresi + "Transfer haberi yayınlansın" (sorumlunun seçimi), takım sorumlusu → bölge sorumlusu onayı (haber onayla çıkar), dekupeli transfer haberi (iki takım rengi, armalar, TRANSFER), eski takımın sorumlusuna ve futbolcuya bildirim, Turnuva › Haberler üstünde "Transferler · N" listesi. Serbest futbolcunun eklenmesi yalnız transfer döneminde transfer sayılır; geriye dönük kayıt yok (toplu yüklemeler transfer sanılırdı).
 - **38. Erteleme nedeni** — 2026-12-03: Hava durumu / Saha / Takım talebi / Diğer; "Maç ertelendi" ve "Ertelenen maçın yeni tarihi" bildirimleri.

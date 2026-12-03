@@ -60,6 +60,7 @@ class KeyMoment {
     this.confidence,
     required this.status,
     this.clipUrl,
+    this.clipFailed = false,
     this.storyUrl,
     this.reviewedAt,
     this.createdAt,
@@ -93,6 +94,9 @@ class KeyMoment {
   final String? confidence;
   final String status;
   final String? clipUrl;
+
+  /// MP4 üç denemede hazırlanamadı (not 44: kartta durum).
+  final bool clipFailed;
   final String? storyUrl;
   final DateTime? reviewedAt;
   final DateTime? createdAt;
@@ -120,6 +124,7 @@ class KeyMoment {
     confidence: confidence,
     status: s,
     clipUrl: clipUrl,
+    clipFailed: clipFailed,
     storyUrl: storyUrl,
     reviewedAt: s == 'pending' ? null : DateTime.now(),
     createdAt: createdAt,
@@ -158,6 +163,7 @@ class KeyMoment {
     confidence: _str(m['confidence']),
     status: _str(m['status']) ?? 'pending',
     clipUrl: _str(m['clip_url']),
+    clipFailed: m['clip_failed'] == true,
     storyUrl: _str(m['story_url']),
     reviewedAt: DateTime.tryParse('${m['reviewed_at'] ?? ''}')?.toLocal(),
     createdAt: DateTime.tryParse('${m['created_at'] ?? ''}')?.toLocal(),
@@ -304,10 +310,21 @@ class KeyMomentService {
     required String? teamId,
     required String? playerId,
     required String description,
+    int shift = 0,
   }) => _patch(m, {
     'moment_type': type,
     'team_id': teamId,
     'player_id': playerId,
     'description': description.trim().isEmpty ? null : description.trim(),
+    // Kesit kaydırıldı (not 44): MP4 sıfırlanır, bir sonraki çalışmada
+    // aynı adla yeniden hazırlanır (eskisinin üzerine yazılır).
+    if (shift != 0) ...{
+      'start_sec': (m.startSec + shift).clamp(0, 1 << 20),
+      'end_sec': (m.endSec + shift).clamp(0, 1 << 20),
+      'clip_url': null,
+      'story_url': null,
+      'clip_tries': 0,
+      'clip_error': null,
+    },
   });
 }

@@ -47,6 +47,7 @@ const _rules = <String, _Rule>{
   'AdminMediaCreditsScreen': _adminOrOwner,
   'AdminRefereesScreen': _adminOrOwner,
   'AdminPosterBackgroundScreen': _adminOrOwner,
+  'DrawLauncherScreen': _adminOrOwner,
   // Yönetim Paneli sahipleri (admin, kurucu, bölge sorumlusu).
   'AdminManageLeaguesScreen': _panel,
   'AdminManageTeamsScreen': _panel,
