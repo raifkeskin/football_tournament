@@ -4,98 +4,12 @@ Konuşmalarda "nota ekleyelim" denilen fikirler. Her madde geliştirmeden önce 
 
 ---
 
-## 1. Yaş sınırı ve yaş kontenjanı (turnuva kuralları)
-_Eklendi: 2026-10-03_
-
-- Turnuvalar genelde **35+** yaş grubunda oynanıyor. Yaş sınırı turnuva kurallarında tanımlanacak.
-- **Kontenjan kuralı:** Yaş sınırının altındaki belirli doğum yıllarından sınırlı sayıda oyuncu oynatılabilecek.
-  - Örnek: 40 yaş altı için **1989-1990-1991** doğumlu en fazla **3 oyuncu**.
-- Turnuva (sezon) ayarlarında tanımlanabilir olmalı:
-  - Alt yaş sınırı (ya da en geç doğum yılı)
-  - Kontenjan doğum yılları (aralık)
-  - Kontenjan oyuncu sayısı
-- Sistem kuralı aşan kadro eklemesini uyarmalı ya da engellemeli.
-- **Netleşecek:** Kontenjan **kadrodaki** oyuncu sayısını mı, **sahada aynı anda** oynayan oyuncu sayısını mı sınırlıyor? (Sahadaki sınır maç içi takip gerektirir.)
-- Not: 18 yaş altı oyuncu yok, bu yüzden KVKK'da veli onayı gerekmiyor.
-
-## 2. Turnuva düzenleme başvurusu ve fiyatlandırma akışı
-_Eklendi: 2026-10-03_
-
-Uygulama içinden turnuva düzenlemek isteyenler için başvuru akışı:
-
-1. **Tanıtım:** Uygulamanın neler sunduğunu anlatan kısa bir bilgilendirme.
-2. **Ücret bilgisi:** Fiyatlandırmanın nasıl işlediğine dair kısa açıklama.
-3. **Sorular:** Kullanıcıdan şu bilgiler alınır:
-   - Takım sayısı
-   - Grup sayısı
-   - Toplam oynanacak maç sayısı
-4. **Fiyat görseli:** Cevaplara göre hesaplanan fiyatlandırma görsel olarak gösterilir.
-5. **Başvuru gönderimi:** Başvuru yöneticiye iletilir (mevcut Telegram bildirimine bağlanabilir).
-6. **Turnuva Sahibi Sözleşmesi kabulü:** Başvurunun son adımında alınır (KVKK planıyla bağlantılı). Organizatör sorumluluğu, sigorta ve veri sorumlusu rolleri bu sözleşmede yer alır.
-
-- **Netleşecek:** Fiyatlandırma modeli (maç başı, takım başı, sabit paket?).
-
-## 3. Fikstür kurası (lig aşaması eşleşmeleri) — YAPILDI (2026-10-03)
-
-- Fikstür Planlama → grup seçilince **Kura** satırı. Grupta maç varsa kura çekilemez.
-- Tek maç / rövanşlı, sezon ayarındaki **Rövanşlı** anahtarından alınır.
-- Herkes herkesle; her hafta bir takım en fazla bir maç; tek sayıda takımda bay. Ev sahibi sayıları dengelenir; rövanşta ev sahibi değişir.
-- Önizleme: başlangıç haftası değiştirilebilir, **Yeniden Çek / İptal / Kaydet**. Maçlar tarih-saat belirsiz, tek istekte kaydedilir.
-- Haftalık tekrarla (2 takımlı gruplar) da Fikstür Planlama'da.
-
 ## 4. KVKK onayı olmayan oyuncunun esameye eklenmemesi (market sonrası)
 _Eklendi: 2026-10-03_
 
 - Şimdilik **uygulanmayacak**: onayı olmayan oyuncu kadroda ve esamede yer alabilir, sadece uyarı/bilgi gösterilir.
 - Uygulama markete çıkıp yeni turnuvalar açıldığında: KVKK + sağlık onayı vermemiş oyuncu **maç esamesine eklenemez**.
 - Mevcut turnuvalara geriye dönük uygulanıp uygulanmayacağı o zaman kararlaştırılacak (turnuva bazlı ayar olabilir).
-
-## 5. Bildirime dokununca ilgili sayfanın açılması (deep link) — BÜYÜK ÖLÇÜDE YAPILDI
-_Eklendi: 2026-10-03 · Güncellendi: 2026-10-18_
-
-- **Çalışıyor** (`notification_router.dart`, web + APK): maç bildirimleri (gol, canlı, sonuç, saat değişikliği, hatırlatma) → maç detayı; haber → Turnuva Sayfası Haberler (haber açık); kadro talebi, Instagram onayı, yayın uyuşmazlığı → Bekleyen Onaylar; ceza → Ceza Yönetimi.
-- **Kalan (düşük):** "haftanın fikstürü açıklandı" gibi bir bildirim henüz yok; eklenirse `fixture-<sezon>:<hafta>` türüyle Turnuva Sayfası Fikstür sekmesinin o haftası açılır. `roster-` (talebiniz onaylandı) ve `penaltyok-` bildirimleri yalnız uygulamayı açar.
-
-## 7. Sponsor bölümü — YAPILDI (2026-10-07)
-_Eklendi: 2026-10-07_
-
-- **Kararlar:** Sponsorlar **turnuvaya** bağlı (sezona değil). İki tür: **ana sponsor** ve **alt sponsor**. Alanlar: ad, logo, (isteğe bağlı) link, sıra, aktif/pasif.
-- **Yetki:** Yalnızca admin ve o turnuvanın kurucu başkanları ekler/düzenler. "Sponsor Yönetimi" kartı başkalarına (bölge sorumlusu dahil) görünmez.
-- **Gösterim:** Şimdilik **yalnızca ana sayfada**, turnuva bandının hemen altında ince beyaz şerit (taslaktaki 2. seçenek). Şerit sırayla döner: önce ana sponsorlar (birden fazla olabilir, sıralarına göre), ardından alt sponsorlar.
-- **Süreler turnuva ayarında:** Turnuva Ekle/Düzenle popup'ına "Sponsor gösterim süresi" alanı: **ana sponsor** (öneri varsayılan 8 sn) ve **alt sponsor** (öneri 4 sn) ayrı ayrı.
-- **Ayrıntılar:** Sponsor yoksa şerit hiç çıkmaz; logoya dokununca link açılır; şeritte "ANA SPONSOR" / "SPONSOR" etiketi; ekran arka plandayken dönüş durur.
-- Yan menüdeki ayrı "Sponsorlar" sayfası şimdilik **yok** (ileride istenirse taslağı hazır).
-- Mağaza beyanı değişmez (yeni kullanıcı verisi yok).
-
-## 8. Yetkisiz ekran koruması (ortak yetki kapısı)
-_Eklendi: 2026-10-07_
-
-- Tek ortak bileşen: her yönetim ekranı hangi rollerin girebileceğini söyler (ör. admin + kurucu başkan). Yetkisiz kişi ekranı görmez; "Bu ekrana erişim yetkiniz yok" kartı + Geri.
-- Deneme `app_errors` tablosuna ve Telegram'a "yetkisiz ekran denemesi: ekran, rol" diye düşer (gözden kaçan menü/düğme hemen fark edilir).
-- Veritabanı "yetkiniz yok" (RLS) dediğinde teknik mesaj yerine anlaşılır uyarı.
-- Kapsam: ~15 yönetim ekranı, tahmini yarım gün. Sponsor ekranı bu yapıyla kurulabilir.
-
-**Yapılacaklar özeti (2026-10-18):**
-1. `AccessGate(roles: [...], child: ...)` bileşeni: `AppSession` rolüne bakar; yetki yoksa ekran yerine "Bu ekrana erişim yetkiniz yok" kartı + Geri düğmesi.
-2. Her yönetim ekranının girişine sarılır (Turnuva / Takım / Lisans / Fikstür Planlama / Canlı Kura / Ceza / Haber / Sponsor / Hakem / Bekleyen Onaylar / admin panelleri). Rol listesi rol hiyerarşisine göre (admin > kurucu başkan > bölge sorumlusu > futbolcu > misafir; üst rol alttakinin yetkisini taşır, yalnız kendi turnuvası).
-3. Yetkisiz deneme `app_errors`'a `screen` + `last_role` ile yazılır, Telegram'a düşer.
-4. Ortak hata çevirisi: PostgrestException 42501 / RLS → "Bu işlem için yetkiniz yok."
-5. Veritabanı tarafı değişmez (RLS zaten asıl koruma); bu katman kullanıcı deneyimi ve erken uyarı içindir.
-
-## 9. App Store incelemesi: ekran kaydı + bilgi cevabı (iOS 1.0)
-_Eklendi: 2026-10-08_
-
-- Apple 1.0'ı **Guideline 2.1 – Information Needed** ile geri çevirdi (yeni geliştirici hesabı için ek bilgi istiyor). Kod değişikliği gerekmiyor; aynı derleme yeniden incelemeye girer.
-- **Ekran kaydı eşimin iPhone'uyla çekilecek** (gerçek cihaz + güncel iOS şart; uygulama TestFlight'tan kurulacak). Kayıt uygulamanın açılışıyla başlamalı:
-  1. Açılış → giriş ekranı
-  2. "Kayıt Ol" → talep gönderme ve "admin onayından sonra şifre gelir" mesajı
-  3. "Misafir olarak devam et" → puan durumu, fikstür, maç detayı, haberler, oyuncu/takım sayfaları
-  4. Demo hesapla giriş (5000000000 / demo2026) → profil, takım, maç, bildirimler
-  5. **Hesap silme ayrı bir test hesabıyla** (demo hesabı silinmesin!): Profil → Çıkış Yap → Hesabımı Sil → onay → giriş ekranı
-- Silme testi hesabı: **500 000 00 01 / demotest** ("Demo Test", iki demo turnuvasında kurucu başkan). Silindikten sonra tekrar gerekirse Claude aynı kimlikle (`…0000000000ab`) yeniden açabilir. Demo hesabı 2026-10-08'de yanlışlıkla silinmiş, aynı kimlikle geri açıldı.
-- Video + İngilizce cevap metni hem Resolution Center'a cevap olarak hem de App Review Information → Notes alanına eklenecek. Metinde: amaç/kitle, misafir modu + demo hesap, kayıt akışı, hesap silme yeri, herkese açık kullanıcı içeriği olmadığı (haberleri yalnızca admin girer, yorum/sohbet yok), ücretli özellik yok, dış servisler (Supabase, Firebase Hosting, YouTube, Telegram), bölge farkı yok, düzenlemeye tabi alan değil.
-- Göndermeden önce: demo hesabın rolüne bak (Apple her hesap türü için giriş bilgisi istiyor, gerekirse yönetici demo hesabı da ekle); mağazada yalnızca Türkiye seçiliyse 5. maddeyi buna göre düzelt.
-- **2026-10-08 13:43 gönderildi:** kesilmiş video (`~/Downloads/iosVideo_apple.mp4`, açılıştan kayıt talebine 2:34, sessiz) + İngilizce metin Resolution Center'a yazıldı; durum "Ready for Review".
 
 ## 10. Sezon verisini CDN'den sunmak (ölçek: binlerce eşzamanlı kullanıcı)
 _Eklendi: 2026-10-11_
@@ -134,25 +48,6 @@ _Eklendi: 2026-10-14_
   - Fotoğrafsız haber için metinden otomatik görsel üretmek de düşünülebilir.
 - **Neden ertelendi:** Turnuva sahipleri genelde doğrudan Instagram'da paylaşıyor. Bu gönderilerin Haberler'e düşmesi şimdilik yetiyor.
 
-## 15. Hakemler (maç görevlileri)
-_Eklendi: 2026-10-14_
-
-- **İstek:** Maçın 1. hakemi ve yardımcı hakemleri girilsin, maç detayında görünsün.
-- **Önerilen yapı:**
-  - Turnuvaya bağlı bir hakem listesi: ad soyad, isteğe bağlı telefon (yalnız yöneticiler görür) ve fotoğraf. Kurucu başkan kendi listesini yönetir.
-  - Maça üç alan: 1. hakem, 1. yardımcı, 2. yardımcı. 4. hakem isteğe bağlı.
-  - Yönetim menüsüne "Hakem Yönetimi" (ortak form tasarımıyla).
-  - Maç düzenleme formunda "Hakemler" bölümü: listeden seçim, listede yoksa "+ Yeni hakem".
-- **Gösterim:** Detay sekmesinin en altında "Maç Görevlileri" kartı. Hakem girilmemişse kart görünmez. Üst bant zaten dolu olduğu için oraya konmadı.
-- **Yük:** Orta (migration + yönetim ekranı + maç formu + detay kartı).
-
-## 18. Sponsor reklam haberi (kampanya) — NOT 45 İLE YAPILDI (2026-12-03); kampanya kodu + kopyala düğmesi ve şeritten kampanyaya geçiş yapılmadı
-- Sponsorlar kampanya duyurusu verebilsin; Haberler'de "REKLAM" etiketli haber olarak çıkar.
-- Örnek: "BMR Otomotiv'den %10 indirim. 1–31 Ekim tarihleri arasında INDIRIM10 koduyla gelen müşterilerimize %10 indirim uygulanacaktır."
-- Olası alanlar: sponsor (sponsorlar listesinden), başlık, metin, kampanya kodu (kopyala düğmesi), geçerlilik tarihleri (bitince otomatik kalkar), görsel.
-- Haber akışında normal haberlerden ayrışan görünüm (etiket + sponsor logosu); ana sayfa sponsor şeridine dokununca o sponsorun aktif kampanyası açılabilir.
-- Yetki: admin + kurucu başkan. Mağaza beyanlarında (reklam içeriği) güncelleme gerekebilir.
-
 ## 19. Takımsız futbolcu profili (serbest oyuncu) + videolarım — DEĞERLENDİRMEDE
 _Eklendi: 2026-10-15_
 
@@ -167,28 +62,6 @@ Hiçbir takımda kaydı olmayan kişi kendi futbolcu profilini oluşturabilsin, 
 - **Dikkat:** KVKK (boy/kilo için açık rıza + görünürlük: herkese açık / yalnız yöneticiler); Play Veri güvenliği, Apple etiketi, gizlilik sayfası güncellenmeli; 18 yaş altı ilk sürümde dışarıda (öneri); yeni tablo/kolonlar → Apple onayından sonra DB.
 - **Tahmini maliyet:** Faz 1 orta, Faz 2 düşük-orta, Faz 3 orta.
 - **Netleşecek:** Profil varsayılan görünürlüğü; 18 yaş altı; önce ekran önizlemesi (mockup) istenir mi.
-
-## 20. Instagram → Haberler: #ligmasasi etiketiyle seçmeli aktarım — CANLI (2026-10-18)
-
-Kalan: migration 20261023100000 uygulanacak, `instagram-sync` edge function deploy edilecek, web + APK yayınlanacak.
-
-
-Bugün aktarım açıksa turnuvanın Instagram hesabındaki her yeni gönderi sorulmadan haber olarak yayınlanıyor. İstek: her gönderi uygulamada görünmesin.
-
-- Açıklamada `#ligmasasi` varsa (büyük/küçük harf ve İ/ı duyarsız) → haber hemen yayınlanır; etiket haber metninden çıkarılır.
-- Etiket yoksa → haber `is_published = false` kaydedilir; kurucu başkana bildirim, Bekleyen Onaylar'da yeni "Haber" filtresi: görsel + açıklama + tarih, "Yayınla" / "Haberlere alma".
-- Değişecek yer: `supabase/functions/_shared/instagram_sync.ts` (insert), onay ekranı (`admin_pending_actions_screen.dart`), bildirim tetikleyicisi.
-- Eski sürümler etkilenmez (yayınlanmamış haber kullanıcılara görünmez).
-- Maliyet: düşük-orta.
-
-## 21. Esame kağıdını kamerayla okutma — YAPILDI (2026-10-20, 1.0.4+17)
-
-Fotoğraf yükleyerek esame okuma 2026-10-17'de yapıldı (galeriden seçme, Gemini ile okuma, kadroyla eşleştirme, onay ekranı). Sıradaki adım: aynı akışa "Kameraya okut" seçeneği.
-
-- iOS'ta `NSCameraUsageDescription` gerekir → yeni iOS derlemesi + Apple incelemesi (inceleme notuna özelliği yaz).
-- Android/web'de image_picker kamera kaynağı ek izin istemeden çalışır.
-- Turnuva ayarı: "Esame girişi: Elle / Kağıttan oku (kamera + galeri)".
-- Sonraki aşama: maç sonu kağıttaki gol / SK / KK sütunlarını okuma.
 
 ## 22. Dil seçeneği (çok dilli uygulama) — BÜYÜMEDE YAPILACAK
 
@@ -252,14 +125,6 @@ Kalıcı maliyet: sonrasında her yeni özellik iki dilde yazılır.
 Uygulamada yapılan ve panele de dokunan değişiklikler buraya yazılır. Kullanıcı "web'e uygula" deyince toplu olarak işlenir, sonra liste temizlenir. Veritabanı kuralları (RPC, tetikleyici, RLS) iki tarafa kendiliğinden yansır, buraya yazılmaz.
 - (boş)
 
-## 24. Takım sorumlusu telefonla — YAPILDI (2026-10-19)
-- Takım Yönetimi › Takım Sorumlusu: önce telefon yazılır. Telefon bir futbolcuya, hesaba ya da sahip/sorumlu davetine kayıtlıysa ad soyad kendiliğinden gelir ve değiştirilemez; kayıtlı değilse elle yazılır. Kadroda olmayan kişi de (ör. teknik sorumlu) atanabilir.
-- Veritabanı: `set_team_manager` RPC, `lookup_person_by_phone`. Telefon herkese açık `teams` tablosunda değil, `team_manager_contacts` tablosunda durur (yalnız takımı yönetebilenler okur). Ad `teams.manager_name`'de.
-- Futbolcu olmayan sorumlu bu telefonla kayıt olabilir. Hesap açılınca yetkisi kendiliğinden bağlanır.
-- Eski derlemeler futbolcu seçerek `manager_id` yazmaya devam edebilir; ad ve telefon futbolcudan doldurulur.
-- **Vazgeçildi:** ikinci yetkili (kaptan).
-- **Sonra:** kurucu başkan ve bölge sorumlusu ekleme pencerelerinde de telefonla otomatik ad.
-
 ## 25. Buton görüntüleme yetkileri veritabanında — SONRA (2026-10-25)
 - **Amaç:** Canlıdayız; biri "bu butonu göremiyorum" deyince sürüm çıkmadan veritabanından anında açıp kapatabilmek.
 - **Yetki tablosu:** buton anahtarı → onu görebilen en düşük rol. Örnek: `fikstur_video → admin`, `esame_mac_sonrasi → kurucu başkan`.
@@ -281,7 +146,7 @@ Uygulamada yapılan ve panele de dokunan değişiklikler buraya yazılır. Kulla
 - **Fotoğrafçıya sorulacak:** Drive'ında sezon boyunca yeterli yer var mı?
 - **Bağlı olduğu iş:** Drive'dan otomatik alma akışı (yayıncı gol MP4'leri ve fotoğraflar). Bu akış henüz yapılmadı; yayıncının ve fotoğrafçının cevapları bekleniyor.
 
-## 27. Maç fotoğraflarında "Bu benim" ve oyuncu galerisi — SONRAKİ SÜRÜM (2026-10-27)
+## 27. Maç fotoğraflarında "Bu benim" ve oyuncu galerisi — "BU BENİM" YILDIZI YAPILDI; OYUNCU KARTINDA GALERİ KALDI (2026-10-27)
 - **İstek:** Futbolcu maç albümünde kendisinin olduğu fotoğrafa "Bu benim" diyebilsin. İşaretlediği fotoğraflar oyuncu kartında ve profilinde "Galeri" bölümünde görünsün.
 - **Bağlam:** Ana profil fotoğrafı vesikalık olarak kalır. Galeriye ayrıca fotoğraf yüklenmez, yalnız maç albümündeki fotoğraflar işaretlenir.
 - **Açık sorular (kullanıcıyla sonra konuşulacak):**
@@ -347,6 +212,7 @@ Uygulamada yapılan ve panele de dokunan değişiklikler buraya yazılır. Kulla
 - **Veri sorumlusu şimdilik şahıs (Raif Keskin).** Şirket kurulunca DEĞİŞECEK alanlar: ticaret unvanı, MERSİS no, tescilli adres, KEP adresi, e-posta, internet sitesi (üyelik sözleşmesi + 3 aydınlatma + açık rıza + çerez metni başlıkları ve "başvuru yolu" tabloları); sözleşmedeki "Şirket" tanımı; `fan_membership_terms.dart` işletmeci bloğu; gizlilik sayfası; Play Veri güvenliği ve App Store gizlilik/satıcı bilgileri; ileride kartla ödeme için mesafeli satış ve iade metinleri.
 - **Akış:** kayıtta sözleşme + aydınlatma (zorunlu kutu) → kayıttan hemen sonra Sporcu Açık Rıza ekranı (5 ayrı seçim, işaretsiz) → sağlık beyanı turnuva/sezon kadrosuna girişte → web'de çerez bandı. Mevcut kullanıcılara uygulamaya ilk girişte yeni metinler gösterilir.
 - **Karar:** Fotoğraf/boy-kilo görünürlüğü yalnız kayıtlı kullanıcılara (misafir görmez); boy-kilo ayrıca kullanıcı izin verdiyse. Yaş kontrolü yalnız kontenjan kuralı olan turnuvalarda. Reklam çerezi yok.
+- **2026-12-03:** Bundan sonrası avukata sorulmadan bizim tarafımızda toparlanacak: metin maddeleri toplanıp kategorize edilecek, eksikler ve öneriler konuşulacak (not 8, 38 ve transfer işinden sonra).
 
 ## 34. Yönetim Paneli: takım bilgileri ve panel içi işlem — SONRA (2026-11-12)
 - **Karar (2026-11-12):** Yönetim Paneli yetkisi olan herkes için panel her açılışta doğrudan açılır ("boş mu" kontrolü ve geri dönüş yok); ana sayfaya geçiş butonla. Kart cezası, haber ve yorum onayları ana sayfadan panele taşınır, bölge sorumlusu da kendi bölgesi için ceza onayını görür. Tek bölgenin sorumlusu yalnız o bölgenin maçlarında işlem yapar; diğer bölgeleri ana sayfada görüntüler, düzenleyemez.
@@ -357,7 +223,7 @@ Uygulamada yapılan ve panele de dokunan değişiklikler buraya yazılır. Kulla
   - Cezalı oyuncusu olan takımlar, fotoğraf izni tutulan oyuncu sayısı.
 - **Not:** Takım sayıları tek toplu RPC ile sezon başına bir kez çekilip önbelleğe alınmalı (panel ilk açılışı yavaşlamasın), bölge sorumlusu yalnız kendi bölgesini görmeli, tek tek oyuncu adı yerine sayı gösterilmeli.
 
-## 35. 18 yaş altı için veli onayı — AVUKAT CEVABI BEKLENİYOR (2026-11-13)
+## 35. 18 yaş altı için veli onayı — AVUKATA SORMADAN TOPARLANACAK (2026-11-13, güncelleme 2026-12-03)
 - **İstek:** Lise turnuvaları gibi 18 yaş altı oyuncuların olduğu turnuvalarda veli onayı alınsın. Yaş, doğum tarihinden (kimlik okutulduysa oradaki tarihten) sunucuda hesaplanır.
 - **Öneri:** Veli uygulamaya kayıt olmadan SMS linki + doğrulama koduyla onaylar. Kayıtta velinin adı, yakınlığı ve telefonu girilir; veli linki açar, metni okur, kodu girer. Yedek yol: imzalı form fotoğrafı (takım sorumlusu yükler, kurucu onaylar). Veli taraftar hesabı zorunlu değil; isterse sonradan kayıt olup çocuğunu Takip Listem'e ekler.
 - **Önlemler:** Veli telefonu oyuncunun telefonuyla aynı olamaz; onay kaydında ad, yakınlık, telefon, zaman ve metin sürümü saklanır; kadroda "veli onayı bekliyor / onaylı" durumu görünür.
@@ -368,15 +234,7 @@ Uygulamada yapılan ve panele de dokunan değişiklikler buraya yazılır. Kulla
 - **Avukata soruldu (2026-11-13):** tek veli onayı fotoğraf/video ve sağlık beyanı için yeterli mi; SMS koduyla onay ispat için yeterli mi yoksa imzalı form şart mı; veli için ayrı aydınlatma metni gerekir mi.
 - **Sıra:** avukat cevabı → ekran önizlemesi ve plan → onaydan sonra kod. Mağaza beyanları (çocuk verisi) ayrıca güncellenir.
 
-## 36. Lisans Yönetimi'nde TC girişi (kimlik okutulana kadar bekleyen özet) — SONRA (2026-11-13)
-- **İstek:** Kimliğini getirmeyen ama TC'sini gönderen futbolcu için admin TC'yi Lisans Yönetimi'nden girsin; futbolcu sonra kimlik okutunca doğrulansın.
-- **Öneri:** TC düz saklanmaz; girildiği anda mevcut `_identity_hash` (HMAC-SHA256, anahtar app_private_settings'te) ile özeti alınır ve "bekleyen TC" olarak kaydedilir. Mavi tik vermez; kartta "TC girildi, kimlik bekleniyor".
-- **Kimlik okutulunca:** çipteki TC'nin özeti bekleyenle karşılaştırılır; eşleşirse doğrulama tamamlanır, eşleşmezse admine uyarı.
-- **Hemen kazanılan:** aynı TC'nin ikinci profile girilmesi engellenir; kendi kaydında eşleşme kolaylaşır. Yanlış girilen bekleyen TC admin tarafından silinebilir (görmeden).
-- **Mağaza:** TC zaten beyanlı, yeni veri türü yok. **KVKK:** aydınlatma metnine "TC'nizi turnuva yönetimi de girebilir, yalnız geri çevrilemez özet olarak saklanır" cümlesi (avukata sorulacak); "futbolcu TC'sini gönderdi" onay kutusu.
-- **Sıra:** 1.0.8 mağazaya çıktıktan sonra; önce form önizlemesi, onaydan sonra kod.
-
-## 37. Transfer ekranı, transfer kaydı ve "Transfer et" düğmesi — SONRA (2026-11-20)
+## 37. Transfer ekranı, transfer kaydı ve "Transfer et" düğmesi — ÖNİZLEME HAZIR, ONAY BEKLİYOR (2026-12-03)
 - **İstek:** İlk kadrolar verildikten sonra kadroya eklenen her oyuncu bir **transfer** olarak kaydedilsin ve bir **transfer ekranında** listelensin: nereden → nereye ve transfer tarihi. Boştaki oyuncu alındıysa "Serbest → GOP Autur" yazar; başka takımdan geldiyse "Eski takım → Yeni takım". İleride bu kayıtlar haber olarak da kullanılacak ("X, GOP Autur'a transfer oldu").
 - **"Transfer et" düğmesi (Kadroya Futbolcu Ekle):** Aynı turnuvada başka takımın kadrosundaki oyuncu, turnuvanın transfer tarihleri içindeyse listede takımıyla görünsün ve "Transfer et" düğmesi çıksın.
 - **Bugünkü sistem (2026-11-20):** Transfer dönemi kuralı hazır: `leagues.transfer_enabled` + `seasons.transfer_start_date / transfer_end_date`, kontrolü `roster_add_open()`. Ama:
@@ -385,14 +243,8 @@ Uygulamada yapılan ve panele de dokunan değişiklikler buraya yazılır. Kulla
   - `season_team_players` yalnız is_active / created_at / updated_at tutuyor; **nereden geldiği ve transfer tarihi kaydı yok**.
 - **Gerekenler:** `player_transfers` tablosu (oyuncu, sezon, eski takım — boşsa serbest, yeni takım, tarih, yapan, onaylayan); tek bir transfer RPC'si (eski kadrodan çıkar + yeni kadroya ekle + kaydı yaz, transfer dönemi kontrolüyle); listede aynı turnuvadaki oyuncular takımıyla birlikte. Takım sorumlusu yaparsa mevcut kadro talebi gibi onaya düşer; eski takımın sorumlusuna bildirim. Transfer ekranı turnuva sayfasında (sezon + tarih sırası). Yeni özellik admin kapısı arkasında.
 - **Sıra:** önce önizleme (transfer ekranı + düğme), onaydan sonra kod. Haber kartı ayrı aşama.
-
-## 38. Erteleme nedeni — SONRA (2026-11-20)
-- **İstek:** Maç ertelenirken nedeni de seçilsin: Hava durumu, Saha, Takım talebi, Diğer (isteğe bağlı; Diğer'de kısa açıklama).
-- **Nerede seçilir:** Yönetim Paneli'ndeki "Maçı Ertele" penceresi (APK 296'da kuruldu, nedensiz) ve fikstürdeki uzun basma menüsündeki erteleme. İkisi aynı seçimi kullanır.
-- **Nerede görünür:** "ERTELENEN MAÇ" etiketinin yanında (fikstür kartı, maç detayı üst bilgisi), panelde tarih bekleyen ertelenenler listesinde; ertelenen maç bildirimi yapılırsa metninde ("Maç hava durumu nedeniyle ertelendi").
-- **Gerekenler:** `matches.postpone_reason` (metin, boş olabilir) + gerekirse kısa açıklama alanı; uygulamada pencere ve gösterim (yeni derleme). Eski sürümler alanı görmez, etkilenmez.
-- **Bağlı karar (bekliyor):** ertelenen maç bildirimi. Bugün "maç saati değişti" bildirimi yalnız oynanacak maçta gidiyor; ertelenen maça ve ertelenen maça yeni tarih verilince gitmiyor. Bu sunucu işi, derleme gerektirmez.
-- **Sıra:** sonraki aylık sürüm; önce pencere önizlemesi.
+- **2026-12-03 istek:** transfer habere bağlanacak; haberde futbolcunun görseli (dekupesi varsa dekupe), nereden → nereye takımlar görsel olarak gösterilecek; haber çıksın mı çıkmasın mı **transferi yapan sorumlunun seçimi**.
+- **Önizleme:** https://claude.ai/artifact/NyPaoCTWQLjtzrsaE74Ywd — 1) Kadroya Futbolcu Ekle'de "Başka takımda · Transfer et", 2) onay penceresi + "Transfer haberi yayınlansın" anahtarı, 3) haber kartı (iki takım rengi, ortada dekupe, armalar, TRANSFER etiketi), 4) Turnuva › Transferler listesi (21 Kasım'dan beri `roster_history` kayıtlı, geçmiş hareketler de görünür). Onay bekliyor.
 
 ## 39. Basketbol — Faz 1 sürüyor, sonraki fazlar (2026-11-25)
 - **Faz 1 (sürüyor, dal `feat/basketbol`):** `leagues.sport`, `basket_season_rules` / `basket_match_meta` / `basket_match_events`, `basket_player_season_stats` görünümü; ekranlar (maç detayı, canlı giriş, puan durumu, liderler, basketbolcu kartı) + demo basketbol ligi. Kapı `basketball_enabled` (admin + `basketball_users`).
@@ -428,6 +280,7 @@ Uygulamada yapılan ve panele de dokunan değişiklikler buraya yazılır. Kulla
 - **İstisna sınırı 2026: 5,3 milyon TL** (kullanıcı teyit etti; yakın vadede aşılması beklenmiyor).
 - **Kapalı altyapı:** önce kod kurulur, kapı kapalı; açmak sürüm gerektirmez (önizleme: https://claude.ai/artifact/UZNvxuXvs79qbqVwiJPYVe). Apple ilk ürünü yeni derlemeyle incelemeye ister → demo hesabı deneme listesinde.
 - **Muhasebeciye sorulacak:** Apple/Google'a fatura gerekip gerekmediği; sınır aşılırsa ne olacağı.
+- **2026-12-03:** GİB 20/B onayı geldi; bankada özel hesap için başvuru yapılacak.
 
 ## 42. Veli hesabı: 18 yaş altı futbolcunun anketini veli cevaplasın — TASARIM AŞAMASI (2026-11-30)
 - **İstek:** Telefonu olmayan 18 yaş altı futbolcunun katılım anketini (ve izinlerini) veli kendi ana sayfasında görüp cevaplayabilsin.
@@ -442,7 +295,7 @@ Uygulamada yapılan ve panele de dokunan değişiklikler buraya yazılır. Kulla
 ## 43. Canlı kura: başka turnuvaya sunum + Instagram canlı yayını — KONUŞMA AŞAMASI (2026-11-30)
 - **İstek:** Henüz başlamamış lig için yaptığımız canlı kurayı başka bir turnuvaya sunum olarak göstermek, kurayı turnuva sahibine devretmek ve kurayı aynı anda turnuvanın Instagram hesabında canlı yayınlamak.
 - **Bugünkü durum (kod gerekmez):**
-  - Canlı kurayı yalnız admin değil, **kurucu başkan ve bölge sorumlusu** da başlatabiliyor (`create_live_draw`: `owns_league` / `owns_season`). Akış: Fikstür → **Fikstür Kurası** → **Canlı yayınla** → Başlangıç + Süre.
+  - **Düzeltme (2026-12-03):** sunucu kurucu başkan ve bölge sorumlusuna izin veriyor (`create_live_draw`: `owns_league` / `owns_season`), ama uygulamada **Fikstür Planlama yalnız admine açık**; yani kurucu bugün canlı kurayı uygulamadan başlatamıyor. Kurucuya açmak ayrı karar (yalnız Fikstür Kurası ekranını açmak yeterli olabilir). Akış: Fikstür → **Fikstür Kurası** → **Canlı yayınla** → Başlangıç + Süre.
   - Şart: sezon + grup + takımlar girili, grupta hiç maç yok. Kura bitince maçlar yazılır; Yönetim Paneli › Canlı Kuralar'dan iptal / geri alma var.
   - `get_live_draw` anon'a açık, yani kayıtsız izleyiciye web sayfası açmak için sunucu hazır. Bugün kuraya doğrudan açılan bir web linki (deep link) yok; kura uygulamada haber kartından açılıyor.
 - **Sunum yolu:** demo lige boş bir sezon/grup (ör. 8 takımlı "Sunum Kupası") açıp toplantıda canlı kurayı başlatmak; sonra Canlı Kuralar → Geri Al ile temizlemek. Gerçek turnuvada kurayı sahibi kendi hesabından başlatır.
@@ -467,18 +320,25 @@ Uygulamada yapılan ve panele de dokunan değişiklikler buraya yazılır. Kulla
   - **Faz 5 — saklama kuralı:** biten sezonda gol + onaylı an videoları kalır; pasif turnuvada 1 yıl sonra düşük kaliteye inme ya da yalnız YouTube bağlantısı (karar kullanıcıda).
   - **Faz 6 — paket bazlı kota:** ücretsiz pakette yalnız gol MP4'ü, ücretli pakette önemli anlar da ya da maç başı MP4 sınırı (gelir modeliyle, not 41).
 
-## 45. Haberlerde sponsor reklamı — YAPILDI (2026-12-03, release 627c55b; APK bekliyor)
-- **Neden bekliyor:** haftalık kullanım kotası doldu; sıfırlama 4 Aralık 22:00.
-- **Önizleme:** https://claude.ai/artifact/1gAnEzMbagCUborFY2bgfG
-- **Akış:** en üstte sabit kart, sarı bantta "SPONSORLU · REKLAM", sponsor görseli + logo + başlık + Siteye Git ("Tümü"nde de en üstte).
-- **Detay:** "Bu yazı X reklamıdır" uyarısı, Siteye Git / Ara düğmeleri, yorum ve tepki kapalı.
-- **Haber Ekle:** Sponsorlu içerik anahtarı, sponsor seçimi (Sponsor Yönetimi'nden), düğme türü + bağlantı, İlk sırada tut, yayın aralığı (bitince kendiliğinden iner).
-- **Kurallar:** turnuva başına aynı anda en çok 1 sabit sponsorlu haber; bildirim yok; görüntülenme ve tıklama sayılır.
-- **Eski sürüm:** sponsorlu haber normal duyuru gibi görünür (etiketsiz, düğmesiz).
-- **Mağaza:** Play "Reklam içerir": ilk sponsorlu haber yayına girdiği gün "Evet" yapılacak (Google sponsorlu makale / akış içi reklamı reklam sayıyor); sayım anonim olduğu için Veri güvenliği formu değişmez.
+---
 
-## 46. Turnuva fotoğrafları: kişi ve turnuva görünümü — YAPILDI (2026-12-03, release 627c55b; APK bekliyor)
-- **Önizleme:** https://claude.ai/artifact/1depxrpYrdLLbLErDmzqW9
-- **Oyuncu kartı › Fotoğraflar sekmesi:** her turnuva bir satır (fotoğraf, takım, sezon, çekim tarihi); durum Dekupe hazır / Dekupe bekliyor / Fotoğraf eksik; yetkiliye DEĞİŞTİR / ÇEK; üstte "2 / 3" sayacı; futbolcu yalnız durumu görür.
-- **Yönetim Paneli › Fotoğraf Durumu:** turnuva + sezon + bölge seçimi; Çekilmiş / Eksik / Dekupe bekliyor sayıları; takımlar eksiği çok olan üstte, ilerleme çubuğu; takıma dokununca mevcut Kadro Fotoğrafları açılır. Kurucu kendi turnuvasını, bölge sorumlusu kendi bölgesini görür.
-- **Altyapı:** `player_league_photos` (oyuncu + turnuva), `photo_targets`, dekupe tabloları hazır; yeni özet RPC'si gerekir.
+## Tamamlananlar (arşiv)
+
+Yapılan notlar ayrıntısıyla git geçmişinde; burada tek satır.
+
+- **1. Yaş sınırı ve kontenjan** — sezon ayarında yaş kuralları (`age_rules`), kontenjan bazında esame sınırı, alt yaş kategorileri (U19/U15).
+- **2. Turnuva başvurusu** — "Turnuvanı Kur" talebi → teklif → kabul → turnuvaya dönüştür. Fiyat modeli not 41'de.
+- **3. Fikstür kurası** — 2026-10-03.
+- **5. Bildirime dokununca ilgili sayfa** — çalışıyor. Küçük kalan: "haftanın fikstürü açıklandı" bildirimi yok.
+- **7. Sponsor bölümü** — 2026-10-07.
+- **8. Yetkisiz ekran koruması** — 2026-12-03: yönetim ekranı yetkisiz kişiye açılırsa kapanır + Telegram; sunucunun yetki hatası (42501) nerede yakalanırsa yakalansın hata kaydına ve Telegram'a düşer; ekranlarda yetki hatası "Bu işlem için yetkiniz yok."
+- **9. App Store 1.0 incelemesi** — tamamlandı, uygulama mağazada. Silme testi hesabı: 500 000 00 01 / demotest.
+- **15. Hakemler** — hakem listesi, maç görevlileri, toplu atama.
+- **18. Sponsor reklam haberi** — not 45 ile yapıldı. Yapılmayan: kampanya kodu + kopyala düğmesi, şeritten kampanyaya geçiş.
+- **20. Instagram → Haberler (#ligmasasi)** — 2026-10-18.
+- **21. Esame kağıdını kamerayla okutma** — 2026-10-20.
+- **24. Takım sorumlusu telefonla** — 2026-10-19. Küçük kalan: kurucu başkan ve bölge sorumlusu pencerelerinde telefonla otomatik ad.
+- **36. Lisans Yönetimi'nde TC girişi** — yapıldı (bekleyen özet, kimlik okutulunca eşleşme).
+- **38. Erteleme nedeni** — 2026-12-03: Hava durumu / Saha / Takım talebi / Diğer; "Maç ertelendi" ve "Ertelenen maçın yeni tarihi" bildirimleri.
+- **45. Haberlerde sponsor reklamı** — 2026-12-03. Play "Reklam içerir": ilk sponsorlu haber yayına girince "Evet" önerildi (karar kullanıcıda).
+- **46. Turnuva fotoğrafları: kişi ve turnuva görünümü** — 2026-12-03.
