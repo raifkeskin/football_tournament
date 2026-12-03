@@ -514,7 +514,7 @@ class _ProScoresTickerState extends State<ProScoresTicker> {
                   ),
                   Expanded(
                     child: _Marquee(
-                      child: Row(
+                      builder: (loop) => Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           // Maçlar arasında, iki maçın tam ortasında ince
@@ -529,8 +529,9 @@ class _ProScoresTickerState extends State<ProScoresTicker> {
                             ],
                             _item(m),
                           ],
-                          const SizedBox(width: _gap),
-                          _divider,
+                          // Ayraç yalnız kayarken (son maç ile kopyanın
+                          // ilk maçı arasında).
+                          if (loop) ...[const SizedBox(width: _gap), _divider],
                         ],
                       ),
                     ),
@@ -545,11 +546,12 @@ class _ProScoresTickerState extends State<ProScoresTicker> {
   }
 }
 
-/// İçerik sığmıyorsa sola doğru sürekli kayar (iki kopya yan yana).
+/// İçerik sığmıyorsa sola doğru sürekli kayar (iki kopya yan yana);
+/// sığıyorsa tek kopya durur. [builder] kayıp kaymadığını alır.
 class _Marquee extends StatefulWidget {
-  const _Marquee({required this.child});
+  const _Marquee({required this.builder});
 
-  final Widget child;
+  final Widget Function(bool loop) builder;
 
   @override
   State<_Marquee> createState() => _MarqueeState();
@@ -565,6 +567,9 @@ class _MarqueeState extends State<_Marquee>
   /// Saniyede kayma (piksel).
   static const _speed = 38.0;
 
+  /// İçerik ekrana sığmıyor: ikinci kopya çizilir ve kayar.
+  bool _loop = false;
+
   @override
   void initState() {
     super.initState();
@@ -577,7 +582,15 @@ class _MarqueeState extends State<_Marquee>
     if (!_scroll.hasClients || dt <= 0 || dt > 0.5) return;
     final w = _first.currentContext?.size?.width ?? 0;
     final view = _scroll.position.viewportDimension;
-    if (w <= view) {
+    // Tek kopyanın genişliği ölçülür; kayarken sondaki ayraç kadar uzar,
+    // eşik için kayma durumuna göre bakılır.
+    final loop = _loop ? w > view - 1 : w > view;
+    if (loop != _loop) {
+      setState(() => _loop = loop);
+      if (!loop && _scroll.offset != 0) _scroll.jumpTo(0);
+      return;
+    }
+    if (!loop) {
       if (_scroll.offset != 0) _scroll.jumpTo(0);
       return;
     }
@@ -599,7 +612,7 @@ class _MarqueeState extends State<_Marquee>
     if (still) {
       return SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        child: widget.child,
+        child: widget.builder(false),
       );
     }
     return SingleChildScrollView(
@@ -608,8 +621,8 @@ class _MarqueeState extends State<_Marquee>
       physics: const NeverScrollableScrollPhysics(),
       child: Row(
         children: [
-          KeyedSubtree(key: _first, child: widget.child),
-          widget.child,
+          KeyedSubtree(key: _first, child: widget.builder(_loop)),
+          if (_loop) widget.builder(true),
         ],
       ),
     );
