@@ -514,8 +514,28 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
     return [
       'Bulundu ${at(c)}',
       if (m.isApproved && r != null) 'Onay ${at(r, day: !sameDay)}',
-      if (m.isApproved) m.clipUrl != null ? 'MP4 hazır' : 'MP4 yok',
+      ?_clipStatus(m),
     ].join(' · ');
+  }
+
+  /// MP4 durumu (not 44): hazır / hazırlanıyor / hazırlanamadı. Üretici
+  /// onaylı ve yüksek güvenli bekleyen anları, son 21 günde ve YouTube
+  /// videosunda hazırlar.
+  String? _clipStatus(KeyMoment m) {
+    if (m.clipUrl != null) return 'MP4 hazır';
+    if (m.clipFailed) return 'MP4 hazırlanamadı';
+    final queued = m.isApproved || (m.isPending && m.confidence == 'high');
+    if (!queued) return null;
+    final c = m.createdAt;
+    final fresh =
+        c == null || DateTime.now().difference(c) < const Duration(days: 21);
+    final youtube = !m.videoId.startsWith('http');
+    return fresh && youtube ? 'MP4 hazırlanıyor' : 'MP4 yok';
+  }
+
+  String _mmss(int sec) {
+    final s = sec < 0 ? 0 : sec;
+    return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
   }
 
   /// Tür, takım, oyuncu (ya da bilinmiyor) ve açıklama tek pencerede.
@@ -543,6 +563,8 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
     String? team = m.teamId;
     String? player = m.playerId;
     final desc = TextEditingController(text: m.description ?? '');
+    // Kesit kaydırma (not 44): 5 sn adımlar; başlangıç 0'ın altına inmez.
+    var shift = 0;
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -660,6 +682,56 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
                       ],
                     ),
                   ],
+                  label('KESİT'),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '${_mmss(m.startSec + shift)} – ${_mmss(m.endSec + shift)}'
+                          '${shift == 0 ? '' : '  (${shift > 0 ? '+' : ''}$shift sn)'}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: '5 sn geri',
+                        onPressed: m.startSec + shift - 5 < 0
+                            ? null
+                            : () => set(() => shift -= 5),
+                        icon: const Icon(Icons.replay_5_rounded),
+                        color: Colors.white,
+                      ),
+                      IconButton(
+                        tooltip: '5 sn ileri',
+                        onPressed: () => set(() => shift += 5),
+                        icon: const Icon(Icons.forward_5_rounded),
+                        color: Colors.white,
+                      ),
+                      IconButton(
+                        tooltip: 'YouTube\'da önizle',
+                        onPressed: () => openYoutubeClip(
+                          ctx,
+                          videoId: m.videoId,
+                          startSec: m.startSec + shift,
+                          endSec: m.endSec + shift,
+                          title: _clipTitle(m),
+                        ),
+                        icon: const Icon(Icons.play_circle_outline_rounded),
+                        color: kAdminAccent,
+                      ),
+                    ],
+                  ),
+                  if (shift != 0)
+                    const Padding(
+                      padding: EdgeInsets.only(top: 2),
+                      child: Text(
+                        'Kaydedince MP4 yeni kesitle yeniden hazırlanır.',
+                        style: TextStyle(color: Colors.white54, fontSize: 12),
+                      ),
+                    ),
                   label('AÇIKLAMA'),
                   TextField(
                     controller: desc,
@@ -703,6 +775,7 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
         teamId: team,
         playerId: player,
         description: desc.text,
+        shift: shift,
       ),
     );
   }
