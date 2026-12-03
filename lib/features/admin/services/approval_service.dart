@@ -64,7 +64,15 @@ class PendingAction {
 
   PendingActionType? get type => PendingActionType.fromCode(actionType);
 
-  String get typeLabel => type?.label ?? actionType;
+  String get typeLabel {
+    // Transfer talebi (not 37): kadroya ekleme + transfer bayrağı.
+    if (type == PendingActionType.rosterAdd && payload['transfer'] == true) {
+      return payload['publish_news'] == true
+          ? 'Transfer · haber çıkacak'
+          : 'Transfer';
+    }
+    return type?.label ?? actionType;
+  }
 
   String? get playerId {
     final v = (payload['player_id'] ?? '').toString().trim();
