@@ -1213,6 +1213,20 @@ class SupabaseLeagueService implements ILeagueService {
   }
 
   @override
+  Future<NewsItem?> getNewsById(String id) async {
+    final rows = await _client
+        .from('news')
+        .select(
+          '$_newsColumns, seasons(league_id, leagues(name, logo_url, is_private)), '
+          'season_regions(name)',
+        )
+        .eq('id', id)
+        .limit(1);
+    if (rows.isEmpty) return null;
+    return _newsFromRow(Map<String, dynamic>.from(rows.first));
+  }
+
+  @override
   Future<void> deleteNews({required String newsId}) async {
     final id = newsId.trim();
     if (id.isEmpty) return;

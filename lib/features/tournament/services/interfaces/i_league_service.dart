@@ -118,6 +118,9 @@ abstract class ILeagueService {
 
   Future<void> deleteNews({required String newsId});
 
+  /// Tek haber (Transferler listesinden haberi açmak için).
+  Future<NewsItem?> getNewsById(String id);
+
   Stream<List<Award>> watchAwardsForLeague(String leagueId);
 
   Future<void> addAward({

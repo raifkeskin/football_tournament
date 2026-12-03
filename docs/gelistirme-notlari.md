@@ -235,18 +235,6 @@ Uygulamada yapılan ve panele de dokunan değişiklikler buraya yazılır. Kulla
 - **Avukata soruldu (2026-11-13):** tek veli onayı fotoğraf/video ve sağlık beyanı için yeterli mi; SMS koduyla onay ispat için yeterli mi yoksa imzalı form şart mı; veli için ayrı aydınlatma metni gerekir mi.
 - **Sıra:** avukat cevabı → ekran önizlemesi ve plan → onaydan sonra kod. Mağaza beyanları (çocuk verisi) ayrıca güncellenir.
 
-## 37. Transfer ekranı, transfer kaydı ve "Transfer et" düğmesi — ÖNİZLEME HAZIR, ONAY BEKLİYOR (2026-12-03)
-- **İstek:** İlk kadrolar verildikten sonra kadroya eklenen her oyuncu bir **transfer** olarak kaydedilsin ve bir **transfer ekranında** listelensin: nereden → nereye ve transfer tarihi. Boştaki oyuncu alındıysa "Serbest → GOP Autur" yazar; başka takımdan geldiyse "Eski takım → Yeni takım". İleride bu kayıtlar haber olarak da kullanılacak ("X, GOP Autur'a transfer oldu").
-- **"Transfer et" düğmesi (Kadroya Futbolcu Ekle):** Aynı turnuvada başka takımın kadrosundaki oyuncu, turnuvanın transfer tarihleri içindeyse listede takımıyla görünsün ve "Transfer et" düğmesi çıksın.
-- **Bugünkü sistem (2026-11-20):** Transfer dönemi kuralı hazır: `leagues.transfer_enabled` + `seasons.transfer_start_date / transfer_end_date`, kontrolü `roster_add_open()`. Ama:
-  - `roster_add_candidates` aynı sezonda başka takımda aktif olan oyuncuyu listeden **çıkarıyor**: transfer edilecek oyuncu bugün hiç görünmüyor.
-  - Oyuncuyu eski takımdan çıkarıp yeni takıma alan tek bir işlem yok (bugün eski takımdan çıkar + yeni takıma ekle ayrı ayrı).
-  - `season_team_players` yalnız is_active / created_at / updated_at tutuyor; **nereden geldiği ve transfer tarihi kaydı yok**.
-- **Gerekenler:** `player_transfers` tablosu (oyuncu, sezon, eski takım — boşsa serbest, yeni takım, tarih, yapan, onaylayan); tek bir transfer RPC'si (eski kadrodan çıkar + yeni kadroya ekle + kaydı yaz, transfer dönemi kontrolüyle); listede aynı turnuvadaki oyuncular takımıyla birlikte. Takım sorumlusu yaparsa mevcut kadro talebi gibi onaya düşer; eski takımın sorumlusuna bildirim. Transfer ekranı turnuva sayfasında (sezon + tarih sırası). Yeni özellik admin kapısı arkasında.
-- **Sıra:** önce önizleme (transfer ekranı + düğme), onaydan sonra kod. Haber kartı ayrı aşama.
-- **2026-12-03 istek:** transfer habere bağlanacak; haberde futbolcunun görseli (dekupesi varsa dekupe), nereden → nereye takımlar görsel olarak gösterilecek; haber çıksın mı çıkmasın mı **transferi yapan sorumlunun seçimi**.
-- **Önizleme:** https://claude.ai/artifact/NyPaoCTWQLjtzrsaE74Ywd — 1) Kadroya Futbolcu Ekle'de "Başka takımda · Transfer et", 2) onay penceresi + "Transfer haberi yayınlansın" anahtarı, 3) haber kartı (iki takım rengi, ortada dekupe, armalar, TRANSFER etiketi), 4) Turnuva › Transferler listesi (21 Kasım'dan beri `roster_history` kayıtlı, geçmiş hareketler de görünür). Onay bekliyor.
-
 ## 39. Basketbol — Faz 1 sürüyor, sonraki fazlar (2026-11-25)
 - **Faz 1 (sürüyor, dal `feat/basketbol`):** `leagues.sport`, `basket_season_rules` / `basket_match_meta` / `basket_match_events`, `basket_player_season_stats` görünümü; ekranlar (maç detayı, canlı giriş, puan durumu, liderler, basketbolcu kartı) + demo basketbol ligi. Kapı `basketball_enabled` (admin + `basketball_users`).
 - **Geri alma:** kod → `feat/basketbol` merge commit'inin tek revert'i; DB → `supabase/manual/rollback_20261125100000_basketball_base.sql`.
@@ -340,6 +328,7 @@ Yapılan notlar ayrıntısıyla git geçmişinde; burada tek satır.
 - **21. Esame kağıdını kamerayla okutma** — 2026-10-20.
 - **24. Takım sorumlusu telefonla** — 2026-10-19. Küçük kalan: kurucu başkan ve bölge sorumlusu pencerelerinde telefonla otomatik ad.
 - **36. Lisans Yönetimi'nde TC girişi** — yapıldı (bekleyen özet, kimlik okutulunca eşleşme).
+- **37. Transfer** — 2026-12-03: Kadroya Futbolcu Ekle'de "Başka takımda · Transfer Et" (yalnız ekleme açıkken), transfer penceresi + "Transfer haberi yayınlansın" (sorumlunun seçimi), takım sorumlusu → bölge sorumlusu onayı (haber onayla çıkar), dekupeli transfer haberi (iki takım rengi, armalar, TRANSFER), eski takımın sorumlusuna ve futbolcuya bildirim, Turnuva › Haberler üstünde "Transferler · N" listesi. Serbest futbolcunun eklenmesi yalnız transfer döneminde transfer sayılır; geriye dönük kayıt yok (toplu yüklemeler transfer sanılırdı).
 - **38. Erteleme nedeni** — 2026-12-03: Hava durumu / Saha / Takım talebi / Diğer; "Maç ertelendi" ve "Ertelenen maçın yeni tarihi" bildirimleri.
 - **45. Haberlerde sponsor reklamı** — 2026-12-03. Play "Reklam içerir": ilk sponsorlu haber yayına girince "Evet" önerildi (karar kullanıcıda).
 - **46. Turnuva fotoğrafları: kişi ve turnuva görünümü** — 2026-12-03.

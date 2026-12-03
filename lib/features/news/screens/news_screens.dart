@@ -21,6 +21,7 @@ import '../../tournament/models/league_extras.dart';
 import '../news_article.dart';
 import '../widgets/news_talk_widgets.dart';
 import '../widgets/sponsored_news.dart';
+import '../widgets/transfer_news.dart';
 import '../widgets/result_news_cards.dart';
 import '../week_awards.dart';
 import '../widgets/week_awards_cards.dart';
@@ -82,6 +83,7 @@ bool weekPagesOn(BuildContext context, NewsItem n) =>
 
 Future<void> openNewsDetail(BuildContext context, NewsItem item) async {
   if (item.isSponsored) return openSponsoredNews(context, item);
+  if (item.isTransfer) return openTransferNews(context, item);
   // Hafta özeti: sayfalar hazır değilse en çok yarım saniye beklenir; detay
   // ilk sayfayla açılsın, yükleme görünmesin.
   if (weekPagesOn(context, item) && !WeekResultsPages.isReady(item)) {
@@ -163,6 +165,11 @@ class NewsVisual extends StatelessWidget {
       return WeekAwardsCover(data: WeekAwards.fromJson(item.autoData!));
     }
     if (item.isPoll) return PollCover(item: item, compact: compact);
+    // Transfer: fotoğraf yerine iki takım + dekupe görseli (eski sürümler
+    // fotoğrafı görür).
+    if (item.isTransfer) {
+      return TransferNewsVisual(item: item, compact: compact);
+    }
     if (item.imageUrls.isNotEmpty) {
       // Enler / seçim kartları 4:5: geniş kapakta kırpılmasın, ortada tam
       // görünsün.

@@ -29,6 +29,7 @@ import '../models/league.dart';
 import '../models/league_format.dart';
 import 'playoff_view.dart';
 import '../models/season.dart';
+import '../../team/transfers/transfers_screen.dart';
 
 enum TournamentHubTab { standings, playoff, fixture, stats, news }
 
@@ -579,11 +580,23 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
         );
       case TournamentHubTab.news:
         return _KeepAlive(
-          child: NewsListBody(
-            key: ValueKey('nw|${season.id}|${group.regionId}'),
-            leagueId: widget.leagueId,
-            seasonId: season.id,
-            regionId: group.regionId,
+          child: Column(
+            children: [
+              // Sezonun transferleri (not 37); transfer yoksa görünmez.
+              TransfersLink(
+                key: ValueKey('tr|${season.id}'),
+                seasonId: season.id,
+                leagueName: season.name,
+              ),
+              Expanded(
+                child: NewsListBody(
+                  key: ValueKey('nw|${season.id}|${group.regionId}'),
+                  leagueId: widget.leagueId,
+                  seasonId: season.id,
+                  regionId: group.regionId,
+                ),
+              ),
+            ],
           ),
         );
     }
