@@ -9,6 +9,7 @@ import '../services/live_draw_service.dart';
 import '../utils/fixture_draw.dart';
 import 'live_draw_screen.dart';
 import '../../../core/widgets/app_date_picker.dart';
+import 'package:football_tournament/core/utils/db_error_text.dart';
 
 /// Fikstür kurası önizlemesi: kura çekilir, haftalara dağıtılmış eşleşmeler
 /// gösterilir; "Yeniden Çek" ile tekrarlanır, "Kaydet" ile maçlar tarih/saat
@@ -145,7 +146,7 @@ class _FixtureDrawScreenState extends State<FixtureDrawScreen> {
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Hata: $e'), backgroundColor: Colors.red),
+        SnackBar(content: Text('Hata: ${dbErrorText(e)}'), backgroundColor: Colors.red),
       );
     }
   }
@@ -179,7 +180,7 @@ class _FixtureDrawScreenState extends State<FixtureDrawScreen> {
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Hata: $e'), backgroundColor: Colors.red),
+        SnackBar(content: Text('Hata: ${dbErrorText(e)}'), backgroundColor: Colors.red),
       );
     }
   }

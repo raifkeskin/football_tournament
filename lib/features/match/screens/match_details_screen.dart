@@ -113,6 +113,7 @@ import '../../../core/widgets/youtube_player_page.dart'
 import '../utils/season_match_settings.dart';
 import '../../team/screens/groups_screen.dart' show StandingsView;
 import '../../../core/services/app_accent.dart';
+import 'package:football_tournament/core/utils/db_error_text.dart';
 
 // --- YARDIMCI WIDGETLAR ---
 
@@ -1175,7 +1176,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Hata: $e'), backgroundColor: Colors.redAccent),
+        SnackBar(content: Text('Hata: ${dbErrorText(e)}'), backgroundColor: Colors.redAccent),
       );
     }
   }
@@ -8841,7 +8842,7 @@ class _DetailEventTile extends StatelessWidget {
           );
       }
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Hata: $e')));
+      messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     }
   }
 }

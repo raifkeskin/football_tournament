@@ -3,6 +3,7 @@ import '../../tournament/models/league.dart';
 import '../../../core/services/app_session.dart';
 import '../../tournament/services/interfaces/i_league_service.dart';
 import '../../../core/services/service_locator.dart';
+import 'package:football_tournament/core/utils/db_error_text.dart';
 
 class AdminAddNewsScreen extends StatefulWidget {
   const AdminAddNewsScreen({super.key});
@@ -53,7 +54,7 @@ class _AdminAddNewsScreenState extends State<AdminAddNewsScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Hata: $e'), backgroundColor: Colors.red),
+        SnackBar(content: Text('Hata: ${dbErrorText(e)}'), backgroundColor: Colors.red),
       );
     } finally {
       if (mounted) setState(() => _isLoading = false);

@@ -24,6 +24,7 @@ import '../widgets/league_instagram_section.dart';
 import '../widgets/league_owners_section.dart';
 import 'package:football_tournament/core/widgets/picked_image.dart';
 import '../../sponsors/sponsor.dart';
+import 'package:football_tournament/core/utils/db_error_text.dart';
 
 class AdminManageLeaguesScreen extends StatefulWidget {
   const AdminManageLeaguesScreen({super.key});
@@ -252,7 +253,7 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
         if (isEdit) SponsorFeed.notifyChanged(league.id);
       } catch (e) {
         if (!mounted) return;
-        messenger.showSnackBar(SnackBar(content: Text('Hata: $e')));
+        messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
         if (popupContext.mounted) setPopupState(() => saving = false);
       }
     }
@@ -1652,7 +1653,7 @@ class _EditLeagueScreenState extends State<EditLeagueScreen> {
       nav.pop(true);
     } catch (e) {
       if (!mounted) return;
-      messenger.showSnackBar(SnackBar(content: Text('Hata: $e')));
+      messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
       setState(() => _isLoading = false);
     }
   }

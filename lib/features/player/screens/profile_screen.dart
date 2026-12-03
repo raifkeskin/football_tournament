@@ -18,6 +18,7 @@ import 'my_profile_view.dart';
 import '../../../core/services/image_upload_service.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../../core/widgets/photo_crop_screen.dart';
+import 'package:football_tournament/core/utils/db_error_text.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, required this.onRequestHomeTab});
@@ -584,7 +585,7 @@ class _StaffHeaderCardState extends State<_StaffHeaderCard> {
       controller.setPhotoUrl(url);
       if ((old ?? '').isNotEmpty) await upload.deleteImageByUrl(old);
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Hata: $e')));
+      messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     } finally {
       if (mounted) setState(() => _uploading = false);
     }

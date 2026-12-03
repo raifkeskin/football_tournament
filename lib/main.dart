@@ -33,6 +33,7 @@ import 'core/push/native_push.dart';
 import 'features/auth/password_input.dart';
 import 'core/push/push_service.dart';
 import 'core/services/notification_center.dart';
+import 'core/services/access_guard.dart';
 import 'features/notifications/notification_router.dart';
 
 bool _showLoginGate() {
@@ -51,6 +52,8 @@ void main() async {
   await Supabase.initialize(
     url: AppConfig.supabaseUrl,
     publishableKey: AppConfig.supabaseAnonKey,
+    // Yetki hataları (42501) nerede yakalanırsa yakalansın kayda düşer.
+    httpClient: PermissionWatchClient(),
   );
   // Arka planda canlı bağlantılar kapansın (eşzamanlı bağlantı sınırı).
   AppActivity.start();
@@ -274,6 +277,8 @@ class MyApp extends StatefulWidget {
 
 class _MyAppState extends State<MyApp> {
   late final AppSessionController _sessionController = AppSessionController();
+  // Yönetim ekranı yetki kapısı (not 8); tek örnek, her derlemede aynı.
+  late final AccessGuard _accessGuard = AccessGuard(_sessionController);
 
   void _onFont() => setState(() {});
 
@@ -350,6 +355,7 @@ class _MyAppState extends State<MyApp> {
           LeagueSwitchScope.observer,
           ScreenTrail.instance,
           KeyboardDismissObserver.instance,
+          _accessGuard,
         ],
         title: kAppName,
         debugShowCheckedModeBanner: false,

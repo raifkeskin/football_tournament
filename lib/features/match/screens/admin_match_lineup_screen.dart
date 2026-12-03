@@ -7,6 +7,7 @@ import '../services/interfaces/i_match_service.dart';
 import '../../team/services/interfaces/i_team_service.dart';
 import '../../../core/services/service_locator.dart';
 import '../../player/services/penalty_service.dart';
+import 'package:football_tournament/core/utils/db_error_text.dart';
 
 class AdminMatchLineupScreen extends StatefulWidget {
   const AdminMatchLineupScreen({
@@ -210,7 +211,7 @@ class _AdminMatchLineupScreenState extends State<AdminMatchLineupScreen>
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Hata: $e')));
+      ).showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     } finally {
       if (mounted) setState(() => _saving = false);
     }

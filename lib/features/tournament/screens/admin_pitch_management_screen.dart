@@ -15,6 +15,7 @@ import '../../../core/services/app_session.dart';
 import '../services/interfaces/i_league_service.dart';
 import '../../../core/services/service_locator.dart';
 import '../../../core/utils/reveal_search.dart';
+import 'package:football_tournament/core/utils/db_error_text.dart';
 
 class AdminPitchManagementScreen extends StatefulWidget {
   const AdminPitchManagementScreen({super.key});
@@ -429,7 +430,7 @@ class _AdminPitchManagementScreenState
         if (ctx.mounted) Navigator.pop(ctx);
         if (mounted) _snack(isEdit ? 'Saha güncellendi.' : 'Saha eklendi.');
       } catch (e) {
-        if (mounted) _snack('Hata: $e', error: true);
+        if (mounted) _snack('Hata: ${dbErrorText(e)}', error: true);
         if (ctx.mounted) setLocal(() => saving = false);
       }
     }

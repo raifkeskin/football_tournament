@@ -32,6 +32,7 @@ import '../../../core/utils/team_name.dart';
 
 import '../../../core/widgets/app_date_picker.dart';
 import '../../../core/utils/string_utils.dart';
+import 'package:football_tournament/core/utils/db_error_text.dart';
 
 /// Bir turnuva + sezon + grubun haftalık fikstürü (üstte hafta şeridi).
 /// Başlık çubuğu yok; Turnuva Sayfası'nın Fikstür sekmesinde gösterilir.
@@ -1069,7 +1070,7 @@ class _MatchCard extends StatelessWidget {
       onDataChanged();
     } catch (e) {
       messenger.showSnackBar(
-        SnackBar(content: Text('Hata: $e'), backgroundColor: Colors.redAccent),
+        SnackBar(content: Text('Hata: ${dbErrorText(e)}'), backgroundColor: Colors.redAccent),
       );
     }
   }
