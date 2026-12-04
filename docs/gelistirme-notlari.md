@@ -86,24 +86,11 @@ Uygulamada yapılan ve panele de dokunan değişiklikler buraya yazılır. Kulla
 - **Aşama A:** altyapı, ardından maç kontrolü, olay girişi, esame, Geri Al, afiş paylaşımı ve fikstür videosu.
 - **Aşama B:** kalan yönetim butonları ve admin düzenleme ekranı.
 
-## 28. Kapışma maç afişi (sorumlular karşılıklı bakışıyor) — 2026-11-06 SONRASI (2026-11-04)
-- **Hedef görünüm:** Gemini'nin tek seferde ürettiği kafa kafaya görsel (önizleme "Kafa kafaya" panosu). İki sorumlu tam yan profilde, öne eğik, gözler birbirine kilitli. Kafalar aynı boyda ve aynı göz hizasında, ama tokuşmuyor; arada VS için dar bir boşluk var. Kalıp görsel: `docs/tanitim/kapisma-kalip.jpg`.
-- **Önizleme:** https://claude.ai/artifact/APYNZqsMquAfNRMrQAH1aM (D panosu = kalıpla üretilen tekli görsellerin birleşimi).
-- **Akış (maliyetsiz yol):**
-  - Admin her sorumlu için Gemini uygulamasında iki görsel üretir: sağa bakan (afişte sol/ev sahibi) ve sola bakan (afişte sağ/deplasman). Gemini'ye önce sorumlunun fotoğrafı, sonra kalıp görsel verilir.
-  - Görseller sorumlu profilinden "Afiş fotoğrafı" olarak yüklenir. Yükleme ekranı prompt'u ve kalıp görseli kopyalanabilir şekilde sunar.
-  - Cihaz arka planı siler: iOS'ta Vision, Android'de ML Kit Subject Segmentation. Renk anahtarı (eflatun zemin) denendi ve ten gölgelerini sildi, kullanılmayacak. Webde arka plan silme yok, yükleme telefondan yapılır.
-  - Cihaz yüzü bulup standart ölçüye getirir. Yüz yüksekliği ve göz hizası sabit noktaya oturtulur, yüzün iç kenarı orta çizgiye göre konumlanır. Küçük olan büyütülür; küçültme kenarda boşluk bırakır.
-  - Yüz bulunamazsa ya da tam yan profil değilse "Görsel uygun değil, yeniden üret" uyarısı verilir.
-  - Yüklemede ince ayar: ölçek ve konum kaydırıcısı, ön izleme kalıbın üstünde gösterilir. Böylece hedef görünüm elle tam yakalanır.
-  - Ayrı tablo, herkes okuyabilir: sorumlu, yön (right/left), PNG adresi. İçinde kişisel veri yok.
-- **Afiş:**
-  - Afiş seçicide "Kapışma" seçeneği; önce yalnız admin görür. Gece stadyum zemini bir kez üretilir ve tüm afişlerde kullanılır; projektörler takım renginde boyanır.
-  - Gövdeler aşağıda karanlığa erir. Ortada VS, altta takım arması, adı ve sorumlu adı, saat bandı, Lig Masası.
-  - İki tarafta da afiş fotoğrafı yoksa seçenek görünmez. Yalnız birinde varsa diğer tarafa büyük arma gelir.
-- **Prompt (sağa bakan; sola bakan için LEFT↔RIGHT ve facing right↔left değişir):** Photo 1 = kişi, photo 2 = POSE REFERENCE. Yalnız kişi, referanstaki LEFT man'in yerinde ve pozunda: strict side profile facing right, leaning forward, chin down, intense stare. Kafa boyu referansla birebir: saçın üstü ~%20, çene ~%50 yükseklikte. Diğer yarı boş; plain dark charcoal top; flat dark grey background; neutral white rim light; no text.
-- **Dostluk (el sıkışma) afişi:** Saklanan görsellerle olmaz, eller birleşemiyor. Maç başına üretim gerekir, ~0,04 $. Sonraya kaldı; slogan "İYİ OLAN KAZANSIN".
-- **Kurallar:** Uygulama metninde "yapay zekâ" geçmez. Fotoğraf izni gizlemesi olan sorumlu için çalışmaz. Sorumludan rıza alınması gerekir (KVKK).
+## 28. Kapışma maç afişi — SADE PLAN, ÖNİZLEME HAZIR (2026-12-04)
+- **Karar (2026-12-04):** eski plan (her sorumlu için Gemini ile yan profil görseli) fazla karmaşık; baştan sade yapılacak.
+- **Kimler kapışsın:** paylaşmadan önce seçilir: iki takımın **sorumluları** ya da her takımdan **bir futbolcu**. Kişinin mevcut **dekupe** fotoğrafı kullanılır; dekupe yoksa yuvarlak fotoğraf.
+- **Tasarımlar:** 1 Kafa Kafaya (çapraz takım renkleri, karşılıklı iki kişi, ortada VS), 2 İkiye Bölünmüş (dikey iki yarı, büyük saat), 3 Kartlar (iki oyuncu kartı, mevki + gol; başlık Forvet/Kaleci Düellosu).
+- **Önizleme (telefonda resim):** https://claude.ai/artifact/Fouta83KRff1fAZEfWLXaV — tasarım seçimi bekliyor.
 
 ## 29. Maç fotoğraflarında kendini otomatik bulma (yüz eşleştirme) — FİKİR, SONRA (2026-11-04)
 - **İstek:** Futbolcunun profil fotoğrafına bakılarak maç albümlerinde kendisinin olduğu fotoğraflar otomatik bulunsun ("Bunlar sen olabilirsin").
@@ -146,14 +133,11 @@ Uygulamada yapılan ve panele de dokunan değişiklikler buraya yazılır. Kulla
 - **2026-12-03:** Bundan sonrası avukata sorulmadan bizim tarafımızda toparlanacak: metin maddeleri toplanıp kategorize edilecek, eksikler ve öneriler konuşulacak (not 8, 38 ve transfer işinden sonra).
 - **Toparlama dosyası:** `docs/hukuk/toparlama.md` — A) bizim kararlarımız (12 madde, öneriyle), B) uygulama boşlukları (8), C) şirket kurulunca değişecekler; sıra önerisi.
 
-## 34. Yönetim Paneli: takım bilgileri ve panel içi işlem — SONRA (2026-11-12)
-- **Karar (2026-11-12):** Yönetim Paneli yetkisi olan herkes için panel her açılışta doğrudan açılır ("boş mu" kontrolü ve geri dönüş yok); ana sayfaya geçiş butonla. Kart cezası, haber ve yorum onayları ana sayfadan panele taşınır, bölge sorumlusu da kendi bölgesi için ceza onayını görür. Tek bölgenin sorumlusu yalnız o bölgenin maçlarında işlem yapar; diğer bölgeleri ana sayfada görüntüler, düzenleyemez.
-- **Şimdilik yapılmayacak (bekletilenler):**
-  - Panel içinde onay/işlem yapma: bekleyen onay satırları yalnız sayı gösterir, dokununca mevcut ekrana gider.
-  - Takım bilgileri: takım başına oyuncu sayısı, mavi tikli / turuncu tikli / tiksiz sayıları, kadro asgarisinin altındaki ve kadrosuz takımlar.
-  - Sağlık/KVKK onayı: takım başına onay vermeyen oyuncu sayısı (`consent_status`, `consent_type` hazır). Esame engeli pazar lansmanına kadar ertelenmişti; yalnız bilgi olarak gösterilir.
-  - Cezalı oyuncusu olan takımlar, fotoğraf izni tutulan oyuncu sayısı.
-- **Not:** Takım sayıları tek toplu RPC ile sezon başına bir kez çekilip önbelleğe alınmalı (panel ilk açılışı yavaşlamasın), bölge sorumlusu yalnız kendi bölgesini görmeli, tek tek oyuncu adı yerine sayı gösterilmeli.
+## 34. Yönetim Paneli: Takım Özeti (grafikli) — ÖNİZLEME HAZIR (2026-12-04)
+- **İstek:** takım takım eksikler grafikle: uygulamada olan, kimliği doğrulanan (mavi/turuncu tik), sağlık/KVKK onayı, fotoğraf izni; kadrosu asgarinin altında / kadrosuz takımlar, cezalı sayısı.
+- **Görünüm:** turnuva geneli 4 halka; takımlar eksiği çok olan üstte (4 küçük çubuk); takım detayında 4 çubuk + "Listeyi gör" (isimler yalnız takım sorumlusu, kurucu, bölge sorumlusu) + uygulamada olmayanlara WhatsApp daveti.
+- **Teknik:** sayılar sezon başına tek sorgu; bölge sorumlusu kendi bölgesini görür.
+- **Önizleme:** https://claude.ai/artifact/Fouta83KRff1fAZEfWLXaV (ikinci bölüm) — onay bekliyor.
 
 ## 35. 18 yaş altı için veli onayı — AVUKATA SORMADAN TOPARLANACAK (2026-11-13, güncelleme 2026-12-03)
 - **İstek:** Lise turnuvaları gibi 18 yaş altı oyuncuların olduğu turnuvalarda veli onayı alınsın. Yaş, doğum tarihinden (kimlik okutulduysa oradaki tarihten) sunucuda hesaplanır.
