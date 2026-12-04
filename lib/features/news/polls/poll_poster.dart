@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../core/services/poster_consent.dart';
 
 import '../../../core/utils/string_utils.dart';
 import '../../../core/utils/team_colors.dart';
@@ -181,7 +182,9 @@ class PollPoster extends StatelessWidget {
       ),
       child: Text(o.initials, style: _cond(s * 0.36)),
     );
-    if (o.photo.isNotEmpty && data.type != PollType.team) {
+    if (o.photo.isNotEmpty &&
+        PosterConsent.ok(o.photo) &&
+        data.type != PollType.team) {
       final img = Image.network(
         o.photo,
         width: s,
@@ -219,7 +222,10 @@ class PollPoster extends StatelessWidget {
     final key = tally.leader!;
     final o = _opt(key);
     final pct = tally.percents[key] ?? 0;
-    final hasPhoto = o.photo.isNotEmpty && data.type != PollType.team;
+    final hasPhoto =
+        o.photo.isNotEmpty &&
+        PosterConsent.ok(o.photo) &&
+        data.type != PollType.team;
     final heroH = post ? 70 * u : 100 * u;
     return Stack(
       children: [

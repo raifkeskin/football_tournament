@@ -32,7 +32,7 @@ Aktarım
 • Turnuva yetkilileri: yorumların onayı ve yönetimi, turnuva başvuruları.
 • Uygulama kullanıcıları ve ziyaretçiler: herkese açık yorumlarınız (adınız ve takımınızla).
 • Yurt içindeki hizmet sağlayıcı: İletiMerkezi (SMS doğrulama kodu).
-• Yurt dışındaki hizmet sağlayıcılar: Supabase (AB – Frankfurt; veritabanı, dosya ve sunucu işlemleri); Google Firebase (bildirim ve web barındırma); Telegram (yönetici bildirimleri: yeni hesap ve talepler). Yurt dışına aktarım KVKK m.9 kapsamında, hizmet sağlayıcılarla yapılan sözleşmeler ve uygun güvenceler çerçevesinde yapılır; bu aktarımlar için açık rızanıza dayanılmaz.
+• Yurt dışındaki hizmet sağlayıcılar: Supabase (AB – Frankfurt; veritabanı, dosya ve sunucu işlemleri); Google Firebase (bildirim ve web barındırma); Telegram (yönetici bildirimleri: yeni hesap ve talepler). Yurt dışındaki sağlayıcılara aktarım KVKK m.9 kapsamında, yalnızca bu amaçlarla ve hizmetin gerektirdiği ölçüde yapılır.
 • Yetkili kamu kurum ve kuruluşları ile yargı mercileri: hukuken geçerli talepler. Dayanak: m.5/2-ç.
 
 Saklama süreleri

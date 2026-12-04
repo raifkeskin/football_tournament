@@ -1,4 +1,5 @@
 import 'dart:convert';
+import '../../../core/services/poster_consent.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -77,11 +78,15 @@ class KapismaPerson {
         if (p != null) portraits[f] = p;
       }
     }
+    // Sosyal medya ve tanıtım izni yoksa fotoğraf da üretilmiş kafa kafaya
+    // görsel de kullanılmaz.
+    final photo = (r['photo_url'] ?? '').toString().trim();
+    if (!PosterConsent.ok(photo)) portraits.clear();
     return KapismaPerson(
       playerId: (r['player_id'] ?? '').toString(),
       teamId: (r['team_id'] ?? '').toString(),
       name: (r['name'] ?? '').toString().trim(),
-      photoUrl: (r['photo_url'] ?? '').toString().trim(),
+      photoUrl: PosterConsent.of(photo),
       manager: r['manager'] == true,
       portraits: portraits,
     );
@@ -165,6 +170,7 @@ class KapismaService {
     required String homeTeamId,
     required String awayTeamId,
   }) async {
+    await PosterConsent.ensureLoaded();
     try {
       final db = Supabase.instance.client;
       final results = await Future.wait([

@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../core/services/poster_consent.dart';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -91,7 +92,10 @@ Future<bool?> showPosterPreview({
   String Function()? fileNameOf,
   Future<void> Function(BuildContext context, Uint8List png)? instagramPost,
   double minZoom = 1,
-}) {
+}) async {
+  // Afişlerde sosyal medya / tanıtım izni (en çok 10 dk önceki liste).
+  await PosterConsent.ensureLoaded();
+  if (!context.mounted) return null;
   return showDialog<bool>(
     context: context,
     builder: (_) => _PosterPreviewDialog(
@@ -99,8 +103,13 @@ Future<bool?> showPosterPreview({
       controls: controls,
       poster: poster,
       photoPoster: photoPoster,
-      photoUrl: photoUrl,
-      photoChoices: photoChoices,
+      // Sosyal medya ve tanıtım izni olmayan futbolcunun fotoğrafı afişe
+      // girmez.
+      photoUrl: PosterConsent.ok(photoUrl) ? photoUrl : null,
+      photoChoices: [
+        for (final u in photoChoices)
+          if (PosterConsent.ok(u)) u,
+      ],
       choicesTitle: choicesTitle,
       fileName: fileName,
       imageUrls: imageUrls,
