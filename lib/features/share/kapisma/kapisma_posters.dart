@@ -954,6 +954,7 @@ class _KapismaControlsState extends State<KapismaControls> {
         por != null &&
         por.canRedo &&
         pick.data.canMake &&
+        pick.data.aiOn &&
         KapismaService.canCut &&
         !pick.busy;
     final facing = pick.facingFor(home);
@@ -1144,6 +1145,7 @@ class _KapismaControlsState extends State<KapismaControls> {
       if (!pick.frontal &&
           pick.missingProfile.isNotEmpty &&
           pick.data.canMake &&
+          pick.data.aiOn &&
           KapismaService.canCut)
         Padding(
           padding: const EdgeInsets.only(top: 6),

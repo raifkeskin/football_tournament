@@ -362,6 +362,15 @@ Deno.serve(async (req) => {
   if (league?.status === "passive" || league?.is_active === false) {
     return json({ error: "Pasif turnuvada görsel hazırlanmaz." }, 403);
   }
+  // Paket / sezon ayarı / biten sezon / sezonun aylık sınırı.
+  const { data: gate } = await admin.rpc("season_ai_check", {
+    p_season_id: check.season_id,
+    p_feature: "h2h",
+    p_cost: WORST_COST,
+  });
+  if (gate && gate.ok === false) {
+    return json({ error: String(gate.message ?? "Bu turnuvada kapalı.") }, 403);
+  }
   const monthlyH2h = Number(conf.ai_h2h_monthly_usd) > 0 ? Number(conf.ai_h2h_monthly_usd) : 2;
   const monthlyAll = Number(conf.ai_clip_monthly_usd) > 0 ? Number(conf.ai_clip_monthly_usd) : 5;
   const [spentH2h, spentAll] = await Promise.all([spentThisMonth("h2h"), spentThisMonth()]);

@@ -36,6 +36,7 @@ const _rules = <String, _Rule>{
   'AdminPitchManagementScreen': _admin,
   'AdminIdentityScreen': _admin,
   'AdminAiScreen': _admin,
+  'AiPackagesScreen': _admin,
   'AdminStatsScreen': _admin,
   'AdminCutoutPendingScreen': _admin,
   'AdminFanLinksScreen': _admin,

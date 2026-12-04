@@ -56,14 +56,32 @@ export async function refreshUsdTry(admin: any): Promise<void> {
 export async function seasonAiEnabled(
   admin: any,
   seasonId: string,
-  feature: "esame" | "clips",
+  feature: "esame" | "clips" | "news" | "h2h",
+  cost = 0,
 ): Promise<boolean> {
-  const col = feature === "esame" ? "ai_esame_enabled" : "ai_clips_enabled";
+  const col = feature === "esame"
+    ? "ai_esame_enabled"
+    : feature === "clips"
+    ? "ai_clips_enabled"
+    : null;
   const { data } = await admin.from("seasons")
-    .select(`${col}, leagues(status, is_active)`)
+    .select(col ? `${col}, leagues(status, is_active)` : "leagues(status, is_active)")
     .eq("id", seasonId).maybeSingle();
   // Pasif turnuvada yapay zekâ işlemleri çalışmaz.
   const league = data?.leagues;
   if (league?.status === "passive" || league?.is_active === false) return false;
-  return data?.[col] !== false;
+  if (col && data?.[col] === false) return false;
+  // Paket / sezon ayarı (Açık-Kapalı) / biten sezon / sezonun aylık sınırı
+  // (season_ai_check). Okunamazsa eski davranış sürer.
+  try {
+    const { data: chk, error } = await admin.rpc("season_ai_check", {
+      p_season_id: seasonId,
+      p_feature: feature,
+      p_cost: cost,
+    });
+    if (!error && chk && chk.ok === false) return false;
+  } catch (_) {
+    // yok say
+  }
+  return true;
 }

@@ -9372,6 +9372,7 @@ Future<MatchDuoChoices> _matchDuoChoices(MatchModel m) async {
     () async {
       kapisma = await KapismaService.load(
         matchId: m.id,
+        seasonId: m.seasonId,
         homeTeamId: m.homeTeamId,
         awayTeamId: m.awayTeamId,
       );
