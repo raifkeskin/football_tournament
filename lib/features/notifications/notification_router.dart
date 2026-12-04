@@ -72,6 +72,15 @@ class NotificationRouter {
 
   /// Maç Masası (yonetim.ligmasasi.com/masa): yetkisi olana geniş ekranda.
   static Future<void> _openDesk(BuildContext context) async {
+    // /masa: masa hemen açılır (ana sayfa görünmesin); yetkisi olmayana masa
+    // "Yönetebildiğiniz turnuva yok" der.
+    if (MatchDeskScreen.webEntry) {
+      await MatchDeskScreen.open(
+        context,
+        leagueId: ActiveTournament.currentLeagueId.value,
+      );
+      return;
+    }
     // Girişten hemen sonra roller yükleniyor olabilir: kısa bir süre beklenir.
     final ctl = AppSession.of(context);
     for (var i = 0; i < 25 && ctl.value.isLoading; i++) {
