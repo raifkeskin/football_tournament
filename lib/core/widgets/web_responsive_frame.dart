@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'app_name_band.dart';
+
 class WebResponsiveFrame extends StatelessWidget {
   const WebResponsiveFrame({
     super.key,
@@ -22,15 +24,25 @@ class WebResponsiveFrame extends StatelessWidget {
     if (!kIsWeb) return child;
 
     final width = MediaQuery.sizeOf(context).width;
-    final showSideBorders = width > maxContentWidth;
     final contentColor =
         contentBackgroundColor ?? Theme.of(context).scaffoldBackgroundColor;
 
+    // Maç Masası ve tam ekran saha dar sütun yerine tüm pencereyi kullanır.
+    return ValueListenableBuilder<bool>(
+      valueListenable: LeagueSwitchScope.webWide,
+      builder: (context, wide, _) {
+        final maxW = wide ? double.infinity : maxContentWidth;
+        return _frame(width > maxW, maxW, contentColor);
+      },
+    );
+  }
+
+  Widget _frame(bool showSideBorders, double maxW, Color contentColor) {
     return ColoredBox(
       color: backgroundColor,
       child: Center(
         child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: maxContentWidth),
+          constraints: BoxConstraints(maxWidth: maxW),
           child: DecoratedBox(
             decoration: BoxDecoration(
               border: showSideBorders
