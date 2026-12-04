@@ -24,6 +24,7 @@ import '../videos/videos.dart';
 import '../home/widgets/overdue_results_banner.dart';
 import '../home/widgets/unassigned_referees_banner.dart';
 import 'bulk_assign_screen.dart';
+import 'match_desk_screen.dart';
 import '../home/widgets/unscheduled_matches_banner.dart';
 import '../identity/ibraz_pending_screen.dart';
 import '../news/screens/week_awards_screen.dart';
@@ -411,6 +412,42 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
   bool get _bulkOn =>
       AppSession.of(context).value.isAdmin ||
       AppSettings.bulkAssignEnabled.value;
+
+  /// Geniş ekranda (tablet / bilgisayar): Maç Masası'na geçiş şeridi.
+  Widget _deskStrip() => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Material(
+      color: _green.withValues(alpha: 0.14),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: _green.withValues(alpha: 0.45)),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => MatchDeskScreen.open(context, leagueId: _scope?.leagueId),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          child: Row(
+            children: [
+              Icon(Icons.space_dashboard_rounded, color: _greenText, size: 20),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text(
+                  'Maç Masası · canlı maç, saha ve maç akışı tek ekranda',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13.5,
+                  ),
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: _greenText),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 
   Future<void> _loadMatches() async {
     _loadIbraz();
@@ -1190,6 +1227,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                     child: ListView(
                       padding: const EdgeInsets.fromLTRB(14, 10, 14, 32),
                       children: [
+                        if (MatchDeskScreen.fits(context)) _deskStrip(),
                         _tabs(
                           pre.length,
                           live.length,

@@ -82,6 +82,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .side .sep { height: 1px; background: var(--line); margin: 10px 4px; }
 .side .foot { margin-top: auto; color: var(--muted); font-size: 12.5px; padding: 0 8px; display: grid; gap: 6px; }
 .side .foot button { background: none; border: 0; padding: 0; color: var(--danger); font-weight: 700; text-align: left; }
+.side .foot a.desk { display: block; padding: 10px 12px; margin: 0 -4px 8px; border-radius: 10px; background: rgba(16,185,129,.14); color: var(--fg); font-weight: 800; text-decoration: none; }
+.side .foot a.desk span { display: block; color: var(--muted); font-weight: 600; font-size: 12px; margin-top: 2px; }
 
 /* ---- Üst bant (seçili turnuvanın rengi) ---- */
 .main { min-width: 0; display: flex; flex-direction: column; }
@@ -777,7 +779,8 @@ button.tile:hover { border-color: #33476e; }
     root.innerHTML =
       '<div class="app"><nav class="side" aria-label="Menü">' +
       '<div class="brand"><img src="/logo-lm.png" alt=""><b>LİG MASASI</b></div>' + nav +
-      '<div class="foot">' + (who ? '<span>' + esc(who) + '</span>' : '') + '<button id="lo">Çıkış yap</button></div>' +
+      '<div class="foot"><a class="desk" href="/masa">Yeni: Maç Masası ›<span>Canlı maç sahada, tek ekranda</span></a>' +
+      (who ? '<span>' + esc(who) + '</span>' : '') + '<button id="lo">Çıkış yap</button></div>' +
       '</nav><div class="main"><header class="top" id="top"></header><main class="content" id="content"></main></div></div>';
     Array.prototype.forEach.call(root.querySelectorAll('.nav-btn'), function (b) {
       b.onclick = function () { go(b.getAttribute('data-view')); };

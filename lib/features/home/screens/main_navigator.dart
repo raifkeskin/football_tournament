@@ -46,6 +46,7 @@ import '../../tournament/regulations/regulations_screen.dart';
 import '../../videos/video_sections.dart';
 import '../../videos/videos.dart';
 import '../../admin_panel/admin_panel_screen.dart';
+import '../../admin_panel/match_desk_screen.dart';
 import '../../invite/invite_friend.dart';
 import '../../../core/services/menu_v2.dart';
 import '../../../core/utils/string_utils.dart';
@@ -335,6 +336,19 @@ class _MainNavigatorState extends State<MainNavigator> {
               ? () {
                   Navigator.of(context).pop(); // çekmeceyi kapat
                   AdminPanelScreen.open(
+                    this.context,
+                    leagueId: ActiveTournament.currentLeagueId.value,
+                  );
+                }
+              : null,
+          // Maç Masası: geniş ekranda (tablet / bilgisayar) panel yetkisi
+          // olanlara.
+          onMatchDesk:
+              AdminPanelAccess.visible(session.value) &&
+                  MatchDeskScreen.fits(context)
+              ? () {
+                  Navigator.of(context).pop(); // çekmeceyi kapat
+                  MatchDeskScreen.open(
                     this.context,
                     leagueId: ActiveTournament.currentLeagueId.value,
                   );
@@ -660,6 +674,7 @@ class _MenuDrawer extends StatelessWidget {
     this.v2 = false,
     this.onPickLeague,
     this.onAdminPanel,
+    this.onMatchDesk,
     this.onSportSwitched,
   });
 
@@ -673,6 +688,9 @@ class _MenuDrawer extends StatelessWidget {
 
   /// Yönetim Paneli (yetkisi yoksa null).
   final VoidCallback? onAdminPanel;
+
+  /// Maç Masası (geniş ekranda panel yetkisi olana; değilse null).
+  final VoidCallback? onMatchDesk;
 
   final int activeIndex;
   final AppSessionState session;
@@ -1017,6 +1035,10 @@ class _MenuDrawer extends StatelessWidget {
                         const SizedBox(height: 10),
                         _panelButton(accent, sum?.live ?? 0),
                       ],
+                      if (onMatchDesk != null) ...[
+                        const SizedBox(height: 8),
+                        _deskButton(accent),
+                      ],
                       // Takım sorumlusu: TAKIMIM başlığı + takım düğmeleri
                       // (paneli olanlarda panelin altında).
                       if (loggedIn && MyTeamMenuSection.visible(session))
@@ -1312,6 +1334,47 @@ class _MenuDrawer extends StatelessWidget {
         const SizedBox(width: 6),
         box('${s.goals}', 'GOL'),
       ],
+    );
+  }
+
+  /// Maç Masası: canlı maç, saha ve maç akışı tek ekranda (geniş ekran).
+  Widget _deskButton(Color accent) {
+    return Material(
+      color: accent.withValues(alpha: 0.16),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: accent.withValues(alpha: 0.55)),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onMatchDesk,
+        child: const Padding(
+          padding: EdgeInsets.fromLTRB(12, 10, 8, 10),
+          child: Row(
+            children: [
+              Icon(
+                Icons.space_dashboard_rounded,
+                color: Colors.white,
+                size: 20,
+              ),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Maç Masası',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: Colors.white),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
