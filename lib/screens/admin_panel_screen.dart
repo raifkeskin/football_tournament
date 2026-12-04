@@ -27,6 +27,7 @@ import '../features/referees/referee_service.dart';
 import '../features/pro_scores/pro_leagues_admin_screen.dart';
 import '../features/team/photos/league_photos_overview.dart';
 import '../features/match/screens/draw_launcher_screen.dart';
+import '../features/admin_panel/team_summary_screen.dart';
 
 /// Yönetim paneli. Admin tüm kartları görür; kurucu başkan ve bölge
 /// sorumlusu yalnızca yetkili oldukları kartları (veriler ekranlarda kendi
@@ -296,6 +297,14 @@ class AdminPanelWidget extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Column(
               children: [
+                // Not 34: takım takım eksikler (grafikli).
+                _buildSmallActionTile(
+                  context,
+                  'Takım Özeti',
+                  Icons.insights_rounded,
+                  () => TeamSummaryScreen.open(context),
+                ),
+                const SizedBox(height: 8),
                 // Turnuva fotoğrafları: admin, kurucu, bölge sorumlusu.
                 _buildSmallActionTile(
                   context,
