@@ -14,12 +14,12 @@ cp -R site/. build/site/
 
 # Paylaşılan linkler (haber, katılım, maç önü) ve mağaza/hukuk sayfaları
 # ana adreste kalır; eski sürümlerin linkleri bozulmaz.
-for f in haber katilim indir teklif sozlesme kosullar gizlilik cerez destek hesap-silme instagram-baglandi; do
+for f in haber p katilim indir teklif sozlesme kosullar gizlilik cerez destek hesap-silme instagram-baglandi; do
   cp "build/web/$f.html" build/site/
 done
 cp -R build/web/mac-onu build/site/
 cp -R web/.well-known build/site/
 cp -R web/icons build/site/
-cp web/logo-lm.png web/favicon.png web/og-indir.jpg build/site/
+cp web/logo-lm.png web/favicon.png web/og-indir.jpg web/og-davet.jpg build/site/
 
 echo "==> build/site hazır ($(find build/site -type f | wc -l | tr -d ' ') dosya)"

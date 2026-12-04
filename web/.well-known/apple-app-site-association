@@ -5,11 +5,12 @@
       {
         "appID": "P3ZTCQ2236.com.ligmasasi.app",
         "appIDs": ["P3ZTCQ2236.com.ligmasasi.app"],
-        "paths": ["/katilim/mac", "/katilim/mac/*", "/haber/*"],
+        "paths": ["/katilim/mac", "/katilim/mac/*", "/haber/*", "/p/*"],
         "components": [
           { "/": "/katilim/mac" },
           { "/": "/katilim/mac/*" },
-          { "/": "/haber/*" }
+          { "/": "/haber/*" },
+          { "/": "/p/*" }
         ]
       }
     ]
