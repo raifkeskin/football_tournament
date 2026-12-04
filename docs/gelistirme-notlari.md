@@ -86,12 +86,6 @@ Uygulamada yapılan ve panele de dokunan değişiklikler buraya yazılır. Kulla
 - **Aşama A:** altyapı, ardından maç kontrolü, olay girişi, esame, Geri Al, afiş paylaşımı ve fikstür videosu.
 - **Aşama B:** kalan yönetim butonları ve admin düzenleme ekranı.
 
-## 28. Kapışma maç afişi — SADE PLAN, ÖNİZLEME HAZIR (2026-12-04)
-- **Karar (2026-12-04):** eski plan (her sorumlu için Gemini ile yan profil görseli) fazla karmaşık; baştan sade yapılacak.
-- **Kimler kapışsın:** paylaşmadan önce seçilir: iki takımın **sorumluları** ya da her takımdan **bir futbolcu**. Kişinin mevcut **dekupe** fotoğrafı kullanılır; dekupe yoksa yuvarlak fotoğraf.
-- **Tasarımlar:** 1 Kafa Kafaya (çapraz takım renkleri, karşılıklı iki kişi, ortada VS), 2 İkiye Bölünmüş (dikey iki yarı, büyük saat), 3 Kartlar (iki oyuncu kartı, mevki + gol; başlık Forvet/Kaleci Düellosu).
-- **Önizleme (telefonda resim):** https://claude.ai/artifact/Fouta83KRff1fAZEfWLXaV — tasarım seçimi bekliyor.
-
 ## 29. Maç fotoğraflarında kendini otomatik bulma (yüz eşleştirme) — FİKİR, SONRA (2026-11-04)
 - **İstek:** Futbolcunun profil fotoğrafına bakılarak maç albümlerinde kendisinin olduğu fotoğraflar otomatik bulunsun ("Bunlar sen olabilirsin").
 - **Şu an yapılan:** Futbolcu fotoğrafı elle yıldızlıyor ("Bu benim", `player_photo_stars`). Sezon afişinde bu fotoğraflar arasından seçim yapılıyor.

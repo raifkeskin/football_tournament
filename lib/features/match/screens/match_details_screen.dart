@@ -53,6 +53,7 @@ import '../../sponsors/sponsor.dart';
 import '../../share/player_season_poster.dart';
 import '../../share/lineup_poster.dart';
 import '../../share/match_poster.dart';
+import '../../share/kapisma/kapisma_service.dart';
 import '../../share/match_duo_posters.dart' show DuoPhotoChoice;
 import '../../share/match_poster_designs.dart';
 import '../insights/insight_widgets.dart';
@@ -9366,7 +9367,15 @@ Future<MatchDuoChoices> _matchDuoChoices(MatchModel m) async {
   final team = {for (final id in ids) id: <(String, String, DuoPhotoChoice)>[]};
   final solo = {for (final id in ids) id: <DuoPhotoChoice>[]};
   final people = {for (final id in ids) id: <DuoPhotoChoice>[]};
+  KapismaData? kapisma;
   await Future.wait([
+    () async {
+      kapisma = await KapismaService.load(
+        matchId: m.id,
+        homeTeamId: m.homeTeamId,
+        awayTeamId: m.awayTeamId,
+      );
+    }(),
     () async {
       try {
         final rows = await db
@@ -9467,6 +9476,7 @@ Future<MatchDuoChoices> _matchDuoChoices(MatchModel m) async {
     teamAway: teamOf(m.awayTeamId),
     soloHome: soloOf(m.homeTeamId),
     soloAway: soloOf(m.awayTeamId),
+    kapisma: kapisma,
   );
 }
 

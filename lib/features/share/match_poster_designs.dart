@@ -12,6 +12,8 @@ import '../../core/utils/team_name.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
 import '../sponsors/sponsor.dart';
+import 'kapisma/kapisma_posters.dart';
+import 'kapisma/kapisma_service.dart';
 import 'match_duo_posters.dart';
 import 'poster_background.dart';
 import 'poster_design_dropdown.dart';
@@ -2070,7 +2072,12 @@ class MatchDuoChoices {
     this.teamAway = const [],
     this.soloHome = const [],
     this.soloAway = const [],
+    this.kapisma,
   });
+
+  /// Kapışma afişinin kişileri (sorumlular + fotoğraflı oyuncular) ve
+  /// hazır kafa kafaya görselleri; yetki yoksa null.
+  final KapismaData? kapisma;
 
   /// Takım fotoğrafları, en yeni maçınki başta.
   final List<DuoPhotoChoice> teamHome;
@@ -2088,7 +2095,11 @@ enum _DayDesign {
   team('Takım', 'Tek takım + slogan', false),
   managers('Sorumlular', 'İki takım sorumlusu', false),
   stack('Üst / Alt', 'İki takım fotoğrafı', true),
-  split('Çapraz Bölünme', 'İki tekli fotoğraf', true);
+  split('Çapraz Bölünme', 'İki tekli fotoğraf', true),
+  kapisma('Kapışma', 'Kafa kafaya · çapraz', true),
+  kapismaHalves('Kapışma Dikey', 'Kafa kafaya · iki yarı', true);
+
+  bool get isKapisma => this == kapisma || this == kapismaHalves;
 
   const _DayDesign(this.label, this.subtitle, this.photo);
 
@@ -2126,6 +2137,13 @@ Future<void> _showMatchDayDialog({
   if (initial == _DayDesign.managers && !managersEnabled) {
     initial = _DayDesign.cross;
   }
+  // Kapışma: görsel hazırlayabilen (maçı paylaşabilen) ve iki takımdan en
+  // az birinde fotoğraflı kişi olan.
+  final kap = duo.kapisma;
+  final kapPick = kap != null && kap.canMake && !kap.isEmpty
+      ? KapismaPick(kap)
+      : null;
+  if (initial.isKapisma && kapPick == null) initial = _DayDesign.cross;
   final slogan = await _savedSlogan(info.home);
   if (!context.mounted) return;
 
@@ -2164,6 +2182,11 @@ Future<void> _showMatchDayDialog({
     _DayDesign.managers => ManagersPoster(info: info),
     _DayDesign.stack => DuoStackPoster(info: info, photos: teamPhotos),
     _DayDesign.split => DuoSplitPoster(info: info, photos: soloPhotos),
+    _DayDesign.kapisma => KapismaCrossPoster(info: info, pick: kapPick!),
+    _DayDesign.kapismaHalves => KapismaHalvesPoster(
+      info: info,
+      pick: kapPick!,
+    ),
   };
 
   Widget sponsorRow() => sponsors.isEmpty
@@ -2182,7 +2205,9 @@ Future<void> _showMatchDayDialog({
 
   final designs = [
     for (final d in _DayDesign.values)
-      if (d != _DayDesign.managers || managersEnabled) d,
+      if ((d != _DayDesign.managers || managersEnabled) &&
+          (!d.isKapisma || kapPick != null))
+        d,
   ];
   try {
     await showPosterPreview(
@@ -2201,6 +2226,7 @@ Future<void> _showMatchDayDialog({
           if (s.logoUrl.trim().isNotEmpty) s.logoUrl,
         ...teamPhotos.firstUrls,
         ...soloPhotos.firstUrls,
+        ...?kapPick?.firstUrls,
         for (final m in [info.homeManager, info.awayManager])
           if (managersEnabled && (m?.photo ?? '').trim().isNotEmpty)
             SupabaseImageUploadService.hdUrl(m!.photo),
@@ -2227,6 +2253,10 @@ Future<void> _showMatchDayDialog({
         ],
         whenClosed: (d) => switch (d) {
           _DayDesign.managers => const SizedBox.shrink(),
+          _DayDesign.kapisma || _DayDesign.kapismaHalves => KapismaControls(
+            pick: kapPick!,
+            info: info,
+          ),
           _DayDesign.stack => DuoPhotoControls(
             photos: teamPhotos,
             info: info,
@@ -2259,5 +2289,6 @@ Future<void> _showMatchDayDialog({
     teamPick.dispose();
     teamPhotos.dispose();
     soloPhotos.dispose();
+    kapPick?.dispose();
   }
 }
