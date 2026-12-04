@@ -171,10 +171,6 @@ Uygulamada yapılan ve panele de dokunan değişiklikler buraya yazılır. Kulla
 - **Gerçek basketbol ligi açılmadan önce (zorunlu):** `rls_visible_league_ids` / `can_view_league`'e spor kapısı (basketbol ligi kapı dışındakilere ve eski sürümlere görünmesin); `matches_result_news` / `matches_preview_news` / maç push tetikleyicilerine spor kontrolü (futbol metni üretmesinler). O zamana dek basketbol ligleri gizli + demo, `auto_result_news` / `auto_preview_news` kapalı.
 - **Sonra karar:** spor ayrımı giriş ekranında mı yapılsın (şimdilik menüde, herkese görünür).
 
-## 40. Kadro listesinde futbolcu telefonu (taraftar–futbolcu çift kaydını baştan önlemek) — SONRA (2026-11-26)
-- **İstek:** takımlar ilk listeyi verirken her futbolcu için telefon istensin; dolu numara hesabı kendiliğinden bağlar (`players_link_auth`), taraftar eşleşme listesi baştan oluşmaz.
-- **Sıra:** kadro içe aktarma ve kadroya ekleme ekranları incelenip öneri getirilecek.
-
 ## 41. Satış ve Reklam — KONUŞMA, geliştirme yok (2026-11-28)
 - **Vergi yolu:** GİB'e 20/B (mobil uygulama geliştiriciliği) başvurusu yapıldı; onaylı belgeyle bankada özel hesap açılacak. Apple/Google'dan gelen paradan banka %15 stopaj keser, yıllık sınırı aşmazsan vergi biter. **İstisna yalnız mağaza/platform gelirini kapsar;** web/IBAN/EFT ile doğrudan alınan para kapsam dışı (şahıs şirketi + fatura + KDV gerekir). Şirket kurmadan en hızlı yol: her şey uygulama içi satın alma.
 - **Turnuva ücreti:** her sezon maç sayısı × maç başı fiyat (örn. 40 maç × 1000 TL = 40 bin TL). Sonradan takım eklenip maç artarsa fark ödemesi (50 maç → +10 bin TL).
