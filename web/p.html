@@ -113,8 +113,8 @@ main{max-width:560px;margin:0 auto;padding:18px 16px 40px;display:flex;flex-dire
       });
     }
   }
-  wire(open);
-  if (!isAndroid && !isIOS) open.textContent = 'Web uygulamasında aç';
+  // Bilgisayarda uygulama yok: yalnız mağaza düğmeleri.
+  if (isAndroid || isIOS) wire(open); else open.hidden = true;
 
   function fail() {
     box.innerHTML = '<div class="card msg">Bu davet bulunamadı. Bağlantıyı gönderen takım sorumlusundan yenisini isteyebilirsin.</div>';
@@ -165,7 +165,7 @@ main{max-width:560px;margin:0 auto;padding:18px 16px 40px;display:flex;flex-dire
     }
     box.innerHTML = html;
     var ga = document.getElementById('goal');
-    if (ga) wire(ga);
+    if (ga && (isAndroid || isIOS)) wire(ga); else if (ga) ga.removeAttribute('href');
     if (d.registered) {
       document.getElementById('cta-t').textContent = 'Profilin uygulamada';
       document.getElementById('cta-s').textContent = 'Bu profil bir hesaba bağlı. Uygulamayı açıp giriş yapman yeterli.';
