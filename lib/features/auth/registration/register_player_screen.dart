@@ -1,3 +1,4 @@
+import '../../invite/team_invite.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -20,7 +21,11 @@ import 'registration_service.dart';
 /// TC); 2) kişi mevki, boy, kilo, ayak bilgilerini girer; 3) telefon
 /// doğrulama ekranında şifresini belirler. Profil onaylı (mavi tikli) açılır.
 class RegisterPlayerScreen extends StatefulWidget {
-  const RegisterPlayerScreen({super.key});
+  const RegisterPlayerScreen({super.key, this.invite});
+
+  /// Takım daveti linkiyle açıldıysa üstte davet bandı (kayıttan sonra
+  /// numaraya açık davetler zaten sonuçlanır).
+  final TeamInviteInfo? invite;
 
   @override
   State<RegisterPlayerScreen> createState() => _RegisterPlayerScreenState();
@@ -315,6 +320,8 @@ class _RegisterPlayerScreenState extends State<RegisterPlayerScreen> {
                 chipless: card.chipless,
                 termsVersion: playerMembershipTermsVersion,
               ),
+          // Kayıttan sonra bu numaraya gelen takım davetleri sonuçlanır.
+          then: (ctx) => TeamInvites.acceptAndShow(ctx),
           terms: (
             title: 'Üyelik Sözleşmesi',
             text: playerMembershipTerms,
@@ -334,6 +341,10 @@ class _RegisterPlayerScreenState extends State<RegisterPlayerScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
         children: [
+          if (widget.invite case final inv?) ...[
+            TeamInviteBanner(invite: inv),
+            const SizedBox(height: 14),
+          ],
           _progress(card == null ? 1 : 2),
           const SizedBox(height: 18),
           // Veri girilmeden önce bilgilendirme (KVKK: toplama anında).

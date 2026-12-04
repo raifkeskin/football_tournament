@@ -78,6 +78,7 @@
                 <data android:scheme="https" android:host="ligmasasi.com" android:pathPrefix="/katilim/mac"/>
                 <data android:scheme="https" android:host="ligmasasi.com" android:pathPrefix="/haber/"/>
                 <data android:scheme="https" android:host="ligmasasi.com" android:pathPrefix="/p/"/>
+                <data android:scheme="https" android:host="ligmasasi.com" android:pathPrefix="/davet/"/>
             </intent-filter>
             <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
         </activity>

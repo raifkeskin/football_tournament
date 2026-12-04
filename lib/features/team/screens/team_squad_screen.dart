@@ -1,3 +1,4 @@
+import '../../invite/team_invite.dart';
 import '../../basketball/services/basketball_service.dart';
 import '../../basketball/screens/basket_player_screen.dart';
 import '../../basketball/widgets/basket_team_season_stats.dart';
@@ -2241,6 +2242,21 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                       teamName: titleTeam,
                     ),
                   ),
+                // Uygulamada olmayan oyuncuya davet linki (WhatsApp).
+                if (canAdd) ...[
+                  const SizedBox(width: 6),
+                  BandIconButton(
+                    icon: Icons.group_add_rounded,
+                    size: 34,
+                    tooltip: 'Oyuncu davet et',
+                    onTap: () => TeamInvites.open(
+                      context,
+                      seasonId: effectiveTournamentId,
+                      teamId: widget.teamId,
+                      teamName: titleTeam,
+                    ),
+                  ),
+                ],
                 if (canAdd) ...[
                   const SizedBox(width: 6),
                   BandIconButton(

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../invite/team_invite.dart';
 import '../news/screens/news_screens.dart';
 
 import '../../core/push/push_bridge_stub.dart'
@@ -104,6 +105,11 @@ class NotificationRouter {
       _queue('news-${segs[1]}');
       return;
     }
+    // Takım daveti: ligmasasi.com/davet/<kod> ya da ligmasasi://davet/<kod>.
+    if (segs.length >= 2 && segs.first == 'davet') {
+      _queue('davet-${segs[1]}');
+      return;
+    }
     // Kişiye özel davet: ligmasasi.com/p/<kod> ya da ligmasasi://p/<kod>.
     if (segs.length >= 2 && segs.first == 'p') {
       _queue('invite-${segs[1]}');
@@ -152,6 +158,12 @@ class NotificationRouter {
       // Gol videosu hazır: golün videosu açılır (Instagram / WhatsApp).
       case 'clip':
         if (ref != null) await _openClip(context, ref);
+      // Takım daveti linki: misafirse futbolcu kaydı, girişliyse katılım.
+      case 'davet':
+        if (ref != null) await TeamInvites.openLink(context, ref);
+      // Takım daveti bildirimi (kadroya eklendin / onayda): takımın kadrosu.
+      case 'teaminv':
+        if (ref != null) await TeamInvites.openTeam(context, ref);
       // Kişiye özel davet linki: golü varsa gol videosu, yoksa futbolcu kartı.
       case 'invite':
         if (ref != null) await _openInvite(context, ref);

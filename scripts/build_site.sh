@@ -14,7 +14,7 @@ cp -R site/. build/site/
 
 # Paylaşılan linkler (haber, katılım, maç önü) ve mağaza/hukuk sayfaları
 # ana adreste kalır; eski sürümlerin linkleri bozulmaz.
-for f in haber p katilim indir teklif sozlesme kosullar gizlilik cerez destek hesap-silme instagram-baglandi; do
+for f in haber p davet katilim indir teklif sozlesme kosullar gizlilik cerez destek hesap-silme instagram-baglandi; do
   cp "build/web/$f.html" build/site/
 done
 cp -R build/web/mac-onu build/site/
