@@ -19,6 +19,7 @@ import '../../core/utils/in_app_browser.dart';
 import '../../core/utils/string_utils.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
+import 'app_photo_picker.dart';
 import 'poster_background.dart';
 import '../../core/services/app_accent.dart';
 import '../../core/widgets/brand_icons.dart';
@@ -371,8 +372,7 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                         url,
                         fit: BoxFit.cover,
                         cacheWidth: 300,
-                        errorBuilder: (_, _, _) =>
-                            const ColoredBox(color: Colors.white10),
+                        errorBuilder: (_, _, _) => const SizedBox.shrink(),
                       ),
                     ),
                   );
@@ -426,6 +426,34 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
     } catch (e) {
       _say('Fotoğraf açılamadı: $e', error: true);
     }
+  }
+
+  Widget _photoSourceButton({
+    required IconData icon,
+    required String label,
+    required VoidCallback? onPressed,
+  }) => OutlinedButton.icon(
+    onPressed: onPressed,
+    icon: Icon(icon, size: 18),
+    label: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
+    style: OutlinedButton.styleFrom(
+      foregroundColor: Colors.white,
+      minimumSize: const Size.fromHeight(40),
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      side: BorderSide(color: Colors.white.withValues(alpha: 0.25)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      textStyle: const TextStyle(fontWeight: FontWeight.w800),
+    ),
+  );
+
+  /// Uygulamadaki fotoğraflardan (yıldızladıklarım / maç fotoğrafları).
+  Future<void> _pickFromApp() async {
+    final url = await showAppPhotoPicker(
+      context,
+      seasonId: widget.seasonId,
+      leagueId: widget.leagueId,
+    );
+    if (url != null && mounted) await _useChoice(url);
   }
 
   bool _scorers = true;
@@ -830,10 +858,9 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
               if (_photoOn && widget.photoChoices.length > 1) ...[
                 SizedBox(
                   height: 56,
-                  child: ListView.separated(
+                  child: ListView.builder(
                     scrollDirection: Axis.horizontal,
                     itemCount: widget.photoChoices.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 8),
                     itemBuilder: (_, i) {
                       final url = widget.photoChoices[i];
                       final on =
@@ -841,24 +868,27 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                           (_choice.isEmpty &&
                               _picked == null &&
                               url == (widget.photoUrl ?? '').trim());
-                      return GestureDetector(
-                        onTap: _busy ? null : () => _useChoice(url),
-                        child: Container(
-                          width: 50,
-                          clipBehavior: Clip.antiAlias,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: on ? kAdminAccent : Colors.white24,
-                              width: on ? 2.5 : 1,
+                      // Açılamayan (dosyası silinmiş) fotoğraf boş kutu
+                      // bırakmaz, şeritten çıkar.
+                      return HideIfBroken(
+                        key: ValueKey(url),
+                        url: url,
+                        builder: (image) => Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: GestureDetector(
+                            onTap: _busy ? null : () => _useChoice(url),
+                            child: Container(
+                              width: 50,
+                              clipBehavior: Clip.antiAlias,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: on ? kAdminAccent : Colors.white24,
+                                  width: on ? 2.5 : 1,
+                                ),
+                              ),
+                              child: image,
                             ),
-                          ),
-                          child: Image.network(
-                            url,
-                            fit: BoxFit.cover,
-                            cacheWidth: 150,
-                            errorBuilder: (_, _, _) =>
-                                const ColoredBox(color: Colors.white10),
                           ),
                         ),
                       );
@@ -898,58 +928,45 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                       const SizedBox(width: 8),
                     ],
                     Expanded(
-                      child: OutlinedButton.icon(
+                      child: _photoSourceButton(
+                        icon: Icons.photo_library_outlined,
+                        label: 'TELEFONDAN',
                         onPressed: _busy ? null : _pickPhoto,
-                        icon: const Icon(Icons.photo_library_outlined),
-                        label: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            _hasChoices ? 'TELEFONDAN' : 'FOTOĞRAF SEÇ',
-                          ),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.white,
-                          minimumSize: const Size.fromHeight(40),
-                          side: BorderSide(
-                            color: Colors.white.withValues(alpha: 0.25),
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          textStyle: const TextStyle(
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
                       ),
                     ),
-                    // Hazır fotoğraf listesi varsa profil fotoğrafına
-                    // oradan dönülür; üçüncü düğme sığmaz.
-                    if (_picked != null && !_hasChoices) ...[
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextButton(
-                          onPressed: _busy
-                              ? null
-                              : () => setState(() {
-                                  _choice = '';
-                                  _picked = null;
-                                  _frame = const PhotoFrame();
-                                }),
-                          style: TextButton.styleFrom(
-                            foregroundColor: kAdminAccent,
-                            minimumSize: const Size.fromHeight(40),
-                          ),
-                          child: Text(
-                            _profile == null
-                                ? 'FOTOĞRAFI KALDIR'
-                                : 'PROFİL FOTOĞRAFI',
-                            style: const TextStyle(fontWeight: FontWeight.w800),
-                          ),
-                        ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _photoSourceButton(
+                        icon: Icons.collections_rounded,
+                        label: 'UYGULAMADAN',
+                        onPressed: _busy ? null : _pickFromApp,
                       ),
-                    ],
+                    ),
                   ],
                 ),
+                // Hazır fotoğraf listesi yoksa seçilen fotoğraftan profil
+                // fotoğrafına (ya da fotoğrafsıza) dönüş.
+                if (_picked != null && !_hasChoices)
+                  Center(
+                    child: TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() {
+                              _choice = '';
+                              _picked = null;
+                              _frame = const PhotoFrame();
+                            }),
+                      style: TextButton.styleFrom(
+                        foregroundColor: kAdminAccent,
+                      ),
+                      child: Text(
+                        _profile == null
+                            ? 'FOTOĞRAFI KALDIR'
+                            : 'PROFİL FOTOĞRAFINA DÖN',
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ),
                 if (_photo != null)
                   const Padding(
                     padding: EdgeInsets.only(top: 6),

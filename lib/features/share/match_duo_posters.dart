@@ -6,6 +6,7 @@ import '../../core/utils/string_utils.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
 import '../../core/widgets/app_logo.dart';
+import 'app_photo_picker.dart';
 import 'match_poster_designs.dart';
 import 'poster_background.dart';
 import 'poster_share.dart';
@@ -645,10 +646,16 @@ class DuoPhotoControls extends StatelessWidget {
     required this.photos,
     required this.info,
     required this.emptyText,
+    this.duo,
+    this.leagueId,
   });
 
   final DuoPhotos photos;
   final MatchPosterInfo info;
+
+  /// Sezon / takım kimlikleri ("Uygulamadan Seç" için).
+  final MatchDuoChoices? duo;
+  final String? leagueId;
 
   /// Hazır fotoğraf yoksa satırda yazan.
   final String emptyText;
@@ -669,6 +676,19 @@ class DuoPhotoControls extends StatelessWidget {
     } catch (_) {
       // Seçilemezse mevcut fotoğraf kalır.
     }
+  }
+
+  /// Uygulamadaki fotoğraflardan (yıldızladıklarım / bu takımın maç
+  /// fotoğrafları).
+  Future<void> _pickFromApp(BuildContext context, bool home) async {
+    final team = home ? duo?.homeTeamId : duo?.awayTeamId;
+    final url = await showAppPhotoPicker(
+      context,
+      seasonId: duo?.seasonId,
+      leagueId: leagueId,
+      teamIds: [if ((team ?? '').isNotEmpty) team!],
+    );
+    if (url != null && context.mounted) await _use(context, home, url);
   }
 
   Future<void> _use(BuildContext context, bool home, String url) async {
@@ -724,6 +744,18 @@ class DuoPhotoControls extends StatelessWidget {
                       size: 22,
                     ),
                   ),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 6),
+                    child: _thumbBox(
+                      on: false,
+                      onTap: () => _pickFromApp(context, home),
+                      child: const Icon(
+                        Icons.collections_rounded,
+                        color: Colors.white70,
+                        size: 20,
+                      ),
+                    ),
+                  ),
                   if (choices.isEmpty)
                     Padding(
                       padding: const EdgeInsets.only(left: 8),
@@ -737,18 +769,17 @@ class DuoPhotoControls extends StatelessWidget {
                         ),
                       ),
                     ),
+                  // Açılamayan (dosyası silinmiş) fotoğraf boş kutu bırakmaz.
                   for (final c in choices)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 6),
-                      child: _thumbBox(
-                        on: c.url == selected,
-                        onTap: () => _use(context, home, c.url),
-                        child: Image.network(
-                          c.url,
-                          fit: BoxFit.cover,
-                          cacheWidth: 150,
-                          errorBuilder: (_, _, _) =>
-                              const ColoredBox(color: Colors.white10),
+                    HideIfBroken(
+                      key: ValueKey(c.url),
+                      url: c.url,
+                      builder: (image) => Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: _thumbBox(
+                          on: c.url == selected,
+                          onTap: () => _use(context, home, c.url),
+                          child: image,
                         ),
                       ),
                     ),

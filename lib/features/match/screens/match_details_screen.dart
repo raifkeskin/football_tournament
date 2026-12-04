@@ -9478,6 +9478,9 @@ Future<MatchDuoChoices> _matchDuoChoices(MatchModel m) async {
     soloHome: soloOf(m.homeTeamId),
     soloAway: soloOf(m.awayTeamId),
     kapisma: kapisma,
+    seasonId: m.seasonId,
+    homeTeamId: m.homeTeamId,
+    awayTeamId: m.awayTeamId,
   );
 }
 

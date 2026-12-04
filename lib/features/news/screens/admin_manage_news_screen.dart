@@ -446,9 +446,11 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
             );
           }
         }
-        // Formdan kaldırılan eski fotoğraflar depodan da silinir.
+        // Formdan kaldırılan eski fotoğraflar depodan da silinir; yalnız
+        // haber için yüklenenler (news/). Maç fotoğrafından seçilen dosya
+        // maçta durur, silinmez.
         for (final old in existingUrls) {
-          if (!urls.contains(old)) {
+          if (!urls.contains(old) && _ownNewsFile(old)) {
             await SupabaseImageUploadService().deleteImageByUrl(old);
           }
         }
@@ -1036,7 +1038,10 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
       await _leagueService.deleteNews(newsId: newsId);
       if (mounted) setState(() => _deletedIds.add(newsId));
       for (final url in imageUrls) {
-        await SupabaseImageUploadService().deleteImageByUrl(url);
+        // Maç fotoğrafından seçilen dosya maçta durur (yalnız news/ silinir).
+        if (_ownNewsFile(url)) {
+          await SupabaseImageUploadService().deleteImageByUrl(url);
+        }
       }
       if (mounted) _snack('Haber silindi.');
     } catch (e) {
@@ -1499,3 +1504,8 @@ class _SponsorStatsLine extends StatelessWidget {
     );
   }
 }
+
+/// Dosya haber için mi yüklendi (depoda news/ altında)? Haber, maç
+/// fotoğraflarından da seçebildiği için yalnız bunlar haberle silinir.
+bool _ownNewsFile(String? url) =>
+    (SupabaseImageUploadService.pathFromUrl(url) ?? '').startsWith('news/');
