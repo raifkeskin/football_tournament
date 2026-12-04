@@ -435,9 +435,10 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            // 3'ten fazla grup: ana sayfadaki gibi bandın
-                            // altında satır boyu şerit + açılır liste.
-                            if (groups.length > 3 && group != null)
+                            // Birden çok grup: ana sayfadaki gibi bandın
+                            // altında satır boyu şerit + açılır liste; sekme
+                            // bandı ve İstatistik şeridi hep bitişik kalır.
+                            if (groups.length > 1 && group != null)
                               _GroupStrip(
                                 groups: groups,
                                 selected: group,
@@ -451,19 +452,6 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
                               accent: accent,
                               tabs: _visible,
                             ),
-                            // 2-3 grup: sekmelerin altında ortalı grup çipleri;
-                            // tek gruplu turnuvada satır yok.
-                            if (groups.length > 1 &&
-                                groups.length <= 3 &&
-                                group != null) ...[
-                              const SizedBox(height: 8),
-                              _GroupChips(
-                                groups: groups,
-                                selectedId: group.id,
-                                accent: accent,
-                                onSelect: (id) => setState(() => _groupId = id),
-                              ),
-                            ],
                             Expanded(
                               child: season == null || group == null
                                   ? Center(
@@ -674,72 +662,7 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
   }
 }
 
-/// Grup çipleri: sığarsa ortalı, sığmazsa yana kayar.
-class _GroupChips extends StatelessWidget {
-  const _GroupChips({
-    required this.groups,
-    required this.selectedId,
-    required this.accent,
-    required this.onSelect,
-  });
-
-  final List<GroupModel> groups;
-  final String selectedId;
-  final Color accent;
-  final ValueChanged<String> onSelect;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, c) => SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minWidth: c.maxWidth - 24),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              for (final g in groups)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: _chip(g),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _chip(GroupModel g) {
-    final on = g.id == selectedId;
-    return Material(
-      color: on ? accent : Colors.transparent,
-      shape: StadiumBorder(
-        side: BorderSide(
-          color: on ? accent : Colors.white.withValues(alpha: 0.14),
-        ),
-      ),
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        onTap: on ? null : () => onSelect(g.id),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-          child: Text(
-            g.name.trim().isEmpty ? 'Grup' : g.name.trim(),
-            style: TextStyle(
-              color: on ? AppAccent.onColorFor(accent) : Colors.white70,
-              fontSize: 12.5,
-              fontWeight: on ? FontWeight.w800 : FontWeight.w600,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// 3'ten fazla grupta bandın hemen altında satır boyu şerit: ortada seçili
+/// Birden çok grupta bandın hemen altında satır boyu şerit: ortada seçili
 /// grup ▾; dokununca gruplar listesi açılır.
 class _GroupStrip extends StatelessWidget {
   const _GroupStrip({
