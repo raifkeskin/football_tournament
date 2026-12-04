@@ -2073,7 +2073,16 @@ class MatchDuoChoices {
     this.soloHome = const [],
     this.soloAway = const [],
     this.kapisma,
+    this.seasonId,
+    this.homeTeamId,
+    this.awayTeamId,
   });
+
+  /// "Uygulamadan Seç" penceresi için (maç fotoğrafları bu sezondan,
+  /// satırın takımına göre).
+  final String? seasonId;
+  final String? homeTeamId;
+  final String? awayTeamId;
 
   /// Kapışma afişinin kişileri (sorumlular + fotoğraflı oyuncular) ve
   /// hazır kafa kafaya görselleri; yetki yoksa null.
@@ -2227,6 +2236,7 @@ Future<void> _showMatchDayDialog({
             SupabaseImageUploadService.hdUrl(m!.photo),
       ],
       leagueId: leagueId,
+      seasonId: duo.seasonId,
       kind: PosterKind.match,
       formats: const [PosterFormat.post, PosterFormat.story],
       controls: PosterDesignDropdown<_DayDesign>(
@@ -2253,11 +2263,15 @@ Future<void> _showMatchDayDialog({
             photos: teamPhotos,
             info: info,
             emptyText: 'Takım fotoğrafı yok',
+            duo: duo,
+            leagueId: leagueId,
           ),
           _DayDesign.split => DuoPhotoControls(
             photos: soloPhotos,
             info: info,
             emptyText: 'Fotoğraflı oyuncu yok',
+            duo: duo,
+            leagueId: leagueId,
           ),
           _DayDesign.team => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
