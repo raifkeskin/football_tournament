@@ -1,12 +1,15 @@
-// Kapışma afişi (not 28): kişinin fotoğrafından kafa kafaya yan profil
-// görseli. Kişi başına BİR KEZ üretilir; sonraki afişler hep kayıttan
-// (player_h2h_portraits) çizilir, maç başına üretim yok.
+// Dev Randevu afişi (Kapışma): kişinin fotoğrafından kafa kafaya yan profil
+// görseli. Kişi başına, yön başına BİR KEZ üretilir; sonraki afişler hep
+// kayıttan (player_h2h_portraits) çizilir, maç başına üretim yok.
+//  * facing = right: sağa bakan (afişte ev sahibi), left: sola bakan
+//    (deplasman; aynalanmış poz kalıbıyla, logo/arma ters dönmesin diye
+//    ayrı üretilir), front: önden dekupe (yapay zekâ yok, telefonda yapılır).
 //
 // action = "make":   yetki + kişi kontrolü (h2h_make_check, kullanıcının
 //   JWT'siyle). Hazır görsel varsa (yenileme istenmediyse) onu döndürür;
-//   yoksa Gemini görsel modeliyle üretir (kişinin fotoğrafı + poz kalıbı),
-//   media/h2h/<oyuncu>/ altına yazar, kaydeder; maliyet ai_usage_log'a
-//   (purpose 'h2h').
+//   yoksa Gemini görsel modeliyle üretir (kişinin fotoğrafı + poz kalıbı;
+//   kişinin forması korunur), media/h2h/<oyuncu>/ altına yazar, kaydeder;
+//   maliyet ai_usage_log'a (purpose 'h2h'). front için yok.
 // action = "cutout": telefonda arka planı silinmiş PNG'yi ve hizayı kaydeder
 //   (arka plan silme cihazda: Android ML Kit, iOS Vision).
 //
@@ -28,8 +31,10 @@ const admin = createClient(SUPABASE_URL, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY
 
 const DEFAULT_MODEL = "gemini-nano-banana-2.1";
 const FALLBACK_MODEL = "gemini-3.1-flash-image";
-const REF_URL =
-  `${SUPABASE_URL}/storage/v1/object/public/media/posters/h2h-ref/kalip-v1.jpg`;
+const REF_URL = {
+  right: `${SUPABASE_URL}/storage/v1/object/public/media/posters/h2h-ref/kalip-v1.jpg`,
+  left: `${SUPABASE_URL}/storage/v1/object/public/media/posters/h2h-ref/kalip-v1-m.jpg`,
+};
 const MAX_REDO = 2;
 const WORST_COST = 0.06;
 const MAX_PNG_BASE64 = 9_000_000;
@@ -55,18 +60,21 @@ function priceOf(model: string): [number, number, number] {
   return [0.5, 60.0, 3.0];
 }
 
-const PROMPT = `Two images are given.
+function promptFor(facing: "right" | "left"): string {
+  const r = facing === "right";
+  return `Two images are given.
 Image 1 is a photo of a real person: the SUBJECT.
 Image 2 is a POSE AND FRAMING REFERENCE showing two men face to face.
 
-Create one new photorealistic image that contains ONLY the subject from image 1, placed exactly where the LEFT man stands in image 2, with the same pose, the same head size and the same framing: a strict side profile facing RIGHT, leaning slightly forward, chin slightly down, an intense competitive stare straight ahead to the right.
+Create one new photorealistic image that contains ONLY the subject from image 1, placed exactly where the ${r ? "LEFT" : "RIGHT"} man stands in image 2, with the same pose, the same head size and the same framing: a strict side profile facing ${r ? "RIGHT" : "LEFT"}, leaning slightly forward, chin slightly down, an intense competitive stare straight ahead to the ${r ? "right" : "left"}.
 Keep the subject's identity exactly: the same face, face shape, nose, hairline, hairstyle, hair colour, facial hair, glasses if any, skin tone and age as in image 1. Do not beautify or make younger.
-Head size and position must match the left man in image 2: the top of the hair at about 20% of the image height, the chin at about 50% of the image height, the front of the face at about 47% of the image width.
-The right half of the image is empty background. There is nobody else in the image.
-Clothing: a plain dark charcoal crew-neck top with no text, numbers, logos or patterns.
+Head size and position must match the ${r ? "left" : "right"} man in image 2: the top of the hair at about 20% of the image height, the chin at about 50% of the image height, the front of the face at about ${r ? 47 : 53}% of the image width.
+The ${r ? "right" : "left"} half of the image is empty background. There is nobody else in the image.
+Clothing: the subject wears the SAME football jersey as in image 1: the same colours, stripes and pattern, collar, sleeves, crest, logos and sponsor marks, seen from the side. Do not replace it with a plain top.
 Background: a flat, even, plain mid-grey studio backdrop, no gradient, no objects, no stadium, no lights, no smoke.
 Lighting: soft studio light with a subtle neutral white rim light along the face profile.
-No text, no watermark.`;
+No added text, no watermark.`;
+}
 
 async function settings(): Promise<Record<string, string>> {
   const { data } = await admin.from("app_private_settings")
@@ -148,6 +156,7 @@ async function generate(
   model: string,
   photo: { b64: string; mime: string },
   ref: { b64: string; mime: string },
+  facing: "right" | "left",
 ): Promise<GenResult & { notFound?: boolean }> {
   const res = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
@@ -162,7 +171,7 @@ async function generate(
             { inline_data: { mime_type: photo.mime, data: photo.b64 } },
             { text: "Image 2 (POSE AND FRAMING REFERENCE):" },
             { inline_data: { mime_type: ref.mime, data: ref.b64 } },
-            { text: PROMPT },
+            { text: promptFor(facing) },
           ],
         }],
         generationConfig: {
@@ -241,11 +250,16 @@ Deno.serve(async (req) => {
   const action = String(body?.action ?? "make");
   const matchId = String(body?.match_id ?? "").trim();
   const playerId = String(body?.player_id ?? "").trim();
+  const facing = String(body?.facing ?? "right");
   if (!matchId || !playerId) return json({ error: "match_id ve player_id gerekli." }, 400);
+  if (facing !== "right" && facing !== "left" && facing !== "front") {
+    return json({ error: "Geçersiz yön." }, 400);
+  }
 
   const { data: check, error: checkErr } = await userClient.rpc("h2h_make_check", {
     p_match_id: matchId,
     p_player_id: playerId,
+    p_facing: facing,
   });
   if (checkErr || !check) {
     const denied = checkErr?.code === "42501";
@@ -254,7 +268,9 @@ Deno.serve(async (req) => {
 
   // ------------------------------------------------------------ cutout
   if (action === "cutout") {
-    if (!check.raw_url) return json({ error: "Önce görsel hazırlanmalı." }, 409);
+    if (facing !== "front" && !check.raw_url) {
+      return json({ error: "Önce görsel hazırlanmalı." }, 409);
+    }
     const b64 = String(body?.png_base64 ?? "");
     if (!b64 || b64.length > MAX_PNG_BASE64) return json({ error: "Görsel çok büyük." }, 413);
     let png: Uint8Array;
@@ -285,7 +301,7 @@ Deno.serve(async (req) => {
     ) {
       return json({ error: "Hiza bilgisi geçersiz." }, 400);
     }
-    const path = `h2h/${playerId}/${Date.now()}.png`;
+    const path = `h2h/${playerId}/${facing}_${Date.now()}.png`;
     const up = await admin.storage.from("media").upload(path, png, {
       contentType: "image/png",
       cacheControl: "31536000",
@@ -293,9 +309,22 @@ Deno.serve(async (req) => {
     });
     if (up.error) return json({ error: `Kaydedilemedi: ${up.error.message}` }, 500);
     const cutoutUrl = publicUrl(path);
-    const { error: updErr } = await admin.from("player_h2h_portraits")
-      .update({ cutout_url: cutoutUrl, anchor, updated_at: new Date().toISOString() })
-      .eq("player_id", playerId);
+    const now = new Date().toISOString();
+    const { error: updErr } = facing === "front"
+      // Önden dekupe: kişinin o anki fotoğrafından, ücretsiz (yapay zekâ yok).
+      ? await admin.from("player_h2h_portraits").upsert({
+        player_id: playerId,
+        facing,
+        source_url: String(check.photo_url ?? ""),
+        raw_url: null,
+        cutout_url: cutoutUrl,
+        anchor,
+        created_by: user.id,
+        updated_at: now,
+      })
+      : await admin.from("player_h2h_portraits")
+        .update({ cutout_url: cutoutUrl, anchor, updated_at: now })
+        .eq("player_id", playerId).eq("facing", facing);
     if (updErr) return json({ error: `Kaydedilemedi: ${updErr.message}` }, 500);
     const old = storagePath(check.cutout_url);
     if (old && old !== path) await admin.storage.from("media").remove([old]).catch(() => {});
@@ -306,7 +335,9 @@ Deno.serve(async (req) => {
     });
   }
 
-  if (action !== "make") return json({ error: "Geçersiz işlem." }, 400);
+  if (action !== "make" || facing === "front") {
+    return json({ error: "Geçersiz işlem." }, 400);
+  }
 
   // ------------------------------------------------------------ make
   const redo = body?.redo === true;
@@ -341,17 +372,17 @@ Deno.serve(async (req) => {
   const photoUrl = String(check.photo_url ?? "");
   const [photo, ref] = await Promise.all([
     fetchImage(hdUrl(photoUrl)).then((r) => r ?? fetchImage(photoUrl)),
-    fetchImage(REF_URL),
+    fetchImage(REF_URL[facing]),
   ]);
   if (!photo) return json({ error: "Kişinin fotoğrafı açılamadı." }, 502);
   if (!ref) return json({ error: "Poz kalıbı açılamadı." }, 502);
 
   await refreshUsdTry(admin);
   let model = conf.ai_model_id_h2h || DEFAULT_MODEL;
-  let gen = await generate(model, photo, ref);
+  let gen = await generate(model, photo, ref, facing);
   if (!gen.ok && gen.notFound && model !== FALLBACK_MODEL) {
     model = FALLBACK_MODEL;
-    gen = await generate(model, photo, ref);
+    gen = await generate(model, photo, ref, facing);
   }
   await admin.from("ai_usage_log").insert({
     match_id: matchId,
@@ -370,7 +401,7 @@ Deno.serve(async (req) => {
   }
 
   const ext = gen.mime.includes("png") ? "png" : "jpg";
-  const path = `h2h/${playerId}/${Date.now()}_raw.${ext}`;
+  const path = `h2h/${playerId}/${facing}_${Date.now()}_raw.${ext}`;
   const up = await admin.storage.from("media").upload(path, gen.bytes, {
     contentType: gen.mime,
     cacheControl: "31536000",
@@ -380,6 +411,7 @@ Deno.serve(async (req) => {
   const rawUrl = publicUrl(path);
   const { error: upsertErr } = await admin.from("player_h2h_portraits").upsert({
     player_id: playerId,
+    facing,
     source_url: photoUrl,
     raw_url: rawUrl,
     cutout_url: null,

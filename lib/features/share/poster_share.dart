@@ -1187,12 +1187,16 @@ class PosterDesignTabs<T> extends StatelessWidget {
     required this.label,
     this.prefKey,
     this.prefName,
+    this.rowLabel = 'Tasarım',
   });
 
   final ValueNotifier<T> value;
   final List<T> values;
   final String Function(T) label;
   final String? prefKey;
+
+  /// Satırın solundaki ad.
+  final String rowLabel;
 
   /// Cihazda saklanan ad (varsayılan [label]).
   final String Function(T)? prefName;
@@ -1263,7 +1267,7 @@ class PosterDesignTabs<T> extends StatelessWidget {
       builder: (context, current, _) => Padding(
         padding: const EdgeInsets.only(bottom: 8),
         child: PosterControlRow(
-          label: 'Tasarım',
+          label: rowLabel,
           child: Row(
             children: [
               for (var i = 0; i < values.length; i++) ...[
