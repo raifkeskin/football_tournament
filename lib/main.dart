@@ -1,4 +1,5 @@
 import 'core/theme/app_fonts.dart';
+import 'core/services/poster_consent.dart';
 import 'core/widgets/keyboard_inset_guard.dart';
 import 'core/widgets/app_snack_messenger.dart';
 import 'core/widgets/match_photo_uploads.dart';
@@ -74,6 +75,8 @@ void main() async {
   // Son turnuva teması hemen; kişiye göre güncel tema arkadan.
   await ActiveTournament.init(guestChosen: GuestMode.chosen);
   await AppAccent.init();
+  // Afişlerde sosyal medya / tanıtım izni (arkada; beklemez).
+  PosterConsent.ensureLoaded();
   await ProStandings.init();
 
   // Uygulama (Android/iOS): Firebase Cloud Messaging ile telefon bildirimi.

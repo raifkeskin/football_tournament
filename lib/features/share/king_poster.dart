@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/services/poster_consent.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/utils/string_utils.dart';
@@ -524,7 +525,7 @@ class KingStripPoster extends StatelessWidget {
             children: [
               SizedBox(width: h * 0.15),
               _Photo(
-                image: _net(r.photoUrl),
+                image: _net(PosterConsent.of(r.photoUrl)),
                 width: h * 0.8,
                 height: h * 0.92,
                 fill: leader ? const Color(0x330B1220) : _line,

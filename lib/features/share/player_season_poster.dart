@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/services/poster_consent.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -523,6 +524,7 @@ Future<void> showPlayerSeasonPoster(
     _loadAwards(playerId, seasonId),
     loadStarredPhotos(playerId),
     PhotoCutouts.ensureLoaded(),
+    PosterConsent.ensureLoaded(),
     () async {
       try {
         final t = await sb
@@ -552,8 +554,8 @@ Future<void> showPlayerSeasonPoster(
     awards: awards,
   );
   // Profil fotoğrafının dekupesi varsa o; yoksa büyük kopyası.
-  final profile = photoUrl.trim();
-  final cutout = PhotoCutouts.map.value[profile] ?? '';
+  final profile = PosterConsent.of(photoUrl);
+  final cutout = PosterConsent.of(PhotoCutouts.map.value[profile]);
   final start = cutout.isNotEmpty
       ? cutout
       : profile.isEmpty

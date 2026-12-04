@@ -130,7 +130,7 @@ Aktarım
 • Lig Masası'nın sosyal medya hesapları (Instagram vb.): maç sonuçları, puan durumu, istatistik listeleri ve maç kesitleri; fotoğrafınız yalnızca sosyal medya ve tanıtım izni verdiyseniz.
 • Yurt içindeki hizmet sağlayıcı: İletiMerkezi (SMS doğrulama kodu).
 • Yurt dışındaki hizmet sağlayıcılar: Supabase (AB – Frankfurt; veritabanı, dosya ve sunucu işlemleri); Google (Firebase: bildirim ve web barındırma; Gemini: maç kâğıdı okuma, maç yayınından gol ve önemli an bulma, maç haberi yazımı, fotoğraftan kafa kafaya görsel üretimi); Telegram (yönetici bildirimleri: yeni hesap, profil ve onay talepleri). Canlı yayınlar yayıncının YouTube kanalındadır; uygulama bağlantıyı açar. Hava durumu, saha adresi ve profesyonel lig skorları sağlayıcılarına kişisel veri iletilmez.
-• Yurt dışına aktarım KVKK m.9 kapsamında, hizmet sağlayıcılarla yapılan sözleşmeler ve uygun güvenceler çerçevesinde yapılır; bu aktarımlar için açık rızanıza dayanılmaz.
+• Yurt dışındaki sağlayıcılara aktarım KVKK m.9 kapsamında, yalnızca yukarıda yazılan amaçlarla ve hizmetin gerektirdiği ölçüde yapılır.
 • Yetkili kamu kurum ve kuruluşları ile yargı mercileri: hukuken geçerli talepler. Dayanak: m.5/2-ç.
 
 Saklama süreleri
