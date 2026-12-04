@@ -43,3 +43,8 @@ Ticaret unvanı, MERSİS no, tescilli adres, KEP, e-posta, internet sitesi: Üye
 2. B1 + B2: metinleri yürürlüğe al, web'i güncelle (yeni sürüm gerekmez; metinler sunucudan geliyor).
 3. B3: sezon sağlık beyanını aç (yeni sezonlarla).
 4. B4 / B6 / B8: geliştirme sırasına.
+
+## 4 Aralık 2026: metinler tamamlandı
+- Onay penceresi (2026-11-v2, hâlâ TASLAK): aydınlatma metni güncel uygulamaya göre tamamlandı (maç görüntüleri ve kesitler, disiplin/ödüller, otomatik analizler, taraftar-futbolcu eşleşmesi, sağlayıcı listesi A2 ifadesiyle, aylık imha ve süreler, 18 yaş altı). Fotoğraf izinleri: uygulamada gösterim (dekupe, diziliş, anket) ve sosyal medya/tanıtım (afişler, kafa kafaya görsel, Gemini) ayrıldı. Boy-kilo kutusu kaldırıldı (B5; dayanak alenileştirme). Göç 20261204240000 canlı; geri alma supabase/manual.
+- Uygulama içi kayıt metinleri (yeni sürümle): Kullanıcı Aydınlatma Metni (taraftar kaydı) yazıldı; taslak notları ve ev adresi/kişisel telefon/Gmail kaldırıldı, yerine info@ligmasasi.com + KEP. Taraftar Üyelik Koşulları 2026-12-v2 (yorum kuralları, hesap silme, tüketici hakları). Üye Sözleşmesi 2026-12-v2 (basketbol, yorumlar 7.5, hesap silme 12.1). Sporcu Aydınlatma Metni onay penceresindekiyle aynı. register_fan iki sürümü de kabul ediyor.
+- Kalan: B1 yürürlüğe alma (B3 sezon sağlık beyanıyla birlikte), B2 web sayfaları, B4 afiş/kafa kafaya görselde sosyal medya iznine bakılması, A2 için hizmet sağlayıcılarla standart sözleşme + Kurul bildirimi (hukuki iş).
