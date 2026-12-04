@@ -1,4 +1,6 @@
 import 'core/theme/app_fonts.dart';
+import 'features/admin_panel/desk_login_screen.dart';
+import 'features/admin_panel/match_desk_screen.dart';
 import 'core/services/poster_consent.dart';
 import 'core/widgets/keyboard_inset_guard.dart';
 import 'core/widgets/app_snack_messenger.dart';
@@ -569,7 +571,9 @@ class _MyAppState extends State<MyApp> {
         // Oturum yoksa ve misafir seçimi yapılmadıysa uygulama doğrudan giriş
         // ekranıyla açılır; aksi halde (kişinin turnuvasıyla) açılış ekranı.
         home: _showLoginGate()
-            ? const LoginScreen(gate: true)
+            ? (MatchDeskScreen.webEntry
+                  ? const DeskLoginScreen()
+                  : const LoginScreen(gate: true))
             : const SplashScreen(),
       ),
     );

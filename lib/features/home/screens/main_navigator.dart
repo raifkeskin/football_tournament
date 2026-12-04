@@ -102,7 +102,9 @@ class _MainNavigatorState extends State<MainNavigator> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _onPushOpen());
     // Girişten sonra bir kez "Bildirimlere izin ver" (ana ekran oturunca).
     Future<void>.delayed(const Duration(seconds: 2), () {
-      if (mounted && NotificationRouter.pending.value == null) {
+      if (mounted &&
+          NotificationRouter.pending.value == null &&
+          !MatchDeskScreen.webEntry) {
         PushPrompt.maybeShow(context, PushPromptReason.login);
       }
     });

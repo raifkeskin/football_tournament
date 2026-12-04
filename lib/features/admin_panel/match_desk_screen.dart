@@ -96,12 +96,26 @@ class MatchDeskScreen extends StatefulWidget {
     return s.width >= 900 || s.shortestSide >= 600;
   }
 
+  /// Web'de yonetim.ligmasasi.com/masa adresiyle açıldı: giriş ve masa web
+  /// ekranı olarak gelir; masa geçişsiz açılır, uygulama ana sayfası görünmez.
+  static final bool webEntry =
+      kIsWeb &&
+      Uri.base.pathSegments.isNotEmpty &&
+      Uri.base.pathSegments.first == 'masa';
+
   static Future<void> open(BuildContext context, {String? leagueId}) =>
       Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          settings: const RouteSettings(name: 'MatchDeskScreen'),
-          builder: (_) => MatchDeskScreen(leagueId: leagueId),
-        ),
+        webEntry
+            ? PageRouteBuilder<void>(
+                settings: const RouteSettings(name: 'MatchDeskScreen'),
+                transitionDuration: Duration.zero,
+                reverseTransitionDuration: Duration.zero,
+                pageBuilder: (_, _, _) => MatchDeskScreen(leagueId: leagueId),
+              )
+            : MaterialPageRoute<void>(
+                settings: const RouteSettings(name: 'MatchDeskScreen'),
+                builder: (_) => MatchDeskScreen(leagueId: leagueId),
+              ),
       );
 
   @override
@@ -740,11 +754,17 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
       ),
       child: Row(
         children: [
+          // /masa ile gelindiyse masa ana ekran: geri yerine uygulamaya geçiş.
           if (Navigator.of(context).canPop())
             IconButton(
-              tooltip: 'Geri',
+              tooltip: MatchDeskScreen.webEntry ? 'Uygulamaya geç' : 'Geri',
               onPressed: () => Navigator.of(context).maybePop(),
-              icon: Icon(Icons.arrow_back_rounded, color: fg),
+              icon: Icon(
+                MatchDeskScreen.webEntry
+                    ? Icons.phone_android_rounded
+                    : Icons.arrow_back_rounded,
+                color: fg,
+              ),
             ),
           InkWell(
             borderRadius: BorderRadius.circular(10),
