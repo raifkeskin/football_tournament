@@ -507,6 +507,11 @@ class LeagueSwitchScope {
     if (drawerOpen.value != open) drawerOpen.value = open;
   }
 
+  /// Web'de dar içerik sütunu (600 px) yerine tüm pencereyi kullanan
+  /// sayfalar: Maç Masası ve tam ekran saha.
+  static const _wideRouteNames = {'MatchDeskScreen', 'LivePitchScreen'};
+  static final webWide = ValueNotifier<bool>(false);
+
   /// Tam ekran detay gibi sayfalar için ortak bandı gizler.
   static final bandHidden = ValueNotifier<bool>(false);
   static final _bandHiddenRoutes = <Route<dynamic>>{};
@@ -594,6 +599,7 @@ class LeagueSwitchScope {
     final g = isHomeTop && home != null && home.genericTab;
     final hidden = c || (top != null && _bandHiddenRoutes.contains(top));
     final pb = top == null ? null : _pageBands[top];
+    final w = top != null && _wideRouteNames.contains(top.settings.name);
     final a = isHomeTop ? home?.action : null;
     // Admin Paneli ve oradan açılan sayfalar Lig Masası renginde (turnuvadan
     // bağımsız); Yönetim Paneli / Maç Masası açıldıysa turnuva renginde.
@@ -620,6 +626,7 @@ class LeagueSwitchScope {
         calendarTab.value == c &&
         genericTab.value == g &&
         bandHidden.value == hidden &&
+        webWide.value == w &&
         pageBand.value == pb &&
         tabAction.value == a) {
       return;
@@ -637,6 +644,7 @@ class LeagueSwitchScope {
     calendarTab.value = c;
     genericTab.value = g;
     bandHidden.value = hidden;
+    webWide.value = w;
     pageBand.value = pb;
     tabAction.value = a;
   }

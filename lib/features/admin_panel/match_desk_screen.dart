@@ -12,6 +12,7 @@ import '../../core/services/service_locator.dart';
 import '../../core/utils/team_colors.dart';
 import '../../core/utils/team_name.dart';
 import '../../core/widgets/admin_page.dart';
+import '../../core/widgets/app_name_band.dart';
 import '../../core/widgets/team_crest.dart';
 import '../match/insights/match_insights.dart';
 import '../match/models/match.dart';
@@ -110,6 +111,7 @@ class MatchDeskScreen extends StatefulWidget {
 class _MatchDeskScreenState extends State<MatchDeskScreen> {
   final _sb = Supabase.instance.client;
   final _kb = LivePitchKeyboard();
+  ModalRoute<dynamic>? _route;
 
   List<({String id, String name})> _scopes = const [];
   String? _leagueId;
@@ -140,6 +142,13 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
     // Web'de sağ tık tarayıcı menüsünü açmasın (sahada sağ tık: olaylar).
     if (kIsWeb) unawaited(BrowserContextMenu.disableContextMenu());
     _loadScope();
+    // Masanın kendi başlığı var: turnuva bandı gizlenir (web'de masa tüm
+    // pencereyi kullanır, bkz. LeagueSwitchScope.webWide).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _route = ModalRoute.of(context);
+      LeagueSwitchScope.setBandHidden(_route, true);
+    });
     // Maç durumları (başladı, bitti, esame girildi) yarım dakikada bir.
     _poll = Timer.periodic(const Duration(seconds: 30), (_) => _loadMatches());
   }
@@ -147,6 +156,7 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
   @override
   void dispose() {
     _poll?.cancel();
+    LeagueSwitchScope.setBandHidden(_route, false);
     if (kIsWeb) unawaited(BrowserContextMenu.enableContextMenu());
     super.dispose();
   }
@@ -199,8 +209,9 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
             .select('referees_tracked')
             .eq('league_id', id)
             .eq('is_active', true);
-        if (ss.isNotEmpty)
+        if (ss.isNotEmpty) {
           refOn = ss.any((x) => x['referees_tracked'] != false);
+        }
       } catch (_) {}
       if (!mounted || id != _leagueId) return;
       setState(() {
@@ -585,7 +596,6 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final size = MediaQuery.sizeOf(context);
     return Scaffold(
       backgroundColor: _page,
       body: Focus(
@@ -602,7 +612,13 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _header(m),
-                  Expanded(child: _body(m, size)),
+                  // Ölçü ekranın değil masanın alanı (web'de üstte başka
+                  // sayfa açıkken masa dar sütunda kalır).
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (context, k) => _body(m, k.biggest),
+                    ),
+                  ),
                 ],
               );
             },

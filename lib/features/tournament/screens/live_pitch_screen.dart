@@ -24,6 +24,7 @@ Future<void> openLivePitch(
 }) => Navigator.of(context).push(
   MaterialPageRoute<void>(
     fullscreenDialog: true,
+    settings: const RouteSettings(name: 'LivePitchScreen'),
     builder: (_) => _LivePitchScreen(
       match: match,
       homeName: homeName,
@@ -1662,8 +1663,14 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
                   );
                   children.add(
                     Positioned(
-                      left: (pos.dx - tokenW / 2).clamp(0.0, w - tokenW),
-                      top: (pos.dy - 30 * scale).clamp(0.0, h - 66 * scale),
+                      left: (pos.dx - tokenW / 2).clamp(
+                        0.0,
+                        math.max(0.0, w - tokenW),
+                      ),
+                      top: (pos.dy - 30 * scale).clamp(
+                        0.0,
+                        math.max(0.0, h - 66 * scale),
+                      ),
                       width: tokenW,
                       child: MouseRegion(
                         cursor: off || !widget.editable
@@ -1851,9 +1858,13 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
     final menuH = 40.0 + (buttons.length / 2).ceil() * 50.0;
     final toRight = at.dx < w / 2;
     final left = toRight
-        ? (at.dx + 40 * scale).clamp(6.0, w - bw - 6)
-        : (at.dx - 40 * scale - bw).clamp(6.0, w - bw - 6);
-    final top = (at.dy - menuH / 2).clamp(6.0, (h - menuH - 6).clamp(6.0, h));
+        ? (at.dx + 40 * scale).clamp(6.0, math.max(6.0, w - bw - 6)).toDouble()
+        : (at.dx - 40 * scale - bw)
+              .clamp(6.0, math.max(6.0, w - bw - 6))
+              .toDouble();
+    final top = (at.dy - menuH / 2)
+        .clamp(6.0, math.max(6.0, h - menuH - 6))
+        .toDouble();
     return Positioned(
       left: left,
       top: top,
