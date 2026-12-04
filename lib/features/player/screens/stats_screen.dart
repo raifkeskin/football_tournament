@@ -27,6 +27,7 @@ import '../../share/suspended_poster.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/services/app_accent.dart';
 import '../../../core/services/photo_cutouts.dart';
+import '../../../core/widgets/app_underline_tabs.dart';
 import '../../../core/widgets/icons_3d.dart';
 
 /// Bir sezonun oyuncu istatistikleri (gol, asist, maçın oyuncusu, kartlar).
@@ -895,9 +896,10 @@ class _StatsTabsState extends State<_StatsTabs> {
   }
 }
 
-/// Kategori şeridi: kenardan kenara eşit bölmeler (3B ikon + ad); zemin
-/// turnuva renginin koyusu, seçili bölme turnuva renginde hap. Kaydırma yok,
-/// en çok 4 kategori.
+/// Kategori şeridi: turnuva sekmeleriyle aynı düzen (koyu nötr zemin, adlar
+/// yazılı, seçili beyaz + turnuva renginde alt çizgi), üst sekmeyle tek parça
+/// görünür. Adın solunda küçük 3B ikon: asist oku ve yıldız turnuva renginde,
+/// top ve kartlar kendi renginde; seçili olmayanlar soluk. Sığmazsa kayar.
 class _CategoryStrip extends StatelessWidget {
   const _CategoryStrip({
     required this.categories,
@@ -912,80 +914,17 @@ class _CategoryStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = _accent;
-    final onAccent = _onAccent(accent);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Color.lerp(accent, _ink, 0.62)!,
-            Color.lerp(accent, _ink, 0.80)!,
-          ],
-        ),
-        border: Border(
-          bottom: BorderSide(color: accent.withValues(alpha: 0.35)),
-        ),
-      ),
-      child: Row(
-        children: [
-          for (var i = 0; i < categories.length; i++) ...[
-            if (i > 0) const SizedBox(width: 4),
-            Expanded(
-              child: Semantics(
-                button: true,
-                selected: i == selected,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => onSelect(i),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    height: 52,
-                    padding: const EdgeInsets.symmetric(horizontal: 2),
-                    decoration: BoxDecoration(
-                      color: i == selected ? accent : Colors.transparent,
-                      borderRadius: BorderRadius.circular(10),
-                      boxShadow: i == selected
-                          ? const [
-                              BoxShadow(
-                                color: Colors.black38,
-                                blurRadius: 8,
-                                offset: Offset(0, 2),
-                              ),
-                            ]
-                          : null,
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon3D(categories[i].art, size: 22),
-                        const SizedBox(height: 3),
-                        FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            categories[i].label.trUpper,
-                            maxLines: 1,
-                            style: _kCond(
-                              12.5,
-                              color: i == selected
-                                  ? onAccent
-                                  : Colors.white.withValues(alpha: 0.85),
-                              w: i == selected
-                                  ? FontWeight.w900
-                                  : FontWeight.w700,
-                            ).copyWith(letterSpacing: .3),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
+    return AppUnderlineTabs(
+      labels: [for (final c in categories) c.label],
+      selected: selected,
+      onSelect: onSelect,
+      accent: accent,
+      fontSize: 14,
+      height: 44,
+      indicatorHeight: 2,
+      tabPadding: 8,
+      leadingSize: 20,
+      leading: (i, _) => Icon3D(categories[i].art, size: 20, tint: accent),
     );
   }
 }
@@ -1461,9 +1400,6 @@ class _PlayerAvatar extends StatelessWidget {
 // lider yeşil zeminde; 4-10 sade satırlar. Paylaşım afişleriyle aynı dil.
 // ---------------------------------------------------------------------------
 
-/// Turnuva vurgusu üstünde okunur yazı rengi.
-Color _onAccent(Color c) =>
-    c.computeLuminance() > 0.45 ? const Color(0xFF0B1220) : Colors.white;
 const _ink = Color(0xFF0B1220);
 
 TextStyle _kCond(

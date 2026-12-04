@@ -9,7 +9,6 @@ import '../../../core/services/app_accent.dart';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../../core/utils/team_colors.dart';
 import '../../../core/services/app_session.dart';
 import '../../../core/services/global_filter.dart';
 import '../../../core/services/service_locator.dart';
@@ -17,8 +16,7 @@ import '../../../core/utils/table_feed.dart';
 import '../../../core/services/active_tournament.dart';
 import '../../../core/widgets/app_logo.dart';
 import '../../../core/widgets/app_name_band.dart';
-import '../../../core/widgets/icons_3d.dart';
-import '../../../core/utils/string_utils.dart';
+import '../../../core/widgets/app_underline_tabs.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../match/models/match.dart';
 import '../../match/screens/fixture_screen.dart';
@@ -609,7 +607,7 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
       heroTag: null,
       tooltip: 'Afişi paylaş',
       backgroundColor: accent,
-      foregroundColor: onColorOf(accent),
+      foregroundColor: AppAccent.onColorFor(accent),
       onPressed: onPressed,
       child: const Icon(Icons.ios_share_rounded),
     );
@@ -730,7 +728,7 @@ class _GroupChips extends StatelessWidget {
           child: Text(
             g.name.trim().isEmpty ? 'Grup' : g.name.trim(),
             style: TextStyle(
-              color: on ? onColorOf(accent) : Colors.white70,
+              color: on ? AppAccent.onColorFor(accent) : Colors.white70,
               fontSize: 12.5,
               fontWeight: on ? FontWeight.w800 : FontWeight.w600,
             ),
@@ -1000,18 +998,9 @@ class _BandSeasonButton extends StatelessWidget {
   }
 }
 
-/// Sekmelerin 3B ikonları.
-const _tabArt = {
-  TournamentHubTab.standings: Icon3DKind.podium,
-  TournamentHubTab.playoff: Icon3DKind.trophy,
-  TournamentHubTab.fixture: Icon3DKind.calendar,
-  TournamentHubTab.stats: Icon3DKind.bars,
-  TournamentHubTab.news: Icon3DKind.news,
-};
-
 /// Sekme bandı: koyu nötr (turnuva renginden bağımsız), uygulama bandına
-/// yapışık, kenardan kenara. Seçili sekme turnuva vurgusunda hap (3B ikon +
-/// ad); diğerleri yalnız 3B ikon (basılı tutunca adı).
+/// yapışık, kenardan kenara. Tüm sekmelerin adı yazılı; seçili sekme beyaz +
+/// turnuva renginde alt çizgi (AppUnderlineTabs). Sığmazsa kayar.
 class _HubTabBar extends StatelessWidget {
   const _HubTabBar({
     required this.controller,
@@ -1024,87 +1013,15 @@ class _HubTabBar extends StatelessWidget {
   final List<TournamentHubTab> tabs;
 
   @override
-  Widget build(BuildContext context) {
-    final onAccent = accent.computeLuminance() > 0.45
-        ? const Color(0xFF0B1220)
-        : Colors.white;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-      decoration: const BoxDecoration(
-        color: Color(0xFF0B1220),
-        border: Border(bottom: BorderSide(color: Color(0x14FFFFFF))),
-      ),
-      child: ListenableBuilder(
-        listenable: controller,
-        builder: (context, _) {
-          final sel = controller.index;
-          return Row(
-            children: [
-              for (var i = 0; i < tabs.length; i++)
-                if (i == sel)
-                  Semantics(
-                    button: true,
-                    selected: true,
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      height: 44,
-                      padding: const EdgeInsets.only(left: 8, right: 14),
-                      decoration: BoxDecoration(
-                        color: accent,
-                        borderRadius: BorderRadius.circular(12),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Colors.black38,
-                            blurRadius: 10,
-                            offset: Offset(0, 3),
-                          ),
-                        ],
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon3D(_tabArt[tabs[i]]!, size: 28),
-                          const SizedBox(width: 7),
-                          Text(
-                            (_tabLabels[tabs[i]] ?? '').trUpper,
-                            style: TextStyle(
-                              fontFamily: 'BarlowCondensed',
-                              fontWeight: FontWeight.w900,
-                              fontSize: 15.5,
-                              letterSpacing: .4,
-                              color: onAccent,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  )
-                else
-                  Expanded(
-                    child: Tooltip(
-                      message: _tabLabels[tabs[i]] ?? '',
-                      child: Semantics(
-                        button: true,
-                        label: _tabLabels[tabs[i]],
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(12),
-                          onTap: () => controller.animateTo(i),
-                          child: SizedBox(
-                            height: 44,
-                            child: Center(
-                              child: Icon3D(_tabArt[tabs[i]]!, size: 30),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-            ],
-          );
-        },
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: controller,
+    builder: (context, _) => AppUnderlineTabs(
+      labels: [for (final t in tabs) _tabLabels[t] ?? ''],
+      selected: controller.index,
+      accent: accent,
+      onSelect: controller.animateTo,
+    ),
+  );
 }
 
 /// Sekmeler arasında geçince içerik yeniden kurulmasın.

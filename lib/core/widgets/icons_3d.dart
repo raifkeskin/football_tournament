@@ -21,15 +21,19 @@ enum Icon3DKind {
 }
 
 class Icon3D extends StatelessWidget {
-  const Icon3D(this.kind, {super.key, this.size = 24});
+  const Icon3D(this.kind, {super.key, this.size = 24, this.tint});
 
   final Icon3DKind kind;
   final double size;
 
+  /// Turnuva rengi: verilirse asist oku ve yıldız bu rengin açık → koyu
+  /// geçişiyle çizilir. Top ve kartlar anlamları gereği kendi renginde kalır.
+  final Color? tint;
+
   @override
   Widget build(BuildContext context) => SizedBox.square(
     dimension: size,
-    child: CustomPaint(painter: _Icon3DPainter(kind)),
+    child: CustomPaint(painter: _Icon3DPainter(kind, tint)),
   );
 }
 
@@ -44,9 +48,27 @@ const _bronze = [Color(0xFFFED7AA), Color(0xFFF97316), Color(0xFF9A3412)];
 const _green = [Color(0xFFBBF7D0), Color(0xFF22C55E), Color(0xFF166534)];
 
 class _Icon3DPainter extends CustomPainter {
-  const _Icon3DPainter(this.kind);
+  const _Icon3DPainter(this.kind, [this.tint]);
 
   final Icon3DKind kind;
+  final Color? tint;
+
+  /// [tint] verilmişse onun geçişi (üst açık, orta kendisi, alt koyu) ve kenar
+  /// rengi; yoksa varsayılan.
+  List<Color> _tinted(List<Color> fallback) {
+    final t = tint;
+    if (t == null) return fallback;
+    return [
+      Color.lerp(t, Colors.white, .55)!,
+      t,
+      Color.lerp(t, Colors.black, .45)!,
+    ];
+  }
+
+  Color _tintEdge(Color fallback) {
+    final t = tint;
+    return t == null ? fallback : Color.lerp(t, Colors.black, .6)!;
+  }
 
   Paint _fill(
     List<Color> c,
@@ -176,8 +198,11 @@ class _Icon3DPainter extends CustomPainter {
           ..lineTo(34, 20)
           ..cubicTo(27, 16.5, 19, 21, 19, 33)
           ..close();
-        canvas.drawPath(arrow, _fill(_blue, arrow.getBounds()));
-        canvas.drawPath(arrow, _stroke(const Color(0xFF1E3A8A), 1.2));
+        canvas.drawPath(arrow, _fill(_tinted(_blue), arrow.getBounds()));
+        canvas.drawPath(
+          arrow,
+          _stroke(_tintEdge(const Color(0xFF1E3A8A)), 1.2),
+        );
         canvas.drawPath(
           Path()
             ..moveTo(16.5, 29)
@@ -192,12 +217,12 @@ class _Icon3DPainter extends CustomPainter {
           24, 3.5, 29.6, 15.6, 42.8, 17, 32.9, 25.9, 35.7, 39, //
           24, 32.3, 12.3, 39, 15.1, 25.9, 5.2, 17, 18.4, 15.6,
         ]);
-        canvas.drawPath(star, _fill(_gold, star.getBounds()));
+        canvas.drawPath(star, _fill(_tinted(_gold), star.getBounds()));
         canvas.drawPath(
           _poly([24, 3.5, 24, 32.3, 12.3, 39, 15.1, 25.9, 5.2, 17, 18.4, 15.6]),
           Paint()..color = Colors.white.withValues(alpha: .18),
         );
-        canvas.drawPath(star, _stroke(const Color(0xFF78350F), 1.3));
+        canvas.drawPath(star, _stroke(_tintEdge(const Color(0xFF78350F)), 1.3));
         final g = Rect.fromCenter(
           center: const Offset(22, 14),
           width: 16,
@@ -498,5 +523,6 @@ class _Icon3DPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _Icon3DPainter old) => old.kind != kind;
+  bool shouldRepaint(covariant _Icon3DPainter old) =>
+      old.kind != kind || old.tint != tint;
 }
