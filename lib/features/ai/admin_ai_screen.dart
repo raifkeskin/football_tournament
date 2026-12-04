@@ -3,14 +3,17 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/services/active_tournament.dart';
 import '../../core/services/app_session.dart';
+import '../../core/utils/db_error_text.dart';
 import '../../core/utils/team_name.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
 import '../match/utils/season_match_settings.dart';
+import 'ai_packages_screen.dart';
 
 /// Yapay Zekâ Yönetimi (yalnız admin):
-///  * Sezon bazında esame okuma / gol videosu yakalama aç-kapa (ileride
-///    ücretli üyelik özelliği).
+///  * Turnuva + sezon (yalnız devam eden sezonlar; biten sezonda ücretli
+///    işlemler kendiliğinden kapanır): üyelik paketi, ücretli işlemler için
+///    Pakete göre / Açık / Kapalı, sezonun aylık sınırı. Paketler ayrı ekranda.
 ///  * Esame ve gol videosu için model (Flash / Pro); sunucu her işlemde
 ///    okur, uygulama güncellemesi gerekmez.
 ///  * Esame okuma düşünme seviyesi (kısa / uzun) ve maç başına takım okuma
@@ -26,12 +29,12 @@ class AdminAiScreen extends StatefulWidget {
 typedef _Season = ({
   String id,
   String name,
-  bool esame,
-  bool clips,
   bool autoPublish,
   bool moments,
   bool commentary,
 });
+
+String _usd(double v) => '${v.toStringAsFixed(2).replaceAll('.', ',')} \$';
 
 class _Op {
   _Op(Map r)
@@ -90,6 +93,10 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
   String? _seasonId;
 
   Map<String, dynamic>? _settings;
+
+  /// Seçili sezonun paketi, işlem durumları ve harcaması (ai_season_state).
+  Map<String, dynamic>? _state;
+  List<Map<String, dynamic>>? _packages;
   late DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
   List<_Op>? _ops;
   bool _busy = false;
@@ -100,6 +107,7 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
     _loadLeagues();
     _loadSettings();
     _loadOps();
+    _loadPackages();
   }
 
   void _snack(String text) =>
@@ -107,18 +115,14 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
 
   Future<void> _loadLeagues() async {
     try {
-      final rows = await _sb
-          .from('leagues')
-          .select('id, name, logo_url, status')
-          .order('name');
+      final rows = await _sb.rpc('ai_admin_leagues') as List;
       final list = [
         for (final r in rows)
-          if (r['status'] == 'active')
-            LeagueChoice(
-              id: r['id'].toString(),
-              name: (r['name'] ?? '').toString(),
-              logoUrl: (r['logo_url'] ?? '').toString(),
-            ),
+          LeagueChoice(
+            id: r['id'].toString(),
+            name: (r['name'] ?? '').toString(),
+            logoUrl: (r['logo_url'] ?? '').toString(),
+          ),
       ];
       if (!mounted) return;
       final current = ActiveTournament.currentLeagueId.value;
@@ -141,25 +145,18 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
     final id = _leagueId;
     if (id == null) return;
     try {
-      final rows = await _sb
-          .from('seasons')
-          .select(
-            'id, name, is_default, ai_esame_enabled, ai_clips_enabled, '
-            'ai_clips_auto_publish, ai_moments_enabled, has_commentary',
-          )
-          .eq('league_id', id)
-          .isFilter('deleted_at', null)
-          .order('start_date', ascending: false);
+      // Yalnız devam eden sezonlar (biten sezonda ücretli işlemler kapalı).
+      final rows =
+          await _sb.rpc('ai_admin_seasons', params: {'p_league_id': id})
+              as List;
       final list = <_Season>[
         for (final r in rows)
           (
             id: r['id'].toString(),
             name: (r['name'] ?? '').toString(),
-            esame: r['ai_esame_enabled'] != false,
-            clips: r['ai_clips_enabled'] != false,
-            autoPublish: r['ai_clips_auto_publish'] != false,
-            moments: r['ai_moments_enabled'] == true,
-            commentary: r['has_commentary'] == true,
+            autoPublish: r['auto_publish'] != false,
+            moments: r['moments'] == true,
+            commentary: r['commentary'] == true,
           ),
       ];
       final def = rows
@@ -169,11 +166,210 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
       if (!mounted || id != _leagueId) return;
       setState(() {
         _seasons = list;
-        _seasonId = def ?? list.firstOrNull?.id;
+        _seasonId = list.any((s) => s.id == def) ? def : list.firstOrNull?.id;
       });
+      await _loadState();
     } catch (e) {
-      if (mounted) _snack('Sezonlar yüklenemedi: $e');
+      if (mounted) _snack('Sezonlar yüklenemedi: ${dbErrorText(e)}');
     }
+  }
+
+  Future<void> _loadState() async {
+    final sid = _seasonId;
+    setState(() => _state = null);
+    if (sid == null) return;
+    try {
+      final r = await _sb.rpc('ai_season_state', params: {'p_season_id': sid});
+      if (mounted && sid == _seasonId) {
+        setState(() => _state = Map<String, dynamic>.from(r as Map));
+      }
+    } catch (e) {
+      if (mounted) _snack('Sezon ayarları okunamadı: ${dbErrorText(e)}');
+    }
+  }
+
+  Future<void> _loadPackages() async {
+    try {
+      final rows = await _sb.rpc('ai_packages_list') as List;
+      if (mounted) {
+        setState(() {
+          _packages = [for (final r in rows) Map<String, dynamic>.from(r)];
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _packages = const []);
+    }
+  }
+
+  Future<void> _seasonCall(String fn, Map<String, dynamic> params) async {
+    setState(() => _busy = true);
+    try {
+      await _sb.rpc(fn, params: params);
+      final sid = _seasonId;
+      if (sid != null) SeasonMatchSettings.invalidate(sid);
+      await _loadState();
+    } catch (e) {
+      if (mounted) _snack('Kaydedilemedi: ${dbErrorText(e)}');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _pickPackage() async {
+    final sid = _seasonId;
+    if (sid == null) return;
+    final items = <Map<String, dynamic>?>[null, ...?_packages];
+    final current = _state?['package_id']?.toString();
+    final picked = await showAdminOptionPicker<Map<String, dynamic>?>(
+      context: context,
+      title: 'Üyelik paketi',
+      items: items,
+      labelBuilder: (p) =>
+          p == null ? 'Paket yok · bütün işlemler açık' : '${p['name']}',
+      selected: items
+          .where((p) => (p?['id']?.toString()) == current)
+          .firstOrNull,
+    );
+    if (!mounted) return;
+    final id = picked?['id']?.toString();
+    if (picked == null && current == null) return;
+    if (id == current) return;
+    await _seasonCall('ai_season_set_package', {
+      'p_season_id': sid,
+      'p_package_id': id,
+    });
+  }
+
+  Future<void> _openPackages() async {
+    await AiPackagesScreen.open(context);
+    if (!mounted) return;
+    await _loadPackages();
+    await _loadState();
+  }
+
+  Future<void> _pickLimit() async {
+    final sid = _seasonId;
+    if (sid == null) return;
+    final current = (_state?['monthly_usd'] as num?)?.toDouble();
+    const items = <double?>[null, 1, 2, 3, 5, 10, 20];
+    final picked = await showAdminOptionPicker<double?>(
+      context: context,
+      title: 'Sezonun aylık sınırı',
+      items: items,
+      labelBuilder: (v) => v == null ? 'Sınırsız' : _usd(v),
+      selected: items.where((v) => v == current).firstOrNull,
+    );
+    if (!mounted || picked == current) return;
+    await _seasonCall('ai_season_set_limit', {
+      'p_season_id': sid,
+      'p_usd': picked,
+    });
+  }
+
+  /// Pakete göre / Açık / Kapalı.
+  Widget _tri(String feature, String current) {
+    Widget tab(String value, String label) {
+      final on = value == current;
+      return Expanded(
+        child: Material(
+          color: Colors.transparent,
+          child: Ink(
+            decoration: BoxDecoration(
+              color: on
+                  ? kAdminAccent.withValues(alpha: 0.16)
+                  : Colors.white.withValues(alpha: 0.04),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: on ? kAdminAccent : Colors.white.withValues(alpha: 0.12),
+              ),
+            ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: _busy || on || _seasonId == null
+                  ? null
+                  : () => _seasonCall('ai_season_set_override', {
+                      'p_season_id': _seasonId,
+                      'p_feature': feature,
+                      'p_state': value,
+                    }),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 7),
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  style: TextStyle(
+                    color: on ? Colors.white : Colors.white70,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Row(
+      children: [
+        tab('package', 'Pakete göre'),
+        const SizedBox(width: 6),
+        tab('on', 'Açık'),
+        const SizedBox(width: 6),
+        tab('off', 'Kapalı'),
+      ],
+    );
+  }
+
+  Widget _featureRow((String, String, IconData) f) {
+    final list = (_state?['features'] as List?) ?? const [];
+    final st = list.whereType<Map>().where((m) => m['key'] == f.$1).firstOrNull;
+    final override = (st?['override'] ?? 'package').toString();
+    final check = st?['check'] is Map ? st!['check'] as Map : const {};
+    final ok = check['ok'] == true;
+    final reason = (check['reason'] ?? '').toString();
+    final spent = (st?['spent_usd'] as num?)?.toDouble() ?? 0;
+    final status = ok
+        ? switch (reason) {
+            'on' => 'AÇIK · elle verildi',
+            'package' => 'AÇIK · pakette var',
+            _ => 'AÇIK',
+          }
+        : 'KAPALI · ${check['message'] ?? ''}';
+    return AdminFieldRow(
+      icon: f.$3,
+      label: f.$2,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  st == null ? '…' : status,
+                  style: TextStyle(
+                    color: st == null
+                        ? kAdminMuted
+                        : ok
+                        ? const Color(0xFF4ADE80)
+                        : kAdminDanger,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              Text(
+                'bu ay ${_usd(spent)}',
+                style: const TextStyle(color: kAdminMuted, fontSize: 12),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          _tri(f.$1, override),
+        ],
+      ),
+    );
   }
 
   Future<void> _loadSettings() async {
@@ -234,13 +430,13 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
       labelBuilder: (s) => s.name,
       selected: seasons.where((s) => s.id == _seasonId).firstOrNull,
     );
-    if (picked != null) setState(() => _seasonId = picked.id);
+    if (picked == null || picked.id == _seasonId) return;
+    setState(() => _seasonId = picked.id);
+    await _loadState();
   }
 
   Future<void> _setFlag(
     _Season s, {
-    bool? esame,
-    bool? clips,
     bool? autoPublish,
     bool? moments,
     bool? commentary,
@@ -250,8 +446,6 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
       await _sb
           .from('seasons')
           .update({
-            'ai_esame_enabled': ?esame,
-            'ai_clips_enabled': ?clips,
             'ai_clips_auto_publish': ?autoPublish,
             'ai_moments_enabled': ?moments,
             'has_commentary': ?commentary,
@@ -266,8 +460,6 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
                 ? (
                     id: x.id,
                     name: x.name,
-                    esame: esame ?? x.esame,
-                    clips: clips ?? x.clips,
                     autoPublish: autoPublish ?? x.autoPublish,
                     moments: moments ?? x.moments,
                     commentary: commentary ?? x.commentary,
@@ -620,14 +812,14 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
         children: [
           AdminFormSection(
-            title: 'Sezon özellikleri',
+            title: 'Sezon',
             child: AdminFieldGroup(
               children: [
                 AdminSelectRow(
                   icon: Icons.emoji_events_rounded,
                   label: 'Turnuva',
                   value: league?.name,
-                  placeholder: leagues == null ? '…' : 'Turnuva seçin',
+                  placeholder: leagues == null ? '…' : 'Turnuva yok',
                   onTap: (leagues?.length ?? 0) > 1 && !_busy
                       ? _pickLeague
                       : null,
@@ -641,33 +833,63 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
                       ? _pickSeason
                       : null,
                 ),
-                if (season != null) ...[
-                  _switchRow(
-                    Icons.document_scanner_outlined,
-                    'Esame okuma',
-                    season.esame ? 'Aktif' : 'Pasif',
-                    season.esame,
-                    (v) => _setFlag(season, esame: v),
+              ],
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(4, 0, 4, 12),
+            child: Text(
+              'Listede yalnız devam eden sezonlar var. Biten sezonda ücretli '
+              'işlemler kendiliğinden kapanır.',
+              style: TextStyle(color: kAdminMuted, fontSize: 12),
+            ),
+          ),
+          if (season != null) ...[
+            AdminFormSection(
+              title: 'Üyelik paketi',
+              child: AdminFieldGroup(
+                children: [
+                  AdminSelectRow(
+                    icon: Icons.workspace_premium_outlined,
+                    label: 'Paket',
+                    value: _state == null
+                        ? '…'
+                        : (_state!['package_name']?.toString() ??
+                              'Paket yok · bütün işlemler açık'),
+                    placeholder: '',
+                    onTap: _busy || _state == null ? null : _pickPackage,
                   ),
-                  _switchRow(
-                    Icons.movie_filter_outlined,
-                    'Gol videosu yakalama',
-                    season.clips ? 'Aktif' : 'Pasif',
-                    season.clips,
-                    (v) => _setFlag(season, clips: v),
+                  AdminSelectRow(
+                    icon: Icons.tune_rounded,
+                    label: 'Paketleri Düzenle',
+                    value: '${_packages?.length ?? 0} paket',
+                    placeholder: '',
+                    onTap: _busy ? null : _openPackages,
                   ),
-                  if (season.clips)
-                    _switchRow(
-                      Icons.publish_rounded,
-                      'Gol kesitleri otomatik yayınlansın',
-                      season.autoPublish
-                          ? 'Açık · maç bitince bulunan kesitler hemen '
-                                'yayında; sorumlu ±5 sn düzeltebilir'
-                          : 'Kapalı · sorumlu kontrol edip onaylayınca '
-                                'yayınlanır',
-                      season.autoPublish,
-                      (v) => _setFlag(season, autoPublish: v),
-                    ),
+                ],
+              ),
+            ),
+            AdminFormSection(
+              title: 'Ücretli işlemler · bu sezon',
+              child: AdminFieldGroup(
+                children: [for (final f in kAiFeatures) _featureRow(f)],
+              ),
+            ),
+            AdminFormSection(
+              title: 'Gol videosu ayarları',
+              child: AdminFieldGroup(
+                children: [
+                  _switchRow(
+                    Icons.publish_rounded,
+                    'Gol kesitleri otomatik yayınlansın',
+                    season.autoPublish
+                        ? 'Açık · maç bitince bulunan kesitler hemen '
+                              'yayında; sorumlu ±5 sn düzeltebilir'
+                        : 'Kapalı · sorumlu kontrol edip onaylayınca '
+                              'yayınlanır',
+                    season.autoPublish,
+                    (v) => _setFlag(season, autoPublish: v),
+                  ),
                   _switchRow(
                     Icons.sports_handball_rounded,
                     'Önemli anlar (kurtarış, direk, kıl payı aut)',
@@ -691,9 +913,32 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
                       (v) => _setFlag(season, commentary: v),
                     ),
                 ],
-              ],
+              ),
             ),
-          ),
+            AdminFormSection(
+              title: 'Sezonun aylık sınırı',
+              child: AdminFieldGroup(
+                children: [
+                  AdminSelectRow(
+                    icon: Icons.savings_outlined,
+                    label: 'Aylık sınır',
+                    value: _state == null
+                        ? '…'
+                        : [
+                            _state!['monthly_usd'] == null
+                                ? 'Sınırsız'
+                                : _usd(
+                                    (_state!['monthly_usd'] as num).toDouble(),
+                                  ),
+                            'bu ay ${_usd(((_state!['spent_usd'] as num?) ?? 0).toDouble())}',
+                          ].join(' · '),
+                    placeholder: '',
+                    onTap: _busy || _state == null ? null : _pickLimit,
+                  ),
+                ],
+              ),
+            ),
+          ],
           AdminFormSection(
             title: 'Model',
             child: AdminFieldGroup(

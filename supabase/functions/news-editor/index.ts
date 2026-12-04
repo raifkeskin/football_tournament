@@ -12,7 +12,7 @@
 // deno-lint-ignore-file no-explicit-any
 
 import { createClient } from "jsr:@supabase/supabase-js@2.118.0";
-import { refreshUsdTry } from "../_shared/ai_settings.ts";
+import { refreshUsdTry, seasonAiEnabled } from "../_shared/ai_settings.ts";
 
 const GEMINI_API_KEY = Deno.env.get("GEMINI_API_KEY") ?? "";
 const SECRET = Deno.env.get("PUSH_SECRET") ?? "";
@@ -662,6 +662,14 @@ Deno.serve(async (req) => {
       built = await buildPack(matchId, kind);
     }
     if (!built) return dry ? json({ skipped: "pasif turnuva" }) : await release(news, json({ skipped: "pasif turnuva" }));
+    // Paket / sezon ayarı: maç haberleri bu turnuvada kapalıysa kurallarla
+    // yazılmış haber kalır.
+    if (!dry && matchId) {
+      const { data: mm } = await admin.from("matches").select("season_id").eq("id", matchId).maybeSingle();
+      if (mm?.season_id && !(await seasonAiEnabled(admin, mm.season_id, "news"))) {
+        return await release(news, json({ skipped: "paket" }));
+      }
+    }
     // Hava durumu sık güncellenir; yeniden yazım tetiklemesin diye özetten çıkar.
     const { hava: _hava, ...stable } = built.pack;
     const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(stable) + model))

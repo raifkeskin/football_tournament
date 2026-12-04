@@ -125,9 +125,14 @@ class KapismaData {
     required this.canMake,
     required this.home,
     required this.away,
+    this.aiOn = true,
   });
 
   final String matchId;
+
+  /// Kafa kafaya görseli bu sezonda hazırlanabilir (paket / sezon ayarı;
+  /// kapalıysa yalnız hazır görseller ve Dekupe).
+  final bool aiOn;
 
   /// Çağıran görsel hazırlayabilir (admin, turnuva sahibi, bölge sorumlusu,
   /// iki takımın sorumluları).
@@ -156,14 +161,21 @@ class KapismaService {
 
   static Future<KapismaData?> load({
     required String matchId,
+    required String seasonId,
     required String homeTeamId,
     required String awayTeamId,
   }) async {
     try {
-      final res = await Supabase.instance.client.rpc(
-        'h2h_people',
-        params: {'p_match_id': matchId},
-      );
+      final db = Supabase.instance.client;
+      final results = await Future.wait([
+        db.rpc('h2h_people', params: {'p_match_id': matchId}),
+        db
+            .rpc('season_ai_features', params: {'p_season_id': seasonId})
+            .then<Object?>((v) => v)
+            .catchError((_) => null),
+      ]);
+      final res = results[0];
+      final features = results[1];
       if (res is! Map) return null;
       final people = [
         for (final r in (res['people'] as List? ?? const []))
@@ -172,6 +184,7 @@ class KapismaService {
       return KapismaData(
         matchId: matchId,
         canMake: res['can_make'] == true,
+        aiOn: features is! Map || features['h2h'] != false,
         home: [
           for (final p in people)
             if (p.teamId == homeTeamId) p,
