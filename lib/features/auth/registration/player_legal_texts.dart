@@ -144,7 +144,7 @@ Saklama süreleri
 Süresi dolan kayıtlar her ay yapılan imha işlemiyle silinir veya anonim hâle getirilir.
 
 18 yaşından küçükler
-18 yaşından küçük sporcuların sağlık beyanı ve açık rıza tercihleri velisi veya vasisi tarafından verilir.
+18 yaşından küçük sporcuların kaydı turnuva sahibi aracılığıyla, velisinin veya vasisinin onayıyla yapılır; veli onayının alınmasından turnuva sahibi sorumludur. Veli veya vasi, bu metindeki hakları sporcu adına kullanabilir.
 
 Haklarınız (KVKK m.11)
 Verilerinizin işlenip işlenmediğini öğrenme, işlenmişse bilgi isteme, işlenme amacını ve amaca uygun kullanılıp kullanılmadığını öğrenme, yurt içi ve yurt dışındaki alıcıları bilme, eksik veya yanlış verilerin düzeltilmesini, kanuni şartlarla silinmesini veya yok edilmesini ve bu işlemlerin alıcılara bildirilmesini isteme, yalnızca otomatik sistemlerle yapılan analiz sonucu aleyhinize bir sonuç çıkmasına itiraz etme ve hukuka aykırı işlemden doğan zararın giderilmesini isteme haklarına sahipsiniz.
