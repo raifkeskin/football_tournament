@@ -285,6 +285,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final panelMode =
         isRealUser && (isAdminPanelVisible || sessionData.hasManagementPanel);
     final panelOn = panelMode && TickerMode.valuesOf(context).enabled;
+    // Admin Paneli görünüyor (futbolcu da olan kurucu / bölge sorumlusunda
+    // Yönetim sekmesi seçiliyken): bant ve vurgu Lig Masası renginde.
+    LeagueSwitchScope.setAdminPanelShown(
+      panelMode &&
+          (isAdminPanelVisible ||
+              sessionData.playerId == null ||
+              _roleTab == 1),
+    );
     if (panelOn != _bandOwned) {
       _syncBand(panelOn, () => _logout(session));
     }

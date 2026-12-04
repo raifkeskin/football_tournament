@@ -65,6 +65,7 @@ class AppNameBand extends StatelessWidget {
                 child: ListenableBuilder(
                   listenable: Listenable.merge([
                     ActiveTournament.theme,
+                    AppAccent.standard,
                     genericScreens,
                     panelActions,
                     LeagueSwitchScope.panel,
@@ -259,6 +260,9 @@ class AppNameBand extends StatelessWidget {
   }) {
     final named = showName || kShowAppName;
     final sub = (subtitle ?? '').trim();
+    // Admin Paneli (ve oradan açılan ekranlar): turnuvadan bağımsız
+    // Lig Masası yeşili.
+    if (AppAccent.standard.value) theme = null;
     return Column(
       children: [
         // Ortada uygulama logosu. Renk: seçili turnuvanın teması (turnuva
@@ -450,6 +454,22 @@ class LeagueSwitchScope {
   /// kimliği yerine uygulama bandını gösterir; panel tüm turnuvaları yönetir.
   static final panel = ValueNotifier<bool>(false);
 
+  /// Profil sekmesinde Admin Paneli (kartlı yönetim menüsü) görünüyor mu?
+  /// Kurucu / bölge sorumlusu futbolcuysa yalnız Yönetim sekmesindeyken.
+  static bool _adminPanelShown = false;
+
+  /// Turnuva renginde kalan sayfalar (Admin Paneli'nden açılsa da):
+  /// Yönetim Paneli ve Maç Masası.
+  static const _themedRouteNames = {'AdminPanelScreen', 'MatchDeskScreen'};
+
+  /// ProfileScreen her çizimde bildirir; değişirse bant ve vurgu güncellenir.
+  static void setAdminPanelShown(bool shown) {
+    if (_adminPanelShown == shown) return;
+    _adminPanelShown = shown;
+    SchedulerBinding.instance.addPostFrameCallback((_) => _update());
+    SchedulerBinding.instance.scheduleFrame();
+  }
+
   /// Menülü ana sekme en üstte (Ana Sayfa, Puan Durumu, Yayın Rehberi):
   /// bantta solda menü düğmesi.
   static final homeTab = ValueNotifier<bool>(false);
@@ -575,6 +595,25 @@ class LeagueSwitchScope {
     final hidden = c || (top != null && _bandHiddenRoutes.contains(top));
     final pb = top == null ? null : _pageBands[top];
     final a = isHomeTop ? home?.action : null;
+    // Admin Paneli ve oradan açılan sayfalar Lig Masası renginde (turnuvadan
+    // bağımsız); Yönetim Paneli / Maç Masası açıldıysa turnuva renginde.
+    final above = homeRoute == null
+        ? const <Route<dynamic>>[]
+        : pageObserver._stack.sublist(
+            pageObserver._stack.indexOf(homeRoute) + 1,
+          );
+    final std =
+        p &&
+        _adminPanelShown &&
+        !above.any((r) => _themedRouteNames.contains(r.settings.name));
+    if (AppAccent.standard.value != std) {
+      if (SchedulerBinding.instance.schedulerPhase ==
+          SchedulerPhase.persistentCallbacks) {
+        SchedulerBinding.instance.addPostFrameCallback((_) => _update());
+        return;
+      }
+      AppAccent.standard.value = std;
+    }
     if (enabled.value == v &&
         panel.value == p &&
         homeTab.value == h &&
@@ -1785,13 +1824,22 @@ class _TournamentBand extends StatelessWidget {
         : LeagueSwitchScope.tabAction.value != null
         ? 88.0
         : 54.0;
+    // Admin Paneli'nden açılan sayfa: turnuva kimliği kalır, renk Lig
+    // Masası yeşili.
+    final std = AppAccent.standard.value;
     return Container(
       padding: EdgeInsets.only(top: top),
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [theme.primaryDark, theme.primary, theme.primaryDark],
+          colors: std
+              ? const [Color(0xFF064E3B), Color(0xFF10B981), Color(0xFF064E3B)]
+              : [theme.primaryDark, theme.primary, theme.primaryDark],
         ),
-        border: Border(bottom: BorderSide(color: theme.secondary, width: 2)),
+        border: Border(
+          bottom: std
+              ? const BorderSide(color: Colors.white, width: 1.5)
+              : BorderSide(color: theme.secondary, width: 2),
+        ),
       ),
       child: SizedBox(
         height: 50,
@@ -1893,7 +1941,9 @@ class _TournamentBand extends StatelessWidget {
                             ),
                     ),
                     if (leading == null)
-                      LeagueSwitchButton(color: theme.secondary),
+                      LeagueSwitchButton(
+                        color: std ? Colors.white : theme.secondary,
+                      ),
                   ],
                 ),
               ),
