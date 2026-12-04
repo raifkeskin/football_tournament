@@ -668,16 +668,18 @@ class _PollEditorScreenState extends State<PollEditorScreen> {
                 (_season || d.match(g.matchId)?.week == _week))
               g,
         ];
-        final goal = await _push<_PGoal>(
-          _GoalPickPage(
-            person: person,
-            team: team,
-            goals: goals,
-            data: d,
-            week: _season ? null : _week,
-            taken: _takenIds,
-          ),
-        );
+        // Tek golü varsa gol seçme ekranı atlanır, gol doğrudan eklenir.
+        final goal = goals.length == 1
+            ? goals.single
+            : await _push<_PGoal>(
+                _GoalPickPage(
+                  person: person,
+                  team: team,
+                  goals: goals,
+                  data: d,
+                  taken: _takenIds,
+                ),
+              );
         if (goal == null || !mounted) continue;
         final m = d.match(goal.matchId);
         final h = d.teams[m?.home], a = d.teams[m?.away];
@@ -1437,7 +1439,6 @@ class _GoalPickPage extends StatefulWidget {
     required this.team,
     required this.goals,
     required this.data,
-    required this.week,
     required this.taken,
   });
 
@@ -1445,9 +1446,6 @@ class _GoalPickPage extends StatefulWidget {
   final _PTeam team;
   final List<_PGoal> goals;
   final _SeasonData data;
-
-  /// Haftalık ankette o hafta (filtre açık gelir).
-  final int? week;
   final Set<String> taken;
 
   @override
@@ -1455,71 +1453,32 @@ class _GoalPickPage extends StatefulWidget {
 }
 
 class _GoalPickPageState extends State<_GoalPickPage> {
-  /// 0 bu hafta, 1 tüm sezon, 2 videolu.
-  late int _filter = widget.week == null ? 1 : 0;
-
   @override
   Widget build(BuildContext context) {
     final d = widget.data;
-    final all = [...widget.goals]
+    // Liste zaten süzülü gelir (haftalık ankette o hafta, sezonlukta tüm
+    // sezon); videolu goller satırda oynat düğmesiyle görünür.
+    final list = [...widget.goals]
       ..sort((a, b) {
         final wa = d.match(a.matchId)?.week ?? 0;
         final wb = d.match(b.matchId)?.week ?? 0;
         final c = wb.compareTo(wa);
         return c != 0 ? c : a.minute.compareTo(b.minute);
       });
-    final list = [
-      for (final g in all)
-        if (_filter == 1 ||
-            (_filter == 0 && d.match(g.matchId)?.week == widget.week) ||
-            (_filter == 2 && g.hasClip))
-          g,
-    ];
-    // Haftalık ankette yalnız o haftanın golleri (sezon süzgeci yok).
-    final filters = [
-      if (widget.week != null)
-        (0, '${widget.week}. hafta')
-      else
-        (1, 'Tüm sezon'),
-      (2, 'Videolu'),
-    ];
     return AdminPageScaffold(
       title: '${widget.person.name} · ${widget.goals.length} gol',
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _stepLabel('Gol seç · 3/3'),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 8, 14, 6),
-            child: Wrap(
-              spacing: 6,
-              children: [
-                for (final f in filters)
-                  ChoiceChip(
-                    label: Text(f.$2),
-                    selected: _filter == f.$1,
-                    showCheckmark: false,
-                    onSelected: (_) => setState(() => _filter = f.$1),
-                    labelStyle: TextStyle(
-                      color: _filter == f.$1 ? kAdminOnAccent : Colors.white70,
-                      fontWeight: FontWeight.w700,
-                    ),
-                    selectedColor: kAdminAccent,
-                    backgroundColor: Colors.white.withValues(alpha: 0.06),
-                    side: BorderSide(
-                      color: Colors.white.withValues(alpha: 0.1),
-                    ),
-                  ),
-              ],
-            ),
-          ),
+          const SizedBox(height: 6),
           Expanded(
             child: list.isEmpty
                 ? const Center(
                     child: Padding(
                       padding: EdgeInsets.all(24),
                       child: Text(
-                        'Bu süzgeçte gol yok.',
+                        'Gol yok.',
                         style: TextStyle(color: kAdminMuted),
                       ),
                     ),

@@ -928,7 +928,7 @@ class SeasonManagementScreen extends StatelessWidget {
                               'Canlı Yayın',
                               liveStreamEnabled
                                   ? 'Maçlar yayınlanır: yayın linki istenir'
-                                  : 'Yayın yok: panelde yayın linki gösterilmez',
+                                  : 'Yayın yok: yayın linki, gol kesiti ve önemli anlar kapalı',
                               liveStreamEnabled,
                               (v) => setSheetState(() => liveStreamEnabled = v),
                             ),
