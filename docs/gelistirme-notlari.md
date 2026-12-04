@@ -133,12 +133,6 @@ Uygulamada yapılan ve panele de dokunan değişiklikler buraya yazılır. Kulla
 - **2026-12-03:** Bundan sonrası avukata sorulmadan bizim tarafımızda toparlanacak: metin maddeleri toplanıp kategorize edilecek, eksikler ve öneriler konuşulacak (not 8, 38 ve transfer işinden sonra).
 - **Toparlama dosyası:** `docs/hukuk/toparlama.md` — A) bizim kararlarımız (12 madde, öneriyle), B) uygulama boşlukları (8), C) şirket kurulunca değişecekler; sıra önerisi.
 
-## 34. Yönetim Paneli: Takım Özeti (grafikli) — ÖNİZLEME HAZIR (2026-12-04)
-- **İstek:** takım takım eksikler grafikle: uygulamada olan, kimliği doğrulanan (mavi/turuncu tik), sağlık/KVKK onayı, fotoğraf izni; kadrosu asgarinin altında / kadrosuz takımlar, cezalı sayısı.
-- **Görünüm:** turnuva geneli 4 halka; takımlar eksiği çok olan üstte (4 küçük çubuk); takım detayında 4 çubuk + "Listeyi gör" (isimler yalnız takım sorumlusu, kurucu, bölge sorumlusu) + uygulamada olmayanlara WhatsApp daveti.
-- **Teknik:** sayılar sezon başına tek sorgu; bölge sorumlusu kendi bölgesini görür.
-- **Önizleme:** https://claude.ai/artifact/Fouta83KRff1fAZEfWLXaV (ikinci bölüm) — onay bekliyor.
-
 ## 35. 18 yaş altı için veli onayı — AVUKATA SORMADAN TOPARLANACAK (2026-11-13, güncelleme 2026-12-03)
 - **İstek:** Lise turnuvaları gibi 18 yaş altı oyuncuların olduğu turnuvalarda veli onayı alınsın. Yaş, doğum tarihinden (kimlik okutulduysa oradaki tarihten) sunucuda hesaplanır.
 - **Öneri:** Veli uygulamaya kayıt olmadan SMS linki + doğrulama koduyla onaylar. Kayıtta velinin adı, yakınlığı ve telefonu girilir; veli linki açar, metni okur, kodu girer. Yedek yol: imzalı form fotoğrafı (takım sorumlusu yükler, kurucu onaylar). Veli taraftar hesabı zorunlu değil; isterse sonradan kayıt olup çocuğunu Takip Listem'e ekler.

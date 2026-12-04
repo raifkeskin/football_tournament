@@ -55,6 +55,8 @@ const _rules = <String, _Rule>{
   'AdminManageNewsScreen': _panel,
   'AdminLiveDrawsScreen': _panel,
   'LeaguePhotoStatusScreen': _panel,
+  'TeamSummaryScreen': _panel,
+  'TeamSummaryDetail': _panel,
   // Bildirimden de açılanlar: takım sorumlusu ve hakem de girebilir.
   'AdminPenaltyManagementScreen': _staff,
   'AdminPendingActionsScreen': _staff,
