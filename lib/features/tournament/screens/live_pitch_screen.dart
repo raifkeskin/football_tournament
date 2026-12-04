@@ -40,6 +40,87 @@ Future<void> openLivePitch(
   ),
 );
 
+/// Maç Masası'nın klavye köprüsü: masa ekranı tuşları buraya iletir, gömülü
+/// saha komut olarak işler (G gol, S sarı, K kırmızı, D değişiklik, O olay,
+/// forma numarası, Enter; Tab takım, Esc vazgeç, Z geri al, F tam ekran).
+class LivePitchKeyboard {
+  bool Function(KeyEvent event)? _handler;
+
+  KeyEventResult handle(KeyEvent event) => (_handler?.call(event) ?? false)
+      ? KeyEventResult.handled
+      : KeyEventResult.ignored;
+}
+
+/// Maç Masası'nın orta bölmesi: tam ekran sahanın gömülü hali (bant, saha,
+/// yedekler sahanın altında). Fareyle oyuncunun üstüne gelince hızlı olay
+/// şeridi, sağ tık tüm olaylar, yedeği sürükleyip bırakınca değişiklik;
+/// klavyeyle [keyboard] üzerinden komut. [editable] kapalıyken saha yalnız
+/// gösterilir, dokunuşta [lockedHint] yazar.
+class LivePitchPanel extends StatelessWidget {
+  const LivePitchPanel({
+    super.key,
+    required this.match,
+    required this.homeName,
+    required this.awayName,
+    required this.homeColor,
+    required this.awayColor,
+    this.homeLogo = '',
+    this.awayLogo = '',
+    this.onSummary,
+    this.onMoments,
+    this.onPhase,
+    this.onOpenRoster,
+    this.editable = true,
+    this.lockedHint,
+    this.toolbar,
+    this.keyboard,
+    this.onFullScreen,
+  });
+
+  final MatchModel match;
+  final String homeName;
+  final String awayName;
+  final Color homeColor;
+  final Color awayColor;
+  final String homeLogo;
+  final String awayLogo;
+  final void Function(BuildContext context)? onSummary;
+  final Future<void> Function(
+    BuildContext context,
+    String teamId,
+    String playerId,
+  )?
+  onMoments;
+  final Future<void> Function(BuildContext context, String action)? onPhase;
+  final VoidCallback? onOpenRoster;
+  final bool editable;
+  final String? lockedHint;
+  final Widget? toolbar;
+  final LivePitchKeyboard? keyboard;
+  final VoidCallback? onFullScreen;
+
+  @override
+  Widget build(BuildContext context) => _LivePitchScreen(
+    match: match,
+    homeName: homeName,
+    awayName: awayName,
+    homeColor: homeColor,
+    awayColor: awayColor,
+    homeLogo: homeLogo,
+    awayLogo: awayLogo,
+    onSummary: onSummary,
+    onMoments: onMoments,
+    onPhase: onPhase,
+    onOpenRoster: onOpenRoster,
+    embedded: true,
+    editable: editable,
+    lockedHint: lockedHint,
+    toolbar: toolbar,
+    keyboard: keyboard,
+    onFullScreen: onFullScreen,
+  );
+}
+
 class _LivePitchScreen extends StatefulWidget {
   const _LivePitchScreen({
     required this.match,
@@ -53,7 +134,32 @@ class _LivePitchScreen extends StatefulWidget {
     this.onOpenRoster,
     this.homeLogo = '',
     this.awayLogo = '',
+    this.embedded = false,
+    this.editable = true,
+    this.lockedHint,
+    this.toolbar,
+    this.keyboard,
+    this.onFullScreen,
   });
+
+  /// Maç Masası'na gömülü (tam ekran sayfası değil): yön kilidi, bant
+  /// gizleme ve kapat düğmesi yok; yedekler sahanın altında.
+  final bool embedded;
+
+  /// Olay girilebilir mi (masada: yönetim bende ve maç canlı).
+  final bool editable;
+
+  /// [editable] kapalıyken sahaya dokununca gösterilen açıklama.
+  final String? lockedHint;
+
+  /// Masada bandın altındaki şerit (yönetim, maç bilgisi, düğmeler).
+  final Widget? toolbar;
+
+  /// Masada klavye komutları.
+  final LivePitchKeyboard? keyboard;
+
+  /// Masada tam ekran sahaya geçiş (F tuşu, bant düğmesi).
+  final VoidCallback? onFullScreen;
 
   /// Bantta takım armaları (yoksa baş harfli rozet).
   final String homeLogo;
@@ -144,6 +250,26 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
   ({String id, String label})? _last;
   Timer? _lastTimer;
 
+  /// Fareyle üstüne gelinen oyuncu (hızlı olay şeridi) ve fare görüldü mü
+  /// (masada klavye kısayolları şeridi fare / klavye kullananda görünür).
+  ({String team, String id})? _hover;
+  Timer? _hoverOff;
+  bool _mouseSeen = false;
+
+  /// Klavye komutu (masa): olay, girilen forma numaraları, yazılan numara.
+  String? _cmd;
+  final List<String> _cmdNums = [];
+  String _cmdBuf = '';
+  bool _cmdPen = false;
+  String? _cmdError;
+  String? _kbTeamId;
+  bool _kbSeen = false;
+
+  String get _kbTeam => _kbTeamId ?? _m.homeTeamId;
+
+  /// Son çizimdeki maç olay özeti (klavyeyle değişiklikte giriş kuralı).
+  MatchInsights? _lastIns;
+
   @override
   void initState() {
     super.initState();
@@ -155,14 +281,17 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
           }
         })
         .catchError((_) {});
+    widget.keyboard?._handler = _onKey;
     // Turnuva bandı gizlenir: saha tüm ekranı kullanır.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        _route = ModalRoute.of(context);
-        LeagueSwitchScope.setBandHidden(_route, true);
-      }
-    });
-    if (!kIsWeb) {
+    if (!widget.embedded) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _route = ModalRoute.of(context);
+          LeagueSwitchScope.setBandHidden(_route, true);
+        }
+      });
+    }
+    if (!kIsWeb && !widget.embedded) {
       SystemChrome.setPreferredOrientations(const [
         DeviceOrientation.landscapeLeft,
         DeviceOrientation.landscapeRight,
@@ -183,16 +312,46 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
   }
 
   @override
+  void didUpdateWidget(covariant _LivePitchScreen old) {
+    super.didUpdateWidget(old);
+    if (old.keyboard != widget.keyboard) {
+      if (old.keyboard?._handler == _onKey) old.keyboard?._handler = null;
+      widget.keyboard?._handler = _onKey;
+    }
+    // Yönetim elden çıktı / maç bitti: yarım kalan seçim ve komut silinir.
+    if (old.editable && !widget.editable) {
+      _team = null;
+      _player = null;
+      _step = null;
+      _hover = null;
+      _cmdClearFields();
+    }
+  }
+
+  @override
   void dispose() {
-    LeagueSwitchScope.setBandHidden(_route, false);
+    if (widget.keyboard?._handler == _onKey) widget.keyboard?._handler = null;
+    if (!widget.embedded) LeagueSwitchScope.setBandHidden(_route, false);
     _tick?.cancel();
     _lastTimer?.cancel();
-    if (!kIsWeb) {
+    _hoverOff?.cancel();
+    if (!kIsWeb && !widget.embedded) {
       // Dikeye döndür; telefonda dik kalır, tablette serbest.
       OrientationLock.backToPortrait();
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     }
     super.dispose();
+  }
+
+  /// Masada olay girilemezken (yönetim başkasında, maç başlamadı…) dokunuş.
+  void _lockedSnack() {
+    final t = widget.lockedHint;
+    if (t == null || t.isEmpty) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text(t), duration: const Duration(seconds: 3)),
+      );
   }
 
   void _clear() => setState(() {
@@ -316,46 +475,48 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF0B1220),
-      body: StreamBuilder<MatchModel>(
-        stream: _matchStream,
-        initialData: widget.match,
-        builder: (context, ms) {
-          _m = ms.data ?? _m;
-          return StreamBuilder<List<Map<String, dynamic>>>(
-            stream: _events,
-            builder: (context, es) {
-              _eventRows = es.data ?? const [];
-              final ins = MatchInsights.build(
-                match: _m,
-                events: es.data ?? const [],
-                moments: const [],
-                rules: const RatingRules(enabled: false, values: {}),
-                matchMinutes: 90,
-              );
-              return _side(
-                _m.homeTeamId,
+    final content = StreamBuilder<MatchModel>(
+      stream: _matchStream,
+      initialData: widget.match,
+      builder: (context, ms) {
+        _m = ms.data ?? _m;
+        return StreamBuilder<List<Map<String, dynamic>>>(
+          stream: _events,
+          builder: (context, es) {
+            _eventRows = es.data ?? const [];
+            final ins = MatchInsights.build(
+              match: _m,
+              events: es.data ?? const [],
+              moments: const [],
+              rules: const RatingRules(enabled: false, values: {}),
+              matchMinutes: 90,
+            );
+            _lastIns = ins;
+            return _side(
+              _m.homeTeamId,
+              ins,
+              (home) => _side(
+                _m.awayTeamId,
                 ins,
-                (home) => _side(
-                  _m.awayTeamId,
-                  ins,
-                  (away) => LayoutBuilder(
-                    builder: (context, c) {
-                      final body = _body(ins, home, away);
-                      // Web'de ya da yön kilitlenmediyse dikey ekranda
-                      // döndürülerek gösterilir.
-                      if (c.maxWidth >= c.maxHeight) return body;
-                      return RotatedBox(quarterTurns: 1, child: body);
-                    },
-                  ),
+                (away) => LayoutBuilder(
+                  builder: (context, c) {
+                    final body = _body(ins, home, away);
+                    // Masada bölme ne olursa olsun düz; tam ekranda web'de
+                    // ya da yön kilitlenmediyse dikey ekranda döndürülür.
+                    if (widget.embedded || c.maxWidth >= c.maxHeight) {
+                      return body;
+                    }
+                    return RotatedBox(quarterTurns: 1, child: body);
+                  },
                 ),
-              );
-            },
-          );
-        },
-      ),
+              ),
+            );
+          },
+        );
+      },
     );
+    if (widget.embedded) return content;
+    return Scaffold(backgroundColor: const Color(0xFF0B1220), body: content);
   }
 
   /// Takımın sahadaki dizilişi (değişiklikler işlenmiş) ve esamesi.
@@ -431,6 +592,40 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
   }
 
   Widget _body(MatchInsights ins, _LiveSide home, _LiveSide away) {
+    if (widget.embedded) {
+      // Klavye komutu numaraları bu iki taraftan çözer.
+      _sideHome = home;
+      _sideAway = away;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ClipRRect(borderRadius: BorderRadius.circular(14), child: _topBar()),
+          if (widget.toolbar != null) ...[
+            const SizedBox(height: 8),
+            widget.toolbar!,
+          ],
+          const SizedBox(height: 8),
+          Expanded(child: _pitchArea(ins, home, away)),
+          if (_kbSeen || _mouseSeen) _commandBar(ins),
+          const SizedBox(height: 6),
+          _benchRow(
+            ins,
+            home,
+            widget.homeColor,
+            widget.homeLogo,
+            widget.homeName,
+          ),
+          const SizedBox(height: 6),
+          _benchRow(
+            ins,
+            away,
+            widget.awayColor,
+            widget.awayLogo,
+            widget.awayName,
+          ),
+        ],
+      );
+    }
     return SafeArea(
       child: Column(
         children: [
@@ -591,10 +786,24 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
           ),
         ),
       );
+      // Masada klavyeyle olay girilen takım: altında beyaz çizgi (Tab ile
+      // değişir).
+      final kbActive =
+          widget.embedded &&
+          widget.editable &&
+          _kbSeen &&
+          (left ? _m.homeTeamId : _m.awayTeamId) == _kbTeam;
       return ClipPath(
         clipper: _SlantClipper(left: left),
         child: Container(
-          color: color,
+          decoration: BoxDecoration(
+            color: color,
+            border: kbActive
+                ? const Border(
+                    bottom: BorderSide(color: Colors.white, width: 4),
+                  )
+                : null,
+          ),
           padding: EdgeInsets.only(left: left ? 18 : 8, right: left ? 8 : 18),
           child: Row(
             mainAxisAlignment: left
@@ -620,18 +829,31 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const SizedBox(width: 4),
-                Center(
-                  child: roundIcon(
-                    tip: 'Tam ekranı kapat',
-                    border: false,
-                    onTap: () => Navigator.pop(context),
-                    child: const Icon(
-                      Icons.close_rounded,
-                      color: Colors.white,
-                      size: 22,
+                if (!widget.embedded)
+                  Center(
+                    child: roundIcon(
+                      tip: 'Tam ekranı kapat',
+                      border: false,
+                      onTap: () => Navigator.pop(context),
+                      child: const Icon(
+                        Icons.close_rounded,
+                        color: Colors.white,
+                        size: 22,
+                      ),
+                    ),
+                  )
+                else if (widget.onFullScreen != null)
+                  Center(
+                    child: roundIcon(
+                      tip: 'Tam ekran saha (F)',
+                      onTap: widget.onFullScreen,
+                      child: const Icon(
+                        Icons.fullscreen_rounded,
+                        color: Colors.white,
+                        size: 22,
+                      ),
                     ),
                   ),
-                ),
                 const SizedBox(width: 4),
                 Center(
                   child: roundIcon(
@@ -886,6 +1108,92 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
     );
   }
 
+  /// Masada yedekler sahanın altında tek satır; sığmazsa yana kayar.
+  Widget _benchRow(
+    MatchInsights ins,
+    _LiveSide side,
+    Color color,
+    String logo,
+    String name,
+  ) {
+    final pickingIn =
+        _step == _LiveStep.subIn && _team == side.teamId && _player != null;
+    final others = _step != null && !pickingIn;
+    final ready = [
+      for (final p in side.bench)
+        if (_canEnter(ins, p.id)) p,
+    ];
+    final locked = [
+      for (final p in side.bench)
+        if (!_canEnter(ins, p.id)) p,
+    ];
+    Widget slot(Widget child) => Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: SizedBox(width: 136, child: child),
+    );
+    return Container(
+      height: 52,
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      decoration: BoxDecoration(
+        color: pickingIn
+            ? color.withValues(alpha: 0.16)
+            : Colors.white.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: pickingIn ? color : Colors.white.withValues(alpha: 0.08),
+          width: pickingIn ? 1.6 : 1,
+        ),
+      ),
+      child: Row(
+        children: [
+          Tooltip(
+            message: '${shortTeamName(name)} yedekleri',
+            child: TeamCrest(name: name, logoUrl: logo, size: 28, circle: true),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: side.bench.isEmpty
+                ? Text(
+                    side.noRoster ? 'Esame yok' : 'Yedek yok',
+                    style: const TextStyle(
+                      color: Colors.white38,
+                      fontSize: 12.5,
+                    ),
+                  )
+                : SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        for (final p in ready)
+                          slot(
+                            _benchChip(
+                              ins,
+                              side.teamId,
+                              p,
+                              color,
+                              enabled: !others || _team == side.teamId,
+                              highlight: pickingIn,
+                            ),
+                          ),
+                        for (final p in locked)
+                          slot(
+                            _benchChip(
+                              ins,
+                              side.teamId,
+                              p,
+                              color,
+                              enabled: false,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _benchChip(
     MatchInsights ins,
     String teamId,
@@ -896,20 +1204,29 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
   }) {
     final k = ins.of(p.id);
     final chosen = _player == p.id;
+    // Klavye komutunda girecek oyuncu (D 2 15): yeşil çerçeve.
+    final kbIn = _cmdMarks[p.id] == 2;
     final light = color.computeLuminance() > 0.5;
     final chip = AnimatedContainer(
       duration: const Duration(milliseconds: 150),
-      margin: const EdgeInsets.only(bottom: 5),
+      margin: EdgeInsets.only(bottom: widget.embedded ? 0 : 5),
       padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
       decoration: BoxDecoration(
         color: chosen
             ? color.withValues(alpha: 0.35)
+            : kbIn
+            ? const Color(0x3322C55E)
             : highlight
             ? Colors.white.withValues(alpha: 0.12)
             : Colors.white.withValues(alpha: 0.05),
         borderRadius: BorderRadius.circular(9),
         border: Border.all(
-          color: chosen ? color : Colors.white.withValues(alpha: 0.10),
+          color: chosen
+              ? color
+              : kbIn
+              ? const Color(0xFF22C55E)
+              : Colors.white.withValues(alpha: 0.10),
+          width: kbIn ? 1.6 : 1,
         ),
       ),
       child: Row(
@@ -956,8 +1273,43 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
     }
     final feedback = Material(
       color: Colors.transparent,
-      child: SizedBox(width: 86, child: chip),
+      child: SizedBox(width: widget.embedded ? 136 : 86, child: chip),
     );
+    if (!widget.editable) {
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _lockedSnack,
+        child: chip,
+      );
+    }
+    if (widget.embedded) {
+      // Masada (fare / yatay şerit): basılı tutmadan sürüklenir; yatay
+      // kaydırma şeridi kaydırır, yukarı çekiş sürüklemedir.
+      return Draggable<(String, String)>(
+        data: (teamId, p.id),
+        affinity: Axis.vertical,
+        feedback: feedback,
+        childWhenDragging: Opacity(opacity: 0.35, child: chip),
+        onDragStarted: () => setState(() {
+          _hover = null;
+          _cmdClearFields();
+          _team = teamId;
+          _player = p.id;
+          _step = _LiveStep.subOut;
+        }),
+        onDraggableCanceled: (_, _) {
+          if (_step == _LiveStep.subOut) _clear();
+        },
+        child: MouseRegion(
+          cursor: SystemMouseCursors.grab,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _tapBench(ins, teamId, p),
+            child: chip,
+          ),
+        ),
+      );
+    }
     return LongPressDraggable<(String, String)>(
       data: (teamId, p.id),
       delay: const Duration(milliseconds: 160),
@@ -980,7 +1332,9 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
   }
 
   void _tapBench(MatchInsights ins, String teamId, _PitchPlayer p) {
+    if (!widget.editable) return _lockedSnack();
     if (_saving) return;
+    _cmdClearFields();
     // Sahadaki oyuncu seçiliyken yedeğe dokunma: değişiklik kaydı.
     if (_step == _LiveStep.subIn && _team == teamId && _player != null) {
       final out = _findOnPitch(teamId, _player!);
@@ -1026,7 +1380,10 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
   }
 
   void _tapPitch(MatchInsights ins, String teamId, _PitchPlayer p) {
+    if (!widget.editable) return _lockedSnack();
     if (_saving) return;
+    _hover = null;
+    _cmdClearFields();
     final step = _step;
     final sel = _player;
     if (step == _LiveStep.assist && sel != null) {
@@ -1106,7 +1463,11 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
                     foregroundColor: _onColor(color),
                     shape: const StadiumBorder(),
                   ),
-                  onPressed: _saving ? null : () => _rosterlessGoal(teamId),
+                  onPressed: _saving
+                      ? null
+                      : !widget.editable
+                      ? _lockedSnack
+                      : () => _rosterlessGoal(teamId),
                   icon: const Icon(Icons.sports_soccer_rounded, size: 18),
                   label: const Text(
                     'Oyuncusuz Gol',
@@ -1202,6 +1563,10 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
               ),
             ];
             Offset? menuAt;
+            Offset? hoverAt;
+            _PitchPlayer? hoverP;
+            final cmdMarks = _cmdMarks;
+            final hov = _hover;
             for (final (side, left) in [(home, true), (away, false)]) {
               final layout = side.layout;
               if (layout == null) continue;
@@ -1225,10 +1590,20 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
                       : Offset((1 - x) * w, o.dx * h);
                   final k = ins.of(p.id);
                   final off = _sentOff(k);
-                  final chosen = _player == p.id && _team == side.teamId;
+                  // Klavye komutu: 1. numara seçili gibi, 2. numara yeşil.
+                  final km = cmdMarks[p.id];
+                  final chosen =
+                      (_player == p.id && _team == side.teamId) || km == 1;
                   if (chosen && _step == _LiveStep.menu) menuAt = pos;
+                  if (hov != null &&
+                      hov.id == p.id &&
+                      hov.team == side.teamId &&
+                      !off) {
+                    hoverAt = pos;
+                    hoverP = p;
+                  }
                   final dim = switch (_step) {
-                    null => off,
+                    null => off || (_cmd != null && side.teamId != _kbTeam),
                     _LiveStep.menu => !chosen,
                     _LiveStep.assist => side.teamId != _team || chosen || off,
                     _LiveStep.subOut => side.teamId != _team || off,
@@ -1241,12 +1616,17 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
                     compact: true,
                     nameSize: nameSize,
                   );
-                  if (chosen) {
+                  if (chosen || km == 2 || hoverP == p) {
+                    final ring = km == 2
+                        ? const Color(0xFF22C55E)
+                        : chosen
+                        ? Colors.white
+                        : Colors.white54;
                     token = DecoratedBox(
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: Colors.white, width: 2),
-                        color: Colors.white.withValues(alpha: 0.12),
+                        border: Border.all(color: ring, width: 2),
+                        color: ring.withValues(alpha: 0.12),
                       ),
                       child: token,
                     );
@@ -1258,6 +1638,7 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
                   );
                   final target = DragTarget<(String, String)>(
                     onWillAcceptWithDetails: (d) =>
+                        widget.editable &&
                         !off &&
                         d.data.$1 == side.teamId &&
                         _canEnter(ins, d.data.$2),
@@ -1284,12 +1665,25 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
                       left: (pos.dx - tokenW / 2).clamp(0.0, w - tokenW),
                       top: (pos.dy - 30 * scale).clamp(0.0, h - 66 * scale),
                       width: tokenW,
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        onTap: off
+                      child: MouseRegion(
+                        cursor: off || !widget.editable
+                            ? MouseCursor.defer
+                            : SystemMouseCursors.click,
+                        onEnter: off
                             ? null
-                            : () => _tapPitch(ins, side.teamId, p),
-                        child: target,
+                            : (_) => _hoverEnter(side.teamId, p.id),
+                        onExit: off ? null : (_) => _hoverExit(),
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: off
+                              ? null
+                              : () => _tapPitch(ins, side.teamId, p),
+                          // Sağ tık: tüm olaylar (dokunuşla aynı menü).
+                          onSecondaryTap: off
+                              ? null
+                              : () => _tapPitch(ins, side.teamId, p),
+                          child: target,
+                        ),
                       ),
                     ),
                   );
@@ -1339,9 +1733,31 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
               );
               children.add(_menu(at, w, h, scale));
             }
+            final hp = hoverP;
+            final ha = hoverAt;
+            if (hp != null &&
+                ha != null &&
+                hov != null &&
+                _step == null &&
+                _cmd == null &&
+                widget.editable &&
+                !_saving) {
+              children.add(_quickBar(ha, w, h, scale, hov.team, hp));
+            }
             final hint = _hintBar();
             if (hint != null) {
               children.add(Positioned(left: 8, right: 8, top: 8, child: hint));
+            } else if (widget.embedded &&
+                !widget.editable &&
+                (widget.lockedHint ?? '').isNotEmpty) {
+              children.add(
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 8,
+                  child: Center(child: _lockedPill(widget.lockedHint!)),
+                ),
+              );
             }
             final last = _last;
             if (last != null) {
@@ -1522,6 +1938,613 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  // ------------------------------------------------ fare (masa / web)
+
+  void _hoverEnter(String team, String id) {
+    if (!widget.editable) return;
+    _hoverOff?.cancel();
+    final h = _hover;
+    if (h != null && h.id == id && h.team == team && _mouseSeen) return;
+    setState(() {
+      _hover = (team: team, id: id);
+      _mouseSeen = true;
+    });
+  }
+
+  /// Oyuncudan çıkınca şerit hemen kapanmaz: imleç şeride geçebilsin.
+  void _hoverExit() {
+    _hoverOff?.cancel();
+    _hoverOff = Timer(const Duration(milliseconds: 280), () {
+      if (mounted && _hover != null) setState(() => _hover = null);
+    });
+  }
+
+  /// Üstüne gelinen oyuncunun üstünde tek tıkla olay şeridi.
+  Widget _quickBar(
+    Offset at,
+    double w,
+    double h,
+    double scale,
+    String teamId,
+    _PitchPlayer p,
+  ) {
+    const bw = 4 * 44.0 + 32 + 4 * 4 + 12;
+    const bh = 56.0;
+    final double left = (at.dx - bw / 2)
+        .clamp(4.0, math.max(4.0, w - bw - 4))
+        .toDouble();
+    var top = at.dy - 30 * scale - bh - 2;
+    if (top < 4) top = at.dy + 38 * scale;
+    top = top.clamp(4.0, math.max(4.0, h - bh - 4)).toDouble();
+    final name = _fullName(p.name);
+    Widget b(String tip, Widget icon, Color bg, VoidCallback onTap) => Tooltip(
+      message: tip,
+      child: Material(
+        color: bg,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: _saving ? null : onTap,
+          child: SizedBox(width: 44, height: 44, child: Center(child: icon)),
+        ),
+      ),
+    );
+    void pick(_LiveStep step) => setState(() {
+      _hover = null;
+      _team = teamId;
+      _player = p.id;
+      _step = step;
+    });
+    return Positioned(
+      left: left,
+      top: top,
+      child: MouseRegion(
+        onEnter: (_) => _hoverOff?.cancel(),
+        onExit: (_) => _hoverExit(),
+        child: Material(
+          color: const Color(0xF20F172A),
+          elevation: 8,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(color: Colors.white.withValues(alpha: 0.16)),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                b(
+                  'Gol · $name (G)',
+                  const BallIcon(size: 20),
+                  _accent.withValues(alpha: 0.38),
+                  () => pick(_LiveStep.assist),
+                ),
+                const SizedBox(width: 4),
+                b(
+                  'Sarı kart (S)',
+                  const CardIcon(red: false),
+                  const Color(0x24FACC15),
+                  () {
+                    setState(() => _hover = null);
+                    _save(
+                      type: 'yellow_card',
+                      teamId: teamId,
+                      player: p,
+                      label: 'Sarı kart · $name',
+                    );
+                  },
+                ),
+                const SizedBox(width: 4),
+                b(
+                  'Kırmızı kart (K)',
+                  const CardIcon(red: true),
+                  const Color(0x24EF4444),
+                  () {
+                    setState(() => _hover = null);
+                    _save(
+                      type: 'red_card',
+                      teamId: teamId,
+                      player: p,
+                      label: 'Kırmızı kart · $name',
+                    );
+                  },
+                ),
+                const SizedBox(width: 4),
+                b(
+                  'Değişiklik (D)',
+                  const Icon(
+                    Icons.swap_horiz_rounded,
+                    color: Color(0xFF38BDF8),
+                    size: 22,
+                  ),
+                  const Color(0x2438BDF8),
+                  () => pick(_LiveStep.subIn),
+                ),
+                Tooltip(
+                  message: 'Tüm olaylar (sağ tık)',
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: _saving ? null : () => pick(_LiveStep.menu),
+                    child: const SizedBox(
+                      width: 32,
+                      height: 44,
+                      child: Icon(
+                        Icons.more_horiz_rounded,
+                        color: Colors.white70,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Masada olay girilemezken sahanın üstünde küçük açıklama.
+  Widget _lockedPill(String text) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+    decoration: BoxDecoration(
+      color: const Color(0xE60F172A),
+      borderRadius: BorderRadius.circular(999),
+      border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.lock_outline_rounded, color: Colors.white70, size: 16),
+        const SizedBox(width: 7),
+        Flexible(
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w700,
+              fontSize: 13,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  // ------------------------------------------------ klavye (masa)
+
+  static const _cmdKeys = {
+    'g': 'goal',
+    's': 'yellow_card',
+    'k': 'red_card',
+    'd': 'sub',
+    'o': 'moment',
+  };
+  static const _cmdLabels = {
+    'goal': 'Gol',
+    'yellow_card': 'Sarı kart',
+    'red_card': 'Kırmızı kart',
+    'sub': 'Değişiklik',
+    'moment': 'Olay',
+  };
+
+  static bool _sameNo(String a, String b) {
+    final x = int.tryParse(a.trim()), y = int.tryParse(b.trim());
+    if (x != null && y != null) return x == y;
+    return a.trim().isNotEmpty && a.trim() == b.trim();
+  }
+
+  _PitchPlayer? _onPitchByNo(String teamId, String no) {
+    final s = teamId == _m.homeTeamId ? _sideHome : _sideAway;
+    for (final l in s?.layout?.lines ?? const <List<_PitchPlayer>>[]) {
+      for (final p in l) {
+        if (_sameNo(p.number, no)) return p;
+      }
+    }
+    return null;
+  }
+
+  _PitchPlayer? _benchByNo(String teamId, String no) {
+    final s = teamId == _m.homeTeamId ? _sideHome : _sideAway;
+    for (final p in s?.bench ?? const <_PitchPlayer>[]) {
+      if (_sameNo(p.number, no)) return p;
+    }
+    return null;
+  }
+
+  /// Komuttaki numaraların oyuncuları: 1 = olayın oyuncusu (çıkan), 2 = asist
+  /// ya da giren.
+  Map<String, int> get _cmdMarks {
+    final cmd = _cmd;
+    if (cmd == null) return const {};
+    final all = [..._cmdNums, if (_cmdBuf.isNotEmpty) _cmdBuf];
+    final out = <String, int>{};
+    for (var i = 0; i < all.length && i < 2; i++) {
+      final p = cmd == 'sub' && i == 1
+          ? _benchByNo(_kbTeam, all[i])
+          : _onPitchByNo(_kbTeam, all[i]);
+      if (p != null) out[p.id] = i == 0 ? 1 : 2;
+    }
+    return out;
+  }
+
+  void _cmdClearFields() {
+    _cmd = null;
+    _cmdNums.clear();
+    _cmdBuf = '';
+    _cmdPen = false;
+    _cmdError = null;
+  }
+
+  void _cmdReset() => setState(_cmdClearFields);
+
+  /// Yazılan numara bitti (boşluk): sıradaki numaraya geçilir.
+  void _cmdPush() {
+    if (_cmdBuf.isNotEmpty && _cmdNums.length < 2) _cmdNums.add(_cmdBuf);
+    _cmdBuf = '';
+  }
+
+  bool _onKey(KeyEvent e) {
+    if (!mounted || e is KeyUpEvent) return false;
+    final key = e.logicalKey;
+    final hw = HardwareKeyboard.instance;
+    if (hw.isControlPressed || hw.isMetaPressed) {
+      if (key == LogicalKeyboardKey.keyZ && widget.editable && _last != null) {
+        _undo();
+        return true;
+      }
+      return false;
+    }
+    if (hw.isAltPressed) return false;
+    if (e is KeyRepeatEvent && key != LogicalKeyboardKey.backspace) {
+      return false;
+    }
+    final ch = (e.character ?? '').toLowerCase();
+    if (!_kbSeen) setState(() => _kbSeen = true);
+    if (key == LogicalKeyboardKey.escape) {
+      if (_cmd != null) {
+        _cmdReset();
+        return true;
+      }
+      if (_step != null) {
+        _clear();
+        return true;
+      }
+      return false;
+    }
+    if (key == LogicalKeyboardKey.tab) {
+      setState(() {
+        _kbTeamId = _kbTeam == _m.homeTeamId ? _m.awayTeamId : _m.homeTeamId;
+        _cmdNums.clear();
+        _cmdBuf = '';
+        _cmdError = null;
+      });
+      return true;
+    }
+    if (_cmd == null && ch == 'f' && widget.onFullScreen != null) {
+      widget.onFullScreen!();
+      return true;
+    }
+    final action = _cmdKeys[ch];
+    if (!widget.editable) {
+      if (action != null || ch == 'z') {
+        _lockedSnack();
+        return true;
+      }
+      return false;
+    }
+    if (_cmd == null && ch == 'z') {
+      if (_last != null) _undo();
+      return true;
+    }
+    if (action != null && !(action == 'moment' && widget.onMoments == null)) {
+      setState(() {
+        _hover = null;
+        _team = null;
+        _player = null;
+        _step = null;
+        _cmdClearFields();
+        _cmd = action;
+      });
+      return true;
+    }
+    if (_cmd == null) return false;
+    if (ch == 'p' && _cmd == 'goal') {
+      setState(() => _cmdPen = !_cmdPen);
+      return true;
+    }
+    if (ch.length == 1 && '0123456789'.contains(ch)) {
+      if (_cmdBuf.length < 3) {
+        setState(() {
+          _cmdBuf += ch;
+          _cmdError = null;
+        });
+      }
+      return true;
+    }
+    if (key == LogicalKeyboardKey.space ||
+        ch == '.' ||
+        ch == ',' ||
+        ch == '+') {
+      setState(_cmdPush);
+      return true;
+    }
+    if (key == LogicalKeyboardKey.backspace) {
+      setState(() {
+        _cmdError = null;
+        if (_cmdBuf.isNotEmpty) {
+          _cmdBuf = _cmdBuf.substring(0, _cmdBuf.length - 1);
+        } else if (_cmdNums.isNotEmpty) {
+          _cmdBuf = _cmdNums.removeLast();
+        } else {
+          _cmdClearFields();
+        }
+      });
+      return true;
+    }
+    if (key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter) {
+      _cmdRun();
+      return true;
+    }
+    // Komut yazılırken diğer tuşlar başka yere gitmesin.
+    return true;
+  }
+
+  void _cmdRun() {
+    setState(_cmdPush);
+    final cmd = _cmd;
+    if (cmd == null || _saving) return;
+    final team = _kbTeam;
+    final nums = List<String>.of(_cmdNums);
+    final teamName = shortTeamName(
+      team == _m.homeTeamId ? widget.homeName : widget.awayName,
+    );
+    final first = nums.isEmpty ? null : _onPitchByNo(team, nums.first);
+    String? err;
+    if (nums.isEmpty) {
+      err = 'Forma numarasını yazın.';
+    } else if (first == null) {
+      err = '${nums.first} numara sahada yok ($teamName).';
+    } else {
+      final name = _fullName(first.name);
+      switch (cmd) {
+        case 'goal':
+          _PitchPlayer? a;
+          if (nums.length > 1 && !_cmdPen) {
+            a = _onPitchByNo(team, nums[1]);
+            if (a == null || a.id == first.id) {
+              err = '${nums[1]} numara asist olamaz.';
+              break;
+            }
+          }
+          _save(
+            type: 'goal',
+            teamId: team,
+            player: first,
+            assistId: a?.id,
+            pen: _cmdPen,
+            label: _cmdPen
+                ? 'Penaltı golü · $name'
+                : a == null
+                ? 'Gol · $name'
+                : 'Gol · $name (asist ${_fullName(a.name)})',
+          );
+        case 'yellow_card':
+        case 'red_card':
+          _save(
+            type: cmd,
+            teamId: team,
+            player: first,
+            label: '${cmd == 'red_card' ? 'Kırmızı' : 'Sarı'} kart · $name',
+          );
+        case 'sub':
+          final inn = nums.length > 1 ? _benchByNo(team, nums[1]) : null;
+          final ins = _lastIns;
+          if (inn == null) {
+            err = nums.length > 1
+                ? '${nums[1]} numara yedeklerde yok.'
+                : 'Boşluk bırakıp girecek yedeğin numarasını yazın.';
+            break;
+          }
+          if (ins != null && !_canEnter(ins, inn.id)) {
+            err = '${_fullName(inn.name)} oyuna giremez.';
+            break;
+          }
+          _save(
+            type: 'substitution',
+            teamId: team,
+            player: first,
+            subInId: inn.id,
+            label: '${_fullName(inn.name)} ↔ $name',
+          );
+        case 'moment':
+          final run = widget.onMoments;
+          if (run != null) run(context, team, first.id);
+      }
+    }
+    if (err != null) {
+      setState(() => _cmdError = err);
+    } else {
+      _cmdReset();
+    }
+  }
+
+  /// Masada sahanın altında: kısayollar ya da yazılan komutun önizlemesi.
+  Widget _commandBar(MatchInsights ins) {
+    if (!widget.editable) return const SizedBox.shrink();
+    Widget cap(String t) => Container(
+      constraints: const BoxConstraints(minWidth: 26),
+      height: 26,
+      padding: const EdgeInsets.symmetric(horizontal: 7),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: const Color(0xFFE8EDF5),
+        borderRadius: BorderRadius.circular(7),
+        boxShadow: const [
+          BoxShadow(color: Color(0xFF8A96AB), offset: Offset(0, 2)),
+        ],
+      ),
+      child: Text(
+        t,
+        style: const TextStyle(
+          color: Color(0xFF0B1322),
+          fontWeight: FontWeight.w900,
+          fontSize: 12.5,
+        ),
+      ),
+    );
+    const muted = TextStyle(
+      color: Color(0xFFA7B3C6),
+      fontWeight: FontWeight.w600,
+      fontSize: 12.5,
+    );
+    const strong = TextStyle(
+      color: Colors.white,
+      fontWeight: FontWeight.w800,
+      fontSize: 13.5,
+    );
+    Widget hint(String k, String label) => Padding(
+      padding: const EdgeInsets.only(right: 12),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          cap(k),
+          const SizedBox(width: 5),
+          Text(label, style: muted.copyWith(color: const Color(0xFFC0C7D1))),
+        ],
+      ),
+    );
+    final teamName = shortTeamName(
+      _kbTeam == _m.homeTeamId ? widget.homeName : widget.awayName,
+    );
+    final cmd = _cmd;
+    Widget content;
+    if (cmd == null) {
+      content = SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: [
+            const Icon(
+              Icons.keyboard_rounded,
+              color: Color(0xFFA9C1F0),
+              size: 20,
+            ),
+            const SizedBox(width: 10),
+            hint('G', 'Gol'),
+            hint('S', 'Sarı'),
+            hint('K', 'Kırmızı'),
+            hint('D', 'Değişiklik'),
+            if (widget.onMoments != null) hint('O', 'Olay'),
+            hint('Tab', 'Takım: $teamName'),
+            hint('Z', 'Geri al'),
+            if (widget.onFullScreen != null) hint('F', 'Tam ekran'),
+            const Text(
+              'Önce olay harfi, sonra forma no · numaralar arasında boşluk',
+              style: muted,
+            ),
+          ],
+        ),
+      );
+    } else {
+      final all = [..._cmdNums, if (_cmdBuf.isNotEmpty) _cmdBuf];
+      final parts = <Widget>[
+        cap(
+          _cmdKeys.entries.firstWhere((e) => e.value == cmd).key.toUpperCase(),
+        ),
+        const SizedBox(width: 7),
+        Text(
+          '${_cmdLabels[cmd]}${_cmdPen ? ' (penaltı)' : ''} · $teamName',
+          style: strong,
+        ),
+      ];
+      for (var i = 0; i < all.length; i++) {
+        final no = all[i];
+        final sub = cmd == 'sub';
+        final p = sub && i == 1
+            ? _benchByNo(_kbTeam, no)
+            : _onPitchByNo(_kbTeam, no);
+        parts.addAll([
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 8),
+            child: Text('›', style: muted),
+          ),
+          cap(no),
+          const SizedBox(width: 6),
+          if (sub)
+            Icon(
+              i == 0
+                  ? Icons.arrow_downward_rounded
+                  : Icons.arrow_upward_rounded,
+              size: 15,
+              color: i == 0 ? const Color(0xFFF87171) : const Color(0xFF4ADE80),
+            ),
+          Text(
+            p == null ? 'bulunamadı' : _fullName(p.name),
+            style: p == null
+                ? strong.copyWith(color: const Color(0xFFF87171))
+                : strong,
+          ),
+        ]);
+      }
+      final need = switch (cmd) {
+        'goal' when all.isEmpty => 'golü atanın numarası',
+        'goal' when all.length == 1 && !_cmdPen =>
+          'boşluk + asist numarası ya da Enter · P penaltı',
+        'sub' when all.isEmpty => 'çıkanın numarası',
+        'sub' when all.length == 1 => 'boşluk + girenin numarası',
+        _ when all.isEmpty => 'oyuncunun numarası',
+        _ => null,
+      };
+      content = Row(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  ...parts,
+                  if (need != null) ...[
+                    const SizedBox(width: 10),
+                    Text(need, style: muted),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          if (_cmdError != null)
+            Padding(
+              padding: const EdgeInsets.only(right: 12),
+              child: Text(
+                _cmdError!,
+                style: strong.copyWith(
+                  color: const Color(0xFFF87171),
+                  fontSize: 12.5,
+                ),
+              ),
+            ),
+          hint('Enter', 'Kaydet'),
+          hint('Esc', 'Vazgeç'),
+        ],
+      );
+    }
+    return Container(
+      height: 46,
+      margin: const EdgeInsets.only(top: 2),
+      padding: const EdgeInsets.only(left: 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0B1322),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: cmd != null ? _accent : Colors.white.withValues(alpha: 0.08),
+          width: cmd != null ? 1.5 : 1,
+        ),
+      ),
+      child: content,
     );
   }
 

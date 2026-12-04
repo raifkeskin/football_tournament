@@ -17,6 +17,8 @@ import '../home/widgets/home_dashboard.dart';
 import '../home/screens/main_navigator.dart';
 import '../../core/services/active_tournament.dart';
 import '../match/screens/match_details_screen.dart';
+import '../admin_panel/admin_panel_screen.dart';
+import '../admin_panel/match_desk_screen.dart';
 import '../tournament/screens/admin_penalty_management_screen.dart';
 import '../../screens/admin_pending_actions_screen.dart';
 import '../tournament/screens/tournament_hub_screen.dart';
@@ -54,11 +56,42 @@ class NotificationRouter {
     }
     if (!kIsWeb) return;
     final tag = Uri.base.queryParameters['n'];
-    if (tag != null && tag.isNotEmpty) _queue(tag);
+    if (tag != null && tag.isNotEmpty) {
+      _queue(tag);
+    } else if (Uri.base.pathSegments.isNotEmpty &&
+        Uri.base.pathSegments.first == 'masa') {
+      // yonetim.ligmasasi.com/masa: girişten sonra Maç Masası açılır.
+      _queue('desk');
+    }
     bridge.pushOnOpen((url) {
       final t = Uri.tryParse(url)?.queryParameters['n'];
       if (t != null && t.isNotEmpty) _queue(t);
     });
+  }
+
+  /// Maç Masası (yonetim.ligmasasi.com/masa): yetkisi olana geniş ekranda.
+  static Future<void> _openDesk(BuildContext context) async {
+    // Girişten hemen sonra roller yükleniyor olabilir: kısa bir süre beklenir.
+    final ctl = AppSession.of(context);
+    for (var i = 0; i < 25 && ctl.value.isLoading; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+    if (!context.mounted) return;
+    final s = ctl.value;
+    if (!AdminPanelAccess.visible(s)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Maç Masası turnuva sahibi, bölge sorumlusu ve adminlere açıktır.',
+          ),
+        ),
+      );
+      return;
+    }
+    await MatchDeskScreen.open(
+      context,
+      leagueId: ActiveTournament.currentLeagueId.value,
+    );
   }
 
   static void _openLink(Uri uri) {
@@ -97,6 +130,9 @@ class NotificationRouter {
     String? ref,
   ) async {
     switch (kind) {
+      case 'desk':
+        await _openDesk(context);
+        return;
       case 'result':
       case 'schedule':
       case 'reminder':
