@@ -1,3 +1,4 @@
+import '../../basketball/posters/basket_match_posters.dart';
 import '../../basketball/screens/basket_standings_view.dart';
 import 'dart:math' as math;
 
@@ -600,8 +601,14 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
       child: const Icon(Icons.ios_share_rounded),
     );
     final seasonId = _seasonId;
-    // Basketbol afişleri sonraki fazda.
-    if (ActiveTournament.isBasketball(widget.leagueId)) return null;
+    // Basketbol: fikstür ve puan durumu afişleri (basketbol tasarımı);
+    // istatistik afişi sonraki fazda.
+    final basket = ActiveTournament.isBasketball(widget.leagueId);
+    if (basket &&
+        _current != TournamentHubTab.fixture &&
+        _current != TournamentHubTab.standings) {
+      return null;
+    }
     switch (_current) {
       case TournamentHubTab.standings:
         // Afişi girişli herkes (taraftar dahil) paylaşır; misafir düğmeyi
@@ -616,12 +623,19 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
             break;
         }
         return fab(
-          () => shareGroupStandings(
-            context,
-            leagueId: widget.leagueId,
-            seasonId: seasonId,
-            groupId: group.id,
-          ),
+          () => basket
+              ? shareBasketStandingsPoster(
+                  context,
+                  leagueId: widget.leagueId,
+                  seasonId: seasonId,
+                  groupId: group.id,
+                )
+              : shareGroupStandings(
+                  context,
+                  leagueId: widget.leagueId,
+                  seasonId: seasonId,
+                  groupId: group.id,
+                ),
         );
       case TournamentHubTab.fixture:
         // Gün videosu paylaş düğmesinin solunda, ikincil renkte.
@@ -629,7 +643,8 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
           listenable: Listenable.merge([_fixtureShare, _fixtureVideo]),
           builder: (context, _) {
             final share = _fixtureShare.value;
-            final video = _fixtureVideo.value;
+            // Günün maçları videosu futbola özel.
+            final video = basket ? null : _fixtureVideo.value;
             return Row(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.center,

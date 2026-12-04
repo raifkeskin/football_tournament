@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../../core/services/photo_cutouts.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/web_safe_image.dart';
+import '../../share/player_season_poster.dart' show canShowPlayerPoster;
+import '../posters/basket_match_posters.dart';
 import '../services/basketball_service.dart';
 
 /// Basketbolcu kartı (futbolcu kartı iskeleti): başlıkta arka plansız
@@ -62,6 +64,32 @@ class _BasketPlayerScreenState extends State<BasketPlayerScreen> {
   Widget build(BuildContext context) {
     return AdminPageScaffold(
       title: 'Basketbolcu',
+      // Sezon afişi: futboldaki oyuncu afişiyle aynı yetki (oyuncu kendi
+      // kartında, yöneticiler her kartta; ayar kapalıyken yalnız admin).
+      actions: [
+        if (canShowPlayerPoster(context, widget.player.id))
+          AdminBarAction(
+            icon: Icons.ios_share_rounded,
+            tooltip: 'Sezon afişini paylaş',
+            onPressed: () async {
+              final rows = await _seasons;
+              if (!context.mounted) return;
+              if (rows.isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Bu oyuncunun henüz sezon istatistiği yok.'),
+                  ),
+                );
+                return;
+              }
+              await shareBasketPlayerPoster(
+                context,
+                player: widget.player,
+                seasons: rows,
+              );
+            },
+          ),
+      ],
       body: FutureBuilder<List<Map<String, dynamic>>>(
         future: _seasons,
         builder: (context, snap) {
