@@ -18,7 +18,11 @@ import 'ai_packages_screen.dart';
 ///    okur, uygulama güncellemesi gerekmez.
 ///  * Esame okuma düşünme seviyesi (kısa / uzun) ve maç başına takım okuma
 ///    sınırı (admin hariç).
-///  * İşlem başına maliyet (TL, işlem anındaki TCMB kuruyla).
+///  * İşlemler sezon parametrelerine bağlı (sunucu kuralı): basketbolda yok,
+///    sezonda Canlı Yayın kapalıysa gol kesiti / önemli an kapalı; ilgili
+///    ayarlar soluk görünür.
+///  * Kullanım: seçili turnuvanın işlemleri (TL, işlem anındaki TCMB kuruyla).
+///  * Model, esame, spor editörü, tarama sınırı tüm turnuvalar için ortak.
 class AdminAiScreen extends StatefulWidget {
   const AdminAiScreen({super.key});
 
@@ -26,13 +30,10 @@ class AdminAiScreen extends StatefulWidget {
   State<AdminAiScreen> createState() => _AdminAiScreenState();
 }
 
-typedef _Season = ({
-  String id,
-  String name,
-  bool autoPublish,
-  bool moments,
-  bool commentary,
-});
+typedef _Season = ({String id, String name, bool autoPublish, bool commentary});
+
+/// Sezon parametresinden gelen kapanma (elle açılamaz).
+const _blockedReasons = {'finished', 'sport', 'no_stream'};
 
 String _usd(double v) => '${v.toStringAsFixed(2).replaceAll('.', ',')} \$';
 
@@ -44,16 +45,44 @@ class _Op {
       home = shortTeamName('${r['home_name'] ?? ''}'),
       away = shortTeamName('${r['away_name'] ?? ''}'),
       league = '${r['league_name'] ?? ''}',
+      season = '${r['season_name'] ?? ''}',
       tl = (r['cost_try'] as num?)?.toDouble() ?? 0;
 
   final DateTime? at;
   final String kind;
-  bool get esame => kind == 'esame';
   final bool pro;
   final String home;
   final String away;
   final String league;
+  final String season;
   final double tl;
+
+  String get label => switch (kind) {
+    'esame' => 'Esame okuma',
+    'news_pre' => 'Maç öncesi haberi',
+    'news_post' => 'Maç sonrası haberi',
+    'news_day' => 'Günün maçları haberi',
+    'moments' => 'Önemli anlar',
+    'h2h' => 'Kafa kafaya görsel',
+    _ => 'Gol kesitleri',
+  };
+
+  /// Özet satırı için sayım adı.
+  String get countLabel => switch (kind) {
+    'esame' => 'esame okuma',
+    'news_pre' || 'news_post' || 'news_day' => 'haber',
+    'moments' => 'önemli an taraması',
+    'h2h' => 'kafa kafaya görsel',
+    _ => 'gol kesiti taraması',
+  };
+
+  IconData get icon => switch (kind) {
+    'esame' => Icons.document_scanner_outlined,
+    'news_pre' || 'news_post' || 'news_day' => Icons.newspaper_outlined,
+    'moments' => Icons.sports_handball_rounded,
+    'h2h' => Icons.face_retouching_natural_rounded,
+    _ => Icons.movie_outlined,
+  };
 }
 
 const _months = [
@@ -106,7 +135,6 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
     super.initState();
     _loadLeagues();
     _loadSettings();
-    _loadOps();
     _loadPackages();
   }
 
@@ -132,6 +160,7 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
             ? current
             : list.firstOrNull?.id;
       });
+      _loadOps();
       await _loadSeasons();
     } catch (e) {
       if (mounted) {
@@ -146,16 +175,16 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
     if (id == null) return;
     try {
       // Yalnız devam eden sezonlar (biten sezonda ücretli işlemler kapalı).
-      final rows =
-          await _sb.rpc('ai_admin_seasons', params: {'p_league_id': id})
-              as List;
+      final rows = await _sb.rpc(
+        'ai_admin_seasons',
+        params: {'p_league_id': id},
+      ) as List;
       final list = <_Season>[
         for (final r in rows)
           (
             id: r['id'].toString(),
             name: (r['name'] ?? '').toString(),
             autoPublish: r['auto_publish'] != false,
-            moments: r['moments'] == true,
             commentary: r['commentary'] == true,
           ),
       ];
@@ -225,7 +254,7 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
       title: 'Üyelik paketi',
       items: items,
       labelBuilder: (p) =>
-          p == null ? 'Paket yok · bütün işlemler açık' : '${p['name']}',
+          p == null ? 'Paket yok · önemli anlar hariç açık' : '${p['name']}',
       selected: items
           .where((p) => (p?['id']?.toString()) == current)
           .firstOrNull,
@@ -267,7 +296,7 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
   }
 
   /// Pakete göre / Açık / Kapalı.
-  Widget _tri(String feature, String current) {
+  Widget _tri(String feature, String current, {bool enabled = true}) {
     Widget tab(String value, String label) {
       final on = value == current;
       return Expanded(
@@ -285,7 +314,7 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
             ),
             child: InkWell(
               borderRadius: BorderRadius.circular(10),
-              onTap: _busy || on || _seasonId == null
+              onTap: _busy || on || !enabled || _seasonId == null
                   ? null
                   : () => _seasonCall('ai_season_set_override', {
                       'p_season_id': _seasonId,
@@ -311,15 +340,35 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
       );
     }
 
-    return Row(
-      children: [
-        tab('package', 'Pakete göre'),
-        const SizedBox(width: 6),
-        tab('on', 'Açık'),
-        const SizedBox(width: 6),
-        tab('off', 'Kapalı'),
-      ],
+    return Opacity(
+      opacity: enabled ? 1 : 0.4,
+      child: Row(
+        children: [
+          tab('package', 'Pakete göre'),
+          const SizedBox(width: 6),
+          tab('on', 'Açık'),
+          const SizedBox(width: 6),
+          tab('off', 'Kapalı'),
+        ],
+      ),
     );
+  }
+
+  /// İşlemin sunucu kararı (season_ai_check).
+  Map _check(String feature) {
+    final list = (_state?['features'] as List?) ?? const [];
+    final st = list.whereType<Map>().where((m) => m['key'] == feature);
+    final c = st.firstOrNull?['check'];
+    return c is Map ? c : const {};
+  }
+
+  /// Kapalıysa nedeni (ayar satırlarının altında gösterilir).
+  String _offNote(String feature, String name) {
+    final c = _check(feature);
+    if (c['ok'] == true) return '';
+    return c['reason'] == 'no_stream'
+        ? 'Sezonda canlı yayın yok · Sezon Ayarları › Medya'
+        : '$name kapalı';
   }
 
   Widget _featureRow((String, String, IconData) f) {
@@ -330,13 +379,19 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
     final ok = check['ok'] == true;
     final reason = (check['reason'] ?? '').toString();
     final spent = (st?['spent_usd'] as num?)?.toDouble() ?? 0;
+    // Sezon parametresinden kapalı (biten sezon, basketbol, canlı yayın yok):
+    // Açık seçilse de çalışmaz, seçim soluk.
+    final blocked = !ok && _blockedReasons.contains(reason);
     final status = ok
         ? switch (reason) {
             'on' => 'AÇIK · elle verildi',
             'package' => 'AÇIK · pakette var',
             _ => 'AÇIK',
           }
-        : 'KAPALI · ${check['message'] ?? ''}';
+        : [
+            'KAPALI · ${check['message'] ?? ''}',
+            if (reason == 'no_stream') 'Sezon Ayarları › Medya',
+          ].join(' · ');
     return AdminFieldRow(
       icon: f.$3,
       label: f.$2,
@@ -366,7 +421,7 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
             ],
           ),
           const SizedBox(height: 8),
-          _tri(f.$1, override),
+          _tri(f.$1, override, enabled: !blocked),
         ],
       ),
     );
@@ -384,16 +439,20 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
   Future<void> _loadOps() async {
     final from = _month;
     final to = DateTime(from.year, from.month + 1);
+    final league = _leagueId;
     setState(() => _ops = null);
+    if (league == null) return;
     try {
+      // Yalnız seçili turnuvanın işlemleri.
       final rows = await _sb.rpc(
         'ai_usage_list',
         params: {
           'p_from': from.toUtc().toIso8601String(),
           'p_to': to.toUtc().toIso8601String(),
+          'p_league_id': league,
         },
       );
-      if (!mounted || from != _month) return;
+      if (!mounted || from != _month || league != _leagueId) return;
       setState(() => _ops = [for (final r in rows as List) _Op(r as Map)]);
     } catch (e) {
       if (mounted) {
@@ -418,6 +477,7 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
       _seasons = null;
       _seasonId = null;
     });
+    _loadOps();
     await _loadSeasons();
   }
 
@@ -438,7 +498,6 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
   Future<void> _setFlag(
     _Season s, {
     bool? autoPublish,
-    bool? moments,
     bool? commentary,
   }) async {
     setState(() => _busy = true);
@@ -447,7 +506,6 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
           .from('seasons')
           .update({
             'ai_clips_auto_publish': ?autoPublish,
-            'ai_moments_enabled': ?moments,
             'has_commentary': ?commentary,
           })
           .eq('id', s.id);
@@ -461,7 +519,6 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
                     id: x.id,
                     name: x.name,
                     autoPublish: autoPublish ?? x.autoPublish,
-                    moments: moments ?? x.moments,
                     commentary: commentary ?? x.commentary,
                   )
                 : x,
@@ -613,20 +670,28 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
     String label,
     String hint,
     bool value,
-    ValueChanged<bool> onChanged,
-  ) {
-    return AdminFieldRow(
-      icon: icon,
-      label: label,
-      onTap: _busy ? null : () => onChanged(!value),
-      trailing: Switch(
-        value: value,
-        activeThumbColor: kAdminAccent,
-        onChanged: _busy ? null : onChanged,
-      ),
-      child: Text(
-        hint,
-        style: const TextStyle(color: Colors.white, fontSize: 14),
+    ValueChanged<bool> onChanged, {
+    String offNote = '',
+  }) {
+    final enabled = offNote.isEmpty;
+    return Opacity(
+      opacity: enabled ? 1 : 0.45,
+      child: AdminFieldRow(
+        icon: icon,
+        label: label,
+        onTap: _busy || !enabled ? null : () => onChanged(!value),
+        trailing: Switch(
+          value: value,
+          activeThumbColor: kAdminAccent,
+          onChanged: _busy || !enabled ? null : onChanged,
+        ),
+        child: Text(
+          enabled ? hint : offNote,
+          style: TextStyle(
+            color: enabled ? Colors.white : kAdminMuted,
+            fontSize: 14,
+          ),
+        ),
       ),
     );
   }
@@ -655,28 +720,14 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
       child: Row(
         children: [
-          Icon(
-            o.esame
-                ? Icons.document_scanner_outlined
-                : o.kind.startsWith('news')
-                ? Icons.newspaper_outlined
-                : Icons.movie_outlined,
-            color: kAdminAccent,
-            size: 20,
-          ),
+          Icon(o.icon, color: kAdminAccent, size: 20),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  o.esame
-                      ? 'Esame okuma'
-                      : o.kind == 'news_pre'
-                      ? 'Maç öncesi haberi'
-                      : o.kind == 'news_post'
-                      ? 'Maç sonrası haberi'
-                      : 'Gol videosu',
+                  o.label,
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 14,
@@ -688,6 +739,9 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
                   [
                     if (match.isNotEmpty) match,
                     if (when.isNotEmpty) when,
+                    // Turnuvada birden çok sezon varsa hangi sezon.
+                    if ((_seasons?.length ?? 0) > 1 && o.season.isNotEmpty)
+                      o.season,
                     o.pro ? 'Pro' : 'Flash',
                   ].join(' · '),
                   maxLines: 2,
@@ -712,18 +766,23 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
     );
   }
 
-  Widget _usage() {
+  Widget _usage(String? leagueName) {
     final ops = _ops;
     final rate = double.tryParse('${_settings?['usd_try'] ?? ''}');
     final rateDay = '${_settings?['usd_try_date'] ?? ''}';
-    final budgetUsd = double.tryParse(
-      '${_settings?['ai_clip_monthly_usd'] ?? ''}',
-    );
+    // Bu ay ve tek sezonlu turnuvada sezonun aylık sınırı yanına yazılır.
+    final now = DateTime.now();
+    final thisMonth = _month == DateTime(now.year, now.month);
+    final limitUsd = thisMonth && (_seasons?.length ?? 0) == 1
+        ? (_state?['monthly_usd'] as num?)?.toDouble()
+        : null;
     final total = (ops ?? const <_Op>[]).fold<double>(0, (a, o) => a + o.tl);
-    final esameN = (ops ?? const <_Op>[]).where((o) => o.esame).length;
-    final clipsN = (ops?.length ?? 0) - esameN;
+    final counts = <String, int>{};
+    for (final o in ops ?? const <_Op>[]) {
+      counts[o.countLabel] = (counts[o.countLabel] ?? 0) + 1;
+    }
     return AdminFormSection(
-      title: 'Kullanım',
+      title: leagueName == null ? 'Kullanım' : 'Kullanım · $leagueName',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -744,8 +803,8 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
                       ? '…'
                       : [
                           _tl(total),
-                          if (budgetUsd != null && rate != null)
-                            'bütçe ${_tl(budgetUsd * rate)}',
+                          if (limitUsd != null && rate != null)
+                            'sezon sınırı ${_tl(limitUsd * rate)}',
                         ].join(' / '),
                   style: const TextStyle(
                     color: Colors.white,
@@ -760,7 +819,9 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
             padding: const EdgeInsets.fromLTRB(4, 8, 4, 12),
             child: Text(
               [
-                if (ops != null) '$esameN esame okuma, $clipsN gol videosu',
+                if (ops != null && counts.isNotEmpty)
+                  [for (final e in counts.entries) '${e.value} ${e.key}']
+                      .join(', '),
                 if (rate != null)
                   'Kur: 1 \$ = ${rate.toStringAsFixed(4).replaceAll('.', ',')} TL'
                       '${rateDay.isEmpty ? '' : ' (TCMB $rateDay)'}',
@@ -777,7 +838,7 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
             const Padding(
               padding: EdgeInsets.all(24),
               child: Text(
-                'Bu ay yapay zekâ kullanılmadı.',
+                'Bu ay bu turnuvada yapay zekâ kullanılmadı.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: kAdminMuted),
               ),
@@ -855,7 +916,7 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
                     value: _state == null
                         ? '…'
                         : (_state!['package_name']?.toString() ??
-                              'Paket yok · bütün işlemler açık'),
+                              'Paket yok · önemli anlar hariç açık'),
                     placeholder: '',
                     onTap: _busy || _state == null ? null : _pickPackage,
                   ),
@@ -876,7 +937,7 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
               ),
             ),
             AdminFormSection(
-              title: 'Gol videosu ayarları',
+              title: 'Kesit ayarları · bu sezon',
               child: AdminFieldGroup(
                 children: [
                   _switchRow(
@@ -889,29 +950,25 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
                               'yayınlanır',
                     season.autoPublish,
                     (v) => _setFlag(season, autoPublish: v),
+                    offNote: _state == null
+                        ? ''
+                        : _offNote('clips', 'Gol kesitleri'),
                   ),
                   _switchRow(
-                    Icons.sports_handball_rounded,
-                    'Önemli anlar (kurtarış, direk, kıl payı aut)',
-                    season.moments
-                        ? 'Aktif · maç bitince taranır; onaylanmadan '
-                              'kullanıcıya görünmez'
-                        : 'Pasif',
-                    season.moments,
-                    (v) => _setFlag(season, moments: v),
+                    Icons.mic_rounded,
+                    'Yayında spiker var',
+                    season.commentary
+                        ? 'Spikerli · önemli anlar için önce maçın sesi '
+                              'dinlenir, yalnız aday anlara görüntüyle '
+                              'bakılır (~0,20 \$ / maç)'
+                        : 'Spikersiz · önemli anlar için tüm maç görüntü '
+                              've sesle taranır (~0,40 \$ / maç)',
+                    season.commentary,
+                    (v) => _setFlag(season, commentary: v),
+                    offNote: _state == null
+                        ? ''
+                        : _offNote('moments', 'Önemli anlar'),
                   ),
-                  if (season.moments)
-                    _switchRow(
-                      Icons.mic_rounded,
-                      'Yayında spiker var',
-                      season.commentary
-                          ? 'Spikerli · önce maçın sesi dinlenir, yalnız '
-                                'aday anlara görüntüyle bakılır (~0,20 \$ / maç)'
-                          : 'Spikersiz · tüm maç görüntü ve sesle '
-                                'taranır (~0,40 \$ / maç)',
-                      season.commentary,
-                      (v) => _setFlag(season, commentary: v),
-                    ),
                 ],
               ),
             ),
@@ -939,6 +996,19 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
               ),
             ),
           ],
+          _usage(league?.name),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(4, 8, 4, 10),
+            child: Text(
+              'TÜM TURNUVALAR İÇİN · aşağıdaki ayarlar bütün turnuvalarda '
+              'geçerlidir.',
+              style: TextStyle(
+                color: kAdminMuted,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
           AdminFormSection(
             title: 'Model',
             child: AdminFieldGroup(
@@ -948,7 +1018,11 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
                   Icons.document_scanner_outlined,
                   'Esame okuma',
                 ),
-                _modelRow('clips', Icons.movie_filter_outlined, 'Gol videosu'),
+                _modelRow(
+                  'clips',
+                  Icons.movie_filter_outlined,
+                  'Gol kesitleri',
+                ),
               ],
             ),
           ),
@@ -993,7 +1067,7 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
             ),
           ),
           AdminFormSection(
-            title: 'Gol videosu',
+            title: 'Gol kesitleri',
             child: AdminFieldGroup(
               children: [
                 AdminSelectRow(
@@ -1006,7 +1080,6 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
               ],
             ),
           ),
-          _usage(),
         ],
       ),
     );

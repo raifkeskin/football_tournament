@@ -10,7 +10,8 @@ import '../../core/widgets/admin_page.dart';
 const kAiFeatures = <(String, String, IconData)>[
   ('esame', 'Esame okuma', Icons.document_scanner_outlined),
   ('news', 'Maç haberleri', Icons.newspaper_outlined),
-  ('clips', 'Gol ve önemli an kesitleri', Icons.movie_filter_outlined),
+  ('clips', 'Gol kesitleri', Icons.movie_filter_outlined),
+  ('moments', 'Önemli anlar', Icons.sports_handball_rounded),
   ('h2h', 'Kafa kafaya görsel', Icons.face_retouching_natural_rounded),
 ];
 
@@ -285,7 +286,7 @@ class _AiPackagesScreenState extends State<AiPackagesScreen> {
                   child: Text(
                     'Paket adı ve içeriği buradan; kaydedince hemen geçerli, '
                     'sürüm gerekmez. Sezona paket Yapay Zekâ Yönetimi\'nden '
-                    'verilir. Paketi olmayan sezonda bütün işlemler açıktır.',
+                    'verilir. Paketi olmayan sezonda önemli anlar hariç bütün işlemler açıktır.',
                     style: TextStyle(color: kAdminMuted, fontSize: 12.5),
                   ),
                 ),
