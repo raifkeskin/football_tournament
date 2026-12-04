@@ -229,26 +229,26 @@ begin
         'Kadroya yeni oyuncu',
         coalesce(v_player, 'Bir oyuncu') || ', ' || coalesce(v_team, 'takım')
           || ' kadrosuna davetle katıldı.',
-        '/', 'invite-' || inv.id);
+        '/', 'teaminv-' || inv.id);
       perform public.push_send(
         array[inv.created_by],
         'Davetin kabul edildi',
         coalesce(v_player, 'Oyuncu') || ' ' || coalesce(v_team, 'takımın')
           || ' kadrosuna eklendi.',
-        '/', 'invite-' || inv.id);
+        '/', 'teaminv-' || inv.id);
     elsif v_result = 'awaiting' then
       perform public.push_send(
         array[inv.created_by],
         'Davet onay bekliyor',
         coalesce(v_player, 'Oyuncu') || ' kaydoldu; lig başladığı için kadroya '
           || 'ekleme turnuva sorumlusunun onayını bekliyor.',
-        '/', 'invite-' || inv.id);
+        '/', 'teaminv-' || inv.id);
     elsif v_result = 'blocked' then
       perform public.push_send(
         array[inv.created_by],
         'Davet tamamlanamadı',
         coalesce(v_player, 'Oyuncu') || ' bu sezon başka bir takımda kayıtlı.',
-        '/', 'invite-' || inv.id);
+        '/', 'teaminv-' || inv.id);
     end if;
   exception when others then
     raise warning 'team_invite_resolve push: %', sqlerrm;

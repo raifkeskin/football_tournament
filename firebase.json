@@ -32,6 +32,10 @@
         {
           "source": "/p/**",
           "destination": "/p.html"
+        },
+        {
+          "source": "/davet/**",
+          "destination": "/davet.html"
         }
       ],
       "headers": [
@@ -54,7 +58,7 @@
           ]
         },
         {
-          "source": "/@(index|404|katilim|haber|teklif|sozlesme|kosullar|indir|p)?(.html)",
+          "source": "/@(index|404|katilim|haber|teklif|sozlesme|kosullar|indir|p|davet)?(.html)",
           "headers": [
             {
               "key": "Cache-Control",
@@ -97,6 +101,10 @@
           "destination": "/p.html"
         },
         {
+          "source": "/davet/**",
+          "destination": "/davet.html"
+        },
+        {
           "source": "**",
           "destination": "/index.html"
         }
@@ -121,7 +129,7 @@
           ]
         },
         {
-          "source": "/@(panel|katilim|teklif|sozlesme|kosullar|indir|p)?(.html)",
+          "source": "/@(panel|katilim|teklif|sozlesme|kosullar|indir|p|davet)?(.html)",
           "headers": [
             {
               "key": "Cache-Control",

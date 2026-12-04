@@ -4,12 +4,28 @@
     "details": [
       {
         "appID": "P3ZTCQ2236.com.ligmasasi.app",
-        "appIDs": ["P3ZTCQ2236.com.ligmasasi.app"],
-        "paths": ["/katilim/mac", "/katilim/mac/*", "/haber/*"],
+        "appIDs": [
+          "P3ZTCQ2236.com.ligmasasi.app"
+        ],
+        "paths": [
+          "/katilim/mac",
+          "/katilim/mac/*",
+          "/haber/*",
+          "/davet/*"
+        ],
         "components": [
-          { "/": "/katilim/mac" },
-          { "/": "/katilim/mac/*" },
-          { "/": "/haber/*" }
+          {
+            "/": "/katilim/mac"
+          },
+          {
+            "/": "/katilim/mac/*"
+          },
+          {
+            "/": "/haber/*"
+          },
+          {
+            "/": "/davet/*"
+          }
         ]
       }
     ]

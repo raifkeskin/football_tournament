@@ -38,7 +38,7 @@ if [[ -z "$ANON_KEY" ]]; then
   echo "Anon anahtar bulunamadı (app_config.dart)." >&2
   exit 1
 fi
-for f in build/web/katilim.html build/web/haber.html build/web/panel.html build/web/teklif.html build/web/sozlesme.html build/web/p.html build/web/mac-onu/index.html; do
+for f in build/web/katilim.html build/web/haber.html build/web/panel.html build/web/teklif.html build/web/sozlesme.html build/web/p.html build/web/davet.html build/web/mac-onu/index.html; do
   sed -i '' "s|__SUPABASE_ANON_KEY__|$ANON_KEY|g" "$f"
 done
 
