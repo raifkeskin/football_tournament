@@ -13,6 +13,7 @@ import '../../core/widgets/web_safe_image.dart';
 import '../auth/registration/register_player_screen.dart';
 import '../auth/signup_gate.dart';
 import '../auth/widgets/phone_input.dart';
+import '../team/screens/team_squad_screen.dart';
 
 /// Takım daveti (2026-12-04): takım sorumlusu uygulamada olmayan bir kişiyi
 /// telefon numarasıyla kadrosuna davet eder; WhatsApp'ta hazır mesaj ve
@@ -81,6 +82,35 @@ class TeamInvites {
     await showAdminPopup<void>(
       context: context,
       builder: (_) => _ResultSheet(rows: rows),
+    );
+  }
+
+  /// Davet bildirimine dokunuldu: davetin takımının kadro sayfası.
+  static Future<void> openTeam(BuildContext context, String inviteId) async {
+    Map<String, dynamic>? row;
+    try {
+      row = await _sb
+          .from('team_invites')
+          .select(
+            'season_id, team_id, teams(name, logo_url, first_color, second_color)',
+          )
+          .eq('id', inviteId)
+          .maybeSingle();
+    } catch (_) {}
+    if (row == null || !context.mounted) return;
+    final team = row['teams'] is Map ? row['teams'] as Map : const {};
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: 'TeamSquadScreen'),
+        builder: (_) => TeamSquadScreen(
+          teamId: row!['team_id'].toString(),
+          tournamentId: row['season_id'].toString(),
+          teamName: (team['name'] ?? '').toString(),
+          teamLogoUrl: (team['logo_url'] ?? '').toString(),
+          initialFirstColor: team['first_color']?.toString(),
+          initialSecondColor: team['second_color']?.toString(),
+        ),
+      ),
     );
   }
 

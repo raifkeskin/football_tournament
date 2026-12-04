@@ -161,6 +161,9 @@ class NotificationRouter {
       // Takım daveti linki: misafirse futbolcu kaydı, girişliyse katılım.
       case 'davet':
         if (ref != null) await TeamInvites.openLink(context, ref);
+      // Takım daveti bildirimi (kadroya eklendin / onayda): takımın kadrosu.
+      case 'teaminv':
+        if (ref != null) await TeamInvites.openTeam(context, ref);
       // Kişiye özel davet linki: golü varsa gol videosu, yoksa futbolcu kartı.
       case 'invite':
         if (ref != null) await _openInvite(context, ref);
