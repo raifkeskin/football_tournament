@@ -17,6 +17,8 @@ class TeamAdoptionPlayer {
     required this.registered,
     required this.hasPhone,
     this.canInvite = false,
+    this.canShare = false,
+    this.videos = 0,
     this.invitedAt,
   });
 
@@ -29,8 +31,16 @@ class TeamAdoptionPlayer {
   /// Telefon numarası sistemde kayıtlı (numaranın kendisi gelmez).
   final bool hasPhone;
 
-  /// Kayıtlı değil ve geçerli cep numarası var: WhatsApp daveti gönderilir.
+  /// Kayıtlı değil ve geçerli cep numarası var: WhatsApp o kişinin
+  /// sohbetinde açılır.
   final bool canInvite;
+
+  /// Kayıtlı değil: kişiye özel linkle davet edilir (numara yoksa WhatsApp'ta
+  /// kişi seçilir).
+  final bool canShare;
+
+  /// Bu sezondaki onaylı gol videosu sayısı (davet golü öne çıkarır).
+  final int videos;
 
   /// Son davetin zamanı (kim gönderdiyse).
   final DateTime? invitedAt;
@@ -72,6 +82,11 @@ class TeamAdoption {
               registered: p['registered'] == true,
               hasPhone: p['has_phone'] == true,
               canInvite: p['can_invite'] == true,
+              // Eski sunucu alanı yoksa: kayıtsız olan paylaşılabilir.
+              canShare:
+                  p['can_share'] == true ||
+                  (p['can_share'] == null && p['registered'] != true),
+              videos: n(p['videos']),
               invitedAt: DateTime.tryParse(
                 (p['invited_at'] ?? '').toString(),
               )?.toLocal(),
@@ -300,14 +315,41 @@ class _AdoptionDialogState extends State<_AdoptionDialog> {
   String? _busy;
   String? _error;
 
-  String _message(String name, String league) {
-    final first = name.trim().split(RegExp(r'\s+')).first;
+  /// Davet mesajı: golü varsa golün videosu, yoksa profil; sonunda kişiye
+  /// özel link (`ligmasasi.com/p/<kod>`).
+  String _message(Map m, TeamAdoptionPlayer p) {
+    final name = (m['name'] ?? p.name).toString().trim();
+    final first = name.split(RegExp(r'\s+')).first;
     final hello = first.isEmpty ? 'Merhaba' : 'Merhaba $first';
-    final where = league.trim().isEmpty ? 'Turnuva' : league.trim();
+    final league = (m['league'] ?? '').toString().trim();
+    final url = (m['url'] ?? '').toString().trim();
+    final link = url.isEmpty ? 'https://ligmasasi.com/indir' : url;
+    final goal = m['goal'];
+    if (goal is Map) {
+      int? asInt(Object? v) =>
+          v is num ? v.toInt() : int.tryParse('${v ?? ''}');
+      final home = (goal['home'] ?? '').toString().trim();
+      final away = (goal['away'] ?? '').toString().trim();
+      final hs = asInt(goal['hs']);
+      final as = asInt(goal['as']);
+      final match = home.isEmpty || away.isEmpty
+          ? ''
+          : hs == null || as == null
+          ? '$home - $away maçında '
+          : '$home $hs-$as $away maçında ';
+      final min = asInt(goal['minute']);
+      final added = asInt(goal['added']) ?? 0;
+      final minute = min == null
+          ? ''
+          : ' ($min${added > 0 ? '+$added' : ''}. dakika)';
+      final videos = asInt(m['videos']) ?? 0;
+      final more = videos > 1 ? ' Toplam $videos gol videon var.' : '';
+      return '$hello, ${match}attığın golün videosu hazır$minute.$more '
+          'İzle ve paylaş:\n$link';
+    }
+    final where = league.isEmpty ? 'Turnuva' : league;
     return '$hello, $where kadrosunda Lig Masası profilin hazır. Maç '
-        'saatlerin, sonuçlar, gollerin ve videoların uygulamada. Bu '
-        'numarayla kayıt olunca profilin seninle eşleşir:\n'
-        'https://ligmasasi.com/indir';
+        'saatlerin, sonuçlar, gollerin ve istatistiklerin burada:\n$link';
   }
 
   Future<void> _invite(TeamAdoptionPlayer p) async {
@@ -325,13 +367,13 @@ class _AdoptionDialogState extends State<_AdoptionDialog> {
         },
       );
       final m = r is Map ? r : const {};
-      final phone = (m['phone'] ?? '').toString();
-      final text = _message(
-        (m['name'] ?? p.name).toString(),
-        (m['league'] ?? '').toString(),
-      );
+      final phone = (m['phone'] ?? '').toString().trim();
+      final text = _message(m, p);
+      // Numara varsa o kişinin sohbeti; yoksa WhatsApp'ta kişi seçilir.
       final uri = Uri.parse(
-        'https://wa.me/90$phone?text=${Uri.encodeComponent(text)}',
+        phone.isEmpty
+            ? 'https://wa.me/?text=${Uri.encodeComponent(text)}'
+            : 'https://wa.me/90$phone?text=${Uri.encodeComponent(text)}',
       );
       final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
       if (!ok) await SharePlus.instance.share(ShareParams(text: text));
@@ -354,22 +396,6 @@ class _AdoptionDialogState extends State<_AdoptionDialog> {
         fontSize: 11,
         fontWeight: FontWeight.w800,
         letterSpacing: 1,
-      ),
-    ),
-  );
-
-  Widget _tag(String text, Color color) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-    decoration: BoxDecoration(
-      color: color.withValues(alpha: 0.14),
-      borderRadius: BorderRadius.circular(999),
-    ),
-    child: Text(
-      text,
-      style: TextStyle(
-        color: color,
-        fontSize: 10.5,
-        fontWeight: FontWeight.w700,
       ),
     ),
   );
@@ -409,7 +435,13 @@ class _AdoptionDialogState extends State<_AdoptionDialog> {
                 color: Colors.white,
                 size: 15,
               ),
-        label: Text(at == null ? 'Davet et' : 'Tekrar'),
+        label: Text(
+          at != null
+              ? 'Tekrar'
+              : p.videos > 0
+              ? 'Golünü Gönder'
+              : 'Davet Et',
+        ),
       ),
     );
   }
@@ -422,18 +454,24 @@ class _AdoptionDialogState extends State<_AdoptionDialog> {
     Widget? trailing;
     Widget? sub;
     if (!p.registered) {
-      if (p.canInvite) {
-        trailing = _inviteButton(p, at);
-        if (at != null) {
-          sub = Text(
-            'Davet edildi · ${_day(at)}',
-            style: TextStyle(color: kAdminAccent, fontSize: 11.5),
-          );
-        }
-      } else {
-        trailing = p.hasPhone
-            ? _tag('Numara geçersiz', const Color(0xFFFBBF24))
-            : _tag('Telefonu yok', kAdminMuted);
+      if (p.canShare || p.canInvite) trailing = _inviteButton(p, at);
+      // Alt satır: gol videosu, numara durumu (yoksa WhatsApp'ta kişi
+      // seçilir), son davet.
+      final parts = [
+        if (p.videos > 0) '${p.videos} gol videosu',
+        if (!p.canInvite) p.hasPhone ? 'Numara geçersiz' : 'Numara yok',
+        if (at != null) 'Davet edildi ${_day(at)}',
+      ];
+      if (parts.isNotEmpty) {
+        sub = Text(
+          parts.join(' · '),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: at != null ? kAdminAccent : kAdminMuted,
+            fontSize: 11.5,
+          ),
+        );
       }
     }
     return Container(
@@ -495,7 +533,7 @@ class _AdoptionDialogState extends State<_AdoptionDialog> {
       for (final p in data.players)
         if (p.registered) p,
     ];
-    final invitable = waiting.where((p) => p.canInvite).length;
+    final invitable = waiting.where((p) => p.canShare || p.canInvite).length;
     return Dialog(
       backgroundColor: Colors.transparent,
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
@@ -562,8 +600,9 @@ class _AdoptionDialogState extends State<_AdoptionDialog> {
                 const Padding(
                   padding: EdgeInsets.only(top: 10),
                   child: Text(
-                    'Davet et, WhatsApp\'ı o kişinin sohbetinde hazır '
-                    'mesajla açar; göndermek sende.',
+                    'WhatsApp, kişiye özel linkli mesajla hazır açılır; '
+                    'göndermek sende. Numarası olmayanı WhatsApp\'ta '
+                    'kendin seçersin.',
                     style: TextStyle(
                       color: Colors.white70,
                       fontSize: 12.5,

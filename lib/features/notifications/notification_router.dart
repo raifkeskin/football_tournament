@@ -22,6 +22,7 @@ import '../../screens/admin_pending_actions_screen.dart';
 import '../tournament/screens/tournament_hub_screen.dart';
 import '../news/widgets/news_talk_widgets.dart';
 import '../../core/widgets/youtube_player_page.dart';
+import '../player/widgets/player_card.dart';
 import '../fan_link/fan_match_invite_screen.dart';
 
 /// Bildirimin açtığı ekran: maç bildirimleri maç detayını, haber Turnuva
@@ -70,6 +71,11 @@ class NotificationRouter {
       _queue('news-${segs[1]}');
       return;
     }
+    // Kişiye özel davet: ligmasasi.com/p/<kod> ya da ligmasasi://p/<kod>.
+    if (segs.length >= 2 && segs.first == 'p') {
+      _queue('invite-${segs[1]}');
+      return;
+    }
     final path = uri.scheme == 'ligmasasi' ? uri.host : uri.path;
     final match = uri.queryParameters['m'];
     if (!path.contains('katilim') || match == null || match.isEmpty) return;
@@ -110,6 +116,9 @@ class NotificationRouter {
       // Gol videosu hazır: golün videosu açılır (Instagram / WhatsApp).
       case 'clip':
         if (ref != null) await _openClip(context, ref);
+      // Kişiye özel davet linki: golü varsa gol videosu, yoksa futbolcu kartı.
+      case 'invite':
+        if (ref != null) await _openInvite(context, ref);
       // Habere yorum / tepki (newsreact-…) bildirimi: haberin detayı.
       case 'news':
       case 'newsreact':
@@ -177,7 +186,38 @@ class NotificationRouter {
 
   /// Gol videosu: [id] gol kesitinin kimliği (eski bildirimlerde maçın
   /// kimliği; o zaman maç detayı açılır).
-  static Future<void> _openClip(BuildContext context, String id) async {
+  /// Davet linki (`invite_page`): futbolcunun en son gol videosu, okunamazsa
+  /// ya da golü yoksa futbolcu kartı (misafirde kart kayıt penceresiyle açılır).
+  static Future<void> _openInvite(BuildContext context, String code) async {
+    Map? d;
+    try {
+      final r = await Supabase.instance.client.rpc(
+        'invite_page',
+        params: {'p_code': code},
+      );
+      if (r is Map) d = r;
+    } catch (_) {}
+    if (!context.mounted || d == null) return;
+    final pid = (d['player_id'] ?? '').toString();
+    Future<void> card() async {
+      if (pid.isNotEmpty && context.mounted) {
+        await showPlayerCard(context, playerKey: pid);
+      }
+    }
+
+    final goal = d['goal'];
+    final hid = goal is Map ? (goal['highlight_id'] ?? '').toString() : '';
+    if (hid.isEmpty) return card();
+    await _openClip(context, hid, orElse: card);
+  }
+
+  /// Gol videosunu açar. Video okunamazsa [orElse], o da yoksa maç detayı
+  /// (bildirimde ref maç da olabilir).
+  static Future<void> _openClip(
+    BuildContext context,
+    String id, {
+    Future<void> Function()? orElse,
+  }) async {
     Map<String, dynamic>? row;
     try {
       row = await Supabase.instance.client
@@ -192,7 +232,11 @@ class NotificationRouter {
     if (!context.mounted) return;
     final vid = (row?['video_id'] ?? '').toString();
     if (row == null || vid.isEmpty) {
-      await _openMatch(context, id);
+      if (orElse != null) {
+        await orElse();
+      } else {
+        await _openMatch(context, id);
+      }
       return;
     }
     final p = row['players'] as Map?;
