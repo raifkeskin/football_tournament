@@ -2096,10 +2096,9 @@ enum _DayDesign {
   managers('Sorumlular', 'İki takım sorumlusu', false),
   stack('Üst / Alt', 'İki takım fotoğrafı', true),
   split('Çapraz Bölünme', 'İki tekli fotoğraf', true),
-  kapisma('Kapışma', 'Kafa kafaya · çapraz', true),
-  kapismaHalves('Kapışma Dikey', 'Kafa kafaya · iki yarı', true);
+  devRandevu('Dev Randevu', 'Kafa kafaya ya da dekupe', true);
 
-  bool get isKapisma => this == kapisma || this == kapismaHalves;
+  bool get isKapisma => this == devRandevu;
 
   const _DayDesign(this.label, this.subtitle, this.photo);
 
@@ -2182,11 +2181,7 @@ Future<void> _showMatchDayDialog({
     _DayDesign.managers => ManagersPoster(info: info),
     _DayDesign.stack => DuoStackPoster(info: info, photos: teamPhotos),
     _DayDesign.split => DuoSplitPoster(info: info, photos: soloPhotos),
-    _DayDesign.kapisma => KapismaCrossPoster(info: info, pick: kapPick!),
-    _DayDesign.kapismaHalves => KapismaHalvesPoster(
-      info: info,
-      pick: kapPick!,
-    ),
+    _DayDesign.devRandevu => DevRandevuPoster(info: info, pick: kapPick!),
   };
 
   Widget sponsorRow() => sponsors.isEmpty
@@ -2253,10 +2248,7 @@ Future<void> _showMatchDayDialog({
         ],
         whenClosed: (d) => switch (d) {
           _DayDesign.managers => const SizedBox.shrink(),
-          _DayDesign.kapisma || _DayDesign.kapismaHalves => KapismaControls(
-            pick: kapPick!,
-            info: info,
-          ),
+          _DayDesign.devRandevu => KapismaControls(pick: kapPick!, info: info),
           _DayDesign.stack => DuoPhotoControls(
             photos: teamPhotos,
             info: info,

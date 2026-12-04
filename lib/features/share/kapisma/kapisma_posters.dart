@@ -12,12 +12,28 @@ import '../poster_share.dart';
 import 'kapisma_service.dart';
 
 // ---------------------------------------------------------------------------
-// Kapışma afişi (not 28): iki takımdan birer kişi (sorumlu ya da futbolcu)
-// tam yan profilde, birbirine bakar. Kafalar kayıtlı hizayla aynı boya ve
-// aynı göz hizasına getirilir; arada VS için dar boşluk. Kafa kafaya görseli
+// Dev Randevu afişi (eski adı Kapışma, not 28): iki takımdan birer kişi
+// (sorumlu ya da futbolcu). Görünüm:
+//  * Kafa Kafaya: formalı tam yan profil görselleri birbirine bakar (kişi
+//    başına, yön başına bir kez üretilir; ev sahibi sağa, deplasman sola).
+//  * Dekupe: kişinin kendi fotoğrafı önden, arka planı telefonda silinir
+//    (yapay zekâ yok).
+// Kafalar kayıtlı hizayla aynı boya ve göz hizasına getirilir. Görseli
 // olmayan kişi yuvarlak fotoğrafla, kişi yoksa armayla çizilir.
-// Tasarım 1 · Kafa Kafaya (çapraz), Tasarım 2 · İkiye Bölünmüş (dikey).
+// Tasarım: Gece Maçı (karartılmış stadyum zemini, köşelerden takım renginde
+// ışık, ortada dikey ışık hüzmesi; üstte altın DEV RANDEVU; altta takımlar
+// VS ile, tarih · hafta, saha).
 // ---------------------------------------------------------------------------
+
+/// Afişte kişilerin görünümü.
+enum KapismaView {
+  profile('Kafa Kafaya'),
+  front('Dekupe');
+
+  const KapismaView(this.label);
+
+  final String label;
+}
 
 /// Bir tarafın elle ince ayarı (afiş biriminde kaydırma + büyütme).
 @immutable
@@ -29,50 +45,78 @@ class KapismaAdjust {
   final double zoom;
 }
 
-/// Pencerede seçili kişiler, ince ayar ve görsel hazırlama durumu.
+/// Pencerede seçili kişiler, görünüm, ad soyad, ince ayar ve görsel
+/// hazırlama durumu.
 class KapismaPick extends ChangeNotifier {
   KapismaPick(this.data) : home = [...data.home], away = [...data.away] {
-    _home = _initial(home);
-    _away = _initial(away);
+    _home = _initial(home, KapismaFacing.right);
+    _away = _initial(away, KapismaFacing.left);
+    final ready =
+        (_home == null || _home!.portrait(KapismaFacing.right) != null) &&
+        (_away == null || _away!.portrait(KapismaFacing.left) != null);
+    view = ValueNotifier(ready ? KapismaView.profile : KapismaView.front)
+      ..addListener(_viewChanged);
   }
 
   final KapismaData data;
   final List<KapismaPerson> home;
   final List<KapismaPerson> away;
 
+  /// Görünüm (pencerede sekme). İki kişinin de kafa kafaya görseli varsa
+  /// Kafa Kafaya, yoksa Dekupe ile açılır (istemeden ücret oluşmaz).
+  late final ValueNotifier<KapismaView> view;
+
   KapismaPerson? _home;
   KapismaPerson? _away;
   KapismaAdjust _homeAdj = const KapismaAdjust();
   KapismaAdjust _awayAdj = const KapismaAdjust();
 
+  /// Kişinin adı soyadı afişte yazılsın mı (varsayılan kapalı).
+  bool showNames = false;
+
   bool busy = false;
   String status = '';
   String error = '';
 
-  static KapismaPerson? _initial(List<KapismaPerson> l) =>
-      l.where((p) => p.ready && p.manager).firstOrNull ??
+  /// Dekupe görünümünde eksik dekupeler kendiliğinden hazırlanır (pencere
+  /// görüntüyü önceden yüklesin diye verir).
+  Future<void> Function(String url)? precache;
+
+  static KapismaPerson? _initial(List<KapismaPerson> l, KapismaFacing f) =>
+      l.where((p) => p.portrait(f) != null && p.manager).firstOrNull ??
       l.where((p) => p.manager).firstOrNull ??
-      l.where((p) => p.ready).firstOrNull ??
+      l.where((p) => p.portrait(f) != null).firstOrNull ??
       l.firstOrNull;
+
+  bool get frontal => view.value == KapismaView.front;
 
   KapismaPerson? person(bool home) => home ? _home : _away;
   List<KapismaPerson> list(bool home) => home ? this.home : away;
   KapismaAdjust adjust(bool home) => home ? _homeAdj : _awayAdj;
 
-  /// Seçili kişilerden kafa kafaya görseli olmayanlar.
-  List<KapismaPerson> get missing => [
-    for (final p in [_home, _away])
-      if (p != null && !p.ready) p,
+  /// Tarafın görünümdeki yönü: Kafa Kafaya'da ev sahibi sağa, deplasman
+  /// sola bakar; Dekupe'de önden.
+  KapismaFacing facingFor(bool home) => frontal
+      ? KapismaFacing.front
+      : (home ? KapismaFacing.right : KapismaFacing.left);
+
+  KapismaPortrait? portraitFor(bool home) =>
+      person(home)?.portrait(facingFor(home));
+
+  /// Kafa Kafaya görselleri eksik seçili kişiler.
+  List<(bool, KapismaPerson)> get missingProfile => [
+    for (final h in const [true, false])
+      if (person(h) case final p?)
+        if (p.portrait(h ? KapismaFacing.right : KapismaFacing.left) == null)
+          (h, p),
   ];
 
   /// Önizlemede önce yüklenecek görseller.
   List<String> get firstUrls => [
-    for (final p in [_home, _away])
-      if (p != null) imageUrlOf(p),
+    for (final h in const [true, false])
+      if (person(h) case final p?)
+        portraitFor(h)?.url ?? SupabaseImageUploadService.hdUrl(p.photoUrl),
   ];
-
-  static String imageUrlOf(KapismaPerson p) =>
-      p.ready ? p.cutoutUrl : SupabaseImageUploadService.hdUrl(p.photoUrl);
 
   void select(bool home, KapismaPerson p) {
     if (home) {
@@ -83,6 +127,12 @@ class KapismaPick extends ChangeNotifier {
       _awayAdj = const KapismaAdjust();
     }
     error = '';
+    notifyListeners();
+    if (frontal) ensureFront();
+  }
+
+  void setShowNames(bool v) {
+    showNames = v;
     notifyListeners();
   }
 
@@ -95,68 +145,102 @@ class KapismaPick extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _viewChanged() {
+    _homeAdj = const KapismaAdjust();
+    _awayAdj = const KapismaAdjust();
+    error = '';
+    notifyListeners();
+    if (frontal) ensureFront();
+  }
+
   void _replace(KapismaPerson p) {
     for (final l in [home, away]) {
       for (var i = 0; i < l.length; i++) {
         if (l[i].playerId == p.playerId) l[i] = p;
       }
     }
-    if (_home?.playerId == p.playerId) {
-      _home = p;
-      _homeAdj = const KapismaAdjust();
-    }
-    if (_away?.playerId == p.playerId) {
-      _away = p;
-      _awayAdj = const KapismaAdjust();
-    }
+    if (_home?.playerId == p.playerId) _home = p;
+    if (_away?.playerId == p.playerId) _away = p;
   }
 
-  /// Seçili kişilerin (ya da yalnız [side] tarafının) görselini hazırlar.
-  Future<void> prepare({
-    bool? side,
-    bool redo = false,
-    Future<void> Function(String url)? precache,
-  }) async {
-    if (busy) return;
-    final targets = <KapismaPerson>[];
-    for (final s in side == null ? const [true, false] : [side]) {
-      final p = person(s);
-      if (p == null || (!redo && p.ready)) continue;
-      if (targets.any((t) => t.playerId == p.playerId)) continue;
-      targets.add(p);
-    }
-    if (targets.isEmpty) return;
+  Future<void> _run(
+    List<Future<KapismaPerson> Function(void Function(String) onStatus)> jobs,
+  ) async {
+    if (busy || jobs.isEmpty) return;
     busy = true;
     error = '';
     status = '';
     notifyListeners();
     try {
-      for (final (i, p) in targets.indexed) {
-        final done = await KapismaService.prepare(
-          data.matchId,
-          p,
-          redo: redo,
-          onStatus: (s) {
-            status = targets.length > 1 ? '${i + 1}/${targets.length} · $s' : s;
-            notifyListeners();
-          },
-        );
-        try {
-          await precache?.call(done.cutoutUrl);
-        } catch (_) {}
+      for (final (i, job) in jobs.indexed) {
+        final done = await job((s) {
+          status = jobs.length > 1 ? '${i + 1}/${jobs.length} · $s' : s;
+          notifyListeners();
+        });
+        for (final h in const [true, false]) {
+          if (person(h)?.playerId != done.playerId) continue;
+          final url = done.portrait(facingFor(h))?.url;
+          if (url != null) {
+            try {
+              await precache?.call(url);
+            } catch (_) {}
+          }
+        }
         _replace(done);
         notifyListeners();
       }
     } on KapismaError catch (e) {
       error = e.message;
     } catch (e) {
-      debugPrint('Kapışma görseli hazırlanamadı: $e');
+      debugPrint('Afiş görseli hazırlanamadı: $e');
       error = 'Görsel hazırlanamadı; tekrar deneyin.';
     } finally {
       busy = false;
       status = '';
       notifyListeners();
     }
+  }
+
+  /// Kafa kafaya görsellerini hazırlar (eksikler ya da yalnız [side] tarafı;
+  /// [redo] ile yeniden).
+  Future<void> prepareProfile({bool? side, bool redo = false}) {
+    final targets = <(bool, KapismaPerson)>[
+      if (side == null)
+        ...missingProfile
+      else if (person(side) case final p?)
+        (side, p),
+    ];
+    return _run([
+      for (final (h, p) in targets)
+        (onStatus) => KapismaService.prepare(
+          data.matchId,
+          p,
+          h ? KapismaFacing.right : KapismaFacing.left,
+          redo: redo,
+          onStatus: onStatus,
+        ),
+    ]);
+  }
+
+  /// Dekupe görünümünde eksik önden dekupeleri telefonda hazırlar (ücretsiz).
+  Future<void> ensureFront() {
+    if (!KapismaService.canCut || !data.canMake) return Future.value();
+    final targets = <KapismaPerson>[
+      for (final h in const [true, false])
+        if (person(h) case final p?)
+          if (p.portrait(KapismaFacing.front) == null) p,
+    ];
+    return _run([
+      for (final p in targets)
+        (onStatus) =>
+            KapismaService.prepareFront(data.matchId, p, onStatus: onStatus),
+    ]);
+  }
+
+  @override
+  void dispose() {
+    view.dispose();
+    super.dispose();
   }
 }
 
@@ -165,6 +249,7 @@ class KapismaPick extends ChangeNotifier {
 const _navy = Color(0xFF0B1220);
 const _orange = Color(0xFFF26B1D);
 const _gold = Color(0xFFF2C14E);
+const _title = 'DEV RANDEVU';
 const _shadow = [
   Shadow(color: Color(0xB3000000), blurRadius: 10, offset: Offset(0, 2)),
 ];
@@ -188,9 +273,6 @@ TextStyle _rubik(double size, Color color, {double ls = 0.4}) =>
       letterSpacing: ls,
       height: 1.15,
     );
-
-Color _lift(Color c, double k) => Color.lerp(c, Colors.white, k)!;
-Color _dark(Color c, double k) => Color.lerp(c, Colors.black, 1 - k)!;
 
 Widget _mark() => Row(
   mainAxisSize: MainAxisSize.min,
@@ -224,27 +306,28 @@ class _Geo {
 
   final double w;
 
-  /// Saçın üstü ve baş yüksekliği (saçın üstünden çene altına).
+  /// Saçın üstü ve baş yüksekliği.
   final double headTop;
   final double headH;
 
-  /// İki yüzün ön kenarları arası (VS buraya).
+  /// Kafa Kafaya'da iki yüzün ön kenarları arası; Dekupe'de iki yüz ortası
+  /// arası.
   final double gap;
 
-  /// Gövdenin karanlığa / zemine eridiği aralık.
+  /// Gövdenin zemine eridiği aralık.
   final double fadeFrom;
   final double fadeTo;
 
   double frontX(bool home) => home ? w / 2 - gap / 2 : w / 2 + gap / 2;
 
-  /// Kafalar büyütülür ki kesik sırt kenarı afiş kenarına ulaşsın; iki
-  /// tarafa aynı oran (kafalar aynı boyda kalır), en çok 1,6 kat.
+  /// Kafa Kafaya'da kafalar az büyütülür ki kesik sırt kenarı afiş kenarına
+  /// yaklaşsın; iki tarafa aynı oran (kafalar aynı boyda), en çok 1,12 kat.
   _Geo fitEdges(KapismaPick pick) {
+    if (pick.frontal) return this;
     var z = 1.0;
     for (final home in const [true, false]) {
-      final p = pick.person(home);
-      final a = p?.anchor;
-      if (p == null || !p.ready || a == null) continue;
+      final a = pick.portraitFor(home)?.anchor;
+      if (a == null) continue;
       final dist = home ? frontX(true) : w - frontX(false);
       final need = dist * a.len / (headH * a.ar * a.front);
       if (need > z) z = need;
@@ -253,7 +336,7 @@ class _Geo {
     return _Geo(
       w: w,
       headTop: headTop,
-      headH: headH * (z > 1.6 ? 1.6 : z),
+      headH: headH * (z > 1.12 ? 1.12 : z),
       gap: gap,
       fadeFrom: fadeFrom,
       fadeTo: fadeTo,
@@ -261,14 +344,14 @@ class _Geo {
   }
 }
 
-/// Afişin iki kenarında hafif karartma (kesik sırt kenarı yumuşak biter).
-List<Widget> _edgeShade(double w, double top, double height) => [
+/// Afişin iki kenarında hafif karartma (kesik kenarlar yumuşak biter).
+List<Widget> _edgeShade(double w, double h) => [
   for (final left in const [true, false])
     Positioned(
       left: left ? 0 : null,
       right: left ? null : 0,
-      top: top,
-      height: height,
+      top: 0,
+      height: h,
       width: w * 0.14,
       child: IgnorePointer(
         child: DecoratedBox(
@@ -284,39 +367,40 @@ List<Widget> _edgeShade(double w, double top, double height) => [
     ),
 ];
 
-/// Bir tarafın kişisi: kafa kafaya görseli (ev sahibi sağa, deplasman sola
-/// bakar), yoksa yuvarlak fotoğraf, kişi yoksa arma. [originX]: çizildiği
-/// alanın afişteki sol kenarı (kırpılmış yarıda).
+/// Bir tarafın kişisi: görünümdeki görseli (Kafa Kafaya'da deplasman
+/// görseli geri çevrilir: sola bakan asıl hâline döner), yoksa yuvarlak
+/// fotoğraf, kişi yoksa arma.
 class _Figure extends StatelessWidget {
   const _Figure({
     required this.pick,
     required this.side,
     required this.home,
     required this.geo,
-    this.originX = 0,
   });
 
   final KapismaPick pick;
   final PosterSide side;
   final bool home;
   final _Geo geo;
-  final double originX;
 
   @override
   Widget build(BuildContext context) {
     final p = pick.person(home);
     final adj = pick.adjust(home);
-    final a = p?.anchor;
-    if (p != null && p.ready && a != null) {
+    final por = pick.portraitFor(home);
+    final frontal = pick.frontal;
+    if (p != null && por != null) {
+      final a = por.anchor;
+      final flip = !home && !frontal;
       final dh = geo.headH * adj.zoom / a.len;
       final dw = dh * a.ar;
-      final frontIn = home ? a.front * dw : (1 - a.front) * dw;
-      final left = geo.frontX(home) - frontIn + adj.dx - originX;
+      final frontIn = flip ? (1 - a.front) * dw : a.front * dw;
+      final left = geo.frontX(home) - frontIn + adj.dx;
       final top = geo.headTop - a.top * dh + adj.dy;
       final f0 = ((geo.fadeFrom - top) / dh).clamp(0.0, 0.98);
       final f1 = ((geo.fadeTo - top) / dh).clamp(f0 + 0.02, 1.0);
       Widget image = Image.network(
-        p.cutoutUrl,
+        por.url,
         width: dw,
         height: dh,
         fit: BoxFit.fill,
@@ -324,17 +408,26 @@ class _Figure extends StatelessWidget {
         gaplessPlayback: true,
         errorBuilder: (_, _, _) => const SizedBox.shrink(),
       );
-      if (!home) image = Transform.flip(flipX: true, child: image);
-      // Sırt kenarı (görselin kesildiği yer) ve gövde yumuşak biter.
+      if (flip) image = Transform.flip(flipX: true, child: image);
+      // Kesik kenarlar (sırt ya da omuzlar) ve gövde yumuşak biter.
       image = ShaderMask(
         blendMode: BlendMode.dstIn,
         shaderCallback: (r) => LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          colors: home
+          colors: frontal
+              ? const [
+                  Color(0x00FFFFFF),
+                  Colors.white,
+                  Colors.white,
+                  Color(0x00FFFFFF),
+                ]
+              : home
               ? const [Color(0x00FFFFFF), Colors.white]
               : const [Colors.white, Color(0x00FFFFFF)],
-          stops: home ? const [0, 0.06] : const [0.94, 1],
+          stops: frontal
+              ? const [0, 0.07, 0.93, 1]
+              : home
+              ? const [0, 0.06]
+              : const [0.94, 1],
         ).createShader(r),
         child: image,
       );
@@ -357,7 +450,9 @@ class _Figure extends StatelessWidget {
       );
     }
     final d = geo.headH * (p == null ? 1.0 : 1.12) * adj.zoom;
-    final cx = geo.frontX(home) + (home ? -d / 2 : d / 2) + adj.dx - originX;
+    final cx = frontal
+        ? geo.frontX(home) + adj.dx
+        : geo.frontX(home) + (home ? -d / 2 : d / 2) + adj.dx;
     final cy = geo.headTop + geo.headH * 0.5 + adj.dy;
     return Positioned(
       left: cx - d / 2,
@@ -381,8 +476,9 @@ class _Figure extends StatelessWidget {
                     fit: BoxFit.cover,
                     alignment: const Alignment(0, -0.35),
                     filterQuality: FilterQuality.high,
-                    errorBuilder: (_, _, _) =>
-                        ColoredBox(color: _dark(side.first, 0.5)),
+                    errorBuilder: (_, _, _) => ColoredBox(
+                      color: Color.lerp(side.first, Colors.black, 0.5)!,
+                    ),
                   ),
                 ),
               ),
@@ -429,101 +525,248 @@ class _AdjustAreaState extends State<_AdjustArea> {
   }
 }
 
-String _personLine(KapismaPerson? p) {
-  if (p == null) return '';
-  return p.manager ? '${p.shortName} · sorumlu' : p.shortName;
+/// "5 ARALIK CUMARTESİ 22:15 · 7. HAFTA".
+String _dateWeekLine(MatchPosterInfo info) {
+  final date = info.longDateText.trim().isNotEmpty
+      ? info.longDateText.trim()
+      : [
+          info.dateText,
+          info.dayName,
+        ].where((e) => e.trim().isNotEmpty).join(' ');
+  return [
+    [date.trUpper, info.timeText.trim()].where((e) => e.isNotEmpty).join(' '),
+    info.weekText,
+  ].where((e) => e.trim().isNotEmpty).join('  ·  ');
 }
 
-String _infoLine(MatchPosterInfo info) => [
-  [
-    info.dayName.trim().trUpper,
-    info.timeText.trim(),
-  ].where((e) => e.isNotEmpty).join(' '),
-  info.weekText,
-  info.pitchName.trim().trUpper,
-].where((e) => e.trim().isNotEmpty).join('  ·  ');
+/// VS rozeti (takım adlarının arasında).
+Widget _vsBadge(double size) => Container(
+  width: size,
+  height: size,
+  alignment: Alignment.center,
+  decoration: BoxDecoration(
+    color: _navy,
+    shape: BoxShape.circle,
+    border: Border.all(color: _orange, width: size * 0.065),
+    boxShadow: const [BoxShadow(color: Color(0x99000000), blurRadius: 14)],
+  ),
+  child: Text('VS', style: _cond(size * 0.46, ls: 0).copyWith(shadows: [])),
+);
 
-// ------------------------------------------------------- 1 · Kafa Kafaya
-
-/// Tasarım 1 · Kafa Kafaya: çapraz bölünmüş takım renkleri, iki kişi
-/// birbirine dönük, ortada VS; altta KAPIŞMA, gün, saat, hafta, saha.
-class KapismaCrossPoster extends StatelessWidget {
-  const KapismaCrossPoster({super.key, required this.info, required this.pick});
-
-  final MatchPosterInfo info;
-  final KapismaPick pick;
-
-  @override
-  Widget build(BuildContext context) {
-    final st = PosterOptions.of(context);
-    final size = st.format.size;
-    final w = size.width, h = size.height;
-    final base = _Geo(
-      w: w,
-      headTop: h * st.pick(0.215, 0.165),
-      headH: h * st.pick(0.32, 0.385),
-      gap: w * 0.12,
-      fadeFrom: h * st.pick(0.6, 0.6),
-      fadeTo: h * st.pick(0.79, 0.8),
-    );
-    final crest = st.pick(40.0, 34.0);
-    Widget crestRing(PosterSide s) => Container(
-      width: crest + 8,
-      height: crest + 8,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: const Color(0x33000000),
-        border: Border.all(color: Colors.white70, width: 2),
-      ),
-      child: PosterLogo(url: s.logo, name: s.name, size: crest),
-    );
-    Widget team(PosterSide s, KapismaPerson? p, bool right) => Column(
-      crossAxisAlignment: right
-          ? CrossAxisAlignment.end
-          : CrossAxisAlignment.start,
+/// Takım satırı: arma + AD · VS · AD + arma; ad soyad açıksa altında yalnız
+/// "Ad Soyad".
+Widget _teamsRow({
+  required MatchPosterInfo info,
+  required KapismaPick pick,
+  required double nameSize,
+  required double vsSize,
+  required double crest,
+}) {
+  Widget side(bool home) {
+    final s = home ? info.home : info.away;
+    final p = pick.person(home);
+    return Column(
+      crossAxisAlignment: home
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.end,
       mainAxisSize: MainAxisSize.min,
       children: [
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: right ? Alignment.centerRight : Alignment.centerLeft,
-          child: Text(s.fullLabel, maxLines: 1, style: _cond(st.pick(25, 22))),
+        Row(
+          mainAxisAlignment: home
+              ? MainAxisAlignment.start
+              : MainAxisAlignment.end,
+          children: [
+            if (home) ...[
+              PosterLogo(url: s.logo, name: s.name, size: crest),
+              const SizedBox(width: 6),
+            ],
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: home ? Alignment.centerLeft : Alignment.centerRight,
+                child: Text(s.fullLabel, maxLines: 1, style: _cond(nameSize)),
+              ),
+            ),
+            if (!home) ...[
+              const SizedBox(width: 6),
+              PosterLogo(url: s.logo, name: s.name, size: crest),
+            ],
+          ],
         ),
-        if (p != null) ...[
+        if (pick.showNames && p != null) ...[
           const SizedBox(height: 3),
           Text(
-            _personLine(p),
+            p.name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: _rubik(
-              st.pick(10.5, 9.5),
+              nameSize * 0.5,
               Colors.white,
             ).copyWith(shadows: _shadow),
           ),
         ],
       ],
     );
-    final vs = st.pick(46.0, 40.0);
+  }
+
+  return Row(
+    children: [
+      Expanded(child: side(true)),
+      Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: _vsBadge(vsSize),
+      ),
+      Expanded(child: side(false)),
+    ],
+  );
+}
+
+/// Altın yaldızlı başlık.
+Widget _goldTitle(String text, double size, {double ls = 2}) => ShaderMask(
+  blendMode: BlendMode.srcIn,
+  shaderCallback: (r) => const LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [Color(0xFFFFF4C2), Color(0xFFF2C14E), Color(0xFFB7791F)],
+    stops: [0, 0.55, 1],
+  ).createShader(r),
+  child: Text(
+    text,
+    maxLines: 1,
+    style: _cond(size, ls: ls).copyWith(shadows: const []),
+  ),
+);
+
+// ------------------------------------------------------------ Dev Randevu
+
+/// Dev Randevu afişi (Gece Maçı): turnuvanın stadyum zemini karartılır,
+/// köşelerden takım renginde ışık, ortada dikey ışık hüzmesi; üstte turnuva
+/// adı ve altın DEV RANDEVU; altta takımlar VS ile, tarih · hafta, saha.
+class DevRandevuPoster extends StatelessWidget {
+  const DevRandevuPoster({super.key, required this.info, required this.pick});
+
+  final MatchPosterInfo info;
+  final KapismaPick pick;
+
+  _Geo _base(PosterStyle st, Size size) {
+    final w = size.width, h = size.height;
+    return pick.frontal
+        ? _Geo(
+            w: w,
+            headTop: h * st.pick(0.26, 0.24),
+            headH: h * st.pick(0.2, 0.23),
+            gap: w * 0.48,
+            fadeFrom: h * st.pick(0.58, 0.58),
+            fadeTo: h * st.pick(0.78, 0.8),
+          )
+        : _Geo(
+            w: w,
+            headTop: h * st.pick(0.225, 0.2),
+            headH: h * st.pick(0.29, 0.33),
+            gap: w * 0.13,
+            fadeFrom: h * st.pick(0.64, 0.66),
+            fadeTo: h * st.pick(0.84, 0.86),
+          );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final st = PosterOptions.of(context);
+    final size = st.format.size;
+    final w = size.width, h = size.height;
+    Widget glow(bool home) {
+      final c = home ? info.home.first : info.away.first;
+      return Positioned.fill(
+        child: IgnorePointer(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: RadialGradient(
+                center: Alignment(home ? -1.1 : 1.1, 0.45),
+                radius: 0.95,
+                colors: [c.withValues(alpha: 0.75), c.withValues(alpha: 0)],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return ListenableBuilder(
       listenable: pick,
       builder: (context, _) {
-        final geo = base.fitEdges(pick);
-        final vsY = geo.headTop + geo.headH * 0.56 - vs / 2;
+        final geo = _base(st, size).fitEdges(pick);
         return Stack(
           clipBehavior: Clip.hardEdge,
           children: [
             Positioned.fill(
-              child: CustomPaint(
-                painter: _CrossBgPainter(
-                  home: info.home.first,
-                  away: info.away.first,
+              child: Image(
+                image: PosterBackground.photoOf(context),
+                fit: BoxFit.cover,
+              ),
+            ),
+            const Positioned.fill(child: ColoredBox(color: Color(0xC7050A14))),
+            glow(true),
+            glow(false),
+            // Ortada dikey ışık hüzmesi.
+            Positioned(
+              left: w / 2 - 16,
+              top: h * 0.1,
+              width: 32,
+              height: h * 0.66,
+              child: IgnorePointer(
+                child: ShaderMask(
+                  blendMode: BlendMode.dstIn,
+                  shaderCallback: (r) => const LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Color(0x00FFFFFF),
+                      Colors.white,
+                      Colors.white,
+                      Color(0x00FFFFFF),
+                    ],
+                    stops: [0, 0.3, 0.6, 1],
+                  ).createShader(r),
+                  child: const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          Color(0x00FFFFFF),
+                          Color(0x59FFF4D6),
+                          Color(0x00FFFFFF),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
             _Figure(pick: pick, side: info.away, home: false, geo: geo),
             _Figure(pick: pick, side: info.home, home: true, geo: geo),
-            ..._edgeShade(w, 0, h),
-            // Üst ve alt karartma (yazılar her renkte okunsun).
+            ..._edgeShade(w, h),
+            // Alt karartma: yazılar her zeminde okunsun.
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: h * 0.4,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        _navy.withValues(alpha: 0),
+                        _navy.withValues(alpha: 0.7),
+                        _navy.withValues(alpha: 0.97),
+                      ],
+                      stops: const [0, 0.38, 0.62],
+                    ),
+                  ),
+                ),
+              ),
+            ),
             Positioned(
               left: 0,
               right: 0,
@@ -535,108 +778,54 @@ class KapismaCrossPoster extends StatelessWidget {
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      colors: [Color(0x8C000000), Color(0x00000000)],
+                      colors: [Color(0xCC050A14), Color(0x00050A14)],
                     ),
                   ),
                 ),
               ),
             ),
-            Positioned(
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: h * 0.42,
-              child: IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        _navy.withValues(alpha: 0),
-                        _navy.withValues(alpha: 0.55),
-                        _navy.withValues(alpha: 0.96),
-                        _navy,
-                      ],
-                      stops: const [0, 0.42, 0.68, 1],
-                    ),
-                  ),
-                ),
+            for (final home in const [true, false])
+              Positioned(
+                left: home ? 0 : w / 2,
+                top: h * 0.18,
+                width: w / 2,
+                height: h * 0.6,
+                child: _AdjustArea(pick: pick, home: home),
               ),
-            ),
             Positioned(
-              left: 0,
-              top: 0,
-              width: w / 2,
-              height: h * 0.82,
-              child: _AdjustArea(pick: pick, home: true),
-            ),
-            Positioned(
-              right: 0,
-              top: 0,
-              width: w / 2,
-              height: h * 0.82,
-              child: _AdjustArea(pick: pick, home: false),
-            ),
-            Positioned(
-              left: 16,
-              right: 16,
-              top: h * st.pick(0.035, 0.03),
+              left: 12,
+              right: 12,
+              top: h * st.pick(0.03, 0.025),
               child: IgnorePointer(
-                child: Text(
-                  info.leagueName.trim().trUpper,
-                  textAlign: TextAlign.center,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: _cond(st.pick(15, 13), color: _gold, ls: 2.4),
-                ),
-              ),
-            ),
-            Positioned(
-              left: 14,
-              top: h * st.pick(0.075, 0.075),
-              child: IgnorePointer(child: crestRing(info.home)),
-            ),
-            Positioned(
-              right: 14,
-              top: h * st.pick(0.075, 0.075),
-              child: IgnorePointer(child: crestRing(info.away)),
-            ),
-            Positioned(
-              left: w / 2 - vs / 2,
-              top: vsY,
-              child: IgnorePointer(
-                child: Container(
-                  width: vs,
-                  height: vs,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: _navy,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: _orange, width: 3),
-                    boxShadow: const [
-                      BoxShadow(color: Color(0x99000000), blurRadius: 16),
-                    ],
-                  ),
-                  child: Text(
-                    'VS',
-                    style: _cond(vs * 0.46, ls: 0).copyWith(shadows: const []),
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              left: 14,
-              right: 14,
-              top: h * st.pick(0.715, 0.66),
-              child: IgnorePointer(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
+                child: Column(
                   children: [
-                    Expanded(child: team(info.home, pick.person(true), false)),
-                    const SizedBox(width: 12),
-                    Expanded(child: team(info.away, pick.person(false), true)),
+                    Text(
+                      info.leagueName.trim().trUpper,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: _rubik(
+                        st.pick(9.5, 8.5),
+                        const Color(0xFFE2E8F0),
+                        ls: 2.6,
+                      ),
+                    ),
+                    SizedBox(height: st.pick(4, 2)),
+                    _goldTitle(_title, st.pick(52, 42), ls: 3),
                   ],
+                ),
+              ),
+            ),
+            Positioned(
+              left: 14,
+              right: 14,
+              top: h * st.pick(0.74, 0.69),
+              child: IgnorePointer(
+                child: _teamsRow(
+                  info: info,
+                  pick: pick,
+                  nameSize: st.pick(21, 18),
+                  vsSize: st.pick(34, 30),
+                  crest: st.pick(26, 22),
                 ),
               ),
             ),
@@ -648,16 +837,23 @@ class KapismaCrossPoster extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text('KAPIŞMA', style: _cond(st.pick(36, 30), ls: 2.5)),
-                    SizedBox(height: st.pick(8, 5)),
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(
-                        _infoLine(info),
+                        _dateWeekLine(info),
                         maxLines: 1,
-                        style: _rubik(st.pick(11.5, 10.5), Colors.white),
+                        style: _rubik(st.pick(12, 11), Colors.white),
                       ),
                     ),
+                    if (info.pitchName.trim().isNotEmpty) ...[
+                      SizedBox(height: st.pick(4, 3)),
+                      Text(
+                        info.pitchName.trim().trUpper,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: _rubik(st.pick(11, 10), const Color(0xFFC0C7D1)),
+                      ),
+                    ],
                     SizedBox(height: st.pick(10, 6)),
                     _mark(),
                   ],
@@ -671,349 +867,66 @@ class KapismaCrossPoster extends StatelessWidget {
   }
 }
 
-/// Kafa Kafaya zemini: sol üstte ev sahibi, sağ altta deplasman rengi;
-/// ortada koyu çapraz şerit; kenarlar hafif kararır.
-class _CrossBgPainter extends CustomPainter {
-  const _CrossBgPainter({required this.home, required this.away});
-
-  final Color home;
-  final Color away;
-
-  @override
-  void paint(Canvas canvas, Size s) {
-    final r = Offset.zero & s;
-    canvas.drawRect(r, Paint()..color = _navy);
-    final topX = s.width * 0.88, botX = s.width * 0.12;
-    final bw = s.width * 0.022;
-    final left = Path()
-      ..moveTo(0, 0)
-      ..lineTo(topX - bw, 0)
-      ..lineTo(botX - bw, s.height)
-      ..lineTo(0, s.height)
-      ..close();
-    final right = Path()
-      ..moveTo(topX + bw, 0)
-      ..lineTo(s.width, 0)
-      ..lineTo(s.width, s.height)
-      ..lineTo(botX + bw, s.height)
-      ..close();
-    canvas.drawPath(
-      left,
-      Paint()
-        ..shader = RadialGradient(
-          center: const Alignment(-0.35, -0.2),
-          radius: 1.1,
-          colors: [_lift(home, 0.14), _dark(home, 0.5)],
-        ).createShader(r),
-    );
-    canvas.drawPath(
-      right,
-      Paint()
-        ..shader = RadialGradient(
-          center: const Alignment(0.35, -0.2),
-          radius: 1.1,
-          colors: [_lift(away, 0.14), _dark(away, 0.5)],
-        ).createShader(r),
-    );
-  }
-
-  @override
-  bool shouldRepaint(_CrossBgPainter old) =>
-      old.home != home || old.away != away;
-}
-
-// ----------------------------------------------------- 2 · İkiye Bölünmüş
-
-/// Tasarım 2 · İkiye Bölünmüş: dikey iki yarı, üstte arma ve takım adı,
-/// ortada iki kişi ve VS, altta büyük maç saati.
-class KapismaHalvesPoster extends StatelessWidget {
-  const KapismaHalvesPoster({
-    super.key,
-    required this.info,
-    required this.pick,
-  });
-
-  final MatchPosterInfo info;
-  final KapismaPick pick;
-
-  @override
-  Widget build(BuildContext context) {
-    final st = PosterOptions.of(context);
-    final size = st.format.size;
-    final w = size.width, h = size.height;
-    final bandTop = h * st.pick(0.80, 0.775);
-    final base = _Geo(
-      w: w,
-      headTop: h * st.pick(0.25, 0.205),
-      headH: h * st.pick(0.30, 0.35),
-      gap: w * 0.12,
-      fadeFrom: h * st.pick(0.6, 0.58),
-      fadeTo: bandTop - 2,
-    );
-    final crest = st.pick(38.0, 32.0);
-    Widget head(PosterSide s) => Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: crest + 8,
-          height: crest + 8,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: const Color(0x26000000),
-            border: Border.all(color: Colors.white70, width: 2),
-          ),
-          child: PosterLogo(url: s.logo, name: s.name, size: crest),
-        ),
-        SizedBox(height: st.pick(10, 6)),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(s.fullLabel, maxLines: 1, style: _cond(st.pick(22, 19))),
-        ),
-      ],
-    );
-    Widget name(KapismaPerson? p) => p == null
-        ? const SizedBox.shrink()
-        : Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  p.shortName.trUpper,
-                  maxLines: 1,
-                  style: _cond(st.pick(15, 13), ls: 1),
-                ),
-              ),
-              if (p.manager)
-                Text('SORUMLU', style: _rubik(st.pick(8.5, 8), _gold, ls: 1.6)),
-            ],
-          );
-    final vs = st.pick(42.0, 36.0);
-    final dateLine = [
-      info.longDateText.trim(),
-      info.pitchName.trim(),
-      if (info.week != null) '${info.week}. Hafta',
-    ].where((e) => e.isNotEmpty).join(' · ');
-    final time = info.timeText.trim().isEmpty ? '--:--' : info.timeText.trim();
-    Widget half(bool home, _Geo geo) {
-      final c = home ? info.home.first : info.away.first;
-      return Positioned(
-        left: home ? 0 : w / 2,
-        top: 0,
-        width: w / 2,
-        height: bandTop,
-        child: ClipRect(
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [_lift(c, 0.08), _dark(c, 0.42)],
-                    ),
-                  ),
-                ),
-              ),
-              _Figure(
-                pick: pick,
-                side: home ? info.home : info.away,
-                home: home,
-                geo: geo,
-                originX: home ? 0 : w / 2,
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    return ListenableBuilder(
-      listenable: pick,
-      builder: (context, _) {
-        final geo = base.fitEdges(pick);
-        final vsY = geo.headTop + geo.headH * 0.56 - vs / 2;
-        return Stack(
-          clipBehavior: Clip.hardEdge,
-          children: [
-            const Positioned.fill(child: ColoredBox(color: _navy)),
-            half(true, geo),
-            half(false, geo),
-            ..._edgeShade(w, 0, bandTop),
-            Positioned(
-              left: 0,
-              right: 0,
-              top: 0,
-              height: h * 0.22,
-              child: const IgnorePointer(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Color(0x66000000), Color(0x00000000)],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              left: w / 2 - 0.75,
-              top: h * 0.2,
-              width: 1.5,
-              height: bandTop - h * 0.2 - h * 0.03,
-              child: const IgnorePointer(
-                child: ColoredBox(color: Color(0x59FFFFFF)),
-              ),
-            ),
-            Positioned(
-              left: 0,
-              top: 0,
-              width: w / 2,
-              height: bandTop,
-              child: _AdjustArea(pick: pick, home: true),
-            ),
-            Positioned(
-              right: 0,
-              top: 0,
-              width: w / 2,
-              height: bandTop,
-              child: _AdjustArea(pick: pick, home: false),
-            ),
-            for (final home in const [true, false])
-              Positioned(
-                left: home ? 8 : w / 2 + 8,
-                width: w / 2 - 16,
-                top: h * st.pick(0.04, 0.035),
-                child: IgnorePointer(child: head(home ? info.home : info.away)),
-              ),
-            for (final home in const [true, false])
-              Positioned(
-                left: home ? 8 : w / 2 + 8,
-                width: w / 2 - 16,
-                bottom: h - bandTop + st.pick(10, 6),
-                child: IgnorePointer(child: name(pick.person(home))),
-              ),
-            Positioned(
-              left: w / 2 - vs / 2,
-              top: vsY,
-              child: IgnorePointer(
-                child: Container(
-                  width: vs,
-                  height: vs,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: _orange,
-                    borderRadius: BorderRadius.circular(vs * 0.24),
-                    boxShadow: const [
-                      BoxShadow(color: Color(0x80000000), blurRadius: 14),
-                    ],
-                  ),
-                  child: Text(
-                    'VS',
-                    style: _cond(
-                      vs * 0.48,
-                      color: _navy,
-                      ls: 0,
-                    ).copyWith(shadows: const []),
-                  ),
-                ),
-              ),
-            ),
-            Positioned(
-              left: 0,
-              right: 0,
-              top: bandTop,
-              bottom: 0,
-              child: IgnorePointer(
-                child: ColoredBox(
-                  color: _navy,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        'KAPIŞMA',
-                        style: _rubik(st.pick(9.5, 8.5), _gold, ls: 2.4),
-                      ),
-                      Text(
-                        time,
-                        style: _cond(
-                          st.pick(50, 40),
-                          ls: 1,
-                        ).copyWith(shadows: const []),
-                      ),
-                      SizedBox(height: st.pick(4, 2)),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            dateLine,
-                            maxLines: 1,
-                            style: _rubik(
-                              st.pick(11, 10),
-                              const Color(0xFFC0C7D1),
-                            ),
-                          ),
-                        ),
-                      ),
-                      SizedBox(height: st.pick(10, 6)),
-                      _mark(),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-  }
-}
-
 // ------------------------------------------------------------- pencere
 
-/// Pencerede iki satır kişi seçimi (sorumlu başta) ve kafa kafaya görseli
-/// hazırlama düğmesi.
-class KapismaControls extends StatelessWidget {
+/// Afiş penceresinde (mevcut pencere düzeni): Görünüm sekmesi, Ad Soyad
+/// anahtarı, iki satır kişi seçimi (sorumlu başta) ve Kafa Kafaya'da eksik
+/// görsel için hazırlama düğmesi.
+class KapismaControls extends StatefulWidget {
   const KapismaControls({super.key, required this.pick, required this.info});
 
   final KapismaPick pick;
   final MatchPosterInfo info;
 
-  Future<void> _select(BuildContext context, bool home, KapismaPerson p) async {
+  @override
+  State<KapismaControls> createState() => _KapismaControlsState();
+}
+
+class _KapismaControlsState extends State<KapismaControls> {
+  KapismaPick get pick => widget.pick;
+
+  @override
+  void initState() {
+    super.initState();
+    pick.precache = (url) => mounted
+        ? precacheImage(NetworkImage(url), context)
+        : Future<void>.value();
+    // Dekupe ile açıldıysa eksik dekupeler hemen hazırlanır.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && pick.frontal) pick.ensureFront();
+    });
+  }
+
+  @override
+  void dispose() {
+    pick.precache = null;
+    super.dispose();
+  }
+
+  Future<void> _select(bool home, KapismaPerson p) async {
+    final url =
+        p
+            .portrait(
+              pick.frontal
+                  ? KapismaFacing.front
+                  : (home ? KapismaFacing.right : KapismaFacing.left),
+            )
+            ?.url ??
+        SupabaseImageUploadService.hdUrl(p.photoUrl);
     try {
-      await precacheImage(NetworkImage(KapismaPick.imageUrlOf(p)), context);
+      await precacheImage(NetworkImage(url), context);
     } catch (_) {}
     pick.select(home, p);
   }
 
-  Future<void> _prepare(
-    BuildContext context, {
-    bool? side,
-    bool redo = false,
-  }) => pick.prepare(
-    side: side,
-    redo: redo,
-    precache: (url) => context.mounted
-        ? precacheImage(NetworkImage(url), context)
-        : Future.value(),
-  );
-
-  Future<void> _redo(BuildContext context, bool home) async {
+  Future<void> _redo(bool home) async {
     final p = pick.person(home);
     if (p == null) return;
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('Görsel Yenilensin mi?'),
-        content: Text(
-          '${p.name} için kafa kafaya görsel yeniden hazırlanır. '
-          'Her kişi için bir kez yenilenebilir.',
-        ),
+        content: Text('${p.name} için görsel yeniden hazırlanır.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c, false),
@@ -1026,24 +939,26 @@ class KapismaControls extends StatelessWidget {
         ],
       ),
     );
-    if (ok == true && context.mounted) {
-      await _prepare(context, side: home, redo: true);
+    if (ok == true && mounted) {
+      await pick.prepareProfile(side: home, redo: true);
     }
   }
 
-  Widget _row(BuildContext context, bool home) {
-    final side = home ? info.home : info.away;
+  Widget _row(bool home) {
+    final side = home ? widget.info.home : widget.info.away;
     final people = pick.list(home);
     final selected = pick.person(home);
+    final por = pick.portraitFor(home);
     final redo =
-        selected != null &&
-        selected.ready &&
-        selected.canRedo &&
+        !pick.frontal &&
+        por != null &&
+        por.canRedo &&
         pick.data.canMake &&
         KapismaService.canCut &&
         !pick.busy;
+    final facing = pick.facingFor(home);
     return Padding(
-      padding: const EdgeInsets.only(top: 6),
+      padding: const EdgeInsets.only(top: 4),
       child: Row(
         children: [
           SizedBox(
@@ -1069,7 +984,7 @@ class KapismaControls extends StatelessWidget {
           ),
           Expanded(
             child: SizedBox(
-              height: 58,
+              height: 56,
               child: people.isEmpty
                   ? const Align(
                       alignment: Alignment.centerLeft,
@@ -1085,9 +1000,8 @@ class KapismaControls extends StatelessWidget {
                           _chip(
                             p,
                             on: p.playerId == selected?.playerId,
-                            onTap: pick.busy
-                                ? null
-                                : () => _select(context, home, p),
+                            ready: p.portrait(facing) != null,
+                            onTap: pick.busy ? null : () => _select(home, p),
                           ),
                       ],
                     ),
@@ -1097,7 +1011,7 @@ class KapismaControls extends StatelessWidget {
             IconButton(
               tooltip: 'Görseli Yenile',
               visualDensity: VisualDensity.compact,
-              onPressed: () => _redo(context, home),
+              onPressed: () => _redo(home),
               icon: const Icon(
                 Icons.refresh_rounded,
                 color: Colors.white70,
@@ -1109,20 +1023,25 @@ class KapismaControls extends StatelessWidget {
     );
   }
 
-  Widget _chip(KapismaPerson p, {required bool on, VoidCallback? onTap}) {
+  Widget _chip(
+    KapismaPerson p, {
+    required bool on,
+    required bool ready,
+    VoidCallback? onTap,
+  }) {
     final first = p.name.split(RegExp(r'\s+')).first;
     return GestureDetector(
       onTap: onTap,
       child: SizedBox(
-        width: 52,
+        width: 50,
         child: Column(
           children: [
             Stack(
               clipBehavior: Clip.none,
               children: [
                 Container(
-                  width: 42,
-                  height: 42,
+                  width: 40,
+                  height: 40,
                   clipBehavior: Clip.antiAlias,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
@@ -1139,14 +1058,14 @@ class KapismaControls extends StatelessWidget {
                     errorBuilder: (_, _, _) => const SizedBox.shrink(),
                   ),
                 ),
-                if (p.ready)
+                if (ready)
                   const Positioned(
                     right: -2,
                     bottom: -2,
                     child: CircleAvatar(
-                      radius: 8,
+                      radius: 7.5,
                       backgroundColor: Color(0xFF16A34A),
-                      child: Icon(Icons.check, size: 11, color: Colors.white),
+                      child: Icon(Icons.check, size: 10, color: Colors.white),
                     ),
                   ),
                 if (p.manager)
@@ -1174,7 +1093,7 @@ class KapismaControls extends StatelessWidget {
                   ),
               ],
             ),
-            const SizedBox(height: 3),
+            const SizedBox(height: 2),
             Text(
               first,
               maxLines: 1,
@@ -1191,78 +1110,58 @@ class KapismaControls extends StatelessWidget {
     );
   }
 
-  Widget _action(BuildContext context) {
-    const hint = TextStyle(color: Colors.white60, fontSize: 12);
+  Widget _action() {
     if (pick.busy) {
-      return Row(
-        children: [
-          const SizedBox(
-            width: 16,
-            height: 16,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+            const SizedBox(width: 10),
+            Text(
               pick.status.isEmpty ? 'Hazırlanıyor…' : pick.status,
               style: const TextStyle(color: Colors.white70, fontSize: 12.5),
             ),
-          ),
-        ],
+          ],
+        ),
       );
     }
-    final missing = pick.missing;
     final children = <Widget>[
       if (pick.error.isNotEmpty)
         Padding(
-          padding: const EdgeInsets.only(bottom: 6),
+          padding: const EdgeInsets.only(top: 4),
           child: Text(
             pick.error,
             textAlign: TextAlign.center,
             style: const TextStyle(color: Color(0xFFF87171), fontSize: 12),
           ),
         ),
+      if (!pick.frontal &&
+          pick.missingProfile.isNotEmpty &&
+          pick.data.canMake &&
+          KapismaService.canCut)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: FilledButton(
+            onPressed: () => pick.prepareProfile(),
+            style: FilledButton.styleFrom(
+              backgroundColor: kAdminAccent,
+              foregroundColor: kAdminOnAccent,
+              minimumSize: const Size.fromHeight(40),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              textStyle: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+            child: const Text('Kafa Kafaya Görsel Hazırla'),
+          ),
+        ),
     ];
-    if (missing.isNotEmpty && pick.data.canMake && KapismaService.canCut) {
-      children.addAll([
-        FilledButton.icon(
-          onPressed: () => _prepare(context),
-          style: FilledButton.styleFrom(
-            backgroundColor: kAdminAccent,
-            visualDensity: VisualDensity.compact,
-          ),
-          icon: const Icon(Icons.face_retouching_natural_rounded, size: 18),
-          label: Text(
-            missing.length > 1
-                ? 'Kafa Kafaya Görselleri Hazırla (${missing.length})'
-                : 'Kafa Kafaya Görsel Hazırla',
-          ),
-        ),
-        const SizedBox(height: 4),
-        const Text(
-          'Kişi başına bir kez hazırlanır (~15 sn), sonra hep kullanılır.',
-          textAlign: TextAlign.center,
-          style: hint,
-        ),
-      ]);
-    } else if (missing.isNotEmpty) {
-      children.add(
-        const Text(
-          'Kafa kafaya görsel telefondaki uygulamadan hazırlanır; '
-          'şimdilik fotoğraf kullanılıyor.',
-          textAlign: TextAlign.center,
-          style: hint,
-        ),
-      );
-    } else {
-      children.add(
-        const Text(
-          'Kişileri afişte sürükle, iki parmakla büyüt.',
-          textAlign: TextAlign.center,
-          style: hint,
-        ),
-      );
-    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: children,
@@ -1276,10 +1175,39 @@ class KapismaControls extends StatelessWidget {
       builder: (context, _) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _row(context, true),
-          _row(context, false),
-          const SizedBox(height: 6),
-          _action(context),
+          const SizedBox(height: 8),
+          PosterDesignTabs<KapismaView>(
+            value: pick.view,
+            values: KapismaView.values,
+            label: (v) => v.label,
+            rowLabel: 'Görünüm',
+          ),
+          PosterControlRow(
+            label: 'Ad Soyad',
+            child: Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Afişte yazılsın',
+                    style: TextStyle(color: Colors.white70, fontSize: 13.5),
+                  ),
+                ),
+                SizedBox(
+                  height: 30,
+                  child: FittedBox(
+                    child: Switch.adaptive(
+                      value: pick.showNames,
+                      activeTrackColor: kAdminAccent,
+                      onChanged: pick.setShowNames,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          _row(true),
+          _row(false),
+          _action(),
         ],
       ),
     );

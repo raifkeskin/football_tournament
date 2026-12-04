@@ -51,7 +51,21 @@ class KapismaCutInput {
     required this.mask,
     required this.maskW,
     required this.maskH,
+    this.mirror = false,
+    this.frontal = false,
+    this.face,
   });
+
+  /// Önden dekupe (yüz bulunamazsa hiza kişinin ortasından).
+  final bool frontal;
+
+  /// Sola bakan görsel: işlemeden önce aynalanır (kayıt hep sağa bakar;
+  /// afiş deplasman tarafında geri çevirir, yazılar düz kalır).
+  final bool mirror;
+
+  /// Önden dekupe: yüz kutusu [sol, üst, genişlik, yükseklik] (piksel);
+  /// verilirse hiza yüze göre (front = yüz ortası, len = saç üstü → çene).
+  final List<double>? face;
 
   /// Üretilen görsel (JPEG / PNG).
   final Uint8List image;
@@ -80,7 +94,8 @@ KapismaCutOutput composeKapisma(KapismaCutInput i) {
   if (decoded == null) {
     return const KapismaCutOutput(fail: 'Görsel açılamadı.');
   }
-  final src = decoded.convert(numChannels: 4);
+  var src = decoded.convert(numChannels: 4);
+  if (i.mirror) src = img.flipHorizontal(src);
   final w = src.width, h = src.height;
   if (i.maskW <= 0 || i.maskH <= 0 || i.mask.length < i.maskW * i.maskH) {
     return const KapismaCutOutput(fail: kapismaNoPerson);
@@ -99,10 +114,13 @@ KapismaCutOutput composeKapisma(KapismaCutInput i) {
       final fx = ((x + 0.5) * sx - 0.5).clamp(0.0, mw - 1.0);
       final x0 = fx.floor(), x1 = math.min(x0 + 1, mw - 1);
       final tx = fx - x0;
+      // Aynalanmış görselde maske de aynalı okunur.
+      final ax0 = i.mirror ? mw - 1 - x0 : x0;
+      final ax1 = i.mirror ? mw - 1 - x1 : x1;
       final a =
-          (i.mask[y0 * mw + x0] * (1 - tx) + i.mask[y0 * mw + x1] * tx) *
+          (i.mask[y0 * mw + ax0] * (1 - tx) + i.mask[y0 * mw + ax1] * tx) *
               (1 - ty) +
-          (i.mask[y1 * mw + x0] * (1 - tx) + i.mask[y1 * mw + x1] * tx) * ty;
+          (i.mask[y1 * mw + ax0] * (1 - tx) + i.mask[y1 * mw + ax1] * tx) * ty;
       final v = ((a - 30) * 1.15).round();
       alpha[y * w + x] = v < 0 ? 0 : (v > 255 ? 255 : v);
     }
@@ -145,6 +163,45 @@ KapismaCutOutput composeKapisma(KapismaCutInput i) {
   }
   if (top < 0) return const KapismaCutOutput(fail: kapismaNoPerson);
 
+  // Önden dekupe: hiza yüz kutusundan (yüz ortası, saç üstü → çene); yüz
+  // bulunamadıysa kişinin ortası ve kişi boyunun 0,42'si.
+  final face = i.face;
+  if (i.frontal && (face == null || face.length != 4)) {
+    final pad = (w * 0.01).round();
+    final cx0 = math.max(0, bx0 - pad), cy0 = math.max(0, by0 - pad);
+    final cx1 = math.min(w - 1, bx1 + pad), cy1 = math.min(h - 1, by1 + pad);
+    final cw = cx1 - cx0 + 1, ch = cy1 - cy0 + 1;
+    return KapismaCutOutput(
+      png: _png(src, alpha, w, cx0, cy0, cw, ch),
+      anchor: KapismaAnchor(
+        top: (top - cy0) / ch,
+        front: ((bx0 + bx1) / 2 - cx0) / cw,
+        len: 0.42,
+        ar: cw / ch,
+      ),
+    );
+  }
+  if (face != null && face.length == 4) {
+    final pad = (w * 0.01).round();
+    final cx0 = math.max(0, bx0 - pad), cy0 = math.max(0, by0 - pad);
+    final cx1 = math.min(w - 1, bx1 + pad), cy1 = math.min(h - 1, by1 + pad);
+    final cw = cx1 - cx0 + 1, ch = cy1 - cy0 + 1;
+    final chin = face[1] + face[3];
+    final headH = chin - top;
+    if (headH <= ch * 0.08) {
+      return const KapismaCutOutput(fail: kapismaNoPerson);
+    }
+    return KapismaCutOutput(
+      png: _png(src, alpha, w, cx0, cy0, cw, ch),
+      anchor: KapismaAnchor(
+        top: (top - cy0) / ch,
+        front: (face[0] + face[2] / 2 - cx0) / cw,
+        len: headH / ch,
+        ar: cw / ch,
+      ),
+    );
+  }
+
   // Yüzün ön kenarı: üstten 0,32 boy içinde en sağdaki nokta (burun / alın).
   final zoneEnd = math.min(h - 1, top + (h * 0.32).round());
   var front = -1, frontY = top;
@@ -178,29 +235,7 @@ KapismaCutOutput composeKapisma(KapismaCutInput i) {
   final cx0 = math.max(0, bx0 - pad), cy0 = math.max(0, by0 - pad);
   final cx1 = math.min(w - 1, bx1 + pad), cy1 = math.min(h - 1, by1 + pad);
   final cw = cx1 - cx0 + 1, ch = cy1 - cy0 + 1;
-  final rgba = src.getBytes(order: img.ChannelOrder.rgba);
-  final out = Uint8List(cw * ch * 4);
-  for (var y = 0; y < ch; y++) {
-    final sRow = (cy0 + y) * w;
-    for (var x = 0; x < cw; x++) {
-      final si = (sRow + cx0 + x);
-      final o = (y * cw + x) * 4;
-      out[o] = rgba[si * 4];
-      out[o + 1] = rgba[si * 4 + 1];
-      out[o + 2] = rgba[si * 4 + 2];
-      out[o + 3] = alpha[si];
-    }
-  }
-  final png = img.encodePng(
-    img.Image.fromBytes(
-      width: cw,
-      height: ch,
-      bytes: out.buffer,
-      numChannels: 4,
-      order: img.ChannelOrder.rgba,
-    ),
-    level: 6,
-  );
+  final png = _png(src, alpha, w, cx0, cy0, cw, ch);
   return KapismaCutOutput(
     png: png,
     anchor: KapismaAnchor(
@@ -209,5 +244,40 @@ KapismaCutOutput composeKapisma(KapismaCutInput i) {
       len: headH / ch,
       ar: cw / ch,
     ),
+  );
+}
+
+/// Görselin [cx0, cy0, cw, ch] kutusu, maskeyle saydam PNG.
+Uint8List _png(
+  img.Image src,
+  Uint8List alpha,
+  int w,
+  int cx0,
+  int cy0,
+  int cw,
+  int ch,
+) {
+  final rgba = src.getBytes(order: img.ChannelOrder.rgba);
+  final out = Uint8List(cw * ch * 4);
+  for (var y = 0; y < ch; y++) {
+    final sRow = (cy0 + y) * w;
+    for (var x = 0; x < cw; x++) {
+      final si = sRow + cx0 + x;
+      final o = (y * cw + x) * 4;
+      out[o] = rgba[si * 4];
+      out[o + 1] = rgba[si * 4 + 1];
+      out[o + 2] = rgba[si * 4 + 2];
+      out[o + 3] = alpha[si];
+    }
+  }
+  return img.encodePng(
+    img.Image.fromBytes(
+      width: cw,
+      height: ch,
+      bytes: out.buffer,
+      numChannels: 4,
+      order: img.ChannelOrder.rgba,
+    ),
+    level: 6,
   );
 }

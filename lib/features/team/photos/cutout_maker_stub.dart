@@ -19,3 +19,6 @@ Future<(Uint8List, int, int)?> personMask(
   int h, {
   void Function(String status)? onStatus,
 }) async => null;
+
+/// Web: yüz bulma yok.
+Future<List<double>?> largestFaceBox(Uint8List jpeg) async => null;

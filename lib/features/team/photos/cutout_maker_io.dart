@@ -153,6 +153,19 @@ Future<(Uint8List, int, int)?> personMask(
   }
 }
 
+/// En büyük yüzün kutusu [sol, üst, genişlik, yükseklik] (piksel); yüz
+/// yoksa ya da bulunamazsa null (önden dekupe hizası için).
+Future<List<double>?> largestFaceBox(Uint8List jpeg) async {
+  try {
+    final faces = await detectFaces(jpeg);
+    if (faces == null || faces.isEmpty) return null;
+    final f = faces.reduce((a, b) => a.box.width >= b.box.width ? a : b);
+    return [f.box.left, f.box.top, f.box.width, f.box.height];
+  } catch (_) {
+    return null;
+  }
+}
+
 Future<(Uint8List, int, int)?> _iosMask(Uint8List jpeg) async {
   final r = await _ios.invokeMapMethod<String, dynamic>('personMask', {
     'bytes': jpeg,
