@@ -82,7 +82,8 @@ abstract class ILeagueService {
 
   /// Haber sezona yazılır: [seasonId] yoksa bölgenin sezonu, o da yoksa
   /// turnuvanın aktif sezonu.
-  Future<void> addNews({
+  /// Eklenen haberin kimliği.
+  Future<String?> addNews({
     required String tournamentId,
     String? seasonId,
     required String content,
@@ -93,6 +94,7 @@ abstract class ILeagueService {
     String? linkUrl,
     String? headline,
     String? kicker,
+    String? sponsorId,
   });
 
   Future<void> setNewsPublished({
@@ -111,9 +113,13 @@ abstract class ILeagueService {
     String? linkUrl,
     String? headline,
     String? kicker,
+    String? sponsorId,
   });
 
   Future<void> deleteNews({required String newsId});
+
+  /// Tek haber (Transferler listesinden haberi açmak için).
+  Future<NewsItem?> getNewsById(String id);
 
   Stream<List<Award>> watchAwardsForLeague(String leagueId);
 

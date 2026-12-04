@@ -1,3 +1,6 @@
+import '../../basketball/basketball_gate.dart';
+import '../../basketball/services/basketball_service.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter/material.dart';
 import '../self_photo.dart';
 import 'package:flutter/services.dart';
@@ -69,12 +72,87 @@ class _EditMyProfileScreenState extends State<EditMyProfileScreen> {
 
   bool _locked(String key) => _pendingValues.containsKey(key);
 
+  /// Basketbol turnuvasında kadrodaysa: basketbol mevkisi (ayrı tablo,
+  /// onaysız; futbol mevkisi değişmez).
+  bool _playsBasket = false;
+  String? _basketPos;
+
+  Future<void> _loadBasket() async {
+    if (!BasketballGate.on) return;
+    try {
+      final rows = await Supabase.instance.client
+          .from('season_team_players')
+          .select('season_id')
+          .eq('player_id', widget.player.id)
+          .eq('is_active', true);
+      var plays = false;
+      for (final r in rows) {
+        if (await BasketballService.isBasketballSeason('${r['season_id']}')) {
+          plays = true;
+          break;
+        }
+      }
+      if (!plays || !mounted) return;
+      final pos = (await BasketballService.basketPositions([
+        widget.player.id,
+      ]))[widget.player.id];
+      if (!mounted) return;
+      setState(() {
+        _playsBasket = true;
+        _basketPos = pos;
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _pickBasketPos() async {
+    final v = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: const Color(0xFF0F172A),
+      builder: (c) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final p in BasketPos.all)
+              ListTile(
+                leading: Text(
+                  p,
+                  style: TextStyle(
+                    color: kAdminAccent,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                title: Text(
+                  BasketPos.names[p]!,
+                  style: const TextStyle(color: Colors.white),
+                ),
+                trailing: p == _basketPos
+                    ? Icon(Icons.check_rounded, color: kAdminAccent)
+                    : null,
+                onTap: () => Navigator.pop(c, p),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (v == null || v == _basketPos || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await BasketballService.saveBasketPosition(widget.player.id, v);
+      if (mounted) setState(() => _basketPos = v);
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Basketbol mevkisi kaydedilemedi.')),
+      );
+    }
+  }
+
   bool get _positionLocked =>
       _locked(ProfileField.mainPosition) || _locked(ProfileField.subPosition);
 
   @override
   void initState() {
     super.initState();
+    _loadBasket();
     _heightController.addListener(_onEdit);
     _weightController.addListener(_onEdit);
     _firstController.addListener(_onEdit);
@@ -589,6 +667,23 @@ class _EditMyProfileScreenState extends State<EditMyProfileScreen> {
               style: TextStyle(color: kAdminMuted, fontSize: 12),
             ),
           ),
+          if (_playsBasket)
+            AdminFormSection(
+              title: 'Basketbol',
+              child: AdminFieldGroup(
+                children: [
+                  AdminSelectRow(
+                    icon: Icons.sports_basketball_rounded,
+                    label: 'Basketbol Mevkisi',
+                    value: _basketPos == null
+                        ? null
+                        : '$_basketPos · ${BasketPos.names[_basketPos]}',
+                    placeholder: 'Seçin',
+                    onTap: _busy ? null : _pickBasketPos,
+                  ),
+                ],
+              ),
+            ),
           AdminFormSection(
             title: 'Futbol ve Kişisel',
             child: AdminFieldGroup(

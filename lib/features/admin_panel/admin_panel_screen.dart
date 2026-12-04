@@ -1,3 +1,4 @@
+import 'package:football_tournament/core/services/season_category.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -22,6 +23,8 @@ import '../share/pre_match_video.dart';
 import '../videos/videos.dart';
 import '../home/widgets/overdue_results_banner.dart';
 import '../home/widgets/unassigned_referees_banner.dart';
+import 'bulk_assign_screen.dart';
+import 'match_desk_screen.dart';
 import '../home/widgets/unscheduled_matches_banner.dart';
 import '../identity/ibraz_pending_screen.dart';
 import '../news/screens/week_awards_screen.dart';
@@ -41,6 +44,7 @@ import '../match/screens/match_details_screen.dart';
 import '../../core/services/app_accent.dart';
 import '../../core/services/menu_v2.dart';
 import '../../core/utils/string_utils.dart';
+import '../match/utils/postpone_reason.dart';
 
 /// Menüdeki Yönetim Paneli: admin, kurucu başkan, bölge sorumlusu.
 /// Ayar kapalıyken (admin_panel_enabled) yalnız admin görür.
@@ -101,28 +105,6 @@ class AdminPanelStrip extends StatelessWidget {
   );
 }
 
-/// Panel yetkisi olana uygulama açılışında panel bir kez kendiliğinden
-/// açılır.
-class AdminPanelAutoOpen {
-  AdminPanelAutoOpen._();
-
-  static bool _done = false;
-
-  static void maybeOpen(
-    BuildContext context,
-    AppSessionState s, {
-    String? leagueId,
-  }) {
-    if (_done || !AdminPanelAccess.visible(s)) return;
-    _done = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (context.mounted) {
-        AdminPanelScreen.open(context, leagueId: leagueId);
-      }
-    });
-  }
-}
-
 const _bg = Color(0xFF0E1626);
 const _card = Color(0xFF1A2436);
 const _line = Color(0xFF2B3A57);
@@ -179,6 +161,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
 
   /// Seçili sekme; boşsa ekran maçı olan sekmeye geçer (önce Canlı).
   int _tab = 1;
+
+  /// Kişi sekmeyi kendisi seçti mi (seçmediyse canlı maç varken Canlı açılır).
+  bool _tabPicked = false;
 
   /// Tamamlanan haftalar (Haftanın Enleri sekmesi): hafta, bölge, bülten yayında mı.
   List<({int week, String regionId, String region, String? newsId})> _enler =
@@ -419,9 +404,58 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
   /// Sezon Medya sekmesi: kapalıysa ilgili alan kartta hiç görünmez.
   bool _liveOn = true, _bcastOn = true, _photoOn = true;
 
+  /// Aktif sezonlardan biri hakem bilgisi tutuyor mu (hepsi kapalıysa HAKEM
+  /// hücresi yok, "hazır" için hakem aranmaz).
+  bool _refOn = true;
+
+  /// Toplu hakem / saha atama ekranı (kapalıyken yalnız admin).
+  bool get _bulkOn =>
+      AppSession.of(context).value.isAdmin ||
+      AppSettings.bulkAssignEnabled.value;
+
+  /// Geniş ekranda (tablet / bilgisayar): Maç Masası'na geçiş şeridi.
+  Widget _deskStrip() => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Material(
+      color: _green.withValues(alpha: 0.14),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: _green.withValues(alpha: 0.45)),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => MatchDeskScreen.open(context, leagueId: _scope?.leagueId),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          child: Row(
+            children: [
+              Icon(Icons.space_dashboard_rounded, color: _greenText, size: 20),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text(
+                  'Maç Masası · canlı maç, saha ve maç akışı tek ekranda',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13.5,
+                  ),
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: _greenText),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+
   Future<void> _loadMatches() async {
     _loadIbraz();
     _loadApprovals();
+    // Uyarı sekmesindeki kartlar da maç listesiyle birlikte yenilenir.
+    OverdueResultsBanner.refresh.value++;
+    UnassignedRefereesBanner.refresh.value++;
+    UnscheduledMatchesBanner.refresh.value++;
     final s = _scope;
     if (s == null) {
       if (mounted) setState(() => _loading = false);
@@ -460,7 +494,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
         final ss = await _sb
             .from('seasons')
             .select(
-              'live_stream_enabled, broadcaster_enabled, photographer_enabled',
+              'live_stream_enabled, broadcaster_enabled, '
+              'photographer_enabled, referees_tracked',
             )
             .eq('league_id', s.leagueId)
             .eq('is_active', true);
@@ -469,6 +504,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
           _liveOn = any('live_stream_enabled');
           _bcastOn = any('broadcaster_enabled');
           _photoOn = any('photographer_enabled');
+          _refOn = any('referees_tracked');
         }
       } catch (_) {}
       if (!mounted) return;
@@ -504,10 +540,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
           .isFilter('deleted_at', null)
           .order('start_date', ascending: false);
       if (seasons.isEmpty) return;
-      final season = seasons.firstWhere(
-        (x) => x['is_active'] == true,
-        orElse: () => seasons.first,
-      );
+      // Birden çok aktif sezon (yaş kategorisi): seçili kategori.
+      final season = SeasonCategory.preferActive(s.leagueId, seasons);
       final sid = season['id'].toString();
       final (matches, groups, news) = await (
         _sb
@@ -535,13 +569,15 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
         final e = stat.putIfAbsent((
           r,
           (m['week'] as num).toInt(),
-        ), () => [0, 0]);
+        ), () => [0, 0, 0]);
         final st = '${m['status']}';
         if (st == 'finished') {
           e[0]++;
         } else if (st != 'cancelled' && st != 'postponed') {
           e[1]++;
         }
+        // Başlamış maç (biten ya da canlı): yeni hafta oynanıyor mu.
+        if (st == 'finished' || st == 'live' || st == 'halftime') e[2]++;
       }
       final published = {
         for (final n in news)
@@ -582,6 +618,13 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
         final cur = latest[e.regionId];
         if (cur == null || e.week > cur.week) latest[e.regionId] = e;
       }
+      // Sonraki hafta oynanmaya başladıysa enler gösterilmez: Enler yalnız
+      // haftanın tüm maçları bittikten sonra, yeni hafta başlayana dek.
+      latest.removeWhere(
+        (r, e) => stat.entries.any(
+          (x) => x.key.$1 == r && x.key.$2 > e.week && x.value[2] > 0,
+        ),
+      );
       if (!mounted) return;
       // Bülten yayınlansa da kart bir sonraki hafta tamamlanana kadar
       // durur: enler buradan düzenlenir.
@@ -963,10 +1006,25 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
   // ------------------------------------------- panel içi işlemler
 
   Future<void> _referee(String id) async {
+    if (_bulkOn) return _bulk(BulkAssignKind.referee, id);
     final m = await _model(id);
     if (m == null || !mounted) return;
     await showMatchRefereePicker(context, m);
     _loadMatches();
+  }
+
+  /// Toplu atama: turnuvanın maçları, bu maç işaretli gelir.
+  Future<void> _bulk(BulkAssignKind kind, String id) async {
+    final s = _scope;
+    if (s == null) return;
+    final changed = await openBulkAssign(
+      context,
+      leagueId: s.leagueId,
+      regionId: _regionId,
+      kind: kind,
+      preselect: {id},
+    );
+    if (changed) _loadMatches();
   }
 
   Future<void> _schedule(String id) async {
@@ -1086,6 +1144,20 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
 
   // ------------------------------------------------------------------ UI
 
+  /// Uyarı kartlarının bildirdiği sayılar (sonuç, hakem, tarih/stad).
+  final Map<String, int> _alerts = {};
+
+  void _setAlert(String key, int n) {
+    if (!mounted || _alerts[key] == n) return;
+    setState(() => _alerts[key] = n);
+  }
+
+  int get _alertTotal =>
+      _alerts.values.fold(0, (a, b) => a + b) +
+      (_scope == null
+          ? 0
+          : _penPending + _newsPending + _commentPending + _ibrazPending);
+
   @override
   Widget build(BuildContext context) {
     final pre = _matches.where(_isPre).toList();
@@ -1097,17 +1169,21 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
             ({int week, String regionId, String region, String? newsId})
           >[];
     final up = _upcoming;
+    final alerts = _alertTotal;
     final counts = [
       pre.length,
       live.length,
       post.length,
       up.length,
       enler.length + (_showPolls ? 1 : 0),
+      alerts,
     ];
     // Maçı olmayan sekme seçilemez; seçili sekme boşsa sırayla Canlı,
     // Maç öncesi, Maç sonu, Sıradaki, Enler'den dolu olana geçilir.
+    // Canlı maç varken (sekme elle seçilmediyse) panel Canlı ile açılır.
+    if (!_tabPicked && counts[1] > 0) _tab = 1;
     if (counts[_tab] == 0) {
-      for (final i in const [1, 0, 2, 3, 4]) {
+      for (final i in const [1, 0, 2, 3, 4, 5]) {
         if (counts[i] > 0) {
           _tab = i;
           break;
@@ -1121,6 +1197,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       _ => post,
     };
     final onEnler = _tab == 4;
+    final onAlerts = _tab == 5;
     final sc = _scope;
     final regionName = sc != null && sc.regions.length == 1
         ? sc.regions.first.$2
@@ -1150,22 +1227,49 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                     child: ListView(
                       padding: const EdgeInsets.fromLTRB(14, 10, 14, 32),
                       children: [
-                        _approvalsCard(),
-                        // Ana sayfadaki uyarılar artık panelde.
-                        if (_scope != null) ...[
-                          OverdueResultsBanner(leagueId: _scope!.leagueId),
-                          UnassignedRefereesBanner(leagueId: _scope!.leagueId),
-                          UnscheduledMatchesBanner(leagueId: _scope!.leagueId),
-                        ],
+                        if (MatchDeskScreen.fits(context)) _deskStrip(),
                         _tabs(
                           pre.length,
                           live.length,
                           post.length,
                           up.length,
                           enler.length,
+                          alerts,
                         ),
                         const SizedBox(height: 12),
-                        if (_loading)
+                        // Uyarılar (onay bekleyenler, sonucu girilmeyen,
+                        // hakemsiz, tarihsiz / stadsız maçlar) ⚠ sekmesinde.
+                        // Kartlar sayılarını bildirebilsin diye hep kurulu;
+                        // başka sekmede gizli.
+                        Offstage(
+                          offstage: !onAlerts,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _approvalsCard(),
+                              if (_scope != null) ...[
+                                OverdueResultsBanner(
+                                  key: ValueKey('od|${_scope!.leagueId}'),
+                                  leagueId: _scope!.leagueId,
+                                  onCount: (n) => _setAlert('overdue', n),
+                                ),
+                                UnassignedRefereesBanner(
+                                  key: ValueKey('ur|${_scope!.leagueId}'),
+                                  leagueId: _scope!.leagueId,
+                                  onCount: (n) => _setAlert('referee', n),
+                                ),
+                                UnscheduledMatchesBanner(
+                                  key: ValueKey('us|${_scope!.leagueId}'),
+                                  leagueId: _scope!.leagueId,
+                                  onCount: (n) => _setAlert('schedule', n),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                        if (onAlerts)
+                          const SizedBox.shrink()
+                        else if (_loading)
                           const Padding(
                             padding: EdgeInsets.all(40),
                             child: Center(child: CircularProgressIndicator()),
@@ -1330,6 +1434,14 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
             ),
           ]
         : [
+            // Tarih / saat / saha penceresi (Maç Saati hücresiyle aynı).
+            btn(
+              'Saat',
+              Icons.schedule_rounded,
+              Colors.white70,
+              () => _schedule(id),
+            ),
+            const SizedBox(width: 8),
             btn(
               'Ertele',
               Icons.event_busy_rounded,
@@ -1369,6 +1481,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     final messenger = ScaffoldMessenger.of(context);
     final choice = await _askPostpone(row);
     if (choice == null || !mounted) return;
+    final (dateMode, why) = choice;
     final prevDate = '${row['date'] ?? ''}'.trim();
     final prevTime = '${row['time'] ?? ''}'.trim();
     try {
@@ -1376,12 +1489,14 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
         matchId: id,
         status: MatchStatus.postponed,
         clearDate: true,
+        postponeReason: why.reason,
+        postponeNote: why.note,
       );
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('Maç ertelenemedi: $e')));
       return;
     }
-    if (choice == 'dated' && mounted) {
+    if (dateMode == 'dated' && mounted) {
       final m = await _model(id);
       if (m != null && mounted) {
         await showMatchScheduleDialog(context, match: m, onDataChanged: () {});
@@ -1410,11 +1525,12 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     );
   }
 
-  /// "Maçı Ertele" penceresi: 'dated' (yeni tarih belli), 'undated' ya da
+  /// "Maçı Ertele" penceresi: ('dated' | 'undated', neden) ya da
   /// vazgeçilirse null.
-  Future<String?> _askPostpone(Map row) {
+  Future<(String, PostponeReason)?> _askPostpone(Map row) {
     var dated = true;
-    return showModalBottomSheet<String>(
+    var reason = const PostponeReason(null, null);
+    return showModalBottomSheet<(String, PostponeReason)>(
       context: context,
       backgroundColor: const Color(0xFF13203A),
       showDragHandle: true,
@@ -1514,6 +1630,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                     'Tarih sonra belirlenecek',
                     'Maç Sıradaki sekmesinde tarih bekleyenlerde durur.',
                   ),
+                  const SizedBox(height: 14),
+                  PostponeReasonPicker(onChanged: (r) => reason = r),
                   const SizedBox(height: 16),
                   Row(
                     children: [
@@ -1548,8 +1666,10 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                                 borderRadius: BorderRadius.circular(12),
                               ),
                             ),
-                            onPressed: () =>
-                                Navigator.pop(ctx, dated ? 'dated' : 'undated'),
+                            onPressed: () => Navigator.pop(ctx, (
+                              dated ? 'dated' : 'undated',
+                              reason,
+                            )),
                             child: const Text(
                               'ERTELE',
                               style: TextStyle(fontWeight: FontWeight.w800),
@@ -1919,16 +2039,82 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     }
   }
 
-  Widget _tabs(int pre, int live, int post, int up, int enler) {
-    final counts = [pre, live, post, up, if (_showEnler) enler];
+  Widget _tabs(int pre, int live, int post, int up, int enler, int alerts) {
+    final counts = [pre, live, post, up, enler, alerts];
     final labels = [
       'Maç öncesi',
       'Canlı',
       'Maç sonu',
       'Sıradaki',
-      if (_showEnler) _showPolls ? 'Enler · Anket' : 'Enler',
+      _showPolls ? 'Enler · Anket' : 'Enler',
     ];
-    final compact = labels.length > 3;
+    // Uyarı sekmesi (yanıp sönen ünlem) yalnız bekleyen kayıt varken, en
+    // solda.
+    final order = [if (alerts > 0) 5, 0, 1, 2, 3, if (_showEnler) 4];
+    final compact = order.length > 3;
+    Widget tab(int i) {
+      final selected = _tab == i;
+      final color = selected
+          ? _bg
+          : counts[i] == 0
+          ? const Color(0xFF475569)
+          : const Color(0xFFCBD5E1);
+      return GestureDetector(
+        // Maçı olmayan sekme görünür ama seçilemez.
+        // Enler sekmesinde anket kartı hep var (sayı 0 olsa da).
+        onTap: counts[i] == 0 && !(i == 4 && _showPolls)
+            ? null
+            : () => setState(() {
+                _tab = i;
+                _tabPicked = true;
+              }),
+        child: Container(
+          height: 48,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected
+                ? (i == 5 ? const Color(0xFFFACC15) : const Color(0xFFCBD5E1))
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          // Sekme adı üstte, sayı alt satırda.
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (i == 5)
+                  _BlinkingBang(
+                    color: selected ? _bg : const Color(0xFFFACC15),
+                    blink: !selected,
+                  )
+                else
+                  Text(
+                    labels[i],
+                    style: TextStyle(
+                      color: color,
+                      fontWeight: FontWeight.w800,
+                      fontSize: compact ? 12 : 13,
+                    ),
+                  ),
+                Text(
+                  '${counts[i]}',
+                  style: TextStyle(
+                    color: i == 5 && !selected
+                        ? const Color(0xFFFACC15)
+                        : color,
+                    fontWeight: FontWeight.w900,
+                    fontSize: compact ? 14 : 15,
+                    height: 1.1,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
@@ -1937,61 +2123,10 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       ),
       child: Row(
         children: [
-          for (var i = 0; i < labels.length; i++)
-            Expanded(
-              child: GestureDetector(
-                // Maçı olmayan sekme görünür ama seçilemez.
-                // Enler sekmesinde anket kartı hep var (sayı 0 olsa da).
-                onTap: counts[i] == 0 && !(i == 4 && _showPolls)
-                    ? null
-                    : () => setState(() => _tab = i),
-                child: Container(
-                  height: 48,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: _tab == i
-                        ? const Color(0xFFCBD5E1)
-                        : Colors.transparent,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  // Sekme adı üstte, sayı alt satırda.
-                  child: Builder(
-                    builder: (_) {
-                      final color = _tab == i
-                          ? _bg
-                          : counts[i] == 0
-                          ? const Color(0xFF475569)
-                          : const Color(0xFFCBD5E1);
-                      return FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              labels[i],
-                              style: TextStyle(
-                                color: color,
-                                fontWeight: FontWeight.w800,
-                                fontSize: compact ? 12 : 13,
-                              ),
-                            ),
-                            Text(
-                              '${counts[i]}',
-                              style: TextStyle(
-                                color: color,
-                                fontWeight: FontWeight.w900,
-                                fontSize: compact ? 14 : 15,
-                                height: 1.1,
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ),
-            ),
+          for (final i in order)
+            i == 5
+                ? SizedBox(width: 44, child: tab(i))
+                : Expanded(child: tab(i)),
         ],
       ),
     );
@@ -2402,6 +2537,13 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       ),
     );
     final postponed = m['status'] == 'postponed';
+    // Erteleme nedeni (not 38).
+    final why = postponed
+        ? postponeReasonLabel(
+            m['postpone_reason']?.toString(),
+            m['postpone_note']?.toString(),
+          )
+        : null;
     // Tarihsiz ertelenen maç: yeni tarih verilene kadar saha/hakem satırları
     // gösterilmez.
     if (postponed && undated) {
@@ -2414,6 +2556,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
           compact: true,
         ),
         children: [
+          if (why != null) info(Icons.help_outline_rounded, 'Neden: $why'),
           info(
             Icons.event_busy_rounded,
             PanelPostpone.on(isAdmin: AppSession.of(context).value.isAdmin)
@@ -2436,6 +2579,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
         compact: true,
       ),
       children: [
+        if (why != null) info(Icons.help_outline_rounded, 'Erteleme nedeni: $why'),
         if (undated)
           info(Icons.event_busy_rounded, 'Tarih/saat girilmemiş', warn: true),
         info(
@@ -2443,11 +2587,12 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
           pitch.isEmpty ? 'Saha belirlenmedi' : pitch,
           warn: pitch.isEmpty,
         ),
-        info(
-          Icons.sports_rounded,
-          ref.isEmpty ? 'Hakem atanmadı' : ref,
-          warn: ref.isEmpty,
-        ),
+        if (_refOn)
+          info(
+            Icons.sports_rounded,
+            ref.isEmpty ? 'Hakem atanmadı' : ref,
+            warn: ref.isEmpty,
+          ),
         _statusRow(m),
       ],
     );
@@ -2462,7 +2607,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     final ready =
         _n(m, 'xi_home') >= need &&
         _n(m, 'xi_away') >= need &&
-        referee.isNotEmpty &&
+        (referee.isNotEmpty || !_refOn) &&
         pitch.isNotEmpty &&
         '${m['time'] ?? ''}'.isNotEmpty &&
         (!_liveOn || _streamOk(m));
@@ -2513,13 +2658,14 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
             if (_bcastOn) _crewCell(m, MediaCreditKind.broadcast),
           ],
           [
-            _cell(
-              'HAKEM',
-              referee.isEmpty ? 'warn' : 'ok',
-              referee.isEmpty ? 'Atanmadı' : referee,
-              referee.isEmpty ? 'Ata' : 'Değiştir',
-              () => _referee(id),
-            ),
+            if (_refOn)
+              _cell(
+                'HAKEM',
+                referee.isEmpty ? 'warn' : 'ok',
+                referee.isEmpty ? 'Atanmadı' : referee,
+                referee.isEmpty ? 'Ata' : 'Değiştir',
+                () => _referee(id),
+              ),
             if (_photoOn) _crewCell(m, MediaCreditKind.photo),
           ],
         ]),
@@ -2536,8 +2682,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
             'SAHA',
             pitch.isEmpty ? 'warn' : 'ok',
             pitch.isEmpty ? 'Belirlenmedi' : pitch,
-            'Değiştir',
-            () => _schedule(id),
+            _bulkOn && pitch.isEmpty ? 'Ata' : 'Değiştir',
+            () => _bulkOn ? _bulk(BulkAssignKind.pitch, id) : _schedule(id),
           ),
         ),
         _pairDivider(),
@@ -3081,6 +3227,45 @@ class _InstagramLinkFormState extends State<_InstagramLinkForm> {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Panel uyarı sekmesinin yanıp sönen ünlemi.
+class _BlinkingBang extends StatefulWidget {
+  const _BlinkingBang({required this.color, required this.blink});
+
+  final Color color;
+  final bool blink;
+
+  @override
+  State<_BlinkingBang> createState() => _BlinkingBangState();
+}
+
+class _BlinkingBangState extends State<_BlinkingBang>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 700),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = Icon(
+      Icons.priority_high_rounded,
+      size: 18,
+      color: widget.color,
+    );
+    if (!widget.blink) return icon;
+    return FadeTransition(
+      opacity: Tween<double>(begin: 0.25, end: 1).animate(_c),
+      child: icon,
     );
   }
 }

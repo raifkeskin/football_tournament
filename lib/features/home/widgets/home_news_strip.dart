@@ -1,3 +1,4 @@
+import 'package:football_tournament/core/theme/app_fonts.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/services/app_session.dart';
@@ -7,6 +8,7 @@ import '../../../core/services/service_locator.dart';
 import '../../match/screens/live_draw_screen.dart';
 import '../../news/news_article.dart';
 import '../../news/screens/news_screens.dart';
+import '../../share/week_results_carousel.dart';
 import '../../tournament/models/league_extras.dart';
 import '../home_warmup.dart';
 import 'home_dashboard.dart';
@@ -94,48 +96,48 @@ class _HomeNewsStripState extends State<HomeNewsStrip> {
                   ),
                 )
               else
-              Padding(
-                padding: const EdgeInsets.fromLTRB(4, 18, 0, 8),
-                child: Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'HABERLER',
-                        style: TextStyle(
-                          fontFamily: 'Barlow',
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
-                          color: DashColors.muted,
-                          letterSpacing: 0.6,
-                        ),
-                      ),
-                    ),
-                    InkWell(
-                      onTap: () => openNewsList(
-                        context,
-                        leagueId: widget.leagueId,
-                        regionId: widget.regionId,
-                      ),
-                      borderRadius: BorderRadius.circular(8),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 4,
-                        ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 18, 0, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
                         child: Text(
-                          'Tümü ›',
+                          'HABERLER',
                           style: TextStyle(
-                            fontFamily: 'Barlow',
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: accent,
+                            fontFamily: AppFonts.body,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                            color: DashColors.muted,
+                            letterSpacing: 0.6,
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                      InkWell(
+                        onTap: () => openNewsList(
+                          context,
+                          leagueId: widget.leagueId,
+                          regionId: widget.regionId,
+                        ),
+                        borderRadius: BorderRadius.circular(8),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 4,
+                          ),
+                          child: Text(
+                            'Tümü ›',
+                            style: TextStyle(
+                              fontFamily: AppFonts.body,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: accent,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
               SizedBox(
                 height: 250,
                 child: PageView.builder(
@@ -198,7 +200,16 @@ class _StripCard extends StatelessWidget {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            NewsVisual(item: item),
+            // Hafta özeti: 1. sayfa kapak; detay da hazır açılır.
+            if (weekPagesOn(context, item))
+              WeekResultsCover(
+                news: item,
+                fallback: NewsVisual(item: item),
+                padding: const EdgeInsets.fromLTRB(8, 8, 8, 84),
+                alignment: Alignment.topCenter,
+              )
+            else
+              NewsVisual(item: item),
             const DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(

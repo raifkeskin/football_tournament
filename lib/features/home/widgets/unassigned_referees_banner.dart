@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/services/app_session.dart';
+import '../../../core/services/app_settings.dart';
+import '../../admin_panel/bulk_assign_screen.dart';
 import '../../match/models/match.dart';
 import '../../match/screens/match_details_screen.dart';
 import '../../referees/referee_service.dart';
@@ -34,9 +36,16 @@ class _Unassigned {
 /// "N maçta hakem atanmadı" uyarısı; maça dokununca Hakem Ata penceresi
 /// açık maç detayı. Hakem atanınca kendiliğinden kaybolur.
 class UnassignedRefereesBanner extends StatefulWidget {
-  const UnassignedRefereesBanner({super.key, required this.leagueId});
+  const UnassignedRefereesBanner({
+    super.key,
+    required this.leagueId,
+    this.onCount,
+  });
 
   final String leagueId;
+
+  /// Görünen kayıt sayısı değişince (gizliyse 0); panel uyarı sekmesi.
+  final ValueChanged<int>? onCount;
 
   static final refresh = ValueNotifier<int>(0);
 
@@ -135,6 +144,17 @@ class _UnassignedRefereesBannerState extends State<UnassignedRefereesBanner> {
     await _load();
   }
 
+  /// Toplu atama ekranı: atanmamış maçlar işaretli gelir, tek düğmeyle atanır.
+  Future<void> _openBulk() async {
+    await openBulkAssign(
+      context,
+      leagueId: widget.leagueId,
+      kind: BulkAssignKind.referee,
+      preselect: {for (final u in _items) u.id},
+    );
+    await _load();
+  }
+
   Future<void> _openList() async {
     final picked = await showModalBottomSheet<_Unassigned>(
       context: context,
@@ -220,8 +240,18 @@ class _UnassignedRefereesBannerState extends State<UnassignedRefereesBanner> {
     if (picked != null && mounted) await _openMatch(picked);
   }
 
+  int? _reported;
+
   @override
   Widget build(BuildContext context) {
+    final shown = _canSee ? _items.length : 0;
+    if (shown != _reported) {
+      _reported = shown;
+      final cb = widget.onCount;
+      if (cb != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => cb(shown));
+      }
+    }
     if (!_canSee || _items.isEmpty) return const SizedBox.shrink();
     final n = _items.length;
     return Padding(
@@ -231,7 +261,11 @@ class _UnassignedRefereesBannerState extends State<UnassignedRefereesBanner> {
         borderRadius: BorderRadius.circular(14),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
-          onTap: n == 1 ? () => _openMatch(_items.first) : _openList,
+          onTap:
+              AppSession.of(context).value.isAdmin ||
+                  AppSettings.bulkAssignEnabled.value
+              ? _openBulk
+              : (n == 1 ? () => _openMatch(_items.first) : _openList),
           child: Container(
             padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
             decoration: BoxDecoration(

@@ -4,6 +4,7 @@ import 'dart:math';
 
 import '../interfaces/i_match_service.dart';
 import '../../../../core/config/app_config.dart';
+import '../../../../core/services/data_versions.dart';
 import '../../models/fixture_import.dart';
 import '../../models/match.dart';
 import '../../models/match_media.dart';
@@ -625,6 +626,7 @@ class SupabaseMatchService implements IMatchService {
         .update({
           'team_id': event.teamId,
           'is_own_goal': event.isOwnGoal,
+          'is_penalty': event.isPenalty,
           'minute': event.minute,
           'added_minute': event.addedMinute,
           'player_id': event.playerId,
@@ -1184,6 +1186,10 @@ class SupabaseMatchService implements IMatchService {
 
     /// true: tarih ve saat silinir (ertelendi, yeni tarih belirlenmedi).
     bool clearDate = false,
+
+    /// Erteleme nedeni (not 38); erteleme dışında durumlarda temizlenir.
+    String? postponeReason,
+    String? postponeNote,
   }) async {
     final rows = await _client
         .from('matches')
@@ -1196,6 +1202,16 @@ class SupabaseMatchService implements IMatchService {
           } else ...{
             'match_date': ?matchDate,
             'match_time': ?matchTime,
+          },
+          // Neden, durumla aynı güncellemede (bildirim nedeni okur).
+          // Ertelemede neden verildiyse yazılır, verilmediyse (yeni tarih
+          // vb.) korunur; başka duruma geçince temizlenir.
+          if (status != MatchStatus.postponed) ...{
+            'postpone_reason': null,
+            'postpone_note': null,
+          } else if (postponeReason != null) ...{
+            'postpone_reason': postponeReason,
+            'postpone_note': postponeNote,
           },
         })
         .eq('id', matchId)
@@ -1319,7 +1335,15 @@ class SupabaseMatchService implements IMatchService {
   /// Maç başına tek ortak akış; iki takımın ekranı da aynı kanalı paylaşır.
   final Map<String, Stream<List<MatchRosterModel>>> _rosterFeeds = {};
 
+  /// Esamenin okunduğu andaki sürüm damgası (`roster:<maç>`; yalnız esame
+  /// ya da diziliş değişince artar).
+  final Map<String, String?> _rosterStamps = {};
+
+  static List<String> _rosterScope(String matchId) => ['roster:$matchId'];
+
   Future<List<MatchRosterModel>> _fetchMatchRosters(String matchId) async {
+    // Sürüm, veriyle aynı anda istenir (fazladan tur yok).
+    final stampF = DataVersions.stamp(_rosterScope(matchId));
     final seed = await MatchDetailBundle.take(matchId, 'rosters');
     final rows = seed is List
         ? [for (final r in seed) Map<String, dynamic>.from(r as Map)]
@@ -1328,6 +1352,7 @@ class SupabaseMatchService implements IMatchService {
         .map((r) => MatchRosterModel.fromMap(r, (r['id'] ?? '').toString()))
         .toList();
     _rosterCache[matchId] = list;
+    _rosterStamps[matchId] = await stampF;
     return list;
   }
 
@@ -1339,20 +1364,29 @@ class SupabaseMatchService implements IMatchService {
   Stream<List<MatchRosterModel>> _matchRosterChanges(String matchId) async* {
     final cached = _rosterCache[matchId];
     if (cached != null) yield cached;
-    // Maç başladıktan sonra esame değişmez: bir kez okunur, canlı bağlantı
-    // açılmaz (arka plandan dönüşte de yeniden okunmaz).
     // Önbellek yoksa esame durumla aynı anda istenir (tek tur).
     final early = cached == null ? _fetchMatchRosters(matchId) : null;
     // Durum beklenirken bu istek hata verirse (ör. 504) "yakalanmamış"
     // sayılmasın; hata aşağıdaki await ile akışa iletilir, akış yeniden dener.
     early?.ignore();
-    final started = _startedStatuses.contains(await _matchStatus(matchId));
+    final status = await _matchStatus(matchId);
+    final started = _startedStatuses.contains(status);
     if (early != null) {
       yield await early;
     } else if (!started) {
       yield await _fetchMatchRosters(matchId);
+    } else {
+      // Maç başladıktan sonra da yedeğe oyuncu eklenebilir, diziliş
+      // değişebilir: önbellekteki kopya yalnız esame sürümü değiştiyse
+      // yeniden okunur (tek küçük sorgu; sürüm okunamazsa kopya kalır).
+      final now = await DataVersions.stamp(_rosterScope(matchId));
+      if (now != null && now != _rosterStamps[matchId]) {
+        yield await _fetchMatchRosters(matchId);
+      }
     }
-    if (started) {
+    // Bitmiş maçta canlı bağlantı açılmaz; yalnız bu cihazın düzeltmesi.
+    // Canlı maçta esame sinyali maçın zaten açık olan kanalından gelir.
+    if (status == 'finished') {
       await for (final _ in _localChanges.stream.where((m) => m == matchId)) {
         yield await _fetchMatchRosters(matchId);
       }

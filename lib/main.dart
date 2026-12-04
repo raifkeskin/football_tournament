@@ -1,9 +1,13 @@
+import 'core/theme/app_fonts.dart';
+import 'core/services/poster_consent.dart';
 import 'core/widgets/keyboard_inset_guard.dart';
 import 'core/widgets/app_snack_messenger.dart';
+import 'core/widgets/match_photo_uploads.dart';
 import 'core/services/screen_trail.dart';
 import 'core/services/keyboard_dismiss_observer.dart';
 import 'core/app_navigator.dart';
 import 'core/utils/orientation_lock.dart';
+import 'features/pro_scores/pro_standings.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -30,6 +34,7 @@ import 'core/push/native_push.dart';
 import 'features/auth/password_input.dart';
 import 'core/push/push_service.dart';
 import 'core/services/notification_center.dart';
+import 'core/services/access_guard.dart';
 import 'features/notifications/notification_router.dart';
 
 bool _showLoginGate() {
@@ -48,6 +53,8 @@ void main() async {
   await Supabase.initialize(
     url: AppConfig.supabaseUrl,
     publishableKey: AppConfig.supabaseAnonKey,
+    // Yetki hataları (42501) nerede yakalanırsa yakalansın kayda düşer.
+    httpClient: PermissionWatchClient(),
   );
   // Arka planda canlı bağlantılar kapansın (eşzamanlı bağlantı sınırı).
   AppActivity.start();
@@ -57,6 +64,7 @@ void main() async {
   // "Beni Hatırla" işaretlenmediyse önceki oturumu kapat: uygulama giriş
   // ekranıyla açılır.
   await AppSessionController.enforceRememberMe();
+  await AppFonts.init();
   await AppSettings.load();
   // Kurulumun sürümü (admin İstatistikler); beklenmez.
   AppClient.start();
@@ -67,6 +75,9 @@ void main() async {
   // Son turnuva teması hemen; kişiye göre güncel tema arkadan.
   await ActiveTournament.init(guestChosen: GuestMode.chosen);
   await AppAccent.init();
+  // Afişlerde sosyal medya / tanıtım izni (arkada; beklemez).
+  PosterConsent.ensureLoaded();
+  await ProStandings.init();
 
   // Uygulama (Android/iOS): Firebase Cloud Messaging ile telefon bildirimi.
   if (NativePush.supported) {
@@ -269,10 +280,16 @@ class MyApp extends StatefulWidget {
 
 class _MyAppState extends State<MyApp> {
   late final AppSessionController _sessionController = AppSessionController();
+  // Yönetim ekranı yetki kapısı (not 8); tek örnek, her derlemede aynı.
+  late final AccessGuard _accessGuard = AccessGuard(_sessionController);
+
+  void _onFont() => setState(() {});
 
   @override
   void initState() {
     super.initState();
+    // Admin yazı tipini değiştirince tema yeniden kurulur.
+    AppFonts.saira.addListener(_onFont);
     ErrorReporter.roleProvider = () {
       final s = _sessionController.value;
       if (s.user == null || s.user!.isAnonymous) return null;
@@ -341,6 +358,7 @@ class _MyAppState extends State<MyApp> {
           LeagueSwitchScope.observer,
           ScreenTrail.instance,
           KeyboardDismissObserver.instance,
+          _accessGuard,
         ],
         title: kAppName,
         debugShowCheckedModeBanner: false,
@@ -371,7 +389,7 @@ class _MyAppState extends State<MyApp> {
             // Barlow uygulamaya gömülü (pubspec fonts): açılışta internetten
             // yazı tipi inmez, metinler ilk karede doğru yazı tipiyle çizilir.
             final base = ThemeData.dark().textTheme.apply(
-              fontFamily: 'Barlow',
+              fontFamily: AppFonts.body,
               bodyColor: _text,
               displayColor: _text,
             );
@@ -533,7 +551,14 @@ class _MyAppState extends State<MyApp> {
                         ? const EdgeInsets.only(bottom: 24)
                         : EdgeInsets.zero,
                     child: AppNameBand(
-                      child: ErrorRecoveryOverlay(child: child),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          ErrorRecoveryOverlay(child: child),
+                          // Maç fotoğrafları arka planda yüklenirken şerit.
+                          const MatchPhotoUploadStrip(),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -552,6 +577,7 @@ class _MyAppState extends State<MyApp> {
 
   @override
   void dispose() {
+    AppFonts.saira.removeListener(_onFont);
     _sessionController.dispose();
     super.dispose();
   }

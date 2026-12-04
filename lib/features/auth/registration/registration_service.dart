@@ -92,6 +92,7 @@ class RegistrationService {
     int? height,
     int? weight,
     bool chipless = false,
+    String? termsVersion,
   }) async {
     String two(int v) => v.toString().padLeft(2, '0');
     final r = await _sb.rpc(
@@ -110,6 +111,7 @@ class RegistrationService {
         'p_foot': foot,
         'p_height': height,
         'p_weight': weight,
+        'p_terms_version': ?termsVersion,
         if (chipless) 'p_chipless': true,
       },
     );
@@ -132,6 +134,7 @@ class RegistrationService {
     int? weight,
     // Okutmadan kayıtta kullanılmaz; registerPlayer ile aynı çağrı biçimi için.
     bool chipless = false,
+    String? termsVersion,
   }) async {
     String two(int v) => v.toString().padLeft(2, '0');
     final r = await _sb.rpc(
@@ -150,6 +153,7 @@ class RegistrationService {
         'p_foot': foot,
         'p_height': height,
         'p_weight': weight,
+        'p_terms_version': ?termsVersion,
       },
     );
     return (r ?? '').toString();

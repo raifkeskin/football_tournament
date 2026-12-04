@@ -214,7 +214,10 @@ class _NewsTalkSectionState extends State<NewsTalkSection> {
       ),
       builder: (_) => _ReactionPeopleSheet(
         future: NewsTalkService.reactionPeople(widget.item.id),
-        emoji: emoji,
+        lead: (r) => Text(
+          emoji[(r['slot'] as num?)?.toInt()] ?? '•',
+          style: const TextStyle(fontSize: 22),
+        ),
       ),
     );
   }
@@ -722,10 +725,17 @@ class _ReactionBox extends StatelessWidget {
 
 /// Tribün tepkisini verenler (yalnız haber yetkilileri görür).
 class _ReactionPeopleSheet extends StatelessWidget {
-  const _ReactionPeopleSheet({required this.future, required this.emoji});
+  const _ReactionPeopleSheet({
+    required this.future,
+    required this.lead,
+    this.title = 'TEPKİ VERENLER',
+  });
 
   final Future<List<Map<String, dynamic>>> future;
-  final Map<int, String> emoji;
+
+  /// Satırın solu (tepki emojisi / tahmin).
+  final Widget Function(Map<String, dynamic> r) lead;
+  final String title;
 
   static String _ago(String iso) {
     final d = DateTime.tryParse(iso)?.toLocal();
@@ -755,9 +765,7 @@ class _ReactionPeopleSheet extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.fromLTRB(18, 16, 18, 8),
                   child: Text(
-                    list == null
-                        ? 'TEPKİ VERENLER'
-                        : 'TEPKİ VERENLER · ${list.length}',
+                    list == null ? title : '$title · ${list.length}',
                     style: _cond(17).copyWith(letterSpacing: 0.8),
                   ),
                 ),
@@ -787,10 +795,7 @@ class _ReactionPeopleSheet extends StatelessWidget {
                         final team = (r['team'] ?? '').toString().trim();
                         return ListTile(
                           dense: true,
-                          leading: Text(
-                            emoji[(r['slot'] as num?)?.toInt()] ?? '•',
-                            style: const TextStyle(fontSize: 22),
-                          ),
+                          leading: lead(r),
                           title: Text(
                             name.isEmpty ? '(adsız)' : name,
                             style: const TextStyle(
@@ -1659,15 +1664,80 @@ class _NewsPollBoxState extends State<NewsPollBox> {
           const SizedBox(height: 10),
           _PollBar(poll: _poll, height: 8, home: home, away: away),
           const SizedBox(height: 8),
-          Text(
-            foot,
-            style: const TextStyle(
-              color: _muted,
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  foot,
+                  style: const TextStyle(
+                    color: _muted,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              // Tahmin verenler: admin, kurucu başkan, bölge sorumlusu.
+              if (total > 0 && _canSeePeople)
+                InkWell(
+                  onTap: () => _showPeople(home, away),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 2,
+                    ),
+                    child: Text(
+                      'Kimler? ›',
+                      style: TextStyle(
+                        color: accent,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           ),
         ],
+      ),
+    );
+  }
+
+  bool get _canSeePeople {
+    final s = AppSession.of(context).value;
+    return s.user != null && s.canSharePosters(widget.item.tournamentId);
+  }
+
+  Future<void> _showPeople(Map? home, Map? away) async {
+    String label(Object? pick) => switch (pick) {
+      'home' => (home?['name'] ?? 'Ev sahibi').toString(),
+      'away' => (away?['name'] ?? 'Deplasman').toString(),
+      _ => 'Berabere',
+    };
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: _card,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) => _ReactionPeopleSheet(
+        title: 'TAHMİN EDENLER',
+        future: NewsTalkService.predictionPeople(widget.item.id),
+        lead: (r) => SizedBox(
+          width: 86,
+          child: Text(
+            label(r['pick']),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: _amber,
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
       ),
     );
   }

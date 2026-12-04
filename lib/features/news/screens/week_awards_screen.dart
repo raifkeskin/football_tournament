@@ -1,3 +1,4 @@
+import 'package:football_tournament/core/services/season_category.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -5,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/widgets/app_list_row.dart';
 import '../../../core/services/app_session.dart';
 import '../../../core/services/image_upload_service.dart';
 import '../../../core/utils/string_utils.dart';
@@ -267,10 +269,8 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
         setState(() => _loading = false);
         return;
       }
-      final season = seasons.firstWhere(
-        (s) => s['is_active'] == true,
-        orElse: () => seasons.first,
-      );
+      // Birden çok aktif sezon (yaş kategorisi): seçili kategori.
+      final season = SeasonCategory.preferActive(leagueId, seasons);
       final sid = season['id'].toString();
       final (regions, groups, matches) = await (
         _sb
@@ -1716,15 +1716,10 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
       opacity: busy ? 0.45 : 1,
       duration: const Duration(milliseconds: 150),
       child: Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.fromLTRB(10, 9, 10, 9),
+        padding: const EdgeInsets.fromLTRB(4, 10, 4, 10),
         decoration: BoxDecoration(
-          color: _card,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: saved ? kAdminAccent : Colors.transparent,
-            width: 1.5,
-          ),
+          color: saved ? kAdminAccent.withValues(alpha: 0.08) : null,
+          border: const Border(bottom: BorderSide(color: kAppListDivider)),
         ),
         child: Row(
           children: [
@@ -1836,12 +1831,10 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
   }) {
     final wasOn = _snap?.enabled ?? false;
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.fromLTRB(4, 12, 4, 12),
       decoration: BoxDecoration(
-        color: _card,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFF2D6B55), width: 1.5),
+        color: kAdminAccent.withValues(alpha: 0.05),
+        border: const Border(bottom: BorderSide(color: kAppListDivider)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

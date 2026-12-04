@@ -1,3 +1,4 @@
+import '../../invite/team_invite.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -11,6 +12,8 @@ import '../../identity/verified_badge.dart';
 import '../../player/services/player_profile_service.dart';
 import '../../team/screens/team_squad_screen.dart' show BirthDateInputFormatter;
 import '../screens/forgot_password_screen.dart';
+import 'legal_consent.dart';
+import 'player_legal_texts.dart';
 import 'register_phone_screen.dart';
 import 'registration_service.dart';
 
@@ -18,7 +21,11 @@ import 'registration_service.dart';
 /// TC); 2) kişi mevki, boy, kilo, ayak bilgilerini girer; 3) telefon
 /// doğrulama ekranında şifresini belirler. Profil onaylı (mavi tikli) açılır.
 class RegisterPlayerScreen extends StatefulWidget {
-  const RegisterPlayerScreen({super.key});
+  const RegisterPlayerScreen({super.key, this.invite});
+
+  /// Takım daveti linkiyle açıldıysa üstte davet bandı (kayıttan sonra
+  /// numaraya açık davetler zaten sonuçlanır).
+  final TeamInviteInfo? invite;
 
   @override
   State<RegisterPlayerScreen> createState() => _RegisterPlayerScreenState();
@@ -311,7 +318,16 @@ class _RegisterPlayerScreenState extends State<RegisterPlayerScreen> {
                 height: height,
                 weight: weight,
                 chipless: card.chipless,
+                termsVersion: playerMembershipTermsVersion,
               ),
+          // Kayıttan sonra bu numaraya gelen takım davetleri sonuçlanır.
+          then: (ctx) => TeamInvites.acceptAndShow(ctx),
+          terms: (
+            title: 'Üyelik Sözleşmesi',
+            text: playerMembershipTerms,
+            privacyTitle: 'Sporcu Aydınlatma Metni',
+            privacyText: playerPrivacyNotice,
+          ),
         ),
       ),
     );
@@ -325,8 +341,14 @@ class _RegisterPlayerScreenState extends State<RegisterPlayerScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
         children: [
+          if (widget.invite case final inv?) ...[
+            TeamInviteBanner(invite: inv),
+            const SizedBox(height: 14),
+          ],
           _progress(card == null ? 1 : 2),
           const SizedBox(height: 18),
+          // Veri girilmeden önce bilgilendirme (KVKK: toplama anında).
+          if (card == null) ...[_privacyLine(), const SizedBox(height: 14)],
           if (card != null)
             ..._formStep(card)
           else if (_manualForm)
@@ -337,6 +359,41 @@ class _RegisterPlayerScreenState extends State<RegisterPlayerScreen> {
       ),
     );
   }
+
+  Widget _privacyLine() => Text.rich(
+    TextSpan(
+      style: const TextStyle(
+        color: Colors.white54,
+        fontSize: 12.5,
+        height: 1.45,
+      ),
+      children: [
+        const TextSpan(text: 'Kimlik ve iletişim bilgilerin '),
+        WidgetSpan(
+          alignment: PlaceholderAlignment.baseline,
+          baseline: TextBaseline.alphabetic,
+          child: GestureDetector(
+            onTap: () => showLegalDocument(
+              context,
+              title: 'Sporcu Aydınlatma Metni',
+              text: playerPrivacyNotice,
+            ),
+            child: const Text(
+              'Sporcu Aydınlatma Metni',
+              style: TextStyle(
+                color: Color(0xFF60A5FA),
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                decoration: TextDecoration.underline,
+                decorationColor: Color(0xFF60A5FA),
+              ),
+            ),
+          ),
+        ),
+        const TextSpan(text: ' kapsamında işlenir.'),
+      ],
+    ),
+  );
 
   Widget _progress(int step) => Row(
     children: [
@@ -416,24 +473,170 @@ class _RegisterPlayerScreenState extends State<RegisterPlayerScreen> {
       ),
     ],
     if (AppSettings.ibrazEnabled.value) ...[
+      const SizedBox(height: 22),
+      const Row(
+        children: [
+          Expanded(child: Divider(color: Color(0xFF334155), height: 1)),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: 10),
+            child: Text(
+              'veya',
+              style: TextStyle(
+                color: Color(0xFF64748B),
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          Expanded(child: Divider(color: Color(0xFF334155), height: 1)),
+        ],
+      ),
       const SizedBox(height: 14),
-      Center(
-        child: TextButton(
-          onPressed: _busy
-              ? null
-              : () => setState(() {
-                  _manualForm = true;
-                  _error = null;
-                }),
-          style: TextButton.styleFrom(foregroundColor: kAdminAccent),
+      SizedBox(
+        height: 48,
+        child: OutlinedButton(
+          onPressed: _busy ? null : _askChipless,
+          style: OutlinedButton.styleFrom(
+            foregroundColor: const Color(0xFFE2E8F0),
+            side: const BorderSide(color: Color(0xFF475569), width: 1.5),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
           child: const Text(
-            'Kimliğimi okutmadan devam et',
-            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5),
+            'KİMLİKSİZ DEVAM ET',
+            style: TextStyle(
+              fontWeight: FontWeight.w900,
+              fontSize: 14.5,
+              letterSpacing: 0.4,
+            ),
           ),
         ),
       ),
     ],
   ];
+
+  /// Kimliksiz devam etmeden önce uyarı: bazı turnuvalarda kimlik ibrazı
+  /// olmadan esameye yazılamaz. Kimliğini okutmayı ya da kimliksiz devam
+  /// etmeyi seçer.
+  Future<void> _askChipless() async {
+    final canRead = IdCardReader.supported;
+    final choice = await showDialog<String>(
+      context: context,
+      barrierColor: const Color(0xB8020617),
+      builder: (ctx) => Dialog(
+        backgroundColor: const Color(0xFF1E293B),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: const BorderSide(color: Color(0xFF334155)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 14),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 56,
+                  height: 56,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF59E0B).withValues(alpha: 0.16),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.warning_amber_rounded,
+                    color: Color(0xFFFBBF24),
+                    size: 30,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Kimliksiz devam ediyorsun',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 19,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 10),
+              const Text.rich(
+                TextSpan(
+                  text: 'Bazı turnuvalarda kimlik ibrazı olmadan ',
+                  children: [
+                    TextSpan(
+                      text: 'esameye yazılamazsın',
+                      style: TextStyle(
+                        color: Color(0xFFFBBF24),
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    TextSpan(text: '.'),
+                  ],
+                ),
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Color(0xFFCBD5E1),
+                  fontSize: 14,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Profilin onaysız açılır; kimliğini turnuva yetkilisine '
+                'gösterdiğinde onaylanır. İstediğin zaman profilinden '
+                'kimliğini okutabilirsin.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: kAdminMuted,
+                  fontSize: 13,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 20),
+              if (canRead) ...[
+                AdminPrimaryButton(
+                  label: 'KİMLİĞİMİ OKUT',
+                  icon: Icons.contactless_rounded,
+                  onPressed: () => Navigator.of(ctx).pop('read'),
+                ),
+                const SizedBox(height: 8),
+              ],
+              SizedBox(
+                height: 48,
+                child: TextButton(
+                  onPressed: () => Navigator.of(ctx).pop('manual'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: const Color(0xFFE2E8F0),
+                  ),
+                  child: const Text(
+                    'KİMLİKSİZ DEVAM ET',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w900,
+                      fontSize: 14.5,
+                      letterSpacing: 0.4,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    if (choice == 'read') {
+      await _readCard();
+      return;
+    }
+    setState(() {
+      _manualForm = true;
+      _error = null;
+    });
+  }
 
   /// Kimliğini okutmadan kayıt: bilgileri elle yazar; profil, kimliği
   /// yetkiliye gösterince (ibraz) turuncu tikle onaylanır.

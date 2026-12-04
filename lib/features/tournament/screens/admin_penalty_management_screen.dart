@@ -11,10 +11,12 @@ import '../../tournament/models/league.dart';
 import '../../../core/services/service_locator.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
+import '../../../core/widgets/app_list_row.dart';
 import '../../../core/widgets/custom_popup_selector.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../player/player_columns.dart';
 import '../../player/services/penalty_service.dart';
+import 'package:football_tournament/core/utils/db_error_text.dart';
 
 class AdminPenaltyManagementScreen extends StatefulWidget {
   const AdminPenaltyManagementScreen({
@@ -470,7 +472,7 @@ class _AdminPenaltyManagementScreenState
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Hata: $e')));
+      ).showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     }
   }
 
@@ -500,72 +502,77 @@ class _AdminPenaltyManagementScreenState
         ),
       ],
       body: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        padding: const EdgeInsets.only(top: 12),
         child: Column(
           children: [
-            StreamBuilder<List<League>>(
-              stream: _leaguesStream,
-              builder: (context, snap) {
-                final byId = <String, League>{};
-                for (final l in (snap.data ?? const <League>[])) {
-                  final id = l.id.trim();
-                  if (id.isEmpty) continue;
-                  final allowedLeagues = session.panelLeagueIds;
-                  if (allowedLeagues != null && !allowedLeagues.contains(id)) {
-                    continue;
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: kAppListSidePad),
+              child: StreamBuilder<List<League>>(
+                stream: _leaguesStream,
+                builder: (context, snap) {
+                  final byId = <String, League>{};
+                  for (final l in (snap.data ?? const <League>[])) {
+                    final id = l.id.trim();
+                    if (id.isEmpty) continue;
+                    final allowedLeagues = session.panelLeagueIds;
+                    if (allowedLeagues != null &&
+                        !allowedLeagues.contains(id)) {
+                      continue;
+                    }
+                    byId.putIfAbsent(id, () => l);
                   }
-                  byId.putIfAbsent(id, () => l);
-                }
-                _leagues = byId.values.toList()
-                  ..sort(
-                    (a, b) =>
-                        a.name.toLowerCase().compareTo(b.name.toLowerCase()),
-                  );
+                  _leagues = byId.values.toList()
+                    ..sort(
+                      (a, b) =>
+                          a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+                    );
 
-                if (_selectedLeagueId.isEmpty && _leagues.isNotEmpty) {
-                  WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (!mounted) return;
-                    setState(() => _selectedLeagueId = _leagues.first.id);
+                  if (_selectedLeagueId.isEmpty && _leagues.isNotEmpty) {
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (!mounted) return;
+                      setState(() => _selectedLeagueId = _leagues.first.id);
+                      _ensureSeasons(_selectedLeagueId);
+                    });
+                  } else if (_selectedLeagueId.isNotEmpty) {
                     _ensureSeasons(_selectedLeagueId);
-                  });
-                } else if (_selectedLeagueId.isNotEmpty) {
-                  _ensureSeasons(_selectedLeagueId);
-                }
+                  }
 
-                _ensureGroups(_selectedSeasonId);
-                final parts = [
-                  byId[_selectedLeagueId]?.name ?? 'Turnuva seçin',
-                  _seasonName(_selectedSeasonId),
-                  if (_selectedGroupId.isNotEmpty) _groupName(_selectedGroupId),
-                  _filterLabel(_penaltyFilter),
-                ].where((s) => s.trim().isNotEmpty);
-                // Lisans Yönetimi'ndeki gibi: Filtre düğmesi + seçimin özeti.
-                return Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Row(
-                    children: [
-                      ListFilterButton(
-                        onPressed: _openFilters,
-                        changed:
-                            (_selectedGroupId.isNotEmpty ? 1 : 0) +
-                            (_penaltyFilter != _PenaltyFilter.active ? 1 : 0),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          parts.join(' • '),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: kAdminMuted,
-                            fontSize: 12.5,
+                  _ensureGroups(_selectedSeasonId);
+                  final parts = [
+                    byId[_selectedLeagueId]?.name ?? 'Turnuva seçin',
+                    _seasonName(_selectedSeasonId),
+                    if (_selectedGroupId.isNotEmpty)
+                      _groupName(_selectedGroupId),
+                    _filterLabel(_penaltyFilter),
+                  ].where((s) => s.trim().isNotEmpty);
+                  // Lisans Yönetimi'ndeki gibi: Filtre düğmesi + seçimin özeti.
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Row(
+                      children: [
+                        ListFilterButton(
+                          onPressed: _openFilters,
+                          changed:
+                              (_selectedGroupId.isNotEmpty ? 1 : 0) +
+                              (_penaltyFilter != _PenaltyFilter.active ? 1 : 0),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            parts.join(' • '),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: kAdminMuted,
+                              fontSize: 12.5,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                );
-              },
+                      ],
+                    ),
+                  );
+                },
+              ),
             ),
             if (_selectedSeasonId.trim().isNotEmpty)
               FutureBuilder<Set<String>?>(
@@ -694,7 +701,7 @@ class _AdminPenaltyManagementScreenState
                                           ),
                                           itemCount: list.length,
                                           separatorBuilder: (_, _) =>
-                                              const SizedBox(height: 6),
+                                              const SizedBox.shrink(),
                                           itemBuilder: (context, i) {
                                             final pen = list[i];
                                             final pRow =
@@ -733,8 +740,8 @@ class _AdminPenaltyManagementScreenState
                                                 ? pTeamId
                                                 : tName;
 
-                                            return Container(
-                                              decoration: adminCardDecoration(),
+                                            return AppListBlock(
+                                              padding: EdgeInsets.zero,
                                               child: ListTile(
                                                 leading: pPhotoUrl.isEmpty
                                                     ? Container(
@@ -1292,7 +1299,7 @@ class _PenaltyEditorSheetState extends State<_PenaltyEditorSheet> {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Hata: $e')));
+      ).showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -1563,7 +1570,7 @@ class _PendingPenaltiesCardState extends State<_PendingPenaltiesCard> {
         ),
       );
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Hata: $e')));
+      messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     } finally {
       if (mounted) setState(() => _busy.remove(p.id));
     }
@@ -1585,8 +1592,14 @@ class _PendingPenaltiesCardState extends State<_PendingPenaltiesCard> {
         return Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: AdminFormSection(
+            flat: true,
             title: 'Onay bekleyen cezalar (${list.length})',
-            child: AdminFieldGroup(children: [for (final p in list) _row(p)]),
+            child: Column(
+              children: [
+                for (final p in list)
+                  AppListBlock(padding: EdgeInsets.zero, child: _row(p)),
+              ],
+            ),
           ),
         );
       },
@@ -1600,7 +1613,7 @@ class _PendingPenaltiesCardState extends State<_PendingPenaltiesCard> {
     final team = _teamByPlayer[p.playerId];
     final isRed = p.kind == 'red_card';
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+      padding: const EdgeInsets.fromLTRB(kAppListSidePad, 10, 10, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

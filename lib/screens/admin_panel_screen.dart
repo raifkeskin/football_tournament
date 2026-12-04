@@ -24,6 +24,10 @@ import '../features/identity/admin_identity_screen.dart';
 import '../features/tournament_request/admin_tournament_requests_screen.dart';
 import '../features/referees/admin_referees_screen.dart';
 import '../features/referees/referee_service.dart';
+import '../features/pro_scores/pro_leagues_admin_screen.dart';
+import '../features/team/photos/league_photos_overview.dart';
+import '../features/match/screens/draw_launcher_screen.dart';
+import '../features/admin_panel/team_summary_screen.dart';
 
 /// Yönetim paneli. Admin tüm kartları görür; kurucu başkan ve bölge
 /// sorumlusu yalnızca yetkili oldukları kartları (veriler ekranlarda kendi
@@ -130,6 +134,15 @@ class AdminPanelWidget extends StatelessWidget {
         },
       ),
       // Sponsorlar: yalnızca admin ve kurucu başkan (bölge sorumlusu değil).
+      // Not 43: kurucu başkan canlı kurayı buradan başlatır (Fikstür
+      // Planlama yalnız admin).
+      if (!isAdmin && session.isLeagueOwner)
+        _AdminMenuData(
+          baslik: 'Fikstür Kurası',
+          renkler: const [Color(0xFF60A5FA), Color(0xFF2563EB)],
+          ikon: Icons.casino_rounded,
+          onPressed: () => DrawLauncherScreen.open(context),
+        ),
       if (isAdmin || session.isLeagueOwner)
         _AdminMenuData(
           baslik: 'Sponsor Yönetimi',
@@ -284,6 +297,29 @@ class AdminPanelWidget extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Column(
               children: [
+                // Not 34: takım takım eksikler (grafikli).
+                _buildSmallActionTile(
+                  context,
+                  'Takım Özeti',
+                  Icons.insights_rounded,
+                  () => TeamSummaryScreen.open(context),
+                ),
+                const SizedBox(height: 8),
+                // Turnuva fotoğrafları: admin, kurucu, bölge sorumlusu.
+                _buildSmallActionTile(
+                  context,
+                  'Fotoğraf Durumu',
+                  Icons.photo_library_outlined,
+                  () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      settings: const RouteSettings(
+                        name: 'LeaguePhotoStatusScreen',
+                      ),
+                      builder: (_) => const LeaguePhotoStatusScreen(),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
                 if (isAdmin) ...[
                   _buildSmallActionTile(
                     context,
@@ -412,110 +448,70 @@ class AdminPanelWidget extends StatelessWidget {
                             'seçilir (admin ekleyebilir)',
                       ),
                       _SettingSwitch(
-                        setting: AppSettings.standingsPosterDesignsEnabled,
-                        save: AppSettings.setStandingsPosterDesignsEnabled,
-                        title: 'Puan Durumu + Fikstür Afiş Tasarımları',
-                        onIcon: Icons.leaderboard_rounded,
-                        offIcon: Icons.lock_outline_rounded,
+                        setting: AppSettings.basketballVisible,
+                        save: AppSettings.setBasketballVisible,
+                        title: 'Basketbol',
+                        onIcon: Icons.sports_basketball_rounded,
+                        offIcon: Icons.sports_soccer_rounded,
                         onText:
-                            'Açık · herkes puan durumu ve fikstür afişlerinde '
-                            'Çapraz / Hap tasarımlarını ve sponsor seçimini görür',
-                        offText: 'Kapalı · yalnız admin görür (deneme)',
-                      ),
-                      _SettingSwitch(
-                        setting: AppSettings.tournamentThemeEnabled,
-                        save: AppSettings.setTournamentThemeEnabled,
-                        title: 'Turnuva Teması',
-                        onIcon: Icons.palette_rounded,
-                        offIcon: Icons.lock_outline_rounded,
-                        onText:
-                            'Açık · menüde herkes Turnuva Teması anahtarını '
-                            'görür',
-                        offText: 'Kapalı · anahtar yalnız admin menüsünde',
-                      ),
-                      _SettingSwitch(
-                        setting: AppSettings.menuV2Enabled,
-                        save: AppSettings.setMenuV2Enabled,
-                        title: 'Yeni Menü + Ana Sayfa',
-                        onIcon: Icons.menu_open_rounded,
-                        offIcon: Icons.lock_outline_rounded,
-                        onText:
-                            'Açık · herkes yeni menüyü görür: turnuva seçimi '
-                            've özet menüde, bantta turnuva adı yalnız bilgi',
-                        offText: 'Kapalı · yalnız admin görür (deneme)',
-                      ),
-                      _SettingSwitch(
-                        setting: AppSettings.homeV2Enabled,
-                        save: AppSettings.setHomeV2Enabled,
-                        title: 'Yeni Ana Sayfa Görünümü',
-                        onIcon: Icons.view_agenda_rounded,
-                        offIcon: Icons.lock_outline_rounded,
-                        onText:
-                            'Açık · herkes kişisel şeritli "Bu hafta sen" '
-                            'kartını, sade selamlamayı ve şeritli bölüm '
-                            'başlıklarını görür',
-                        offText: 'Kapalı · admin ve deneme hesapları görür',
-                      ),
-                      _SettingSwitch(
-                        setting: AppSettings.panelPostponeEnabled,
-                        save: AppSettings.setPanelPostponeEnabled,
-                        title: 'Panelden Erteleme / İptal',
-                        onIcon: Icons.event_busy_rounded,
-                        offIcon: Icons.lock_outline_rounded,
-                        onText:
-                            'Açık · kurucu başkan ve bölge sorumlusu Yönetim '
-                            'Paneli\'nden maç erteler, iptal eder, tarih belirler',
-                        offText: 'Kapalı · yalnız admin (deneme)',
-                      ),
-                      _SettingSwitch(
-                        setting: AppSettings.guidedPhotoEnabled,
-                        save: AppSettings.setGuidedPhotoEnabled,
-                        title: 'Kadroda Fotoğraf Çek',
-                        onIcon: Icons.photo_camera_rounded,
-                        offIcon: Icons.lock_outline_rounded,
-                        onText:
-                            'Açık · takım sorumlusu, kurucu başkan ve bölge '
-                            'sorumlusu kılavuzlu kamerayla turnuva fotoğrafı '
-                            'çeker',
-                        offText: 'Kapalı · yalnız admin (deneme)',
-                      ),
-                      _SettingSwitch(
-                        setting: AppSettings.selfGuidedPhotoEnabled,
-                        save: AppSettings.setSelfGuidedPhotoEnabled,
-                        title: 'Futbolcu Kendi Turnuva Fotoğrafını Çeker',
-                        onIcon: Icons.camera_front_rounded,
-                        offIcon: Icons.lock_outline_rounded,
-                        onText:
-                            'Açık · futbolcu kılavuzlu kamerayla kendi '
-                            'turnuva fotoğrafını çeker',
-                        offText: 'Kapalı · fotoğrafı yalnız sorumlular çeker',
-                      ),
-                      _SettingSwitch(
-                        setting: AppSettings.selfPhotoUploadEnabled,
-                        save: AppSettings.setSelfPhotoUploadEnabled,
-                        title: 'Futbolcu Kendi Fotoğrafını Ekler',
-                        onIcon: Icons.add_a_photo_rounded,
-                        offIcon: Icons.no_photography_rounded,
-                        onText:
-                            'Açık · futbolcu ve taraftar kendi profil '
-                            'fotoğrafını ekleyebilir',
+                            'Göster · menüde Futbol | Basketbol seçimi ve '
+                            'basketbol turnuvaları görünür',
                         offText:
-                            'Kapalı · "Fotoğrafını turnuva sorumlusu ekler" '
-                            'yazar; fotoğrafı sorumlu çeker',
+                            'Gizli · admin dahil kimse basketbolu görmez; '
+                            'yalnız futbol, menüde seçim yok',
                       ),
                       _SettingSwitch(
-                        setting: AppSettings.fanLinkEnabled,
-                        save: AppSettings.setFanLinkEnabled,
-                        title: 'Taraftar → Futbolcu Bağlama',
-                        onIcon: Icons.link_rounded,
-                        offIcon: Icons.link_off_rounded,
+                        setting: AppSettings.bodyFontSaira,
+                        save: AppSettings.setBodyFontSaira,
+                        title: 'Yazı Tipi',
+                        onIcon: Icons.text_fields_rounded,
+                        offIcon: Icons.font_download_outlined,
                         onText:
-                            'Açık · taraftar kaydında "futbolcu musunuz?" '
-                            'sorusu ve menüde kimlikle profil bağlama (admin '
-                            'onaylı)',
+                            'Saira · metinler Saira Semi Condensed; başlıklar '
+                            've skorlar aynı kalır. Diğer kullanıcılarda '
+                            'sonraki açılışta.',
+                        offText: 'Barlow · uygulamanın mevcut yazı tipi',
+                      ),
+                      _SettingSwitch(
+                        setting: AppSettings.proPlanEnabled,
+                        save: AppSettings.setProPlanEnabled,
+                        title: 'Profesyonel Paket (API-Football Pro)',
+                        onIcon: Icons.workspace_premium_rounded,
+                        offIcon: Icons.sports_soccer_outlined,
+                        onText:
+                            'Pro · Süper Lig, 1. Lig, Avrupa ve Konferans Ligi '
+                            'puan durumu, 7 günlük takvim. Paket satın '
+                            'alınmadıysa ücretsiz düzen sürer.',
                         offText:
-                            'Kapalı · yalnız deneme numaraları; çift kayıt '
-                            'uyarıları yine gelir',
+                            'Ücretsiz · dün–yarın takvimi, puan durumu büyük 5 '
+                            'lig + Şampiyonlar Ligi',
+                      ),
+                      ListTile(
+                        leading: const Icon(
+                          Icons.sports_soccer_rounded,
+                          color: Colors.white70,
+                        ),
+                        title: const Text(
+                          'Profesyonel Ligler',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                          ),
+                        ),
+                        subtitle: const Text(
+                          'Gösterilen ligler; kapalı lig için istek gitmez',
+                          style: TextStyle(color: Colors.white54, fontSize: 12),
+                        ),
+                        trailing: const Icon(
+                          Icons.chevron_right_rounded,
+                          color: Colors.white54,
+                        ),
+                        tileColor: Colors.white.withValues(alpha: 0.05),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        onTap: () => ProLeaguesAdminScreen.open(context),
                       ),
                       const _PhotoLimitSetting(),
                       const _QuietHoursSetting(),
@@ -871,7 +867,9 @@ class _PhotoLimitSettingState extends State<_PhotoLimitSetting> {
     final v = await showAdminOptionPicker<int>(
       context: context,
       title: 'Maç Başına Fotoğraf',
-      items: const [25, 50, 75, 100, 0],
+      // Sınırsız (0) listede yok: eski sürümler 0'da yükleyemiyordu; en
+      // çok 300 (sunucu 0'ı hâlâ sınırsız sayar).
+      items: const [25, 50, 75, 100, 200, 300],
       labelBuilder: (n) => n == 0 ? 'Sınırsız' : '$n fotoğraf',
       selected: AppSettings.matchPhotoLimit.value,
     );

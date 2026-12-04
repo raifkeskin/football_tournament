@@ -3,8 +3,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
+import '../../core/widgets/app_list_row.dart';
 
-const _card = Color(0xFF1E293B);
 const _muted = Color(0xFF94A3B8);
 const _soft = Color(0xFFE2E8F0);
 const _warn = Color(0xFFF59E0B);
@@ -120,6 +120,59 @@ class _AdminFanLinksScreenState extends State<AdminFanLinksScreen> {
     await _refresh();
   }
 
+  /// Bildirim Gönder (not 40): önizleme (kime, başlık, metin) → GÖNDER.
+  Future<void> _invite(Map<String, dynamic> m) async {
+    Map<String, dynamic> text;
+    try {
+      final r = await _sb.rpc(
+        'fan_match_invite',
+        params: {'p_id': m['id'], 'p_send': false},
+      );
+      text = Map<String, dynamic>.from(r as Map);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Yapılamadı: $e')));
+      }
+      return;
+    }
+    if (!mounted) return;
+    final h = DateTime.now().hour;
+    final quiet = h >= 22 || h < 10;
+    final ok = await showAdminConfirmDialog(
+      context: context,
+      title: 'Bildirim Gönder',
+      message:
+          'Kime: ${m['fan_name']} · ${_phone(m['fan_phone'])}\n\n'
+          '${text['title']}\n${text['body']}'
+          '${quiet ? '\n\nŞu an gece saatleri (22–10); bildirim hemen gider.' : ''}',
+      confirmLabel: 'GÖNDER',
+      cancelLabel: 'VAZGEÇ',
+      destructive: false,
+      icon: Icons.notifications_active_outlined,
+    );
+    if (!ok || !mounted) return;
+    try {
+      await _sb.rpc(
+        'fan_match_invite',
+        params: {'p_id': m['id'], 'p_send': true},
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Bildirim gönderildi.')));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Gönderilemedi: $e')));
+      }
+    }
+    await _refresh();
+  }
+
   Future<void> _dismiss(Map<String, dynamic> m) async {
     final ok = await showAdminConfirmDialog(
       context: context,
@@ -177,7 +230,7 @@ class _AdminFanLinksScreenState extends State<AdminFanLinksScreen> {
           return RefreshIndicator(
             onRefresh: _refresh,
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+              padding: const EdgeInsets.only(bottom: kAppListBottomPad),
               children: [
                 _section('BAĞLAMA TALEPLERİ · ${pending.length}'),
                 if (pending.isEmpty)
@@ -207,7 +260,7 @@ class _AdminFanLinksScreenState extends State<AdminFanLinksScreen> {
   }
 
   Widget _section(String t) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 16, 4, 8),
+    padding: const EdgeInsets.fromLTRB(kAppListSidePad, 16, kAppListSidePad, 6),
     child: Text(
       t,
       style: TextStyle(
@@ -220,22 +273,21 @@ class _AdminFanLinksScreenState extends State<AdminFanLinksScreen> {
   );
 
   Widget _hint(String t) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+    padding: const EdgeInsets.fromLTRB(kAppListSidePad, 0, kAppListSidePad, 10),
     child: Text(t, style: const TextStyle(color: _muted, fontSize: 12.5)),
   );
 
   Widget _empty(String t) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+    padding: const EdgeInsets.fromLTRB(kAppListSidePad, 0, kAppListSidePad, 8),
     child: Text(t, style: const TextStyle(color: _muted, fontSize: 14)),
   );
 
-  Widget _box(List<Widget> children) => Container(
-    margin: const EdgeInsets.only(bottom: 8),
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: _card,
-      borderRadius: BorderRadius.circular(16),
-      border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
+  Widget _box(List<Widget> children) => AppListBlock(
+    padding: const EdgeInsets.fromLTRB(
+      kAppListSidePad,
+      14,
+      kAppListSidePad,
+      14,
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -353,8 +405,40 @@ class _AdminFanLinksScreenState extends State<AdminFanLinksScreen> {
       ),
       _line(Icons.help_outline_rounded, 'Soru', answer),
       _line(Icons.schedule_rounded, 'Kayıt', _when(m['created_at'])),
+      if (m['invited_at'] != null)
+        _line(
+          Icons.notifications_active_outlined,
+          'Bildirim',
+          [
+            '${(m['invite_count'] ?? 1)}. kez · ${_when(m['invited_at'])}',
+            switch (m['fan_reply']) {
+              'yes' => 'Cevap: Evet, benim (kimlik bekleniyor)',
+              'no' => 'Cevap: Ben değilim',
+              _ => 'Cevap yok',
+            },
+          ].join('\n'),
+        ),
       const SizedBox(height: 8),
-      AdminSecondaryButton(label: 'FARKLI KİŞİ', onPressed: () => _dismiss(m)),
+      Row(
+        children: [
+          Expanded(
+            child: AdminSecondaryButton(
+              label: 'FARKLI KİŞİ',
+              onPressed: () => _dismiss(m),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: AdminPrimaryButton(
+              label: m['invited_at'] == null
+                  ? 'BİLDİRİM GÖNDER'
+                  : 'TEKRAR GÖNDER',
+              icon: Icons.notifications_active_outlined,
+              onPressed: () => _invite(m),
+            ),
+          ),
+        ],
+      ),
     ]);
   }
 

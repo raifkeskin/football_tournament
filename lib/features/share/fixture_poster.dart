@@ -18,6 +18,7 @@ class PosterMatch {
     required this.time,
     this.score,
     this.postponed = false,
+    this.cancelled = false,
   });
 
   final String homeName;
@@ -33,6 +34,11 @@ class PosterMatch {
 
   /// Ertelenmiş maç: saat yerine "ERT." yazar.
   final bool postponed;
+
+  /// İptal edilen maç ([postponed] ile birlikte): "İPT." yazar.
+  final bool cancelled;
+
+  String get offText => cancelled ? 'İPT.' : 'ERT.';
 }
 
 /// Afişte maçı olmayan (bay geçen) takım.
@@ -191,7 +197,7 @@ class FixturePoster extends StatelessWidget {
             const BorderRadius.horizontal(left: Radius.circular(8)),
           ),
           if (m.postponed)
-            _centerBox('', 'ERT.')
+            _centerBox('', m.offText)
           else
             _centerBox(played ? 'MS' : 'SAAT', played ? m.score! : m.time),
           _nameBox(
@@ -337,10 +343,13 @@ class FixturePoster extends StatelessWidget {
                 ),
                 if (subtitle.isNotEmpty) ...[
                   SizedBox(height: st.pick(3, 2)),
-                  Text(
-                    subtitle.trUpper,
-                    textAlign: TextAlign.center,
-                    style: _cond(st.pick(14, 12), color: _gold, spacing: 1.6),
+                  PosterSubtitleLines(
+                    subtitle: subtitle,
+                    line: (t) => Text(
+                      t.trUpper,
+                      textAlign: TextAlign.center,
+                      style: _cond(st.pick(14, 12), color: _gold, spacing: 1.6),
+                    ),
                   ),
                 ],
                 if (weekText.isNotEmpty) ...[

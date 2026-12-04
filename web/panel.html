@@ -82,6 +82,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .side .sep { height: 1px; background: var(--line); margin: 10px 4px; }
 .side .foot { margin-top: auto; color: var(--muted); font-size: 12.5px; padding: 0 8px; display: grid; gap: 6px; }
 .side .foot button { background: none; border: 0; padding: 0; color: var(--danger); font-weight: 700; text-align: left; }
+.side .foot a.desk { display: block; padding: 10px 12px; margin: 0 -4px 8px; border-radius: 10px; background: rgba(16,185,129,.14); color: var(--fg); font-weight: 800; text-decoration: none; }
+.side .foot a.desk span { display: block; color: var(--muted); font-weight: 600; font-size: 12px; margin-top: 2px; }
 
 /* ---- Üst bant (seçili turnuvanın rengi) ---- */
 .main { min-width: 0; display: flex; flex-direction: column; }
@@ -748,20 +750,37 @@ button.tile:hover { border-color: #33476e; }
     load();
   }
 
+  // Basketbol turnuvaları (bir kez okunur): masada futbol olay girişi
+  // (gol, kart, devre) gösterilmez.
+  var basket = null;
+  function loadBasket() {
+    if (basket) return;
+    basket = {};
+    api('leagues?select=id&sport=eq.basketball').then(function (rows) {
+      (rows || []).forEach(function (r) { basket[r.id] = true; });
+      if (state.live && isBasket(state.live)) renderDetail();
+    }).catch(function () {});
+  }
+  function isBasket(x) { return !!(x && basket && basket[x.league_id]); }
+
   // ---------- iskelet ----------
   function render() {
     if (!session) return renderLogin();
+    loadBasket();
     var nav = NAV.map(function (n) {
       if (n.sep) return '<div class="sep"></div>';
       return '<button class="nav-btn' + (n.more ? ' more' : '') + '" data-view="' + n.id + '"' +
         (state.view === n.id ? ' aria-current="page"' : '') + '>' + ICON[n.id] + esc(n.name) + '</button>';
     }).join('');
     var u = session.user || {};
-    var who = (u.email || '').replace('@masterclass.com', '') || u.phone || '';
+    // Telefon numarası (kişisel veri) gösterilmez; yalnız ad soyad.
+    var um = u.user_metadata || {};
+    var who = um.full_name || um.name || '';
     root.innerHTML =
       '<div class="app"><nav class="side" aria-label="Menü">' +
       '<div class="brand"><img src="/logo-lm.png" alt=""><b>LİG MASASI</b></div>' + nav +
-      '<div class="foot"><span>' + esc(who) + '</span><button id="lo">Çıkış yap</button></div>' +
+      '<div class="foot"><a class="desk" href="/masa">Yeni: Maç Masası ›<span>Canlı maç sahada, tek ekranda</span></a>' +
+      (who ? '<span>' + esc(who) + '</span>' : '') + '<button id="lo">Çıkış yap</button></div>' +
       '</nav><div class="main"><header class="top" id="top"></header><main class="content" id="content"></main></div></div>';
     Array.prototype.forEach.call(root.querySelectorAll('.nav-btn'), function (b) {
       b.onclick = function () { go(b.getAttribute('data-view')); };
@@ -2358,6 +2377,22 @@ button.tile:hover { border-color: #33476e; }
         (r ? '' : '<span>' + esc(name) + '</span>') + '</div>';
     }
     var meta = [state.league ? '' : d.league, d.cup_round || (d.week ? d.week + '. hafta' : ''), shortDate(d.date) + ' ' + (d.time || '').slice(0, 5)].filter(Boolean).join(' · ');
+    // Basketbol: sayı, faul ve periyot girişi uygulamada; masada yalnız skor.
+    if (isBasket(d)) {
+      var st = {notStarted: 'BAŞLAMADI', live: 'CANLI', halftime: 'ARA', finished: 'BİTTİ', postponed: 'ERTELENDİ', cancelled: 'İPTAL'}[d.status] || '';
+      el.innerHTML =
+        '<section class="board">' +
+        '<div class="dhead"><span class="sub">' + esc(meta) + '</span>' +
+        '<button class="btn ghost" id="lref">Yenile</button><button class="btn ghost" id="lclose" title="Kapat (Esc)">✕ Kapat</button></div>' +
+        '<div class="sb">' + side(d.home, d.home_logo, true) +
+        '<div class="mid"><div class="score num">' + (d.hs || 0) + ' – ' + (d.as || 0) + '</div>' +
+        '<div class="clock">' + esc(st) + '</div></div>' +
+        side(d.away, d.away_logo, false) + '</div></section>' +
+        '<div class="hintbar idle">Basketbol maçı: sayı, faul ve periyotlar uygulamadan girilir (maç detayı › canlı giriş). Masada bu maç için olay girişi yok.</div>';
+      document.getElementById('lclose').onclick = closeLive;
+      document.getElementById('lref').onclick = function () { loadLive(); };
+      return;
+    }
     el.innerHTML =
       '<section class="board">' +
       '<div class="dhead"><span class="sub">' + esc(meta) + '</span>' +
@@ -2707,6 +2742,7 @@ button.tile:hover { border-color: #33476e; }
   function liveKey(e) {
     if (!state.liveId || !state.live || state.dlg) return false;
     var k = e.key.length === 1 ? e.key.toLocaleUpperCase('tr') : e.key;
+    if (isBasket(state.live) && k !== 'Escape') return false;
     if (k === 'Escape') {
       e.preventDefault();
       if (state.menu) { closeMenu(); return true; }

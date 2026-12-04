@@ -11,6 +11,10 @@ Onaylı gol kesitleri (match_highlights, YouTube aralığı) için:
      (Lig / N. Hafta / Maç).
 Pasif turnuvaların maçları taranmaz.
 
+Hızlı yol (fast_scan.py): maç biten yayın bilgisayara iner, goller oradan
+bulunur ve kesitler yerel dosyadan (beklemesiz) hazırlanır; YouTube'un
+~13 saatlik işleme beklemesi yaşanmaz. Tam yayın sonra Drive'a taşınır.
+
 Kullanım: goal_clips.py [--match <id>] [--limit N]
 Veritabanı: ~/.config/football_tournament/db.env (yazdırılmaz).
 Yükleme: admin.env'deki admin hesabıyla (clips deposuna yalnız admin yazar).
@@ -20,6 +24,7 @@ import datetime
 import glob
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -43,7 +48,12 @@ MAX_TRIES = 3
 PAUSE_SEC = 120  # kesitler arası bekleme (saniye)
 
 
+_SECRET = re.compile(r'postgres(?:ql)?://[^\s\'"]+')
+
+
 def log(*a):
+    # Bağlantı adresi (şifre içerir) hiçbir hata metninde loga düşmesin.
+    a = [_SECRET.sub('postgresql://***', str(x)) for x in a]
     print(datetime.datetime.now().strftime('%H:%M:%S'), *a, flush=True)
 
 
@@ -51,7 +61,10 @@ def psql(sql):
     with open(os.path.join(CFG, 'db.env')) as f:
         url = f.read().strip()
     out = subprocess.run(['psql', url, '-At', '-v', 'ON_ERROR_STOP=1', '-c', sql],
-                         capture_output=True, text=True, check=True)
+                         capture_output=True, text=True)
+    if out.returncode != 0:
+        # CalledProcessError komutu (adres + şifre) metnine koyar: yalnız psql hatası.
+        raise RuntimeError('psql: ' + (out.stderr or '').strip()[-400:])
     return out.stdout.strip()
 
 
@@ -127,7 +140,7 @@ with h as (
    where e.event_type = 'goal' and e.match_id in (select match_id from h)
 )
 select json_agg(json_build_object(
-  'id', h.id, 'match_id', h.match_id, 'video_id', h.video_id,
+  'id', h.id, 'match_id', h.match_id, 'video_id', h.video_id, 'tries', h.clip_tries,
   'start', h.start_sec, 'minute', h.minute, 'added', h.added_minute,
   'week', h.week, 'date', h.match_date,
   'league', l.name, 'league_logo', l.logo_url, 'league_id', h.league_id,
@@ -226,7 +239,7 @@ def story_overlay(c, out, logos, zoom=1.0):
 
     # Turnuva logosu + adı
     logo(logos['league'], W / 2, 90, 110, shadow=True)
-    ctext(152, (c['league'] or '').upper(), font('BarlowCondensed-ExtraBold.ttf', 34), GOLD)
+    ctext(152, tr_upper(c['league']), font('BarlowCondensed-ExtraBold.ttf', 34), GOLD)
 
     # Maç sonucu bandı: iki takımın renginde, çapraz bölünmüş; skor beyaz kartta.
     y0, y1 = 210, 520
@@ -244,7 +257,7 @@ def story_overlay(c, out, logos, zoom=1.0):
     d.line([(W / 2 + 60, y0), (W / 2 - 60, y1)], fill=(255, 255, 255, 120), width=4)
     logo(logos['home'], 200, y0 + 125, 170, shadow=True)
     logo(logos['away'], W - 200, y0 + 125, 170, shadow=True)
-    for name, cx in ((short(c['home']).upper(), 200), (short(c['away']).upper(), W - 200)):
+    for name, cx in ((tr_upper(short(c['home'])), 200), (tr_upper(short(c['away'])), W - 200)):
         size = 36
         while size > 22 and d.textlength(name, font=font('BarlowCondensed-ExtraBold.ttf', size)) > 330:
             size -= 2
@@ -266,7 +279,7 @@ def story_overlay(c, out, logos, zoom=1.0):
 
     # GOL! + dakika + golcü; asist varsa altında küçük satır (herkes aynı
     # hikâyeyi paylaşır, asist yapanın adı da görünür).
-    assist = (c.get('assist') or '').upper() if c.get('scorer') else ''
+    assist = tr_upper(c.get('assist')) if c.get('scorer') else ''
     minute = f"{c['minute']}+{c['added']}'" if c.get('added') else f"{c['minute']}'"
     ctext(1282, 'GOL!', font('BarlowCondensed-ExtraBoldItalic.ttf', 128), GOLD)
     who = f"{minute}  {c['scorer']}" if c.get('scorer') else f"{minute}  {short(c['team'])}"
@@ -375,7 +388,11 @@ FMT_HQ = 'bv*[height<=2160]+ba/b'
 # Bit hızı eski CRF 17 dosyalarından biraz düşük (görünür fark yok,
 # 2026-11-15 karşılaştırması: SSIM 0,98).
 HW_ENCODE = True
-HW_RATE = {'story': '8M', 'wide': '10M'}
+# 2026-12-01 (50+ turnuva planı, faz 2): yatay 720p 3 Mbps, hikâye 1080x1920
+# 4 Mbps; 20 sn'lik dosyalar ~20 MB'tan ~7-10 MB'a iner (telefonda fark
+# görünmez). Eski: story 8M, wide 10M, yatay 1080p.
+HW_RATE = {'story': '4M', 'wide': '3M'}
+WIDE_OUT = 'scale=1280:720:flags=lanczos,'
 
 
 def venc(kind, crf, preset):
@@ -400,6 +417,26 @@ def run_parallel(cmds):
         raise RuntimeError(' | '.join(errs))
 
 
+def check_video(path, what, min_sec=LENGTH * 0.6, min_bytes=300_000):
+    """Boş / görüntüsüz dosya yayına çıkmasın: süre ve boyut denetimi."""
+    if not os.path.exists(path):
+        raise RuntimeError(f'{what}: dosya oluşmadı')
+    size = os.path.getsize(path)
+    env = dict(os.environ, PATH=f"{BREW}:{os.environ.get('PATH', '')}")
+    r = subprocess.run([f'{BREW}/ffprobe', '-v', 'error', '-select_streams', 'v:0',
+                        '-show_entries', 'format=duration:stream=codec_type',
+                        '-of', 'json', path], capture_output=True, text=True, env=env)
+    try:
+        info = json.loads(r.stdout or '{}')
+        dur = float((info.get('format') or {}).get('duration') or 0)
+        has_video = bool(info.get('streams'))
+    except Exception:
+        dur, has_video = 0, False
+    if not has_video or dur < min_sec or size < min_bytes:
+        raise RuntimeError(f'{what}: bozuk video (görüntü {"var" if has_video else "yok"}, '
+                           f'{dur:.1f} sn, {size} bayt)')
+
+
 def make(c, tmp, fmt=FMT_HQ, crf='17', preset='slow', zoom=1.18):
     """zoom > 1: hikâyede maç görüntüsü yanlardan kırpılıp büyütülür.
 
@@ -407,6 +444,13 @@ def make(c, tmp, fmt=FMT_HQ, crf='17', preset='slow', zoom=1.18):
     s = max(0, int(c['start']) - LEAD)
     src = os.path.join(tmp, 'src.mp4')
     t0 = time.time()
+    local = fast_scan.local_source(c.get('video_id'))
+    if local:
+        # Hızlı yol: indirilmiş tam yayından (kesim saniyesi tam olsun diye
+        # donanımla yeniden kodlanır; asıl dönüştürme aşağıda).
+        run([f'{BREW}/ffmpeg', '-v', 'error', '-y', '-ss', str(s), '-i', local,
+             '-t', str(LENGTH), '-c:v', 'h264_videotoolbox', '-b:v', '25M',
+             '-c:a', 'aac', '-b:a', '192k', src])
     dl = [f'{BREW}/yt-dlp', '-q', '--no-warnings', '--no-playlist',
           '-f', fmt,
           '--download-sections', f'*{hms(s)}-{hms(s + LENGTH)}',
@@ -415,11 +459,13 @@ def make(c, tmp, fmt=FMT_HQ, crf='17', preset='slow', zoom=1.18):
     try:
         # Kesim noktası zorlanmadan (4K yeniden kodlanmaz); yayın kayıtlarında
         # kareler sık, başlangıç aynı kareye denk geliyor.
-        run(dl)
+        if not local:
+            run(dl)
     except Exception:
         if os.path.exists(src):
             os.remove(src)
         run(dl[:-3] + ['--force-keyframes-at-cuts'] + dl[-3:])
+    check_video(src, 'indirilen kesit')
     t1 = time.time()
     logos = {k: fetch(c.get(f'{k}_logo') if k != 'league' else c.get('league_logo'),
                       os.path.join(tmp, f'{k}.png'))
@@ -443,22 +489,51 @@ def make(c, tmp, fmt=FMT_HQ, crf='17', preset='slow', zoom=1.18):
     except Exception as e:
         log('sponsor sırası alınamadı:', str(e)[-120:])
     ov, ovw = os.path.join(tmp, 'story.png'), os.path.join(tmp, 'wide.png')
-    story_overlay(c, ov, logos, zoom)
-    wide_overlay(ovw)
+    ovf = os.path.join(tmp, 'wide_full.png')
+    style_b = c.get('style') == 'b'
+    if style_b:
+        # B (dikey) + Y2 (yatay); dekupe sezon ayarına göre (yoksa arma).
+        zoom = float(c.get('zoom') or 1)
+        logos['team'] = logos['away'] if c.get('side') == 'away' else logos['home']
+        use_cut = c.get('cut_moments') if c.get('kind') == 'moment' else c.get('cut_goals')
+        cut = fetch(c.get('cutout'), os.path.join(tmp, 'cutout.png')) \
+            if use_cut and c.get('cutout') else None
+        clip_b.story(c, ov, logos, cut, zoom)
+        clip_b.wide(c, ovw, ovf, logos, cut)
+    elif c.get('plain'):
+        # Önemli an: bant tasarımı henüz yok; hikâyede yazısız (boş katman).
+        Image.new('RGBA', (1080, 1920), (0, 0, 0, 0)).save(ov)
+    else:
+        story_overlay(c, ov, logos, zoom)
+    if not style_b:
+        wide_overlay(ovw)
+    story_y = '530+(740-h)/2' if style_b else ('(H-h)/2' if zoom == 1 else '545+(735-h)/2')
+    if style_b:
+        # Tam katman ilk saniyelerde görünür, sonra yarım saniyede söner.
+        fade = clip_b.WIDE_FULL_SEC - 0.5
+        wide_in = ['-i', ovw, '-loop', '1', '-t', str(LENGTH), '-i', ovf]
+        wide_fc = ('[0:v]scale=1920:1080:flags=lanczos[v];[v][1:v]overlay=0:0[v1];'
+                   f'[2:v]format=rgba,fade=t=out:st={fade}:d=0.5:alpha=1[f];'
+                   f'[v1][f]overlay=0:0:shortest=1,{WIDE_OUT}format=yuv420p[out]')
+    else:
+        wide_in = ['-i', ovw]
+        wide_fc = f'[0:v]scale=1920:1080:flags=lanczos[v];[v][1:v]overlay=0:0,{WIDE_OUT}format=yuv420p[out]'
     story, wide = os.path.join(tmp, 'story.mp4'), os.path.join(tmp, 'wide.mp4')
     t2 = time.time()
     run_parallel([[f'{BREW}/ffmpeg', '-v', 'error', '-y', '-i', src, '-i', ov, '-filter_complex',
          '[0:v]split[a][b];[a]scale=-2:1920,crop=1080:1920,gblur=sigma=40,eq=brightness=-0.18[bg];'
          f'[b]scale={round(1080 * zoom / 2) * 2}:-2:flags=lanczos,crop=1080:ih[fg];'
          # Büyütülen görüntü maç sonucu bandı (545) ile GOL! (1280) arasına.
-         f"[bg][fg]overlay=0:{'(H-h)/2' if zoom == 1 else '545+(735-h)/2'}[v];"
+         f"[bg][fg]overlay=0:{story_y}[v];"
          '[v][1:v]overlay=0:0,format=yuv420p[out]',
          '-map', '[out]', '-map', '0:a?', *venc('story', crf, preset),
          '-r', '30', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', story],
-        [f'{BREW}/ffmpeg', '-v', 'error', '-y', '-i', src, '-i', ovw, '-filter_complex',
-         '[0:v]scale=1920:1080:flags=lanczos[v];[v][1:v]overlay=0:0,format=yuv420p[out]',
+        [f'{BREW}/ffmpeg', '-v', 'error', '-y', '-i', src, *wide_in, '-filter_complex',
+         wide_fc,
          '-map', '[out]', '-map', '0:a?', *venc('wide', crf, preset),
          '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', wide]])
+    check_video(wide, 'yatay video')
+    check_video(story, 'hikâye videosu')
     c['_t'] = {'indirme': round(t1 - t0), 'hazirlik': round(t2 - t1),
                'donusturme': round(time.time() - t2)}
     return wide, story
@@ -696,19 +771,36 @@ def main():
     ap.add_argument('--match')
     ap.add_argument('--limit', type=int, default=8)
     args = ap.parse_args()
+    # Hızlı yol: maç biten yayınları indirip golleri bulur (bkz. fast_scan).
+    if not args.match:
+        try:
+            fast_scan.run_all()
+        except Exception as e:
+            log('hızlı yol:', str(e)[-300:])
     extra = f'and h.match_id = {q(args.match)}' if args.match else \
         "and h.created_at > now() - interval '21 days'"
-    raw = psql(QUERY.format(tries=MAX_TRIES, extra=extra, limit=args.limit))
+    # Yerel tam yayından hazırlananlar sınırsız ve beklemesiz; YouTube'dan
+    # inenler en çok --limit tane, aralarında bekleme.
+    raw = psql(QUERY.format(tries=MAX_TRIES, extra=extra, limit=max(args.limit, 60)))
     clips = json.loads(raw) if raw else []
+    clips.sort(key=lambda c: not fast_scan.local_source(c.get('video_id')))
+    remote = [c for c in clips if not fast_scan.local_source(c.get('video_id'))]
+    clips = [c for c in clips if fast_scan.local_source(c.get('video_id'))] + remote[:args.limit]
     if not clips:
         release()
+        moment_clips()
+        finish_streams()
         return
-    for i, c in enumerate(clips):
-        if i:
+    prev_remote = False
+    for c in clips:
+        is_remote = not fast_scan.local_source(c.get('video_id'))
+        if is_remote and prev_remote:
             # YouTube art arda indirmeleri bot sanıp engelleyebiliyor.
             time.sleep(PAUSE_SEC)
+        prev_remote = is_remote
         name = f"{c['minute']}' {c.get('scorer') or ''} · {short(c['home'])}-{short(c['away'])}"
         t_start = time.time()
+        apply_style(c)
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 wide, story = make(c, tmp)
@@ -731,22 +823,187 @@ def main():
             log('HATA:', name, msg)
             psql(f"update public.match_highlights set clip_tries = clip_tries + 1, "
                  f"clip_error = {q(msg)} where id = {q(c['id'])}")
+            if int(c.get('tries') or 0) + 1 >= MAX_TRIES:
+                fail_alert(c, name, msg)
         release()
+    moment_clips()
+    finish_streams()
+
+
+def apply_style(c):
+    """Sezon clip_style = 'b' ise B/Y2 için gereken bilgiler (dekupe, tür,
+    sezon ayarları) eklenir; 'classic' ise kayıt olduğu gibi kalır."""
+    try:
+        e = clip_b.enrich(psql, q, c['id'])
+    except Exception as ex:
+        log('tasarım bilgisi okunamadı:', str(ex)[-200:])
+        return
+    if e and e.get('style') == 'b':
+        c.update(e)
+
+
+def fail_alert(c, name, msg):
+    """Son deneme de başarısızsa adminlere hemen Telegram (gece de)."""
+    text = (f"⚠️ Gol videosu (MP4) hazırlanamadı\n{name}\n"
+            f"{MAX_TRIES} deneme de başarısız; video yayına açılmadı.\n"
+            f"Son hata: {msg[-200:]}")
+    try:
+        psql("select public.telegram_notify(array(select user_id from public.admins "
+             f"where user_id is not null), {q(text)})")
+        psql(f"update public.match_highlights set clip_alerted_at = now() where id = {q(c['id'])}")
+    except Exception as e:
+        log('hata uyarısı gönderilemedi:', str(e)[-200:])
+
+
+MOMENTS = """
+select coalesce(json_agg(x), '[]') from (
+  select k.id, k.match_id, k.video_id, k.start_sec as start, k.minute, k.clip_tries as tries,
+         m.league_id, k.moment_type
+    from public.key_moments k
+    join public.matches m on m.id = k.match_id
+   where (k.status = 'approved'
+          -- 2026-12-01: yüksek güvenli bekleyen anın MP4'ü onay beklemeden
+          -- (sorumlu onaylayınca hemen görünür; onaylanmazsa 7 günde silinir).
+          or (k.status = 'pending' and k.confidence = 'high'))
+     and k.clip_url is null and k.clip_tries < {tries}
+     and k.video_id !~ '^http'
+     and k.created_at > now() - interval '21 days'
+   order by (k.status = 'approved') desc, k.created_at desc
+   limit 20) x
+"""
+
+
+# Onaylanmamış önemli anların MP4'leri silinir (onaylılar kalır): reddedilen,
+# 7 günden eski bekleyen ya da yayını maçtan kaldırılmış an.
+CLEAN_MOMENTS = """
+select coalesce(json_agg(x), '[]') from (
+  select k.id, k.clip_url, k.story_url
+    from public.key_moments k
+   where k.status <> 'approved'
+     and (k.clip_url is not null or k.story_url is not null)
+     and (k.status = 'rejected'
+          or k.created_at < now() - interval '7 days'
+          or not exists (select 1 from public.match_media mm
+                          where mm.match_id = k.match_id
+                            and mm.url like '%' || k.video_id || '%'))
+   limit 50) x
+"""
+
+
+def delete_clips(urls):
+    """Depodaki MP4'leri siler (clips kovası, genel adresten anahtar)."""
+    mark = '/object/public/clips/'
+    # Yalnız önemli an dosyaları: bir an gol videosunu gösterebilir
+    # (goals/...); o dosya golde kullanılıyor, silinmez.
+    keys = [k for k in (u.split(mark, 1)[1] for u in urls if u and mark in u)
+            if k.startswith('moments/')]
+    if not keys:
+        return
+    req = urllib.request.Request(
+        f'{SUPABASE_URL}/storage/v1/object/clips', method='DELETE',
+        data=json.dumps({'prefixes': keys}).encode(),
+        headers={'apikey': anon_key(), 'Authorization': f'Bearer {admin_token()}',
+                 'Content-Type': 'application/json'})
+    urllib.request.urlopen(req).read()
+
+
+def clean_moment_clips():
+    try:
+        items = json.loads(psql(CLEAN_MOMENTS) or '[]')
+    except Exception as e:
+        log('önemli an temizliği okunamadı:', str(e)[-200:])
+        return
+    for c in items:
+        try:
+            delete_clips([c.get('clip_url'), c.get('story_url')])
+            psql("update public.key_moments set clip_url = null, story_url = null "
+                 f"where id = {q(c['id'])}")
+        except Exception as e:
+            log('önemli an MP4 silinemedi:', c['id'][:8], str(e)[-200:])
+    if items:
+        log('önemli an temizliği:', len(items), 'anın MP4\'ü silindi')
+
+
+def moment_clips(limit=4):
+    """Onaylı ve yüksek güvenli bekleyen önemli anların MP4'leri (yatay +
+    yazısız hikâye); doğrudan
+    key_moments.clip_url / story_url'e yazılır (bekleme alanı yok)."""
+    clean_moment_clips()
+    try:
+        items = json.loads(psql(MOMENTS.format(tries=MAX_TRIES)) or '[]')
+    except Exception as e:
+        log('önemli an listesi okunamadı:', str(e)[-200:])
+        return
+    local = [c for c in items if fast_scan.local_source(c.get('video_id'))]
+    remote = [c for c in items if not fast_scan.local_source(c.get('video_id'))]
+    for c in local + remote[:limit]:
+        c['plain'] = True
+        apply_style(c)
+        name = f"{c.get('minute') or '?'}' önemli an ({c.get('moment_type')})"
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                wide, story = make(c, tmp, zoom=1.0)
+                key = f"moments/{c['match_id']}/{c['id']}"
+                wide_url = upload(wide, f'{key}.mp4')
+                story_url = upload(story, f'{key}_story.mp4')
+            psql(f"update public.key_moments set clip_url = {q(wide_url)}, story_url = {q(story_url)}, "
+                 f"clip_error = null where id = {q(c['id'])}")
+            log('önemli an hazır:', name, f"[maç {c['match_id'][:8]}]")
+        except Exception as e:
+            msg = str(e)[-300:]
+            log('önemli an HATA:', name, msg)
+            psql(f"update public.key_moments set clip_tries = clip_tries + 1, clip_error = {q(msg)} "
+                 f"where id = {q(c['id'])}")
+
+
+def finish_streams():
+    try:
+        fast_scan.finish()
+    except Exception as e:
+        log('tam yayın temizliği:', str(e)[-300:])
+
+
+def notify_admins(text):
+    """Adminlere Telegram (sessiz saatte sessiz, bekletilmeden)."""
+    try:
+        psql("select public.telegram_notify(array(select user_id from public.admins "
+             f"where user_id is not null), {q(text)})")
+    except Exception as e:
+        log('Telegram gönderilemedi:', str(e)[-200:])
 
 
 def release():
     """Bütün golleri hazır (ya da 3 denemede hazırlanamamış) maçların
     MP4'lerini birlikte yayına açar."""
     try:
+        t0 = psql('select now()').strip()
         n = psql('select public.release_goal_clips()')
         if n and n.strip() not in ('', '0'):
             log('yayına açıldı:', n.strip(), 'gol videosu')
+            # Maç başına bildirim: "Feriköy - Aras: 2 gol videosu hazır ve yayında".
+            raw = psql(f"""
+select coalesce(json_agg(x), '[]') from (
+  select th.name as home, ta.name as away, count(*) as n
+    from public.match_highlights h
+    join public.matches m on m.id = h.match_id
+    join public.teams th on th.id = m.home_team_id
+    join public.teams ta on ta.id = m.away_team_id
+   where h.clip_released_at >= {q(t0)}::timestamptz
+   group by th.name, ta.name) x""")
+            for r in json.loads(raw or '[]'):
+                notify_admins(f"🎬 {r['home']} - {r['away']}\n{r['n']} gol videosu (MP4) hazır ve yayında.")
     except subprocess.CalledProcessError as e:
         # Komut satırında veritabanı adresi var; yalnız hata metni yazılır.
         log('yayına açılamadı:', (e.stderr or '').strip()[-300:])
     except Exception as e:
         log('yayına açılamadı:', type(e).__name__)
 
+
+# fast_scan bu modülü 'goal_clips' adıyla kullanır (betik olarak çalışırken
+# ikinci kopya yüklenmesin).
+sys.modules.setdefault('goal_clips', sys.modules[__name__])
+import fast_scan  # noqa: E402
+import clip_b  # noqa: E402
 
 if __name__ == '__main__':
     lock = os.path.join(tempfile.gettempdir(), 'ligmasasi_goal_clips.lock')

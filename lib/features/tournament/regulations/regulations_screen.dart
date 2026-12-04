@@ -1,8 +1,10 @@
+import 'package:football_tournament/core/services/season_category.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/widgets/app_list_row.dart';
 import '../../../core/services/active_tournament.dart';
 import '../../../core/services/app_session.dart';
 import '../../../core/services/app_settings.dart';
@@ -125,13 +127,14 @@ class RegulationsShortcut {
     try {
       final rows = await Supabase.instance.client
           .from('seasons')
-          .select('id, name, regulations')
+          .select('id, name, regulations, is_active')
           .eq('league_id', leagueId)
+          .isFilter('deleted_at', null)
           .order('is_active', ascending: false)
-          .order('start_date', ascending: false)
-          .limit(1);
+          .order('start_date', ascending: false);
       if (_leagueId != leagueId || rows.isEmpty) return;
-      final row = rows.first;
+      // Birden çok aktif sezon (yaş kategorisi): seçili kategori.
+      final row = SeasonCategory.preferActive(leagueId, rows);
       current.value = RegulationsRef(
         leagueId: leagueId,
         seasonId: row['id'].toString(),
@@ -342,20 +345,13 @@ class _RegulationsScreenState extends State<RegulationsScreen> {
       final t = l.trim();
       if (t.isNotEmpty) paragraphs.add(t);
     }
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: kAppListDivider)),
+      ),
       child: Material(
-        color: const Color(0xFF1E293B),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(
-            color: open
-                ? kAdminAccent.withValues(alpha: 0.55)
-                : Colors.white.withValues(alpha: 0.07),
-          ),
-        ),
+        color: open ? kAdminAccent.withValues(alpha: 0.06) : Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(14),
           onTap: () => setState(() => open ? _open.remove(i) : _open.add(i)),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(14, 12, 12, 12),

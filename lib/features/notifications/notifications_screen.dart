@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/push/push_card.dart';
 import '../../core/services/notification_center.dart';
 import '../../core/widgets/admin_page.dart';
+import '../../core/widgets/app_list_row.dart';
 import '../../core/widgets/app_name_band.dart';
 import 'notification_settings_screen.dart';
 import 'notification_router.dart';
@@ -112,12 +113,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       // En üstte: telefon bildirimleri kapalıysa açma kartı.
       body = ListView.separated(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 24),
+        padding: const EdgeInsets.only(bottom: kAppListBottomPad),
         itemCount: items.length + 1,
-        separatorBuilder: (_, i) => SizedBox(height: i == 0 ? 0 : 8),
+        separatorBuilder: (_, _) => const SizedBox.shrink(),
         itemBuilder: (_, i) => i == 0
             ? const Padding(
-                padding: EdgeInsets.only(bottom: 10),
+                padding: EdgeInsets.fromLTRB(14, 12, 14, 0),
                 child: PushCard(
                   showSettingsLink: false,
                   onlyWhenActionable: true,
@@ -202,94 +203,79 @@ class _Tile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (icon, color) = _look(item.kind);
-    return Material(
-      color: item.unread ? const Color(0xFF1F3A3A) : const Color(0xFF1E293B),
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: item.unread
-                  ? kAdminAccent.withValues(alpha: 0.45)
-                  : Colors.white.withValues(alpha: 0.06),
+    return AppListBlock(
+      highlight: item.unread ? kAdminAccent.withValues(alpha: 0.08) : null,
+      onTap: onTap,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.18),
+              borderRadius: BorderRadius.circular(10),
             ),
+            child: Icon(icon, color: color, size: 22),
           ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: color.withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(icon, color: color, size: 22),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            item.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 15,
-                              fontWeight: item.unread
-                                  ? FontWeight.w800
-                                  : FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          _when(item.createdAt),
-                          style: const TextStyle(
-                            color: Colors.white38,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                    if (item.body.isNotEmpty) ...[
-                      const SizedBox(height: 3),
-                      Text(
-                        item.body,
-                        maxLines: 3,
+                    Expanded(
+                      child: Text(
+                        item.title,
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white70,
-                          fontSize: 13.5,
-                          height: 1.3,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 15,
+                          fontWeight: item.unread
+                              ? FontWeight.w800
+                              : FontWeight.w700,
                         ),
                       ),
-                    ],
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      _when(item.createdAt),
+                      style: const TextStyle(
+                        color: Colors.white38,
+                        fontSize: 12,
+                      ),
+                    ),
                   ],
                 ),
-              ),
-              if (item.unread)
-                Container(
-                  width: 8,
-                  height: 8,
-                  margin: const EdgeInsets.only(left: 8, top: 6),
-                  decoration: BoxDecoration(
-                    color: kAdminAccent,
-                    shape: BoxShape.circle,
+                if (item.body.isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    item.body,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 13.5,
+                      height: 1.3,
+                    ),
                   ),
-                ),
-            ],
+                ],
+              ],
+            ),
           ),
-        ),
+          if (item.unread)
+            Container(
+              width: 8,
+              height: 8,
+              margin: const EdgeInsets.only(left: 8, top: 6),
+              decoration: BoxDecoration(
+                color: kAdminAccent,
+                shape: BoxShape.circle,
+              ),
+            ),
+        ],
       ),
     );
   }

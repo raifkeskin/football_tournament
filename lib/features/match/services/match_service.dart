@@ -147,6 +147,10 @@ class SupabaseMatchService implements IMatchService {
 
     /// true: tarih ve saat silinir (ertelendi, yeni tarih belirlenmedi).
     bool clearDate = false,
+
+    /// Erteleme nedeni (not 38); erteleme dışında durumlarda temizlenir.
+    String? postponeReason,
+    String? postponeNote,
   }) async {
     final rows = await _supabase
         .from('matches')
@@ -155,6 +159,15 @@ class SupabaseMatchService implements IMatchService {
           'is_completed': false,
           if (clearDate) ...{'match_date': null, 'match_time': null}
           else ...{'match_date': ?matchDate, 'match_time': ?matchTime},
+          // Ertelemede neden verildiyse yazılır, verilmediyse (yeni tarih
+          // vb.) korunur; başka duruma geçince temizlenir.
+          if (status != MatchStatus.postponed) ...{
+            'postpone_reason': null,
+            'postpone_note': null,
+          } else if (postponeReason != null) ...{
+            'postpone_reason': postponeReason,
+            'postpone_note': postponeNote,
+          },
         })
         .eq('id', matchId)
         .select('id');

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/constants/app_constants.dart';
 import '../../core/services/error_reporter.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
@@ -20,50 +21,62 @@ const _kinds = <(String, String)>[
   ('diger', 'Diğer'),
 ];
 
-const _extras = <(String, IconData, String, String)>[
+/// Pakete zaten dahil olanlar (seçilmez, bilgi).
+const _included = <(IconData, String)>[
+  (Icons.upload_file_rounded, 'Kurulum: takım ve oyuncu listelerini biz gireriz'),
+  (Icons.casino_outlined, 'Canlı kura'),
+  (Icons.photo_camera_outlined, 'Instagram maç günü ve skor görselleri'),
+];
+
+/// Ayrı teklif istenebilen ek hizmetler: anahtar, ikon, ad, açıklama.
+const _services = <(String, IconData, String, String)>[
   (
-    'setup',
-    Icons.upload_file_rounded,
-    'Kurulumu siz yapın',
-    'Takım ve oyuncu listelerini biz gireriz',
+    'live',
+    Icons.videocam_outlined,
+    'Maç canlı yayını',
+    'Kameraman + YouTube / Instagram yayını',
   ),
   (
-    'live_draw',
-    Icons.casino_outlined,
-    'Canlı kura',
-    'Grupları uygulamada canlı çekeriz',
-  ),
-  (
-    'instagram',
-    Icons.photo_camera_outlined,
-    'Instagram paylaşımları',
-    'Maç günü ve skor görselleri',
+    'photo',
+    Icons.camera_alt_outlined,
+    'Maç fotoğrafçısı',
+    'Maç fotoğrafları uygulamaya yüklenir',
   ),
 ];
 
-/// Tahmini maç sayısı: gruplar tek / çift devre; eleme varsa takımların
-/// yarısına kadar en büyük 2'nin kuvveti kadar takımla tek maç eleme.
-int estimateMatches({
+/// Tahmini maç sayısı (lig + eleme).
+class MatchEstimate {
+  const MatchEstimate(this.league, this.knockout);
+
+  final int league;
+  final int knockout;
+
+  int get total => league + knockout;
+}
+
+/// Lig: gruplar tek / çift devre. Eleme: [koTeams] takımla tek maç ya da
+/// rövanşlı (final tek maç); üçüncülük maçı isteğe bağlı.
+MatchEstimate estimateMatches({
   required int teams,
   required int groups,
   required bool doubleRound,
-  required bool knockout,
+  required int koTeams,
+  required bool koDouble,
+  required bool thirdPlace,
 }) {
   final g = groups.clamp(1, teams);
-  var total = 0;
+  var league = 0;
   for (var i = 0; i < g; i++) {
     final size = teams ~/ g + (i < teams % g ? 1 : 0);
-    total += size * (size - 1) ~/ 2;
+    league += size * (size - 1) ~/ 2;
   }
-  if (doubleRound) total *= 2;
-  if (knockout && teams >= 4) {
-    var bracket = 2;
-    while (bracket * 2 <= teams ~/ 2) {
-      bracket *= 2;
-    }
-    total += bracket - 1;
+  if (doubleRound) league *= 2;
+  var ko = 0;
+  if (koTeams >= 2) {
+    ko = koDouble ? (koTeams - 2) * 2 + 1 : koTeams - 1;
+    if (thirdPlace && koTeams >= 4) ko += 1;
   }
-  return total;
+  return MatchEstimate(league, ko);
 }
 
 class TournamentRequestIntroScreen extends StatelessWidget {
@@ -407,7 +420,7 @@ class TournamentRequestFormScreen extends StatefulWidget {
 
 class _TournamentRequestFormScreenState
     extends State<TournamentRequestFormScreen> {
-  static const _steps = ['Turnuva', 'Format', 'Ek istek', 'İletişim'];
+  static const _steps = ['Turnuva', 'Format', 'Ek hizmet', 'İletişim'];
 
   int _step = 0;
   bool _busy = false;
@@ -415,17 +428,24 @@ class _TournamentRequestFormScreenState
 
   bool _infoOnly = false;
   final _name = TextEditingController();
-  final _city = TextEditingController();
+  String? _province;
+  final _district = TextEditingController();
   final _start = TextEditingController();
   String? _kind;
+  String? _live;
 
   int _teams = 8;
   int _groups = 1;
   bool _double = false;
   bool _knockout = false;
+  int _koTeams = 4;
+  int _koPerGroup = 2;
+  bool _koDouble = false;
+  bool _thirdPlace = false;
   String _format = '7+1';
 
-  final Set<String> _extrasOn = {};
+  /// Ek hizmet → kapsam ('all' | 'knockout' | 'talk'); yoksa istenmedi.
+  final Map<String, String> _servicesOn = {};
 
   final _contact = TextEditingController();
   final _phone = TextEditingController();
@@ -434,18 +454,50 @@ class _TournamentRequestFormScreenState
 
   @override
   void dispose() {
-    for (final c in [_name, _city, _start, _contact, _phone, _org, _note]) {
+    for (final c in [_name, _district, _start, _contact, _phone, _org, _note]) {
       c.dispose();
     }
     super.dispose();
   }
 
-  int get _est => estimateMatches(
+  /// Grup sayısına göre en küçük grubun takım sayısı.
+  int get _minGroupSize => _teams ~/ _groups;
+
+  /// Gruplu turnuvada "her gruptan" seçenekleri (1 / 2 / 4).
+  List<int> get _perGroupOptions => [
+    for (final p in const [1, 2, 4])
+      if (p < _minGroupSize && _groups * p >= 2) p,
+  ];
+
+  /// Tek ligde elemeye kalan takım seçenekleri.
+  List<int> get _koTeamOptions => [
+    for (final n in const [2, 4, 8, 16])
+      if (n < _teams) n,
+  ];
+
+  /// Elemeye kalan toplam takım (eleme yoksa 0).
+  int get _koTotal {
+    if (!_knockout) return 0;
+    if (_groups > 1) {
+      final opts = _perGroupOptions;
+      final p = opts.contains(_koPerGroup)
+          ? _koPerGroup
+          : (opts.isEmpty ? 1 : opts.last);
+      return _groups * p;
+    }
+    return _koTeamOptions.contains(_koTeams) ? _koTeams : 2;
+  }
+
+  MatchEstimate get _estimate => estimateMatches(
     teams: _teams,
     groups: _groups,
     doubleRound: _double,
-    knockout: _knockout,
+    koTeams: _koTotal,
+    koDouble: _koDouble,
+    thirdPlace: _thirdPlace,
   );
+
+  int get _est => _estimate.total;
 
   String? _validateStep() {
     if (_step == 0 && _kind == null) return 'Turnuva türünü seçin.';
@@ -492,7 +544,7 @@ class _TournamentRequestFormScreenState
         params: {
           'p_info_only': _infoOnly,
           'p_name': _infoOnly ? null : _name.text,
-          'p_city': _infoOnly ? null : _city.text,
+          'p_city': _infoOnly ? null : _province,
           'p_start_hint': _infoOnly ? null : _start.text,
           'p_kind': _kind,
           'p_team_count': _teams,
@@ -501,13 +553,22 @@ class _TournamentRequestFormScreenState
           'p_knockout': _knockout,
           'p_players_format': _format,
           'p_est_matches': _est,
-          'p_extras': _extrasOn.toList(),
+          'p_extras': const <String>[],
           'p_contact_name': _contact.text,
           'p_phone': normalizePhoneToRaw10(_phone.text),
           'p_organization': _org.text,
           'p_note': _note.text,
           'p_platform': ErrorReporter.platform,
           'p_app_version': ErrorReporter.version,
+          'p_district': _infoOnly ? null : _district.text,
+          'p_live_stream': _infoOnly ? null : _live,
+          'p_ko_teams': _knockout ? _koTotal : null,
+          'p_ko_per_group': _knockout && _groups > 1
+              ? _koTotal ~/ _groups
+              : null,
+          'p_ko_double': _knockout && _koTotal > 2 ? _koDouble : null,
+          'p_third_place': _knockout && _koTotal >= 4 ? _thirdPlace : null,
+          'p_services': _servicesOn.isEmpty ? null : _servicesOn,
         },
       );
       if (!mounted) return;
@@ -696,11 +757,19 @@ class _TournamentRequestFormScreenState
               controller: _name,
               hint: 'Örn. Kadıköy Masterlar Kupası',
             ),
-            _textRow(
+            AdminSelectRow(
               icon: Icons.place_outlined,
-              label: 'Şehir / ilçe · isteğe bağlı',
-              controller: _city,
-              maxLength: 80,
+              label: 'İl · isteğe bağlı',
+              value: _province,
+              placeholder: 'İl seçin',
+              onTap: _pickProvince,
+              onClear: () => setState(() => _province = null),
+            ),
+            _textRow(
+              icon: Icons.signpost_outlined,
+              label: 'İlçe · isteğe bağlı',
+              controller: _district,
+              maxLength: 60,
             ),
             _textRow(
               icon: Icons.event_outlined,
@@ -720,10 +789,36 @@ class _TournamentRequestFormScreenState
         onChanged: (v) => setState(() {
           _kind = v;
           _error = null;
+          // Halı sahada en çok 7+1 (8 kişi) oynanır.
+          if (v == 'halisaha' && _format == '11') _format = '7+1';
         }),
       ),
     ),
+    if (!_infoOnly)
+      AdminFormSection(
+        title: 'Turnuvanız canlı yayınlanıyor mu? · isteğe bağlı',
+        child: _Choices<String>(
+          options: const [
+            ('yes', 'Evet'),
+            ('planned', 'Planlıyoruz'),
+            ('no', 'Hayır'),
+          ],
+          value: _live,
+          onChanged: (v) => setState(() => _live = _live == v ? null : v),
+        ),
+      ),
   ];
+
+  Future<void> _pickProvince() async {
+    final picked = await showAdminOptionPicker<String>(
+      context: context,
+      title: 'İl Seçin',
+      items: sortedProvinces(AppConstants.turkeyCities),
+      labelBuilder: (c) => c,
+      selected: _province,
+    );
+    if (picked != null && mounted) setState(() => _province = picked);
+  }
 
   List<Widget> _stepFormat() => [
     AdminFormSection(
@@ -760,21 +855,64 @@ class _TournamentRequestFormScreenState
       ),
     ),
     AdminFormSection(
-      title: 'Lig sonrası eleme / kupa',
+      title: 'Lig sonrası eleme maçları olacak mı?',
       child: _Choices<bool>(
         options: const [(false, 'Yok'), (true, 'Var')],
         value: _knockout,
         onChanged: (v) => setState(() => _knockout = v),
       ),
     ),
+    if (_knockout && _groups > 1 && _perGroupOptions.isNotEmpty)
+      AdminFormSection(
+        title: 'Her gruptan kaç takım çıkar?',
+        child: _Choices<int>(
+          options: [
+            for (final p in _perGroupOptions)
+              (p, 'İlk $p · ${knockoutRoundsLabel(_groups * p)}'),
+          ],
+          value: _koTotal ~/ _groups,
+          onChanged: (v) => setState(() => _koPerGroup = v),
+        ),
+      ),
+    if (_knockout && _groups == 1)
+      AdminFormSection(
+        title: 'Elemeye kaç takım kalır?',
+        child: _Choices<int>(
+          options: [
+            for (final n in _koTeamOptions)
+              (n, '$n takım · ${knockoutRoundsLabel(n)}'),
+          ],
+          value: _koTotal,
+          onChanged: (v) => setState(() => _koTeams = v),
+        ),
+      ),
+    if (_knockout && _koTotal > 2)
+      AdminFormSection(
+        title: 'Eleme maçları',
+        child: _Choices<bool>(
+          options: const [
+            (false, 'Tek maç'),
+            (true, 'Rövanşlı (final tek maç)'),
+          ],
+          value: _koDouble,
+          onChanged: (v) => setState(() => _koDouble = v),
+        ),
+      ),
+    if (_knockout && _koTotal >= 4)
+      AdminFormSection(
+        title: 'Üçüncülük maçı',
+        child: _Choices<bool>(
+          options: const [(false, 'Yok'), (true, 'Var')],
+          value: _thirdPlace,
+          onChanged: (v) => setState(() => _thirdPlace = v),
+        ),
+      ),
     AdminFormSection(
       title: 'Kaç kişilik',
       child: _Choices<String>(
-        options: const [
-          ('5+1', '5+1'),
-          ('6+1', '6+1'),
-          ('7+1', '7+1'),
-          ('11', '11'),
+        options: [
+          for (final f in kPlayersFormats)
+            if (f != '11' || _kind != 'halisaha') (f, playersFormatLabel(f)),
         ],
         value: _format,
         onChanged: (v) => setState(() => _format = v),
@@ -784,7 +922,10 @@ class _TournamentRequestFormScreenState
       children: [
         AdminFieldRow(
           icon: Icons.calculate_outlined,
-          label: 'Tahmini maç sayısı',
+          label: _knockout
+              ? 'Tahmini maç sayısı · lig ${_estimate.league} + eleme '
+                    '${_estimate.knockout}'
+              : 'Tahmini maç sayısı',
           child: Text(
             '$_est maç',
             style: const TextStyle(
@@ -801,14 +942,39 @@ class _TournamentRequestFormScreenState
 
   List<Widget> _stepExtras() => [
     AdminFormSection(
-      title: 'Ek istekler · isteğe bağlı',
+      title: 'Pakete dahil',
       child: AdminFieldGroup(
         children: [
-          for (final e in _extras)
+          for (final e in _included)
+            ListTile(
+              leading: Icon(e.$1, color: kAdminAccent),
+              trailing: const Icon(
+                Icons.check_rounded,
+                color: Color(0xFF22C55E),
+              ),
+              title: Text(
+                e.$2,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+    AdminFormSection(
+      title: 'Ek hizmet teklifi iste · isteğe bağlı',
+      child: AdminFieldGroup(
+        children: [
+          for (final e in _services) ...[
             CheckboxListTile(
-              value: _extrasOn.contains(e.$1),
+              value: _servicesOn.containsKey(e.$1),
               onChanged: (v) => setState(
-                () => v == true ? _extrasOn.add(e.$1) : _extrasOn.remove(e.$1),
+                () => v == true
+                    ? _servicesOn[e.$1] = 'all'
+                    : _servicesOn.remove(e.$1),
               ),
               activeColor: kAdminAccent,
               secondary: Icon(e.$2, color: kAdminAccent),
@@ -824,12 +990,26 @@ class _TournamentRequestFormScreenState
                 style: const TextStyle(color: Colors.white54, fontSize: 12.5),
               ),
             ),
+            if (_servicesOn.containsKey(e.$1))
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                child: _Choices<String>(
+                  options: [
+                    ('all', 'Tüm maçlar'),
+                    if (_knockout) ('knockout', 'Yalnız eleme maçları'),
+                    ('talk', 'Görüşelim'),
+                  ],
+                  value: _servicesOn[e.$1],
+                  onChanged: (v) => setState(() => _servicesOn[e.$1] = v),
+                ),
+              ),
+          ],
         ],
       ),
     ),
     const Text(
-      'Bu form yalnızca talep toplamak içindir, herhangi bir ödeme alınmaz. '
-      'Sorunuz varsa İletişim adımındaki açıklama alanına yazabilirsiniz.',
+      'Ek hizmetler için ayrı teklif gönderilir, ana teklifi etkilemez. '
+      'Bu form yalnızca talep toplamak içindir, herhangi bir ödeme alınmaz.',
       textAlign: TextAlign.center,
       style: TextStyle(color: Colors.white54, fontSize: 12.5),
     ),

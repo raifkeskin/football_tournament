@@ -12,7 +12,11 @@ import '../../core/utils/team_name.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
 import '../sponsors/sponsor.dart';
+import 'kapisma/kapisma_posters.dart';
+import 'kapisma/kapisma_service.dart';
+import 'match_duo_posters.dart';
 import 'poster_background.dart';
+import 'poster_design_dropdown.dart';
 import 'poster_share.dart';
 import 'standings_poster_designs.dart' show PosterSponsorBand;
 import 'standings_poster_picker.dart' show PosterSponsorField;
@@ -97,7 +101,11 @@ class MatchPosterInfo {
     required this.timeText,
     this.homeManager,
     this.awayManager,
+    this.longDateText = '',
   });
+
+  /// "22 Kasım Pazar" (iki fotoğraflı afişler).
+  final String longDateText;
 
   final PosterManager? homeManager;
   final PosterManager? awayManager;
@@ -793,11 +801,7 @@ class JerseysPoster extends StatelessWidget {
 
 /// Çapraz: zemin iki takımın rengine çapraz bölünür, büyük armalar.
 class SplitPoster extends StatelessWidget {
-  const SplitPoster({
-    super.key,
-    required this.info,
-    this.sponsors = const [],
-  });
+  const SplitPoster({super.key, required this.info, this.sponsors = const []});
 
   final MatchPosterInfo info;
 
@@ -833,8 +837,7 @@ class SplitPoster extends StatelessWidget {
       builder: (context, box) {
         final spH = PosterSponsorBand.heightOf(st, sponsors);
         final band =
-            st.pick(140.0, 104.0) +
-            (spH > 0 ? spH + st.pick(14.0, 10.0) : 0);
+            st.pick(140.0, 104.0) + (spH > 0 ? spH + st.pick(14.0, 10.0) : 0);
         return Stack(
           fit: StackFit.expand,
           children: [
@@ -1493,7 +1496,31 @@ Future<void> showMatchPosterShare({
   /// Turnuvanın sponsorları: Sorumlular dışındaki tasarımlarda beyaz bantta
   /// (varsayılan hepsi seçili; pencerede seçilir).
   List<Sponsor> sponsors = const [],
+
+  /// Verilirse "Çapraz" bu afişle çizilir (Haftanın Maçları çerçevesi);
+  /// yoksa eski Çapraz ([SplitPoster]).
+  Widget Function(List<Sponsor> sponsors)? cross,
+
+  /// Verilirse yeni pencere: tasarım açılır listede (küçük önizlemeli) ve
+  /// iki fotoğraflı tasarımlar (Üst / Alt: takım fotoğrafları, Çapraz
+  /// Bölünme: tekli fotoğraflar).
+  MatchDuoChoices? duo,
 }) async {
+  if (duo != null && designsEnabled) {
+    await _showMatchDayDialog(
+      context: context,
+      info: info,
+      classic: classic,
+      cross: cross,
+      fileSlug: fileSlug,
+      leagueId: leagueId,
+      imageUrls: imageUrls,
+      managersEnabled: managersEnabled,
+      sponsors: sponsors,
+      duo: duo,
+    );
+    return;
+  }
   // Sponsor seçimi tasarım değişse de korunur.
   final sponsorSel = ValueNotifier<Set<String>>({
     for (final s in sponsors) s.id,
@@ -1559,6 +1586,7 @@ Future<void> showMatchPosterShare({
                       info: info,
                       sponsors: sp,
                     ),
+                    MatchPosterDesign.split when cross != null => cross(sp),
                     MatchPosterDesign.split => SplitPoster(
                       info: info,
                       sponsors: sp,
@@ -1620,6 +1648,7 @@ Future<void> showMatchPosterShare({
         builder: (_) => _DesignPickerDialog(
           info: info,
           classic: classic(const []),
+          cross: cross?.call(const []),
           leagueId: leagueId,
           selected: selected,
           managersEnabled: managersEnabled,
@@ -1668,11 +1697,15 @@ class _DesignPickerDialog extends StatefulWidget {
     required this.classic,
     required this.leagueId,
     required this.selected,
+    this.cross,
     this.managersEnabled = false,
   });
 
   final MatchPosterInfo info;
   final Widget classic;
+
+  /// Yeni Çapraz afiş (yoksa eski [SplitPoster]).
+  final Widget? cross;
   final String leagueId;
   final MatchPosterDesign selected;
 
@@ -1692,7 +1725,7 @@ class _DesignPickerDialogState extends State<_DesignPickerDialog> {
   Widget _poster(MatchPosterDesign d) => switch (d) {
     MatchPosterDesign.classic => widget.classic,
     MatchPosterDesign.jerseys => JerseysPoster(info: widget.info),
-    MatchPosterDesign.split => SplitPoster(info: widget.info),
+    MatchPosterDesign.split => widget.cross ?? SplitPoster(info: widget.info),
     MatchPosterDesign.team => TeamDayPoster(
       info: widget.info,
       homeSide: true,
@@ -1777,7 +1810,10 @@ class _DesignPickerDialogState extends State<_DesignPickerDialog> {
                               ),
                             ),
                             Text(
-                              d.subtitle,
+                              d == MatchPosterDesign.split &&
+                                      widget.cross != null
+                                  ? 'Turnuva renkleri'
+                                  : d.subtitle,
                               style: const TextStyle(
                                 color: Colors.white60,
                                 fontSize: 11.5,
@@ -2025,4 +2061,240 @@ class _TrUpperFormatter extends TextInputFormatter {
     TextEditingValue oldValue,
     TextEditingValue newValue,
   ) => newValue.copyWith(text: newValue.text.trUpper);
+}
+
+// ------------------------------------------------------------------ yeni pencere
+
+/// İki fotoğraflı tasarımların hazır fotoğrafları (uygulamadan).
+class MatchDuoChoices {
+  const MatchDuoChoices({
+    this.teamHome = const [],
+    this.teamAway = const [],
+    this.soloHome = const [],
+    this.soloAway = const [],
+    this.kapisma,
+    this.seasonId,
+    this.homeTeamId,
+    this.awayTeamId,
+  });
+
+  /// "Uygulamadan Seç" penceresi için (maç fotoğrafları bu sezondan,
+  /// satırın takımına göre).
+  final String? seasonId;
+  final String? homeTeamId;
+  final String? awayTeamId;
+
+  /// Kapışma afişinin kişileri (sorumlular + fotoğraflı oyuncular) ve
+  /// hazır kafa kafaya görselleri; yetki yoksa null.
+  final KapismaData? kapisma;
+
+  /// Takım fotoğrafları, en yeni maçınki başta.
+  final List<DuoPhotoChoice> teamHome;
+  final List<DuoPhotoChoice> teamAway;
+
+  /// Tekli: takım sorumlusu ve fotoğraflı oyuncular.
+  final List<DuoPhotoChoice> soloHome;
+  final List<DuoPhotoChoice> soloAway;
+}
+
+enum _DayDesign {
+  classic('Klasik', 'Turnuva zemini', false),
+  cross('Çapraz', 'Turnuva renkleri', false),
+  jerseys('Formalar', 'İki takımın forması', false),
+  team('Takım', 'Tek takım + slogan', false),
+  managers('Sorumlular', 'İki takım sorumlusu', false),
+  stack('Üst / Alt', 'İki takım fotoğrafı', true),
+  split('Çapraz Bölünme', 'İki tekli fotoğraf', true),
+  devRandevu('Dev Randevu', 'Kafa kafaya ya da dekupe', true);
+
+  bool get isKapisma => this == devRandevu;
+
+  const _DayDesign(this.label, this.subtitle, this.photo);
+
+  final String label;
+  final String subtitle;
+  final bool photo;
+}
+
+const _kPrefDayDesign = 'match_day_poster_design';
+
+/// Maç öncesi afiş penceresi (yeni): tek önizleme; Tasarım açılır listede
+/// küçük önizlemelerle; seçili tasarıma göre sponsor, takım + slogan ya da
+/// iki fotoğraf satırı.
+Future<void> _showMatchDayDialog({
+  required BuildContext context,
+  required MatchPosterInfo info,
+  required Widget Function(List<Sponsor> sponsors) classic,
+  required Widget Function(List<Sponsor> sponsors)? cross,
+  required String fileSlug,
+  required String leagueId,
+  required List<String> imageUrls,
+  required bool managersEnabled,
+  required List<Sponsor> sponsors,
+  required MatchDuoChoices duo,
+}) async {
+  var initial = _DayDesign.cross;
+  try {
+    final p = await SharedPreferences.getInstance();
+    final v = p.getString(_kPrefDayDesign);
+    initial = _DayDesign.values.firstWhere(
+      (e) => e.name == v,
+      orElse: () => _DayDesign.cross,
+    );
+  } catch (_) {}
+  if (initial == _DayDesign.managers && !managersEnabled) {
+    initial = _DayDesign.cross;
+  }
+  // Kapışma: görsel hazırlayabilen (maçı paylaşabilen) ve iki takımdan en
+  // az birinde fotoğraflı kişi olan.
+  final kap = duo.kapisma;
+  final kapPick = kap != null && kap.canMake && !kap.isEmpty
+      ? KapismaPick(kap)
+      : null;
+  if (initial.isKapisma && kapPick == null) initial = _DayDesign.cross;
+  final slogan = await _savedSlogan(info.home);
+  if (!context.mounted) return;
+
+  final design = ValueNotifier(initial);
+  final sponsorSel = ValueNotifier<Set<String>>({
+    for (final s in sponsors) s.id,
+  });
+  final teamPick = ValueNotifier<({bool home, String slogan})>((
+    home: true,
+    slogan: slogan,
+  ));
+  final teamPhotos = DuoPhotos(
+    homeChoices: duo.teamHome,
+    awayChoices: duo.teamAway,
+  );
+  final soloPhotos = DuoPhotos(
+    homeChoices: duo.soloHome,
+    awayChoices: duo.soloAway,
+  );
+  List<Sponsor> visible() => [
+    for (final s in sponsors)
+      if (sponsorSel.value.contains(s.id)) s,
+  ];
+
+  Widget build(_DayDesign d, List<Sponsor> sp) => switch (d) {
+    _DayDesign.classic => classic(sp),
+    _DayDesign.cross =>
+      cross?.call(sp) ?? SplitPoster(info: info, sponsors: sp),
+    _DayDesign.jerseys => JerseysPoster(info: info, sponsors: sp),
+    _DayDesign.team => TeamDayPoster(
+      info: info,
+      homeSide: teamPick.value.home,
+      slogan: teamPick.value.slogan,
+      sponsors: sp,
+    ),
+    _DayDesign.managers => ManagersPoster(info: info),
+    _DayDesign.stack => DuoStackPoster(info: info, photos: teamPhotos),
+    _DayDesign.split => DuoSplitPoster(info: info, photos: soloPhotos),
+    _DayDesign.devRandevu => DevRandevuPoster(info: info, pick: kapPick!),
+  };
+
+  Widget sponsorRow() => sponsors.isEmpty
+      ? const SizedBox.shrink()
+      : Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: PosterControlRow(
+            label: 'Sponsorlar',
+            child: PosterSponsorField(
+              selected: sponsorSel,
+              onChanged: (v) => sponsorSel.value = v,
+              sponsors: sponsors,
+            ),
+          ),
+        );
+
+  final designs = [
+    for (final d in _DayDesign.values)
+      if ((d != _DayDesign.managers || managersEnabled) &&
+          (!d.isKapisma || kapPick != null))
+        d,
+  ];
+  try {
+    await showPosterPreview(
+      context: context,
+      title: 'Maç Afişini Paylaş',
+      fileName: 'mac_$fileSlug',
+      fileNameOf: () => design.value == _DayDesign.classic
+          ? 'mac_$fileSlug'
+          : 'mac_${design.value.name}_$fileSlug',
+      imageUrls: [
+        info.leagueLogo,
+        info.home.logo,
+        info.away.logo,
+        ...imageUrls,
+        for (final s in sponsors)
+          if (s.logoUrl.trim().isNotEmpty) s.logoUrl,
+        ...teamPhotos.firstUrls,
+        ...soloPhotos.firstUrls,
+        ...?kapPick?.firstUrls,
+        for (final m in [info.homeManager, info.awayManager])
+          if (managersEnabled && (m?.photo ?? '').trim().isNotEmpty)
+            SupabaseImageUploadService.hdUrl(m!.photo),
+      ],
+      leagueId: leagueId,
+      seasonId: duo.seasonId,
+      kind: PosterKind.match,
+      formats: const [PosterFormat.post, PosterFormat.story],
+      controls: PosterDesignDropdown<_DayDesign>(
+        value: design,
+        onChanged: (d) {
+          SharedPreferences.getInstance()
+              .then((p) => p.setString(_kPrefDayDesign, d.name))
+              .catchError((_) => true);
+        },
+        items: [
+          for (final d in designs)
+            PosterDesignItem(
+              value: d,
+              label: d.label,
+              subtitle: d.subtitle,
+              photo: d.photo,
+              thumb: () => build(d, const []),
+            ),
+        ],
+        whenClosed: (d) => switch (d) {
+          _DayDesign.managers => const SizedBox.shrink(),
+          _DayDesign.devRandevu => KapismaControls(pick: kapPick!, info: info),
+          _DayDesign.stack => DuoPhotoControls(
+            photos: teamPhotos,
+            info: info,
+            emptyText: 'Takım fotoğrafı yok',
+            duo: duo,
+            leagueId: leagueId,
+          ),
+          _DayDesign.split => DuoPhotoControls(
+            photos: soloPhotos,
+            info: info,
+            emptyText: 'Fotoğraflı oyuncu yok',
+            duo: duo,
+            leagueId: leagueId,
+          ),
+          _DayDesign.team => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: 8),
+              _TeamPosterControls(info: info, pick: teamPick),
+              sponsorRow(),
+            ],
+          ),
+          _ => sponsorRow(),
+        },
+      ),
+      poster: ListenableBuilder(
+        listenable: Listenable.merge([design, sponsorSel, teamPick]),
+        builder: (_, _) => build(design.value, visible()),
+      ),
+    );
+  } finally {
+    design.dispose();
+    sponsorSel.dispose();
+    teamPick.dispose();
+    teamPhotos.dispose();
+    soloPhotos.dispose();
+    kapPick?.dispose();
+  }
 }

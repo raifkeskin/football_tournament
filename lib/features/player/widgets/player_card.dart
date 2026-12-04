@@ -1,6 +1,14 @@
+import '../../auth/signup_gate.dart';
+import '../../../core/services/active_tournament.dart';
+import '../../basketball/basketball_gate.dart';
+import '../../basketball/screens/basket_player_screen.dart';
+import '../../basketball/services/basketball_service.dart';
+import 'package:football_tournament/core/services/season_category.dart';
 import 'dart:async';
 import '../../team/photos/league_photo_flow.dart';
+import '../../team/photos/league_photos_overview.dart';
 import 'dart:convert';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -8,7 +16,6 @@ import 'package:intl/intl.dart';
 import '../../team/widgets/team_page_tabs.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../../core/services/active_tournament.dart';
 import '../../../core/services/app_settings.dart';
 import '../../../core/services/data_versions.dart' show VersionedCache;
 import '../../../core/services/app_session.dart';
@@ -91,6 +98,30 @@ Future<void> showPlayerCard(
   BuildContext context, {
   required String playerKey,
   String number = '',
+}) async {
+  // Basketbol modunda basketbolcuya basketbol kartı (futbol mevkisi /
+  // istatistiği yok). Futbol modunda ya da basketbol kadrosunda değilse
+  // futbol kartı.
+  if (ActiveTournament.currentSport == Sport.basketball) {
+    final bp = await BasketballService.basketPlayerById(playerKey);
+    if (!context.mounted) return;
+    if (bp != null) {
+      // Misafire kayıt penceresi (futbol kartındaki gibi kart üyelere açık).
+      if (await signupGate(context, kind: GateKind.player) ||
+          !context.mounted) {
+        return;
+      }
+      return BasketPlayerScreen.open(context, bp);
+    }
+  }
+  if (!context.mounted) return;
+  return _showFootballPlayerCard(context, playerKey: playerKey, number: number);
+}
+
+Future<void> _showFootballPlayerCard(
+  BuildContext context, {
+  required String playerKey,
+  String number = '',
 }) {
   final key = playerKey.trim();
   final isId = RegExp(
@@ -100,6 +131,8 @@ Future<void> showPlayerCard(
   // (yetkili sorguyla, aynı anda).
   final session = AppSession.of(context).value;
   final seesFullBirth = session.isAdmin || session.playerId == key;
+  // Misafir: kart bulanık açılır, ortasında kayıt penceresi.
+  final guest = isGuest(context);
   Future<List<Map<String, dynamic>>> load() async {
     final client = Supabase.instance.client;
     final rowsF = client
@@ -166,7 +199,11 @@ Future<void> showPlayerCard(
               }
               final r = rows.first;
               String str(String k) => (r[k] ?? '').toString().trim();
-              return PlayerCard(
+              final fullName = [
+                str('name'),
+                str('surname'),
+              ].where((e) => e.isNotEmpty).join(' ');
+              final card = PlayerCard(
                 playerPhone: key,
                 playerId: str('id'),
                 name: [
@@ -186,6 +223,35 @@ Future<void> showPlayerCard(
                 weight: (r['weight'] as num?)?.toInt(),
                 seasons: const [],
                 initialSeasonId: '',
+              );
+              if (!guest) return card;
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  IgnorePointer(
+                    child: ImageFiltered(
+                      imageFilter: ImageFilter.blur(sigmaX: 9, sigmaY: 9),
+                      child: card,
+                    ),
+                  ),
+                  const ColoredBox(color: Color(0x40000000)),
+                  Center(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 18,
+                        vertical: 24,
+                      ),
+                      child: SignupGateBody(
+                        kind: GateKind.player,
+                        card: true,
+                        title: fullName.isEmpty ? null : fullName,
+                        message:
+                            'Oyuncu kartları kayıtlı üyelere açık: goller, '
+                            'asistler, maçlar ve sezon istatistikleri.',
+                      ),
+                    ),
+                  ),
+                ],
               );
             },
           ),
@@ -1168,6 +1234,9 @@ class _PlayerCardState extends State<PlayerCard> {
     // Sezon başına oynadığı takım(lar); bu sezonun armaları için id ve logo.
     final teamsBySeason = <String, List<String>>{};
     final teamIdBySeason = <String, String>{};
+    // Yalnız aktif kadro kaydı: kadrodan çıkarılan oyuncu güncel sezonda
+    // "Boşta" görünür (arama ve esameyle aynı kural).
+    final activeTeamBySeason = <String, String>{};
     // Transfer döneminde aynı sezonda iki takımın kadrosunda olanlar için.
     final extraActiveTeams = <String, Set<String>>{};
     final teamName = <String, String>{};
@@ -1197,6 +1266,7 @@ class _PlayerCardState extends State<PlayerCard> {
         // Sezon içinde takım değiştirdiyse güncel (aktif) kayıt.
         if (l['is_active'] != false) {
           extraActiveTeams.putIfAbsent(sid, () => {}).add(tid);
+          activeTeamBySeason[sid] = tid;
         }
         if (l['is_active'] != false || !teamIdBySeason.containsKey(sid)) {
           teamIdBySeason[sid] = tid;
@@ -1287,14 +1357,18 @@ class _PlayerCardState extends State<PlayerCard> {
         continue;
       }
       final league = leagueById[(row['league_id'] ?? '').toString().trim()];
-      final tid = teamIdBySeason[sid] ?? '';
+      final tid = activeTeamBySeason[sid] ?? '';
       current.add(
         _CurrentEntry(
           seasonId: sid,
-          leagueName: (league?['name'] ?? 'Turnuva').toString().trim(),
+          // Yaş kategorisi: "MASTERLAR LİGİ +40" (iki kategoride iki sekme).
+          leagueName: SeasonCategory.withCategory(
+            (league?['name'] ?? 'Turnuva').toString().trim(),
+            (row['name'] ?? '').toString(),
+          ),
           leagueLogo: (league?['logo_url'] ?? '').toString().trim(),
           teamId: tid,
-          teamName: teamName[tid] ?? '',
+          teamName: tid.isEmpty ? 'Boşta' : teamName[tid] ?? '',
           teamLogo: teamLogo[tid] ?? '',
           sortKey: (row['start_date'] ?? row['name'] ?? '').toString(),
           totals: totalsBySeason[sid] ?? const _StatTotals(),
@@ -1395,9 +1469,15 @@ class _PlayerCardState extends State<PlayerCard> {
       // Kayıtlı ama maçı yok: yalnız aktif sezon ya da eski sezon istatistiği.
       final active = seasonById[sid]?['is_active'] == true;
       if (!active && !stats.fallbackSeasons.contains(sid)) continue;
+      // Aktif sezonda maçı yok ve kadrodan çıkarılmış: kariyerde o takım yok.
+      if (active &&
+          !stats.fallbackSeasons.contains(sid) &&
+          !activeTeamBySeason.containsKey(sid)) {
+        continue;
+      }
       addCareer(
         sid,
-        teamIdBySeason[sid] ?? '',
+        activeTeamBySeason[sid] ?? teamIdBySeason[sid] ?? '',
         totalsBySeason[sid] ?? const _StatTotals(),
       );
       for (final tid in extraActiveTeams[sid] ?? const <String>{}) {
@@ -1835,11 +1915,25 @@ class _PlayerCardState extends State<PlayerCard> {
                   ),
                 // Sezon afişi: futbolcu kendi profilinde, yöneticiler her
                 // profilde.
-                if (canShowPlayerPoster(context, _cardPlayerId))
+                if (canShowPlayerPoster(context, _cardPlayerId) ||
+                    (_cardPlayerId.isNotEmpty && isGuest(context)))
                   _headBtn(
                     IconButton(
                       tooltip: 'Sezon afişini paylaş',
-                      onPressed: _openSeasonPoster,
+                      onPressed: () async {
+                        if (await signupGate(
+                          context,
+                          kind: GateKind.profile,
+                          title: 'Sezon afişi için kayıt ol',
+                          message:
+                              'Bu senin profilinse kayıt ol: profilin '
+                              'hesabına bağlanır, sezon afişini ve gol '
+                              'videolarını paylaşırsın.',
+                        )) {
+                          return;
+                        }
+                        _openSeasonPoster();
+                      },
                       icon: const Icon(
                         Icons.ios_share_rounded,
                         color: Colors.white,
@@ -1866,18 +1960,22 @@ class _PlayerCardState extends State<PlayerCard> {
                 // Turnuva fotoğrafı: sorumlular (kapı açıkken; admin her
                 // zaman) ve anahtar açıksa futbolcunun kendisi. Hangi
                 // turnuva için olduğu sorulur; kesin yetki sunucuda.
+                // Turnuva Fotoğrafları ekranı: turnuva başına fotoğraf ve
+                // durum; futbolcu kendi kartında da durumu görür.
                 if (LeaguePhotoFlow.mayShow(
-                  AppSession.of(context).value,
-                  _cardPlayerId,
-                ))
+                      AppSession.of(context).value,
+                      _cardPlayerId,
+                    ) ||
+                    (_cardPlayerId.isNotEmpty &&
+                        AppSession.of(context).value.playerId ==
+                            _cardPlayerId))
                   _headBtn(
                     IconButton(
-                      tooltip: 'Turnuva fotoğrafı',
-                      onPressed: () => LeaguePhotoFlow.start(
+                      tooltip: 'Turnuva fotoğrafları',
+                      onPressed: () => PlayerLeaguePhotosScreen.open(
                         context,
                         playerId: _cardPlayerId,
                         name: widget.name,
-                        currentPhoto: _normalizeUrl(widget.photoUrl),
                       ),
                       icon: const Icon(
                         Icons.photo_camera_rounded,

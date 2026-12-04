@@ -229,6 +229,9 @@ class NewsTalkService {
     _blocks = null;
   }
 
+  /// Engel listesi başka yerden (gol yorumları) değişince yeniden okunur.
+  static void forgetBlocks() => _blocks = null;
+
   static Future<void> unblock(String userId) async {
     await _sb.rpc('news_comment_unblock', params: {'p_user_id': userId});
     _blocks = null;
@@ -323,6 +326,21 @@ class NewsTalkService {
   ) async {
     final r = await _sb.rpc(
       'news_reaction_people',
+      params: {'p_news_id': newsId},
+    );
+    return [
+      for (final e in (r as List? ?? const []))
+        if (e is Map) Map<String, dynamic>.from(e),
+    ];
+  }
+
+  /// Maç tahmini verenler (admin, kurucu, bölge sorumlusu): seçim, ad,
+  /// takım, zaman.
+  static Future<List<Map<String, dynamic>>> predictionPeople(
+    String newsId,
+  ) async {
+    final r = await _sb.rpc(
+      'news_prediction_people',
       params: {'p_news_id': newsId},
     );
     return [

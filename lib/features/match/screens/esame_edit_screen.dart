@@ -23,6 +23,7 @@ import '../models/match.dart';
 import '../utils/season_match_settings.dart';
 import '../widgets/esame_scan.dart';
 import '../../../core/utils/string_utils.dart';
+import 'package:football_tournament/core/utils/db_error_text.dart';
 
 /// Esame girişi (tam ekran): üstte İlk 11 ve Yedekler kutuları (tüm yuvalar
 /// aynı anda görünür), altta mevki sekmeli kadro. Oyuncu düğmeyle ya da
@@ -945,7 +946,7 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
       final msg =
           e is PostgrestException && e.message.contains('KIMLIK_ONAYSIZ')
           ? e.message.replaceFirst('KIMLIK_ONAYSIZ: ', '')
-          : 'Hata: $e';
+          : 'Hata: ${dbErrorText(e)}';
       if (mounted) _toast(msg);
       return false;
     } finally {

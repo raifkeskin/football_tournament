@@ -3,8 +3,10 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/utils/string_utils.dart';
 import '../../core/utils/team_name.dart';
+import '../sponsors/sponsor.dart';
 import 'poster_background.dart';
 import 'poster_share.dart';
+import 'standings_poster_designs.dart' show PosterSponsorBand;
 
 /// Afişte bir golcü: "Kaya" + "12' 58'" ya da "×3" (dakikasız sezon).
 typedef PosterScorer = ({String name, String detail});
@@ -27,7 +29,11 @@ class MatchResultPoster extends StatelessWidget {
     required this.awayScore,
     this.homeScorers = const [],
     this.awayScorers = const [],
+    this.sponsors = const [],
   });
+
+  /// İmzanın üstünde beyaz bantta gösterilecek turnuva sponsorları.
+  final List<Sponsor> sponsors;
 
   final String leagueName;
   final String leagueLogo;
@@ -226,16 +232,19 @@ class MatchResultPoster extends StatelessWidget {
               ),
               if (subtitle.trim().isNotEmpty) ...[
                 SizedBox(height: st.pick(5, 3)),
-                Text(
-                  subtitle.trim().trUpper,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: _cond(
-                    st.pick(14, 11.5),
-                    w: FontWeight.w700,
-                    color: _gold,
-                    spacing: 1.2,
-                    shadows: _shadow,
+                PosterSubtitleLines(
+                  subtitle: subtitle.trim(),
+                  line: (t) => Text(
+                    t.trUpper,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: _cond(
+                      st.pick(14, 11.5),
+                      w: FontWeight.w700,
+                      color: _gold,
+                      spacing: 1.2,
+                      shadows: _shadow,
+                    ),
                   ),
                 ),
               ],
@@ -301,6 +310,10 @@ class MatchResultPoster extends StatelessWidget {
                 ],
               ),
               const Spacer(),
+              if (sponsors.isNotEmpty) ...[
+                PosterSponsorBand(sponsors: sponsors),
+                SizedBox(height: st.pick(10, 6)),
+              ],
               const PosterAppMark(),
             ],
           ),

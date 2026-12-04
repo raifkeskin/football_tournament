@@ -12,6 +12,7 @@ class SeasonMatchSettings {
     this.aiClips = true,
     this.assistantReferees = true,
     this.rollingSubs = false,
+    this.refereesTracked = true,
   });
 
   /// `seasons.match_period_duration` = TEK DEVRE süresi.
@@ -30,6 +31,9 @@ class SeasonMatchSettings {
 
   /// `seasons.rolling_subs`: oyundan çıkan oyuncu tekrar girebilir mi.
   final bool rollingSubs;
+
+  /// `seasons.referees_tracked`: false ise sezonda Hakem Ata yok.
+  final bool refereesTracked;
 
   static final Map<String, Future<SeasonMatchSettings>> _futures = {};
   static final Map<String, SeasonMatchSettings> _cache = {};
@@ -60,7 +64,8 @@ class SeasonMatchSettings {
                   .select(
                     'match_period_duration, track_goal_minutes, '
                     'ai_esame_enabled, ai_clips_enabled, '
-                    'assistant_referees_enabled, rolling_subs',
+                    'assistant_referees_enabled, rolling_subs, '
+                    'referees_tracked',
                   )
                   .eq('id', sid)
                   .limit(1);
@@ -74,6 +79,7 @@ class SeasonMatchSettings {
           aiClips: res.first['ai_clips_enabled'] != false,
           assistantReferees: res.first['assistant_referees_enabled'] != false,
           rollingSubs: res.first['rolling_subs'] == true,
+          refereesTracked: res.first['referees_tracked'] != false,
         );
       } catch (_) {
         _futures.remove(sid); // hata kalıcı önbelleğe alınmasın
@@ -86,5 +92,41 @@ class SeasonMatchSettings {
   static void invalidate(String seasonId) {
     _futures.remove(seasonId.trim());
     _cache.remove(seasonId.trim());
+    SeasonMotm.invalidate(seasonId);
+  }
+}
+
+/// Sezonda maçın adamı tutuluyor mu (`seasons.motm_tracked`). Sezon başına
+/// bir kez okunur; okunamazsa açık sayılır.
+class SeasonMotm {
+  SeasonMotm._();
+
+  static final Map<String, bool> _cache = {};
+  static final Map<String, Future<bool>> _futures = {};
+
+  static bool? cached(String seasonId) => _cache[seasonId.trim()];
+
+  static Future<bool> tracked(String seasonId) {
+    final sid = seasonId.trim();
+    if (sid.isEmpty) return Future.value(true);
+    return _futures.putIfAbsent(sid, () async {
+      try {
+        final r = await Supabase.instance.client
+            .from('seasons')
+            .select('motm_tracked')
+            .eq('id', sid)
+            .maybeSingle();
+        return _cache[sid] = r?['motm_tracked'] != false;
+      } catch (_) {
+        _futures.remove(sid);
+        return true;
+      }
+    });
+  }
+
+  /// Sezon formu kaydedilince.
+  static void invalidate(String seasonId) {
+    _cache.remove(seasonId.trim());
+    _futures.remove(seasonId.trim());
   }
 }

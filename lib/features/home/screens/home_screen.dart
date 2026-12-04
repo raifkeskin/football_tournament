@@ -1,3 +1,5 @@
+import 'package:football_tournament/core/theme/app_fonts.dart';
+import 'package:football_tournament/core/services/season_category.dart';
 import 'package:flutter/foundation.dart';
 import '../../../core/utils/friendly_error.dart';
 import 'package:flutter/material.dart';
@@ -571,6 +573,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 ) {
                   // Pasif turnuvalar admin dahil görünmez (verisi de gelmez).
                   if (!l.isActive) return false;
+                  // Yalnız seçili sporun turnuvaları (Futbol | Basketbol).
+                  if (l.sport != ActiveTournament.currentSport) return false;
                   return true; // isPrivate olanlar da gelsin, UI'da kilitleyeceğiz
                 }).toList();
 
@@ -1001,6 +1005,9 @@ class _HomeScreenState extends State<HomeScreen> {
             final seasonLeagueById = <String, String>{
               for (final s in seasons) s.id: s.leagueId,
             };
+            final seasonNameById = <String, String>{
+              for (final s in seasons) s.id: s.name,
+            };
 
             return StreamBuilder<List<MatchModel>>(
               stream: !_showLeagueFilter
@@ -1088,7 +1095,11 @@ class _HomeScreenState extends State<HomeScreen> {
                       final m = sectionMap[key]!.first;
                       final leagueId =
                           seasonLeagueById[key.split('|').first] ?? m.leagueId;
-                      return _leagueNameById[leagueId] ?? currentLeague.name;
+                      // Yaş kategorisi: "MASTERLAR LİGİ +47".
+                      return SeasonCategory.withCategory(
+                        _leagueNameById[leagueId] ?? currentLeague.name,
+                        seasonNameById[key.split('|').first] ?? '',
+                      );
                     }
 
                     // Sezonda tek grup varsa boş döner.
@@ -1340,7 +1351,7 @@ class _MatchCardState extends State<_MatchCard> {
                               color: Colors.white,
                               fontSize: widget.compact ? 14 : 13,
                               fontWeight: FontWeight.w700,
-                              fontFamily: 'Barlow',
+                              fontFamily: AppFonts.body,
                             ),
                           ),
                         ),
@@ -1361,7 +1372,7 @@ class _MatchCardState extends State<_MatchCard> {
                                 ),
                                 fontSize: widget.compact ? 11 : 11,
                                 fontWeight: FontWeight.w500,
-                                fontFamily: 'Barlow',
+                                fontFamily: AppFonts.body,
                               ),
                             ),
                           ),

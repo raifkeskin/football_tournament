@@ -9,6 +9,7 @@ import '../../../core/utils/team_colors.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../../core/widgets/youtube_player_page.dart';
+import '../../auth/signup_gate.dart';
 import '../../auth/screens/login_screen.dart';
 import '../../tournament/models/league_extras.dart';
 import '../screens/news_screens.dart' show NewsListBody;
@@ -475,7 +476,10 @@ class _PollNewsCardState extends State<PollNewsCard> {
             SizedBox(
               height: 46,
               child: FilledButton.icon(
-                onPressed: () => showPollPoster(context, widget.item),
+                onPressed: () async {
+                  if (await signupGate(context, kind: GateKind.poster)) return;
+                  if (context.mounted) showPollPoster(context, widget.item);
+                },
                 style: FilledButton.styleFrom(
                   backgroundColor: _gold,
                   foregroundColor: _goldInk,
@@ -491,18 +495,18 @@ class _PollNewsCardState extends State<PollNewsCard> {
               ),
             ),
           ],
-          if (owner) ...[
+          // Kapanmış anket düzenlenemez (sunucu da reddeder).
+          if (owner && open) ...[
             const SizedBox(height: 4),
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
-                if (open)
-                  TextButton.icon(
-                    onPressed: _closeEarly,
-                    icon: const Icon(Icons.stop_circle_outlined, size: 18),
-                    label: const Text('Erken kapat'),
-                    style: TextButton.styleFrom(foregroundColor: _muted),
-                  ),
+                TextButton.icon(
+                  onPressed: _closeEarly,
+                  icon: const Icon(Icons.stop_circle_outlined, size: 18),
+                  label: const Text('Erken kapat'),
+                  style: TextButton.styleFrom(foregroundColor: _muted),
+                ),
                 TextButton.icon(
                   onPressed: _edit,
                   icon: const Icon(Icons.edit_outlined, size: 18),

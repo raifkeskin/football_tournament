@@ -1,3 +1,4 @@
+import '../../../core/services/active_tournament.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -64,7 +65,6 @@ class BroadcastGuideScreen extends StatefulWidget {
 
 class _BroadcastGuideScreenState extends State<BroadcastGuideScreen> {
   static const _bg = Color(0xFF0F172A);
-  static const _card = Color(0xFF1E293B);
 
   late final Stream<List<League>> _leagues = ServiceLocator.leagueService
       .watchLeagues();
@@ -135,7 +135,9 @@ class _BroadcastGuideScreenState extends State<BroadcastGuideScreen> {
         stream: _leagues,
         builder: (context, leagueSnap) {
           final leagueName = {
-            for (final l in leagueSnap.data ?? const <League>[]) l.id: l.name,
+            // Yalnız seçili sporun turnuvaları (Futbol | Basketbol).
+            for (final l in leagueSnap.data ?? const <League>[])
+              if (l.sport == ActiveTournament.currentSport) l.id: l.name,
           };
           // Yalnız o günün maçlarının takımları okunur.
           return ValueListenableBuilder<Map<String, TeamBrief>>(
@@ -161,14 +163,10 @@ class _BroadcastGuideScreenState extends State<BroadcastGuideScreen> {
                     return const Center(child: CircularProgressIndicator());
                   }
                   return ListView(
-                    padding: const EdgeInsets.fromLTRB(12, 14, 12, 120),
+                    padding: const EdgeInsets.only(bottom: 120),
                     children: [
-                      Container(
-                        decoration: BoxDecoration(
-                          color: _card,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        clipBehavior: Clip.antiAlias,
+                      // Liste standardı: kart yok, kenardan kenara.
+                      SizedBox(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
@@ -294,7 +292,7 @@ class _BroadcastRow extends StatelessWidget {
         ),
       ),
       child: Container(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
         decoration: BoxDecoration(
           border: divider
               ? Border(

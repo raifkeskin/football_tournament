@@ -1,3 +1,4 @@
+import '../../basketball/services/basketball_service.dart';
 import 'dart:async';
 
 import '../../../core/utils/friendly_error.dart';
@@ -11,6 +12,7 @@ import '../../../core/utils/reveal_search.dart';
 import '../../../core/utils/team_colors.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
+import '../../../core/widgets/app_list_row.dart';
 import '../../../core/widgets/list_filter.dart';
 import '../../../core/widgets/team_crest.dart';
 import '../../admin/services/approval_service.dart';
@@ -18,6 +20,8 @@ import '../../identity/identity_service.dart';
 import '../../identity/identity_verify_screen.dart';
 import '../../identity/verified_badge.dart';
 import '../widgets/squad_popups.dart';
+import '../transfers/transfer_service.dart';
+import '../transfers/transfer_sheet.dart';
 
 /// "Kadroya Futbolcu Ekle" kısayolu kimde görünür: admin her zaman; takım
 /// sorumlusu anahtar açıksa ya da deneme listesindeyse.
@@ -27,15 +31,48 @@ class RosterAddAccess {
   static Listenable get changes => Listenable.merge([
     AppSettings.rosterAddShortcutEnabled,
     AppSettings.rosterAddShortcutUsers,
+    _leagueOf,
   ]);
 
-  static bool visible(AppSessionState s) {
+  /// Sorumlusu olunan sezonların turnuvası (sezon id → turnuva id).
+  static final _leagueOf = ValueNotifier<Map<String, String>>(const {});
+  static String _loadedKey = '';
+
+  static Future<void> _loadLeagues(List<String> seasonIds) async {
+    final key = (seasonIds.toList()..sort()).join(',');
+    if (key == _loadedKey) return;
+    _loadedKey = key;
+    try {
+      final rows = await Supabase.instance.client
+          .from('seasons')
+          .select('id, league_id')
+          .inFilter('id', seasonIds);
+      _leagueOf.value = {
+        for (final r in rows) '${r['id']}': '${r['league_id']}',
+      };
+    } catch (_) {
+      _loadedKey = '';
+    }
+  }
+
+  /// [leagueId] verilirse takım sorumlusu yalnız sorumlusu olduğu turnuva
+  /// seçiliyken görür (admin her zaman).
+  static bool visible(AppSessionState s, {String? leagueId}) {
     final u = s.user;
     if (u == null || u.isAnonymous) return false;
     if (s.isAdmin) return true;
     if (s.managedTeams.isEmpty) return false;
-    return AppSettings.rosterAddShortcutEnabled.value ||
+    final on =
+        AppSettings.rosterAddShortcutEnabled.value ||
         AppSettings.rosterAddShortcutUsers.value.contains(u.id);
+    if (!on) return false;
+    if (leagueId == null) return true;
+    final seasons = {for (final m in s.managedTeams) m.seasonId}.toList();
+    final map = _leagueOf.value;
+    if (seasons.any((id) => !map.containsKey(id))) {
+      _loadLeagues(seasons); // gelince menü yeniden çizilir
+    }
+    return seasons.any((id) => map[id] == leagueId);
   }
 }
 
@@ -51,6 +88,7 @@ class RosterAddTarget {
     required this.seasonYear,
     required this.rosterCount,
     required this.addOpen,
+    this.colorHex,
   });
 
   factory RosterAddTarget.fromMap(Map<String, dynamic> m) => RosterAddTarget(
@@ -66,6 +104,7 @@ class RosterAddTarget {
     seasonYear: (m['season_year'] as num?)?.toInt() ?? 0,
     rosterCount: (m['roster_count'] as num?)?.toInt() ?? 0,
     addOpen: m['add_open'] != false,
+    colorHex: m['first_color'] as String?,
   );
 
   final String seasonId;
@@ -79,6 +118,9 @@ class RosterAddTarget {
 
   /// Lig başladıysa ekleme yalnız transfer döneminde (roster_add_allowed).
   final bool addOpen;
+
+  /// Takımın birinci rengi (transfer penceresi).
+  final String? colorHex;
 
   String get tournamentLabel => '$leagueName · $seasonYear';
 }
@@ -439,8 +481,123 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
   String? _error;
   int _req = 0;
 
+  /// Basketbol sezonu: futbol mevki filtresi yok; satırda basketbol mevkisi
+  /// (basket_player_info).
+  bool _basket = false;
+  Map<String, String> _bpos = const {};
+
+  Future<Map<String, String>> _basketPos(List<Map<String, dynamic>> rows) =>
+      BasketballService.basketPositions([for (final x in rows) '${x['id']}']);
+
   /// Bu oturumda talebi gönderilenler (satırda "Talep ✓").
   final _sent = <String>{};
+
+  /// Aynı sezonda başka takımdaki futbolcular (transfer; not 37) ve
+  /// doğrudan transfer yetkisi (false: talep bölge sorumlusuna gider).
+  List<TransferCandidate> _transferRows = const [];
+  bool _transferDirect = false;
+
+  Future<void> _loadTransfers(int req) async {
+    try {
+      final r = await TransferService.candidates(
+        seasonId: _target.seasonId,
+        teamId: _target.teamId,
+        q: _q,
+      );
+      if (!mounted || req != _req) return;
+      setState(() {
+        _transferRows = r.rows;
+        _transferDirect = r.direct;
+      });
+    } catch (_) {
+      if (mounted && req == _req) setState(() => _transferRows = const []);
+    }
+  }
+
+  TransferTeam get _toTeam => TransferTeam(
+    id: _target.teamId,
+    name: _target.teamName,
+    logo: _target.logoUrl,
+    color: _target.colorHex,
+  );
+
+  /// Transfer Et: pencere (haber seçimi) → forma numarası → doğrudan
+  /// transfer ya da bölge sorumlusuna talep.
+  Future<void> _transfer({
+    required String playerId,
+    required String name,
+    required String photo,
+    required TransferTeam from,
+  }) async {
+    if (!_checkOpen()) return;
+    final publish = await showTransferSheet(
+      context,
+      playerName: name,
+      photoUrl: photo,
+      from: from,
+      to: _toTeam,
+      direct: _transferDirect || _isAdmin,
+    );
+    if (publish == null || !mounted) return;
+    final jersey = await _askJersey(name);
+    if (jersey == null || !mounted) return;
+    final number = int.tryParse(jersey);
+    try {
+      if (_transferDirect || _isAdmin) {
+        await TransferService.transfer(
+          seasonId: _target.seasonId,
+          playerId: playerId,
+          toTeamId: _target.teamId,
+          jersey: number,
+          publishNews: publish,
+        );
+      } else {
+        await _approval.submit(
+          type: PendingActionType.rosterAdd,
+          seasonId: _target.seasonId,
+          teamId: _target.teamId,
+          payload: {
+            'player_id': playerId,
+            'player_name': name,
+            'jersey_number': ?number,
+            'transfer': true,
+            'publish_news': publish,
+          },
+        );
+      }
+      if (!mounted) return;
+      setState(() {
+        _sent.add(playerId);
+        if (_transferDirect || _isAdmin) {
+          _transferRows = [
+            for (final c in _transferRows)
+              if (c.id != playerId) c,
+          ];
+        }
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _transferDirect || _isAdmin
+                ? '$name transfer edildi${publish ? '; haber yayınlandı' : ''}.'
+                : '$name için transfer talebi gönderildi. Bölge sorumlusu '
+                      'onaylayınca kadroya geçer.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      final msg = e.toString();
+      await showAdminInfoDialog(
+        context: context,
+        title: 'Transfer yapılamadı',
+        message: msg.contains('pending_actions_one_open_per_player') ||
+                msg.contains('23505')
+            ? '$name için zaten onay bekleyen bir talep var.'
+            : friendlyErrorText(msg),
+      );
+    }
+  }
 
   @override
   void initState() {
@@ -477,7 +634,7 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
         'p_team_id': _target.teamId,
         'p_q': _q,
         'p_status': f['status'] ?? 'all',
-        'p_positions': pos == 'all' ? null : [pos],
+        'p_positions': pos == 'all' || _basket ? null : [pos],
         'p_verified': f['id'] == 'ver',
         'p_offset': offset,
         'p_limit': limit,
@@ -498,10 +655,15 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
       _error = null;
     });
     try {
+      _basket = await BasketballService.isBasketballSeason(_target.seasonId);
+      unawaited(_loadTransfers(id));
       final r = await _call(_filter);
+      final rows = _rowsOf(r);
+      final bpos = _basket ? await _basketPos(rows) : const <String, String>{};
       if (!mounted || id != _req) return;
       setState(() {
-        _rows = _rowsOf(r);
+        _bpos = bpos;
+        _rows = rows;
         _total = (r['total'] as num?)?.toInt() ?? 0;
         _loading = false;
       });
@@ -520,9 +682,12 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
     setState(() => _loading = true);
     try {
       final r = await _call(_filter, offset: _rows.length);
+      final more = _rowsOf(r);
+      final bpos = _basket ? await _basketPos(more) : const <String, String>{};
       if (!mounted || id != _req) return;
       setState(() {
-        _rows = [..._rows, ..._rowsOf(r)];
+        _bpos = {..._bpos, ...bpos};
+        _rows = [..._rows, ...more];
         _loading = false;
       });
     } catch (_) {
@@ -538,8 +703,8 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
     });
   }
 
-  List<ListFilterSection> _sections(Map<String, String> _) => const [
-    ListFilterSection(
+  List<ListFilterSection> _sections(Map<String, String> _) => [
+    const ListFilterSection(
       key: 'status',
       label: 'Durum',
       options: [
@@ -549,20 +714,21 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
       ],
       defaultValue: 'all',
     ),
-    ListFilterSection(
-      key: 'position',
-      label: 'Mevki',
-      options: [
-        ('all', 'Tümü'),
-        ('Kaleci', 'Kaleci'),
-        ('Defans', 'Defans'),
-        ('Orta Saha', 'Orta saha'),
-        ('Forvet', 'Forvet'),
-      ],
-      defaultValue: 'all',
-      showCounts: false,
-    ),
-    ListFilterSection(
+    if (!_basket)
+      const ListFilterSection(
+        key: 'position',
+        label: 'Mevki',
+        options: [
+          ('all', 'Tümü'),
+          ('Kaleci', 'Kaleci'),
+          ('Defans', 'Defans'),
+          ('Orta Saha', 'Orta saha'),
+          ('Forvet', 'Forvet'),
+        ],
+        defaultValue: 'all',
+        showCounts: false,
+      ),
+    const ListFilterSection(
       key: 'id',
       label: 'Kimlik',
       options: [('all', 'Hepsi'), ('ver', 'Kimliği onaylı')],
@@ -737,38 +903,31 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
     if (!_checkOpen()) return;
     final id = '${p['id']}';
     final name = '${p['name'] ?? ''} ${p['surname'] ?? ''}'.trim();
-    // Bu sezon başka bir takımın kadrosundaysa: transfer et / vazgeç.
-    var transfer = false;
+    // Bu sezon başka bir takımın kadrosundaysa: Transfer Et penceresi.
     try {
       final cur = await _sb
           .from('season_team_players')
-          .select('team_id, teams(name)')
+          .select('team_id, teams(name, logo_url, first_color)')
           .eq('season_id', _target.seasonId)
           .eq('player_id', id)
           .eq('is_active', true)
           .neq('team_id', _target.teamId)
           .limit(1);
       if (cur.isNotEmpty) {
-        final from =
-            '${(cur.first['teams'] as Map?)?['name'] ?? 'başka bir takım'}';
+        final t = (cur.first['teams'] as Map?) ?? const {};
         if (!mounted) return;
-        final ok = await showAdminConfirmDialog(
-          context: context,
-          title: 'Transfer',
-          message: _isAdmin
-              ? '$name şu an $from kadrosunda. Transfer edilirse $from '
-                    'kadrosundan çıkarılıp bu takıma eklenir. Geçmiş gol ve '
-                    'maçları $from adına kalır.'
-              : '$name şu an $from kadrosunda. Transfer talebi bölge '
-                    'sorumlusuna gider; onaylanınca $from kadrosundan çıkıp '
-                    'bu takıma geçer.',
-          confirmLabel: _isAdmin ? 'TRANSFER ET' : 'TALEP GÖNDER',
-          cancelLabel: 'VAZGEÇ',
-          destructive: false,
-          icon: Icons.swap_horiz_rounded,
+        await _transfer(
+          playerId: id,
+          name: name,
+          photo: (p['photo_url'] ?? '').toString(),
+          from: TransferTeam(
+            id: '${cur.first['team_id']}',
+            name: '${t['name'] ?? 'Başka takım'}',
+            logo: '${t['logo_url'] ?? ''}',
+            color: t['first_color'] as String?,
+          ),
         );
-        if (!ok || !mounted) return;
-        transfer = true;
+        return;
       }
     } catch (_) {}
     // Sezon kimlik kuralı: onaysız oyuncu için uyarı ya da engel (admin hariç).
@@ -839,7 +998,6 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
             'player_id': id,
             'player_name': name,
             'jersey_number': ?number,
-            if (transfer) 'transfer': true,
           },
         );
       }
@@ -1015,13 +1173,129 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
     );
   }
 
+  /// "Başka takımda · transfer edilebilir" bölümü (ekleme açıkken).
+  List<Widget> _transferSection() {
+    if (_transferRows.isEmpty) return const [];
+    Widget head(String t, Color c) => Padding(
+      padding: const EdgeInsets.fromLTRB(kAppListSidePad, 14, 16, 6),
+      child: Text(
+        t,
+        style: TextStyle(
+          color: c,
+          fontSize: 12,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.8,
+        ),
+      ),
+    );
+    return [
+      head('BAŞKA TAKIMDA · TRANSFER EDİLEBİLİR', const Color(0xFFFBBF24)),
+      for (final c in _transferRows) _transferRow(c),
+      if (_rows.isNotEmpty) head('DİĞER FUTBOLCULAR', Colors.white54),
+    ];
+  }
+
+  Widget _transferRow(TransferCandidate c) {
+    final sent = _sent.contains(c.id);
+    final team = c.team;
+    return Container(
+      constraints: const BoxConstraints(minHeight: 58),
+      padding: const EdgeInsets.fromLTRB(kAppListSidePad, 6, 10, 6),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: kAppListDivider)),
+      ),
+      child: Row(
+        children: [
+          SquadPlayerAvatar(name: c.name, photoUrl: c.photo, size: 38),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  c.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Row(
+                  children: [
+                    TeamCrest(
+                      name: team.name,
+                      logoUrl: team.logo,
+                      size: 16,
+                      circle: true,
+                    ),
+                    const SizedBox(width: 5),
+                    Flexible(
+                      child: Text(
+                        [team.name, if (c.position.isNotEmpty) c.position]
+                            .join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white54,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            height: 40,
+            child: sent
+                ? TextButton(
+                    onPressed: null,
+                    child: Text(
+                      'Talep ✓',
+                      style: TextStyle(
+                        color: kAdminAccent,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  )
+                : OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: kAdminAccent,
+                      side: BorderSide(color: kAdminAccent),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed: () => _transfer(
+                      playerId: c.id,
+                      name: c.name,
+                      photo: c.photo,
+                      from: team,
+                    ),
+                    child: const Text(
+                      'Transfer Et',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _list() {
-    if (_loading && _rows.isEmpty) {
+    if (_loading && _rows.isEmpty && _transferRows.isEmpty) {
       return Center(child: CircularProgressIndicator(color: kAdminAccent));
     }
+    final head = _transferSection();
     final message =
         _error ??
-        (_rows.isEmpty
+        (_rows.isEmpty && head.isEmpty
             ? (_q.isNotEmpty
                   ? '"$_q" ile eşleşen futbolcu yok.'
                   : 'Bu filtreye uyan futbolcu yok.')
@@ -1045,17 +1319,22 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
           : ListView.separated(
               controller: _scroll,
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(10, 4, 10, 24),
-              itemCount: _rows.length + (_rows.length < _total ? 1 : 0),
-              separatorBuilder: (_, _) => const SizedBox(height: 6),
-              itemBuilder: (_, i) => i >= _rows.length
+              padding: const EdgeInsets.only(bottom: kAppListBottomPad),
+              itemCount:
+                  head.length +
+                  _rows.length +
+                  (_rows.length < _total ? 1 : 0),
+              separatorBuilder: (_, _) => const SizedBox.shrink(),
+              itemBuilder: (_, i) => i < head.length
+                  ? head[i]
+                  : i - head.length >= _rows.length
                   ? Padding(
                       padding: EdgeInsets.all(16),
                       child: Center(
                         child: CircularProgressIndicator(color: kAdminAccent),
                       ),
                     )
-                  : _row(_rows[i]),
+                  : _row(_rows[i - head.length]),
             ),
     );
   }
@@ -1073,24 +1352,19 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
     final id = '${p['id']}';
     final name = '${p['name'] ?? ''} ${p['surname'] ?? ''}'.trim();
     final age = _age(p['birth_date'] as String?);
-    final pos = (p['main_position'] ?? '').toString().trim();
+    final pos = _basket
+        ? (_bpos[id] ?? '')
+        : (p['main_position'] ?? '').toString().trim();
     final other = (p['other_league'] ?? '').toString().trim();
     final sent = _sent.contains(id);
     final sub = [if (age != null) '$age yaş', if (pos.isNotEmpty) pos];
     final tagColor = other.isEmpty ? kAdminAccent : const Color(0xFFFCD34D);
     return Container(
       constraints: const BoxConstraints(minHeight: 58),
-      padding: const EdgeInsets.fromLTRB(10, 6, 6, 6),
+      padding: const EdgeInsets.fromLTRB(kAppListSidePad, 6, 10, 6),
       decoration: BoxDecoration(
-        color: sent
-            ? kAdminAccent.withValues(alpha: 0.06)
-            : const Color(0xFF16213A),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: sent
-              ? kAdminAccent.withValues(alpha: 0.4)
-              : Colors.white.withValues(alpha: 0.06),
-        ),
+        color: sent ? kAdminAccent.withValues(alpha: 0.06) : null,
+        border: const Border(bottom: BorderSide(color: kAppListDivider)),
       ),
       child: Row(
         children: [

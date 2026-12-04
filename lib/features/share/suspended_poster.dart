@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/services/poster_consent.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/utils/string_utils.dart';
@@ -113,11 +114,15 @@ class SuspendedPoster extends StatelessWidget {
               style: _cond(15, spacing: 1),
             ),
             if (data.subtitle.isNotEmpty)
-              Text(
-                data.subtitle.trUpper,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: _cond(12, color: Colors.white70, w: FontWeight.w600),
+              PosterSubtitleLines(
+                subtitle: data.subtitle,
+                gap: 1,
+                line: (t) => Text(
+                  t.trUpper,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: _cond(12, color: Colors.white70, w: FontWeight.w600),
+                ),
               ),
           ],
         ),
@@ -246,7 +251,7 @@ class SuspendedPoster extends StatelessWidget {
               right: data.withPhoto ? 8 : size.width * 0.12,
               bottom: data.withPhoto ? heroH * 0.12 : -heroH * 0.06,
               child: data.withPhoto
-                  ? _photo(r.photoUrl, size.width * 0.5, heroH * 0.82)
+                  ? _photo(PosterConsent.of(r.photoUrl), size.width * 0.5, heroH * 0.82)
                   : _redCard(heroH * 0.52),
             ),
           ],
@@ -357,7 +362,7 @@ class SuspendedPoster extends StatelessWidget {
         child: Row(
           children: [
             if (data.withPhoto) ...[
-              _photo(r.photoUrl, h * 0.8, h * 0.9),
+              _photo(PosterConsent.of(r.photoUrl), h * 0.8, h * 0.9),
               const SizedBox(width: 8),
             ],
             Expanded(

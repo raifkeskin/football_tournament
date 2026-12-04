@@ -50,6 +50,13 @@ class PushPrompt {
     final allow = await showModalBottomSheet<bool>(
       context: context,
       showDragHandle: true,
+      // Küçük iPhone'larda içerik varsayılan %56 yüksekliğe sığmıyor ve
+      // 'Şimdi değil' home çubuğunun altında kalıyordu: içerik kadar uzar,
+      // sığmazsa kayar.
+      isScrollControlled: true,
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.of(context).size.height * 0.9,
+      ),
       builder: (c) {
         final cs = Theme.of(c).colorScheme;
         Widget line(IconData icon, String text) => Padding(
@@ -63,8 +70,9 @@ class PushPrompt {
           ),
         );
         return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+          top: false,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,

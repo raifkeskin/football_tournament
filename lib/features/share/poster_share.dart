@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../../core/services/poster_consent.dart';
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -18,6 +19,7 @@ import '../../core/utils/in_app_browser.dart';
 import '../../core/utils/string_utils.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
+import 'app_photo_picker.dart';
 import 'poster_background.dart';
 import '../../core/services/app_accent.dart';
 import '../../core/widgets/brand_icons.dart';
@@ -63,6 +65,11 @@ const _kPrefScorers = 'poster_scorers';
 /// kullanılır, hiçbir yere kaydedilmez. Başlangıçta [photoUrl] (ör.
 /// oyuncunun profil fotoğrafı) kullanılır. Önizlemede fotoğraf sürüklenerek
 /// kaydırılır, iki parmakla yakınlaştırılır ([PhotoFrame]).
+///
+/// [photoActive] verilirse fotoğraf düğmeleri ve [photoPoster] yalnız
+/// değeri true iken kullanılır; false iken [poster] çizilir (ör. pencerede
+/// fotoğraflı / fotoğrafsız tasarım sekmesi). [fileNameOf] verilirse dosya
+/// adı paylaşım anında ondan okunur (seçili tasarımın adı).
 Future<bool?> showPosterPreview({
   required BuildContext context,
   String? backTitle,
@@ -82,7 +89,14 @@ Future<bool?> showPosterPreview({
   List<PosterFormat> formats = const [PosterFormat.story],
   bool scorersOption = false,
   bool rememberFormat = true,
-}) {
+  ValueListenable<bool>? photoActive,
+  String Function()? fileNameOf,
+  Future<void> Function(BuildContext context, Uint8List png)? instagramPost,
+  double minZoom = 1,
+}) async {
+  // Afişlerde sosyal medya / tanıtım izni (en çok 10 dk önceki liste).
+  await PosterConsent.ensureLoaded();
+  if (!context.mounted) return null;
   return showDialog<bool>(
     context: context,
     builder: (_) => _PosterPreviewDialog(
@@ -90,8 +104,13 @@ Future<bool?> showPosterPreview({
       controls: controls,
       poster: poster,
       photoPoster: photoPoster,
-      photoUrl: photoUrl,
-      photoChoices: photoChoices,
+      // Sosyal medya ve tanıtım izni olmayan futbolcunun fotoğrafı afişe
+      // girmez.
+      photoUrl: PosterConsent.ok(photoUrl) ? photoUrl : null,
+      photoChoices: [
+        for (final u in photoChoices)
+          if (PosterConsent.ok(u)) u,
+      ],
       choicesTitle: choicesTitle,
       fileName: fileName,
       imageUrls: imageUrls,
@@ -103,6 +122,10 @@ Future<bool?> showPosterPreview({
       formats: formats,
       scorersOption: scorersOption,
       rememberFormat: rememberFormat,
+      photoActive: photoActive,
+      fileNameOf: fileNameOf,
+      instagramPost: instagramPost,
+      minZoom: minZoom,
     ),
   );
 }
@@ -145,7 +168,26 @@ class _PosterPreviewDialog extends StatefulWidget {
     this.kind,
     this.backTitle,
     this.controls,
+    this.photoActive,
+    this.instagramPost,
+    this.minZoom = 1,
+    this.fileNameOf,
   });
+
+  /// false iken fotoğraf düğmeleri gizlenir ve [poster] çizilir.
+  final ValueListenable<bool>? photoActive;
+
+  /// Gönderi boyutunda Instagram düğmesi bunu çağırır (ör. afiş + maç
+  /// fotoğraflarıyla çoklu gönderi adımı); yoksa yalnız afiş açılır.
+  /// Fotoğrafın en çok ne kadar küçültülebileceği (1 = alanı kaplar; daha
+  /// küçükse afiş boşluğu kendisi doldurur, ör. bulanık fotoğraf).
+  final double minZoom;
+
+  final Future<void> Function(BuildContext context, Uint8List png)?
+  instagramPost;
+
+  /// Dosya adı (seçili tasarıma göre); yoksa [fileName].
+  final String Function()? fileNameOf;
 
   final String? backTitle;
   final Widget? controls;
@@ -210,7 +252,22 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    widget.photoActive?.addListener(_onPhotoActive);
+  }
+
+  void _onPhotoActive() {
+    if (mounted) setState(() {});
+  }
+
+  /// Fotoğraflı afiş şu an çiziliyor mu (tasarım sekmesine göre).
+  bool get _photoOn =>
+      widget.photoPoster != null && (widget.photoActive?.value ?? true);
+
+  @override
   void dispose() {
+    widget.photoActive?.removeListener(_onPhotoActive);
     _savedTimer?.cancel();
     super.dispose();
   }
@@ -315,8 +372,7 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                         url,
                         fit: BoxFit.cover,
                         cacheWidth: 300,
-                        errorBuilder: (_, _, _) =>
-                            const ColoredBox(color: Colors.white10),
+                        errorBuilder: (_, _, _) => const SizedBox.shrink(),
                       ),
                     ),
                   );
@@ -343,7 +399,7 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
           (_frame.align.x - d.focalPointDelta.dx * k).clamp(-1.0, 1.0),
           (_frame.align.y - d.focalPointDelta.dy * k).clamp(-1.0, 1.0),
         ),
-        zoom: (_zoomStart * d.scale).clamp(1.0, 3.0),
+        zoom: (_zoomStart * d.scale).clamp(widget.minZoom, 3.0).toDouble(),
       );
     });
   }
@@ -370,6 +426,34 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
     } catch (e) {
       _say('Fotoğraf açılamadı: $e', error: true);
     }
+  }
+
+  Widget _photoSourceButton({
+    required IconData icon,
+    required String label,
+    required VoidCallback? onPressed,
+  }) => OutlinedButton.icon(
+    onPressed: onPressed,
+    icon: Icon(icon, size: 18),
+    label: FittedBox(fit: BoxFit.scaleDown, child: Text(label)),
+    style: OutlinedButton.styleFrom(
+      foregroundColor: Colors.white,
+      minimumSize: const Size.fromHeight(40),
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      side: BorderSide(color: Colors.white.withValues(alpha: 0.25)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      textStyle: const TextStyle(fontWeight: FontWeight.w800),
+    ),
+  );
+
+  /// Uygulamadaki fotoğraflardan (yıldızladıklarım / maç fotoğrafları).
+  Future<void> _pickFromApp() async {
+    final url = await showAppPhotoPicker(
+      context,
+      seasonId: widget.seasonId,
+      leagueId: widget.leagueId,
+    );
+    if (url != null && mounted) await _useChoice(url);
   }
 
   bool _scorers = true;
@@ -456,7 +540,8 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
   }
 
   String get _name =>
-      '${widget.fileName}${_format == PosterFormat.post ? '_gonderi' : ''}';
+      '${widget.fileNameOf?.call() ?? widget.fileName}'
+      '${_format == PosterFormat.post ? '_gonderi' : ''}';
 
   Future<void> _share() async {
     setState(() {
@@ -490,6 +575,10 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
     });
     try {
       final bytes = await _png();
+      if (_format == PosterFormat.post && widget.instagramPost != null) {
+        if (mounted) await widget.instagramPost!(context, bytes);
+        return;
+      }
       final ok = await InstagramShare.share(
         bytes,
         story: _format == PosterFormat.story,
@@ -766,14 +855,12 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                     ),
                   ),
                 ),
-              if (widget.photoPoster != null &&
-                  widget.photoChoices.length > 1) ...[
+              if (_photoOn && widget.photoChoices.length > 1) ...[
                 SizedBox(
                   height: 56,
-                  child: ListView.separated(
+                  child: ListView.builder(
                     scrollDirection: Axis.horizontal,
                     itemCount: widget.photoChoices.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 8),
                     itemBuilder: (_, i) {
                       final url = widget.photoChoices[i];
                       final on =
@@ -781,24 +868,27 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                           (_choice.isEmpty &&
                               _picked == null &&
                               url == (widget.photoUrl ?? '').trim());
-                      return GestureDetector(
-                        onTap: _busy ? null : () => _useChoice(url),
-                        child: Container(
-                          width: 50,
-                          clipBehavior: Clip.antiAlias,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                              color: on ? kAdminAccent : Colors.white24,
-                              width: on ? 2.5 : 1,
+                      // Açılamayan (dosyası silinmiş) fotoğraf boş kutu
+                      // bırakmaz, şeritten çıkar.
+                      return HideIfBroken(
+                        key: ValueKey(url),
+                        url: url,
+                        builder: (image) => Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: GestureDetector(
+                            onTap: _busy ? null : () => _useChoice(url),
+                            child: Container(
+                              width: 50,
+                              clipBehavior: Clip.antiAlias,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: on ? kAdminAccent : Colors.white24,
+                                  width: on ? 2.5 : 1,
+                                ),
+                              ),
+                              child: image,
                             ),
-                          ),
-                          child: Image.network(
-                            url,
-                            fit: BoxFit.cover,
-                            cacheWidth: 150,
-                            errorBuilder: (_, _, _) =>
-                                const ColoredBox(color: Colors.white10),
                           ),
                         ),
                       );
@@ -807,7 +897,7 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                 ),
                 const SizedBox(height: 10),
               ],
-              if (widget.photoPoster != null) ...[
+              if (_photoOn) ...[
                 Row(
                   children: [
                     if (_hasChoices) ...[
@@ -838,58 +928,45 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                       const SizedBox(width: 8),
                     ],
                     Expanded(
-                      child: OutlinedButton.icon(
+                      child: _photoSourceButton(
+                        icon: Icons.photo_library_outlined,
+                        label: 'TELEFONDAN',
                         onPressed: _busy ? null : _pickPhoto,
-                        icon: const Icon(Icons.photo_library_outlined),
-                        label: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: Text(
-                            _hasChoices ? 'TELEFONDAN' : 'FOTOĞRAF SEÇ',
-                          ),
-                        ),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.white,
-                          minimumSize: const Size.fromHeight(40),
-                          side: BorderSide(
-                            color: Colors.white.withValues(alpha: 0.25),
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          textStyle: const TextStyle(
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
                       ),
                     ),
-                    // Hazır fotoğraf listesi varsa profil fotoğrafına
-                    // oradan dönülür; üçüncü düğme sığmaz.
-                    if (_picked != null && !_hasChoices) ...[
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextButton(
-                          onPressed: _busy
-                              ? null
-                              : () => setState(() {
-                                  _choice = '';
-                                  _picked = null;
-                                  _frame = const PhotoFrame();
-                                }),
-                          style: TextButton.styleFrom(
-                            foregroundColor: kAdminAccent,
-                            minimumSize: const Size.fromHeight(40),
-                          ),
-                          child: Text(
-                            _profile == null
-                                ? 'FOTOĞRAFI KALDIR'
-                                : 'PROFİL FOTOĞRAFI',
-                            style: const TextStyle(fontWeight: FontWeight.w800),
-                          ),
-                        ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _photoSourceButton(
+                        icon: Icons.collections_rounded,
+                        label: 'UYGULAMADAN',
+                        onPressed: _busy ? null : _pickFromApp,
                       ),
-                    ],
+                    ),
                   ],
                 ),
+                // Hazır fotoğraf listesi yoksa seçilen fotoğraftan profil
+                // fotoğrafına (ya da fotoğrafsıza) dönüş.
+                if (_picked != null && !_hasChoices)
+                  Center(
+                    child: TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() {
+                              _choice = '';
+                              _picked = null;
+                              _frame = const PhotoFrame();
+                            }),
+                      style: TextButton.styleFrom(
+                        foregroundColor: kAdminAccent,
+                      ),
+                      child: Text(
+                        _profile == null
+                            ? 'FOTOĞRAFI KALDIR'
+                            : 'PROFİL FOTOĞRAFINA DÖN',
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ),
                 if (_photo != null)
                   const Padding(
                     padding: EdgeInsets.only(top: 6),
@@ -919,8 +996,7 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                             : LayoutBuilder(
                                 builder: (context, box) => RawGestureDetector(
                                   gestures: {
-                                    if (widget.photoPoster != null &&
-                                        _photo != null)
+                                    if (_photoOn && _photo != null)
                                       _EagerScale:
                                           GestureRecognizerFactoryWithHandlers<
                                             _EagerScale
@@ -948,10 +1024,12 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                                             child: PosterBackground(
                                               image: _background,
                                               child:
-                                                  widget.photoPoster?.call(
-                                                    _photo,
-                                                    _frame,
-                                                  ) ??
+                                                  (_photoOn
+                                                      ? widget.photoPoster!(
+                                                          _photo,
+                                                          _frame,
+                                                        )
+                                                      : null) ??
                                                   widget.poster ??
                                                   const SizedBox(),
                                             ),
@@ -1124,6 +1202,112 @@ class PosterControlRow extends StatelessWidget {
   }
 }
 
+/// Afiş penceresinde "Tasarım" satırı: kısa adlı sekmeler (ör. Lider /
+/// Şerit, Fotoğraflı / Fotoğrafsız). Seçim [value]'da tutulur; [prefKey]
+/// verilirse bu cihazda son seçilen sekme saklanır (okumak için [saved]).
+class PosterDesignTabs<T> extends StatelessWidget {
+  const PosterDesignTabs({
+    super.key,
+    required this.value,
+    required this.values,
+    required this.label,
+    this.prefKey,
+    this.prefName,
+    this.rowLabel = 'Tasarım',
+  });
+
+  final ValueNotifier<T> value;
+  final List<T> values;
+  final String Function(T) label;
+  final String? prefKey;
+
+  /// Satırın solundaki ad.
+  final String rowLabel;
+
+  /// Cihazda saklanan ad (varsayılan [label]).
+  final String Function(T)? prefName;
+
+  /// [key]'de saklanan sekme; yoksa ya da okunamazsa [fallback].
+  static Future<S> saved<S>(
+    String key,
+    List<S> values,
+    String Function(S) name,
+    S fallback,
+  ) async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      final v = p.getString(key);
+      return values.where((e) => name(e) == v).firstOrNull ?? fallback;
+    } catch (_) {
+      return fallback;
+    }
+  }
+
+  void _select(T v) {
+    value.value = v;
+    final key = prefKey;
+    if (key == null) return;
+    final n = (prefName ?? label)(v);
+    SharedPreferences.getInstance()
+        .then((p) => p.setString(key, n))
+        .catchError((_) => true);
+  }
+
+  Widget _tab(T v, bool selected) => Material(
+    color: Colors.transparent,
+    child: Ink(
+      decoration: BoxDecoration(
+        color: selected
+            ? kAdminAccent.withValues(alpha: 0.16)
+            : Colors.white.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: selected ? kAdminAccent : Colors.white.withValues(alpha: 0.12),
+        ),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => _select(v),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+          child: Text(
+            label(v),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: selected ? Colors.white : Colors.white70,
+              fontWeight: FontWeight.w800,
+              fontSize: 14,
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<T>(
+      valueListenable: value,
+      builder: (context, current, _) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: PosterControlRow(
+          label: rowLabel,
+          child: Row(
+            children: [
+              for (var i = 0; i < values.length; i++) ...[
+                if (i > 0) const SizedBox(width: 8),
+                Expanded(child: _tab(values[i], values[i] == current)),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Tüm afişlerin altındaki imza: uygulama logosu ve yanında "LİG MASASI".
 class PosterAppMark extends StatelessWidget {
   const PosterAppMark({super.key});
@@ -1228,6 +1412,182 @@ class PosterLogo extends StatelessWidget {
         ),
         image(),
       ],
+    );
+  }
+}
+
+/// Afiş alt başlığı ve yaş kategorisi: "2026 Sezonu +47 Yaş Kategorisi ·
+/// 2. Hafta" → ("2026 Sezonu · 2. Hafta", "+47 Yaş Kategorisi"). Kategorisiz
+/// alt başlık aynen döner (ikinci değer boş).
+(String, String) posterSubtitleParts(String subtitle) {
+  var cat = '';
+  final out = <String>[];
+  for (final p in subtitle.split(' · ')) {
+    final m = RegExp(
+      r'^(\d{4} Sezonu)\s+((?:\+|U\d).+)$',
+      caseSensitive: false,
+    ).firstMatch(p.trim());
+    if (m != null && cat.isEmpty) {
+      out.add(m.group(1)!);
+      cat = m.group(2)!.trim();
+    } else {
+      out.add(p);
+    }
+  }
+  return (out.join(' · '), cat);
+}
+
+/// Afiş alt başlığı: kategori varsa ikinci satırda (uzun ad taşmasın).
+class PosterSubtitleLines extends StatelessWidget {
+  const PosterSubtitleLines({
+    super.key,
+    required this.subtitle,
+    required this.line,
+    this.align = CrossAxisAlignment.center,
+    this.gap = 2,
+  });
+
+  final String subtitle;
+  final Widget Function(String text) line;
+  final CrossAxisAlignment align;
+  final double gap;
+
+  @override
+  Widget build(BuildContext context) {
+    final (main, cat) = posterSubtitleParts(subtitle);
+    if (cat.isEmpty) return line(subtitle);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: align,
+      children: [
+        line(main),
+        SizedBox(height: gap),
+        line(cat),
+      ],
+    );
+  }
+}
+
+/// Kadrajlı fotoğraf. zoom 1'de alanı kaplar (cover), büyütünce taşan kısım
+/// kayar; 1'in altında fotoğrafın kendisi küçülür (kırpılmış hali değil),
+/// en küçükte tamamı görünür ve kalan yeri aynı fotoğrafın bulanık hali
+/// doldurur. Konum [PhotoFrame.align] ile (taşan ya da boş kalan eksende).
+class PosterZoomedPhoto extends StatefulWidget {
+  const PosterZoomedPhoto({
+    super.key,
+    required this.image,
+    required this.frame,
+    this.size,
+  });
+
+  final ImageProvider image;
+  final PhotoFrame frame;
+
+  /// Alan ölçüsü (verilmezse yerleştiği alan).
+  final Size? size;
+
+  @override
+  State<PosterZoomedPhoto> createState() => _PosterZoomedPhotoState();
+}
+
+class _PosterZoomedPhotoState extends State<PosterZoomedPhoto> {
+  ImageStream? _stream;
+  ImageStreamListener? _listener;
+
+  /// Fotoğrafın en / boy oranı (çözülene dek bilinmiyor).
+  double? _aspect;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _resolve();
+  }
+
+  @override
+  void didUpdateWidget(PosterZoomedPhoto old) {
+    super.didUpdateWidget(old);
+    if (old.image != widget.image) {
+      _aspect = null;
+      _resolve();
+    }
+  }
+
+  void _resolve() {
+    final stream = widget.image.resolve(createLocalImageConfiguration(context));
+    if (stream.key == _stream?.key) return;
+    if (_listener != null) _stream?.removeListener(_listener!);
+    _listener = ImageStreamListener((info, _) {
+      final a = info.image.width / info.image.height;
+      if (mounted && a != _aspect) setState(() => _aspect = a);
+    }, onError: (_, _) {});
+    _stream = stream..addListener(_listener!);
+  }
+
+  @override
+  void dispose() {
+    if (_listener != null) _stream?.removeListener(_listener!);
+    super.dispose();
+  }
+
+  Widget _cover() => Image(
+    image: widget.image,
+    fit: BoxFit.cover,
+    alignment: widget.frame.align,
+    filterQuality: FilterQuality.high,
+    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final f = widget.frame;
+    return LayoutBuilder(
+      builder: (context, box) {
+        final s = widget.size ?? box.biggest;
+        final a = _aspect;
+        if (a == null || !s.width.isFinite || !s.height.isFinite) {
+          return SizedBox.fromSize(size: s, child: _cover());
+        }
+        // Kaplayan ölçü × zoom; kırpılmadan çizilir, alan dışı kesilir.
+        final cover = s.width / s.height > a
+            ? Size(s.width, s.width / a)
+            : Size(s.height * a, s.height);
+        final d = cover * f.zoom;
+        final left = (s.width - d.width) * (f.align.x + 1) / 2;
+        final top = (s.height - d.height) * (f.align.y + 1) / 2;
+        final gaps = d.width < s.width - 0.5 || d.height < s.height - 0.5;
+        return SizedBox.fromSize(
+          size: s,
+          child: ClipRect(
+            child: Stack(
+              children: [
+                if (gaps) ...[
+                  Positioned.fill(
+                    child: ImageFiltered(
+                      imageFilter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                      child: _cover(),
+                    ),
+                  ),
+                  const Positioned.fill(
+                    child: ColoredBox(color: Color(0x73000000)),
+                  ),
+                ],
+                Positioned(
+                  left: left,
+                  top: top,
+                  width: d.width,
+                  height: d.height,
+                  child: Image(
+                    image: widget.image,
+                    fit: BoxFit.fill,
+                    filterQuality: FilterQuality.high,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

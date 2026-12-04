@@ -1,10 +1,27 @@
 import 'package:flutter/material.dart';
+import '../../core/services/poster_consent.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/utils/string_utils.dart';
 import '../../core/utils/team_name.dart';
 import 'poster_background.dart';
 import 'poster_share.dart';
+
+/// Krallık afişinin tasarımı (paylaşım penceresinde sekme).
+enum KingDesign {
+  /// [KingPhotoPoster]: liderin büyük fotoğrafı, yanında liste.
+  leader('Lider', 'lider'),
+
+  /// [KingStripPoster]: her oyuncu kendi şeridinde.
+  strips('Şerit', 'serit');
+
+  const KingDesign(this.label, this.slug);
+
+  final String label;
+
+  /// Dosya adında ve cihazdaki tercihte kullanılan ad.
+  final String slug;
+}
 
 /// Gol / asist krallığı afişindeki bir oyuncu.
 class KingRow {
@@ -139,7 +156,7 @@ class _Head extends StatelessWidget {
   final KingPosterData data;
   final bool center;
 
-  /// Sağa yaslı (Afiş 1'de başlığın üstünde).
+  /// Sağa yaslı (Lider tasarımında başlığın üstünde).
   final bool end;
 
   @override
@@ -172,14 +189,21 @@ class _Head extends StatelessWidget {
                 style: _cond(st.pick(12, 11), spacing: 0.8),
               ),
               if (data.subtitle.isNotEmpty)
-                Text(
-                  data.subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: _cond(
-                    st.pick(10.5, 9.5),
-                    color: _muted,
-                    w: FontWeight.w600,
+                PosterSubtitleLines(
+                  subtitle: data.subtitle,
+                  align: center
+                      ? CrossAxisAlignment.center
+                      : CrossAxisAlignment.start,
+                  gap: 1,
+                  line: (t) => Text(
+                    t,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: _cond(
+                      st.pick(10.5, 9.5),
+                      color: _muted,
+                      w: FontWeight.w600,
+                    ),
                   ),
                 ),
             ],
@@ -190,7 +214,7 @@ class _Head extends StatelessWidget {
   }
 }
 
-/// Afiş 1: solda liderin büyük fotoğrafı, sağda başlık ve liste.
+/// Lider: solda liderin büyük fotoğrafı, sağda başlık ve liste.
 /// [photo] paylaşım penceresinde seçilen fotoğraf (yoksa profil fotoğrafı).
 class KingPhotoPoster extends StatelessWidget {
   const KingPhotoPoster({
@@ -420,7 +444,7 @@ class KingPhotoPoster extends StatelessWidget {
   }
 }
 
-/// Afiş 2: lider yeşil şeritte, sonrakiler koyu şeritlerde; her şeritte
+/// Şerit: lider yeşil şeritte, sonrakiler koyu şeritlerde; her şeritte
 /// profil fotoğrafı, "5 GOL", ad ve takım logosu.
 class KingStripPoster extends StatelessWidget {
   const KingStripPoster({super.key, required this.data});
@@ -501,7 +525,7 @@ class KingStripPoster extends StatelessWidget {
             children: [
               SizedBox(width: h * 0.15),
               _Photo(
-                image: _net(r.photoUrl),
+                image: _net(PosterConsent.of(r.photoUrl)),
                 width: h * 0.8,
                 height: h * 0.92,
                 fill: leader ? const Color(0x330B1220) : _line,

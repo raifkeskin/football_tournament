@@ -1,3 +1,4 @@
+import 'package:football_tournament/core/services/season_category.dart';
 import 'package:flutter/foundation.dart';
 import '../../../../core/services/league_scope.dart';
 import '../../../../core/utils/table_feed.dart';
@@ -668,7 +669,7 @@ class SupabaseLeagueService implements ILeagueService {
       'id, season_id, content, is_published, image_url, image_urls, '
       'like_count, created_at, publish_until, region_id, live_draw_id, '
       'auto_kind, match_id, week, auto_data, link_url, kicker, headline, article, deck, pending_until, '
-      'reactions, comment_count, poll, pinned_at';
+      'reactions, comment_count, poll, pinned_at, sponsor_id, sponsors(name, logo_url)';
 
   /// Haberde en fazla 5 fotoğraf (veritabanı da sınırlar).
   static List<String> _cleanImages(List<String> urls) =>
@@ -723,11 +724,8 @@ class SupabaseLeagueService implements ILeagueService {
     if (rows.isEmpty) {
       throw Exception('Turnuvanın sezonu yok; önce sezon eklenmeli.');
     }
-    final active = rows.firstWhere(
-      (s) => s['is_active'] == true,
-      orElse: () => rows.first,
-    );
-    return active['id'].toString();
+    // Birden çok aktif sezon (yaş kategorisi): seçili kategori.
+    return SeasonCategory.preferActive(leagueId, rows)['id'].toString();
   }
 
   NewsItem _newsFromRow(
@@ -776,6 +774,18 @@ class SupabaseLeagueService implements ILeagueService {
           : r['link_url'].toString().trim(),
       pendingUntil: _readDate(r['pending_until']),
       pinnedAt: _readDate(r['pinned_at']),
+      sponsorId: (r['sponsor_id'] ?? '').toString().isEmpty
+          ? null
+          : r['sponsor_id'].toString(),
+      sponsorName: (r['sponsors'] is Map
+              ? (r['sponsors'] as Map)['name'] ?? ''
+              : '')
+          .toString()
+          .trim(),
+      sponsorLogo: r['sponsors'] is Map &&
+              ((r['sponsors'] as Map)['logo_url'] ?? '').toString().isNotEmpty
+          ? (r['sponsors'] as Map)['logo_url'].toString()
+          : null,
       reactions: {
         if (r['reactions'] is Map)
           for (final e in (r['reactions'] as Map).entries)
@@ -966,12 +976,17 @@ class SupabaseLeagueService implements ILeagueService {
       }
 
       // Turnuvanın akışında sabitlenen haberler (en yeni sabitlenen) üstte.
+      // Sabit sponsorlu haber her akışta en üstte.
       List<NewsItem> items(List<Map<String, dynamic>> rows) {
         final list = rows.map((r) => _newsFromRow(r)).toList();
-        if (id.isEmpty && sid.isEmpty) return list;
-        final pinned = list.where((n) => n.pinnedAt != null).toList()
+        bool top(NewsItem n) => n.isSponsored && n.pinnedAt != null;
+        final ads = list.where(top).toList()
           ..sort((a, b) => b.pinnedAt!.compareTo(a.pinnedAt!));
-        return [...pinned, ...list.where((n) => n.pinnedAt == null)];
+        final rest = list.where((n) => !top(n)).toList();
+        if (id.isEmpty && sid.isEmpty) return [...ads, ...rest];
+        final pinned = rest.where((n) => n.pinnedAt != null).toList()
+          ..sort((a, b) => b.pinnedAt!.compareTo(a.pinnedAt!));
+        return [...ads, ...pinned, ...rest.where((n) => n.pinnedAt == null)];
       }
 
       // Yalnızca beğeni sayısı değiştiyse (en sık değişiklik) satır yerinde
@@ -1077,7 +1092,7 @@ class SupabaseLeagueService implements ILeagueService {
   }
 
   @override
-  Future<void> addNews({
+  Future<String?> addNews({
     required String tournamentId,
     String? seasonId,
     required String content,
@@ -1088,13 +1103,14 @@ class SupabaseLeagueService implements ILeagueService {
     String? linkUrl,
     String? headline,
     String? kicker,
+    String? sponsorId,
   }) async {
     final tId = tournamentId.trim();
     final text = content.trim();
     if (tId.isEmpty) {
       throw Exception('Turnuva seçilmeden haber eklenemez.');
     }
-    if (text.isEmpty) return;
+    if (text.isEmpty) return null;
     final imgs = _cleanImages(imageUrls);
     try {
       AppConfig.sqlLogStart(
@@ -1107,7 +1123,7 @@ class SupabaseLeagueService implements ILeagueService {
         seasonId: seasonId,
         regionId: regionId,
       );
-      await _client.from('news').insert({
+      final row = await _client.from('news').insert({
         'season_id': sId,
         'content': text,
         'is_published': isPublished,
@@ -1118,8 +1134,10 @@ class SupabaseLeagueService implements ILeagueService {
         'link_url': ?linkUrl,
         if ((headline ?? '').trim().isNotEmpty) 'headline': headline!.trim(),
         if ((kicker ?? '').isNotEmpty) 'kicker': kicker,
-      });
+        'sponsor_id': ?sponsorId,
+      }).select('id').single();
       AppConfig.sqlLogResult(table: 'news', operation: 'INSERT', count: 1);
+      return row['id']?.toString();
     } catch (e) {
       AppConfig.sqlLogResult(table: 'news', operation: 'INSERT', error: e);
       rethrow;
@@ -1160,6 +1178,7 @@ class SupabaseLeagueService implements ILeagueService {
     String? linkUrl,
     String? headline,
     String? kicker,
+    String? sponsorId,
   }) async {
     final id = newsId.trim();
     if (id.isEmpty) return;
@@ -1179,8 +1198,11 @@ class SupabaseLeagueService implements ILeagueService {
             'publish_until': publishUntil?.toUtc().toIso8601String(),
             'region_id': regionId,
             'link_url': linkUrl,
-            'headline': (headline ?? '').trim().isEmpty ? null : headline!.trim(),
+            'headline': (headline ?? '').trim().isEmpty
+                ? null
+                : headline!.trim(),
             'kicker': (kicker ?? '').isEmpty ? null : kicker,
+            'sponsor_id': sponsorId,
           })
           .eq('id', id);
       AppConfig.sqlLogResult(table: 'news', operation: 'UPDATE', count: 1);
@@ -1188,6 +1210,20 @@ class SupabaseLeagueService implements ILeagueService {
       AppConfig.sqlLogResult(table: 'news', operation: 'UPDATE', error: e);
       rethrow;
     }
+  }
+
+  @override
+  Future<NewsItem?> getNewsById(String id) async {
+    final rows = await _client
+        .from('news')
+        .select(
+          '$_newsColumns, seasons(league_id, leagues(name, logo_url, is_private)), '
+          'season_regions(name)',
+        )
+        .eq('id', id)
+        .limit(1);
+    if (rows.isEmpty) return null;
+    return _newsFromRow(Map<String, dynamic>.from(rows.first));
   }
 
   @override

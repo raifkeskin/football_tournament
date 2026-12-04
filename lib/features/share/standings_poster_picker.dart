@@ -72,10 +72,14 @@ class StandingsPosterControls extends StatelessWidget {
     required this.pick,
     required this.sponsors,
     this.prefKey = _kPrefDesign,
+    this.designs = StandingsDesign.values,
   });
 
   final ValueNotifier<StandingsPick> pick;
   final List<Sponsor> sponsors;
+
+  /// Gösterilecek tasarımlar (tek maç afişinde Klasik / Çapraz).
+  final List<StandingsDesign> designs;
 
   /// Seçilen tasarımın saklandığı anahtar ([StandingsPick.fixturePref]).
   final String prefKey;
@@ -120,8 +124,8 @@ class StandingsPosterControls extends StatelessWidget {
             label: 'Tasarım',
             child: Row(
               children: [
-                for (final d in StandingsDesign.values) ...[
-                  if (d.index > 0) const SizedBox(width: 8),
+                for (final d in designs) ...[
+                  if (d != designs.first) const SizedBox(width: 8),
                   _segment(d.label, v.design == d, () {
                     pick.value = v.copyWith(design: d);
                     StandingsPick.saveDesign(d, prefKey);

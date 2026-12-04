@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../core/services/app_session.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
+import '../../core/widgets/app_list_row.dart';
 import 'convert_dialog.dart';
 import 'offer_editor.dart';
 import 'tournament_request.dart';
@@ -65,6 +66,46 @@ const _extraNames = {
   'instagram': 'Instagram paylaşımları',
 };
 
+/// "İl / İlçe" (eski sürümden gelen talepte ilçe city içinde serbest metin).
+String _place(Map<String, dynamic> r) => [
+  (r['city'] ?? '').toString().trim(),
+  (r['district'] ?? '').toString().trim(),
+].where((s) => s.isNotEmpty).join(' / ');
+
+/// "Eleme: 4 takım (her gruptan 2) · tek maç · üçüncülük var".
+String? _knockoutLine(Map<String, dynamic> r) {
+  if (r['knockout'] != true) return null;
+  final n = r['ko_teams'] as int?;
+  if (n == null) return 'Var (ayrıntı yok)';
+  final per = r['ko_per_group'] as int?;
+  return [
+    '$n takım${per != null ? ' (her gruptan $per)' : ''} · '
+        '${knockoutRoundsLabel(n)}',
+    if (n > 2) r['ko_double'] == true ? 'rövanşlı' : 'tek maç',
+    if (r['third_place'] == true) 'üçüncülük maçı var',
+  ].join(' · ');
+}
+
+const _serviceNames = {'live': 'Canlı yayın', 'photo': 'Fotoğrafçı'};
+const _scopeNames = {
+  'all': 'tüm maçlar',
+  'knockout': 'eleme maçları',
+  'talk': 'görüşelim',
+};
+
+/// "Canlı yayın (tüm maçlar), Fotoğrafçı (eleme maçları)".
+String? _servicesLine(Map<String, dynamic> r) {
+  final m = r['services'];
+  if (m is! Map || m.isEmpty) return null;
+  return m.entries
+      .map(
+        (e) =>
+            '${_serviceNames[e.key] ?? e.key} '
+            '(${_scopeNames[e.value] ?? e.value})',
+      )
+      .join(', ');
+}
+
 String _summary(Map<String, dynamic> r) {
   final groups = (r['group_count'] as int?) ?? 1;
   return [
@@ -73,8 +114,9 @@ String _summary(Map<String, dynamic> r) {
     groups > 1 ? '$groups grup' : 'tek lig',
     r['double_round'] == true ? 'çift devre' : 'tek devre',
     if (r['knockout'] == true) 'eleme',
-    (r['players_format'] ?? '').toString(),
+    playersFormatLabel(r['players_format']?.toString()),
     if (r['est_matches'] != null) '~${r['est_matches']} maç',
+    if (_servicesLine(r) != null) 'ek hizmet teklifi',
   ].where((s) => s.isNotEmpty).join(' · ');
 }
 
@@ -224,9 +266,12 @@ class _AdminTournamentRequestsScreenState
                 : RefreshIndicator(
                     onRefresh: _reload,
                     child: ListView.separated(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                      padding: const EdgeInsets.only(
+                        top: 4,
+                        bottom: kAppListBottomPad,
+                      ),
                       itemCount: rows.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 10),
+                      separatorBuilder: (_, _) => const SizedBox.shrink(),
                       itemBuilder: (_, i) => _card(rows[i]),
                     ),
                   ),
@@ -239,99 +284,91 @@ class _AdminTournamentRequestsScreenState
   Widget _card(Map<String, dynamic> r) {
     final (label, color) = _statusLook((r['status'] ?? '').toString());
     final title = (r['name'] ?? '').toString().trim();
-    return Material(
-      color: const Color(0xFF1E293B),
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: () => _detail(r),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Text(
-                    (r['code'] ?? '').toString(),
-                    style: const TextStyle(
-                      color: Colors.white,
+    return AppListBlock(
+      onTap: () => _detail(r),
+      child: Padding(
+        padding: EdgeInsets.zero,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text(
+                  (r['code'] ?? '').toString(),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                if (r['info_only'] == true) ...[
+                  const SizedBox(width: 8),
+                  const Text(
+                    'bilgi',
+                    style: TextStyle(color: kRequestGold, fontSize: 12),
+                  ),
+                ],
+                const Spacer(),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: color.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      color: color,
+                      fontSize: 12,
                       fontWeight: FontWeight.w800,
                     ),
                   ),
-                  if (r['info_only'] == true) ...[
-                    const SizedBox(width: 8),
-                    const Text(
-                      'bilgi',
-                      style: TextStyle(color: kRequestGold, fontSize: 12),
-                    ),
-                  ],
-                  const Spacer(),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      label,
-                      style: TextStyle(
-                        color: color,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                [
-                  (r['contact_name'] ?? '').toString(),
-                  (r['phone'] ?? '').toString(),
-                ].join(' · '),
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              if (title.isNotEmpty)
-                Text(
-                  [
-                    title,
-                    (r['city'] ?? '').toString(),
-                  ].where((s) => s.trim().isNotEmpty).join(' · '),
-                  style: const TextStyle(color: Colors.white70),
-                ),
-              const SizedBox(height: 4),
-              Text(
-                _summary(r),
-                style: const TextStyle(color: Colors.white54, fontSize: 12.5),
-              ),
-              Text(
-                _date(r['created_at']?.toString()),
-                style: const TextStyle(color: Colors.white38, fontSize: 11.5),
-              ),
-              if (_responses[r['offer_response']] case (
-                final text,
-                final c,
-              )) ...[
-                const SizedBox(height: 4),
-                Text(
-                  'Teklif cevabı: $text · '
-                  '${_date(r['offer_responded_at']?.toString())}',
-                  style: TextStyle(
-                    color: c,
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                  ),
                 ),
               ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              [
+                (r['contact_name'] ?? '').toString(),
+                (r['phone'] ?? '').toString(),
+              ].join(' · '),
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            if (title.isNotEmpty)
+              Text(
+                [
+                  title,
+                  _place(r),
+                ].where((s) => s.trim().isNotEmpty).join(' · '),
+                style: const TextStyle(color: Colors.white70),
+              ),
+            const SizedBox(height: 4),
+            Text(
+              _summary(r),
+              style: const TextStyle(color: Colors.white54, fontSize: 12.5),
+            ),
+            Text(
+              _date(r['created_at']?.toString()),
+              style: const TextStyle(color: Colors.white38, fontSize: 11.5),
+            ),
+            if (_responses[r['offer_response']] case (final text, final c)) ...[
+              const SizedBox(height: 4),
+              Text(
+                'Teklif cevabı: $text · '
+                '${_date(r['offer_responded_at']?.toString())}',
+                style: TextStyle(
+                  color: c,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ],
-          ),
+          ],
         ),
       ),
     );
@@ -588,13 +625,28 @@ class _AdminTournamentRequestsScreenState
                     'Turnuva',
                     r['name']?.toString(),
                   ),
-                  row(Icons.place_outlined, 'Şehir', r['city']?.toString()),
+                  row(Icons.place_outlined, 'İl / İlçe', _place(r)),
+                  row(
+                    Icons.live_tv_rounded,
+                    'Canlı yayın',
+                    liveStreamLabel(r['live_stream']),
+                  ),
                   row(
                     Icons.event_outlined,
                     'Başlangıç',
                     r['start_hint']?.toString(),
                   ),
                   row(Icons.account_tree_outlined, 'Format', _summary(r)),
+                  row(
+                    Icons.emoji_events_outlined,
+                    'Eleme',
+                    _knockoutLine(r),
+                  ),
+                  row(
+                    Icons.videocam_outlined,
+                    'Ek hizmet teklifi istiyor',
+                    _servicesLine(r),
+                  ),
                   row(Icons.add_task_rounded, 'Ek istekler', extras),
                   row(
                     Icons.edit_note_rounded,

@@ -9,6 +9,8 @@ import 'team_squad_screen.dart';
 
 import '../../../core/widgets/web_safe_image.dart';
 import '../utils/standings.dart';
+import '../widgets/standings_rule_dialog.dart';
+import '../../../core/services/standings_rules.dart';
 import '../services/team_directory.dart';
 import '../../share/poster_background.dart';
 import '../../share/poster_share.dart';
@@ -310,11 +312,14 @@ class _GroupStandingsTableState extends State<_GroupStandingsTable> {
     _initStreams();
     _loadFormat();
     if (widget.includeLive) TeamDirectory.known.addListener(_onTeamsKnown);
+    // Sıralama kuralı değişince (pencereden kaydedilince) tablo yeniden dizilir.
+    StandingsRules.map.addListener(_onTeamsKnown);
   }
 
   @override
   void dispose() {
     TeamDirectory.known.removeListener(_onTeamsKnown);
+    StandingsRules.map.removeListener(_onTeamsKnown);
     super.dispose();
   }
 
@@ -429,6 +434,7 @@ class _GroupStandingsTableState extends State<_GroupStandingsTable> {
 
               final rows = computeGroupStandings(
                 leagueId: widget.leagueId,
+                seasonId: widget.seasonId,
                 groupId: widget.groupId,
                 groupName: widget.groupName,
                 seasonMatches: seasonMatches,
@@ -452,6 +458,7 @@ class _GroupStandingsTableState extends State<_GroupStandingsTable> {
               if (liveInGroup) {
                 final before = computeGroupStandings(
                   leagueId: widget.leagueId,
+                  seasonId: widget.seasonId,
                   groupId: widget.groupId,
                   groupName: widget.groupName,
                   seasonMatches: seasonMatches,
@@ -543,7 +550,7 @@ class _GroupStandingsTableState extends State<_GroupStandingsTable> {
                 rankDelta: rankBefore.containsKey(rows[i].teamId)
                     ? rankBefore[rows[i].teamId]! - i
                     : 0,
-                onTap: () {
+                onTap: () async {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
@@ -559,17 +566,9 @@ class _GroupStandingsTableState extends State<_GroupStandingsTable> {
                 },
               );
 
-              // Kenara yakın (4 px, oyuncu kartı sekmeleri gibi), yuvarlak köşeli kart.
+              // Liste standardı: tablo kenardan kenara, kart çerçevesi yok.
               final table = Container(
-                margin: const EdgeInsets.fromLTRB(4, 10, 4, 0),
-                clipBehavior: Clip.antiAlias,
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.45),
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.08),
-                  ),
-                ),
+                margin: const EdgeInsets.only(top: 10),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -640,6 +639,14 @@ class _GroupStandingsTableState extends State<_GroupStandingsTable> {
                             ),
                           ),
                         ],
+                      ),
+                    ),
+                    // Eşitlik kuralı (yetkili dokununca değiştirir).
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      child: StandingsRuleLine(
+                        seasonId: widget.seasonId,
+                        leagueId: widget.leagueId,
                       ),
                     ),
                   ],

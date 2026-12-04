@@ -18,6 +18,7 @@ import 'my_profile_view.dart';
 import '../../../core/services/image_upload_service.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../../core/widgets/photo_crop_screen.dart';
+import 'package:football_tournament/core/utils/db_error_text.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, required this.onRequestHomeTab});
@@ -284,6 +285,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final panelMode =
         isRealUser && (isAdminPanelVisible || sessionData.hasManagementPanel);
     final panelOn = panelMode && TickerMode.valuesOf(context).enabled;
+    // Admin Paneli görünüyor (futbolcu da olan kurucu / bölge sorumlusunda
+    // Yönetim sekmesi seçiliyken): bant ve vurgu Lig Masası renginde.
+    LeagueSwitchScope.setAdminPanelShown(
+      panelMode &&
+          (isAdminPanelVisible ||
+              sessionData.playerId == null ||
+              _roleTab == 1),
+    );
     if (panelOn != _bandOwned) {
       _syncBand(panelOn, () => _logout(session));
     }
@@ -584,7 +593,7 @@ class _StaffHeaderCardState extends State<_StaffHeaderCard> {
       controller.setPhotoUrl(url);
       if ((old ?? '').isNotEmpty) await upload.deleteImageByUrl(old);
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Hata: $e')));
+      messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     } finally {
       if (mounted) setState(() => _uploading = false);
     }

@@ -40,6 +40,20 @@ class InstagramShare {
     return ok ?? false;
   }
 
+  /// Birden çok görseli (ilk afiş, en çok 10) Instagram'da çoklu gönderi
+  /// olarak açar. Android: gönderi ekranı hepsiyle açılır ('feed'); çoklu
+  /// görseli alan gönderi ekranı yoksa açılmaz ('none'). iOS: görseller
+  /// Fotoğraflar'a kaydedilir, Instagram afişle açılır ('gallery').
+  /// Açılamazsa 'none'.
+  static Future<String> shareMany(List<Uint8List> images) async {
+    final r = await _channel.invokeMethod<Object?>('shareMany', {
+      'images': images,
+    });
+    if (r is String) return r;
+    if (r == true) return 'gallery';
+    return 'none';
+  }
+
   /// MP4'ü Instagram'da açar (hikâyede arka plan videosu); açılamazsa false.
   static Future<bool> shareVideo(Uint8List mp4, {required bool story}) async {
     final ok = await _channel.invokeMethod<bool>('share', {

@@ -13,6 +13,7 @@ import '../services/interfaces/i_team_service.dart';
 import '../../../core/services/service_locator.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
+import '../../../core/widgets/app_list_row.dart';
 import '../../../core/widgets/team_crest.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../../core/utils/team_colors.dart';
@@ -24,6 +25,7 @@ import '../../../core/utils/reveal_search.dart';
 import '../../../core/widgets/list_filter.dart';
 import '../../auth/widgets/phone_input.dart';
 import '../../../core/services/app_accent.dart';
+import 'package:football_tournament/core/utils/db_error_text.dart';
 
 class AdminManageTeamsScreen extends StatefulWidget {
   const AdminManageTeamsScreen({
@@ -725,7 +727,7 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
         if (!mounted) return;
         ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text('Hata: $e')));
+        ).showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
         if (sheetContext.mounted) setSheetState(() => saving = false);
       }
     }
@@ -1360,7 +1362,7 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Hata: $e')));
+      ).showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     }
   }
 
@@ -1385,13 +1387,9 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
       onTap: openEdit,
       child: Container(
         constraints: const BoxConstraints(minHeight: 56),
-        padding: const EdgeInsets.fromLTRB(10, 6, 2, 6),
-        decoration: BoxDecoration(
-          border: first
-              ? null
-              : Border(
-                  top: BorderSide(color: Colors.white.withValues(alpha: 0.06)),
-                ),
+        padding: const EdgeInsets.fromLTRB(kAppListSidePad, 6, 4, 6),
+        decoration: const BoxDecoration(
+          border: Border(bottom: BorderSide(color: kAppListDivider)),
         ),
         child: Row(
           children: [
@@ -1479,12 +1477,17 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
 
   Widget _letterSection(String letter, List<Map<String, dynamic>> teams) {
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
+      padding: EdgeInsets.zero,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 2, 4, 6),
+            padding: const EdgeInsets.fromLTRB(
+              kAppListSidePad,
+              10,
+              kAppListSidePad,
+              4,
+            ),
             child: Row(
               children: [
                 Expanded(
@@ -1505,13 +1508,7 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
               ],
             ),
           ),
-          Container(
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              color: const Color(0xFF1E293B).withValues(alpha: 0.94),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-            ),
+          SizedBox(
             child: Material(
               type: MaterialType.transparency,
               child: Column(
@@ -1650,7 +1647,7 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
               color: kAdminAccent,
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(10, 4, 10, 24),
+                padding: const EdgeInsets.only(bottom: kAppListBottomPad),
                 children: [
                   for (final e in sections.entries)
                     _letterSection(e.key, e.value),
@@ -1877,7 +1874,7 @@ class _EditTeamScreenState extends State<EditTeamScreen> {
     } catch (e) {
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Hata: $e')));
+      ).showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }

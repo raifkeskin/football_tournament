@@ -39,6 +39,7 @@ class League {
     this.sponsorSubSeconds = 4,
     this.facebookUrl,
     this.websiteUrl,
+    this.sport = 'football',
   });
 
   final String id;
@@ -96,6 +97,12 @@ class League {
   /// Sosyal medya / web (instagramUrl ve youtubeUrl yukarıda).
   final String? facebookUrl;
   final String? websiteUrl;
+
+  /// Turnuvanın sporu: 'football' (varsayılan) ya da 'basketball'.
+  /// Yalnız okunur; toJson yazmaz (mevcut kayıtlar hep futbol kalır).
+  final String sport;
+
+  bool get isBasketball => sport == 'basketball';
 
   factory League.fromMap(Map<String, dynamic> map) {
     dynamic v(String camel, String snake) => map[camel] ?? map[snake];
@@ -216,6 +223,7 @@ class League {
         v('sponsorSubSeconds', 'sponsor_sub_seconds'),
         fallback: 4,
       ),
+      sport: v('sport', 'sport') == 'basketball' ? 'basketball' : 'football',
     );
   }
 
@@ -267,6 +275,7 @@ class League {
         'numberOfGroups': numberOfGroups,
         'groupCount': groupCount,
         'teamsPerGroup': teamsPerGroup,
+        'sport': sport,
       };
     }
     return toJson();

@@ -1,3 +1,7 @@
+import '../../identity/id_card_reader.dart';
+import '../../identity/identity_access.dart';
+import '../../identity/identity_service.dart';
+import '../../identity/identity_verify_screen.dart';
 import '../../identity/verified_badge.dart';
 import '../self_photo.dart';
 import '../../home/widgets/profile_extra_links.dart';
@@ -862,6 +866,7 @@ class _MyProfileViewState extends State<MyProfileView> {
                 ),
               ),
             ),
+          _verifyButton(),
           // Bilgiler, izinler (eksikse sarı), bildirim ayarları ve (cihazda
           // varsa) parmak izi girişi: tek satır.
           Padding(
@@ -1117,6 +1122,57 @@ class _MyProfileViewState extends State<MyProfileView> {
           ],
         ),
       ),
+    );
+  }
+
+  /// Profil onaysızken "KİMLİĞİNİ DOĞRULA"; onaylanınca kaybolur. Yalnız
+  /// telefonda (kimlik çipi okunur) ve kimlik doğrulama açıkken.
+  Widget _verifyButton() {
+    final playerId = (widget.playerId ?? '').trim();
+    if (playerId.isEmpty || !IdCardReader.supported) {
+      return const SizedBox.shrink();
+    }
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        IdentityAccess.changes,
+        IdentityService.changes,
+      ]),
+      builder: (context, _) {
+        if (!IdentityAccess.visibleIn(context)) return const SizedBox.shrink();
+        return FutureBuilder<bool>(
+          future: IdentityService.isVerified(playerId),
+          initialData: IdentityService.cached(playerId),
+          // Durum bilinmeden gösterilmez (onaylıya bir an görünmesin).
+          builder: (context, snap) => snap.data != false
+              ? const SizedBox.shrink()
+              : Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+                  child: SizedBox(
+                    height: 48,
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: kVerifiedBlue,
+                        foregroundColor: const Color(0xFF0B1220),
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      onPressed: () => IdentityVerifyScreen.open(context),
+                      icon: const Icon(Icons.contactless_rounded, size: 20),
+                      label: const Text(
+                        'KİMLİĞİNİ DOĞRULA',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w900,
+                          fontSize: 14.5,
+                          letterSpacing: 0.4,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+        );
+      },
     );
   }
 

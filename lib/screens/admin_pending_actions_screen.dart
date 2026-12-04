@@ -3,6 +3,7 @@ import 'package:football_tournament/features/admin/services/approval_service.dar
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../core/services/app_session.dart';
 import '../core/widgets/admin_page.dart';
+import '../core/widgets/app_list_row.dart';
 import '../core/widgets/admin_form.dart';
 import '../core/widgets/web_safe_image.dart';
 import '../features/player/screens/my_profile_view.dart';
@@ -11,6 +12,7 @@ import '../features/match/services/youtube_autolink_service.dart';
 import '../features/match/widgets/youtube_find_sheet.dart';
 import '../core/utils/team_name.dart';
 import '../features/admin_panel/duplicate_players_view.dart';
+import 'package:football_tournament/core/utils/db_error_text.dart';
 
 enum _Filter { all, profile, roster, broadcast, news, dups, history }
 
@@ -90,7 +92,7 @@ class _AdminPendingActionsScreenState extends State<AdminPendingActionsScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(
         context,
-      ).showSnackBar(SnackBar(content: Text('Hata: $e')));
+      ).showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -138,7 +140,7 @@ class _AdminPendingActionsScreenState extends State<AdminPendingActionsScreen> {
       );
       await _reload();
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Hata: $e')));
+      messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -205,7 +207,7 @@ class _AdminPendingActionsScreenState extends State<AdminPendingActionsScreen> {
       );
       await _reload();
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Hata: $e')));
+      messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -376,7 +378,7 @@ class _AdminPendingActionsScreenState extends State<AdminPendingActionsScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Hata: $e'), backgroundColor: Colors.red),
+        SnackBar(content: Text('Hata: ${dbErrorText(e)}'), backgroundColor: Colors.red),
       );
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -418,7 +420,7 @@ class _AdminPendingActionsScreenState extends State<AdminPendingActionsScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Hata: $e'), backgroundColor: Colors.red),
+        SnackBar(content: Text('Hata: ${dbErrorText(e)}'), backgroundColor: Colors.red),
       );
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -557,9 +559,9 @@ class _AdminPendingActionsScreenState extends State<AdminPendingActionsScreen> {
       color: kAdminAccent,
       onRefresh: _reload,
       child: ListView.separated(
-        padding: const EdgeInsets.fromLTRB(16, 4, 16, kAdminFabClearance),
+        padding: const EdgeInsets.only(bottom: kAdminFabClearance),
         itemCount: cards.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 12),
+        separatorBuilder: (_, _) => const SizedBox.shrink(),
         itemBuilder: (context, index) => cards[index],
       ),
     );
@@ -666,9 +668,13 @@ class _AdminPendingActionsScreenState extends State<AdminPendingActionsScreen> {
   Widget _profileCard(ProfileChangeRequest r) {
     final hasPhoto = r.changes.containsKey(ProfileField.photoUrl);
     final hasOther = r.changes.keys.any((k) => k != ProfileField.photoUrl);
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: adminCardDecoration(),
+    return AppListBlock(
+      padding: const EdgeInsets.fromLTRB(
+        kAppListSidePad,
+        14,
+        kAppListSidePad,
+        14,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -701,9 +707,13 @@ class _AdminPendingActionsScreenState extends State<AdminPendingActionsScreen> {
     final who = r.status == ProfileChangeStatus.withdrawn
         ? 'Futbolcu geri çekti'
         : 'Karar: ${r.reviewerName ?? '-'}';
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: adminCardDecoration(),
+    return AppListBlock(
+      padding: const EdgeInsets.fromLTRB(
+        kAppListSidePad,
+        14,
+        kAppListSidePad,
+        14,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -796,9 +806,13 @@ class _AdminPendingActionsScreenState extends State<AdminPendingActionsScreen> {
       ),
     );
 
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: adminCardDecoration(),
+    return AppListBlock(
+      padding: const EdgeInsets.fromLTRB(
+        kAppListSidePad,
+        14,
+        kAppListSidePad,
+        14,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -838,9 +852,13 @@ class _AdminPendingActionsScreenState extends State<AdminPendingActionsScreen> {
 
   /// Etiketsiz Instagram gönderisi: görsel + açıklama; yayınla ya da alma.
   Widget _igNewsCard(_IgNews n) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: adminCardDecoration(),
+    return AppListBlock(
+      padding: const EdgeInsets.fromLTRB(
+        kAppListSidePad,
+        14,
+        kAppListSidePad,
+        14,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -998,9 +1016,13 @@ class _AdminPendingActionsScreenState extends State<AdminPendingActionsScreen> {
           ),
         );
 
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: adminCardDecoration(),
+    return AppListBlock(
+      padding: const EdgeInsets.fromLTRB(
+        kAppListSidePad,
+        14,
+        kAppListSidePad,
+        14,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

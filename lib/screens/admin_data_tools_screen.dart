@@ -15,6 +15,7 @@ import '../features/team/services/interfaces/i_team_service.dart';
 import '../core/services/service_locator.dart';
 import '../core/utils/string_utils.dart';
 import '../core/widgets/admin_page.dart';
+import 'package:football_tournament/core/utils/db_error_text.dart';
 
 class AdminDataToolsScreen extends StatefulWidget {
   const AdminDataToolsScreen({super.key});
@@ -49,7 +50,7 @@ class _AdminDataToolsScreenState extends State<AdminDataToolsScreen> {
   void _showErrorSnackBar(Object e) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Hata: $e'),
+        content: Text('Hata: ${dbErrorText(e)}'),
         backgroundColor: Theme.of(context).colorScheme.error,
       ),
     );
@@ -77,7 +78,7 @@ class _AdminDataToolsScreenState extends State<AdminDataToolsScreen> {
       if (!mounted) return;
       _showErrorSnackBar(e);
       setState(() {
-        _lastResult = 'Hata: $e';
+        _lastResult = 'Hata: ${dbErrorText(e)}';
       });
     } finally {
       if (mounted) setState(() => _busy = false);

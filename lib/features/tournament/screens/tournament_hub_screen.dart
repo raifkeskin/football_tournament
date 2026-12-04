@@ -1,12 +1,15 @@
+import '../../basketball/posters/basket_match_posters.dart';
+import '../../basketball/screens/basket_standings_view.dart';
 import 'dart:math' as math;
 
+import '../../auth/signup_gate.dart';
 import 'package:flutter/material.dart';
+import '../../../core/services/season_category.dart';
 
 import '../../../core/services/app_accent.dart';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../../../core/utils/team_colors.dart';
 import '../../../core/services/app_session.dart';
 import '../../../core/services/global_filter.dart';
 import '../../../core/services/service_locator.dart';
@@ -14,6 +17,7 @@ import '../../../core/utils/table_feed.dart';
 import '../../../core/services/active_tournament.dart';
 import '../../../core/widgets/app_logo.dart';
 import '../../../core/widgets/app_name_band.dart';
+import '../../../core/widgets/app_underline_tabs.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../match/models/match.dart';
 import '../../match/screens/fixture_screen.dart';
@@ -24,6 +28,7 @@ import '../models/league.dart';
 import '../models/league_format.dart';
 import 'playoff_view.dart';
 import '../models/season.dart';
+import '../../team/transfers/transfers_screen.dart';
 
 enum TournamentHubTab { standings, playoff, fixture, stats, news }
 
@@ -195,7 +200,24 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
       _groupsStream = ServiceLocator.leagueService.watchGroups(_seasonId!);
       _loadPlayoff(_seasonId!);
     }
+    SeasonCategory.chosen.addListener(_onCategory);
   }
+
+  List<Season> _lastSeasons = const [];
+  List<GroupModel> _lastGroups = const [];
+
+  /// Banttaki kategori (+40 / +47) değişince sayfa o sezona geçer.
+  void _onCategory() {
+    final c = SeasonCategory.chosen.value[widget.leagueId];
+    if (!mounted || c == null || c == _seasonId) return;
+    if (!_lastSeasons.any((s) => s.id == c)) return;
+    _changeSeason(c, _lastGroups);
+  }
+
+  static int _yearOf(Season s) =>
+      s.startDate?.year ??
+      int.tryParse(RegExp(r'\d{4}').firstMatch(s.name)?.group(0) ?? '') ??
+      0;
 
   /// Bu sayfanın rotası: bant içeriği (geri, turnuva kimliği, sezon) ona
   /// bağlanır.
@@ -203,6 +225,7 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
 
   @override
   void dispose() {
+    SeasonCategory.chosen.removeListener(_onCategory);
     LeagueSwitchScope.setPageBand(_route, null);
     _tabs.dispose();
     _fixtureShare.dispose();
@@ -219,6 +242,8 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
     List<GroupModel> groups,
   ) {
     _route = ModalRoute.of(context);
+    _lastSeasons = seasons;
+    _lastGroups = groups;
     if (league == null) return;
     final theme = TournamentTheme.fromRow({
       'id': league.id,
@@ -236,9 +261,10 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
         onBack: () => Navigator.of(context).maybePop(),
         trailing: season == null
             ? null
+            // Sağda yalnız yıl; aynı yılın kategorileri (+40 / +47) ortada.
             : _BandSeasonButton(
-                text: season.name,
-                canPick: seasons.length > 1,
+                text: '${_yearOf(season)}',
+                canPick: seasons.map(_yearOf).toSet().length > 1,
                 onTap: () => _pickSeason(seasons, groups),
               ),
       ),
@@ -277,7 +303,8 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
     });
   }
 
-  /// Sezon listesi: bandın altında, sağa yaslı açılır.
+  /// Yıl listesi: bandın altında, sağa yaslı açılır. Seçilen yılda birden
+  /// çok kategori varsa seçili kategori (yoksa ilk aktif) açılır.
   Future<void> _pickSeason(
     List<Season> seasons,
     List<GroupModel> groups,
@@ -286,7 +313,11 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
     final overlay =
         Navigator.of(context).overlay?.context.findRenderObject() as RenderBox?;
     if (band == null || overlay == null) return;
-    final picked = await showMenu<String>(
+    final years = seasons.map(_yearOf).toSet().toList()
+      ..sort((a, b) => b.compareTo(a));
+    final cur = seasons.where((s) => s.id == _seasonId).firstOrNull;
+    final curYear = cur == null ? null : _yearOf(cur);
+    final picked = await showMenu<int>(
       context: context,
       color: const Color(0xFF1E293B),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
@@ -295,21 +326,21 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
         Offset.zero & overlay.size,
       ),
       items: [
-        for (final s in seasons)
-          PopupMenuItem<String>(
-            value: s.id,
+        for (final y in years)
+          PopupMenuItem<int>(
+            value: y,
             child: Row(
               children: [
                 Icon(
-                  s.id == _seasonId
+                  y == curYear
                       ? Icons.radio_button_checked_rounded
                       : Icons.radio_button_off_rounded,
                   size: 18,
-                  color: s.id == _seasonId ? Colors.white : Colors.white38,
+                  color: y == curYear ? Colors.white : Colors.white38,
                 ),
                 const SizedBox(width: 10),
                 Text(
-                  s.name,
+                  '$y',
                   style: const TextStyle(
                     color: Colors.white,
                     fontWeight: FontWeight.w700,
@@ -320,7 +351,21 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
           ),
       ],
     );
-    if (picked != null) await _changeSeason(picked, groups);
+    if (picked == null || picked == curYear) return;
+    final ofYear = [
+      for (final s in seasons)
+        if (_yearOf(s) == picked) s,
+    ];
+    if (ofYear.isEmpty) return;
+    final chosen = SeasonCategory.of(widget.leagueId, [
+      for (final s in ofYear)
+        if (s.isActive) s.id,
+    ]);
+    final target =
+        chosen ??
+        ofYear.where((s) => s.isActive).firstOrNull?.id ??
+        ofYear.first.id;
+    await _changeSeason(target, groups);
   }
 
   static Color _color(String? hex, Color fallback) {
@@ -391,16 +436,18 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            const SizedBox(height: 8),
-                            // Birden fazla grup varsa sekmelerin üstünde ortalı
-                            // grup çipleri; tek gruplu turnuvada satır yok.
+                            // Birden çok grup: ana sayfadaki gibi bandın
+                            // altında satır boyu şerit + açılır liste; sekme
+                            // bandı ve İstatistik şeridi hep bitişik kalır.
                             if (groups.length > 1 && group != null)
-                              _GroupChips(
+                              _GroupStrip(
                                 groups: groups,
-                                selectedId: group.id,
+                                selected: group,
                                 accent: accent,
                                 onSelect: (id) => setState(() => _groupId = id),
                               ),
+                            // Sekme bandı doğrudan bandın (varsa grup
+                            // şeridinin) altında, kenardan kenara.
                             _HubTabBar(
                               controller: _tabs,
                               accent: accent,
@@ -448,6 +495,27 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
     GroupModel group,
     Color accent,
   ) {
+    // Basketbol turnuvası: Puan Durumu ve İstatistik basketbol sürümü.
+    final basket = ActiveTournament.isBasketball(widget.leagueId);
+    if (basket && tab == TournamentHubTab.standings) {
+      return _KeepAlive(
+        child: BasketStandingsView(
+          key: ValueKey('bst|${season.id}|${group.id}'),
+          seasonId: season.id,
+          groupId: group.id,
+          leagueId: widget.leagueId,
+        ),
+      );
+    }
+    if (basket && tab == TournamentHubTab.stats) {
+      return _KeepAlive(
+        child: BasketLeadersView(
+          key: ValueKey('bss|${season.id}|${group.id}'),
+          seasonId: season.id,
+          groupId: group.id,
+        ),
+      );
+    }
     switch (tab) {
       case TournamentHubTab.standings:
         return _KeepAlive(
@@ -494,15 +562,28 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
             groupId: group.id,
             leagueId: widget.leagueId,
             shareAction: _statsShare,
+            accent: accent,
           ),
         );
       case TournamentHubTab.news:
         return _KeepAlive(
-          child: NewsListBody(
-            key: ValueKey('nw|${season.id}|${group.regionId}'),
-            leagueId: widget.leagueId,
-            seasonId: season.id,
-            regionId: group.regionId,
+          child: Column(
+            children: [
+              // Sezonun transferleri (not 37); transfer yoksa görünmez.
+              TransfersLink(
+                key: ValueKey('tr|${season.id}'),
+                seasonId: season.id,
+                leagueName: season.name,
+              ),
+              Expanded(
+                child: NewsListBody(
+                  key: ValueKey('nw|${season.id}|${group.regionId}'),
+                  leagueId: widget.leagueId,
+                  seasonId: season.id,
+                  regionId: group.regionId,
+                ),
+              ),
+            ],
           ),
         );
     }
@@ -515,26 +596,46 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
       heroTag: null,
       tooltip: 'Afişi paylaş',
       backgroundColor: accent,
-      foregroundColor: onColorOf(accent),
+      foregroundColor: AppAccent.onColorFor(accent),
       onPressed: onPressed,
       child: const Icon(Icons.ios_share_rounded),
     );
     final seasonId = _seasonId;
+    // Basketbol: fikstür ve puan durumu afişleri (basketbol tasarımı);
+    // istatistik afişi sonraki fazda.
+    final basket = ActiveTournament.isBasketball(widget.leagueId);
+    if (basket &&
+        _current != TournamentHubTab.fixture &&
+        _current != TournamentHubTab.standings) {
+      return null;
+    }
     switch (_current) {
       case TournamentHubTab.standings:
-        // Afişi yalnızca giriş yapmış kullanıcılar paylaşabilir.
-        if (group == null ||
-            seasonId == null ||
-            AppSession.of(context).value.user == null) {
-          return null;
+        // Afişi girişli herkes (taraftar dahil) paylaşır; misafir düğmeyi
+        // görür, basınca kayıt penceresi açılır.
+        if (group == null || seasonId == null) return null;
+        switch (loggedInPosterAccess(context)) {
+          case PosterAccess.hidden:
+            return null;
+          case PosterAccess.signup:
+            return fab(() => signupGate(context, kind: GateKind.poster));
+          case PosterAccess.share:
+            break;
         }
         return fab(
-          () => shareGroupStandings(
-            context,
-            leagueId: widget.leagueId,
-            seasonId: seasonId,
-            groupId: group.id,
-          ),
+          () => basket
+              ? shareBasketStandingsPoster(
+                  context,
+                  leagueId: widget.leagueId,
+                  seasonId: seasonId,
+                  groupId: group.id,
+                )
+              : shareGroupStandings(
+                  context,
+                  leagueId: widget.leagueId,
+                  seasonId: seasonId,
+                  groupId: group.id,
+                ),
         );
       case TournamentHubTab.fixture:
         // Gün videosu paylaş düğmesinin solunda, ikincil renkte.
@@ -542,7 +643,8 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
           listenable: Listenable.merge([_fixtureShare, _fixtureVideo]),
           builder: (context, _) {
             final share = _fixtureShare.value;
-            final video = _fixtureVideo.value;
+            // Günün maçları videosu futbola özel.
+            final video = basket ? null : _fixtureVideo.value;
             return Row(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.center,
@@ -575,36 +677,73 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
   }
 }
 
-/// Grup çipleri: sığarsa ortalı, sığmazsa yana kayar.
-class _GroupChips extends StatelessWidget {
-  const _GroupChips({
+/// Birden çok grupta bandın hemen altında satır boyu şerit: ortada seçili
+/// grup ▾; dokununca gruplar listesi açılır.
+class _GroupStrip extends StatelessWidget {
+  const _GroupStrip({
     required this.groups,
-    required this.selectedId,
+    required this.selected,
     required this.accent,
     required this.onSelect,
   });
 
   final List<GroupModel> groups;
-  final String selectedId;
+  final GroupModel selected;
   final Color accent;
   final ValueChanged<String> onSelect;
 
+  static String _name(GroupModel g) =>
+      g.name.trim().isEmpty ? 'Grup' : g.name.trim();
+
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, c) => SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minWidth: c.maxWidth - 24),
+    return Semantics(
+      button: true,
+      label: 'Grup seç',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _open(context),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(14, 8, 12, 8),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [
+                Color.lerp(accent, Colors.black, 0.55)!,
+                Color.lerp(accent, Colors.black, 0.35)!,
+              ],
+            ),
+            border: Border(
+              bottom: BorderSide(
+                color: accent.withValues(alpha: 0.8),
+                width: 2,
+              ),
+            ),
+          ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              for (final g in groups)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: _chip(g),
+              const Icon(Icons.place_rounded, size: 16, color: Colors.white70),
+              const SizedBox(width: 4),
+              Flexible(
+                child: Text(
+                  _name(selected),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontFamily: 'BarlowCondensed',
+                    fontWeight: FontWeight.w800,
+                    fontSize: 16,
+                    letterSpacing: 0.3,
+                    color: Colors.white,
+                  ),
                 ),
+              ),
+              const Icon(
+                Icons.keyboard_arrow_down_rounded,
+                color: Color(0xFFF5B83D),
+                size: 20,
+              ),
             ],
           ),
         ),
@@ -612,31 +751,105 @@ class _GroupChips extends StatelessWidget {
     );
   }
 
-  Widget _chip(GroupModel g) {
-    final on = g.id == selectedId;
-    return Material(
-      color: on ? accent : Colors.transparent,
-      shape: StadiumBorder(
-        side: BorderSide(
-          color: on ? accent : Colors.white.withValues(alpha: 0.14),
-        ),
-      ),
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        onTap: on ? null : () => onSelect(g.id),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-          child: Text(
-            g.name.trim().isEmpty ? 'Grup' : g.name.trim(),
-            style: TextStyle(
-              color: on ? onColorOf(accent) : Colors.white70,
-              fontSize: 12.5,
-              fontWeight: on ? FontWeight.w800 : FontWeight.w600,
+  Future<void> _open(BuildContext context) async {
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null) return;
+    final top = box.localToGlobal(Offset(0, box.size.height)).dy + 6;
+    final size = MediaQuery.sizeOf(context);
+    final w = (size.width * 0.82).clamp(260.0, 380.0);
+    final id = await showGeneralDialog<String>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Kapat',
+      barrierColor: Colors.black54,
+      transitionDuration: const Duration(milliseconds: 150),
+      pageBuilder: (ctx, _, _) => Stack(
+        children: [
+          Positioned(
+            top: top,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: Material(
+                color: const Color(0xFF1E2739),
+                elevation: 12,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  side: const BorderSide(color: Color(0xFF2C3446)),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minWidth: w,
+                    maxWidth: w,
+                    maxHeight: size.height - top - 40,
+                  ),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        for (final (i, g) in groups.indexed)
+                          InkWell(
+                            onTap: () => Navigator.pop(ctx, g.id),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 12,
+                              ),
+                              decoration: BoxDecoration(
+                                color: g.id == selected.id
+                                    ? accent.withValues(alpha: 0.16)
+                                    : null,
+                                border: i == 0
+                                    ? null
+                                    : const Border(
+                                        top: BorderSide(
+                                          color: Color(0xFF2C3446),
+                                        ),
+                                      ),
+                              ),
+                              child: Row(
+                                children: [
+                                  if (g.id == selected.id) ...[
+                                    Icon(
+                                      Icons.check_rounded,
+                                      size: 18,
+                                      color: accent,
+                                    ),
+                                    const SizedBox(width: 6),
+                                  ],
+                                  Expanded(
+                                    child: Text(
+                                      _name(g),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: g.id == selected.id
+                                            ? Colors.white
+                                            : Colors.white.withValues(
+                                                alpha: 0.9,
+                                              ),
+                                        fontSize: 14.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ),
           ),
-        ),
+        ],
       ),
     );
+    if (id != null && id != selected.id) onSelect(id);
   }
 }
 
@@ -723,6 +936,9 @@ class _BandSeasonButton extends StatelessWidget {
   }
 }
 
+/// Sekme bandı: koyu nötr (turnuva renginden bağımsız), uygulama bandına
+/// yapışık, kenardan kenara. Tüm sekmelerin adı yazılı; seçili sekme beyaz +
+/// turnuva renginde alt çizgi (AppUnderlineTabs). Sığmazsa kayar.
 class _HubTabBar extends StatelessWidget {
   const _HubTabBar({
     required this.controller,
@@ -735,41 +951,15 @@ class _HubTabBar extends StatelessWidget {
   final List<TournamentHubTab> tabs;
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 4),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.3),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-      ),
-      child: TabBar(
-        controller: controller,
-        isScrollable: false,
-        dividerColor: Colors.transparent,
-        indicatorSize: TabBarIndicatorSize.tab,
-        indicatorPadding: const EdgeInsets.all(4),
-        indicator: BoxDecoration(
-          color: accent.withValues(alpha: 0.22),
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: accent.withValues(alpha: 0.6)),
-        ),
-        labelColor: Colors.white,
-        unselectedLabelColor: Colors.white60,
-        labelPadding: EdgeInsets.zero,
-        // Beş sekmede yazı biraz küçülür (dar ekranda sığsın).
-        labelStyle: TextStyle(
-          fontSize: tabs.length > 4 ? 11.5 : 12.5,
-          fontWeight: FontWeight.w800,
-        ),
-        unselectedLabelStyle: TextStyle(
-          fontSize: tabs.length > 4 ? 11.5 : 12.5,
-          fontWeight: FontWeight.w600,
-        ),
-        tabs: [for (final t in tabs) Tab(text: _tabLabels[t], height: 40)],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: controller,
+    builder: (context, _) => AppUnderlineTabs(
+      labels: [for (final t in tabs) _tabLabels[t] ?? ''],
+      selected: controller.index,
+      accent: accent,
+      onSelect: controller.animateTo,
+    ),
+  );
 }
 
 /// Sekmeler arasında geçince içerik yeniden kurulmasın.

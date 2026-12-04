@@ -1,3 +1,4 @@
+import 'package:football_tournament/core/theme/app_fonts.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/utils/team_name.dart';
@@ -116,7 +117,7 @@ class MatchScoreLine extends StatelessWidget {
             fontSize: compact ? 11.5 : 12,
             height: compact ? 1.05 : 1.15,
             color: Colors.white,
-            fontFamily: 'Barlow',
+            fontFamily: AppFonts.body,
           ),
         ),
       );
@@ -321,7 +322,7 @@ extension on MatchScoreLine {
               fontSize: 13 * k,
               height: 1.1,
               color: decided && !won ? mid : Colors.white,
-              fontFamily: 'Barlow',
+              fontFamily: AppFonts.body,
             ),
           ),
         ],

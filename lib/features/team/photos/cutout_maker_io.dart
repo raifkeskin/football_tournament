@@ -124,6 +124,48 @@ Future<InstantCutout> makeInstantCutout(
   }
 }
 
+/// Bütün görselin kişi maskesi (0–255; iOS'ta boyut farklı olabilir):
+/// Kapışma görselinin arka planını silmek için. Kişi yoksa, desteklenmiyorsa
+/// ya da çıkarılamazsa null. [w]×[h] görselin boyutu (Android maskesi bu
+/// boyutta gelir).
+Future<(Uint8List, int, int)?> personMask(
+  Uint8List bytes,
+  int w,
+  int h, {
+  void Function(String status)? onStatus,
+}) async {
+  for (var attempt = 0; ; attempt++) {
+    try {
+      final m = Platform.isIOS
+          ? await _iosMask(bytes)
+          : await _androidMask(bytes, w, h);
+      if (m == null || m.$2 <= 0 || m.$3 <= 0 || m.$1.isEmpty) return null;
+      return m;
+    } on _NotReady {
+      // Android: model iniyor (ilk kullanım).
+      if (attempt >= 7) return null;
+      onStatus?.call('Hazırlanıyor (ilk kullanım)…');
+      await Future<void>.delayed(const Duration(seconds: 2));
+    } catch (e) {
+      debugPrint('Kişi maskesi çıkarılamadı: $e');
+      return null;
+    }
+  }
+}
+
+/// En büyük yüzün kutusu [sol, üst, genişlik, yükseklik] (piksel); yüz
+/// yoksa ya da bulunamazsa null (önden dekupe hizası için).
+Future<List<double>?> largestFaceBox(Uint8List jpeg) async {
+  try {
+    final faces = await detectFaces(jpeg);
+    if (faces == null || faces.isEmpty) return null;
+    final f = faces.reduce((a, b) => a.box.width >= b.box.width ? a : b);
+    return [f.box.left, f.box.top, f.box.width, f.box.height];
+  } catch (_) {
+    return null;
+  }
+}
+
 Future<(Uint8List, int, int)?> _iosMask(Uint8List jpeg) async {
   final r = await _ios.invokeMapMethod<String, dynamic>('personMask', {
     'bytes': jpeg,

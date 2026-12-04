@@ -483,6 +483,45 @@ class MatchHighlightService {
     changes.value++;
   }
 
+  /// Admin: bulunamayan golü elle ekler. [goalSec] videodaki gol anı;
+  /// kesit golden 12 sn önce başlar, 20 sn sürer (otomatik kesitlerle aynı).
+  /// Onaylı eklenir; MP4 / hikâye videosu bilgisayardaki iş tarafından
+  /// hazırlanır.
+  static Future<void> addManual({
+    required String matchId,
+    required String videoId,
+    required HighlightGoal goal,
+    required String homeTeamId,
+    required String awayTeamId,
+    required int goalSec,
+  }) async {
+    final start = goalSec - 12 < 0 ? 0 : goalSec - 12;
+    final scoring = goal.ownGoal
+        ? (goal.teamId == homeTeamId ? awayTeamId : homeTeamId)
+        : goal.teamId;
+    final now = DateTime.now().toUtc().toIso8601String();
+    await _db.from('match_highlights').insert({
+      'match_id': matchId,
+      'kind': 'goal',
+      'match_event_id': goal.id,
+      'team_id': scoring,
+      'player_id': goal.playerId,
+      'minute': goal.minute,
+      'added_minute': goal.addedMinute > 0 ? goal.addedMinute : null,
+      'video_id': videoId,
+      'start_sec': start,
+      'end_sec': start + 20,
+      'confidence': 'high',
+      'status': 'approved',
+      'source': 'manual',
+      'reviewed_by': _db.auth.currentUser?.id,
+      'reviewed_at': now,
+    });
+    MatchDetailBundle.forget(matchId);
+    await fetch(matchId);
+    changes.value++;
+  }
+
   /// Videodaki maç / 2. yarı başlangıcını kaydeder (kesitler kaymaz).
   static Future<void> setStarts(
     String matchId, {

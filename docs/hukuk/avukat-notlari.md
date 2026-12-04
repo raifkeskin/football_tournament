@@ -69,3 +69,10 @@ Her maddede: **Biz böyle doldurduk** → **Avukata soru**.
 - Sürüm 2026-11-v2 yürürlükte: Sporcu Aydınlatma, Açık Rıza bölüm 2-3-4-6 ve Sağlık ve Risk Beyanı metinleri. Eski (2026-10-v1) onaylar eski sezonlar için geçerli; 2026-11-v2'den sonra açılan sezonların kadrosundakilerden yeni metin isteniyor.
 - Açık Rıza **Bölüm 5 (isteğe bağlı herkese açık ad/istatistik yayını) uygulamaya konmadı**: ad ve istatistikler temel hizmette zaten herkese açık; avukat cevabından sonra karar.
 - **Uygulama boşluğu:** "Sosyal medya ve tanıtım" (photo_social) ve "boy-kilo profilde gösterim" (height_weight) rızaları kaydediliyor ama henüz uygulamada uygulanmıyor (afiş/tanıtımda fotoğraf, profilde boy-kilo rızaya bakmıyor).
+
+## Kayıt ekranı onayları (28 Kasım 2026)
+- **Futbolcu kaydı:** Son adımda zorunlu kutu "Üyelik Sözleşmesi'ni okudum, kabul ediyorum" (pencerede "Okudum, Kabul Ediyorum" kutuyu işaretler). Kabul edilen sürüm ve zaman `terms_acceptances` tablosuna yazılır (doc `player_membership`, sürüm 2026-11-v1). İlk adımda, kimlik okutulmadan önce "Kimlik ve iletişim bilgilerin Sporcu Aydınlatma Metni kapsamında işlenir" satırı (kutusuz, düğme yalnız "Okudum").
+- **Taraftar kaydı:** Aynı düzen: Üyelik ve Kullanım Koşulları kutusu + ayrı aydınlatma satırı.
+- Gerekçe: aydınlatma bilgilendirmedir, "kabul" edilmez; açık rıza hizmet şartı yapılmaz ve amaç bazında ayrı tutulur (sezon onay ekranında). Uygulamada izleme çerezi olmadığı için çerez onay kutusu yok.
+- **Soru:** Kimlik ve TC precheck sırasında (kayıt tamamlanmadan) sunucuya gidiyor; aydınlatmanın bu adımdan önce gösterilmesi yeterli mi?
+- **Soru:** İleride tanıtım/kampanya SMS'i ya da bildirimi gönderilirse ticari elektronik ileti izni + İYS kaydı gerekecek; maç/gol bildirimleri hizmet bildirimi sayılır mı?

@@ -5,6 +5,7 @@ import '../../../core/services/service_locator.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../models/match.dart';
 import '../../../core/widgets/admin_page.dart';
+import 'package:football_tournament/core/utils/db_error_text.dart';
 
 /// Hızlı skor girişi: skoru yazıp maçı "Bitti" yapar (fikstür kartı ve maç
 /// detayı ortak kullanır).
@@ -114,7 +115,7 @@ Future<void> showQuickScoreDialog(
             setDialogState(() => saving = false);
             ScaffoldMessenger.of(c).showSnackBar(
               SnackBar(
-                content: Text('Hata: $e'),
+                content: Text('Hata: ${dbErrorText(e)}'),
                 backgroundColor: Colors.redAccent,
               ),
             );

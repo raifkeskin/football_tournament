@@ -20,6 +20,8 @@ import '../../../core/widgets/web_safe_image.dart';
 import '../../tournament/models/league_extras.dart';
 import '../news_article.dart';
 import '../widgets/news_talk_widgets.dart';
+import '../widgets/sponsored_news.dart';
+import '../widgets/transfer_news.dart';
 import '../widgets/result_news_cards.dart';
 import '../week_awards.dart';
 import '../widgets/week_awards_cards.dart';
@@ -28,6 +30,8 @@ import '../polls/poll.dart';
 import '../polls/poll_card.dart';
 import '../../../core/services/app_accent.dart';
 import '../../../core/widgets/admin_page.dart' show kAdminOnAccent;
+import '../../share/week_results_carousel.dart';
+import '../../auth/signup_gate.dart';
 
 const _bg = Color(0xFF0F172A);
 const _card = Color(0xFF1E293B);
@@ -71,8 +75,25 @@ String newsAgo(DateTime? t) {
   return '${d.inDays} gün önce';
 }
 
-void openNewsDetail(BuildContext context, NewsItem item) {
-  Navigator.of(context).push(
+/// Hafta özeti haberinde sayfalar (Instagram gönderisi) gösterilir mi.
+bool weekPagesOn(BuildContext context, NewsItem n) =>
+    n.isWeekResults &&
+    (AppSession.of(context).value.isAdmin ||
+        AppSettings.weekCarouselEnabled.value);
+
+Future<void> openNewsDetail(BuildContext context, NewsItem item) async {
+  if (item.isSponsored) return openSponsoredNews(context, item);
+  if (item.isTransfer) return openTransferNews(context, item);
+  // Hafta özeti: sayfalar hazır değilse en çok yarım saniye beklenir; detay
+  // ilk sayfayla açılsın, yükleme görünmesin.
+  if (weekPagesOn(context, item) && !WeekResultsPages.isReady(item)) {
+    await WeekResultsPages.warm(context, item).timeout(
+      const Duration(milliseconds: 500),
+      onTimeout: () => false,
+    );
+    if (!context.mounted) return;
+  }
+  await Navigator.of(context).push(
     MaterialPageRoute<void>(
       settings: const RouteSettings(name: 'NewsDetailScreen'),
       builder: (_) => NewsDetailScreen(item: item),
@@ -144,6 +165,11 @@ class NewsVisual extends StatelessWidget {
       return WeekAwardsCover(data: WeekAwards.fromJson(item.autoData!));
     }
     if (item.isPoll) return PollCover(item: item, compact: compact);
+    // Transfer: fotoğraf yerine iki takım + dekupe görseli (eski sürümler
+    // fotoğrafı görür).
+    if (item.isTransfer) {
+      return TransferNewsVisual(item: item, compact: compact);
+    }
     if (item.imageUrls.isNotEmpty) {
       // Enler / seçim kartları 4:5: geniş kapakta kırpılmasın, ortada tam
       // görünsün.
@@ -553,10 +579,24 @@ class _NewsListBodyState extends State<NewsListBody> {
               const SliverToBoxAdapter(child: SizedBox(height: 8)),
               SliverList.list(children: [for (final n in items) _Row(item: n)]),
             ] else ...[
-              SliverToBoxAdapter(child: _Featured(item: items.first)),
-              SliverList.list(
-                children: [for (final n in items.skip(1)) _Row(item: n)],
-              ),
+              // Sabit sponsorlu haber ayrı kartla en üstte.
+              if (items.first.isSponsored && items.first.pinnedAt != null)
+                SliverToBoxAdapter(
+                  child: SponsoredNewsCard(item: items.first),
+                ),
+              ...() {
+                final rest =
+                    items.first.isSponsored && items.first.pinnedAt != null
+                    ? items.skip(1).toList()
+                    : items;
+                if (rest.isEmpty) return const <Widget>[];
+                return [
+                  SliverToBoxAdapter(child: _Featured(item: rest.first)),
+                  SliverList.list(
+                    children: [for (final n in rest.skip(1)) _Row(item: n)],
+                  ),
+                ];
+              }(),
               const SliverToBoxAdapter(child: SizedBox(height: 32)),
             ],
           ],
@@ -592,7 +632,16 @@ class _Featured extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SizedBox(height: 170, child: NewsVisual(item: item)),
+              SizedBox(
+                height: 170,
+                child: weekPagesOn(context, item)
+                    ? WeekResultsCover(
+                        news: item,
+                        fallback: NewsVisual(item: item),
+                        padding: const EdgeInsets.all(8),
+                      )
+                    : NewsVisual(item: item),
+              ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
                 child: Column(
@@ -772,9 +821,18 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
   /// Paylaş: görsel + link (önerilen), Instagram hikâyesi, linki kopyala.
   /// Küpürü olmayan ya da onay bekleyen haber doğrudan metin paylaşılır.
   Future<void> _shareMenu(NewsItem n) async {
+    // Misafir: paylaşım kayıt ister.
+    if (await signupGate(context)) return;
+    if (!mounted) return;
     if (_pending || NewsArticle.of(n) == null) return shareNews(n);
     final ig = await _ig;
     if (!mounted) return;
+    // Hafta özeti → çoklu gönderi (yetkili; kapı kapalıyken yalnız admin).
+    final session = AppSession.of(context).value;
+    final carousel =
+        n.isWeekResults &&
+        session.canSharePosters(n.tournamentId) &&
+        (session.isAdmin || AppSettings.weekCarouselEnabled.value);
     Widget option(
       IconData icon,
       Color color,
@@ -824,6 +882,14 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
                   'Dikey küpür',
                   'story',
                 ),
+              if (ig && carousel)
+                option(
+                  Icons.view_carousel_outlined,
+                  const Color(0xFF962FBF),
+                  'Instagram gönderisi',
+                  'Haftanın sonuçları + her maç ayrı sayfa',
+                  'carousel',
+                ),
               option(
                 Icons.link,
                 const Color(0xFF475569),
@@ -837,6 +903,18 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
       ),
     );
     if (!mounted || choice == null) return;
+    if (choice == 'carousel') {
+      final a = _current(n);
+      await showWeekResultsCarousel(
+        context,
+        news: n,
+        caption: [
+          a.headline.trim(),
+          ...a.paragraphs.map((e) => e.trim()),
+        ].where((e) => e.isNotEmpty).join('\n\n'),
+      );
+      return;
+    }
     if (choice == 'link') {
       await Clipboard.setData(ClipboardData(text: newsLink(n)));
       if (!mounted) return;
@@ -1017,6 +1095,18 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
 
   Widget _hero(NewsItem n, double top) {
     final urls = n.imageUrls;
+    // Hafta özeti: Instagram gönderisindeki sayfalar (sonuçlar + her maç).
+    if (weekPagesOn(context, n)) {
+      final w = MediaQuery.sizeOf(context).width;
+      return SizedBox(
+        height: WeekResultsPages.heightFor(w, top),
+        child: WeekResultsPages(
+          news: n,
+          topInset: top,
+          fallback: NewsVisual(item: n),
+        ),
+      );
+    }
     return SizedBox(
       height: 300 + top,
       child: Stack(
@@ -1086,7 +1176,11 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
       if (n.regionName.isNotEmpty) n.regionName,
     ].join(' · ');
     void like() => _toggleLike();
-    void share() => shareNews(n);
+    Future<void> share() async {
+      if (await signupGate(context)) return;
+      await shareNews(n);
+    }
+
     if (n.isPoll) return PollNewsCard(item: n, meta: meta);
     if (n.isDayPreview) {
       return DayPreviewNewsCard(

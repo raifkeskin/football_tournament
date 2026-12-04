@@ -13,6 +13,7 @@ import '../../../core/widgets/admin_page.dart';
 import '../utils/match_clock.dart';
 import '../utils/minute_label.dart';
 import '../utils/season_match_settings.dart';
+import 'package:football_tournament/core/utils/db_error_text.dart';
 
 class AdminMatchEventScreen extends StatefulWidget {
   final MatchModel match;
@@ -75,6 +76,10 @@ class _AdminMatchEventScreenState extends State<AdminMatchEventScreen> {
   }
 
   bool get _editing => widget.event != null;
+
+  /// Düzenlenen olay atılmış gol (normal ya da penaltı): türü Gol ↔ Penaltı
+  /// arasında değiştirilebilir (penaltı golü normal gol girilmişse).
+  bool get _editingScoredGoal => widget.event?.eventType == 'goal';
 
   /// Kendi kalesine: seçili futbolcu ve takımı kalır, gol rakibe yazılır
   /// (form golün yazıldığı takımı tutar); asist olmaz.
@@ -357,16 +362,21 @@ class _AdminMatchEventScreenState extends State<AdminMatchEventScreen> {
             playerId: player.playerId.trim().isEmpty
                 ? null
                 : player.playerId.trim(),
+            // Penaltı golünde asist yok.
             assistPlayerId: editing.eventType == 'goal'
-                ? (_isOwnGoal ? null : _selectedAssist?.playerId.trim())
+                ? (_isOwnGoal || _eventType == 'penalty'
+                      ? null
+                      : _selectedAssist?.playerId.trim())
                 : editing.assistPlayerId,
             subInPlayerId: editing.eventType == 'substitution'
                 ? _selectedSubIn?.playerId.trim()
                 : editing.subInPlayerId,
             isOwnGoal: editing.eventType == 'goal'
-                ? _isOwnGoal
+                ? _isOwnGoal && _eventType == 'goal'
                 : editing.isOwnGoal,
-            isPenalty: editing.isPenalty,
+            isPenalty: editing.eventType == 'goal'
+                ? _eventType == 'penalty'
+                : editing.isPenalty,
           ),
         );
         if (!mounted) return;
@@ -381,7 +391,7 @@ class _AdminMatchEventScreenState extends State<AdminMatchEventScreen> {
       } catch (e) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Hata: $e'), backgroundColor: Colors.red),
+          SnackBar(content: Text('Hata: ${dbErrorText(e)}'), backgroundColor: Colors.red),
         );
       } finally {
         if (mounted) setState(() => _isLoading = false);
@@ -429,7 +439,7 @@ class _AdminMatchEventScreenState extends State<AdminMatchEventScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Hata: $e'), backgroundColor: Colors.red),
+        SnackBar(content: Text('Hata: ${dbErrorText(e)}'), backgroundColor: Colors.red),
       );
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -485,7 +495,7 @@ class _AdminMatchEventScreenState extends State<AdminMatchEventScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Hata: $e'), backgroundColor: Colors.red),
+        SnackBar(content: Text('Hata: ${dbErrorText(e)}'), backgroundColor: Colors.red),
       );
     } finally {
       if (mounted) setState(() => _isLoading = false);
@@ -648,7 +658,7 @@ class _AdminMatchEventScreenState extends State<AdminMatchEventScreen> {
                   label: 'Olay Türü',
                   value: eventLabel,
                   placeholder: 'Seçiniz',
-                  onTap: _isLoading || _editing
+                  onTap: _isLoading || (_editing && !_editingScoredGoal)
                       ? null
                       : () async {
                           final picked = await _pick<String>(
@@ -656,13 +666,17 @@ class _AdminMatchEventScreenState extends State<AdminMatchEventScreen> {
                             selected: _eventType,
                             options: [
                               for (final o in _eventTypes)
-                                if ((o.value != 'man_of_the_match' ||
-                                        widget.match.status ==
-                                            MatchStatus.finished) &&
-                                    // VAR yalnız başlamış maçta.
-                                    (o.value != 'var_cancel' ||
-                                        widget.match.status !=
-                                            MatchStatus.notStarted))
+                                if (_editing
+                                    // Düzenlemede yalnız Gol ↔ Penaltı.
+                                    ? (o.value == 'goal' ||
+                                          o.value == 'penalty')
+                                    : (o.value != 'man_of_the_match' ||
+                                              widget.match.status ==
+                                                  MatchStatus.finished) &&
+                                          // VAR yalnız başlamış maçta.
+                                          (o.value != 'var_cancel' ||
+                                              widget.match.status !=
+                                                  MatchStatus.notStarted))
                                   o,
                             ],
                           );

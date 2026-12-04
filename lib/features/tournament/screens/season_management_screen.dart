@@ -1,3 +1,4 @@
+import '../../basketball/screens/basket_rules_screen.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -14,6 +15,7 @@ import '../../match/models/match.dart';
 import '../../team/models/team.dart';
 import '../../../core/services/active_tournament.dart';
 import '../../../core/services/app_session.dart';
+import '../../../core/services/app_settings.dart';
 import '../../referees/referee_service.dart';
 import '../../../core/services/service_locator.dart';
 import '../../../core/utils/resilient_stream.dart';
@@ -26,12 +28,16 @@ import '../../../core/widgets/web_safe_image.dart';
 import '../../team/screens/team_squad_screen.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
+import '../../../core/widgets/app_list_row.dart';
 import '../widgets/league_owners_section.dart';
 import '../../identity/identity_access.dart';
+import '../../team/widgets/standings_rule_dialog.dart';
+import '../../../core/services/standings_rules.dart';
 import 'age_rules_dialog.dart';
 import 'league_format_screen.dart';
 import '../../match/utils/season_match_settings.dart';
 import '../../../core/utils/reveal_search.dart';
+import 'package:football_tournament/core/utils/db_error_text.dart';
 
 // Fikstür / Ana Sayfa ile ortak renkler
 const _bgDark = Color(0xFF0F172A);
@@ -98,7 +104,7 @@ class SeasonManagementScreen extends StatelessWidget {
       if (sheetContext.mounted) Navigator.of(sheetContext).pop();
       messenger.showSnackBar(const SnackBar(content: Text('Sezon silindi.')));
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Hata: $e')));
+      messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     }
   }
 
@@ -106,6 +112,8 @@ class SeasonManagementScreen extends StatelessWidget {
     final isEdit = season != null;
     final messenger = ScaffoldMessenger.of(context);
     final isAdmin = AppSession.of(context).value.isAdmin;
+    // Hakem Bilgisi / Tüm Maçlar Aynı Sahada (kapalıyken yalnız admin).
+    final bulkOn = isAdmin || AppSettings.bulkAssignEnabled.value;
     // Kimlik doğrulama gizliyken anahtar yalnız erişimi olana (ya da açık
     // kalmışsa) görünür.
     final showIdentity =
@@ -188,6 +196,7 @@ class SeasonManagementScreen extends StatelessWidget {
     var isDefault = season?.isDefault ?? false;
     var isDoubleRound = season?.isDoubleRound ?? false;
     var trackGoalMinutes = season?.trackGoalMinutes ?? true;
+    var motmTracked = season?.motmTracked ?? true;
     var assistantReferees = season?.assistantReferees ?? true;
     var liveStreamEnabled = season?.liveStreamEnabled ?? true;
     var broadcasterEnabled = season?.broadcasterEnabled ?? true;
@@ -196,10 +205,41 @@ class SeasonManagementScreen extends StatelessWidget {
     var verifiedIdRoster = season?.verifiedIdRoster ?? 'off';
     var goalkeeperAddAnytime = season?.goalkeeperAddAnytime ?? false;
     var rollingSubs = season?.rollingSubs ?? false;
+    var refereesTracked = season?.refereesTracked ?? true;
+    final oldPitchId = season?.singlePitchId;
+    var samePitch = oldPitchId != null;
+    String? pitchId = oldPitchId;
+    // Saha adları (id → ad); form açılırken arkada okunur.
+    final pitchNames = ValueNotifier<Map<String, String>>(const {});
+    if (bulkOn) {
+      _sb
+          .from('pitches')
+          .select('id, name')
+          .order('name')
+          .then((rows) {
+            pitchNames.value = {
+              for (final r in rows as List)
+                '${(r as Map)['id']}': '${r['name'] ?? ''}',
+            };
+          })
+          .catchError((_) {});
+    }
     // Lig Formatı kaydedilince satırda onay (popup açıkken alt mesaj
     // görünmüyor).
     var formatSaved = false;
     // Form sekmeleri: Genel / Maç / Gruplar.
+    // Basketbol turnuvası: futbola özgü alanlar gizli; maç kuralları
+    // Basketbol Kuralları ekranında (basket_season_rules). Yeni sezonda
+    // gizli alanlar basketbola uygun değerle kaydedilir.
+    final basket = ActiveTournament.isBasketball(leagueId);
+    if (basket && !isEdit) {
+      startingPlayerCountController.text = '5';
+      subPlayerCountController.text = '7';
+      matchPeriodDurationController.text = '10';
+      numberOfPlayerChangesController.text = '99';
+      rollingSubs = true;
+      trackGoalMinutes = false;
+    }
     var tab = 0;
     var saving = false;
 
@@ -291,6 +331,7 @@ class SeasonManagementScreen extends StatelessWidget {
         isDefault: isDefault,
         isDoubleRound: isDoubleRound,
         trackGoalMinutes: trackGoalMinutes,
+        motmTracked: motmTracked,
         assistantReferees: assistantReferees,
         liveStreamEnabled: liveStreamEnabled,
         broadcasterEnabled: broadcasterEnabled,
@@ -316,10 +357,20 @@ class SeasonManagementScreen extends StatelessWidget {
             int.tryParse(numberOfPlayerChangesController.text.trim()) ?? 3,
       );
 
+      if (bulkOn && samePitch && pitchId == null) {
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Ortak sahayı seçin.')),
+        );
+        return;
+      }
       setSheetState(() => saving = true);
       try {
         final payload = Map<String, dynamic>.from(built.toJson());
         payload.remove('id');
+        if (bulkOn) {
+          payload['referees_tracked'] = refereesTracked;
+          payload['single_pitch_id'] = samePitch ? pitchId : null;
+        }
         payload['start_date'] = _dateOnly(startDate!);
         payload['end_date'] = _dateOnly(endDate!);
 
@@ -327,6 +378,7 @@ class SeasonManagementScreen extends StatelessWidget {
         if (isEdit) {
           await _sb.from('seasons').update(payload).eq('id', season.id);
           seasonId = season.id;
+          StandingsRules.putDoubleRound(seasonId, isDoubleRound);
         } else {
           final res = await _sb
               .from('seasons')
@@ -334,6 +386,7 @@ class SeasonManagementScreen extends StatelessWidget {
               .select('id')
               .single();
           seasonId = (res['id'] ?? '').toString().trim();
+          StandingsRules.putDoubleRound(seasonId, isDoubleRound);
         }
 
         // Tek gruplu sezonda grup, turnuva adıyla otomatik oluşturulur
@@ -354,6 +407,18 @@ class SeasonManagementScreen extends StatelessWidget {
 
         SeasonMatchSettings.invalidate(seasonId);
 
+        // Ortak saha yeni seçildi / değişti: sahası boş maçlara da yazılsın mı?
+        var emptyPitch = 0;
+        if (bulkOn && samePitch && pitchId != oldPitchId && isEdit) {
+          try {
+            final n = await _sb.rpc(
+              'season_empty_pitch_count',
+              params: {'p_season_id': seasonId},
+            );
+            emptyPitch = n is int ? n : 0;
+          } catch (_) {}
+        }
+
         // Başarılı kayıtta sheet kapanır; kapanmış sheet'e setState yapılmaz.
         if (sheetContext.mounted) Navigator.of(sheetContext).pop();
         messenger.showSnackBar(
@@ -361,8 +426,34 @@ class SeasonManagementScreen extends StatelessWidget {
             content: Text(isEdit ? 'Güncellendi.' : 'Sezon oluşturuldu.'),
           ),
         );
+        if (emptyPitch > 0 && context.mounted) {
+          final ok = await showAdminConfirmDialog(
+            context: context,
+            title: 'Ortak Saha',
+            message:
+                'Sahası boş $emptyPitch maça da '
+                '${pitchNames.value[pitchId] ?? 'bu saha'} yazılsın mı?',
+            confirmLabel: 'YAZ',
+            cancelLabel: 'HAYIR',
+            destructive: false,
+            icon: Icons.stadium_outlined,
+          );
+          if (ok) {
+            try {
+              final n = await _sb.rpc(
+                'season_apply_single_pitch',
+                params: {'p_season_id': seasonId},
+              );
+              messenger.showSnackBar(
+                SnackBar(content: Text('$n maça saha yazıldı.')),
+              );
+            } catch (e) {
+              messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
+            }
+          }
+        }
       } catch (e) {
-        messenger.showSnackBar(SnackBar(content: Text('Hata: $e')));
+        messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
         if (sheetContext.mounted) setSheetState(() => saving = false);
       }
     }
@@ -465,9 +556,9 @@ class SeasonManagementScreen extends StatelessWidget {
                             // Sezon adı başlangıç yılından otomatik gelir.
                             textRow(
                               Icons.short_text_rounded,
-                              'Alt Başlık',
+                              'Kategori Adı',
                               subtitleController,
-                              hint: 'Örn. Kış Ligi (isteğe bağlı)',
+                              hint: 'Örn. +40 Yaş Kategorisi (isteğe bağlı)',
                             ),
                             textRow(
                               Icons.flag_outlined,
@@ -529,53 +620,112 @@ class SeasonManagementScreen extends StatelessWidget {
                         title: 'Maç ve Kadro',
                         child: AdminFieldGroup(
                           children: [
-                            textRow(
-                              Icons.groups_outlined,
-                              'İlk 11 Oyuncu Sayısı',
-                              startingPlayerCountController,
-                              number: true,
-                            ),
+                            if (basket)
+                              AdminFieldRow(
+                                icon: Icons.sports_basketball_outlined,
+                                label: 'Basketbol Kuralları',
+                                onTap: isEdit
+                                    ? () => BasketRulesScreen.open(
+                                        context,
+                                        season.id,
+                                      )
+                                    : null,
+                                trailing: const Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: kAdminMuted,
+                                ),
+                                child: Text(
+                                  isEdit
+                                      ? 'Çeyrek, faul, puan ve eşitlik kuralı'
+                                      : 'Sezon kaydedildikten sonra düzenlenir',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            if (!basket)
+                              textRow(
+                                Icons.groups_outlined,
+                                'İlk 11 Oyuncu Sayısı',
+                                startingPlayerCountController,
+                                number: true,
+                              ),
                             textRow(
                               Icons.event_seat_outlined,
                               'Yedek Oyuncu Sayısı',
                               subPlayerCountController,
                               number: true,
                             ),
-                            textRow(
-                              Icons.timer_outlined,
-                              'Devre Süresi (dk)',
-                              matchPeriodDurationController,
-                              number: true,
-                            ),
-                            textRow(
-                              Icons.swap_vert_rounded,
-                              'Oyuncu Değişikliği Sınırı',
-                              numberOfPlayerChangesController,
-                              number: true,
-                            ),
-                            switchRow(
-                              Icons.sync_alt_rounded,
-                              'Tekrar Oyuna Giriş',
-                              rollingSubs
-                                  ? 'Oyundan çıkan oyuncu yeniden girebilir '
-                                        '(halısaha)'
-                                  : 'Kapalı: çıkan oyuncu yedeklerde '
-                                        'seçilemez',
-                              rollingSubs,
-                              (v) => setSheetState(() => rollingSubs = v),
-                            ),
-                            switchRow(
-                              Icons.more_time_rounded,
-                              'Gol Dakikası',
-                              trackGoalMinutes
-                                  ? 'Gol ve kart dakikaları yazılır'
-                                  : 'Dakika bilgisi tutulmaz...',
-                              trackGoalMinutes,
-                              (v) => setSheetState(() => trackGoalMinutes = v),
-                            ),
-                            if (RefereeService.enabledFor(
-                              AppSession.of(context).value,
-                            ))
+                            if (!basket)
+                              textRow(
+                                Icons.timer_outlined,
+                                'Devre Süresi (dk)',
+                                matchPeriodDurationController,
+                                number: true,
+                              ),
+                            if (!basket)
+                              textRow(
+                                Icons.swap_vert_rounded,
+                                'Oyuncu Değişikliği Sınırı',
+                                numberOfPlayerChangesController,
+                                number: true,
+                              ),
+                            if (!basket)
+                              switchRow(
+                                Icons.sync_alt_rounded,
+                                'Tekrar Oyuna Giriş',
+                                rollingSubs
+                                    ? 'Oyundan çıkan oyuncu yeniden girebilir '
+                                          '(halısaha)'
+                                    : 'Kapalı: çıkan oyuncu yedeklerde '
+                                          'seçilemez',
+                                rollingSubs,
+                                (v) => setSheetState(() => rollingSubs = v),
+                              ),
+                            if (!basket)
+                              switchRow(
+                                Icons.more_time_rounded,
+                                'Gol Dakikası',
+                                trackGoalMinutes
+                                    ? 'Gol ve kart dakikaları yazılır'
+                                    : 'Dakika bilgisi tutulmaz...',
+                                trackGoalMinutes,
+                                (v) =>
+                                    setSheetState(() => trackGoalMinutes = v),
+                              ),
+                            if (!basket)
+                              switchRow(
+                                Icons.star_outline_rounded,
+                                'Maçın Adamı',
+                                motmTracked
+                                    ? 'Maçın adamı seçilir, istatistiklerde '
+                                          'görünür'
+                                    : 'Tutulmaz: istatistik ekranlarında '
+                                          'gösterilmez',
+                                motmTracked,
+                                (v) => setSheetState(() => motmTracked = v),
+                              ),
+                            if (bulkOn &&
+                                RefereeService.enabledFor(
+                                  AppSession.of(context).value,
+                                ))
+                              switchRow(
+                                Icons.sports_outlined,
+                                'Hakem Bilgisi',
+                                refereesTracked
+                                    ? 'Maçlara hakem atanır, atanmayınca '
+                                          'uyarı çıkar'
+                                    : 'Hakem tutulmaz: uyarı ve Hakem Ata '
+                                          'gizlenir',
+                                refereesTracked,
+                                (v) => setSheetState(() => refereesTracked = v),
+                              ),
+                            if (refereesTracked &&
+                                RefereeService.enabledFor(
+                                  AppSession.of(context).value,
+                                ))
                               switchRow(
                                 Icons.flag_outlined,
                                 'Yan Hakem',
@@ -585,6 +735,46 @@ class SeasonManagementScreen extends StatelessWidget {
                                 assistantReferees,
                                 (v) =>
                                     setSheetState(() => assistantReferees = v),
+                              ),
+                            if (bulkOn)
+                              switchRow(
+                                Icons.stadium_outlined,
+                                'Tüm Maçlar Aynı Sahada',
+                                samePitch
+                                    ? 'Saha her maça kendiliğinden yazılır'
+                                    : 'Her maçın sahası ayrı seçilir',
+                                samePitch,
+                                (v) => setSheetState(() => samePitch = v),
+                              ),
+                            if (bulkOn && samePitch)
+                              ValueListenableBuilder<Map<String, String>>(
+                                valueListenable: pitchNames,
+                                builder: (_, names, _) => AdminSelectRow(
+                                  icon: Icons.place_outlined,
+                                  label: 'Ortak Saha',
+                                  value: pitchId == null
+                                      ? ''
+                                      : (names[pitchId] ?? ''),
+                                  placeholder: 'Saha seçin',
+                                  onTap: saving
+                                      ? null
+                                      : () async {
+                                          final v =
+                                              await showAdminOptionPicker<
+                                                String
+                                              >(
+                                                context: context,
+                                                title: 'Ortak Saha',
+                                                items: names.keys.toList(),
+                                                selected: pitchId,
+                                                labelBuilder: (k) =>
+                                                    names[k] ?? '',
+                                              );
+                                          if (v != null) {
+                                            setSheetState(() => pitchId = v);
+                                          }
+                                        },
+                                ),
                               ),
                             if (showIdentity)
                               AdminSelectRow(
@@ -684,6 +874,47 @@ class SeasonManagementScreen extends StatelessWidget {
                               isDoubleRound,
                               (v) => setSheetState(() => isDoubleRound = v),
                             ),
+                            // Puan durumu eşitlik kuralı: özel seçilmemişse
+                            // Rövanşlı ayarından gelir. Yeni sezonda kayıttan
+                            // sonra ayarlanır.
+                            ValueListenableBuilder(
+                              valueListenable: StandingsRules.map,
+                              builder: (context, _, _) {
+                                final sid = season?.id;
+                                final custom =
+                                    sid != null && StandingsRules.isCustom(sid);
+                                final rule = custom
+                                    ? StandingsRules.of(sid)
+                                    : StandingsRules.defaultFor(isDoubleRound);
+                                return AdminFieldRow(
+                                  icon: Icons.sort_rounded,
+                                  label: 'Puan Durumu Sıralaması',
+                                  enabled: sid != null && !saving,
+                                  onTap: sid == null
+                                      ? null
+                                      : () => showStandingsRuleDialog(
+                                          context,
+                                          seasonId: sid,
+                                          doubleRound: isDoubleRound,
+                                        ),
+                                  trailing: const Icon(
+                                    Icons.chevron_right_rounded,
+                                    color: Colors.white38,
+                                  ),
+                                  child: Text(
+                                    sid == null
+                                        ? 'Sezon kaydedilince ayarlanır'
+                                        : 'Eşitlikte: '
+                                              '${StandingsRules.summary(rule)}'
+                                              '${custom ? ' (özel)' : ''}',
+                                    style: const TextStyle(
+                                      color: kAdminMuted,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
                           ],
                         ),
                       ),
@@ -697,7 +928,7 @@ class SeasonManagementScreen extends StatelessWidget {
                               'Canlı Yayın',
                               liveStreamEnabled
                                   ? 'Maçlar yayınlanır: yayın linki istenir'
-                                  : 'Yayın yok: panelde yayın linki gösterilmez',
+                                  : 'Yayın yok: yayın linki, gol kesiti ve önemli anlar kapalı',
                               liveStreamEnabled,
                               (v) => setSheetState(() => liveStreamEnabled = v),
                             ),
@@ -769,7 +1000,7 @@ class SeasonManagementScreen extends StatelessWidget {
                           children: [
                             AdminFieldRow(
                               icon: Icons.rule_rounded,
-                              label: '40+, 47+ yaş sınırı ve kontenjanlar',
+                              label: 'Yaş sınırı (U19, 40+ …) ve kontenjanlar',
                               onTap: () =>
                                   showAgeRulesDialog(context, season.id),
                               trailing: const Icon(
@@ -811,7 +1042,10 @@ class SeasonManagementScreen extends StatelessWidget {
                         ),
                       ),
                     // Futbolcu puanlama (yeni özellik: admin ve kurucu başkan).
-                    if (tab == 0 && isEdit && matchInsightsVisible(context))
+                    if (tab == 0 &&
+                        isEdit &&
+                        !basket &&
+                        matchInsightsVisible(context))
                       AdminFormSection(
                         title: 'Futbolcu Puanlama',
                         child: ListTile(
@@ -919,13 +1153,15 @@ class SeasonManagementScreen extends StatelessWidget {
           }
 
           return ListView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+            padding: const EdgeInsets.only(bottom: kAppListBottomPad),
             itemCount: seasons.length + (canAdd ? 1 : 0),
             itemBuilder: (_, index) {
               if (index == seasons.length) {
-                return _AddButton(
-                  label: 'Yeni Sezon Ekle',
-                  onTap: () => _openSeasonSheet(context),
+                return _listPad(
+                  _AddButton(
+                    label: 'Yeni Sezon Ekle',
+                    onTap: () => _openSeasonSheet(context),
+                  ),
                 );
               }
               final s = seasons[index];
@@ -1518,7 +1754,7 @@ class _SeasonGroupsScreenState extends State<SeasonGroupsScreen> {
         messenger.showSnackBar(const SnackBar(content: Text('Grup eklendi.')));
         await _refreshTeamCounts();
       } catch (e) {
-        messenger.showSnackBar(SnackBar(content: Text('Hata: $e')));
+        messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
         if (sheetContext.mounted) setSheetState(() => saving = false);
       }
     }
@@ -1616,7 +1852,7 @@ class _SeasonGroupsScreenState extends State<SeasonGroupsScreen> {
         if (sheetContext.mounted) Navigator.of(sheetContext).pop();
         messenger.showSnackBar(const SnackBar(content: Text('Güncellendi.')));
       } catch (e) {
-        messenger.showSnackBar(SnackBar(content: Text('Hata: $e')));
+        messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
         if (sheetContext.mounted) setSheetState(() => saving = false);
       }
     }
@@ -1703,7 +1939,7 @@ class _SeasonGroupsScreenState extends State<SeasonGroupsScreen> {
       messenger.showSnackBar(const SnackBar(content: Text('Grup silindi.')));
       await _refreshTeamCounts();
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Hata: $e')));
+      messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     }
   }
 
@@ -1733,7 +1969,7 @@ class _SeasonGroupsScreenState extends State<SeasonGroupsScreen> {
       );
       messenger.showSnackBar(const SnackBar(content: Text('Kaydedildi.')));
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Hata: $e')));
+      messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -1804,18 +2040,18 @@ class _SeasonGroupsScreenState extends State<SeasonGroupsScreen> {
       onRefresh: _refreshTeamCounts,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+        padding: const EdgeInsets.only(bottom: kAppListBottomPad),
         children: [
           for (final g in groups) card(g),
           if (_canAddGroup)
-            _AddButton(
-              label: 'Yeni Grup Ekle',
-              onTap: _busy ? null : _openAddGroupSheet,
+            _listPad(
+              _AddButton(
+                label: 'Yeni Grup Ekle',
+                onTap: _busy ? null : _openAddGroupSheet,
+              ),
             ),
-          if (rid == null) ...[
-            const SizedBox(height: 14),
-            _SplitRegionsHint(onTap: _splitIntoRegions),
-          ],
+          if (rid == null)
+            _listPad(_SplitRegionsHint(onTap: _splitIntoRegions)),
         ],
       ),
     );
@@ -2005,13 +2241,12 @@ class _TeamListScreenState extends State<TeamListScreen> {
       onTap: () => _openSquad(t),
       child: Container(
         constraints: const BoxConstraints(minHeight: 64),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        decoration: BoxDecoration(
-          border: first
-              ? null
-              : Border(
-                  top: BorderSide(color: Colors.white.withValues(alpha: 0.06)),
-                ),
+        padding: const EdgeInsets.symmetric(
+          horizontal: kAppListSidePad,
+          vertical: 10,
+        ),
+        decoration: const BoxDecoration(
+          border: Border(bottom: BorderSide(color: kAppListDivider)),
         ),
         child: Row(
           children: [
@@ -2072,7 +2307,12 @@ class _TeamListScreenState extends State<TeamListScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 4, 4, 8),
+            padding: const EdgeInsets.fromLTRB(
+              kAppListSidePad,
+              4,
+              kAppListSidePad,
+              6,
+            ),
             child: Row(
               children: [
                 Expanded(
@@ -2093,9 +2333,7 @@ class _TeamListScreenState extends State<TeamListScreen> {
               ],
             ),
           ),
-          Container(
-            clipBehavior: Clip.antiAlias,
-            decoration: _listCardDecoration(),
+          SizedBox(
             child: Material(
               type: MaterialType.transparency,
               child: Column(
@@ -2161,36 +2399,46 @@ class _TeamListScreenState extends State<TeamListScreen> {
             onRefresh: _reload,
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+              padding: const EdgeInsets.only(top: 12, bottom: 96),
               children: [
                 if (_searchOpen) ...[
-                  TextField(
-                    controller: _queryController,
-                    focusNode: _queryFocus,
-                    style: const TextStyle(color: Colors.white),
-                    decoration: InputDecoration(
-                      hintText: 'Takım ara',
-                      prefixIcon: const Icon(Icons.search, color: _muted),
-                      filled: true,
-                      fillColor: _sheetBg.withValues(alpha: 0.9),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide(
-                          color: Colors.white.withValues(alpha: 0.12),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: kAppListSidePad,
+                    ),
+                    child: TextField(
+                      controller: _queryController,
+                      focusNode: _queryFocus,
+                      style: const TextStyle(color: Colors.white),
+                      decoration: InputDecoration(
+                        hintText: 'Takım ara',
+                        prefixIcon: const Icon(Icons.search, color: _muted),
+                        filled: true,
+                        fillColor: _sheetBg.withValues(alpha: 0.9),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(
+                            color: Colors.white.withValues(alpha: 0.12),
+                          ),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(color: _accent),
                         ),
                       ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(14),
-                        borderSide: BorderSide(color: _accent),
-                      ),
+                      onChanged: (v) => setState(() => _query = v),
                     ),
-                    onChanged: (v) => setState(() => _query = v),
                   ),
                   const SizedBox(height: 12),
                 ],
                 if (missing > 0)
                   Container(
-                    margin: const EdgeInsets.only(bottom: 12),
+                    margin: const EdgeInsets.fromLTRB(
+                      kAppListSidePad,
+                      0,
+                      kAppListSidePad,
+                      12,
+                    ),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
                       vertical: 12,
@@ -2800,14 +3048,16 @@ Future<_SeasonOverview> _loadSeasonOverview(String seasonId) async {
 const _amber = Color(0xFFFBBF24);
 const _muted = Color(0xFF94A3B8);
 
+/// Liste standardı: kart yok; kenardan kenara zemin + alt ince çizgi.
 BoxDecoration _listCardDecoration({bool highlight = false}) => BoxDecoration(
-  color: _sheetBg.withValues(alpha: 0.94),
-  borderRadius: BorderRadius.circular(18),
-  border: Border.all(
-    color: highlight
-        ? _accent.withValues(alpha: 0.35)
-        : Colors.white.withValues(alpha: 0.08),
-  ),
+  color: highlight ? _accent.withValues(alpha: 0.06) : null,
+  border: const Border(bottom: BorderSide(color: kAppListDivider)),
+);
+
+/// Kenardan kenara listelerde düğme / ipucu gibi öğeler 16 içeriden.
+Widget _listPad(Widget child) => Padding(
+  padding: const EdgeInsets.fromLTRB(kAppListSidePad, 16, kAppListSidePad, 0),
+  child: child,
 );
 
 class _Pill extends StatelessWidget {
@@ -2990,7 +3240,7 @@ class _SeasonCardState extends State<_SeasonCard> {
         ? ('Tamamlandı', _muted)
         : ('Devam ediyor', const Color(0xFF93C5FD));
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
+      padding: EdgeInsets.zero,
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
@@ -3211,7 +3461,7 @@ Future<bool> _addRegion(
     messenger.showSnackBar(SnackBar(content: Text('$picked bölgesi eklendi.')));
     return true;
   } catch (e) {
-    messenger.showSnackBar(SnackBar(content: Text('Hata: $e')));
+    messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     return false;
   }
 }
@@ -3387,7 +3637,7 @@ class _SeasonRegionsScreenState extends State<SeasonRegionsScreen> {
           .eq('id', r.id);
       _reload();
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Hata: $e')));
+      messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     }
   }
 
@@ -3425,7 +3675,7 @@ class _SeasonRegionsScreenState extends State<SeasonRegionsScreen> {
                   onRefresh: () async => _reload(),
                   child: ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                    padding: const EdgeInsets.only(bottom: kAppListBottomPad),
                     children: [
                       for (final r in regions)
                         _regionCard(
@@ -3447,9 +3697,11 @@ class _SeasonRegionsScreenState extends State<SeasonRegionsScreen> {
                           );
                         }(),
                       if (full)
-                        _AddButton(
-                          label: 'Bölge Ekle',
-                          onTap: () => _add(regions),
+                        _listPad(
+                          _AddButton(
+                            label: 'Bölge Ekle',
+                            onTap: () => _add(regions),
+                          ),
                         ),
                     ],
                   ),
@@ -3471,7 +3723,7 @@ class _SeasonRegionsScreenState extends State<SeasonRegionsScreen> {
     final full = _full;
     final owners = _ownerNames[r.id] ?? const <String>[];
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
+      padding: EdgeInsets.zero,
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
@@ -3649,7 +3901,7 @@ class _GroupCard extends StatelessWidget {
     const shown = 5;
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 14),
+      padding: EdgeInsets.zero,
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(

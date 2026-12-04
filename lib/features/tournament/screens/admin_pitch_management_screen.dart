@@ -7,6 +7,7 @@ import '../../../core/widgets/web_safe_image.dart';
 
 import '../../../core/utils/resilient_stream.dart';
 import '../../../core/widgets/admin_page.dart';
+import '../../../core/widgets/app_list_row.dart';
 import '../../../core/widgets/app_name_band.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../models/league_extras.dart';
@@ -14,6 +15,7 @@ import '../../../core/services/app_session.dart';
 import '../services/interfaces/i_league_service.dart';
 import '../../../core/services/service_locator.dart';
 import '../../../core/utils/reveal_search.dart';
+import 'package:football_tournament/core/utils/db_error_text.dart';
 
 class AdminPitchManagementScreen extends StatefulWidget {
   const AdminPitchManagementScreen({super.key});
@@ -428,7 +430,7 @@ class _AdminPitchManagementScreenState
         if (ctx.mounted) Navigator.pop(ctx);
         if (mounted) _snack(isEdit ? 'Saha güncellendi.' : 'Saha eklendi.');
       } catch (e) {
-        if (mounted) _snack('Hata: $e', error: true);
+        if (mounted) _snack('Hata: ${dbErrorText(e)}', error: true);
         if (ctx.mounted) setLocal(() => saving = false);
       }
     }
@@ -727,14 +729,8 @@ class _AdminPitchManagementScreenState
       if (p.country.trim().isNotEmpty) p.country.trim(),
     ].join(' / ');
     final hasMap = p.location.trim().isNotEmpty;
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.fromLTRB(12, 12, 10, 12),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.3),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-      ),
+    return AppListBlock(
+      padding: const EdgeInsets.fromLTRB(kAppListSidePad, 10, 8, 10),
       child: Row(
         children: [
           Container(
@@ -924,11 +920,10 @@ class _AdminPitchManagementScreenState
                                       keyboardDismissBehavior:
                                           ScrollViewKeyboardDismissBehavior
                                               .onDrag,
-                                      padding: const EdgeInsets.fromLTRB(
-                                        16,
-                                        12,
-                                        16,
-                                        kAdminFabClearance + kAdminFabStep,
+                                      padding: const EdgeInsets.only(
+                                        top: 4,
+                                        bottom:
+                                            kAdminFabClearance + kAdminFabStep,
                                       ),
                                       children: shown.map(_pitchCard).toList(),
                                     ),

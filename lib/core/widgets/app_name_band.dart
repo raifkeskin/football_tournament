@@ -9,9 +9,12 @@ import '../services/active_tournament.dart';
 import '../services/app_session.dart';
 import '../services/app_settings.dart';
 import '../services/follows.dart';
-import '../services/menu_v2.dart';
+import '../services/season_category.dart';
+import 'admin_page.dart';
 import 'app_logo.dart';
 import 'notification_bell.dart';
+import '../services/notification_center.dart';
+import 'season_region_picker.dart';
 import 'web_safe_image.dart';
 import '../services/app_accent.dart';
 
@@ -56,161 +59,180 @@ class AppNameBand extends StatelessWidget {
             // "No Overlay widget found" hatası verir. Banttaki bütün
             // düğmelerde (sayfaların verdiği düğmeler dahil) ipucu balonu
             // kapalıdır; adlar ekran okuyucu etiketinde kalır.
-            child: TooltipVisibility(
-              visible: false,
-              child: ListenableBuilder(
-                listenable: Listenable.merge([
-                  ActiveTournament.theme,
-                  genericScreens,
-                  panelActions,
-                  LeagueSwitchScope.panel,
-                  LeagueSwitchScope.homeTab,
-                  LeagueSwitchScope.calendarTab,
-                  LeagueSwitchScope.genericTab,
-                  LeagueSwitchScope.bandHidden,
-                  LeagueSwitchScope.pageBand,
-                  LeagueSwitchScope.tabAction,
-                  AppSettings.menuV2Enabled,
-                ]),
-                builder: (context, _) {
-                  // Uygulama bandı da (yönetim paneli, takvim) seçili
-                  // turnuvanın renklerini alır; turnuva yoksa yeşil.
-                  // Turnuvadan bağımsız bantta (yönetim paneli, profil, bildirim
-                  // ekranları) logo ile uygulama adı; sağında sekme düğmesi
-                  // olan bantta (Yayın Rehberi takvimi) yer yok, yalnız logo.
-                  final tvlBand = _tvlBand(
-                    top,
-                    ActiveTournament.theme.value,
-                    showName: LeagueSwitchScope.tabAction.value == null,
-                  );
-                  // Sayfa banda kendi içeriğini verdiyse (ör. Turnuva Sayfası).
-                  final page = LeagueSwitchScope.pageBand.value;
-                  // Yönetim panelinde turnuva kimliği yok: uygulama bandı.
-                  // Giriş ekranı: rol kartlarının üstünde logo ve kısa tanıtım.
-                  // Giriş ekranının üstüne kendi bandı olan sayfa açıldıysa
-                  // (ör. Kayıt Ol) o sayfanın bandı hemen görünür: giriş
-                  // ekranı bandı ancak açılış geçişi bitince bıraktığı için
-                  // önce giriş bandı görünüyor, sonra bant kısalıp sayfa
-                  // yukarı kayıyordu.
-                  if (genericScreens.value > 0 && page == null) {
-                    return _loginBand(top);
-                  }
-                  if (LeagueSwitchScope.bandHidden.value) {
-                    return SizedBox(height: top);
-                  }
-                  // Temasız sayfa bandı (ör. Bildirim ayarları): uygulama
-                  // logosu ve adı (renk seçili turnuvanın), solda geri.
-                  final pageTheme = page?.theme;
-                  if (page != null && pageTheme == null) {
-                    return Stack(
-                      children: [
-                        _tvlBand(
-                          top,
-                          ActiveTournament.theme.value,
-                          showName: true,
-                          subtitle: page.subtitle,
-                        ),
-                        Positioned(
-                          left: 4,
-                          bottom: 3,
-                          child: _BandBackButton(
-                            onTap: page.onBack,
-                            home: page.home,
-                          ),
-                        ),
-                        // Geri düğmesiyle (48) aynı yükseklikte ortalı: alt
-                        // çizgiye taşmaz.
-                        if (page.trailing != null)
-                          Positioned(
-                            right: 4,
-                            bottom: 3,
-                            child: SizedBox(
-                              height: 48,
-                              child: Center(child: page.trailing!),
-                            ),
-                          ),
-                      ],
+            child: _BandScrim(
+              child: TooltipVisibility(
+                visible: false,
+                child: ListenableBuilder(
+                  listenable: Listenable.merge([
+                    ActiveTournament.theme,
+                    AppAccent.standard,
+                    genericScreens,
+                    panelActions,
+                    LeagueSwitchScope.panel,
+                    LeagueSwitchScope.homeTab,
+                    LeagueSwitchScope.calendarTab,
+                    LeagueSwitchScope.genericTab,
+                    LeagueSwitchScope.bandHidden,
+                    LeagueSwitchScope.pageBand,
+                    LeagueSwitchScope.tabAction,
+                    AppSettings.menuV2Enabled,
+                  ]),
+                  builder: (context, _) {
+                    // Uygulama bandı da (yönetim paneli, takvim) seçili
+                    // turnuvanın renklerini alır; turnuva yoksa yeşil.
+                    // Turnuvadan bağımsız bantta (yönetim paneli, profil, bildirim
+                    // ekranları) logo ile uygulama adı; sağında sekme düğmesi
+                    // olan bantta (Yayın Rehberi takvimi) yer yok, yalnız logo.
+                    final tvlBand = _tvlBand(
+                      top,
+                      ActiveTournament.theme.value,
+                      showName: LeagueSwitchScope.tabAction.value == null,
                     );
-                  }
-                  if (page != null && page.homeRight) {
-                    return _PanelBand(theme: pageTheme!, top: top, page: page);
-                  }
-                  if (page != null) {
-                    return _TournamentBand(
-                      theme: pageTheme!,
-                      top: top,
-                      leading: _BandBackButton(
-                        onTap: page.onBack,
-                        home: page.home,
-                      ),
-                      trailing: page.trailing,
-                      subtitle: page.subtitle,
-                    );
-                  }
-                  final t =
-                      LeagueSwitchScope.panel.value ||
-                          LeagueSwitchScope.genericTab.value
-                      ? null
-                      : ActiveTournament.theme.value;
-                  final actions = genericScreens.value > 0
-                      ? null
-                      : panelActions.value;
-                  if (t == null || genericScreens.value > 0) {
-                    // Turnuva seçilmemişse de kişinin turnuvaları arasında
-                    // geçiş yapılabilsin (giriş ekranında değil).
-                    final switcher = genericScreens.value > 0
-                        ? null
-                        : Positioned(
-                            right: 4,
-                            bottom: 6,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const LeagueSwitchButton(),
-                                ?LeagueSwitchScope.tabAction.value,
-                                const NotificationBell(),
-                              ],
-                            ),
-                          );
-                    if (actions == null) {
+                    // Sayfa banda kendi içeriğini verdiyse (ör. Turnuva Sayfası).
+                    final page = LeagueSwitchScope.pageBand.value;
+                    // Yönetim panelinde turnuva kimliği yok: uygulama bandı.
+                    // Giriş ekranı: rol kartlarının üstünde logo ve kısa tanıtım.
+                    // Giriş ekranının üstüne kendi bandı olan sayfa açıldıysa
+                    // (ör. Kayıt Ol) o sayfanın bandı hemen görünür: giriş
+                    // ekranı bandı ancak açılış geçişi bitince bıraktığı için
+                    // önce giriş bandı görünüyor, sonra bant kısalıp sayfa
+                    // yukarı kayıyordu.
+                    if (genericScreens.value > 0 && page == null) {
+                      return _loginBand(top);
+                    }
+                    if (LeagueSwitchScope.bandHidden.value) {
+                      return SizedBox(height: top);
+                    }
+                    // Temasız sayfa bandı (ör. Bildirim ayarları): uygulama
+                    // logosu ve adı (renk seçili turnuvanın), solda geri.
+                    final pageTheme = page?.theme;
+                    if (page != null && pageTheme == null) {
+                      final center = page.center;
                       return Stack(
                         children: [
-                          tvlBand,
-                          ?switcher,
-                          if (LeagueSwitchScope.homeTab.value)
-                            const Positioned(
-                              left: 6,
-                              bottom: 6,
-                              child: BandMenuButton(),
+                          _tvlBand(
+                            top,
+                            ActiveTournament.theme.value,
+                            showName: true,
+                            subtitle: page.subtitle,
+                            center: center,
+                            trailing: center == null ? null : page.trailing,
+                          ),
+                          Positioned(
+                            left: 4,
+                            bottom: 3,
+                            child: _BandBackButton(
+                              onTap: page.onBack,
+                              home: page.home,
+                            ),
+                          ),
+                          // Geri düğmesiyle (48) aynı yükseklikte ortalı: alt
+                          // çizgiye taşmaz.
+                          if (page.trailing != null && center == null)
+                            Positioned(
+                              right: 4,
+                              bottom: 3,
+                              child: SizedBox(
+                                height: 48,
+                                child: Center(child: page.trailing!),
+                              ),
                             ),
                         ],
                       );
                     }
-                    return Stack(
-                      children: [
-                        tvlBand,
-                        Positioned(
-                          left: 4,
-                          bottom: 3,
-                          child: actions.menuButton(Colors.white),
+                    if (page != null && page.homeRight) {
+                      return _PanelBand(
+                        theme: pageTheme!,
+                        top: top,
+                        page: page,
+                      );
+                    }
+                    if (page != null) {
+                      return _TournamentBand(
+                        theme: pageTheme!,
+                        top: top,
+                        leading: _BandBackButton(
+                          onTap: page.onBack,
+                          home: page.home,
                         ),
-                        Positioned(
-                          right: 4,
-                          bottom: 3,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const NotificationBell(),
-                              if (actions.onLogout != null)
-                                actions.logoutButton(),
-                            ],
+                        trailing: page.trailing,
+                        subtitle: page.subtitle,
+                      );
+                    }
+                    final t =
+                        LeagueSwitchScope.panel.value ||
+                            LeagueSwitchScope.genericTab.value
+                        ? null
+                        : ActiveTournament.theme.value;
+                    final actions = genericScreens.value > 0
+                        ? null
+                        : panelActions.value;
+                    if (t == null || genericScreens.value > 0) {
+                      // Turnuva seçilmemişse de kişinin turnuvaları arasında
+                      // geçiş yapılabilsin (giriş ekranında değil).
+                      final switcher = genericScreens.value > 0
+                          ? null
+                          : Positioned(
+                              right: 4,
+                              bottom: 6,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const LeagueSwitchButton(),
+                                  ?LeagueSwitchScope.tabAction.value,
+                                  // Zil menüdeyse bantta yok (menü düğmesi
+                                  // kapsül olur).
+                                  NotificationBell(
+                                    hideWhenInMenu:
+                                        LeagueSwitchScope.homeTab.value,
+                                  ),
+                                ],
+                              ),
+                            );
+                      if (actions == null) {
+                        return Stack(
+                          children: [
+                            tvlBand,
+                            ?switcher,
+                            if (LeagueSwitchScope.homeTab.value)
+                              const Positioned(
+                                left: 6,
+                                bottom: 6,
+                                child: BandMenuButton(),
+                              ),
+                          ],
+                        );
+                      }
+                      return Stack(
+                        children: [
+                          tvlBand,
+                          Positioned(
+                            left: 4,
+                            bottom: 3,
+                            child: actions.menuButton(Colors.white),
                           ),
-                        ),
-                      ],
+                          Positioned(
+                            right: 4,
+                            bottom: 3,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                // Yönetim panelinde zil yok.
+                                if (actions.onLogout != null)
+                                  actions.logoutButton(),
+                              ],
+                            ),
+                          ),
+                        ],
+                      );
+                    }
+                    return _TournamentBand(
+                      theme: t,
+                      top: top,
+                      actions: actions,
                     );
-                  }
-                  return _TournamentBand(theme: t, top: top, actions: actions);
-                },
+                  },
+                ),
               ),
             ),
           ),
@@ -233,9 +255,14 @@ class AppNameBand extends StatelessWidget {
     TournamentTheme? theme, {
     bool showName = false,
     String? subtitle,
+    Widget? center,
+    Widget? trailing,
   }) {
     final named = showName || kShowAppName;
     final sub = (subtitle ?? '').trim();
+    // Admin Paneli (ve oradan açılan ekranlar): turnuvadan bağımsız
+    // Lig Masası yeşili.
+    if (AppAccent.standard.value) theme = null;
     return Column(
       children: [
         // Ortada uygulama logosu. Renk: seçili turnuvanın teması (turnuva
@@ -262,64 +289,92 @@ class AppNameBand extends StatelessWidget {
             height: 50,
             child: Stack(
               children: [
-                Center(
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      const AppLogo(size: 40),
-                      if (named) const SizedBox(width: 12),
-                      if (named)
-                        Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'LİG MASASI',
-                              maxLines: 1,
-                              style: TextStyle(
-                                fontFamily: 'BarlowCondensed',
-                                fontStyle: FontStyle.italic,
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white,
-                                fontSize: 18,
-                                height: 1.1,
-                                letterSpacing: 2.6,
-                                decoration: TextDecoration.none,
-                                shadows: [
-                                  Shadow(
-                                    color: Color(0x66000000),
-                                    blurRadius: 4,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            // Sayfa adı (ör. yönetim ekranları): bilgi amaçlı,
-                            // küçük ve soluk.
-                            if (sub.isNotEmpty)
-                              ConstrainedBox(
-                                constraints: const BoxConstraints(
-                                  maxWidth: 190,
-                                ),
-                                child: Text(
-                                  sub,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: Color(0xCCFFFFFF),
-                                    fontSize: 11.5,
-                                    height: 1.2,
-                                    fontWeight: FontWeight.w600,
-                                    letterSpacing: 0.3,
-                                    decoration: TextDecoration.none,
-                                  ),
-                                ),
-                              ),
-                          ],
+                // Sayfanın kendi orta içeriği: geri düğmesinin sağında, sağda
+                // sayfanın düğmeleri.
+                // Orta içerik bandın tam ortasında; iki yan eşit pay alır
+                // (solda geri düğmesinin yeri, sağda sayfanın düğmeleri).
+                if (center != null)
+                  Positioned.fill(
+                    child: Row(
+                      children: [
+                        const Expanded(child: SizedBox()),
+                        // Bant Scaffold dışında: Material yoksa yazılar sarı
+                        // çift alt çizgi ve yedek yazı tipiyle çıkar.
+                        Material(
+                          type: MaterialType.transparency,
+                          child: center,
                         ),
-                    ],
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerRight,
+                            child: Padding(
+                              padding: const EdgeInsets.only(right: 6),
+                              child: trailing,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Center(
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        const AppLogo(size: 40),
+                        if (named) const SizedBox(width: 12),
+                        if (named)
+                          Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'LİG MASASI',
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontFamily: 'BarlowCondensed',
+                                  fontStyle: FontStyle.italic,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
+                                  fontSize: 18,
+                                  height: 1.1,
+                                  letterSpacing: 2.6,
+                                  decoration: TextDecoration.none,
+                                  shadows: [
+                                    Shadow(
+                                      color: Color(0x66000000),
+                                      blurRadius: 4,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              // Sayfa adı (ör. yönetim ekranları): bilgi amaçlı,
+                              // küçük ve soluk.
+                              if (sub.isNotEmpty)
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 190,
+                                  ),
+                                  child: Text(
+                                    sub,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Color(0xCCFFFFFF),
+                                      fontSize: 11.5,
+                                      height: 1.2,
+                                      fontWeight: FontWeight.w600,
+                                      letterSpacing: 0.3,
+                                      decoration: TextDecoration.none,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                      ],
+                    ),
                   ),
-                ),
               ],
             ),
           ),
@@ -399,6 +454,22 @@ class LeagueSwitchScope {
   /// kimliği yerine uygulama bandını gösterir; panel tüm turnuvaları yönetir.
   static final panel = ValueNotifier<bool>(false);
 
+  /// Profil sekmesinde Admin Paneli (kartlı yönetim menüsü) görünüyor mu?
+  /// Kurucu / bölge sorumlusu futbolcuysa yalnız Yönetim sekmesindeyken.
+  static bool _adminPanelShown = false;
+
+  /// Turnuva renginde kalan sayfalar (Admin Paneli'nden açılsa da):
+  /// Yönetim Paneli ve Maç Masası.
+  static const _themedRouteNames = {'AdminPanelScreen', 'MatchDeskScreen'};
+
+  /// ProfileScreen her çizimde bildirir; değişirse bant ve vurgu güncellenir.
+  static void setAdminPanelShown(bool shown) {
+    if (_adminPanelShown == shown) return;
+    _adminPanelShown = shown;
+    SchedulerBinding.instance.addPostFrameCallback((_) => _update());
+    SchedulerBinding.instance.scheduleFrame();
+  }
+
   /// Menülü ana sekme en üstte (Ana Sayfa, Puan Durumu, Yayın Rehberi):
   /// bantta solda menü düğmesi.
   static final homeTab = ValueNotifier<bool>(false);
@@ -435,6 +506,11 @@ class LeagueSwitchScope {
   static void setDrawerOpen(bool open) {
     if (drawerOpen.value != open) drawerOpen.value = open;
   }
+
+  /// Web'de dar içerik sütunu (600 px) yerine tüm pencereyi kullanan
+  /// sayfalar: Maç Masası ve tam ekran saha.
+  static const _wideRouteNames = {'MatchDeskScreen', 'LivePitchScreen'};
+  static final webWide = ValueNotifier<bool>(false);
 
   /// Tam ekran detay gibi sayfalar için ortak bandı gizler.
   static final bandHidden = ValueNotifier<bool>(false);
@@ -523,13 +599,34 @@ class LeagueSwitchScope {
     final g = isHomeTop && home != null && home.genericTab;
     final hidden = c || (top != null && _bandHiddenRoutes.contains(top));
     final pb = top == null ? null : _pageBands[top];
+    final w = top != null && _wideRouteNames.contains(top.settings.name);
     final a = isHomeTop ? home?.action : null;
+    // Admin Paneli ve oradan açılan sayfalar Lig Masası renginde (turnuvadan
+    // bağımsız); Yönetim Paneli / Maç Masası açıldıysa turnuva renginde.
+    final above = homeRoute == null
+        ? const <Route<dynamic>>[]
+        : pageObserver._stack.sublist(
+            pageObserver._stack.indexOf(homeRoute) + 1,
+          );
+    final std =
+        p &&
+        _adminPanelShown &&
+        !above.any((r) => _themedRouteNames.contains(r.settings.name));
+    if (AppAccent.standard.value != std) {
+      if (SchedulerBinding.instance.schedulerPhase ==
+          SchedulerPhase.persistentCallbacks) {
+        SchedulerBinding.instance.addPostFrameCallback((_) => _update());
+        return;
+      }
+      AppAccent.standard.value = std;
+    }
     if (enabled.value == v &&
         panel.value == p &&
         homeTab.value == h &&
         calendarTab.value == c &&
         genericTab.value == g &&
         bandHidden.value == hidden &&
+        webWide.value == w &&
         pageBand.value == pb &&
         tabAction.value == a) {
       return;
@@ -547,6 +644,7 @@ class LeagueSwitchScope {
     calendarTab.value = c;
     genericTab.value = g;
     bandHidden.value = hidden;
+    webWide.value = w;
     pageBand.value = pb;
     tabAction.value = a;
   }
@@ -565,7 +663,12 @@ class PageBand {
     this.home = false,
     this.homeRight = false,
     this.onTitleTap,
+    this.center,
   });
+
+  /// Verilirse temasız sayfa bandında logo ve uygulama adı yerine bu içerik
+  /// (geri düğmesinin sağında, sola yaslı; ör. takım sayfasında sezon).
+  final Widget? center;
 
   /// true: turnuva kimliği sola yaslı, Ana Sayfa simgesi (altında yazısıyla)
   /// sağda; [onTitleTap] verilirse turnuva alanı ▾ ile seçilebilir.
@@ -597,9 +700,13 @@ class BandBackPage extends StatefulWidget {
     this.home = false,
     this.homeRight = false,
     this.onTitleTap,
+    this.center,
   });
 
   final Widget child;
+
+  /// Bkz. [PageBand.center].
+  final Widget? center;
 
   /// Bkz. [PageBand.homeRight].
   final bool homeRight;
@@ -639,6 +746,7 @@ class _BandBackPageState extends State<BandBackPage> {
         home: widget.home,
         homeRight: widget.homeRight,
         onTitleTap: widget.onTitleTap,
+        center: widget.center,
         onBack: () => Navigator.of(context).maybePop(),
       ),
     );
@@ -654,20 +762,29 @@ class _BandBackPageState extends State<BandBackPage> {
         old.homeRight != widget.homeRight ||
         (old.onTitleTap == null) != (widget.onTitleTap == null) ||
         (old.trailing == null) != (widget.trailing == null)) {
-      LeagueSwitchScope.setPageBand(
-        _route,
-        PageBand(
-          theme: widget.theme,
-          subtitle: widget.subtitle,
-          trailing: widget.trailing,
-          home: widget.home,
-          homeRight: widget.homeRight,
-          onTitleTap: widget.onTitleTap,
-          onBack: () => Navigator.of(context).maybePop(),
-        ),
-      );
+      _push();
+    } else if (widget.center != null) {
+      // Orta içerik (sezon) ve sağdaki düğmeler sayfanın durumuna bağlı:
+      // her güncellemede bant da yenilenir (yapım bittikten sonra).
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _push();
+      });
     }
   }
+
+  void _push() => LeagueSwitchScope.setPageBand(
+    _route,
+    PageBand(
+      theme: widget.theme,
+      subtitle: widget.subtitle,
+      trailing: widget.trailing,
+      home: widget.home,
+      homeRight: widget.homeRight,
+      onTitleTap: widget.onTitleTap,
+      center: widget.center,
+      onBack: () => Navigator.of(context).maybePop(),
+    ),
+  );
 
   @override
   void dispose() {
@@ -789,18 +906,16 @@ class LeagueSwitchButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isAdmin = AppSession.of(context).value.isAdmin;
     return ListenableBuilder(
       listenable: Listenable.merge([
         ActiveTournament.myLeagues,
         LeagueSwitchScope.enabled,
-        AppSettings.menuV2Enabled,
       ]),
       builder: (context, _) {
-        // Yeni menüde turnuva seçimi yan menüde: bantta ad yalnız bilgi.
+        // Yalnız Ana Sayfa'da (enabled) ve 2+ turnuvada. Yeni menüde de
+        // açık (2026-12-01): seçim hem menüden hem banttan, aynı liste.
         if (ActiveTournament.myLeagues.value.length < 2 ||
-            !LeagueSwitchScope.enabled.value ||
-            MenuV2.on(isAdmin: isAdmin)) {
+            !LeagueSwitchScope.enabled.value) {
           return const SizedBox.shrink();
         }
         return GestureDetector(
@@ -833,10 +948,13 @@ class LeagueSwitchButton extends StatelessWidget {
 Future<void> showLeagueSwitcher() async {
   final nav = appNavigatorKey.currentState;
   final box = _bandKey.currentContext?.findRenderObject() as RenderBox?;
-  if (nav == null ||
-      box == null ||
-      _switcherOpen.value ||
-      !LeagueSwitchScope.enabled.value) {
+  // Liste açıkken banda yeniden dokunmak listeyi kapatır (seçim yok).
+  if (_switcherOpen.value) {
+    final r = _switcherRoute;
+    if (r != null && r.isCurrent) r.navigator?.pop();
+    return;
+  }
+  if (nav == null || box == null || !LeagueSwitchScope.enabled.value) {
     return;
   }
   // Liste gezginin katmanında çizilir; gezgin bandın altından başladığı
@@ -849,15 +967,59 @@ Future<void> showLeagueSwitcher() async {
   final band = topLeft & box.size;
   _switcherOpen.value = true;
   await Follows.load();
-  final route = _switcherRoute = _LeagueDropdownRoute(band: band);
-  final picked = await nav.push<String>(route);
-  if (_switcherRoute == route) _switcherRoute = null;
+  String? picked;
+  // Kendi / takip ettiği turnuvası yoksa (ör. misafir) doğrudan Tüm
+  // Turnuvalar.
+  final quick = quickLeagues(
+    ActiveTournament.myLeagues.value,
+    Follows.leagues.value,
+    ActiveTournament.currentLeagueId.value,
+  );
+  if (quick.items.length < 2 && quick.extra == 0) {
+    picked = kAllLeagues;
+  } else {
+    final route = _switcherRoute = _LeagueDropdownRoute(band: band);
+    picked = await nav.push<String>(route);
+    if (_switcherRoute == route) _switcherRoute = null;
+  }
+  if (picked == kAllLeagues) {
+    picked = await nav.push<String>(LeagueChoiceScreen.route());
+  }
   _switcherOpen.value = false;
   if (picked == null || picked == ActiveTournament.currentLeagueId.value) {
     return;
   }
   await ActiveTournament.choose(picked);
 }
+
+/// Kısa listedeki "Tüm Turnuvalar" satırının dönüş değeri.
+const kAllLeagues = '__all_leagues__';
+
+/// Bant ve menü kısa listesi (2026-12-01): kendi (yönettiği, oynadığı) ve
+/// takip ettiği turnuvalar sırayla, en çok league_quick_limit (varsayılan
+/// 3); açık turnuva listede yoksa en üstte. [extra]: sığmayan kendi / takip.
+({List<LeagueChoice> items, int extra}) quickLeagues(
+  List<LeagueChoice> all,
+  Set<String> followed,
+  String? current,
+) {
+  final limit = AppSettings.leagueQuickLimit.value;
+  final mine = [
+    for (final l in _orderLeagues(all, followed))
+      if (l.rankWith(followed) <= 3) l,
+  ];
+  final items = mine.take(limit).toList();
+  if (current != null && !items.any((l) => l.id == current)) {
+    final c = all.where((l) => l.id == current).firstOrNull;
+    if (c != null) items.insert(0, c);
+  }
+  final shown = {for (final l in items) l.id};
+  return (items: items, extra: mine.where((l) => !shown.contains(l.id)).length);
+}
+
+/// Satırdaki seçim: çok sezonlu turnuvada önce sezon/bölge penceresi.
+Future<bool> _confirmLeague(BuildContext context, LeagueChoice l) =>
+    pickSeasonRegion(context, l);
 
 /// Bandın altında açılan turnuva listesi, verilen [items] ile (ör. Yönetim
 /// Paneli: yalnız yönetilen turnuvalar). Uygulamanın aktif turnuvasını
@@ -912,21 +1074,24 @@ class _LeagueDropdownRoute extends PopupRoute<String> {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
   ) {
-    // Yıldızlanan turnuvalar önce; her grup kendi içinde alfabetiktir.
+    // Yönetim paneli kendi listesini verir (olduğu gibi, alfabetik); ana
+    // seçici kısa liste + "Tüm Turnuvalar".
     final custom = items != null;
-    final all = items ?? ActiveTournament.myLeagues.value;
-    final followed = custom ? const <String>{} : Follows.leagues.value;
-    final leagues = [...all]
-      ..sort((a, b) {
-        final followedOrder = (followed.contains(b.id) ? 1 : 0).compareTo(
-          followed.contains(a.id) ? 1 : 0,
-        );
-        if (followedOrder != 0) return followedOrder;
-        return a.name.toLowerCase().compareTo(b.name.toLowerCase());
-      });
     final current = custom
         ? selectedId
         : ActiveTournament.currentLeagueId.value;
+    final quick = custom
+        ? null
+        : quickLeagues(
+            ActiveTournament.myLeagues.value,
+            Follows.leagues.value,
+            current,
+          );
+    final leagues = custom
+        ? ([...items!]..sort(
+            (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+          ))
+        : quick!.items;
     final accent = AppAccent.band;
     final maxHeight = MediaQuery.sizeOf(context).height - band.bottom - 24;
     // Bandın hemen altına yapışık, bant genişliğinde aşağı açılan liste.
@@ -956,22 +1121,28 @@ class _LeagueDropdownRoute extends PopupRoute<String> {
                   shrinkWrap: true,
                   padding: const EdgeInsets.symmetric(vertical: 6),
                   children: [
-                    for (final (i, l) in leagues.indexed) ...[
-                      if (followed.contains(l.id) && i == 0)
-                        const _LeagueGroupHeader('Yıldızlı turnuvalar'),
-                      if (!custom &&
-                          !followed.contains(l.id) &&
-                          (i == 0 || followed.contains(leagues[i - 1].id)))
-                        const _LeagueGroupHeader('Diğer turnuvalar'),
+                    for (final l in leagues)
                       _LeagueRow(
                         league: l,
                         selected: l.id == current,
                         accent: accent,
-                        showStar: !custom,
-                        // Seçince liste kapanır, turnuva değişir.
-                        onTap: () => Navigator.pop(context, l.id),
+                        showStar: false,
+                        subtitle: custom ? null : _subtitleOf(l),
+                        // Seçince liste kapanır, turnuva değişir (çok
+                        // sezonluda önce sezon / bölge).
+                        onTap: () async {
+                          if (custom || await _confirmLeague(context, l)) {
+                            if (context.mounted) Navigator.pop(context, l.id);
+                          }
+                        },
                       ),
-                    ],
+                    if (quick != null)
+                      _AllLeaguesRow(
+                        extra: quick.extra,
+                        total: ActiveTournament.myLeagues.value.length,
+                        accent: accent,
+                        onTap: () => Navigator.pop(context, kAllLeagues),
+                      ),
                   ],
                 ),
               ),
@@ -983,59 +1154,343 @@ class _LeagueDropdownRoute extends PopupRoute<String> {
   }
 }
 
-/// Yan menüdeki turnuva listesi (yeni menü): bant listesiyle aynı sıra ve
-/// satırlar (yıldızlılar önce, her grup alfabetik). Yıldıza basınca sıra
-/// yerinde kalır; liste yeniden açılınca güncellenir.
+/// Yan menüdeki turnuva listesi: bantla aynı kısa liste (kendi + takip, en
+/// çok league_quick_limit) ve altta "Tüm Turnuvalar".
 class LeagueChoiceList extends StatefulWidget {
-  const LeagueChoiceList({super.key, required this.onPick});
+  const LeagueChoiceList({super.key, required this.onPick, this.limit});
 
   final ValueChanged<String> onPick;
+
+  /// Eski parametre (kullanılmıyor; sınır sunucu ayarından).
+  final int? limit;
 
   @override
   State<LeagueChoiceList> createState() => _LeagueChoiceListState();
 }
 
 class _LeagueChoiceListState extends State<LeagueChoiceList> {
-  late final Set<String> _followed = {...Follows.leagues.value};
-
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<List<LeagueChoice>>(
-      valueListenable: ActiveTournament.myLeagues,
-      builder: (context, all, _) {
-        final leagues = [...all]
-          ..sort((a, b) {
-            final f = (_followed.contains(b.id) ? 1 : 0).compareTo(
-              _followed.contains(a.id) ? 1 : 0,
-            );
-            if (f != 0) return f;
-            return a.name.toLowerCase().compareTo(b.name.toLowerCase());
-          });
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        ActiveTournament.myLeagues,
+        Follows.leagues,
+        AppSettings.leagueQuickLimit,
+      ]),
+      builder: (context, _) {
         final current = ActiveTournament.currentLeagueId.value;
+        final quick = quickLeagues(
+          ActiveTournament.myLeagues.value,
+          Follows.leagues.value,
+          current,
+        );
         final accent = AppAccent.band;
         return Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final (i, l) in leagues.indexed) ...[
-              if (_followed.contains(l.id) && i == 0)
-                const _LeagueGroupHeader('Yıldızlı turnuvalar'),
-              if (!_followed.contains(l.id) &&
-                  _followed.isNotEmpty &&
-                  (i == 0 || _followed.contains(leagues[i - 1].id)))
-                const _LeagueGroupHeader('Diğer turnuvalar'),
+            for (final l in quick.items)
               _LeagueRow(
                 league: l,
                 selected: l.id == current,
                 accent: accent,
-                onTap: () => widget.onPick(l.id),
+                showStar: false,
+                subtitle: _subtitleOf(l),
+                onTap: () async {
+                  if (await _confirmLeague(context, l)) widget.onPick(l.id);
+                },
               ),
-            ],
+            _AllLeaguesRow(
+              extra: quick.extra,
+              total: ActiveTournament.myLeagues.value.length,
+              accent: accent,
+              onTap: () async {
+                // Menü kapanır; ekrandan dönünce açık kalmasın.
+                final nav = Navigator.of(context);
+                Scaffold.maybeOf(context)?.closeDrawer();
+                final id = await nav.push<String>(LeagueChoiceScreen.route());
+                if (id != null) widget.onPick(id);
+              },
+            ),
           ],
         );
       },
     );
   }
+}
+
+/// Kısa listenin altındaki "Tüm Turnuvalar" satırı.
+class _AllLeaguesRow extends StatelessWidget {
+  const _AllLeaguesRow({
+    required this.extra,
+    required this.total,
+    required this.accent,
+    required this.onTap,
+  });
+
+  final int extra;
+  final int total;
+  final Color accent;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final sub = [
+      if (extra > 0) '+$extra turnuvan daha',
+      '$total turnuva',
+    ].join(' · ');
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(6, 4, 6, 2),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.05),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 30,
+              height: 30,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Icon(
+                Icons.search_rounded,
+                size: 18,
+                color: Colors.white,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Tüm Turnuvalar',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  Text(
+                    sub,
+                    style: const TextStyle(
+                      color: Color(0xFF94A3B8),
+                      fontSize: 11.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right_rounded, color: accent),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Tüm Turnuvalar: arama, Tümü / Popüler; bölümler Turnuvalarım, Takip
+/// ettiklerin, Diğer turnuvalar. Seçilen turnuva id'si döner (çok sezonluda
+/// sezon/bölge önce seçilir).
+class LeagueChoiceScreen extends StatefulWidget {
+  const LeagueChoiceScreen({super.key});
+
+  static Route<String> route() => MaterialPageRoute<String>(
+    settings: const RouteSettings(name: 'LeagueChoiceScreen'),
+    builder: (_) => const LeagueChoiceScreen(),
+  );
+
+  static Future<String?> open(BuildContext context) =>
+      Navigator.of(context).push<String>(route());
+
+  @override
+  State<LeagueChoiceScreen> createState() => _LeagueChoiceScreenState();
+}
+
+class _LeagueChoiceScreenState extends State<LeagueChoiceScreen> {
+  final _q = TextEditingController();
+
+  /// false Tümü (bölümlü), true Popüler (son 7 gün aktif kullanıcıya göre).
+  bool _popular = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Follows.load();
+  }
+
+  @override
+  void dispose() {
+    _q.dispose();
+    super.dispose();
+  }
+
+  static String _norm(String s) => s
+      .replaceAll('İ', 'i')
+      .replaceAll('I', 'ı')
+      .toLowerCase()
+      .replaceAll('ı', 'i')
+      .replaceAll('ğ', 'g')
+      .replaceAll('ü', 'u')
+      .replaceAll('ş', 's')
+      .replaceAll('ö', 'o')
+      .replaceAll('ç', 'c');
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        ActiveTournament.myLeagues,
+        Follows.leagues,
+      ]),
+      builder: (context, _) => _build(context),
+    );
+  }
+
+  Widget _build(BuildContext context) {
+    final accent = AppAccent.band;
+    final current = ActiveTournament.currentLeagueId.value;
+    final followed = Follows.leagues.value;
+    final q = _norm(_q.text.trim());
+    final matched = ActiveTournament.myLeagues.value.where((l) {
+      if (q.isEmpty) return true;
+      return _norm(l.name).contains(q) || _norm(l.teamName).contains(q);
+    }).toList();
+    final leagues = _popular
+        ? (matched..sort((a, b) {
+            final r = b.activeUsers.compareTo(a.activeUsers);
+            if (r != 0) return r;
+            return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+          }))
+        : _orderLeagues(matched, followed);
+    String section(LeagueChoice l) => _popular
+        ? 'Popüler · son 7 gün'
+        : switch (l.rankWith(followed)) {
+            1 || 2 => 'Turnuvalarım',
+            3 => 'Takip ettiklerin',
+            _ => 'Diğer turnuvalar',
+          };
+    String? sub(LeagueChoice l) {
+      final base = _subtitleOf(l);
+      if (!_popular || l.activeUsers == 0) return base;
+      final act = '${l.activeUsers} aktif kullanıcı';
+      return base == null ? act : '$base · $act';
+    }
+
+    Widget chip(bool popular, String label) {
+      final on = _popular == popular;
+      return Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: ChoiceChip(
+          label: Text(label),
+          selected: on,
+          showCheckmark: false,
+          onSelected: (_) => setState(() => _popular = popular),
+          selectedColor: accent,
+          backgroundColor: const Color(0xFF1E293B),
+          side: BorderSide(
+            color: on ? accent : Colors.white.withValues(alpha: 0.16),
+          ),
+          labelStyle: TextStyle(
+            color: on ? Colors.white : const Color(0xFFCBD5E1),
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      );
+    }
+
+    return AdminPageScaffold(
+      title: 'Tüm Turnuvalar',
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+            child: TextField(
+              controller: _q,
+              autofocus: false,
+              onChanged: (_) => setState(() {}),
+              style: const TextStyle(color: Colors.white),
+              decoration: InputDecoration(
+                hintText: 'Turnuva ya da takım ara',
+                hintStyle: const TextStyle(color: Color(0xFF94A3B8)),
+                prefixIcon: Icon(Icons.search_rounded, color: accent),
+                filled: true,
+                fillColor: const Color(0xFF1E293B),
+                contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            ),
+          ),
+          SizedBox(
+            height: 40,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              children: [chip(false, 'Tümü'), chip(true, 'Popüler')],
+            ),
+          ),
+          Expanded(
+            child: leagues.isEmpty
+                ? const Center(
+                    child: Text(
+                      'Turnuva bulunamadı.',
+                      style: TextStyle(color: Color(0xFF94A3B8)),
+                    ),
+                  )
+                : ListView(
+                    padding: const EdgeInsets.only(bottom: 24),
+                    children: [
+                      for (final (i, l) in leagues.indexed) ...[
+                        if (i == 0 || section(leagues[i - 1]) != section(l))
+                          _LeagueGroupHeader(section(l)),
+                        _LeagueRow(
+                          league: l,
+                          selected: l.id == current,
+                          accent: accent,
+                          // Kendi turnuvasında yıldız yok (zaten üstte).
+                          showStar: l.rank > 2,
+                          subtitle: sub(l),
+                          onTap: () async {
+                            if (await _confirmLeague(context, l) &&
+                                context.mounted) {
+                              Navigator.of(context).pop(l.id);
+                            }
+                          },
+                        ),
+                      ],
+                    ],
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Sıra (2026-12-01): yönettiği → oynadığı → takip ettiği → diğerleri;
+/// grup içinde alfabetik.
+List<LeagueChoice> _orderLeagues(List<LeagueChoice> all, Set<String> followed) {
+  return [...all]..sort((a, b) {
+    final r = a.rankWith(followed).compareTo(b.rankWith(followed));
+    if (r != 0) return r;
+    return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+  });
+}
+
+/// Satırın alt bilgisi: kendi turnuvasında takımı; değilse çok sezonluda
+/// "N kategori". Rol yazılmaz.
+String? _subtitleOf(LeagueChoice l) {
+  if (l.rank <= 2 && l.teamName.trim().isNotEmpty) return l.teamName.trim();
+  if (l.seasonCount > 1) return '${l.seasonCount} kategori';
+  return null;
 }
 
 class _LeagueGroupHeader extends StatelessWidget {
@@ -1071,9 +1526,13 @@ class _LeagueRow extends StatelessWidget {
     required this.accent,
     required this.onTap,
     this.showStar = true,
+    this.subtitle,
   });
 
   final bool showStar;
+
+  /// Adın altında küçük bilgi (takım / "N kategori").
+  final String? subtitle;
   final LeagueChoice league;
   final bool selected;
   final Color accent;
@@ -1126,15 +1585,31 @@ class _LeagueRow extends StatelessWidget {
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: Text(
-                league.name,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 14,
-                  fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    league.name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                    ),
+                  ),
+                  if ((subtitle ?? '').isNotEmpty)
+                    Text(
+                      subtitle!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Color(0xFF94A3B8),
+                        fontSize: 11.5,
+                      ),
+                    ),
+                ],
               ),
             ),
             if (selected) Icon(Icons.check_rounded, color: accent, size: 20),
@@ -1311,7 +1786,12 @@ class _TournamentBand extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final menuV2 = MenuV2.on(isAdmin: AppSession.of(context).value.isAdmin);
+    final isAdmin = AppSession.of(context).value.isAdmin;
+    // Solda menü düğmesi: zil menüdeyse bantta yok, okunmamış varsa düğme
+    // zil + sayı kapsülü olur (yer sabit: sayı gelince ad kaymaz).
+    final menuButtonLeft =
+        leading == null && actions == null && LeagueSwitchScope.homeTab.value;
+    final capsule = menuButtonLeft && NotificationBell.inMenu(isAdmin: isAdmin);
     final Widget left =
         leading ??
         (actions != null
@@ -1332,7 +1812,9 @@ class _TournamentBand extends StatelessWidget {
               LeagueSwitchScope.tabAction.value!,
               const SizedBox(width: 4),
             ],
-            const NotificationBell(),
+            // Yönetim panelinde zil yok.
+            if (actions == null)
+              NotificationBell(hideWhenInMenu: menuButtonLeft),
             if (actions?.onLogout != null)
               actions!.logoutButton()
             else
@@ -1344,18 +1826,28 @@ class _TournamentBand extends StatelessWidget {
     // Sağda tek simge düğmesi (ör. panelde turnuva seçici) zil kadar yer
     // kaplar; ad kesilmesin.
     final iconOnly = trailing is IconButton || trailing is BandIconButton;
-    final side = (trailing != null && !iconOnly) || actions?.onLogout != null
+    final side =
+        (trailing != null && !iconOnly) || actions?.onLogout != null || capsule
         ? 104.0
         : LeagueSwitchScope.tabAction.value != null
         ? 88.0
         : 54.0;
+    // Admin Paneli'nden açılan sayfa: turnuva kimliği kalır, renk Lig
+    // Masası yeşili.
+    final std = AppAccent.standard.value;
     return Container(
       padding: EdgeInsets.only(top: top),
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [theme.primaryDark, theme.primary, theme.primaryDark],
+          colors: std
+              ? const [Color(0xFF064E3B), Color(0xFF10B981), Color(0xFF064E3B)]
+              : [theme.primaryDark, theme.primary, theme.primaryDark],
         ),
-        border: Border(bottom: BorderSide(color: theme.secondary, width: 2)),
+        border: Border(
+          bottom: std
+              ? const BorderSide(color: Colors.white, width: 1.5)
+              : BorderSide(color: theme.secondary, width: 2),
+        ),
       ),
       child: SizedBox(
         height: 50,
@@ -1371,7 +1863,7 @@ class _TournamentBand extends StatelessWidget {
                 onTap: () {
                   if (leading == null &&
                       ActiveTournament.myLeagues.value.length > 1 &&
-                      !menuV2) {
+                      LeagueSwitchScope.enabled.value) {
                     showLeagueSwitcher();
                   }
                 },
@@ -1389,7 +1881,41 @@ class _TournamentBand extends StatelessWidget {
                     ],
                     Flexible(
                       child: (subtitle ?? '').trim().isEmpty
-                          ? _BandTitle(_trUpper(theme.name))
+                          // Birden çok aktif sezon (yaş kategorisi): adın
+                          // altında seçilebilir kategori satırı.
+                          ? ValueListenableBuilder<int>(
+                              valueListenable: SeasonCategory.changes,
+                              // Sezon şeridi açıksa seçim ana sayfadaki
+                              // şeritte; bantta yalnız turnuva adı.
+                              builder: (context, _, _) =>
+                                  SeasonCategory.activeCached(
+                                            theme.leagueId,
+                                          ).length <
+                                          2 ||
+                                      AppSession.of(context).value.isAdmin ||
+                                      AppSettings.seasonStripEnabled.value
+                                  ? _BandTitle(_trUpper(theme.name))
+                                  : Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: Text(
+                                            _trUpper(theme.name),
+                                            maxLines: 1,
+                                            style: _BandTitle._style.copyWith(
+                                              fontSize: 15,
+                                              letterSpacing: 0.8,
+                                              height: 1.1,
+                                            ),
+                                          ),
+                                        ),
+                                        SeasonCategoryBandLine(
+                                          leagueId: theme.leagueId,
+                                        ),
+                                      ],
+                                    ),
+                            )
                           : Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
@@ -1423,7 +1949,9 @@ class _TournamentBand extends StatelessWidget {
                             ),
                     ),
                     if (leading == null)
-                      LeagueSwitchButton(color: theme.secondary),
+                      LeagueSwitchButton(
+                        color: std ? Colors.white : theme.secondary,
+                      ),
                   ],
                 ),
               ),
@@ -1546,6 +2074,23 @@ class _BandMenuButtonState extends State<BandMenuButton>
     // ağaç yeniden çizilir (AppAccent).
     final ring = _themedBandRing();
     _controller.duration = Duration(milliseconds: ring != null ? 380 : 560);
+    final isAdmin = AppSession.of(context).value.isAdmin;
+    return ListenableBuilder(
+      listenable: NotificationBell.changes,
+      builder: (context, _) {
+        final n = NotificationCenter.unread.value;
+        final button = _button(isOpen, ring, n);
+        if (n <= 0 ||
+            !NotificationCenter.enabled.value ||
+            !NotificationBell.inMenu(isAdmin: isAdmin)) {
+          return button;
+        }
+        return _MenuBellCapsule(count: n, child: button);
+      },
+    );
+  }
+
+  Widget _button(bool isOpen, Color? ring, int unread) {
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
@@ -1556,7 +2101,11 @@ class _BandMenuButtonState extends State<BandMenuButton>
           height: widget.size,
           child: Semantics(
             button: true,
-            label: isOpen ? 'Menüyü kapat' : 'Menüyü aç',
+            label: isOpen
+                ? 'Menüyü kapat'
+                : unread > 0
+                ? 'Menüyü aç, $unread okunmamış bildirim'
+                : 'Menüyü aç',
             child: AnimatedBuilder(
               animation: _controller,
               builder: (context, _) => CustomPaint(
@@ -1569,6 +2118,67 @@ class _BandMenuButtonState extends State<BandMenuButton>
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Okunmamış bildirim varken menü düğmesi: yarı saydam kapsülde düğme ve
+/// yanında altın zil + sayı (9+). Kapsülün tamamı menüyü açar; zil
+/// menüde, profilin yanında.
+class _MenuBellCapsule extends StatelessWidget {
+  const _MenuBellCapsule({required this.count, required this.child});
+
+  final int count;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: LeagueSwitchScope.toggleMenu,
+      child: Container(
+        padding: const EdgeInsets.only(right: 6),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            child,
+            const SizedBox(width: 2),
+            Container(
+              height: 20,
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFBC02D),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.notifications_rounded,
+                    size: 13,
+                    color: Color(0xFF3B2600),
+                  ),
+                  const SizedBox(width: 2),
+                  Text(
+                    count > 9 ? '9+' : '$count',
+                    style: const TextStyle(
+                      color: Color(0xFF3B2600),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      height: 1,
+                      decoration: TextDecoration.none,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -1905,4 +2515,39 @@ class BandActions {
       ),
     ),
   );
+}
+
+/// Menü açıkken bandın üstündeki karartma (menünün karartmasıyla aynı):
+/// bant soluk görünür, dokununca menü kapanır; iki seçici aynı anda
+/// kullanılmaz.
+class _BandScrim extends StatelessWidget {
+  const _BandScrim({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        child,
+        Positioned.fill(
+          child: ValueListenableBuilder<bool>(
+            valueListenable: LeagueSwitchScope.drawerOpen,
+            builder: (context, open, _) => IgnorePointer(
+              ignoring: !open,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => LeagueSwitchScope.closeMenu?.call(),
+                child: AnimatedOpacity(
+                  opacity: open ? 1 : 0,
+                  duration: const Duration(milliseconds: 200),
+                  child: const ColoredBox(color: Colors.black54),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }

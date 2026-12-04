@@ -34,6 +34,7 @@ class Sponsor {
     this.isActive = true,
     this.logoAspect,
     this.nameStyle = SponsorNameStyle.sade,
+    this.nameSize = 0,
   });
 
   final String id;
@@ -52,6 +53,12 @@ class Sponsor {
   /// Şeritte adın yazı stili.
   final SponsorNameStyle nameStyle;
 
+  /// Adın yazı boyutu adımı: -5 … +5 (0 = standart, her adım ≈ %6).
+  final int nameSize;
+
+  /// [nameSize]'ın yazı boyutu çarpanı.
+  double get nameScale => 1 + 0.06 * nameSize.clamp(-5, 5);
+
   bool get isMain => tier == 'main';
 
   factory Sponsor.fromMap(Map<String, dynamic> m) => Sponsor(
@@ -67,6 +74,7 @@ class Sponsor {
     isActive: m['is_active'] != false,
     logoAspect: (m['logo_aspect'] as num?)?.toDouble(),
     nameStyle: SponsorNameStyle.parse(m['name_style']),
+    nameSize: ((m['name_size'] as num?)?.toInt() ?? 0).clamp(-5, 5),
   );
 
   Map<String, dynamic> toMap() => {
@@ -80,6 +88,7 @@ class Sponsor {
     'is_active': isActive,
     'logo_aspect': logoAspect,
     'name_style': nameStyle.name,
+    'name_size': nameSize,
   };
 
   /// Önce ana sponsorlar, sonra alt sponsorlar; kendi içlerinde sıraya göre.

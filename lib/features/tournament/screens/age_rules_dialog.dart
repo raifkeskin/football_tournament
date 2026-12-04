@@ -53,6 +53,7 @@ class _AgeRulesDialog extends StatefulWidget {
 
 class _AgeRulesDialogState extends State<_AgeRulesDialog> {
   late int? _player = widget.initial.playerMaxYear;
+  late int? _playerMin = widget.initial.playerMinYear;
   late int? _gk = widget.initial.gkMaxYear;
   late final List<AgeQuota> _quotas = [...widget.initial.quotas];
   late int? _matchMax = widget.initial.matchMax;
@@ -79,10 +80,27 @@ class _AgeRulesDialogState extends State<_AgeRulesDialog> {
     return v == none ? null : v;
   }
 
+  /// Alt yaş: "2008 ve sonrası (U19)"; 5–30 yaş.
+  Future<int?> _pickMinYear(int? current) async {
+    const none = 0;
+    final now = DateTime.now().year;
+    final v = await showAdminOptionPicker<int>(
+      context: context,
+      title: 'Oyuncular (en erken doğum yılı)',
+      items: [none, for (var y = now - 5; y >= now - 30; y--) y],
+      labelBuilder: (y) =>
+          y == none ? 'Sınır yok' : '$y ve sonrası (U${now - y + 1})',
+      selected: current ?? none,
+    );
+    if (v == null) return current;
+    return v == none ? null : v;
+  }
+
   Future<void> _save() async {
     setState(() => _saving = true);
     final rules = AgeRules(
       playerMaxYear: _player,
+      playerMinYear: _playerMin,
       gkMaxYear: _gk,
       quotas: _quotas,
       matchMax: _matchMax,
@@ -101,9 +119,9 @@ class _AgeRulesDialogState extends State<_AgeRulesDialog> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Kaydedilemedi: ${friendlyErrorText(e)}')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Kaydedilemedi: ${friendlyErrorText(e)}')),
+      );
     }
   }
 
@@ -170,6 +188,26 @@ class _AgeRulesDialogState extends State<_AgeRulesDialog> {
                                   color: kAdminMuted,
                                 ),
                                 child: value(yearText(_player)),
+                              ),
+                              // Alt yaş kategorisi (U19 …): bu yıldan
+                              // önce doğan kural dışı (kalecide de).
+                              AdminFieldRow(
+                                icon: Icons.child_care_rounded,
+                                label: 'Oyuncular (en erken doğum yılı)',
+                                onTap: () async {
+                                  final y = await _pickMinYear(_playerMin);
+                                  setState(() => _playerMin = y);
+                                },
+                                trailing: const Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: kAdminMuted,
+                                ),
+                                child: value(
+                                  _playerMin == null
+                                      ? 'Sınır yok'
+                                      : '$_playerMin ve sonrası '
+                                            '(U${DateTime.now().year - _playerMin! + 1})',
+                                ),
                               ),
                               AdminFieldRow(
                                 icon: Icons.sports_handball_outlined,
@@ -484,7 +522,8 @@ class _Stepper extends StatelessWidget {
 /// Doğum yıllarını listeden çoklu seçtirir.
 Future<Set<int>?> _pickYears(BuildContext context, Set<int> initial) {
   final now = DateTime.now().year;
-  final options = [for (var y = now - 20; y >= now - 60; y--) y];
+  // Alt yaş turnuvalarında büyük yaş kontenjanı için genç yıllar da.
+  final options = [for (var y = now - 5; y >= now - 60; y--) y];
   final selected = {...initial};
   return showDialog<Set<int>>(
     context: context,

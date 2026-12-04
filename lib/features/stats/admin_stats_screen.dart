@@ -22,6 +22,16 @@ class AdminStatsScreen extends StatefulWidget {
 class _AdminStatsScreenState extends State<AdminStatsScreen> {
   late Future<Map<String, dynamic>> _future = _load();
   late Future<Map<String, dynamic>> _usage = _loadUsage();
+  late Future<List<Map>> _adoption = _loadAdoption();
+
+  /// Turnuva bazında kadroda / telefonu kayıtlı / uygulamaya kayıtlı.
+  Future<List<Map>> _loadAdoption() async {
+    final r = await Supabase.instance.client.rpc('admin_league_adoption');
+    return [
+      for (final v in (r as List? ?? const []))
+        if (v is Map) v,
+    ];
+  }
 
   /// Sekmeler: 0 Genel, 1 Kayıtlar, 2 Cihazlar.
   int _tab = 0;
@@ -70,11 +80,13 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
   Future<void> _refresh() async {
     final f = _load();
     final u = _loadUsage();
+    final a = _loadAdoption();
     setState(() {
       _future = f;
       _usage = u;
+      _adoption = a;
     });
-    await Future.wait([f, u]);
+    await Future.wait([f, u, a]);
   }
 
   @override
@@ -232,7 +244,129 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
         ('Hesabına bağlı', n('players_linked')),
         ('Bildirim izni veren', n('push_devices')),
       ]),
+      FutureBuilder<List<Map>>(
+        future: _adoption,
+        builder: (context, a) {
+          final rows = a.data ?? const <Map>[];
+          if (rows.isEmpty) return const SizedBox.shrink();
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _section('TURNUVA BAZINDA KATILIM · aktif kadro'),
+              for (final r in rows) _adoptionCard(r),
+            ],
+          );
+        },
+      ),
     ];
+  }
+
+  /// Bir turnuvanın kartı: kadroda, telefonu kayıtlı, uygulamada (oranla).
+  Widget _adoptionCard(Map r) {
+    final total = _num(r['total']);
+    final phone = _num(r['with_phone']);
+    final reg = _num(r['registered']);
+    final waiting = _num(r['phone_unregistered']);
+    final pct = total == 0 ? 0 : (reg * 100 / total).round();
+    Widget cell(String value, String label) => Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            value,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 22,
+              fontWeight: FontWeight.w800,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+          Text(label, style: const TextStyle(color: _muted, fontSize: 12)),
+        ],
+      ),
+    );
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      decoration: BoxDecoration(
+        color: _card,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  (r['name'] ?? '').toString(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: _soft,
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              if (r['passive'] == true)
+                Container(
+                  margin: const EdgeInsets.only(left: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _muted.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: const Text(
+                    'Pasif',
+                    style: TextStyle(
+                      color: _muted,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              cell('$total', 'Kadroda'),
+              cell('$phone', 'Telefonu kayıtlı'),
+              cell('$reg', 'Uygulamada · %$pct'),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: SizedBox(
+              height: 6,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  ColoredBox(color: Colors.white.withValues(alpha: 0.1)),
+                  FractionallySizedBox(
+                    alignment: Alignment.centerLeft,
+                    widthFactor: pct.clamp(0, 100) / 100,
+                    child: ColoredBox(color: _accent),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (waiting > 0) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Telefonu kayıtlı ama uygulamada değil: $waiting',
+              style: const TextStyle(color: _muted, fontSize: 12.5),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   List<Widget> _devices(Map<String, dynamic> d) {

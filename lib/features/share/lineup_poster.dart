@@ -1,4 +1,5 @@
 import 'dart:ui' show ImageFilter;
+import '../../core/services/poster_consent.dart';
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -563,7 +564,8 @@ class LineupPitchPoster extends StatelessWidget {
 
   bool _hasCutout(PosterPlayer pl) =>
       data.tokenStyle == PitchTokenStyle.photo &&
-      (pl.cutoutUrl ?? '').isNotEmpty;
+      (pl.cutoutUrl ?? '').isNotEmpty &&
+      PosterConsent.ok(pl.cutoutUrl);
 
   /// Diziliş ekranındaki gibi: ayağının altında takım renginde zemin
   /// halkası, kenarda ince beyaz kontur ve gölge.

@@ -1,3 +1,4 @@
+import 'package:football_tournament/core/theme/app_fonts.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -139,6 +140,19 @@ class _SponsorStripState extends State<SponsorStrip> {
     } catch (_) {}
   }
 
+  /// Elle kaydırma: soldan sağa önceki, sağdan sola sonraki sponsor; süre
+  /// baştan başlar. Ekranda işaret gösterilmez.
+  void _onSwipe(DragEndDetails d) {
+    final list = _feed?.sponsors ?? const <Sponsor>[];
+    final v = d.primaryVelocity ?? 0;
+    if (list.length < 2 || v.abs() < 150) return;
+    setState(() {
+      _index = (_index + (v > 0 ? -1 : 1)) % list.length;
+      if (_index < 0) _index += list.length;
+    });
+    _reschedule();
+  }
+
   @override
   Widget build(BuildContext context) {
     final list = _feed?.sponsors ?? const <Sponsor>[];
@@ -147,13 +161,15 @@ class _SponsorStripState extends State<SponsorStrip> {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: s.linkUrl == null ? null : () => _open(s),
+      onHorizontalDragEnd: list.length < 2 ? null : _onSwipe,
       child: SponsorStripTile(sponsor: s),
     );
   }
 }
 
 /// Şeridin tek sponsorluk görünümü: solda sabit genişlikte başlık, kalan
-/// yerde logo + ad (sponsorun yazı stiliyle). Sponsor Yönetimi'ndeki
+/// yerde logo + ad (sponsorun yazı stili ve boyutuyla); bağlantısı olan
+/// sponsorda en sağda ↗ işareti. Sponsor Yönetimi'ndeki
 /// önizleme de bunu kullanır; [logo] kaydedilmemiş yeni logoyu gösterir.
 class SponsorStripTile extends StatelessWidget {
   const SponsorStripTile({
@@ -167,12 +183,16 @@ class SponsorStripTile extends StatelessWidget {
   final Widget? logo;
   final double? logoAspect;
 
+  static const _goSize = 22.0;
+  static const _goGap = 8.0;
+
   @override
   Widget build(BuildContext context) {
     final s = sponsor;
+    final hasLink = s.linkUrl != null;
     return Container(
       color: Colors.white,
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+      padding: const EdgeInsets.fromLTRB(12, 3, 12, 3),
       // Şerit kendiliğinden döndüğü için sayfa noktaları gösterilmez.
       child: SizedBox(
         height: _SponsorMark.boxHeight,
@@ -212,7 +232,7 @@ class SponsorStripTile extends StatelessWidget {
               child: AnimatedSwitcher(
                 duration: const Duration(milliseconds: 450),
                 child: KeyedSubtree(
-                  key: ValueKey('${s.id}|${s.nameStyle.name}'),
+                  key: ValueKey('${s.id}|${s.nameStyle.name}|${s.nameSize}'),
                   child: _SponsorMark(
                     sponsor: s,
                     logo: logo,
@@ -223,10 +243,30 @@ class SponsorStripTile extends StatelessWidget {
                         58 +
                         (s.nameStyle == SponsorNameStyle.kurumsal ? 5 : 0) +
                         8,
+                    trailingWidth: hasLink ? _goGap + _goSize : 0,
                   ),
                 ),
               ),
             ),
+            // Sitesi olan sponsor: basılabildiği belli olsun, hep en sağda.
+            if (hasLink) ...[
+              const SizedBox(width: _goGap),
+              Container(
+                width: _goSize,
+                height: _goSize,
+                decoration: const BoxDecoration(
+                  color: Color(0xFFF1F5F9),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.north_east_rounded,
+                  size: 13,
+                  color: s.isMain
+                      ? const Color(0xFFB45309)
+                      : const Color(0xFF64748B),
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -244,6 +284,7 @@ class _SponsorMark extends StatelessWidget {
     this.logo,
     this.logoAspect,
     this.leadingWidth = 0,
+    this.trailingWidth = 0,
   });
 
   final Sponsor sponsor;
@@ -254,20 +295,28 @@ class _SponsorMark extends StatelessWidget {
   /// ortasına hizalanır (başlığa binmeden).
   final double leadingWidth;
 
-  static const boxHeight = 48.0;
-  static const logoHeight = 40.0;
+  /// Sağdaki bağlantı işaretinin kapladığı genişlik (yoksa 0).
+  final double trailingWidth;
+
+  static const boxHeight = 36.0;
+  static const logoHeight = 30.0;
   static const logoMaxWidth = 84.0;
 
-  TextStyle get _style => switch (sponsor.nameStyle) {
-    SponsorNameStyle.sade => const TextStyle(
-      fontFamily: 'Barlow',
+  TextStyle get _style {
+    final base = _baseStyle;
+    return base.copyWith(fontSize: base.fontSize! * sponsor.nameScale);
+  }
+
+  TextStyle get _baseStyle => switch (sponsor.nameStyle) {
+    SponsorNameStyle.sade => TextStyle(
+      fontFamily: AppFonts.body,
       color: Color(0xFF0F172A),
       fontSize: 16,
       fontWeight: FontWeight.w600,
       letterSpacing: 0.2,
     ),
-    SponsorNameStyle.kurumsal => const TextStyle(
-      fontFamily: 'Barlow',
+    SponsorNameStyle.kurumsal => TextStyle(
+      fontFamily: AppFonts.body,
       color: Color(0xFF334155),
       fontSize: 13,
       fontWeight: FontWeight.w600,
@@ -333,7 +382,8 @@ class _SponsorMark extends StatelessWidget {
           box.maxWidth,
         );
         tp.dispose();
-        final centered = (box.maxWidth + leadingWidth) / 2 - leadingWidth;
+        final centered =
+            (box.maxWidth + leadingWidth + trailingWidth) / 2 - leadingWidth;
         final left = (centered - markWidth / 2).clamp(
           0.0,
           box.maxWidth - markWidth,

@@ -9,10 +9,12 @@ import '../../core/widgets/app_logo.dart';
 import '../sponsors/sponsor.dart';
 import '../team/utils/standings.dart';
 import 'fixture_poster.dart';
+import 'match_result_poster.dart' show PosterScorer;
 import 'poster_background.dart';
 import 'poster_share.dart';
 
 part 'fixture_poster_designs.dart';
+part 'match_photo_posters.dart';
 
 /// Puan durumu afişinin tasarımı. [classic] bugünkü afiş
 /// ([StandingsPoster]); [cross] ve [pill] sponsorlu yeni tasarımlar.
@@ -725,8 +727,12 @@ Widget _crossHeader(
   required String leagueLogo,
   required String leagueName,
   double titleScale = 1,
+  bool logoLift = false,
 }) {
   final logo = _xl(st, _X.logo, lv);
+  // Arma sütunu Lig Masası satırına kadar yukarı ve köşeye kayar (yalnız
+  // çizimde; yerleşim değişmez).
+  final lift = logoLift ? st.pick(24, 18) + _xl(st, _X.markGap, lv) : 0.0;
   return SizedBox(
     height: _crossHeaderH(st, lv, titleScale: titleScale),
     child: Row(
@@ -743,17 +749,21 @@ Widget _crossHeader(
                 ),
               ),
               SizedBox(height: _xl(st, _X.subGap, lv)),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  subtitle.trUpper,
-                  maxLines: 1,
-                  style: _rubik(
-                    _xl(st, _X.subSize, lv),
-                    pal.sub,
-                    FontWeight.w800,
-                    ls: 0.5,
+              PosterSubtitleLines(
+                subtitle: subtitle,
+                align: CrossAxisAlignment.start,
+                line: (t) => FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    t.trUpper,
+                    maxLines: 1,
+                    style: _rubik(
+                      _xl(st, _X.subSize, lv),
+                      pal.sub,
+                      FontWeight.w800,
+                      ls: 0.5,
+                    ),
                   ),
                 ),
               ),
@@ -761,25 +771,28 @@ Widget _crossHeader(
           ),
         ),
         const SizedBox(width: 10),
-        SizedBox(
-          width: _xl(st, _X.logoCol, lv),
-          child: Column(
-            children: [
-              PosterLogo(url: leagueLogo, name: leagueName, size: logo),
-              SizedBox(height: lv == 0 ? 4 : 2),
-              Text(
-                _twoLines(leagueName),
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                style: _cond(
-                  _xl(st, _X.nameSize, lv),
-                  Colors.white,
-                  italic: true,
-                  ls: 0.4,
-                  height: 1.05,
+        Transform.translate(
+          offset: Offset(logoLift ? 6 : 0, -lift),
+          child: SizedBox(
+            width: _xl(st, _X.logoCol, lv),
+            child: Column(
+              children: [
+                PosterLogo(url: leagueLogo, name: leagueName, size: logo),
+                SizedBox(height: lv == 0 ? 4 : 2),
+                Text(
+                  _twoLines(leagueName),
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  style: _cond(
+                    _xl(st, _X.nameSize, lv),
+                    Colors.white,
+                    italic: true,
+                    ls: 0.4,
+                    height: 1.05,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ],
@@ -1226,17 +1239,21 @@ Widget _pillShell(
                                 ),
                               ),
                               SizedBox(height: st.pick(7, 5)),
-                              FittedBox(
-                                fit: BoxFit.scaleDown,
-                                alignment: Alignment.centerLeft,
-                                child: Text(
-                                  subtitle.trUpper,
-                                  maxLines: 1,
-                                  style: _rubik(
-                                    st.pick(13, 10.5),
-                                    Colors.white,
-                                    FontWeight.w700,
-                                    ls: 0.5,
+                              PosterSubtitleLines(
+                                subtitle: subtitle,
+                                align: CrossAxisAlignment.start,
+                                line: (t) => FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: Text(
+                                    t.trUpper,
+                                    maxLines: 1,
+                                    style: _rubik(
+                                      st.pick(13, 10.5),
+                                      Colors.white,
+                                      FontWeight.w700,
+                                      ls: 0.5,
+                                    ),
                                   ),
                                 ),
                               ),

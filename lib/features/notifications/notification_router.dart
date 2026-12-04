@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../invite/team_invite.dart';
 import '../news/screens/news_screens.dart';
 
 import '../../core/push/push_bridge_stub.dart'
@@ -17,11 +18,15 @@ import '../home/widgets/home_dashboard.dart';
 import '../home/screens/main_navigator.dart';
 import '../../core/services/active_tournament.dart';
 import '../match/screens/match_details_screen.dart';
+import '../admin_panel/admin_panel_screen.dart';
+import '../admin_panel/match_desk_screen.dart';
 import '../tournament/screens/admin_penalty_management_screen.dart';
 import '../../screens/admin_pending_actions_screen.dart';
 import '../tournament/screens/tournament_hub_screen.dart';
 import '../news/widgets/news_talk_widgets.dart';
 import '../../core/widgets/youtube_player_page.dart';
+import '../player/widgets/player_card.dart';
+import '../fan_link/fan_match_invite_screen.dart';
 
 /// Bildirimin açtığı ekran: maç bildirimleri maç detayını, haber Turnuva
 /// Sayfası'nın Haberler sekmesini, onay bekleyen ceza ceza onaylarını açar.
@@ -52,11 +57,42 @@ class NotificationRouter {
     }
     if (!kIsWeb) return;
     final tag = Uri.base.queryParameters['n'];
-    if (tag != null && tag.isNotEmpty) _queue(tag);
+    if (tag != null && tag.isNotEmpty) {
+      _queue(tag);
+    } else if (Uri.base.pathSegments.isNotEmpty &&
+        Uri.base.pathSegments.first == 'masa') {
+      // yonetim.ligmasasi.com/masa: girişten sonra Maç Masası açılır.
+      _queue('desk');
+    }
     bridge.pushOnOpen((url) {
       final t = Uri.tryParse(url)?.queryParameters['n'];
       if (t != null && t.isNotEmpty) _queue(t);
     });
+  }
+
+  /// Maç Masası (yonetim.ligmasasi.com/masa): yetkisi olana geniş ekranda.
+  static Future<void> _openDesk(BuildContext context) async {
+    // Girişten hemen sonra roller yükleniyor olabilir: kısa bir süre beklenir.
+    final ctl = AppSession.of(context);
+    for (var i = 0; i < 25 && ctl.value.isLoading; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+    }
+    if (!context.mounted) return;
+    final s = ctl.value;
+    if (!AdminPanelAccess.visible(s)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Maç Masası turnuva sahibi, bölge sorumlusu ve adminlere açıktır.',
+          ),
+        ),
+      );
+      return;
+    }
+    await MatchDeskScreen.open(
+      context,
+      leagueId: ActiveTournament.currentLeagueId.value,
+    );
   }
 
   static void _openLink(Uri uri) {
@@ -67,6 +103,16 @@ class NotificationRouter {
     ].where((x) => x.isNotEmpty).toList();
     if (segs.length >= 2 && segs.first == 'haber') {
       _queue('news-${segs[1]}');
+      return;
+    }
+    // Takım daveti: ligmasasi.com/davet/<kod> ya da ligmasasi://davet/<kod>.
+    if (segs.length >= 2 && segs.first == 'davet') {
+      _queue('davet-${segs[1]}');
+      return;
+    }
+    // Kişiye özel davet: ligmasasi.com/p/<kod> ya da ligmasasi://p/<kod>.
+    if (segs.length >= 2 && segs.first == 'p') {
+      _queue('invite-${segs[1]}');
       return;
     }
     final path = uri.scheme == 'ligmasasi' ? uri.host : uri.path;
@@ -90,6 +136,9 @@ class NotificationRouter {
     String? ref,
   ) async {
     switch (kind) {
+      case 'desk':
+        await _openDesk(context);
+        return;
       case 'result':
       case 'schedule':
       case 'reminder':
@@ -109,7 +158,18 @@ class NotificationRouter {
       // Gol videosu hazır: golün videosu açılır (Instagram / WhatsApp).
       case 'clip':
         if (ref != null) await _openClip(context, ref);
+      // Takım daveti linki: misafirse futbolcu kaydı, girişliyse katılım.
+      case 'davet':
+        if (ref != null) await TeamInvites.openLink(context, ref);
+      // Takım daveti bildirimi (kadroya eklendin / onayda): takımın kadrosu.
+      case 'teaminv':
+        if (ref != null) await TeamInvites.openTeam(context, ref);
+      // Kişiye özel davet linki: golü varsa gol videosu, yoksa futbolcu kartı.
+      case 'invite':
+        if (ref != null) await _openInvite(context, ref);
+      // Habere yorum / tepki (newsreact-…) bildirimi: haberin detayı.
       case 'news':
+      case 'newsreact':
         if (ref != null) await _openNews(context, ref);
       // Onaya düşen otomatik haber: turnuvanın onay bekleyen haberleri.
       case 'newsreview':
@@ -127,6 +187,9 @@ class NotificationRouter {
             builder: (_) => const AdminPendingActionsScreen(),
           ),
         );
+      // Not 40: Taraftar Eşleşmeleri'nden davet → "Bu profil senin mi?".
+      case 'fanmatch':
+        if (ref != null) await FanMatchInviteScreen.open(context, ref);
       case 'penalty':
         await Navigator.of(context).push(
           MaterialPageRoute<void>(
@@ -171,7 +234,38 @@ class NotificationRouter {
 
   /// Gol videosu: [id] gol kesitinin kimliği (eski bildirimlerde maçın
   /// kimliği; o zaman maç detayı açılır).
-  static Future<void> _openClip(BuildContext context, String id) async {
+  /// Davet linki (`invite_page`): futbolcunun en son gol videosu, okunamazsa
+  /// ya da golü yoksa futbolcu kartı (misafirde kart kayıt penceresiyle açılır).
+  static Future<void> _openInvite(BuildContext context, String code) async {
+    Map? d;
+    try {
+      final r = await Supabase.instance.client.rpc(
+        'invite_page',
+        params: {'p_code': code},
+      );
+      if (r is Map) d = r;
+    } catch (_) {}
+    if (!context.mounted || d == null) return;
+    final pid = (d['player_id'] ?? '').toString();
+    Future<void> card() async {
+      if (pid.isNotEmpty && context.mounted) {
+        await showPlayerCard(context, playerKey: pid);
+      }
+    }
+
+    final goal = d['goal'];
+    final hid = goal is Map ? (goal['highlight_id'] ?? '').toString() : '';
+    if (hid.isEmpty) return card();
+    await _openClip(context, hid, orElse: card);
+  }
+
+  /// Gol videosunu açar. Video okunamazsa [orElse], o da yoksa maç detayı
+  /// (bildirimde ref maç da olabilir).
+  static Future<void> _openClip(
+    BuildContext context,
+    String id, {
+    Future<void> Function()? orElse,
+  }) async {
     Map<String, dynamic>? row;
     try {
       row = await Supabase.instance.client
@@ -186,7 +280,11 @@ class NotificationRouter {
     if (!context.mounted) return;
     final vid = (row?['video_id'] ?? '').toString();
     if (row == null || vid.isEmpty) {
-      await _openMatch(context, id);
+      if (orElse != null) {
+        await orElse();
+      } else {
+        await _openMatch(context, id);
+      }
       return;
     }
     final p = row['players'] as Map?;

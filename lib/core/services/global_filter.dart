@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../../features/tournament/models/season.dart';
+import 'season_category.dart';
 
 class GlobalFilter {
   static final ValueNotifier<String?> leagueId = ValueNotifier(null);
@@ -32,6 +33,15 @@ class GlobalFilter {
 /// Fikstür, puan durumu ve istatistik aynı varsayılan sezonu seçsin diye ortak
 /// kural: "varsayılan" işaretli → aktif → listedeki ilk (en yeni) sezon.
 String pickDefaultSeasonId(List<Season> seasons) {
+  // Aynı turnuvada birden çok aktif sezon (yaş kategorisi): seçili kategori.
+  final league = seasons.isEmpty ? null : seasons.first.leagueId;
+  if (league != null) {
+    final c = SeasonCategory.of(league, [
+      for (final s in seasons)
+        if (s.isActive) s.id,
+    ]);
+    if (c != null) return c;
+  }
   for (final s in seasons) {
     if (s.isDefault) return s.id;
   }

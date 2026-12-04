@@ -1,3 +1,6 @@
+import 'package:football_tournament/core/theme/app_fonts.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import '../../basketball/widgets/basket_home_sections.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -10,7 +13,9 @@ import '../../../core/push/push_prompt.dart';
 import '../../../core/services/data_versions.dart';
 
 import '../../../core/services/active_tournament.dart';
+import '../../../core/services/global_filter.dart';
 import '../../../core/services/app_session.dart';
+import '../../../core/services/photo_cutouts.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../match/models/match.dart';
@@ -31,6 +36,10 @@ import '../../news/widgets/news_talk_widgets.dart';
 import '../../tournament/models/league_extras.dart';
 import '../../../core/services/service_locator.dart';
 import '../../../core/services/app_settings.dart';
+import '../../follows/follow_teams_sheet.dart';
+import '../../../core/services/follows.dart';
+import '../../tournament_records/tournament_records.dart';
+import '../../week_goals/week_goals_strip.dart';
 import '../../../core/services/menu_v2.dart';
 import 'attendance_home_card.dart';
 import 'notif_invite_banner.dart';
@@ -38,7 +47,9 @@ import '../../admin_panel/admin_panel_screen.dart';
 import '../../match/screens/esame_edit_screen.dart';
 import '../../match/widgets/attendance_card.dart';
 import 'my_week_card.dart';
+import '../../follows/follow_list_screen.dart';
 import 'home_section_header.dart';
+import 'season_strip.dart';
 import 'season_health_card.dart';
 import '../screens/main_navigator.dart';
 import 'overdue_results_banner.dart';
@@ -46,12 +57,17 @@ import 'referee_home_card.dart';
 import 'unassigned_referees_banner.dart';
 import 'unscheduled_matches_banner.dart';
 import '../../sponsors/sponsor_strip.dart';
+import '../../identity/identity_access.dart';
 import '../../identity/identity_service.dart';
 import '../../identity/verify_prompt_chip.dart';
 import '../../../core/utils/team_name.dart';
 import '../../../core/push/notification_prefs.dart';
 import '../../../core/services/app_accent.dart';
 import '../../../core/utils/string_utils.dart';
+import '../../pro_scores/pro_scores.dart';
+import '../../invite/invite_friend.dart';
+import '../../../core/services/season_category.dart';
+import '../../match/utils/postpone_reason.dart';
 
 /// Yeni tasarımın renk sistemi: temel renkler sabit, turnuva yalnızca ana ve
 /// vurgu rengini getirir, durum renkleri her turnuvada aynı.
@@ -89,7 +105,7 @@ TextStyle _barlow({
   double? spacing,
   double? height,
 }) => TextStyle(
-  fontFamily: 'Barlow',
+  fontFamily: AppFonts.body,
   fontSize: size,
   fontWeight: weight,
   color: color,
@@ -319,6 +335,12 @@ class HomeDashboard extends StatefulWidget {
 }
 
 class _HomeDashboardState extends State<HomeDashboard> {
+  /// Basketbol turnuvası: puan durumu / liderler basketbol sürümü, esame
+  /// şeridi yok, özette "Sayı".
+  bool get _basket =>
+      widget.league.isBasketball ||
+      ActiveTournament.isBasketball(widget.league.id);
+
   static SupabaseClient get _sb => Supabase.instance.client;
 
   /// Pano verisinin ham hali (sorgu sonuçları) bellekte ve cihazda
@@ -364,6 +386,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
 
   final _scroll = ScrollController();
 
+  /// Takip Ettiklerim kartı açık mı (ilk 2 maç yerine tümü).
+  bool _followAll = false;
+
   void _toTop() {
     if (_scroll.hasClients && _scroll.offset > 0) {
       _scroll.animateTo(
@@ -378,6 +403,21 @@ class _HomeDashboardState extends State<HomeDashboard> {
   void initState() {
     super.initState();
     HomeDashboard.scrollTop.addListener(_toTop);
+    SeasonCategory.chosen.addListener(_onCategory);
+    Follows.teams.addListener(_onFollowsChanged);
+    Follows.load();
+    _readFollowCardHidden();
+    // Turnuva seçicinin sezon/bölge penceresinde seçilen bölge.
+    _pickedGroupId = GlobalFilter.groupId.value;
+    GlobalFilter.groupId.addListener(_onGlobalGroup);
+    // Birden çok kategorili turnuvada futbolcu kendi kategorisiyle açılır.
+    SeasonCategory.activeOf(widget.league.id).then((_) {
+      if (!mounted) return;
+      SeasonCategory.ensureDefault(
+        widget.league.id,
+        AppSession.of(context).value.playerId,
+      );
+    });
     _localWrites;
     // Başka ekranda değişen maç ana sayfada hemen görünsün.
     _localSub = SupabaseMatchService.localChanges.listen((_) {
@@ -423,9 +463,24 @@ class _HomeDashboardState extends State<HomeDashboard> {
     });
   }
 
+  void _onGlobalGroup() {
+    final g = GlobalFilter.groupId.value;
+    if (!mounted || g == null || g == _pickedGroupId) return;
+    setState(() => _pickedGroupId = g);
+  }
+
+  /// Kategori (+40 / +47) değişince pano o sezonla yeniden yüklenir.
+  void _onCategory() {
+    if (!mounted) return;
+    setState(() => _loadedFor = null);
+  }
+
   @override
   void dispose() {
+    SeasonCategory.chosen.removeListener(_onCategory);
+    GlobalFilter.groupId.removeListener(_onGlobalGroup);
     HomeDashboard.scrollTop.removeListener(_toTop);
+    Follows.teams.removeListener(_onFollowsChanged);
     _scroll.dispose();
     _tick?.cancel();
     _localSub?.cancel();
@@ -435,8 +490,63 @@ class _HomeDashboardState extends State<HomeDashboard> {
 
   String get _followKey => 'followed_team_${widget.league.id}';
 
-  String _cacheKey(AppSessionState session) =>
-      'dash_cache_${widget.league.id}_${session.user?.id ?? 'guest'}';
+  /// "Takımlarını Takip Et" kartı ✕ ile 30 gün gizlenir (tüm turnuvalar).
+  static const _followCardHideKey = 'follow_card_hidden_until';
+  static bool? _followCardHiddenCache;
+  bool _followCardHidden = _followCardHiddenCache ?? true;
+
+  Future<void> _readFollowCardHidden() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      final until = p.getInt(_followCardHideKey) ?? 0;
+      _followCardHiddenCache = DateTime.now().millisecondsSinceEpoch < until;
+    } catch (_) {
+      _followCardHiddenCache = false;
+    }
+    if (mounted && _followCardHidden != _followCardHiddenCache) {
+      setState(() => _followCardHidden = _followCardHiddenCache!);
+    }
+  }
+
+  Future<void> _hideFollowCard() async {
+    setState(() => _followCardHidden = true);
+    _followCardHiddenCache = true;
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setInt(
+        _followCardHideKey,
+        DateTime.now().add(const Duration(days: 30)).millisecondsSinceEpoch,
+      );
+    } catch (_) {}
+  }
+
+  void _onFollowsChanged() {
+    if (!mounted) return;
+    setState(() {});
+    // Takipten çıkarılan eski tek takım kaydı (cihaz) karttan da kalkar.
+    final cur = _followedTeamId;
+    if (cur != null && !Follows.teams.value.contains(cur)) {
+      SharedPreferences.getInstance().then((prefs) {
+        final v = prefs.getString(_followKey);
+        if (!mounted || v == _followedTeamId) return;
+        _followedCache[widget.league.id] = v;
+        setState(() => _followedTeamId = v);
+      });
+    }
+  }
+
+  /// Bu turnuvada takip edilen takımlar: Takip Listem (yıldız) + eski tek
+  /// takım seçimi (cihazda).
+  Set<String> _followedHere(_DashData d) => {
+    ?_followedTeamId,
+    ...Follows.teams.value,
+  }.where(d.teams.containsKey).toSet();
+
+  String _cacheKey(AppSessionState session) {
+    final cat = SeasonCategory.of(widget.league.id);
+    return 'dash_cache_${widget.league.id}_${session.user?.id ?? 'guest'}'
+        '${cat == null ? '' : '_$cat'}';
+  }
 
   void _ensureLoaded(AppSessionState session) {
     final key = _cacheKey(session);
@@ -484,6 +594,21 @@ class _HomeDashboardState extends State<HomeDashboard> {
   }) async {
     final prefs = await SharedPreferences.getInstance();
     _followedTeamId = prefs.getString(_followKey);
+    // Takip Ettiklerim açıkken cihazdaki eski "Takımımı takip et" kaydı bir
+    // kez Takip Listem'e taşınır; sonra tek kaynak Takip Listem.
+    final legacy = _followedTeamId;
+    if (legacy != null && _followCardOn(session) && session.user != null) {
+      final ok = await Follows.set(
+        FollowKind.team,
+        legacy,
+        follow: true,
+        leagueId: widget.league.id,
+      );
+      if (ok) {
+        await prefs.remove(_followKey);
+        _followedTeamId = null;
+      }
+    }
     _followedCache[widget.league.id] = _followedTeamId;
     // Cihazda kalmış eski takip bir kez DB'ye taşınır (bildirim gitsin).
     final followed = _followedTeamId;
@@ -621,13 +746,23 @@ class _HomeDashboardState extends State<HomeDashboard> {
     String leagueId,
     AppSessionState session,
   ) async {
-    final seasons = await _sb
-        .from('seasons')
-        .select('id, name, is_active, start_date')
-        .eq('league_id', leagueId)
-        .order('is_active', ascending: false)
-        .order('start_date', ascending: false)
-        .limit(1);
+    // Birden çok aktif sezon (yaş kategorisi) varsa seçili kategori.
+    final cat = SeasonCategory.of(leagueId);
+    final seasons = cat != null
+        ? await _sb
+              .from('seasons')
+              .select('id, name, is_active, start_date')
+              .eq('id', cat)
+              .limit(1)
+        : await _sb
+              .from('seasons')
+              .select('id, name, is_active, start_date')
+              .eq('league_id', leagueId)
+              .isFilter('deleted_at', null)
+              .order('is_active', ascending: false)
+              .order('start_date', ascending: false)
+              .order('name')
+              .limit(1);
     if (seasons.isEmpty) return {'season': null};
     final season = seasons.first;
     final seasonId = season['id'].toString();
@@ -959,7 +1094,12 @@ class _HomeDashboardState extends State<HomeDashboard> {
   }
 
   /// Takım logosuna / satırına dokununca takımın sayfası.
-  void _openTeam(String seasonId, String id, String name, String logo) {
+  Future<void> _openTeam(
+    String seasonId,
+    String id,
+    String name,
+    String logo,
+  ) async {
     if (id.isEmpty) return;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -1219,10 +1359,18 @@ class _HomeDashboardState extends State<HomeDashboard> {
     // Sponsor şeridi sabit (menü bantta); selamlama içerikle kayar.
     return Column(
       children: [
-        Padding(
-          padding: EdgeInsets.only(top: top),
-          // Bandın hemen altında dönen sponsor şeridi (sponsor yoksa boş).
-          child: SponsorStrip(leagueId: widget.league.id),
+        SizedBox(height: top),
+        // Çok sezonlu turnuva: bandın hemen altında sezon + bölge şeridi.
+        _seasonStrip(data),
+        // Bandın hemen altında dönen sponsor şeridi (sponsor yoksa boş).
+        SponsorStrip(leagueId: widget.league.id),
+        // Profesyonel lig skorları: kayan şerit (admin; açılınca herkes).
+        ValueListenableBuilder<bool>(
+          valueListenable: AppSettings.proScoresEnabled,
+          builder: (context, _, _) =>
+              ProScores.visibleFor(AppSession.of(context).value)
+              ? const ProScoresTicker()
+              : const SizedBox.shrink(),
         ),
         // Yönetim Paneli'ne geçiş: sponsor şeridinin altında ince şerit.
         ListenableBuilder(
@@ -1232,12 +1380,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
             if (!AdminPanelAccess.visible(session)) {
               return const SizedBox.shrink();
             }
-            // Açılışta panel bir kez kendiliğinden açılır.
-            AdminPanelAutoOpen.maybeOpen(
-              context,
-              session,
-              leagueId: widget.league.id,
-            );
+            // Açılışta panel artık kendiliğinden açılmaz: herkes Ana
+            // Sayfa ile başlar (panel menüden / şeritten).
             // Yeni menüde Yönetim Paneli menüde düğme: şerit yok.
             if (MenuV2.on(isAdmin: session.isAdmin)) {
               return const SizedBox.shrink();
@@ -1254,6 +1398,25 @@ class _HomeDashboardState extends State<HomeDashboard> {
               padding: const EdgeInsets.only(bottom: 24),
               children: [
                 _greetingFor(session, data),
+                // Selamlamanın altında: Arkadaşını Davet Et (✕ 30 gün),
+                // takımını seç / takip ettiğin takım, misafire "Bu turnuvada
+                // oynuyor musun?" (✕ 10 gün). Aralarında standart 12 boşluk.
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (InviteFriend.visible(session))
+                        const InviteFriendStrip(),
+                      if (data != null && _showFollowCard(session, data))
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: _followCard(data),
+                        ),
+                      ClaimProfileCard(seasonId: data?.seasonId),
+                    ],
+                  ),
+                ),
                 // Yönetim Paneli açık olanlarda bu uyarılar panelde gösterilir.
                 if (!AdminPanelAccess.visible(session)) ...[
                   OverdueResultsBanner(leagueId: widget.league.id),
@@ -1270,8 +1433,19 @@ class _HomeDashboardState extends State<HomeDashboard> {
                 ),
                 AttendanceHomeCard(leagueId: widget.league.id),
                 if (session.playerId != null && MyWeekCard.enabledFor(session))
-                  MyWeekCard(leagueId: widget.league.id),
+                  MyWeekCard(
+                    leagueId: widget.league.id,
+                    nextActions: (id, homeId, awayId) =>
+                        _nextActions(session, data, id, homeId, awayId),
+                  ),
+                // Futbolcuda "Bu hafta sen"in altında; diğerlerinde en üstte.
+                WeekGoalsStrip(leagueId: widget.league.id),
                 content,
+                // Turnuvanın Enleri en altta.
+                TournamentInfoCard(
+                  seasonId: data?.seasonId,
+                  leagueName: widget.league.name,
+                ),
               ],
             ),
           ),
@@ -1324,11 +1498,102 @@ class _HomeDashboardState extends State<HomeDashboard> {
     );
   }
 
+  Widget _seasonStrip(_DashData? d) {
+    final g = d == null ? null : _groupId(d);
+    final mine = d == null ? null : _myGroupId(d);
+    final ids = d == null
+        ? <String>[]
+        : (d.groups.keys.toList()..sort(
+            (a, b) => d.groups[a]!.toLowerCase().compareTo(
+              d.groups[b]!.toLowerCase(),
+            ),
+          ));
+    return SeasonStrip(
+      leagueId: widget.league.id,
+      currentGroup: g,
+      groups: [
+        for (final id in ids)
+          SeasonStripGroup(
+            id: id,
+            label: d!.groupRegion[id] ?? d.groups[id]!,
+            teams: d.teams.values.where((t) => t.groupId == id).length,
+            mine: id == mine,
+          ),
+      ],
+      onGroup: (id) {
+        if (mounted) setState(() => _pickedGroupId = id);
+      },
+    );
+  }
+
   /// İnce selamlama: sezon (tek grupta bölge), grup seçici, kimlik çipi ve
   /// cevaplanan katılımın küçük ikonu (eskiden fotoğrafın durduğu yerde).
   Widget _slimGreeting(AppSessionState session, _DashData? data) {
     final group = data == null ? null : _groupId(data);
     final multi = data != null && data.groups.length > 1;
+    // Sezon şeridi kapısı açıkken sezon adı yazılmaz (bant/şerit gösterir);
+    // şerit görünüyorsa grup seçimi de şeritte. Satırda başka bir şey
+    // kalmazsa satır hiç çizilmez (Bu hafta sen bandın altından başlar).
+    final stripGate = SeasonStrip.gateOn(session);
+    final stripShown = SeasonStrip.shows(session, widget.league.id);
+    final groupHere = multi && group != null && !stripShown;
+    if (stripGate) {
+      return ListenableBuilder(
+        listenable: Listenable.merge([
+          AttendanceHomeCard.answered,
+          IdentityService.changes,
+          IdentityAccess.changes,
+          SeasonCategory.changes,
+        ]),
+        builder: (context, _) {
+          final pid = (session.playerId ?? '').trim();
+          final verify =
+              !kIsWeb &&
+              pid.isNotEmpty &&
+              IdentityAccess.visible(session) &&
+              IdentityService.cached(pid) == false;
+          final answered = AttendanceHomeCard.answered.value;
+          final region = group != null && !multi
+              ? data!.groupRegion[group] ?? ''
+              : '';
+          if (!groupHere && !verify && answered == null && region.isEmpty) {
+            return const SizedBox(height: 10);
+          }
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    region,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: _barlow(
+                      size: 12.5,
+                      weight: FontWeight.w600,
+                      color: Colors.white70,
+                    ),
+                  ),
+                ),
+                if (groupHere) ...[
+                  const SizedBox(width: 10),
+                  _groupPicker(data, group),
+                ],
+                if (verify) ...[
+                  const SizedBox(width: 10),
+                  VerifyPromptChip(session: session),
+                ],
+                if (answered != null)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 10),
+                    child: _attendanceIcon(answered),
+                  ),
+              ],
+            ),
+          );
+        },
+      );
+    }
     final sub = [
       if (data != null && data.seasonName.isNotEmpty) data.seasonName,
       if (group != null && !multi) data!.groupRegion[group] ?? '',
@@ -1384,16 +1649,22 @@ class _HomeDashboardState extends State<HomeDashboard> {
     final fullName = (session.displayName ?? '').trim();
     final group = data == null ? null : _groupId(data);
     // Birden fazla grup varsa grup sağdaki seçicide; altta yalnız sezon.
+    // Sezon şeridi görünüyorsa bölge seçimi orada: burada tekrar edilmez.
     final multi = data != null && data.groups.length > 1;
+    final groupHere =
+        multi &&
+        group != null &&
+        !SeasonStrip.shows(session, widget.league.id);
     final sub = !loggedIn
-        ? 'Misafir girişi'
+        ? ''
         : [
             if (data != null && data.seasonName.isNotEmpty) data.seasonName,
             // Tek grupta grup adı yazılmaz; bölge varsa bölge yazılır.
             if (group != null && !multi) data!.groupRegion[group] ?? '',
           ].where((s) => s.isNotEmpty).join(' · ');
+    // Yalnız bilgi satırı: ad ve sezon tek satırda, dar.
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+      padding: const EdgeInsets.fromLTRB(16, 7, 16, 7),
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
@@ -1405,32 +1676,30 @@ class _HomeDashboardState extends State<HomeDashboard> {
         ),
       ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  loggedIn && fullName.isNotEmpty
-                      ? 'Merhaba, $fullName'
-                      : 'Hoş geldin',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: _barlow(size: 18, weight: FontWeight.w800),
-                ),
-                if (sub.isNotEmpty)
-                  Text(
-                    sub,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: _barlow(size: 12, color: Colors.white70),
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: loggedIn && fullName.isNotEmpty
+                        ? 'Merhaba, $fullName'
+                        : 'Hoş geldin',
+                    style: _barlow(size: 14, weight: FontWeight.w800),
                   ),
-              ],
+                  if (sub.isNotEmpty)
+                    TextSpan(
+                      text: '  ·  $sub',
+                      style: _barlow(size: 12, color: Colors.white70),
+                    ),
+                ],
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
           ),
           // Çok gruplu sezonda rozet grup seçicinin altında.
-          if (multi && group != null) ...[
+          if (groupHere) ...[
             const SizedBox(width: 10),
             Column(
               crossAxisAlignment: CrossAxisAlignment.end,
@@ -1538,8 +1807,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
       child: GestureDetector(
         onTap: () => MainNavigator.tabRequest.value = MainNavigator.profileTab,
         child: Container(
-          width: 40,
-          height: 40,
+          width: 32,
+          height: 32,
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
@@ -1550,7 +1819,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
           child: photo.isEmpty
               ? Text(
                   initials,
-                  style: _barlow(size: 14, weight: FontWeight.w800),
+                  style: _barlow(size: 12, weight: FontWeight.w800),
                 )
               : WebSafeImage(url: photo, fit: BoxFit.cover),
         ),
@@ -1686,7 +1955,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
 
   /// Kişinin (ya da takip ettiği takımın) grubu.
   String? _myGroupId(_DashData d) {
-    for (final id in [...d.myTeamIds, ?_followedTeamId]) {
+    for (final id in [...d.myTeamIds, ..._followedHere(d)]) {
       final g = d.teams[id]?.groupId;
       if (g != null) return g;
     }
@@ -1694,9 +1963,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
   }
 
   Widget _body(AppSessionState session, _DashData d) {
-    final focusTeams = d.myTeamIds.isNotEmpty
-        ? d.myTeamIds
-        : {?_followedTeamId}.where(d.teams.containsKey).toSet();
+    final focusTeams = d.myTeamIds.isNotEmpty ? d.myTeamIds : _followedHere(d);
     final groupFilter = _groupId(d);
     // Bölüm bağlantıları: Turnuva Sayfası, kişinin grubu (yoksa ilk grup).
     void openHub(TournamentHubTab tab, {int? week}) => TournamentHubScreen.open(
@@ -1719,18 +1986,57 @@ class _HomeDashboardState extends State<HomeDashboard> {
     bool inGroup(MatchModel m) =>
         groupFilter == null || m.groupId == groupFilter;
 
-    // Sıradaki maç: odak takımın bitmemiş ilk maçı.
-    MatchModel? next;
-    for (final m in sorted) {
-      if (m.status == MatchStatus.finished ||
-          m.status == MatchStatus.cancelled) {
-        continue;
+    // Sıradaki maç: odak takımın bitmemiş ilk maçı. Ertelenen maç yeni
+    // tarihi gelecekte değilse (tarihsiz / geçmiş haftada kalmış) atlanır:
+    // kartta tarihi yaklaşan en yakın maç görünür.
+    final nowUtc = DateTime.now().toUtc();
+    MatchModel? nextFor(Set<String?> teams) {
+      for (final m in sorted) {
+        if (m.status == MatchStatus.finished ||
+            m.status == MatchStatus.cancelled) {
+          continue;
+        }
+        if (m.status == MatchStatus.postponed) {
+          final k = _kickoff(m);
+          if (k == null || k.isBefore(nowUtc)) continue;
+        }
+        if (teams.contains(m.homeTeamId) || teams.contains(m.awayTeamId)) {
+          return m;
+        }
       }
-      if (focusTeams.contains(m.homeTeamId) ||
-          focusTeams.contains(m.awayTeamId)) {
-        next = m;
-        break;
+      return null;
+    }
+
+    final next = nextFor(focusTeams);
+
+    // Takip Ettiklerim (kapı follow_card_enabled): sıradaki maç kartı
+    // yalnız futbolcu olmayan takım sorumlusuna (kendi takımı); takip
+    // edilen takımların canlı / sıradaki maçları ayrı kartta.
+    final followCard = _followCardOn(session);
+    final managedHere = <String?>{
+      for (final mt in session.managedTeams)
+        if (mt.seasonId == d.seasonId) mt.teamId,
+    };
+    final mgrNext = followCard && session.playerId == null
+        ? nextFor(managedHere)
+        : null;
+    final followedTeams = followCard
+        ? ({..._followedHere(d)}..removeAll(d.myTeamIds))
+        : <String>{};
+    final followMatches = <MatchModel>[];
+    if (followCard) {
+      final seen = <String>{};
+      for (final t in followedTeams) {
+        final m = nextFor({t});
+        if (m != null && seen.add(m.id)) followMatches.add(m);
       }
+      followMatches.sort((a, b) {
+        final la = _isLive(a), lb = _isLive(b);
+        if (la != lb) return la ? -1 : 1;
+        final ka = _kickoff(a), kb = _kickoff(b);
+        if (ka == null || kb == null) return ka == null ? 1 : -1;
+        return ka.compareTo(kb);
+      });
     }
 
     // Bu hafta: canlı ya da oynanmamış maçı olan ilk hafta. Ertelenen /
@@ -1824,17 +2130,6 @@ class _HomeDashboardState extends State<HomeDashboard> {
       live: d.matches.where(_isLive).length,
     ));
     final menuV2 = MenuV2.on(isAdmin: session.isAdmin);
-    // Yeni menüde özet kartı yok; kendi takımı olmayan (taraftar, misafir)
-    // takımını ince karttan seçer. Panel yetkilisi yalnız takip ettiği
-    // takımı değiştirebilsin diye (seçtiyse) görür.
-    // Futbolcu profili olan kişi (başka turnuvaya baksa da) görmez: zaten
-    // kendi takımı var.
-    final showFollowCard =
-        menuV2 &&
-        !hasOwnTeam &&
-        session.playerId == null &&
-        (!AdminPanelAccess.visible(session) ||
-            (_followedTeamId != null && d.teams.containsKey(_followedTeamId)));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1843,8 +2138,20 @@ class _HomeDashboardState extends State<HomeDashboard> {
           _summaryCard(d, thisWeek, showFollow: true),
           const SizedBox(height: 12),
         ],
-        if (showFollowCard) ...[_followCard(d), const SizedBox(height: 12)],
-        if (next != null) ...[
+        if (mgrNext != null) ...[
+          _nextMatchCard(session, d, mgrNext, title: 'TAKIMININ MAÇI'),
+          const SizedBox(height: 12),
+        ],
+        if (followMatches.isNotEmpty) ...[
+          _followingCard(d, followMatches, followedTeams, openHub),
+          const SizedBox(height: 12),
+        ],
+        // Futbolcu sıradaki maçlarını Bu hafta sen › BU HAFTA'da görür.
+        if (!followCard &&
+            next != null &&
+            !(session.playerId != null &&
+                MyWeekCard.enabledFor(session) &&
+                MyWeekCard.upcomingFor(session))) ...[
           _nextMatchCard(session, d, next),
           const SizedBox(height: 12),
         ],
@@ -1977,16 +2284,17 @@ class _HomeDashboardState extends State<HomeDashboard> {
             leagueId: widget.league.id,
             regionId: groupFilter == null ? null : d.groupRegionId[groupFilter],
           ),
-        if (thisWeekMatches.isNotEmpty) ...[
-          _sectionHeader(
+        if (thisWeekMatches.isNotEmpty)
+          _section(
             'BU HAFTA · $thisWeek. HAFTA',
             'Fikstür',
-            () => openHub(TournamentHubTab.fixture),
+            // Fikstür kartın haftasıyla açılır (geçmiş haftada ertelenen
+            // maç olsa da).
+            () => openHub(TournamentHubTab.fixture, week: thisWeek),
+            [for (final m in thisWeekMatches) _matchRow(d, m, focusTeams)],
           ),
-          for (final m in thisWeekMatches) _matchRow(d, m, focusTeams),
-        ],
-        for (final w in postponedWeeks) ...[
-          _sectionHeader(
+        for (final w in postponedWeeks)
+          _section(
             [
               postponedByWeek[w]!.length > 1
                   ? 'ERTELENEN MAÇLAR'
@@ -1994,64 +2302,427 @@ class _HomeDashboardState extends State<HomeDashboard> {
               if (w > 0) '$w. HAFTA',
             ].join(' · '),
             'Fikstür',
-            () => openHub(TournamentHubTab.fixture),
+            () => openHub(TournamentHubTab.fixture, week: w > 0 ? w : null),
+            [for (final m in postponedByWeek[w]!) _matchRow(d, m, focusTeams)],
           ),
-          for (final m in postponedByWeek[w]!) _matchRow(d, m, focusTeams),
-        ],
-        if (groupFilter != null || d.groups.isNotEmpty) ...[
+        if ((groupFilter != null || d.groups.isNotEmpty) && !_basket)
+          _section(
+            'PUAN DURUMU',
+            'Tamamı',
+            () => openHub(TournamentHubTab.standings),
+            [_miniStandings(d, groupFilter ?? d.groups.keys.first, focusTeams)],
+          ),
+        if ((groupFilter != null || d.groups.isNotEmpty) && _basket) ...[
           _sectionHeader(
             'PUAN DURUMU',
             'Tamamı',
             () => openHub(TournamentHubTab.standings),
           ),
-          _miniStandings(d, groupFilter ?? d.groups.keys.first, focusTeams),
+          if (_basket)
+            BasketHomeStandings(
+              key: ValueKey(
+                'bhs|${d.seasonId}|${groupFilter ?? d.groups.keys.first}',
+              ),
+              seasonId: d.seasonId,
+              groupId: groupFilter ?? d.groups.keys.first,
+              focusTeams: focusTeams,
+            )
+          else
+            _miniStandings(d, groupFilter ?? d.groups.keys.first, focusTeams),
         ],
-        if (scorers.isNotEmpty) ...[
-          _sectionHeader(
+        if (_basket)
+          BasketHomeLeaders(
+            key: ValueKey('bhl|${d.seasonId}|$groupFilter'),
+            seasonId: d.seasonId,
+            groupId: groupFilter,
+            header: _sectionHeader(
+              'SAYI KRALLIĞI',
+              'İstatistik',
+              () => openHub(TournamentHubTab.stats),
+            ),
+          ),
+        if (scorers.isNotEmpty)
+          _section(
             'GOL KRALLIĞI',
             'İstatistik',
             () => openHub(TournamentHubTab.stats),
+            [_leaders(d, scorers, 'gol')],
           ),
-          _leaders(d, scorers, 'gol'),
-        ],
-        if (assisters.isNotEmpty) ...[
-          _sectionHeader(
+        if (assisters.isNotEmpty)
+          _section(
             'ASİST KRALLIĞI',
             'İstatistik',
             () => openHub(TournamentHubTab.stats),
+            [_leaders(d, assisters, 'asist')],
           ),
-          _leaders(d, assisters, 'asist'),
-        ],
-        if (suspendedHere.isNotEmpty) ...[
-          _sectionHeader(
+        if (suspendedHere.isNotEmpty)
+          _section(
             'CEZALILAR',
             'İstatistik',
             () => openHub(TournamentHubTab.stats),
+            [_leaders(d, suspendedHere, 'maç', limit: 5, penalty: true)],
           ),
-          _leaders(d, suspendedHere, 'maç', limit: 5, penalty: true),
-        ],
-        if (lastWeekMatches.isNotEmpty) ...[
-          _sectionHeader(
+        if (lastWeekMatches.isNotEmpty)
+          _section(
             'GEÇEN HAFTA · $lastWeek. HAFTA',
             'Sonuçlar',
             () => openHub(TournamentHubTab.fixture, week: lastWeek),
+            [
+              for (final m in lastWeekMatches.take(4))
+                _matchRow(d, m, focusTeams),
+            ],
           ),
-          for (final m in lastWeekMatches.take(4)) _matchRow(d, m, focusTeams),
-        ],
       ],
     );
   }
 
-  Widget _card({required Widget child, EdgeInsets? padding, Color? border}) =>
-      Container(
-        padding: padding ?? const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: DashColors.surface,
-          borderRadius: BorderRadius.circular(16),
-          border: border == null ? null : Border.all(color: border),
-        ),
-        child: child,
+  bool get _v2 {
+    final s = AppSession.of(context).value;
+    return HomeV2.on(isAdmin: s.isAdmin, uid: s.user?.id);
+  }
+
+  /// Bölüm: yeni ana sayfada başlık bandı ve içerik tek kart (boşluk yalnız
+  /// kartlar arasında); eskisinde başlık + ayrı kartlar.
+  Widget _section(
+    String title,
+    String action,
+    VoidCallback onTap,
+    List<Widget> body,
+  ) {
+    if (!_v2) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [_sectionHeader(title, action, onTap), ...body],
       );
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 14),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: ColoredBox(
+          color: DashColors.surface,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              HomeSectionHeader(
+                title: title,
+                action: action,
+                onTap: onTap,
+                topGap: 0,
+                attached: true,
+              ),
+              for (var i = 0; i < body.length; i++) ...[
+                if (i > 0)
+                  Divider(
+                    height: 1,
+                    thickness: 1,
+                    color: Colors.white.withValues(alpha: 0.06),
+                  ),
+                body[i],
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  bool _followCardOn(AppSessionState s) =>
+      s.isAdmin || AppSettings.followCardEnabled.value;
+
+  /// TAKİP ETTİKLERİM: takip edilen takımların canlı / sıradaki maçları
+  /// (canlı üstte) "Bu hafta sen" kutularıyla; ilk 2 maç, fazlası
+  /// "+ N Maç Daha" ile açılır.
+  Widget _followingCard(
+    _DashData d,
+    List<MatchModel> list,
+    Set<String> followed,
+    void Function(TournamentHubTab tab, {int? week}) openHub,
+  ) {
+    const first = 2;
+    final rest = list.length - first;
+    final shown = _followAll || rest <= 0 ? list : list.take(first);
+    return Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: _section(
+        'TAKİP ETTİKLERİM',
+        'Takip Listem',
+        () => FollowListScreen.open(context),
+        [
+          const SizedBox(height: 6),
+          for (final m in shown) _followTile(d, m, followed),
+          if (rest > 0)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 2, 12, 10),
+              child: Material(
+                color: Colors.white.withValues(alpha: 0.04),
+                borderRadius: BorderRadius.circular(12),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => setState(() => _followAll = !_followAll),
+                  child: Container(
+                    height: 42,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.12),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          _followAll ? 'Daha Az Göster' : '+ $rest Maç Daha',
+                          style: _condensed(size: 16),
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(
+                          _followAll
+                              ? Icons.keyboard_arrow_up
+                              : Icons.keyboard_arrow_down,
+                          size: 20,
+                          color: DashColors.text,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            )
+          else
+            const SizedBox(height: 6),
+        ],
+      ),
+    );
+  }
+
+  /// Takip kartındaki maç kutusu: gün etiketi (CANLI / BUGÜN / gün),
+  /// turnuva adı, hafta · saha; ortada saat + tarih ya da canlı skor.
+  /// Takip edilen takımın adı beyaz, rakibinki soluk.
+  Widget _followTile(_DashData d, MatchModel m, Set<String> followed) {
+    final accent = DashColors.accent();
+    final home = d.teams[m.homeTeamId];
+    final away = d.teams[m.awayTeamId];
+    final live = _isLive(m);
+    final kickoff = _kickoff(m);
+    final t = kickoff == null ? null : _tr(kickoff);
+    final nowTr = _tr(DateTime.now().toUtc());
+    final today =
+        t != null &&
+        t.year == nowTr.year &&
+        t.month == nowTr.month &&
+        t.day == nowTr.day;
+    final postponed = m.status == MatchStatus.postponed;
+
+    final String chip;
+    final Color chipBg, chipFg;
+    if (live) {
+      chip = 'CANLI';
+      chipBg = DashColors.live;
+      chipFg = Colors.white;
+    } else if (postponed) {
+      // Neden varsa çipte (ör. ERTELENDİ · HAVA DURUMU).
+      final why = postponeReasonLabel(m.postponeReason, m.postponeNote);
+      chip = why == null
+          ? 'ERTELENDİ'
+          : 'ERTELENDİ · ${why.trUpper}';
+      chipBg = DashColors.yellow.withValues(alpha: 0.16);
+      chipFg = DashColors.yellow;
+    } else if (today) {
+      chip = 'BUGÜN';
+      chipBg = accent.withValues(alpha: 0.18);
+      chipFg = accent;
+    } else {
+      chip = t == null ? 'TARİH YOK' : _trUpper(_days[t.weekday - 1]);
+      chipBg = Colors.white.withValues(alpha: 0.10);
+      chipFg = const Color(0xFFE2E8F0);
+    }
+
+    final info = [
+      if (m.week != null) '${m.week}. hafta',
+      if ((m.pitchName ?? '').isNotEmpty) m.pitchName!,
+    ].join(' · ');
+
+    final hasTime = RegExp(
+      r'^\d{1,2}:\d{2}',
+    ).hasMatch((m.matchTime ?? '').trim());
+    final Widget center = live
+        ? Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _LiveScore(
+                match: m,
+                onEnded: _onLiveEnded,
+                builder: (h, a) => Text('$h – $a', style: _condensed(size: 28)),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                '● CANLI',
+                style: _barlow(
+                  size: 11,
+                  weight: FontWeight.w800,
+                  color: DashColors.live,
+                ),
+              ),
+            ],
+          )
+        : Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                hasTime ? m.matchTime!.substring(0, 5) : '–',
+                style: _condensed(size: 28),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                t == null
+                    ? 'Tarih belirlenmedi'
+                    : '${t.day} ${_monthsLong[t.month - 1]}',
+                maxLines: 1,
+                style: _barlow(
+                  size: 11.5,
+                  weight: FontWeight.w600,
+                  color: DashColors.muted,
+                ),
+              ),
+            ],
+          );
+
+    Widget side(_TeamInfo? team, String? id, {required bool end}) {
+      final bright = followed.contains(id);
+      final name = Flexible(
+        child: Text(
+          team == null ? '-' : _trUpper(shortTeamName(team.name)),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          textAlign: end ? TextAlign.right : TextAlign.left,
+          style: _condensed(
+            size: 15,
+            color: bright ? Colors.white : const Color(0xFF9FB0C8),
+          ).copyWith(height: 1.05),
+        ),
+      );
+      final badge = TeamBadge(
+        name: team?.name ?? '?',
+        logoUrl: team?.logoUrl ?? '',
+        color: team?.color,
+      );
+      return Expanded(
+        child: Row(
+          mainAxisAlignment: end
+              ? MainAxisAlignment.end
+              : MainAxisAlignment.start,
+          children: end
+              ? [name, const SizedBox(width: 8), badge]
+              : [badge, const SizedBox(width: 8), name],
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+      child: Material(
+        color: Colors.white.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: () => _openMatch(m),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(12, 11, 12, 13),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                width: 1.5,
+                color: live
+                    ? DashColors.live
+                    : today
+                    ? accent
+                    : Colors.transparent,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: chipBg,
+                        borderRadius: BorderRadius.circular(7),
+                      ),
+                      child: Text(
+                        chip,
+                        style: _condensed(
+                          size: 13,
+                          color: chipFg,
+                        ).copyWith(letterSpacing: 0.6),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      width: 7,
+                      height: 7,
+                      decoration: BoxDecoration(
+                        color: accent,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        _trUpper(widget.league.name),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: _condensed(
+                          size: 14,
+                          color: accent,
+                        ).copyWith(letterSpacing: 0.4),
+                      ),
+                    ),
+                  ],
+                ),
+                if (info.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    info,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: _barlow(size: 12.5, color: const Color(0xFFA7B3C8)),
+                  ),
+                ],
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    side(home, m.homeTeamId, end: false),
+                    SizedBox(width: 92, child: Center(child: center)),
+                    side(away, m.awayTeamId, end: true),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // Yeni ana sayfada bölüm kartının içinde: zemin ve köşe yok.
+  Widget _card({required Widget child, EdgeInsets? padding, Color? border}) =>
+      _v2
+      ? Padding(padding: padding ?? const EdgeInsets.all(12), child: child)
+      : Container(
+          padding: padding ?? const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: DashColors.surface,
+            borderRadius: BorderRadius.circular(16),
+            border: border == null ? null : Border.all(color: border),
+          ),
+          child: child,
+        );
 
   Widget _sectionHeader(String title, String action, VoidCallback onTap) {
     // Yeni ana sayfa: turnuva renginde şeritli başlık.
@@ -2207,7 +2878,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
               const SizedBox(width: 8),
               stat('$finished', 'Maç'),
               const SizedBox(width: 8),
-              stat('${d.totalGoals}', 'Gol'),
+              stat('${d.totalGoals}', _basket ? 'Sayı' : 'Gol'),
             ],
           ),
           if (showFollow) ...[
@@ -2243,18 +2914,38 @@ class _HomeDashboardState extends State<HomeDashboard> {
     );
   }
 
+  /// "Takımlarını Takip Et" kartı: kendi takımı olmayan (taraftar, misafir)
+  /// bu turnuvada hiç takım takip etmiyorsa. Takip edince kaybolur
+  /// (takipler Takip Listem'de); ✕ ile 30 gün gizlenir. Futbolcu profili
+  /// olan ve panel yetkilisi görmez.
+  bool _showFollowCard(AppSessionState session, _DashData d) =>
+      MenuV2.on(isAdmin: session.isAdmin) &&
+      Follows.visible(context) &&
+      !_followCardHidden &&
+      d.myTeamIds.isEmpty &&
+      session.playerId == null &&
+      !AdminPanelAccess.visible(session) &&
+      _followedHere(d).isEmpty;
+
+  Future<void> _openFollowTeams(_DashData d) => FollowTeamsSheet.open(
+    context,
+    leagueId: widget.league.id,
+    teams: [
+      for (final t in d.teams.values) (id: t.id, name: t.name, logo: t.logoUrl),
+    ],
+  );
+
   /// Yeni menü: kendi takımı olmayanın takım seçimi (özet kartının yerine
   /// ince kart). Seçilince takımın adı ve "Değiştir".
   Widget _followCard(_DashData d) {
-    final followed = _followedTeamId == null ? null : d.teams[_followedTeamId];
     final accent = DashColors.accent();
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
-        onTap: () => _pickFollowedTeam(d),
+        onTap: () => _openFollowTeams(d),
         child: Container(
-          padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+          padding: const EdgeInsets.fromLTRB(12, 10, 2, 10),
           decoration: BoxDecoration(
             color: DashColors.surface,
             borderRadius: BorderRadius.circular(14),
@@ -2262,30 +2953,20 @@ class _HomeDashboardState extends State<HomeDashboard> {
           ),
           child: Row(
             children: [
-              if (followed != null)
-                TeamBadge(
-                  name: followed.name,
-                  logoUrl: followed.logoUrl,
-                  color: followed.color,
-                  size: 30,
-                )
-              else
-                Icon(Icons.star_rounded, color: accent, size: 26),
+              Icon(Icons.star_rounded, color: accent, size: 26),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      followed == null ? 'Takımını seç' : followed.name,
+                      'Takımları Takip Et',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: _barlow(size: 14, weight: FontWeight.w800),
                     ),
                     Text(
-                      followed == null
-                          ? 'Maçları burada öne çıksın, bildirim gelsin'
-                          : 'Takip ettiğin takım',
+                      'Maçları burada öne çıksın, bildirim gelsin',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: _barlow(size: 11.5, color: DashColors.muted),
@@ -2300,19 +2981,26 @@ class _HomeDashboardState extends State<HomeDashboard> {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: followed == null ? accent : null,
+                  color: accent,
                   borderRadius: BorderRadius.circular(999),
-                  border: followed == null
-                      ? null
-                      : Border.all(color: accent.withValues(alpha: 0.7)),
                 ),
                 child: Text(
-                  followed == null ? 'Seç' : 'Değiştir',
+                  'Seç',
                   style: _barlow(
                     size: 12.5,
                     weight: FontWeight.w800,
-                    color: followed == null ? DashColors.onAccent() : accent,
+                    color: DashColors.onAccent(),
                   ),
+                ),
+              ),
+              IconButton(
+                onPressed: _hideFollowCard,
+                tooltip: 'Kapat',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(
+                  Icons.close_rounded,
+                  color: DashColors.muted,
+                  size: 20,
                 ),
               ),
             ],
@@ -2322,18 +3010,50 @@ class _HomeDashboardState extends State<HomeDashboard> {
     );
   }
 
-  Widget _nextMatchCard(AppSessionState session, _DashData d, MatchModel m) {
-    final home = d.teams[m.homeTeamId];
-    final away = d.teams[m.awayTeamId];
+  /// Sıradaki maçın esame durumu ve sorumlusu olunan takım (Sıradaki Maç
+  /// kartı ve Bu hafta sen'in BU HAFTA sekmesi ortak).
+  ({
+    String esame,
+    bool esameOpen,
+    String? managedTeamId,
+    String myName,
+    String rivalName,
+  })
+  _esameInfo(AppSessionState session, _DashData d, MatchModel m) =>
+      _esameInfoFor(
+        session,
+        m,
+        openHours: d.openHours,
+        homeName: d.teams[m.homeTeamId]?.name ?? '',
+        awayName: d.teams[m.awayTeamId]?.name ?? '',
+        mine: d.myTeamIds.contains,
+      );
+
+  /// [_esameInfo]'nun turnuva verisinden bağımsız hali (seçili turnuva
+  /// dışındaki maç da aynı kuralla).
+  ({
+    String esame,
+    bool esameOpen,
+    String? managedTeamId,
+    String myName,
+    String rivalName,
+  })
+  _esameInfoFor(
+    AppSessionState session,
+    MatchModel m, {
+    required int openHours,
+    required String homeName,
+    required String awayName,
+    required bool Function(String teamId) mine,
+  }) {
     final kickoff = _kickoff(m);
-    final live = _isLive(m);
     final hasTime = RegExp(
       r'^\d{1,2}:\d{2}',
     ).hasMatch((m.matchTime ?? '').trim());
     // Esame maç günü 00:00'dan (TR) açık; turnuva süresi daha erkense o.
     DateTime? openAt;
     if (kickoff != null && hasTime) {
-      final byHours = kickoff.subtract(Duration(hours: d.openHours));
+      final byHours = kickoff.subtract(Duration(hours: openHours));
       final local = kickoff.add(const Duration(hours: 3));
       final dayStart = DateTime.utc(
         local.year,
@@ -2345,16 +3065,13 @@ class _HomeDashboardState extends State<HomeDashboard> {
     final now = DateTime.now().toUtc();
     // Sorumlusu olunan takım (iki takımın da sorumlusuysa ev sahibi).
     final managedTeamId =
-        d.myTeamIds.contains(m.homeTeamId) &&
-            session.managesTeam(m.seasonId, m.homeTeamId)
+        mine(m.homeTeamId) && session.managesTeam(m.seasonId, m.homeTeamId)
         ? m.homeTeamId
-        : d.myTeamIds.contains(m.awayTeamId) &&
-              session.managesTeam(m.seasonId, m.awayTeamId)
+        : mine(m.awayTeamId) && session.managesTeam(m.seasonId, m.awayTeamId)
         ? m.awayTeamId
         : null;
-    final managesThis = managedTeamId != null;
-    final myName = (managedTeamId == m.homeTeamId ? home : away)?.name ?? '';
-    final rivalName = (managedTeamId == m.homeTeamId ? away : home)?.name ?? '';
+    final myName = managedTeamId == m.homeTeamId ? homeName : awayName;
+    final rivalName = managedTeamId == m.homeTeamId ? awayName : homeName;
 
     String esame;
     var esameOpen = false;
@@ -2368,6 +3085,38 @@ class _HomeDashboardState extends State<HomeDashboard> {
       esameOpen = true;
       esame = '';
     }
+    return (
+      esame: esame,
+      esameOpen: esameOpen,
+      managedTeamId: managedTeamId,
+      myName: myName,
+      rivalName: rivalName,
+    );
+  }
+
+  Widget _nextMatchCard(
+    AppSessionState session,
+    _DashData d,
+    MatchModel m, {
+    String title = 'SIRADAKİ MAÇIN',
+  }) {
+    final home = d.teams[m.homeTeamId];
+    final away = d.teams[m.awayTeamId];
+    final kickoff = _kickoff(m);
+    final live = _isLive(m);
+    final hasTime = RegExp(
+      r'^\d{1,2}:\d{2}',
+    ).hasMatch((m.matchTime ?? '').trim());
+    final info = _esameInfo(session, d, m);
+    final esame = info.esame;
+    final esameOpen = info.esameOpen;
+    final managedTeamId = info.managedTeamId;
+    final managesThis = managedTeamId != null;
+    final myName = info.myName;
+    final rivalName = info.rivalName;
+    // Alt bölüm (Esame + anket, esame açılış saati) yalnız takım
+    // sorumlusuna; futbolcu ve taraftar görmez.
+    final showBottom = managesThis;
 
     Widget side(_TeamInfo? t) => Expanded(
       child: GestureDetector(
@@ -2417,7 +3166,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
             children: [
               Expanded(
                 child: Text(
-                  'SIRADAKİ MAÇIN${m.week == null ? '' : ' · ${m.week}. HAFTA'}',
+                  '$title${m.week == null ? '' : ' · ${m.week}. HAFTA'}',
                   style: _barlow(
                     size: 12,
                     weight: FontWeight.w800,
@@ -2531,9 +3280,11 @@ class _HomeDashboardState extends State<HomeDashboard> {
               ),
             ),
           ),
-          const SizedBox(height: 12),
-          Container(height: 1, color: Colors.white.withValues(alpha: 0.08)),
-          const SizedBox(height: 10),
+          if (showBottom) ...[
+            const SizedBox(height: 12),
+            Container(height: 1, color: Colors.white.withValues(alpha: 0.08)),
+            const SizedBox(height: 10),
+          ],
           if (managesThis) ...[
             // Takım sorumlusu: Esame (açılınca etkin) + katılım anketi.
             Row(
@@ -2564,7 +3315,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                 ),
               ],
             ),
-            if (esameOpen)
+            if (esameOpen && !_basket)
               _EsameMissingStrip(
                 key: ValueKey('esame-${m.id}-$managedTeamId'),
                 matchId: m.id,
@@ -2580,55 +3331,134 @@ class _HomeDashboardState extends State<HomeDashboard> {
                 style: _barlow(size: 12, color: DashColors.muted),
               ),
             ],
-          ] else
-            Row(
-              children: [
-                if (!esameOpen) ...[
-                  const Icon(
-                    Icons.lock_clock_rounded,
-                    size: 16,
-                    color: DashColors.muted,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      esame,
-                      style: _barlow(
-                        size: 12.5,
-                        weight: FontWeight.w700,
-                        color: DashColors.muted,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                ] else
-                  const Spacer(),
-                SizedBox(
-                  height: 36,
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: accent,
-                      foregroundColor: DashColors.onAccent(),
-                      padding: const EdgeInsets.symmetric(horizontal: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                    ),
-                    onPressed: () => _openMatch(m),
-                    child: Text(
-                      'Maç detayı',
-                      style: _barlow(
-                        size: 12.5,
-                        weight: FontWeight.w800,
-                        color: DashColors.onAccent(),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+          ],
         ],
       ),
+    );
+  }
+
+  /// Bu hafta sen › BU HAFTA: seçili maçın altında esame / katılım. Takım
+  /// sorumlusu: Esame + katılım anketi (Sıradaki Maç kartındakinin aynısı).
+  /// Maç seçili turnuvada değilse (çoklu turnuva) maç ayrıca okunur; takım
+  /// sorumlusu değilse ya da gösterilecek bir şey yoksa null.
+  Widget? _nextActions(
+    AppSessionState session,
+    _DashData? d,
+    String id,
+    String homeId,
+    String awayId,
+  ) {
+    MatchModel? m;
+    for (final x in d?.matches ?? const <MatchModel>[]) {
+      if (x.id == id) {
+        m = x;
+        break;
+      }
+    }
+    if (m == null) {
+      // Başka turnuvanın maçı: yalnız o takımlardan birinin sorumlusuna.
+      final manages = session.managedTeams.any(
+        (t) => t.teamId == homeId || t.teamId == awayId,
+      );
+      if (!manages) return null;
+      return _OtherMatchActions(
+        key: ValueKey('wk-other-$id'),
+        matchId: id,
+        builder: (o) {
+          final om = o.match;
+          if (om.status == MatchStatus.finished ||
+              om.status == MatchStatus.cancelled) {
+            return null;
+          }
+          final info = _esameInfoFor(
+            session,
+            om,
+            openHours: o.openHours,
+            homeName: o.homeName,
+            awayName: o.awayName,
+            mine: (_) => true,
+          );
+          return _actionsFor(
+            om,
+            info,
+            basket: ActiveTournament.isBasketball(om.leagueId),
+          );
+        },
+      );
+    }
+    if (d == null ||
+        m.status == MatchStatus.finished ||
+        m.status == MatchStatus.cancelled) {
+      return null;
+    }
+    return _actionsFor(m, _esameInfo(session, d, m), basket: _basket);
+  }
+
+  /// Esame + anket düğmeleri ve altında esame şeridi / açılış zamanı.
+  Widget? _actionsFor(
+    MatchModel match,
+    ({
+      String esame,
+      bool esameOpen,
+      String? managedTeamId,
+      String myName,
+      String rivalName,
+    })
+    info, {
+    required bool basket,
+  }) {
+    final managedTeamId = info.managedTeamId;
+    final accent = DashColors.accent();
+    // Esame bilgisi yalnız takım sorumlusuna.
+    if (managedTeamId == null) return null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(right: 4),
+                child: _cardButton(
+                  label: 'Esame',
+                  icon: info.esameOpen
+                      ? Icons.assignment_outlined
+                      : Icons.lock_clock_rounded,
+                  accent: accent,
+                  onPressed: info.esameOpen
+                      ? () => _esameChoice(match, managedTeamId, info.myName)
+                      : null,
+                ),
+              ),
+            ),
+            _HomePollButton(
+              key: ValueKey('wk-poll-${match.id}-$managedTeamId'),
+              matchId: match.id,
+              teamId: managedTeamId,
+              accent: accent,
+              onOpenRoster: () =>
+                  _pollSheet(match, managedTeamId, info.myName, info.rivalName),
+            ),
+          ],
+        ),
+        if (info.esameOpen && !basket)
+          _EsameMissingStrip(
+            key: ValueKey('wk-esame-${match.id}-$managedTeamId'),
+            matchId: match.id,
+            teamId: managedTeamId,
+            seasonId: match.seasonId,
+            onTap: () => _esameChoice(match, managedTeamId, info.myName),
+          )
+        else ...[
+          const SizedBox(height: 8),
+          Text(
+            info.esame,
+            textAlign: TextAlign.center,
+            style: _barlow(size: 12, color: DashColors.muted),
+          ),
+        ],
+      ],
     );
   }
 
@@ -2656,8 +3486,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         // Renk düğmeden gelir (etkin / pasif).
-        style: const TextStyle(
-          fontFamily: 'Barlow',
+        style: TextStyle(
+          fontFamily: AppFonts.body,
           fontSize: 13,
           fontWeight: FontWeight.w800,
         ),
@@ -2679,18 +3509,27 @@ class _HomeDashboardState extends State<HomeDashboard> {
     ),
   );
 
-  Widget _matchRow(_DashData d, MatchModel m, Set<String?> focus) {
+  /// [bold] verilirse (Takip Ettiklerim): o takımların adı kalın/beyaz,
+  /// diğeri silik; satır zemini boyanmaz, canlı maçta solda kırmızı çizgi.
+  Widget _matchRow(
+    _DashData d,
+    MatchModel m,
+    Set<String?> focus, {
+    Set<String>? bold,
+  }) {
     final home = d.teams[m.homeTeamId];
     final away = d.teams[m.awayTeamId];
     final kickoff = _kickoff(m);
     final live = _isLive(m);
     final finished = m.status == MatchStatus.finished;
-    final mine = focus.contains(m.homeTeamId) || focus.contains(m.awayTeamId);
+    final mine =
+        bold == null &&
+        (focus.contains(m.homeTeamId) || focus.contains(m.awayTeamId));
 
     Widget center;
     if (m.status == MatchStatus.postponed ||
         m.status == MatchStatus.cancelled) {
-      // Ertelenen maçta yeni tarih (verildiyse), yoksa "TARİH YOK".
+      // Ertelenen maçta yeni tarih verildiyse altında tarih; yoksa yalnız ERT.
       final postponed = m.status == MatchStatus.postponed;
       final t = kickoff == null ? null : _tr(kickoff);
       String two(int v) => v.toString().padLeft(2, '0');
@@ -2701,16 +3540,15 @@ class _HomeDashboardState extends State<HomeDashboard> {
             postponed ? 'ERT' : 'İPT',
             style: _condensed(size: 18, color: DashColors.yellow),
           ),
-          Text(
-            !postponed
-                ? 'İPTAL'
-                : (t == null ? 'TARİH YOK' : '${two(t.day)}.${two(t.month)}'),
-            style: _barlow(
-              size: 10,
-              weight: FontWeight.w700,
-              color: DashColors.muted,
+          if (!postponed || t != null)
+            Text(
+              !postponed ? 'İPTAL' : '${two(t!.day)}.${two(t.month)}',
+              style: _barlow(
+                size: 10,
+                weight: FontWeight.w700,
+                color: DashColors.muted,
+              ),
             ),
-          ),
         ],
       );
     } else if (live || finished) {
@@ -2781,32 +3619,71 @@ class _HomeDashboardState extends State<HomeDashboard> {
       color: t?.color,
     );
 
-    Widget name(_TeamInfo? t, {required bool end}) => Expanded(
-      child: Row(
-        mainAxisAlignment: end
-            ? MainAxisAlignment.end
-            : MainAxisAlignment.start,
-        children: [
-          if (!end) ...[badge(t), const SizedBox(width: 8)],
-          // Maç Takvimi'ndeki kural: "Master(lar)" atılır, SK/FK kısaltılır;
-          // uzun ad iki satıra iner.
-          Flexible(
-            child: Text(
-              t == null ? '-' : shortTeamName(t.name),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              textAlign: end ? TextAlign.right : TextAlign.left,
-              style: _barlow(
-                size: 12,
-                weight: FontWeight.w700,
-              ).copyWith(height: 1.15),
+    Widget name(_TeamInfo? t, {required bool end}) {
+      final id = end ? m.homeTeamId : m.awayTeamId;
+      final dim = bold != null && !bold.contains(id);
+      return Expanded(
+        child: Row(
+          mainAxisAlignment: end
+              ? MainAxisAlignment.end
+              : MainAxisAlignment.start,
+          children: [
+            if (!end) ...[badge(t), const SizedBox(width: 8)],
+            // Maç Takvimi'ndeki kural: "Master(lar)" atılır, SK/FK kısaltılır;
+            // uzun ad iki satıra iner.
+            Flexible(
+              child: Text(
+                t == null ? '-' : shortTeamName(t.name),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: end ? TextAlign.right : TextAlign.left,
+                style: _barlow(
+                  size: 12,
+                  weight: bold == null || dim
+                      ? FontWeight.w700
+                      : FontWeight.w800,
+                  color: dim ? Colors.white60 : DashColors.text,
+                ).copyWith(height: 1.15),
+              ),
             ),
-          ),
-          if (end) ...[const SizedBox(width: 8), badge(t)],
-        ],
-      ),
-    );
+            if (end) ...[const SizedBox(width: 8), badge(t)],
+          ],
+        ),
+      );
+    }
 
+    final row = Row(
+      children: [
+        name(home, end: true),
+        SizedBox(width: 68, child: Center(child: center)),
+        name(away, end: false),
+      ],
+    );
+    // Yeni ana sayfa: bölüm kartının içinde düz satır; takımının maçı
+    // solda turuncu çizgi + hafif zemin.
+    if (_v2) {
+      final accent = DashColors.accent();
+      return Material(
+        color: mine ? accent.withValues(alpha: 0.08) : Colors.transparent,
+        child: InkWell(
+          onTap: () => _openMatch(m),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: mine || (bold != null && live)
+                ? BoxDecoration(
+                    border: Border(
+                      left: BorderSide(
+                        color: mine ? accent : DashColors.live,
+                        width: 3,
+                      ),
+                    ),
+                  )
+                : null,
+            child: row,
+          ),
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
@@ -2866,10 +3743,11 @@ class _HomeDashboardState extends State<HomeDashboard> {
           ),
       ],
     );
+    // Bölüm başlığı zaten PUAN DURUMU: kartta yalnız bölge / grup adı.
     final title =
         d.groupRegion[groupId] ??
         (d.groups.length > 1 ? d.groups[groupId] : null) ??
-        'PUAN DURUMU';
+        '';
     final head = _barlow(
       size: 11,
       weight: FontWeight.w800,
@@ -2968,8 +3846,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
     );
   }
 
-  /// İlk 3 oyuncu: fotoğrafı varsa fotoğraf, yoksa baş harf; dokununca
-  /// oyuncu kartı.
+  /// İlk 3 oyuncu: dekupesi varsa arka plansız görsel (köşede küçük arma),
+  /// yoksa yuvarlak fotoğraf, o da yoksa takım arması; dokununca oyuncu kartı.
   Widget _leaders(
     _DashData d,
     List<_Scorer> list,
@@ -2978,6 +3856,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     bool penalty = false,
   }) {
     final top = list.take(limit).toList();
+    PhotoCutouts.ensureLoaded();
     return _card(
       padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
       child: Column(
@@ -2999,7 +3878,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                       ),
                 child: Row(
                   children: [
-                    _avatar(top[i], highlight: i == 0),
+                    _avatar(top[i], d.teams[top[i].teamId], highlight: i == 0),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(
@@ -3042,35 +3921,151 @@ class _HomeDashboardState extends State<HomeDashboard> {
     );
   }
 
-  Widget _avatar(_Scorer p, {required bool highlight}) {
+  Widget _avatar(_Scorer p, _TeamInfo? team, {required bool highlight}) {
     final ring = highlight ? DashColors.accent() : Colors.white24;
-    final initial = Container(
-      alignment: Alignment.center,
-      color: highlight ? DashColors.accent() : const Color(0xFF334155),
-      child: Text(
-        p.name.isEmpty ? '?' : _trUpper(p.name[0]),
-        style: _condensed(
-          size: 16,
-          color: highlight ? DashColors.onAccent() : Colors.white,
-        ),
-      ),
+    final logo = (team?.logoUrl ?? '').trim();
+    final photo = p.photoUrl.trim();
+    // Fotoğraf yoksa takım arması (o da yoksa takım renginde baş harfler).
+    final crest = TeamBadge(
+      name: team?.name ?? p.name,
+      logoUrl: logo,
+      color: team?.color,
+      size: 38,
     );
-    return Container(
+    final round = Container(
       width: 38,
       height: 38,
       padding: const EdgeInsets.all(1.5),
       decoration: BoxDecoration(shape: BoxShape.circle, color: ring),
       child: ClipOval(
-        child: p.photoUrl.isEmpty
-            ? initial
-            : WebSafeImage(
-                url: p.photoUrl,
-                width: 35,
-                height: 35,
-                fit: BoxFit.cover,
-              ),
+        child: WebSafeImage(
+          url: photo,
+          width: 35,
+          height: 35,
+          fit: BoxFit.cover,
+        ),
       ),
     );
+    if (photo.isEmpty) return crest;
+    return ValueListenableBuilder<Map<String, String>>(
+      valueListenable: PhotoCutouts.map,
+      builder: (context, cutouts, _) {
+        final cut = PhotoCutouts.visible(context) ? cutouts[photo] : null;
+        if (cut == null || cut.isEmpty) return round;
+        // Dekupe: daire yok, satırdan biraz taşar; köşede küçük arma.
+        return SizedBox(
+          width: 38,
+          height: 38,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned(
+                left: -4,
+                right: -4,
+                bottom: 0,
+                height: 48,
+                child: Image.network(
+                  cut,
+                  fit: BoxFit.contain,
+                  alignment: Alignment.bottomCenter,
+                  errorBuilder: (_, _, _) => round,
+                ),
+              ),
+              if (logo.isNotEmpty)
+                Positioned(
+                  right: -6,
+                  bottom: -3,
+                  width: 17,
+                  height: 17,
+                  child: WebSafeImage(url: logo, fit: BoxFit.contain),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Seçili turnuva dışındaki maç (Bu hafta sen çoklu turnuva): esame /
+/// anket düğmeleri için maç, takım adları ve esame süresi.
+class _OtherMatch {
+  const _OtherMatch(this.match, this.openHours, this.homeName, this.awayName);
+
+  final MatchModel match;
+  final int openHours;
+  final String homeName;
+  final String awayName;
+}
+
+/// [_OtherMatch]'ı okuyup [builder] ile düğmeleri çizer. Bellekteki kopya
+/// hemen gösterilir, arkada tazelenir; okunana dek düğme yüksekliğinde boşluk.
+class _OtherMatchActions extends StatefulWidget {
+  const _OtherMatchActions({
+    super.key,
+    required this.matchId,
+    required this.builder,
+  });
+
+  final String matchId;
+  final Widget? Function(_OtherMatch o) builder;
+
+  static final _cache = <String, _OtherMatch>{};
+
+  @override
+  State<_OtherMatchActions> createState() => _OtherMatchActionsState();
+}
+
+class _OtherMatchActionsState extends State<_OtherMatchActions> {
+  _OtherMatch? _o;
+  bool _failed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _o = _OtherMatchActions._cache[widget.matchId];
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final row = await Supabase.instance.client
+          .from('matches')
+          .select(
+            '*, pitches(name), leagues!fk_matches_league(roster_open_hours), '
+            'home:teams!matches_home_team_id_fkey(name), '
+            'away:teams!matches_away_team_id_fkey(name)',
+          )
+          .eq('id', widget.matchId)
+          .isFilter('deleted_at', null)
+          .maybeSingle();
+      if (!mounted) return;
+      if (row == null) {
+        setState(() => _failed = true);
+        return;
+      }
+      final map = Map<String, dynamic>.from(row)
+        ..['pitch_name'] = (row['pitches'] as Map?)?['name'];
+      final o = _OtherMatch(
+        MatchModel.fromMap(map, row['id'].toString()),
+        ((row['leagues'] as Map?)?['roster_open_hours'] as num?)?.toInt() ?? 1,
+        ((row['home'] as Map?)?['name'] ?? '').toString(),
+        ((row['away'] as Map?)?['name'] ?? '').toString(),
+      );
+      _OtherMatchActions._cache[widget.matchId] = o;
+      setState(() => _o = o);
+    } catch (_) {
+      if (mounted && _o == null) setState(() => _failed = true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final o = _o;
+    if (o == null) {
+      return _failed ? const SizedBox.shrink() : const SizedBox(height: 38);
+    }
+    return widget.builder(o) ?? const SizedBox.shrink();
   }
 }
 
@@ -3229,8 +4224,8 @@ class _HomePollButtonState extends State<_HomePollButton> {
                   : 'Anketi Başlat',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontFamily: 'Barlow',
+              style: TextStyle(
+                fontFamily: AppFonts.body,
                 fontSize: 13,
                 fontWeight: FontWeight.w800,
               ),

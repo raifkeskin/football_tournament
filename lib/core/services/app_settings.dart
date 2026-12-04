@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../theme/app_fonts.dart';
 import 'league_access.dart';
+import 'standings_rules.dart';
 
 /// Uygulama geneli ayarlar (`app_settings` tablosu; herkes okur, admin yazar).
 class AppSettings {
@@ -12,6 +14,7 @@ class AppSettings {
   static const _kSmsOtp = 'sms_otp_enabled';
   static const _kSmsOtpProvider = 'sms_otp_provider';
   static const _kMatchPhotoLimit = 'match_photo_limit';
+  static const _kLeagueQuickLimit = 'league_quick_limit';
   static const _kTournamentRequests = 'tournament_requests_enabled';
   static const _kSelfRegistration = 'self_registration_enabled';
   static const _kIdentity = 'identity_verification_enabled';
@@ -22,6 +25,12 @@ class AppSettings {
   static const _kWeeklyPicks = 'weekly_picks_enabled';
   static const _kWeekAwards = 'week_awards_enabled';
   static const _kPolls = 'polls_enabled';
+  static const _kProScores = 'pro_scores_enabled';
+  static const _kProStandings = 'pro_standings_enabled';
+  static const _kProWeek = 'pro_week_enabled';
+  static const _kProPlan = 'pro_plan_enabled';
+  static const _kProLeagues = 'pro_leagues';
+  static const _kProLogos = 'pro_logos_enabled';
   static const _kPollsUsers = 'polls_users';
   static const _kPlayerPoster = 'player_poster_enabled';
   static const _kPlayerPosterUsers = 'player_poster_users';
@@ -34,11 +43,21 @@ class AppSettings {
   static const _kMatchPosterManagers = 'match_poster_managers_enabled';
   static const _kMatchPosterSponsors = 'match_poster_sponsors_enabled';
   static const _kStandingsPosterDesigns = 'standings_poster_designs_enabled';
+  static const _kMatchCrossPoster = 'match_cross_poster_enabled';
+  static const _kBulkAssign = 'bulk_assign_enabled';
+  static const _kWeekCarousel = 'week_carousel_enabled';
+  static const _kMyWeekMulti = 'my_week_multi_enabled';
+  static const _kMyWeekUpcoming = 'my_week_upcoming_enabled';
+  static const _kWeekGoals = 'week_goals_enabled';
   static const _kTournamentTheme = 'tournament_theme_enabled';
+  static const _kTournamentThemeDefault = 'tournament_theme_default_on';
   static const _kMenuV2 = 'menu_v2_enabled';
   static const _kHomeV2 = 'home_v2_enabled';
   static const _kHomeV2Users = 'home_v2_users';
   static const _kPanelPostpone = 'panel_postpone_enabled';
+  static const _kBasketball = 'basketball_enabled';
+  static const _kBasketballUsers = 'basketball_users';
+  static const _kBasketballVisible = 'basketball_visible';
   static const _kSelfPhoto = 'self_photo_upload_enabled';
   static const _kGuidedPhoto = 'guided_photo_enabled';
   static const _kSelfGuidedPhoto = 'self_guided_photo_enabled';
@@ -50,7 +69,16 @@ class AppSettings {
   static const _kRosterIdScan = 'roster_id_scan_enabled';
   static const _kGoalClipMp4 = 'goal_clip_mp4_enabled';
   static const _kFollowList = 'follow_list_enabled';
+  static const _kTeamsMenu = 'teams_menu_enabled';
+  static const _kLoginV2 = 'login_v2_enabled';
+  static const _kSubTeams = 'sub_teams_enabled';
   static const _kSearch = 'search_enabled';
+  static const _kInviteFriend = 'invite_friend_enabled';
+  static const _kMyTeamMenu = 'my_team_menu_enabled';
+  static const _kBellInMenu = 'bell_in_menu_enabled';
+  static const _kBodyFontSaira = 'body_font_saira';
+  static const _kSeasonStrip = 'season_strip_enabled';
+  static const _kFollowCard = 'follow_card_enabled';
   static const _kMatchBundle = 'match_bundle_enabled';
   static const _kMyWeekPoster = 'my_week_poster_enabled';
   static const _kTeamPoster = 'team_result_poster_enabled';
@@ -86,6 +114,10 @@ class AppSettings {
   /// Bir maça eklenebilecek en fazla fotoğraf (yayın ve albüm linki hariç).
   /// Veritabanı da aynı sınırı uygular (match_media tetikleyicisi).
   static final matchPhotoLimit = ValueNotifier<int>(20);
+
+  /// Bant / menü turnuva seçicisinde en çok kaç turnuva (kendi + takip);
+  /// gerisi "Tüm Turnuvalar"da. Sunucu ayarı league_quick_limit.
+  static final leagueQuickLimit = ValueNotifier<int>(3);
 
   /// Maç başına fotoğraf sınırı yok mu (ayar 0).
   static bool get matchPhotosUnlimited => matchPhotoLimit.value == 0;
@@ -132,6 +164,34 @@ class AppSettings {
   /// (`polls_on()`, anket haberini okuma kuralı dahil).
   static final pollsEnabled = ValueNotifier<bool>(false);
 
+  /// Ana sayfada profesyonel lig skorları şeridi herkese açık mı; kapalıyken
+  /// yalnız admin görür.
+  static final proScoresEnabled = ValueNotifier<bool>(false);
+
+  /// Profesyonel ligler puan durumu (menüde anahtar + Puan Durumu bölümü)
+  /// herkese açık mı; kapalıyken yalnız admin görür.
+  static final proStandingsEnabled = ValueNotifier<bool>(false);
+
+  /// Profesyonel ligler maç takviminde haftalık gün seçici herkese açık mı;
+  /// kapalıyken yalnız admin görür (diğerleri yalnız bugünü görür).
+  static final proWeekEnabled = ValueNotifier<bool>(false);
+
+  /// API-Football Pro paketi kullanılıyor mu (yalnız admin panelinde).
+  /// Sunucu buna göre puan durumu, haftalık takvim ve istek sınırını açar.
+  static final proPlanEnabled = ValueNotifier<bool>(false);
+
+  /// Açık profesyonel ligler (API-Football lig id). Kapalı lig uygulamada
+  /// görünmez, sunucu onun için istek atmaz. Okunana dek boş = hepsi açık.
+  static final proLeagues = ValueNotifier<Set<int>>(<int>{});
+
+  /// Profesyonel takım amblemleri herkese açık mı; kapalıyken yalnız admin
+  /// görür (diğerlerinde iki renkli nokta). Şikâyette sürümsüz kapatılır.
+  static final proLogosEnabled = ValueNotifier<bool>(false);
+
+  /// [leagueId] gösterilsin mi (ayar okunmadıysa hepsi).
+  static bool proLeagueOn(int leagueId) =>
+      proLeagues.value.isEmpty || proLeagues.value.contains(leagueId);
+
   /// Anket kapalıyken de açık olan deneme hesapları (auth kullanıcı id'leri).
   static final pollsUsers = ValueNotifier<Set<String>>({});
 
@@ -173,9 +233,40 @@ class AppSettings {
   /// açık mı (admin her zaman görür).
   static final standingsPosterDesignsEnabled = ValueNotifier<bool>(false);
 
+  /// Tek maç afişinde (maç günü + maç sonucu) Çapraz tasarım herkese açık mı
+  /// (kapalıyken yalnız admin; maç gününde eski Çapraz çıkar).
+  static final matchCrossPosterEnabled = ValueNotifier<bool>(false);
+
+  /// Toplu hakem / saha atama ve sezonda "Hakem Bilgisi" / "Tüm Maçlar Aynı
+  /// Sahada" ayarları herkese açık mı (kapalıyken yalnız admin).
+  static final bulkAssignEnabled = ValueNotifier<bool>(false);
+
+  /// Hafta özeti haberinden Instagram çoklu gönderisi (haftanın sonuçları +
+  /// her maçın Çapraz sonuç afişi) herkese açık mı (kapalıyken yalnız admin).
+  static final weekCarouselEnabled = ValueNotifier<bool>(false);
+
+  /// "Bu hafta sen" kartında futbolcunun bütün turnuvaları (bugünkü maçlar,
+  /// geçen maçlar, ödüller, videolar, fotoğraflar alt alta) herkese açık mı
+  /// (kapalıyken yalnız admin).
+  static final myWeekMultiEnabled = ValueNotifier<bool>(false);
+
+  /// "Bu hafta sen" kartında BU HAFTA sekmesi (bugün + önümüzdeki 7 günün
+  /// maçları, esame / katılım); futbolcuda ayrı Sıradaki Maç kartı kalkar.
+  /// Kapalıyken yalnız admin.
+  static final myWeekUpcomingEnabled = ValueNotifier<bool>(false);
+
+  /// Ana sayfada Haftanın Golleri (hikâye akışı, beğeni / yorum) ve
+  /// Turnuvanın Enleri herkese açık mı (kapalıyken yalnız admin).
+  static final weekGoalsEnabled = ValueNotifier<bool>(false);
+
   /// Menüdeki "Turnuva Teması" anahtarı herkese görünsün mü (kapalıyken
   /// yalnız admin).
   static final tournamentThemeEnabled = ValueNotifier<bool>(false);
+
+  /// Turnuva Teması anahtarına hiç dokunmamış kullanıcıda tema açık mı gelsin
+  /// (anahtar herkese açıkken). Kullanıcının menüdeki seçimi her zaman önce
+  /// gelir (2026-11-20).
+  static final tournamentThemeDefaultOn = ValueNotifier<bool>(false);
 
   /// Yeni menü + ana sayfa (turnuva seçimi ve özet menüde, Yönetim Paneli
   /// menüde düğme) herkese açık mı (kapalıyken yalnız admin).
@@ -190,6 +281,17 @@ class AppSettings {
   /// Yönetim Paneli'nden maç erteleme / iptal / tarih belirleme kurucu
   /// başkan ve bölge sorumlusuna açık mı (admin her zaman).
   static final panelPostponeEnabled = ValueNotifier<bool>(false);
+
+  /// Basketbol (basketball_enabled): kapalıyken yalnız admin ve
+  /// [basketballUsers] (deneme hesapları) basketbol turnuvalarını ve menüdeki
+  /// Futbol | Basketbol seçimini görür. Sunucuda basketball_on() aynı kural.
+  static final basketballEnabled = ValueNotifier<bool>(false);
+  static final basketballUsers = ValueNotifier<Set<String>>({});
+
+  /// Basketbol görünür mü (basketball_visible, admin panelindeki anahtar):
+  /// kapalıyken admin dahil kimse basketbolu görmez (menüdeki Futbol |
+  /// Basketbol seçimi ve basketbol turnuvaları gizli). Satır yoksa açık.
+  static final basketballVisible = ValueNotifier<bool>(true);
 
   /// Futbolcu / taraftar kendi profil fotoğrafını ekleyebilir mi (sunucu da
   /// self_photo_allowed() ile uygular). Kapalıyken fotoğraf düğmesi
@@ -236,9 +338,40 @@ class AppSettings {
   /// mı (admin her zaman görür).
   static final followListEnabled = ValueNotifier<bool>(false);
 
+  /// Menüde Takımlar (seçili turnuvanın takımları, yıldızla takip) herkese
+  /// açık mı (kapalıyken yalnız admin).
+  static final teamsMenuEnabled = ValueNotifier<bool>(false);
+
+  /// Yeni giriş ekranı (saha zemini, spor anahtarı, rol seçimi kayıtta).
+  /// Girişten önce okunur (kişi bilinmez): açıkken herkes, kapalıyken eski
+  /// ekran.
+  static final loginV2Enabled = ValueNotifier<bool>(false);
+
+  /// Alt yaş takımları (kulübün U19, U15 … takımları; Takımlar ekranında ve
+  /// takım sayfasında) herkese açık mı (kapalıyken yalnız admin).
+  static final subTeamsEnabled = ValueNotifier<bool>(false);
+
   /// Ana sayfada takım / futbolcu araması (bantta büyüteç) herkese açık mı
   /// (admin her zaman görür).
   static final searchEnabled = ValueNotifier<bool>(false);
+
+  /// Arkadaşını Davet Et (ana sayfa şeridi + menü); kapalıyken yalnız admin.
+  static final inviteFriendEnabled = ValueNotifier<bool>(false);
+
+  /// Menüde takım sorumlusuna TAKIMIM bölümü; kapalıyken yalnız admin.
+  static final myTeamMenuEnabled = ValueNotifier<bool>(false);
+
+  /// Bildirim zili bantta değil menüde (profilin yanında); okunmamış varsa
+  /// menü düğmesi zil + sayı kapsülü. Kapalıyken yalnız admin.
+  static final bellInMenuEnabled = ValueNotifier<bool>(false);
+
+  /// Ana sayfada çok sezonlu turnuvada sezon şeridi (bant/menü seçimi
+  /// kalkar); kapalıyken yalnız admin.
+  static final seasonStripEnabled = ValueNotifier<bool>(false);
+
+  /// Ana sayfada Takip Ettiklerim kartı (sıradaki maç kartı yalnız takım
+  /// sorumlusuna); kapalıyken yalnız admin.
+  static final followCardEnabled = ValueNotifier<bool>(false);
 
   /// Maç detayı tek istekte (match_detail_bundle) herkese açık mı (admin
   /// her zaman kullanır). Sorun çıkarsa kapatılır, eski okuma yoluna döner.
@@ -296,10 +429,14 @@ class AppSettings {
   static SupabaseClient get _sb => Supabase.instance.client;
 
   static Future<void> load() async {
+    // Puan durumu sıralama kuralları ayarlarla birlikte (paralel) okunur.
+    final rules = StandingsRules.load();
     try {
       final rows = await _sb.from('app_settings').select('key, value');
       for (final r in rows) {
-        if (r['key'] == _kPrivateLeagues) {
+        if (r['key'] == _kBodyFontSaira) {
+          await AppFonts.apply(r['value'] == true);
+        } else if (r['key'] == _kPrivateLeagues) {
           privateLeaguesEnabled.value = r['value'] == true;
         } else if (r['key'] == _kBottomNav) {
           bottomNavEnabled.value = r['value'] != false;
@@ -329,6 +466,23 @@ class AppSettings {
           weekAwardsEnabled.value = r['value'] == true;
         } else if (r['key'] == _kPolls) {
           pollsEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kProScores) {
+          proScoresEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kProStandings) {
+          proStandingsEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kProWeek) {
+          proWeekEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kProPlan) {
+          proPlanEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kProLogos) {
+          proLogosEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kProLeagues) {
+          final v = r['value'];
+          proLeagues.value = {
+            if (v is List)
+              for (final x in v)
+                if (x is num) x.toInt(),
+          };
         } else if (r['key'] == _kPollsUsers) {
           final v = r['value'];
           pollsUsers.value = {
@@ -371,8 +525,22 @@ class AppSettings {
           matchPosterSponsorsEnabled.value = r['value'] == true;
         } else if (r['key'] == _kStandingsPosterDesigns) {
           standingsPosterDesignsEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kMatchCrossPoster) {
+          matchCrossPosterEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kBulkAssign) {
+          bulkAssignEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kWeekCarousel) {
+          weekCarouselEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kMyWeekMulti) {
+          myWeekMultiEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kMyWeekUpcoming) {
+          myWeekUpcomingEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kWeekGoals) {
+          weekGoalsEnabled.value = r['value'] == true;
         } else if (r['key'] == _kTournamentTheme) {
           tournamentThemeEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kTournamentThemeDefault) {
+          tournamentThemeDefaultOn.value = r['value'] == true;
         } else if (r['key'] == _kMenuV2) {
           menuV2Enabled.value = r['value'] == true;
         } else if (r['key'] == _kHomeV2) {
@@ -380,6 +548,14 @@ class AppSettings {
         } else if (r['key'] == _kHomeV2Users) {
           final v = r['value'];
           homeV2Users.value = {
+            if (v is List)
+              for (final x in v) x.toString(),
+          };
+        } else if (r['key'] == _kBasketball) {
+          basketballEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kBasketballUsers) {
+          final v = r['value'];
+          basketballUsers.value = {
             if (v is List)
               for (final x in v) x.toString(),
           };
@@ -407,8 +583,26 @@ class AppSettings {
           goalClipMp4Enabled.value = r['value'] == true;
         } else if (r['key'] == _kFollowList) {
           followListEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kLoginV2) {
+          loginV2Enabled.value = r['value'] == true;
+        } else if (r['key'] == _kTeamsMenu) {
+          teamsMenuEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kSubTeams) {
+          subTeamsEnabled.value = r['value'] == true;
         } else if (r['key'] == _kSearch) {
           searchEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kInviteFriend) {
+          inviteFriendEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kBasketballVisible) {
+          basketballVisible.value = r['value'] != false;
+        } else if (r['key'] == _kMyTeamMenu) {
+          myTeamMenuEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kBellInMenu) {
+          bellInMenuEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kSeasonStrip) {
+          seasonStripEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kFollowCard) {
+          followCardEnabled.value = r['value'] == true;
         } else if (r['key'] == _kMatchBundle) {
           matchBundleEnabled.value = r['value'] == true;
         } else if (r['key'] == _kMyWeekPoster) {
@@ -439,11 +633,29 @@ class AppSettings {
           final v = r['value'];
           // 0: sınırsız.
           if (v is num && v >= 0) matchPhotoLimit.value = v.toInt();
+        } else if (r['key'] == _kLeagueQuickLimit) {
+          final v = r['value'];
+          if (v is num && v >= 1) leagueQuickLimit.value = v.toInt();
         }
       }
     } catch (e) {
       debugPrint('Uygulama ayarları okunamadı: $e');
     }
+    await rules;
+  }
+
+  /// Gövde yazı tipi Saira mı (false: Barlow). Admin panelinden değişir.
+  static ValueNotifier<bool> get bodyFontSaira => AppFonts.saira;
+
+  /// Yalnızca admin. Gövde yazı tipini değiştirir (tüm kullanıcılarda sonraki
+  /// açılışta; admin'de hemen).
+  static Future<void> setBodyFontSaira(bool v) async {
+    await _sb.from('app_settings').upsert({
+      'key': _kBodyFontSaira,
+      'value': v,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    await AppFonts.apply(v);
   }
 
   /// Yalnızca admin. Görünürlük değiştiği için ekranlar verilerini yeniler.
@@ -455,6 +667,38 @@ class AppSettings {
     });
     privateLeaguesEnabled.value = enabled;
     LeagueAccess.bump();
+  }
+
+  /// Yalnızca admin. Açık profesyonel ligler.
+  static Future<void> setProLeagues(Set<int> ids) async {
+    final list = ids.toList()..sort();
+    await _sb.from('app_settings').upsert({
+      'key': _kProLeagues,
+      'value': list,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    proLeagues.value = ids;
+  }
+
+  /// Yalnızca admin. Basketbolu (menüdeki sekme + turnuvalar) gösterir /
+  /// gizler.
+  static Future<void> setBasketballVisible(bool visible) async {
+    await _sb.from('app_settings').upsert({
+      'key': _kBasketballVisible,
+      'value': visible,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    basketballVisible.value = visible;
+  }
+
+  /// Yalnızca admin. Profesyonel lig verisi için API-Football Pro paketi.
+  static Future<void> setProPlanEnabled(bool enabled) async {
+    await _sb.from('app_settings').upsert({
+      'key': _kProPlan,
+      'value': enabled,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    proPlanEnabled.value = enabled;
   }
 
   /// Yalnızca admin.
@@ -551,6 +795,16 @@ class AppSettings {
       'updated_at': DateTime.now().toUtc().toIso8601String(),
     });
     tournamentThemeEnabled.value = enabled;
+  }
+
+  /// Yalnızca admin.
+  static Future<void> setTournamentThemeDefaultOn(bool enabled) async {
+    await _sb.from('app_settings').upsert({
+      'key': _kTournamentThemeDefault,
+      'value': enabled,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    tournamentThemeDefaultOn.value = enabled;
   }
 
   /// Yalnızca admin.

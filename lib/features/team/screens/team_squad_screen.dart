@@ -1,3 +1,8 @@
+import '../../invite/team_invite.dart';
+import '../../basketball/services/basketball_service.dart';
+import '../../basketball/screens/basket_player_screen.dart';
+import '../../basketball/widgets/basket_team_season_stats.dart';
+import 'package:football_tournament/core/services/season_category.dart';
 import '../../identity/id_card_reader.dart';
 import '../../../core/utils/friendly_error.dart';
 import '../../identity/identity_access.dart';
@@ -14,6 +19,7 @@ import 'dart:math';
 import 'package:excel/excel.dart' hide Border, TextSpan;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import '../../auth/signup_gate.dart';
 
 import '../../../core/services/follows.dart';
 
@@ -41,6 +47,7 @@ import '../services/interfaces/i_team_service.dart';
 import '../../../core/services/service_locator.dart';
 import '../services/supabase/supabase_team_service.dart';
 import '../../../core/widgets/admin_page.dart';
+import '../../../core/widgets/app_list_row.dart';
 import '../../../core/widgets/app_date_picker.dart';
 import '../../../core/widgets/app_name_band.dart';
 import '../../../core/widgets/web_safe_image.dart';
@@ -56,12 +63,14 @@ import '../../../core/utils/team_colors.dart';
 import '../../videos/video_sections.dart' show TeamVideosTab;
 import '../widgets/team_page_tabs.dart';
 import '../widgets/squad_popups.dart';
+import '../widgets/team_adoption.dart';
 import '../../admin/services/approval_service.dart';
 
 import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 
 import '../../../core/utils/reveal_search.dart';
 import '../../../core/services/app_accent.dart';
+import 'package:football_tournament/core/utils/db_error_text.dart';
 
 class TeamSquadScreen extends StatefulWidget {
   final String teamId;
@@ -134,7 +143,7 @@ Future<void> showSquadBulkUploadDialog({
             if (!dialogContext.mounted) return;
             ScaffoldMessenger.of(
               dialogContext,
-            ).showSnackBar(SnackBar(content: Text('Hata: $e')));
+            ).showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
           } finally {
             setDialogState(() => busy = false);
           }
@@ -416,7 +425,7 @@ Future<void> showSquadBulkUploadDialog({
             if (!dialogContext.mounted) return;
             ScaffoldMessenger.of(
               dialogContext,
-            ).showSnackBar(SnackBar(content: Text('Hata: $e')));
+            ).showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
           } finally {
             setDialogState(() => busy = false);
           }
@@ -584,6 +593,29 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
   final Set<String> _playerPhotoFetchInFlight = {};
 
   bool _isTeamManager = false;
+
+  /// Kadronun uygulama katılımı (bandın şeridi); yetkisi olmayanda null.
+  TeamAdoption? _adoption;
+  String _adoptionKey = '';
+
+  /// Katılımı okur: önce bu oturumdaki önbellek, sonra sunucu. Görmeyecek
+  /// rolde istek atılmaz.
+  void _loadAdoption(String seasonId) {
+    final id = seasonId.trim();
+    if (id.isEmpty || !TeamAdoption.mayView(AppSession.of(context).value)) {
+      _adoptionKey = '';
+      if (_adoption != null) setState(() => _adoption = null);
+      return;
+    }
+    final key = '$id|${widget.teamId}';
+    _adoptionKey = key;
+    final cached = TeamAdoption.cached(id, widget.teamId);
+    if (!identical(cached, _adoption)) setState(() => _adoption = cached);
+    TeamAdoption.load(id, widget.teamId).then((a) {
+      if (!mounted || _adoptionKey != key) return;
+      setState(() => _adoption = a);
+    });
+  }
 
   /// Kadroda kimlik okut: onaylı oyuncular (kadro değişince ya da bir onay
   /// gelince yeniden okunur).
@@ -831,6 +863,8 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
             : 'Esameye yalnız Kimlik Çip Onaylı oyuncular yazılır.',
       if (a.playerMaxYear != null)
         'Oyuncular ${a.playerMaxYear} ve öncesi doğumlu olmalı.',
+      if (a.playerMinYear != null)
+        'Oyuncular ${a.playerMinYear} ve sonrası doğumlu olmalı.',
       if (a.gkMaxYear != null)
         'Kaleciler ${a.gkMaxYear} ve öncesi doğumlu olabilir.',
       for (final q in a.quotas)
@@ -1073,6 +1107,23 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
   int _tab = 0;
   String? _selectedPosition;
 
+  /// Seçili sezon basketbol mu: mevki sekmeleri yok (tek liste), İstatistik
+  /// basketbol istatistiği, oyuncuya dokununca basketbolcu kartı.
+  String? _basketFor;
+  bool _isBasket = false;
+
+  void _checkBasket(String seasonId) {
+    if (_basketFor == seasonId) return;
+    _basketFor = seasonId;
+    BasketballService.isBasketballSeason(seasonId).then((v) {
+      if (!mounted || _basketFor != seasonId || v == _isBasket) return;
+      setState(() {
+        _isBasket = v;
+        if (v) _selectedPosition = null;
+      });
+    });
+  }
+
   /// Takım renkleri (üst bandın zemini) ve takım sorumlusunun adı; bir kez
   /// okunur.
   /// Kadro satırlarındaki forma yuvarlakları için takım renkleri.
@@ -1111,7 +1162,7 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
       final rows = await Supabase.instance.client
           .from('season_teams')
           .select(
-            'seasons!inner(id, season_year, start_date, is_default, '
+            'seasons!inner(id, name, season_year, start_date, is_default, '
             'deleted_at, leagues!inner(name, is_active))',
           )
           .eq('team_id', widget.teamId);
@@ -1129,7 +1180,11 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
             0;
         out[id] = TeamSeasonOption(
           id: id,
-          leagueName: (l['name'] ?? '').toString().trim(),
+          // Yaş kategorisi: "MASTERLAR LİGİ +40".
+          leagueName: SeasonCategory.withCategory(
+            (l['name'] ?? '').toString().trim(),
+            (s['name'] ?? '').toString(),
+          ),
           year: year,
           isDefault: s['is_default'] == true,
         );
@@ -1793,7 +1848,30 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
     return age < 0 ? null : age;
   }
 
-  Future<void> _openPlayerCard(PlayerModel rosterPlayer) {
+  Future<void> _openPlayerCard(PlayerModel rosterPlayer) async {
+    // Basketbol sezonunda basketbolcu kartı (mevki sahası, futbol
+    // istatistiği yok).
+    final season = (_selectedTournamentId ?? widget.tournamentId).trim();
+    if (_isBasket || await BasketballService.isBasketballSeason(season)) {
+      if (!mounted) return;
+      final parts = rosterPlayer.name.trim().split(RegExp(r'\s+'));
+      final surname = parts.length > 1 ? parts.removeLast() : '';
+      await BasketPlayerScreen.open(
+        context,
+        BasketPlayer(
+          id: rosterPlayer.id,
+          teamId: widget.teamId,
+          name: parts.join(' '),
+          surname: surname,
+          jersey: int.tryParse((rosterPlayer.number ?? '').trim()),
+          position: rosterPlayer.position ?? rosterPlayer.mainPosition,
+          photoUrl: rosterPlayer.photoUrl,
+          height: rosterPlayer.height,
+        ),
+      );
+      return;
+    }
+    if (!mounted) return;
     return showPlayerCard(
       context,
       playerKey: rosterPlayer.id,
@@ -1955,6 +2033,7 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
   /// kadro yazma kuralıyla aynı: owns_season_team). Başka takımın sorumlusu
   /// ya da oyuncusu düzenleyemez. Admin ayrıca [build]'de.
   Future<void> _checkIfTeamManagerForTournament(String tournamentId) async {
+    _loadAdoption(tournamentId);
     final session = AppSession.of(context).value;
     final seasonId = tournamentId.trim();
     if (session.isAdmin || seasonId.isEmpty) {
@@ -2104,7 +2183,10 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
         : (_teamTournaments.isEmpty && widgetTournamentId.isNotEmpty
               ? widgetTournamentId
               : null);
-    if (effectiveTournamentId != null) _ensureAgeRules(effectiveTournamentId);
+    if (effectiveTournamentId != null) {
+      _ensureAgeRules(effectiveTournamentId);
+      _checkBasket(effectiveTournamentId);
+    }
     final Stream<List<PlayerModel>>? playersStream =
         effectiveTournamentId == null
         ? null
@@ -2133,57 +2215,86 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
     // Bir üst menüyle (sezon/grup/takım listeleri) aynı tema: koyu zemin,
     // soluk saha görseli ve şeffaf başlık.
     // Geri düğmesi bantta (sol üst); futbolcu ekleme sağ altta.
+    final years = _seasonOptions.map((o) => o.year).toSet();
+    final showIcons = effectiveTournamentId != null && _tab == 0;
+    // Bantta: ortada sezon (birden çok sezon varsa seçilir); sağda kadro
+    // fotoğrafı, futbolcu ekleme ve en sağda arama.
     return BandBackPage(
+      // Sezon yüklenene kadar boş (uygulama logosu bir an görünmesin).
+      center: _BandSeason(
+        label: _selectedYear == null ? '' : '${_selectedYear!} Sezonu',
+        onTap: years.length > 1 ? _pickSeasonYear : null,
+      ),
+      trailing: !showIcons
+          ? null
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (canAdd && GuidedPhoto.on(isAdmin: isAdmin))
+                  BandIconButton(
+                    icon: Icons.photo_camera_rounded,
+                    size: 34,
+                    tooltip: 'Fotoğraf çek',
+                    onTap: () => RosterPhotoScreen.open(
+                      context,
+                      seasonId: effectiveTournamentId,
+                      teamId: widget.teamId,
+                      teamName: titleTeam,
+                    ),
+                  ),
+                // Uygulamada olmayan oyuncuya davet linki (WhatsApp).
+                if (canAdd) ...[
+                  const SizedBox(width: 6),
+                  BandIconButton(
+                    icon: Icons.group_add_rounded,
+                    size: 34,
+                    tooltip: 'Oyuncu davet et',
+                    onTap: () => TeamInvites.open(
+                      context,
+                      seasonId: effectiveTournamentId,
+                      teamId: widget.teamId,
+                      teamName: titleTeam,
+                    ),
+                  ),
+                ],
+                if (canAdd) ...[
+                  const SizedBox(width: 6),
+                  BandIconButton(
+                    icon: Icons.person_add_alt_1_rounded,
+                    size: 34,
+                    tooltip: 'Futbolcu ekle',
+                    onTap: () => _openExistingPlayerPicker(
+                      leagueId: effectiveTournamentId,
+                      teamId: widget.teamId,
+                    ),
+                  ),
+                ],
+                const SizedBox(width: 6),
+                BandIconButton(
+                  icon: _rosterSearchOpen
+                      ? Icons.close_rounded
+                      : Icons.search_rounded,
+                  size: 34,
+                  tooltip: _rosterSearchOpen ? 'Aramayı kapat' : 'Futbolcu ara',
+                  onTap: () {
+                    if (_rosterSearchOpen) {
+                      _rosterSearchController.clear();
+                      _rosterSearchFocus.unfocus();
+                      setState(() {
+                        _rosterQuery = '';
+                        _rosterSearchOpen = false;
+                      });
+                    } else {
+                      setState(() => _rosterSearchOpen = true);
+                      revealSearchField(_rosterSearchFocus);
+                    }
+                  },
+                ),
+              ],
+            ),
       child: Scaffold(
         backgroundColor: const Color(0xFF0F172A),
         extendBodyBehindAppBar: true,
-        // Kadro sekmesinde sağ altta: büyüteç (arama kapalıyken) ve futbolcu
-        // ekleme (yetkiliyse).
-        floatingActionButton: effectiveTournamentId == null || _tab != 0
-            ? null
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  if (!_rosterSearchOpen)
-                    FloatingActionButton.small(
-                      heroTag: null,
-                      tooltip: 'Futbolcu ara',
-                      backgroundColor: _squadAccent,
-                      foregroundColor: kAdminOnAccent,
-                      onPressed: () {
-                        setState(() => _rosterSearchOpen = true);
-                        revealSearchField(_rosterSearchFocus);
-                      },
-                      child: const Icon(Icons.search_rounded, size: 20),
-                    ),
-                  // Kadro fotoğrafları: kılavuzlu kamerayla turnuva fotoğrafı
-                  // (guided_photo_enabled; kapalıyken yalnız admin).
-                  if (canAdd && GuidedPhoto.on(isAdmin: isAdmin)) ...[
-                    const SizedBox(height: 12),
-                    AdminBarAction(
-                      icon: Icons.photo_camera_rounded,
-                      tooltip: 'Fotoğraf çek',
-                      onPressed: () => RosterPhotoScreen.open(
-                        context,
-                        seasonId: effectiveTournamentId,
-                        teamId: widget.teamId,
-                        teamName: titleTeam,
-                      ),
-                    ).fab(small: true),
-                  ],
-                  if (!_rosterSearchOpen && canAdd) const SizedBox(height: 12),
-                  if (canAdd)
-                    AdminBarAction(
-                      icon: Icons.person_add_alt_1_rounded,
-                      tooltip: 'Futbolcu ekle',
-                      onPressed: () => _openExistingPlayerPicker(
-                        leagueId: effectiveTournamentId,
-                        teamId: widget.teamId,
-                      ),
-                    ).fab(),
-                ],
-              ),
         body: Stack(
           children: [
             SafeArea(
@@ -2225,7 +2336,8 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                                               p.name.toLowerCase().contains(q),
                                         )
                                         .toList();
-                              final players = _selectedPosition == null
+                              final players =
+                                  _selectedPosition == null || _isBasket
                                   ? searchedPlayers
                                   : searchedPlayers
                                         .where(
@@ -2299,24 +2411,61 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                                             followTeamId: _ownTeam(context)
                                                 ? null
                                                 : widget.teamId,
+                                            adoption: _adoption,
+                                            // Kimlik okutma açıksa: kaç
+                                            // oyuncunun kimliği onaylı.
+                                            verified:
+                                                _idScanOn(canAdd) &&
+                                                    allPlayers.isNotEmpty
+                                                ? _verifiedOf(allPlayers)
+                                                : null,
+                                            onVerifiedTap: () => _showIdDialog(
+                                              allPlayers,
+                                              effectiveTournamentId,
+                                            ),
+                                            onAdoptionTap: _adoption == null
+                                                ? null
+                                                : () async {
+                                                    await showTeamAdoptionDialog(
+                                                      context: context,
+                                                      data: _adoption!,
+                                                      title: titleTeam,
+                                                      seasonId:
+                                                          effectiveTournamentId,
+                                                      teamId: widget.teamId,
+                                                    );
+                                                    if (!mounted) return;
+                                                    _loadAdoption(
+                                                      effectiveTournamentId,
+                                                    );
+                                                  },
                                             ageOf: (p) =>
                                                 _ageFromBirthDate(p.birthDate),
-                                            // Paylaş şimdilik yalnızca admin ve
-                                            // turnuva sahibine açık.
-                                            onShare:
-                                                allPlayers.isEmpty ||
-                                                    !AppSession.of(
-                                                      context,
-                                                    ).value.canManageLeague(
-                                                      effectiveTournamentId,
-                                                    )
+                                            // Paylaş: yetkililer + takımın
+                                            // futbolcu / sorumluları; misafir
+                                            // kayıt penceresi; taraftar yok.
+                                            onShare: allPlayers.isEmpty
                                                 ? null
-                                                : () => _shareSquadPoster(
-                                                    teamName: titleTeam,
-                                                    tournamentId:
+                                                : switch (memberPosterAccess(
+                                                    context,
+                                                    leagueId:
                                                         effectiveTournamentId,
-                                                    players: allPlayers,
-                                                  ),
+                                                    teamIds: [widget.teamId],
+                                                  )) {
+                                                    PosterAccess.hidden => null,
+                                                    PosterAccess.signup =>
+                                                      () => signupGate(
+                                                        context,
+                                                        kind: GateKind.poster,
+                                                      ),
+                                                    PosterAccess.share =>
+                                                      () => _shareSquadPoster(
+                                                        teamName: titleTeam,
+                                                        tournamentId:
+                                                            effectiveTournamentId,
+                                                        players: allPlayers,
+                                                      ),
+                                                  },
                                           ),
                                     ),
                                   ),
@@ -2335,8 +2484,8 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                                         10,
                                         0,
                                         10,
-                                        // Yüzen düğmeler son satırı örtmesin.
-                                        canAdd ? 150 : 72,
+                                        // Alt boşluk (düğmeler bantta).
+                                        32,
                                       ),
                                       children: [
                                         if (_tab == 4) _warningsTab(allPlayers),
@@ -2348,13 +2497,9 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                                             seasonId: effectiveTournamentId,
                                             teamId: widget.teamId,
                                           ),
-                                        if (_tab == 0) ...[
+                                        // Basketbolda mevki sekmeleri yok.
+                                        if (_tab == 0 && !_isBasket) ...[
                                           const SizedBox(height: 8),
-                                          if (_idScanOn(canAdd))
-                                            _idSummary(
-                                              allPlayers,
-                                              effectiveTournamentId,
-                                            ),
                                           _positionFilter(allPlayers),
                                         ],
                                         if (_tab == 1)
@@ -2368,7 +2513,15 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                                             teamId: widget.teamId,
                                             teamName: titleTeam,
                                           ),
-                                        if (_tab == 2)
+                                        if (_tab == 2 && _isBasket)
+                                          BasketTeamSeasonStats(
+                                            key: ValueKey(
+                                              effectiveTournamentId,
+                                            ),
+                                            seasonId: effectiveTournamentId,
+                                            teamId: widget.teamId,
+                                          )
+                                        else if (_tab == 2)
                                           TeamStatsTab(
                                             seasonId: effectiveTournamentId,
                                             teamId: widget.teamId,
@@ -2406,7 +2559,11 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                                             )
                                           else
                                             for (final section
-                                                in _positionSections(players))
+                                                in _isBasket
+                                                    ? _jerseySection(players)
+                                                    : _positionSections(
+                                                        players,
+                                                      ))
                                               _SquadSection(
                                                 title: section.key,
                                                 count: section.value.length,
@@ -2570,6 +2727,217 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
     return _verifiedFut!;
   }
 
+  /// Kimlik onayları penceresi (Uygulama katılımı penceresi gibi): üstte
+  /// onaysızlar (Okut), altta onaylılar.
+  Future<void> _showIdDialog(List<PlayerModel> players, String seasonId) {
+    final ids = [for (final p in players) p.id];
+    return showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+        child: AdminDialogCloseOverlay(
+          onClose: () => Navigator.pop(ctx),
+          child: Container(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(ctx).height * 0.8,
+            ),
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
+            decoration: adminDialogDecoration(),
+            // Okutunca liste kendiliğinden güncellenir.
+            child: ListenableBuilder(
+              listenable: IdentityService.changes,
+              builder: (ctx, _) => FutureBuilder<Set<String>>(
+                future: IdentityService.verifiedAmong(ids),
+                builder: (ctx, snap) {
+                  // İlk okuma bitmeden herkes onaysız görünmesin.
+                  if (!snap.hasData) {
+                    return const SizedBox(
+                      height: 140,
+                      child: Center(child: CircularProgressIndicator()),
+                    );
+                  }
+                  final set = snap.data!;
+                  final waiting = [
+                    for (final p in players)
+                      if (!set.contains(p.id)) p,
+                  ];
+                  final done = [
+                    for (final p in players)
+                      if (set.contains(p.id)) p,
+                  ];
+                  final pct = players.isEmpty
+                      ? 0
+                      : (done.length * 100 / players.length).round();
+                  Widget group(String t) => Padding(
+                    padding: const EdgeInsets.fromLTRB(2, 14, 2, 6),
+                    child: Text(
+                      t,
+                      style: const TextStyle(
+                        color: kAdminMuted,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1,
+                      ),
+                    ),
+                  );
+                  Widget row(PlayerModel p, {required bool ok}) => Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 7,
+                    ),
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.06),
+                        ),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            p.name.trim().isEmpty ? 'Futbolcu' : p.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                        if (ok)
+                          VerifiedBadge(
+                            size: 18,
+                            ibraz: IdentityService.isIbraz(p.id),
+                          )
+                        else
+                          SizedBox(
+                            height: 32,
+                            child: FilledButton.icon(
+                              onPressed: () => IdentityVerifyScreen.scanRoster(
+                                ctx,
+                                [_idTarget(p, seasonId)],
+                              ),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: kVerifiedBlue,
+                                foregroundColor: const Color(0xFF04223A),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                textStyle: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              icon: const Icon(Icons.badge_outlined, size: 16),
+                              label: const Text('Okut'),
+                            ),
+                          ),
+                      ],
+                    ),
+                  );
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Padding(
+                        padding: EdgeInsets.only(right: 40),
+                        child: Text(
+                          'Kimlik onayları',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2, right: 40),
+                        child: Text(
+                          widget.teamName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: kAdminMuted,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          Text(
+                            '%$pct',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 30,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: AdoptionBar(
+                              percent: pct,
+                              height: 8,
+                              color: kVerifiedBlue,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Text(
+                            '${done.length} / ${players.length}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (waiting.isNotEmpty)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 10),
+                          child: Text(
+                            'Okut, o futbolcunun kimlik kartını telefona '
+                            'okutma ekranını açar.',
+                            style: TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12.5,
+                              height: 1.35,
+                            ),
+                          ),
+                        ),
+                      Flexible(
+                        child: ListView(
+                          shrinkWrap: true,
+                          padding: EdgeInsets.zero,
+                          children: [
+                            if (waiting.isNotEmpty) ...[
+                              group('ONAYSIZ · ${waiting.length}'),
+                              for (final p in waiting) row(p, ok: false),
+                            ],
+                            if (done.isNotEmpty) ...[
+                              group('ONAYLI · ${done.length}'),
+                              for (final p in done) row(p, ok: true),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   IdScanTarget _idTarget(PlayerModel p, String seasonId) {
     final year = RegExp(r'\d{4}').firstMatch(p.birthDate ?? '')?.group(0);
     final position = (p.mainPosition ?? p.position ?? '').trim();
@@ -2589,108 +2957,6 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
         if (position.isNotEmpty) position,
         ?year,
       ].join(' · '),
-    );
-  }
-
-  /// Kaç oyuncunun kimliği onaylı; onaysızlar için "Sırayla okut".
-  Widget _idSummary(List<PlayerModel> players, String seasonId) {
-    if (players.isEmpty) return const SizedBox.shrink();
-    return FutureBuilder<Set<String>>(
-      future: _verifiedOf(players),
-      builder: (context, snap) {
-        final set = snap.data;
-        if (set == null) return const SizedBox.shrink();
-        final total = players.length;
-        final ok = players.where((p) => set.contains(p.id)).length;
-        final left = total - ok;
-        final pending = [
-          for (final section in _positionSections(players))
-            for (final p in section.value)
-              if (!set.contains(p.id)) p,
-        ];
-        return Container(
-          margin: const EdgeInsets.only(bottom: 8),
-          padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
-          decoration: BoxDecoration(
-            color: const Color(0xFF1E293B),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFF22304A)),
-          ),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 40,
-                height: 40,
-                child: Stack(
-                  alignment: Alignment.center,
-                  children: [
-                    CircularProgressIndicator(
-                      value: total == 0 ? 0 : ok / total,
-                      strokeWidth: 4,
-                      color: kVerifiedBlue,
-                      backgroundColor: const Color(0xFF2B3A55),
-                    ),
-                    Text(
-                      '$ok/$total',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      '$ok oyuncu onaylı',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(
-                      left == 0
-                          ? 'Bütün kadronun kimliği okutuldu'
-                          : '$left oyuncunun kimliği okutulmadı',
-                      style: const TextStyle(color: _squadMuted, fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-              if (left > 0)
-                FilledButton.icon(
-                  onPressed: () => IdentityVerifyScreen.scanRoster(context, [
-                    for (final p in pending) _idTarget(p, seasonId),
-                  ]),
-                  style: FilledButton.styleFrom(
-                    backgroundColor: kAdminAccent,
-                    foregroundColor: const Color(0xFF04130D),
-                    padding: const EdgeInsets.symmetric(horizontal: 11),
-                    minimumSize: const Size(0, 34),
-                    visualDensity: VisualDensity.compact,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                  ),
-                  icon: const Icon(Icons.badge_outlined, size: 17),
-                  label: const Text(
-                    'Sırayla okut',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 12.5,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        );
-      },
     );
   }
 
@@ -2956,19 +3222,28 @@ class _SmallActionButton extends StatelessWidget {
 Future<bool?> showPlayerFormPopup(BuildContext context, PlayerFormScreen form) {
   return showDialog<bool>(
     context: context,
-    builder: (ctx) => Dialog(
-      backgroundColor: Colors.transparent,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
-      child: AdminDialogCloseOverlay(
-        onClose: () => Navigator.pop(ctx),
-        child: Container(
-          height: MediaQuery.of(ctx).size.height * 0.9,
-          clipBehavior: Clip.antiAlias,
-          decoration: adminDialogDecoration(),
-          child: form,
+    builder: (ctx) {
+      // Klavye açılınca popup ortada küçülmesin: üst bandın hemen altından
+      // başlar (bandı örtmez), klavyenin üstüne kadar uzar.
+      final mq = MediaQuery.of(ctx);
+      final kb = mq.viewInsets.bottom > 0;
+      return Dialog(
+        backgroundColor: Colors.transparent,
+        alignment: kb ? Alignment.topCenter : Alignment.center,
+        insetPadding: kb
+            ? EdgeInsets.fromLTRB(12, mq.padding.top + 62, 12, 8)
+            : const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
+        child: AdminDialogCloseOverlay(
+          onClose: () => Navigator.pop(ctx),
+          child: Container(
+            constraints: BoxConstraints(maxHeight: mq.size.height * 0.9),
+            clipBehavior: Clip.antiAlias,
+            decoration: adminDialogDecoration(),
+            child: form,
+          ),
         ),
-      ),
-    ),
+      );
+    },
   );
 }
 
@@ -2987,6 +3262,9 @@ class PlayerFormScreen extends StatefulWidget {
   final PlayerModel? editing;
   final bool standalone;
   final String Function(String raw) normalizeUrl;
+
+  /// Lisanstan eklemede takıma da eklendiyse bilgi balonunun metni.
+  static String? lastRosterNote;
 
   static String _defaultNormalizeUrl(String raw) {
     final url = raw.trim();
@@ -3021,6 +3299,12 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
 
   bool get _isAdmin => AppSession.of(context).value.isAdmin;
 
+  /// Lisanstan yeni futbolcu eklerken isteğe bağlı aktif sezon takımı.
+  String? _rosterSeasonId;
+  String _rosterSeasonLabel = '';
+  String? _rosterTeamId;
+  String _rosterTeamName = '';
+
   static const String _unsetOption = 'Seçilmedi';
 
   static const _mainPositions = <String>[
@@ -3039,6 +3323,48 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
 
   String _mainPosition = _unsetOption;
   String _subPosition = _unsetOption;
+
+  /// Basketbol turnuvasının sezonu: mevki basketbol mevkisi olur ve ayrı
+  /// tabloya (basket_player_info) yazılır; futbol mevkisi değişmez.
+  bool _basket = false;
+  String? _basketPos;
+  String? _basketPosLoaded;
+
+  Future<void> _detectSport() async {
+    final basket = await BasketballService.isBasketballSeason(
+      widget.tournamentId,
+    );
+    if (!basket || !mounted) return;
+    final id = (widget.editing?.id ?? '').toString().trim();
+    final pos = id.isEmpty
+        ? null
+        : (await BasketballService.basketPositions([id]))[id];
+    if (!mounted) return;
+    setState(() {
+      _basket = true;
+      _basketPos = pos;
+      _basketPosLoaded = pos;
+    });
+  }
+
+  static String _basketPosText(String pos) =>
+      '$pos · ${BasketPos.names[pos] ?? ''}';
+
+  Widget _basketPosRow() => AdminSelectRow(
+    icon: Icons.sports_basketball_outlined,
+    label: 'Basketbol Mevkisi',
+    value: _basketPos == null ? null : _basketPosText(_basketPos!),
+    placeholder: 'Seçilmedi',
+    onClear: () => setState(() => _basketPos = null),
+    onTap: _saving
+        ? null
+        : () => _pickOption(
+            title: 'Basketbol Mevkisi',
+            items: [for (final p in BasketPos.all) _basketPosText(p)],
+            selected: _basketPos == null ? null : _basketPosText(_basketPos!),
+            onPicked: (v) => _basketPos = v.split(' ').first,
+          ),
+  );
   String _preferredFoot = '';
   String? _existingPhotoUrl;
 
@@ -3151,6 +3477,7 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
   @override
   void initState() {
     super.initState();
+    _detectSport();
     final e = widget.editing;
     if (e != null) {
       final full = e.name.trim().replaceAll(RegExp(r'\s+'), ' ');
@@ -3530,6 +3857,28 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
         }
       }
 
+      // Lisanstan eklemede seçilen aktif sezon takımına da eklenir.
+      if (widget.standalone &&
+          !isEditing &&
+          playerId.isNotEmpty &&
+          _rosterSeasonId != null &&
+          _rosterTeamId != null) {
+        await _teamService.upsertRosterEntry(
+          tournamentId: _rosterSeasonId!,
+          teamId: _rosterTeamId!,
+          playerPhone: playerId,
+          playerName: fullName,
+          jerseyNumber: number,
+        );
+        PlayerFormScreen.lastRosterNote =
+            'Futbolcu eklendi ve $_rosterTeamName kadrosuna alındı.';
+      }
+
+      // Basketbol mevkisi (kadro kaydından sonra: yetki kadroya bağlı).
+      if (_basket && playerId.isNotEmpty && _basketPos != _basketPosLoaded) {
+        await BasketballService.saveBasketPosition(playerId, _basketPos);
+      }
+
       // Fotoğraf değiştiyse ya da kaldırıldıysa eski dosyayı sil.
       final oldPhoto = (_existingPhotoUrl ?? '').trim();
       if (isEditing && oldPhoto.isNotEmpty && oldPhoto != finalPhotoUrl) {
@@ -3605,6 +3954,110 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
       _showError(text);
       setState(() => _saving = false);
     }
+  }
+
+  Widget _rosterSection() {
+    final has = _rosterTeamId != null;
+    return AdminFormSection(
+      title: 'Takıma Ekle (İsteğe Bağlı)',
+      child: AdminFieldGroup(
+        children: [
+          AdminSelectRow(
+            icon: Icons.shield_outlined,
+            label: 'Takım',
+            value: has ? '$_rosterTeamName · $_rosterSeasonLabel' : null,
+            placeholder: 'Seçilmedi',
+            onClear: () => setState(() {
+              _rosterSeasonId = null;
+              _rosterTeamId = null;
+              _rosterSeasonLabel = '';
+              _rosterTeamName = '';
+            }),
+            onTap: _saving ? null : _pickRosterTeam,
+          ),
+          if (has)
+            _textRow(
+              icon: Icons.numbers_rounded,
+              label: 'Forma No',
+              controller: _numberController,
+              keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(3),
+              ],
+              hint: 'Örn. 10',
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// Önce aktif sezon (turnuva · sezon), sonra o sezonun takımı.
+  Future<void> _pickRosterTeam() async {
+    final db = Supabase.instance.client;
+    List<(String, String)> seasons;
+    try {
+      final rows = await db
+          .from('seasons')
+          .select('id, name, subtitle, leagues(name)')
+          .eq('is_active', true)
+          .isFilter('deleted_at', null)
+          .order('name');
+      seasons = [
+        for (final r in rows)
+          (
+            '${r['id']}',
+            [
+              '${(r['leagues'] as Map?)?['name'] ?? ''}'.trim(),
+              ('${r['subtitle'] ?? ''}'.trim().isNotEmpty
+                      ? '${r['subtitle']}'
+                      : '${r['name'] ?? ''}')
+                  .trim(),
+            ].where((x) => x.isNotEmpty).join(' · '),
+          ),
+      ]..sort((a, b) => a.$2.compareTo(b.$2));
+    } catch (e) {
+      if (mounted) _showError(friendlyErrorText(e));
+      return;
+    }
+    if (!mounted) return;
+    final season = await showAdminOptionPicker<(String, String)>(
+      context: context,
+      title: 'Sezon',
+      items: seasons,
+      labelBuilder: (x) => x.$2,
+      emptyText: 'Aktif sezon yok.',
+    );
+    if (season == null || !mounted) return;
+    List<(String, String)> teams;
+    try {
+      final rows = await db
+          .from('season_teams')
+          .select('team_id, teams(name)')
+          .eq('season_id', season.$1);
+      teams = [
+        for (final r in rows)
+          ('${r['team_id']}', '${(r['teams'] as Map?)?['name'] ?? ''}'.trim()),
+      ]..sort((a, b) => a.$2.compareTo(b.$2));
+    } catch (e) {
+      if (mounted) _showError(friendlyErrorText(e));
+      return;
+    }
+    if (!mounted) return;
+    final team = await showAdminOptionPicker<(String, String)>(
+      context: context,
+      title: 'Takım',
+      items: teams,
+      labelBuilder: (x) => x.$2,
+      emptyText: 'Bu sezonda takım yok.',
+    );
+    if (team == null || !mounted) return;
+    setState(() {
+      _rosterSeasonId = season.$1;
+      _rosterSeasonLabel = season.$2;
+      _rosterTeamId = team.$1;
+      _rosterTeamName = team.$2;
+    });
   }
 
   Future<void> _pickOption({
@@ -3868,6 +4321,7 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
                         enabled: !_saving,
                         onSent: (v) => setState(() => _tcSent = v),
                       ),
+                    if (widget.standalone && !editing) _rosterSection(),
                   ],
                   // Takım bilgisi yalnızca kadrodan açılınca (lisansta takım yok).
                   // Takım sorumlusu Takım Yönetimi'nden seçilir.
@@ -3895,34 +4349,37 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
                       title: 'Özellik',
                       child: AdminFieldGroup(
                         children: [
-                          AdminSelectRow(
-                            icon: Icons.sports_soccer_outlined,
-                            label: 'Ana Mevki',
-                            value: valueOrNull(_mainPosition),
-                            placeholder: 'Seçilmedi',
-                            onClear: () => setState(() {
-                              _mainPosition = _unsetOption;
-                              _subPosition = _unsetOption;
-                            }),
-                            onTap: _saving
-                                ? null
-                                : () => _pickOption(
-                                    title: 'Ana Mevki',
-                                    items: _mainPositions,
-                                    selected: valueOrNull(_mainPosition),
-                                    onPicked: (v) {
-                                      _mainPosition = v;
-                                      // Yeni mevkinin ilk alt mevkisi otomatik seçilir.
-                                      final subs =
-                                          _subPositionsByMain[v] ??
-                                          const <String>[];
-                                      _subPosition = subs.isEmpty
-                                          ? ''
-                                          : subs.first;
-                                    },
-                                  ),
-                          ),
-                          if (_isMainPositionSelected &&
+                          if (_basket) _basketPosRow(),
+                          if (!_basket)
+                            AdminSelectRow(
+                              icon: Icons.sports_soccer_outlined,
+                              label: 'Ana Mevki',
+                              value: valueOrNull(_mainPosition),
+                              placeholder: 'Seçilmedi',
+                              onClear: () => setState(() {
+                                _mainPosition = _unsetOption;
+                                _subPosition = _unsetOption;
+                              }),
+                              onTap: _saving
+                                  ? null
+                                  : () => _pickOption(
+                                      title: 'Ana Mevki',
+                                      items: _mainPositions,
+                                      selected: valueOrNull(_mainPosition),
+                                      onPicked: (v) {
+                                        _mainPosition = v;
+                                        // Yeni mevkinin ilk alt mevkisi otomatik seçilir.
+                                        final subs =
+                                            _subPositionsByMain[v] ??
+                                            const <String>[];
+                                        _subPosition = subs.isEmpty
+                                            ? ''
+                                            : subs.first;
+                                      },
+                                    ),
+                            ),
+                          if (!_basket &&
+                              _isMainPositionSelected &&
                               (_subPositionsByMain[_mainPosition] ??
                                       const <String>[])
                                   .isNotEmpty)
@@ -3942,21 +4399,23 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
                                       onPicked: (v) => _subPosition = v,
                                     ),
                             ),
-                          AdminSelectRow(
-                            icon: Icons.directions_run_outlined,
-                            label: 'Kullandığı Ayak',
-                            value: valueOrNull(_preferredFoot),
-                            placeholder: 'Seçilmedi',
-                            onClear: () => setState(() => _preferredFoot = ''),
-                            onTap: _saving
-                                ? null
-                                : () => _pickOption(
-                                    title: 'Kullandığı Ayak',
-                                    items: _feet,
-                                    selected: valueOrNull(_preferredFoot),
-                                    onPicked: (v) => _preferredFoot = v,
-                                  ),
-                          ),
+                          if (!_basket)
+                            AdminSelectRow(
+                              icon: Icons.directions_run_outlined,
+                              label: 'Kullandığı Ayak',
+                              value: valueOrNull(_preferredFoot),
+                              placeholder: 'Seçilmedi',
+                              onClear: () =>
+                                  setState(() => _preferredFoot = ''),
+                              onTap: _saving
+                                  ? null
+                                  : () => _pickOption(
+                                      title: 'Kullandığı Ayak',
+                                      items: _feet,
+                                      selected: valueOrNull(_preferredFoot),
+                                      onPicked: (v) => _preferredFoot = v,
+                                    ),
+                            ),
                           _textRow(
                             icon: Icons.height_rounded,
                             label: 'Boy (cm)',
@@ -4337,12 +4796,25 @@ class _FootballerLicenseScreenState extends State<FootballerLicenseScreen> {
   }
 
   Future<void> _openPlayerForm({PlayerModel? editing}) async {
-    await showPlayerFormPopup(
+    final saved = await showPlayerFormPopup(
       context,
       PlayerFormScreen(standalone: true, editing: editing),
     );
+    if (!mounted) return;
+    if (saved == true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            editing != null
+                ? 'Futbolcu güncellendi.'
+                : (PlayerFormScreen.lastRosterNote ?? 'Futbolcu eklendi.'),
+          ),
+        ),
+      );
+    }
+    PlayerFormScreen.lastRosterNote = null;
     // Liste sunucudan geliyor: ekleme / düzenleme sonrası yenilenir.
-    if (mounted) _reload();
+    _reload();
   }
 
   Future<void> _openPlayerCard(PlayerModel p) {
@@ -4587,7 +5059,8 @@ class _FootballerLicenseScreenState extends State<FootballerLicenseScreen> {
     final r = await Supabase.instance.client.rpc(
       'license_list',
       params: {
-        'p_filter': filter,
+        // Sunucunun varsayılanı 'in' (eski sürümler); yeni varsayılan Tümü.
+        'p_filter': {'roster': 'all', ...filter},
         'p_q': _q.trim(),
         'p_offset': offset,
         'p_limit': limit,
@@ -4687,7 +5160,7 @@ class _FootballerLicenseScreenState extends State<FootballerLicenseScreen> {
         key: 'roster',
         label: 'Kadro durumu',
         options: [('all', 'Tümü'), ('in', 'Kadroda'), ('free', 'Boşta')],
-        defaultValue: 'in',
+        defaultValue: 'all',
         hint: 'Boşta: hiçbir etkin turnuva kadrosunda olmayan oyuncu.',
       ),
       if (ids.length > 1)
@@ -4771,7 +5244,12 @@ class _FootballerLicenseScreenState extends State<FootballerLicenseScreen> {
         itemBuilder: (context, i) {
           if (missing > 0 && i == 0) {
             return Padding(
-              padding: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.fromLTRB(
+                kAppListSidePad,
+                0,
+                kAppListSidePad,
+                10,
+              ),
               child: ConsentSummaryBanner.counts(
                 missing: missing,
                 noAccount: noAccount,
@@ -4780,7 +5258,12 @@ class _FootballerLicenseScreenState extends State<FootballerLicenseScreen> {
           }
           if (i == head - 1) {
             return Padding(
-              padding: const EdgeInsets.only(bottom: 10),
+              padding: const EdgeInsets.fromLTRB(
+                kAppListSidePad,
+                0,
+                kAppListSidePad,
+                6,
+              ),
               child: ListFilterBar(
                 title: 'Futbolcuları filtrele',
                 unit: 'futbolcu',
@@ -4885,12 +5368,15 @@ class _FootballerLicenseScreenState extends State<FootballerLicenseScreen> {
           children: [
             SafeArea(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                padding: const EdgeInsets.only(top: 10),
                 child: Column(
                   children: [
                     if (_searchOpen) ...[
-                      SizedBox(
+                      Container(
                         height: 44,
+                        margin: const EdgeInsets.symmetric(
+                          horizontal: kAppListSidePad,
+                        ),
                         child: TextField(
                           controller: _searchController,
                           focusNode: _searchFocus,
@@ -4954,109 +5440,101 @@ class _FootballerLicenseScreenState extends State<FootballerLicenseScreen> {
   }) {
     final accent = kAdminAccent;
     final photo = _normalizeUrl((p.photoUrl ?? '').trim());
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.3),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: () => _openPlayerCard(p),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 42,
-                height: 42,
-                child: photo.isNotEmpty
-                    ? WebSafeImage(
-                        url: photo,
-                        width: 42,
-                        height: 42,
-                        isCircle: true,
-                        fit: BoxFit.cover,
-                        fallbackIconSize: 18,
-                      )
-                    : CircleAvatar(
-                        backgroundColor: accent.withValues(alpha: 0.12),
-                        child: Icon(Icons.person, size: 20, color: accent),
+    return AppListBlock(
+      onTap: () => _openPlayerCard(p),
+      padding: const EdgeInsets.fromLTRB(kAppListSidePad, 10, 8, 10),
+      child: Padding(
+        padding: EdgeInsets.zero,
+        child: Row(
+          children: [
+            SizedBox(
+              width: 42,
+              height: 42,
+              child: photo.isNotEmpty
+                  ? WebSafeImage(
+                      url: photo,
+                      width: 42,
+                      height: 42,
+                      isCircle: true,
+                      fit: BoxFit.cover,
+                      fallbackIconSize: 18,
+                    )
+                  : CircleAvatar(
+                      backgroundColor: accent.withValues(alpha: 0.12),
+                      child: Icon(Icons.person, size: 20, color: accent),
+                    ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          p.name.trim().isEmpty ? p.id : p.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                          ),
+                        ),
                       ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Flexible(
-                          child: Text(
-                            p.name.trim().isEmpty ? p.id : p.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
+                      VerifiedBadgeFor(playerId: p.id, size: 16, leading: 4),
+                      if (consent != null && !consent.complete) ...[
+                        const SizedBox(width: 6),
+                        ConsentChip(status: consent),
+                      ],
+                      if (free) ...[
+                        const SizedBox(width: 6),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF22304A),
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: const Text(
+                            'Boşta',
+                            style: TextStyle(
+                              color: Color(0xFFCBD5E1),
+                              fontSize: 11,
                               fontWeight: FontWeight.w700,
-                              fontSize: 15,
                             ),
                           ),
                         ),
-                        VerifiedBadgeFor(playerId: p.id, size: 16, leading: 4),
-                        if (consent != null && !consent.complete) ...[
-                          const SizedBox(width: 6),
-                          ConsentChip(status: consent),
-                        ],
-                        if (free) ...[
-                          const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF22304A),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: const Text(
-                              'Boşta',
-                              style: TextStyle(
-                                color: Color(0xFFCBD5E1),
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ],
                       ],
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    _positionsBirthLine(p),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Color(0xFF94A3B8),
+                      fontSize: 12,
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      _positionsBirthLine(p),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Color(0xFF94A3B8),
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
-              // Futbolcu bilgilerini yalnız admin düzenler.
-              if (AppSession.of(context).value.isAdmin) ...[
-                const SizedBox(width: 8),
-                _SmallActionButton(
-                  icon: Icons.edit_outlined,
-                  tooltip: 'Düzenle',
-                  color: Colors.white70,
-                  onTap: () => _openPlayerForm(editing: p),
-                ),
-              ],
+            ),
+            // Futbolcu bilgilerini yalnız admin düzenler.
+            if (AppSession.of(context).value.isAdmin) ...[
+              const SizedBox(width: 8),
+              _SmallActionButton(
+                icon: Icons.edit_outlined,
+                tooltip: 'Düzenle',
+                color: Colors.white70,
+                onTap: () => _openPlayerForm(editing: p),
+              ),
             ],
-          ),
+          ],
         ),
       ),
     );
@@ -5096,6 +5574,19 @@ String _positionGroup(PlayerModel p) {
     return 'Orta Saha';
   }
   return _unknownPosition;
+}
+
+/// Basketbol: mevki grubu yok; tek "Kadro" bölümü, forma numarasına göre.
+List<MapEntry<String, List<PlayerModel>>> _jerseySection(
+  List<PlayerModel> players,
+) {
+  int no(PlayerModel p) => int.tryParse((p.number ?? '').trim()) ?? 1000;
+  final list = [...players]
+    ..sort((a, b) {
+      final c = no(a).compareTo(no(b));
+      return c != 0 ? c : a.name.compareTo(b.name);
+    });
+  return [MapEntry('Kadro', list)];
 }
 
 /// Mevkiye göre bölümler; bölüm içinde forma numarası olanlar önce.
@@ -5172,17 +5663,10 @@ class _SquadSection extends StatelessWidget {
               ],
             ),
           ),
-          Container(
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(
-              color: _squadCard.withValues(alpha: 0.94),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
-            ),
-            child: Material(
-              type: MaterialType.transparency,
-              child: Column(children: children),
-            ),
+          // Liste standardı: bölüm kart çerçevesiz; satırlar ince çizgili.
+          Material(
+            type: MaterialType.transparency,
+            child: Column(children: children),
           ),
         ],
       ),
@@ -5206,7 +5690,22 @@ class _SquadSummaryCard extends StatelessWidget {
     this.secondColor,
     this.onShare,
     this.followTeamId,
+    this.adoption,
+    this.onAdoptionTap,
+    this.verified,
+    this.onVerifiedTap,
   });
+
+  /// Kadronun uygulama katılımı (yalnız yetkililere gelir); null ise şerit
+  /// yok.
+  final TeamAdoption? adoption;
+  final VoidCallback? onAdoptionTap;
+
+  /// Kimliği onaylı oyuncular (kimlik okutma açıkken; yoksa şerit yok).
+  final Future<Set<String>>? verified;
+
+  /// Kimlik şeridine dokununca: onaylı / onaysız listesi.
+  final VoidCallback? onVerifiedTap;
 
   /// Takip yıldızı (Takip Listem); kendi takımında null.
   final String? followTeamId;
@@ -5341,33 +5840,15 @@ class _SquadSummaryCard extends StatelessWidget {
                     width: 76,
                     child: Align(
                       alignment: Alignment.centerLeft,
-                      child: seasonLabel == null
+                      // Sezon bilgisi banda taşındı; yerinde takip yıldızı.
+                      child: followTeamId == null
                           ? null
-                          : FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: _pill(
-                                onTap: onPickSeason,
-                                tooltip: 'Sezon seç',
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      seasonLabel!,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                    if (onPickSeason != null)
-                                      Icon(
-                                        Icons.expand_more_rounded,
-                                        size: 17,
-                                        color: _squadAccent,
-                                      ),
-                                  ],
-                                ),
-                              ),
+                          : FollowStar(
+                              kind: FollowKind.team,
+                              id: followTeamId!,
+                              dense: true,
+                              size: 24,
+                              idleColor: Colors.white,
                             ),
                     ),
                   ),
@@ -5410,14 +5891,6 @@ class _SquadSummaryCard extends StatelessWidget {
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (followTeamId != null)
-                            FollowStar(
-                              kind: FollowKind.team,
-                              id: followTeamId!,
-                              dense: true,
-                              size: 24,
-                              idleColor: Colors.white,
-                            ),
                           if (onShare != null)
                             _pill(
                               onTap: onShare,
@@ -5470,6 +5943,24 @@ class _SquadSummaryCard extends StatelessWidget {
                 ],
               ),
             ),
+            if (adoption != null)
+              TeamAdoptionStrip(data: adoption!, onTap: onAdoptionTap),
+            if (verified != null)
+              FutureBuilder<Set<String>>(
+                future: verified,
+                builder: (context, snap) {
+                  final set = snap.data;
+                  if (set == null) return const SizedBox.shrink();
+                  return RatioStrip(
+                    icon: Icons.verified_rounded,
+                    label: 'Kimlik onaylı ',
+                    done: players.where((p) => set.contains(p.id)).length,
+                    total: players.length,
+                    color: kVerifiedBlue,
+                    onTap: onVerifiedTap,
+                  );
+                },
+              ),
             Material(
               color: const Color(0xFF0F172A).withValues(alpha: 0.55),
               child: InkWell(
@@ -6152,6 +6643,50 @@ class _BlinkingIconState extends State<_BlinkingIcon>
     return FadeTransition(
       opacity: Tween<double>(begin: 0.25, end: 1).animate(_c),
       child: Icon(widget.icon, size: 21, color: widget.color),
+    );
+  }
+}
+
+/// Takım sayfası bandında sezon: birden çok sezon varsa ▾ ile seçilir.
+class _BandSeason extends StatelessWidget {
+  const _BandSeason({required this.label, this.onTap});
+
+  final String label;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              decoration: TextDecoration.none,
+            ),
+          ),
+        ),
+        if (onTap != null)
+          const Icon(Icons.expand_more_rounded, color: Colors.white, size: 22),
+      ],
+    );
+    if (onTap == null) return text;
+    return Material(
+      type: MaterialType.transparency,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          child: text,
+        ),
+      ),
     );
   }
 }

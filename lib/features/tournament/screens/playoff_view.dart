@@ -16,6 +16,7 @@ import '../../team/models/team.dart';
 import '../../team/utils/standings.dart';
 import '../models/league_format.dart';
 import '../../../core/utils/string_utils.dart';
+import 'package:football_tournament/core/utils/db_error_text.dart';
 
 /// Oluşturulmuş kupa eşleşmeleri (`cup_brackets`).
 class CupBracket {
@@ -1011,7 +1012,7 @@ class _PlayoffViewState extends State<PlayoffView> {
     } on PostgrestException catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Hata: $e')));
+      messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

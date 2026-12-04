@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Takım daveti · Lig Masası</title>
+<meta property="og:title" content="Lig Masası · Takım daveti">
+<meta property="og:description" content="Takımın seni kadrosuna davet ediyor. Uygulamayı indir, futbolcu olarak kaydol; kadroya otomatik eklenirsin.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Lig Masası">
+<meta property="og:image" content="https://ligmasasi.com/og-davet.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+:root{--bg:#0f172a;--card:#1e293b;--text:#e2e8f0;--muted:#94a3b8;--accent:#10b981;--line:#334155}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+header{background:linear-gradient(90deg,#064e3b,#10b981,#064e3b);padding:12px 16px;border-bottom:1.5px solid #fff}
+header a{display:flex;align-items:center;gap:12px;color:#fff;text-decoration:none;font-weight:800;letter-spacing:1.5px;font-style:italic;font-size:18px}
+header img{width:40px;height:40px}
+main{max-width:560px;margin:0 auto;padding:18px 16px 40px;display:flex;flex-direction:column;gap:14px}
+.league{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px;font-weight:800;letter-spacing:1px;text-transform:uppercase}
+.league img{width:28px;height:28px;object-fit:contain}
+.pp{display:flex;align-items:center;gap:14px}
+.av{width:64px;height:64px;border-radius:50%;flex:none;display:grid;place-items:center;font-weight:900;font-size:22px;color:#0f172a;background:radial-gradient(circle at 35% 30%,#fbbf24,#b45309)}
+.pp h1{margin:0;font-size:26px;line-height:1.1;font-weight:900;letter-spacing:.3px}
+.pp .sub{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:14px;margin-top:4px}
+.pp .sub img{width:22px;height:22px;object-fit:contain}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px 4px;text-align:center}
+.tile b{display:block;font-size:26px;line-height:1;font-weight:900}
+.tile span{display:block;font-size:11.5px;color:var(--muted);margin-top:4px;line-height:1.2}
+.goal{display:block;text-decoration:none;color:#fff;border-radius:16px;overflow:hidden;background:var(--card);border:1px solid var(--line)}
+.shot{position:relative;aspect-ratio:16/9;background:linear-gradient(180deg,transparent 45%,rgba(2,6,23,.78)),repeating-linear-gradient(90deg,#1b6b3a 0 34px,#18803f 34px 68px)}
+.shot::before{content:"";position:absolute;left:50%;top:-34%;width:130px;height:130px;border:2px solid rgba(255,255,255,.3);border-radius:50%;transform:translateX(-50%)}
+.shot::after{content:"";position:absolute;left:50%;top:0;bottom:0;border-left:2px solid rgba(255,255,255,.28)}
+.play{position:absolute;left:50%;top:44%;width:60px;height:60px;border-radius:50%;background:rgba(0,0,0,.55);transform:translate(-50%,-50%);box-shadow:0 0 0 2.5px rgba(255,255,255,.85);z-index:1}
+.play::after{content:"";position:absolute;left:23px;top:17px;border-left:20px solid #fff;border-top:13px solid transparent;border-bottom:13px solid transparent}
+.chip{position:absolute;left:12px;bottom:12px;z-index:1;background:var(--accent);color:#fff;font-weight:900;font-size:13px;letter-spacing:1px;border-radius:7px;padding:3px 9px}
+.cnt{position:absolute;right:12px;bottom:12px;z-index:1;font-size:12.5px;font-weight:700;color:#e2e8f0}
+.gcap{padding:10px 14px 12px}
+.gcap b{display:block;font-size:15px}
+.gcap span{display:block;font-size:13px;color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px}
+.card h2{font-size:17px;margin:0 0 4px}
+.card .sub{color:var(--muted);font-size:14px;margin:0 0 12px}
+.btns{display:flex;gap:10px;flex-wrap:wrap}
+.btn{flex:1 1 140px;display:flex;align-items:center;justify-content:center;gap:8px;padding:12px;border-radius:12px;background:#000;border:1.5px solid #fff3;color:#fff;font-weight:700;font-size:15px;text-decoration:none}
+.btn svg{width:20px;height:20px;fill:#fff}
+.open{display:block;text-align:center;margin-top:10px;padding:13px;border-radius:12px;background:var(--accent);color:#fff;font-weight:800;text-decoration:none}
+.msg{text-align:center;padding:28px 18px;color:var(--muted)}
+.team{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
+.team img{width:88px;height:88px;object-fit:contain}
+.team h1{margin:0;font-size:24px;line-height:1.15;font-weight:900}
+.steps{margin:0;padding-left:20px;color:var(--muted);font-size:14px}
+.steps li{margin:4px 0}
+</style>
+</head>
+<body>
+<header><a href="/indir"><img src="/logo-lm.png" alt="">LİG MASASI</a></header>
+<main>
+  <div id="box"><div class="card msg">Yükleniyor…</div></div>
+  <div class="card" id="cta">
+    <h2>Kaydını uygulamadan tamamla</h2>
+    <ol class="steps">
+      <li>Uygulamayı indir.</li>
+      <li>Kayıt Ol › Futbolcu Profili; kimliğini okut ya da kimlik bilgilerini gir.</li>
+      <li><b style="color:#fff">Davetin geldiği telefon numarasıyla</b> kaydol; kadroya otomatik eklenirsin.</li>
+    </ol>
+    <div style="height:12px"></div>
+    <div class="btns">
+      <a class="btn" href="https://apps.apple.com/tr/app/lig-masas%C4%B1/id6820082632">
+        <svg viewBox="0 0 24 24"><path d="M16.37 12.6c-.02-2.3 1.88-3.4 1.96-3.46-1.07-1.56-2.73-1.78-3.32-1.8-1.41-.14-2.76.83-3.48.83-.72 0-1.82-.81-3-.79-1.54.02-2.96.9-3.76 2.27-1.6 2.78-.41 6.9 1.15 9.16.76 1.1 1.67 2.34 2.86 2.3 1.15-.05 1.58-.74 2.97-.74 1.38 0 1.77.74 2.98.72 1.23-.02 2.01-1.12 2.76-2.23.87-1.28 1.23-2.52 1.25-2.58-.03-.01-2.4-.92-2.42-3.66zM14.1 5.86c.63-.77 1.06-1.83.94-2.89-.91.04-2.02.61-2.67 1.37-.58.67-1.09 1.76-.96 2.8 1.02.08 2.06-.52 2.69-1.28z"/></svg>
+        App Store
+      </a>
+      <a class="btn" href="https://play.google.com/store/apps/details?id=com.ligmasasi.app">
+        <svg viewBox="0 0 24 24"><path d="M3.6 1.8 13.4 12l-9.8 10.2c-.36-.2-.6-.6-.6-1.1V2.9c0-.5.24-.9.6-1.1zm11 11.4 2.6 2.7-11.5 6.6 8.9-9.3zm0-2.4L5.7 1.5l11.5 6.6-2.6 2.7zm3.9-1.9 3 1.7c.8.5.8 1.6 0 2.1l-3 1.7L15.7 12l2.8-2.9z"/></svg>
+        Google Play
+      </a>
+    </div>
+    <a id="open" class="open" href="/indir">Uygulamada Aç</a>
+    <p class="sub" style="margin:10px 0 0;font-size:12.5px">Kayıt yalnız uygulamadan yapılır.</p>
+  </div>
+</main>
+<script>
+(function () {
+  var URL_ = 'https://qxdjebzszikeslobrozf.supabase.co/rest/v1/';
+  var KEY = '__SUPABASE_ANON_KEY__';
+  var INDIR = 'https://ligmasasi.com/indir';
+  var ua = navigator.userAgent || '';
+  var isAndroid = /Android/i.test(ua);
+  var isIOS = /iPhone|iPad|iPod/i.test(ua);
+  var m = location.pathname.match(/\/davet\/([A-Za-z0-9]{6,12})/);
+  var code = m ? m[1].toUpperCase() : '';
+  var box = document.getElementById('box');
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c];
+    });
+  }
+
+  // "Uygulamada Aç": yüklüyse ligmasasi://davet/<kod> (kayıt ya da katılım);
+  // değilse indirme sayfası.
+  var open = document.getElementById('open');
+  function appHref() {
+    if (isAndroid) {
+      return 'intent://davet/' + code + '#Intent;scheme=ligmasasi;package=com.ligmasasi.app;' +
+        'S.browser_fallback_url=' + encodeURIComponent(INDIR) + ';end';
+    }
+    return 'ligmasasi://davet/' + code;
+  }
+  if (isAndroid || isIOS) {
+    open.href = appHref();
+    if (isIOS) {
+      open.addEventListener('click', function () {
+        var t = setTimeout(function () { if (!document.hidden) location.href = INDIR; }, 1500);
+        document.addEventListener('visibilitychange', function () { if (document.hidden) clearTimeout(t); });
+      });
+    }
+  } else {
+    open.hidden = true;
+  }
+
+  function msg(t) {
+    box.innerHTML = '<div class="card msg">' + t + '</div>';
+  }
+  if (!code) return msg('Bu davet bulunamadı. Bağlantıyı gönderen takım sorumlusundan yenisini isteyebilirsin.');
+
+  fetch(URL_ + 'rpc/team_invite_info', {
+    method: 'POST',
+    headers: {'apikey': KEY, 'Authorization': 'Bearer ' + KEY, 'Content-Type': 'application/json'},
+    body: JSON.stringify({p_code: code})
+  }).then(function (r) { return r.json(); }).then(function (d) {
+    if (!d || !d.team_name) {
+      return msg('Bu davet bulunamadı. Bağlantıyı gönderen takım sorumlusundan yenisini isteyebilirsin.');
+    }
+    var season = [d.season_name, d.season_subtitle].filter(function (x) { return x; });
+    if (season.length === 2 && String(season[0]).slice(-String(season[1]).length) === season[1]) season.pop();
+    var logo = d.team_logo ? '<img src="' + esc(d.team_logo) + '" alt="">' : '';
+    var note = '';
+    if (d.status === 'joined') note = '<p class="sub" style="color:#10b981;margin:6px 0 0">Bu davet kabul edildi.</p>';
+    else if (d.status === 'awaiting') note = '<p class="sub" style="margin:6px 0 0">Kayıt tamam; kadroya ekleme turnuva onayını bekliyor.</p>';
+    else if (d.status === 'expired' || d.status === 'revoked' || d.status === 'blocked')
+      note = '<p class="sub" style="margin:6px 0 0">Bu davet artık geçerli değil. Takım sorumlusundan yeni davet isteyebilirsin.</p>';
+    box.innerHTML = '<div class="card team">' + logo +
+      '<h1>' + esc(d.team_name) + ' seni kadrosuna davet ediyor</h1>' +
+      '<div class="league">' + esc(d.league_name || '') + (season.length ? ' · ' + esc(season.join(' · ')) : '') + '</div>' +
+      note + '</div>';
+    if (d.status !== 'pending') document.getElementById('cta').hidden = true;
+  }).catch(function () {
+    msg('Davet yüklenemedi. Biraz sonra tekrar dene.');
+  });
+})();
+</script>
+</body>
+</html>

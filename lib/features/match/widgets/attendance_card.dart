@@ -8,6 +8,10 @@ import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../models/match.dart';
 
+/// Cevap renkleri turnuva temasından bağımsız: geliyor yeşil, gelemiyor
+/// kırmızı (kAdminDanger).
+const _kYes = Color(0xFF22C55E);
+
 /// Kişisel bağlantı sayfası (web/katilim.html).
 const _linkBase = 'https://ligmasasi.com/katilim';
 
@@ -37,6 +41,9 @@ class _AttendanceCardState extends State<AttendanceCard> {
   final _sb = Supabase.instance.client;
   _Summary? _s;
   bool _busy = false;
+
+  /// Cevap verilmişse Geliyorum / Gelemiyorum gizlidir; "Değiştir" açar.
+  bool _changing = false;
 
   /// Yanıt verdiyse kart küçük satıra iner; dokununca açılır.
   bool _expanded = false;
@@ -87,7 +94,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
   );
 
   Widget _compact(_Summary s, bool yes) {
-    final c = yes ? kAdminAccent : kAdminDanger;
+    final c = yes ? _kYes : kAdminDanger;
     final going = s.players.where((p) => p.status == 'yes').length;
     final not = s.players.where((p) => p.status == 'no').length;
     return Padding(
@@ -159,6 +166,12 @@ class _AttendanceCardState extends State<AttendanceCard> {
     );
   }
 
+  /// Kendi cevabı: kaydedilince seçenekler yeniden gizlenir.
+  Future<void> _answer(String playerId, String status) async {
+    await _set(playerId, status);
+    if (mounted) setState(() => _changing = false);
+  }
+
   Future<void> _set(String playerId, String? status) => _run(() async {
     await _sb.rpc(
       'attendance_set',
@@ -186,16 +199,36 @@ class _AttendanceCardState extends State<AttendanceCard> {
     return '${widget.teamName} – ${widget.rivalName}${w.isEmpty ? '' : '\n$w'}';
   }
 
+  /// Gruba son durum: gelenler, gelemeyenler, cevap vermeyenler (adlarıyla)
+  /// ve cevap vermeyenler için sorgu bağlantısı.
   Future<void> _shareGroup() async {
-    await SharePlus.instance.share(
-      ShareParams(
-        text:
-            '⚽ Katılım Durum Sorgulama\n${_matchLine()}\n\n'
-            'Katılım durumunu bildir: $_linkBase/mac?m=${widget.match.id}\n'
-            '(Uygulama yüklüyse uygulamada açılır; değilse ilk seferde sana '
-            'özel gönderilen bağlantıyı aç.)',
-      ),
-    );
+    final players = _s?.players ?? const <_Player>[];
+    List<String> names(bool Function(_Player) f) {
+      final l = [
+        for (final p in players)
+          if (f(p) && p.name.trim().isNotEmpty) p.name.trim(),
+      ];
+      l.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+      return l;
+    }
+
+    final yes = names((p) => p.status == 'yes');
+    final no = names((p) => p.status == 'no');
+    final none = names((p) => p.status != 'yes' && p.status != 'no');
+    String line(String icon, String label, List<String> l) =>
+        '$icon $label (${l.length})${l.isEmpty ? '' : ': ${l.join(', ')}'}';
+    final link = '$_linkBase/mac?m=${widget.match.id}';
+    final text = [
+      '⚽ ${_matchLine().replaceAll('\n', ' · ')}',
+      line('✅', 'Geliyor', yes),
+      line('❌', 'Gelemiyor', no),
+      if (none.isNotEmpty) line('⏳', 'Cevap vermedi', none),
+      '',
+      none.isNotEmpty
+          ? 'Cevap vermeyenler buradan bildirsin: $link'
+          : 'Cevabını değiştirmek isteyen: $link',
+    ].join('\n');
+    await SharePlus.instance.share(ShareParams(text: text));
   }
 
   Future<void> _sendPersonal(_Player p) async {
@@ -337,16 +370,20 @@ class _AttendanceCardState extends State<AttendanceCard> {
         _title(closed: s.closed),
         const SizedBox(height: 10),
         _Counts(summary: s),
-        if (canAnswer) ...[
+        if (canAnswer && me.status != null && !_changing) ...[
+          const SizedBox(height: 12),
+          _answered(me.status == 'yes'),
+        ],
+        if (canAnswer && (me.status == null || _changing)) ...[
           const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
                 child: _choice(
                   'Geliyorum',
-                  kAdminAccent,
+                  _kYes,
                   me.status == 'yes',
-                  () => _set(me.id, 'yes'),
+                  () => _answer(me.id, 'yes'),
                 ),
               ),
               const SizedBox(width: 8),
@@ -355,7 +392,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
                   'Gelemiyorum',
                   kAdminDanger,
                   me.status == 'no',
-                  () => _set(me.id, 'no'),
+                  () => _answer(me.id, 'no'),
                 ),
               ),
             ],
@@ -377,6 +414,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
                 child: _button(
                   label: 'Gruba paylaş',
                   icon: Icons.share_outlined,
+                  filled: true,
                   onTap: _shareGroup,
                 ),
               ),
@@ -388,10 +426,87 @@ class _AttendanceCardState extends State<AttendanceCard> {
           _button(
             label: 'Sorguyu sonlandır',
             icon: Icons.stop_circle_outlined,
+            neutral: true,
             onTap: _toggleClosed,
           ),
         ],
       ],
+    );
+  }
+
+  /// Verilen cevap: renkli şerit, içinde Değiştir.
+  Widget _answered(bool yes) {
+    final c = yes ? _kYes : kAdminDanger;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+      decoration: BoxDecoration(
+        color: c.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: c, width: 1.5),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(color: c, shape: BoxShape.circle),
+            child: Icon(
+              yes ? Icons.check_rounded : Icons.close_rounded,
+              size: 19,
+              color: yes ? const Color(0xFF052E16) : Colors.white,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  yes ? 'Geliyorsun' : 'Gelemiyorsun',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                Text(
+                  'Cevabın kaydedildi',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: yes
+                        ? const Color(0xFFA7F3D0)
+                        : const Color(0xFFFECACA),
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            height: 36,
+            child: OutlinedButton.icon(
+              onPressed: _busy ? null : () => setState(() => _changing = true),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.white,
+                side: const BorderSide(color: Colors.white38, width: 1.5),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              icon: const Icon(Icons.edit_rounded, size: 16),
+              label: const Text(
+                'Değiştir',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -477,7 +592,9 @@ class _AttendanceCardState extends State<AttendanceCard> {
     required IconData icon,
     required VoidCallback onTap,
     bool filled = false,
+    bool neutral = false,
   }) {
+    final fg = neutral ? Colors.white70 : kAdminAccent;
     return SizedBox(
       height: 40,
       child: filled
@@ -491,27 +608,42 @@ class _AttendanceCardState extends State<AttendanceCard> {
                 ),
               ),
               icon: Icon(icon, size: 18),
-              label: Text(
-                label,
-                style: const TextStyle(fontWeight: FontWeight.w800),
+              label: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
               ),
             )
-          : OutlinedButton.icon(
+          : OutlinedButton(
               onPressed: _busy ? null : onTap,
               style: OutlinedButton.styleFrom(
-                foregroundColor: kAdminAccent,
-                side: BorderSide(color: kAdminAccent.withValues(alpha: 0.5)),
+                foregroundColor: fg,
+                side: BorderSide(
+                  color: neutral
+                      ? Colors.white24
+                      : kAdminAccent.withValues(alpha: 0.5),
+                ),
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(10),
                 ),
               ),
-              icon: Icon(icon, size: 17),
-              label: FittedBox(
+              child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(
-                  label,
-                  style: const TextStyle(fontWeight: FontWeight.w800),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 17),
+                    const SizedBox(width: 6),
+                    Text(
+                      label,
+                      maxLines: 1,
+                      style: const TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -547,7 +679,7 @@ class _Counts extends StatelessWidget {
     );
     return Row(
       children: [
-        item('$yes', 'Geliyor', kAdminAccent),
+        item('$yes', 'Geliyor', _kYes),
         item('$no', 'Gelemiyor', kAdminDanger),
         item('$none', 'Cevapsız', Colors.white70),
       ],
@@ -604,7 +736,7 @@ class _AttendanceList extends StatelessWidget {
   Widget build(BuildContext context) {
     final manage = summary.canManage;
     final groups = [
-      ('Geliyor', kAdminAccent, 'yes'),
+      ('Geliyor', _kYes, 'yes'),
       ('Gelemiyor', kAdminDanger, 'no'),
       ('Cevapsız', Colors.white70, null),
     ];
@@ -727,7 +859,7 @@ class _AttendanceList extends StatelessWidget {
               ),
             ),
             if (summary.canManage) ...[
-              _mark(p, 'yes', Icons.check_rounded, kAdminAccent, 'Geliyor'),
+              _mark(p, 'yes', Icons.check_rounded, _kYes, 'Geliyor'),
               _mark(p, 'no', Icons.close_rounded, kAdminDanger, 'Gelemiyor'),
             ],
             if (summary.canManage)

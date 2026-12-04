@@ -23,9 +23,11 @@ import '../../../core/utils/team_name.dart';
 import '../../../core/services/service_locator.dart';
 import '../../match/services/supabase/supabase_match_service.dart';
 import '../../match/utils/match_clock.dart';
+import '../../match/utils/match_flow.dart';
 import '../../match/utils/season_match_settings.dart';
 import '../../match/widgets/minute_input_dialog.dart';
 import '../../../core/widgets/admin_page.dart';
+import '../../../core/widgets/team_crest.dart';
 import '../../../core/services/app_accent.dart';
 import '../../../core/utils/string_utils.dart';
 
@@ -2194,6 +2196,10 @@ class _PlayerToken extends StatelessWidget {
           );
   }
 }
+
+/// Kadro sahasının çizimi; başka ekranlar da aynı sahayı kullanır
+/// (profesyonel maç detayı).
+class FullPitchPainter extends _FullPitchPainter {}
 
 class _FullPitchPainter extends CustomPainter {
   @override

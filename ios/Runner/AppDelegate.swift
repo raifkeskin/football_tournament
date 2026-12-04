@@ -125,6 +125,13 @@ enum InstagramShare {
       switch call.method {
       case "isInstalled":
         result(canOpen("instagram://app"))
+      case "shareMany":
+        guard let args = call.arguments as? [String: Any],
+              let list = args["images"] as? [FlutterStandardTypedData], !list.isEmpty else {
+          result(FlutterError(code: "args", message: "Görsel yok", details: nil))
+          return
+        }
+        shareMany(list.map { $0.data }, result: result)
       case "share":
         guard let args = call.arguments as? [String: Any],
               let bytes = args["bytes"] as? FlutterStandardTypedData else {
@@ -150,6 +157,59 @@ enum InstagramShare {
         result(FlutterMethodNotImplemented)
       }
     }
+  }
+
+  /// Çoklu gönderi (afiş + maç fotoğrafları): iOS'ta Instagram'a doğrudan
+  /// çoklu görsel verilemiyor. Hepsi Fotoğraflar'a kaydedilir, Instagram ilk
+  /// görselle (afiş) açılır; kalanlar en son kaydedilenler olarak çoklu
+  /// seçimde hazır. İzin yoksa paylaşım menüsü.
+  private static func shareMany(_ items: [Data], result: @escaping FlutterResult) {
+    let images = items.prefix(10).compactMap { UIImage(data: $0) }
+    guard !images.isEmpty else {
+      result("none")
+      return
+    }
+    PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+      guard status == .authorized || status == .limited else {
+        DispatchQueue.main.async { result(shareSheet(images) ? "sheet" : "none") }
+        return
+      }
+      var ids: [String] = []
+      PHPhotoLibrary.shared().performChanges({
+        // Sondan başa kaydedilir: galeride en yeni (en üstte) afiş olur.
+        for image in images.reversed() {
+          if let id = PHAssetChangeRequest.creationRequestForAsset(from: image)
+            .placeholderForCreatedAsset?.localIdentifier {
+            ids.append(id)
+          }
+        }
+      }) { ok, _ in
+        DispatchQueue.main.async {
+          if ok, let first = ids.last,
+             let url = URL(string: "instagram://library?LocalIdentifier=\(first)"),
+             UIApplication.shared.canOpenURL(url) {
+            UIApplication.shared.open(url)
+            result("gallery")
+          } else {
+            result(shareSheet(images) ? "sheet" : "none")
+          }
+        }
+      }
+    }
+  }
+
+  private static func shareSheet(_ images: [UIImage]) -> Bool {
+    let root = UIApplication.shared.connectedScenes
+      .compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }
+      .first
+    guard var top = root else { return false }
+    while let presented = top.presentedViewController { top = presented }
+    let sheet = UIActivityViewController(activityItems: images, applicationActivities: nil)
+    sheet.popoverPresentationController?.sourceView = top.view
+    sheet.popoverPresentationController?.sourceRect = CGRect(
+      x: top.view.bounds.midX, y: top.view.bounds.midY, width: 0, height: 0)
+    top.present(sheet, animated: true)
+    return true
   }
 
   private static func canOpen(_ s: String) -> Bool {
