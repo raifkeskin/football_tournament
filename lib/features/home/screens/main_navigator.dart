@@ -22,6 +22,7 @@ import '../../notifications/notification_settings_screen.dart';
 import '../../team/screens/standings_list_screen.dart';
 import 'home_screen.dart';
 import '../../player/screens/profile_screen.dart';
+import '../../player/widgets/player_card.dart';
 import '../../../core/widgets/app_name_band.dart';
 import '../../../core/widgets/notification_bell.dart';
 import '../../../core/services/notification_center.dart';
@@ -1124,6 +1125,24 @@ class _MenuDrawer extends StatelessWidget {
                             } else {
                               TournamentTeamsScreen.open(ctx, theme.leagueId);
                             }
+                          },
+                        ),
+                      // İstatistiklerim: futbolcu profili eşleşmiş kişide
+                      // kendi oyuncu kartı, doğrudan İstatistik sekmesinde.
+                      if (loggedIn &&
+                          (session.playerId ?? '').trim().isNotEmpty)
+                        _row(
+                          icon: Icons.bar_chart_rounded,
+                          label: 'İstatistiklerim',
+                          onTap: () {
+                            final nav = Navigator.of(context);
+                            final ctx = nav.context;
+                            nav.pop(); // çekmeceyi kapat
+                            showPlayerCard(
+                              ctx,
+                              playerKey: session.playerId!.trim(),
+                              initialTab: PlayerCard.statsTab,
+                            );
                           },
                         ),
                       if (Follows.visible(context))

@@ -21,6 +21,7 @@ import '../../share/match_day_posters.dart';
 import '../../share/match_player_poster.dart';
 import '../../share/poster_background.dart';
 import '../../share/player_season_poster.dart';
+import '../../player/widgets/player_card.dart';
 import '../../share/poster_share.dart';
 import '../../share/team_result_poster.dart';
 import '../../../core/widgets/admin_page.dart';
@@ -84,11 +85,15 @@ class _Goal {
     this.end = 0,
     this.clipUrl,
     this.storyUrl,
+    this.save = false,
   });
 
   final String id;
   final String label;
   final bool assist;
+
+  /// Kalecinin onaylı kurtarış anı (gol/asist değil).
+  final bool save;
   final String? videoId;
   final int start;
   final int end;
@@ -255,7 +260,23 @@ class _Week {
     this.seasonReds = 0,
     this.banLeft = 0,
     this.banNext = '',
+    this.keeper = false,
+    this.saves = const [],
+    this.seasonSaves = 0,
   });
+
+  /// Kaleci (ana mevki): manşette ve şeritte kurtarışlar da sayılır.
+  final bool keeper;
+
+  /// Bu maçtaki onaylı kurtarış anları (yalnız kalecide dolu kullanılır).
+  final List<_Goal> saves;
+  final int seasonSaves;
+
+  /// Manşette gösterilen kurtarış sayısı (kaleci değilse 0).
+  int get saveCount => keeper ? saves.length : 0;
+
+  /// Manşet var mı (gol / asist / kalecide kurtarış).
+  bool get hasHeadline => events.isNotEmpty || saveCount > 0;
 
   /// Bu maçta gördüğü kartlar (kırmızı mı, dakika etiketi).
   final List<({bool red, String label})> cards;
@@ -318,6 +339,9 @@ class _Week {
   List<_Goal> get clips => [
     for (final e in events)
       if ((e.videoId ?? '').isNotEmpty) e,
+    if (keeper)
+      for (final e in saves)
+        if ((e.videoId ?? '').isNotEmpty) e,
   ];
 }
 
@@ -690,6 +714,20 @@ class _MyWeekCardState extends State<MyWeekCard> {
       ..sort((a, b) => _minute(a.label).compareTo(_minute(b.label)));
     final season = raw['season'] is Map ? raw['season'] as Map : const {};
     int stat(String k) => (season[k] as num?)?.toInt() ?? 0;
+    final saves = [
+      for (final k in _rows(raw['saves']))
+        _Goal(
+          id: k['id'].toString(),
+          label: label(k),
+          assist: false,
+          save: true,
+          videoId: k['video_id']?.toString(),
+          start: (k['start_sec'] as num?)?.toInt() ?? 0,
+          end: (k['end_sec'] as num?)?.toInt() ?? 0,
+          clipUrl: k['clip_url']?.toString(),
+          storyUrl: k['story_url']?.toString(),
+        ),
+    ];
     final cards = [
       for (final c in _rows(raw['cards']))
         (red: c['type'] == 'red_card', label: label(c)),
@@ -749,6 +787,9 @@ class _MyWeekCardState extends State<MyWeekCard> {
       awards: awards,
       photos: _orderPhotos(media, myTeam: myTeam, starred: starred),
       photoTotal: (raw['media_total'] as num?)?.toInt() ?? media.length,
+      keeper: raw['keeper'] == true,
+      saves: saves,
+      seasonSaves: stat('saves'),
     );
   }
 
@@ -791,7 +832,13 @@ class _MyWeekCardState extends State<MyWeekCard> {
       endSec: g.end,
       clipUrl: g.clipUrl,
       storyUrl: g.storyUrl,
-      title: '${g.assist ? 'Asist' : 'Gol'} ${g.label}'.trim(),
+      title:
+          '${g.save
+                  ? 'Kurtarış'
+                  : g.assist
+                  ? 'Asist'
+                  : 'Gol'} ${g.label}'
+              .trim(),
     );
   }
 
@@ -818,6 +865,9 @@ class _MyWeekCardState extends State<MyWeekCard> {
 
   static const _gold = Color(0xFFE2B845);
   static Color get _green => AppAccent.light;
+
+  /// Kurtarış rengi (önemli an türüyle aynı mavi).
+  static const _sky = Color(0xFF38BDF8);
 
   /// Görünür kartı son bildiren (ekran yenilenirken eski kart kalkıp yenisi
   /// gelir; eskisinin kalkışı yenisinin bildirimini silmesin).
@@ -890,6 +940,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
     ];
     final goals = withClips.fold<int>(0, (a, w) => a + w.goals);
     final assists = withClips.fold<int>(0, (a, w) => a + w.assists);
+    final saves = withClips.fold<int>(0, (a, w) => a + w.saveCount);
     final pages = <(String, Widget)>[
       if (today.isNotEmpty)
         (
@@ -918,7 +969,11 @@ class _MyWeekCardState extends State<MyWeekCard> {
         ),
       if (withClips.isNotEmpty)
         (
-          goals > 0 && assists > 0
+          saves > 0 && goals + assists > 0
+              ? 'VİDEOLAR'
+              : saves > 0
+              ? 'KURTARIŞLAR'
+              : goals > 0 && assists > 0
               ? 'GOL & ASİST'
               : goals > 0
               ? 'GOLLER'
@@ -1317,6 +1372,8 @@ class _MyWeekCardState extends State<MyWeekCard> {
                   ),
                 ),
               ],
+              // Kısa yol: kendi oyuncu kartının İstatistik sekmesi.
+              if ((_pid ?? '').isNotEmpty) _statsLink(d),
               // Maç günü afişleri yalnız bugünkü maçta (BU HAFTA'da ileri
               // tarihli maç seçiliyken afiş şeridi yok).
               // Afiş yalnız iki sekmede: BUGÜN / BU HAFTA'da bugünkü maçın
@@ -1338,6 +1395,57 @@ class _MyWeekCardState extends State<MyWeekCard> {
                 ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  /// "İstatistiklerim ›" satırı; sağda sezon toplamı (kalecide kurtarış,
+  /// diğerlerinde gol / asist). Dokununca oyuncu kartı İstatistik sekmesi.
+  Widget _statsLink(_Week? d) {
+    final sum = d == null
+        ? ''
+        : [
+            if (d.keeper && d.seasonSaves > 0) '${d.seasonSaves} kurtarış',
+            if (d.seasonGoals > 0) '${d.seasonGoals} gol',
+            if (d.seasonAssists > 0) '${d.seasonAssists} asist',
+          ].join(' · ');
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => showPlayerCard(
+        context,
+        playerKey: _pid!,
+        initialTab: PlayerCard.statsTab,
+      ),
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+        padding: const EdgeInsets.only(top: 10),
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(color: Colors.white.withValues(alpha: 0.09)),
+          ),
+        ),
+        child: Row(
+          children: [
+            const Text(
+              'İstatistiklerim ›',
+              style: TextStyle(
+                color: _gold,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                sum,
+                textAlign: TextAlign.right,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white60, fontSize: 12),
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -1945,7 +2053,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (d.events.isNotEmpty) _headline(d) else _board(d),
+        if (d.hasHeadline) _headline(d) else _board(d),
         if ((d.events.isNotEmpty && d.clips.isEmpty) || d.cards.isNotEmpty) ...[
           const SizedBox(height: 10),
           _minuteChips(d),
@@ -2329,6 +2437,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
     if (d.played <= 0) return const [];
     return [
       ('${d.played}', 'Maç'),
+      if (d.keeper && d.seasonSaves > 0) ('${d.seasonSaves}', 'Kurtarış'),
       if (d.seasonGoals > 0) ('${d.seasonGoals}', 'Gol'),
       if (d.seasonAssists > 0) ('${d.seasonAssists}', 'Asist'),
       if (d.wins > 0) ('${d.wins}', 'Galibiyet'),
@@ -3255,7 +3364,8 @@ class _MyWeekCardState extends State<MyWeekCard> {
         ),
       ],
     );
-    final both = d.goals > 0 && d.assists > 0;
+    final both =
+        [d.goals, d.assists, d.saveCount].where((n) => n > 0).length > 1;
     final size = both ? 46.0 : 58.0;
 
     Widget teamRow(String logo, String name, int score, bool lost) => Opacity(
@@ -3304,9 +3414,13 @@ class _MyWeekCardState extends State<MyWeekCard> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
+                // Kalecide gol attıysa gol yine önde; sonra kurtarış.
                 if (d.goals > 0) num(d.goals, 'GOL', _gold, size),
-                if (both) const SizedBox(width: 10),
+                if (d.goals > 0 && (d.assists > 0 || d.saveCount > 0))
+                  const SizedBox(width: 10),
                 if (d.assists > 0) num(d.assists, 'ASİST', _green, size),
+                if (d.assists > 0 && d.saveCount > 0) const SizedBox(width: 10),
+                if (d.saveCount > 0) num(d.saveCount, 'KURTARIŞ', _sky, size),
               ],
             ),
           ),
@@ -3564,8 +3678,16 @@ class _MyWeekCardState extends State<MyWeekCard> {
                 right: 6,
                 top: 6,
                 child: _tag(
-                  g.assist ? 'ASİST' : 'GOL',
-                  g.assist ? _green : _gold,
+                  g.save
+                      ? 'KURTARIŞ'
+                      : g.assist
+                      ? 'ASİST'
+                      : 'GOL',
+                  g.save
+                      ? _sky
+                      : g.assist
+                      ? _green
+                      : _gold,
                 ),
               ),
               if (g.label.isNotEmpty)
