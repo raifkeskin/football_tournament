@@ -1,5 +1,8 @@
 import 'dart:async';
+
+import '../identity/my_identity.dart';
 import '../../core/services/poster_consent.dart';
+
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
@@ -98,6 +101,7 @@ Future<bool?> showPosterPreview({
   // Premium kilidi (iap_products.premium_features 'posters'); kapalıyken
   // hiç etkisi yok.
   if (await premiumGate(context, PremiumFeature.posters)) return null;
+  if (!context.mounted || await identityMediaGate(context)) return null;
   // Afişlerde sosyal medya / tanıtım izni (en çok 10 dk önceki liste).
   await PosterConsent.ensureLoaded();
   if (!context.mounted) return null;

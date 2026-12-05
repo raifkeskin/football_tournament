@@ -1,6 +1,11 @@
 import 'package:football_tournament/core/theme/app_fonts.dart';
+
+import '../../identity/my_identity.dart';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
+
 import '../../basketball/widgets/basket_home_sections.dart';
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -1426,6 +1431,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                   UnassignedRefereesBanner(leagueId: widget.league.id),
                   UnscheduledMatchesBanner(leagueId: widget.league.id),
                 ],
+                if (session.playerId != null) const HomeIdentityCard(),
                 if (session.playerId != null &&
                     SeasonHealthCard.enabledFor(session))
                   const SeasonHealthCard(),
