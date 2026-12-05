@@ -829,6 +829,53 @@ class AppSettings {
     if (key == _kPasswordChange) passwordChangeEnabled.value = on;
   }
 
+  /// Üyelik Yönetimi (yalnız admin): turnuva ödemesi Aktif/Pasif.
+  static Future<void> setIapTournamentEnabled(bool enabled) async {
+    await _sb.from('app_settings').upsert({
+      'key': _kIapTournament,
+      'value': enabled,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    iapTournamentEnabled.value = enabled;
+  }
+
+  /// Üyelik Yönetimi (yalnız admin): premium üyelik Aktif/Pasif.
+  static Future<void> setIapPremiumEnabled(bool enabled) async {
+    await _sb.from('app_settings').upsert({
+      'key': _kIapPremium,
+      'value': enabled,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    iapPremiumEnabled.value = enabled;
+  }
+
+  /// Üyelik Yönetimi (yalnız admin): premium'a bağlı özellikler
+  /// (`iap_products.premium_features`). Ürün listeleri olduğu gibi kalır.
+  static Future<void> setIapPremiumFeatures(Set<String> features) async {
+    final row = await _sb
+        .from('app_settings')
+        .select('value')
+        .eq('key', _kIapProducts)
+        .maybeSingle();
+    final cur = row?['value'];
+    final value = <String, dynamic>{
+      if (cur is Map) ...Map<String, dynamic>.from(cur),
+      'premium_features': features.toList()..sort(),
+    };
+    await _sb.from('app_settings').upsert({
+      'key': _kIapProducts,
+      'value': value,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    iapPremiumFeatures.value = {...features};
+  }
+
+  /// Deneme listesini (iap_preview_users) yereldeki kopyaya yazar; liste
+  /// sunucuda admin_iap_preview_add / _remove ile değişir.
+  static void setIapPreviewUsersLocal(Iterable<String> uids) {
+    iapPreviewUsers.value = {...uids};
+  }
+
   /// Yalnızca admin.
   static Future<void> setStandingsPosterDesignsEnabled(bool enabled) async {
     await _sb.from('app_settings').upsert({
