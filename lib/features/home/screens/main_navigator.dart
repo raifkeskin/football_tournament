@@ -1779,7 +1779,8 @@ class _MenuDrawer extends StatelessWidget {
   }
 
   /// "Profesyonel Ligler" anahtarı: açıkken Puan Durumu'nda turnuvaların
-  /// altında büyük 5 ligin puan durumu. Cihazda saklanır, varsayılan kapalı.
+  /// altında büyük 5 ligin puan durumu, ana sayfada skor şeridi. Cihazda
+  /// saklanır, varsayılan açık.
   Widget _proStandingsTile() {
     return ValueListenableBuilder<bool>(
       valueListenable: ProStandings.shown,
