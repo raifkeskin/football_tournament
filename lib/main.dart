@@ -39,6 +39,11 @@ import 'core/services/notification_center.dart';
 import 'core/services/access_guard.dart';
 import 'features/notifications/notification_router.dart';
 
+bool _signedIn() {
+  final user = Supabase.instance.client.auth.currentUser;
+  return user != null && !user.isAnonymous;
+}
+
 bool _showLoginGate() {
   final user = Supabase.instance.client.auth.currentUser;
   final signedIn = user != null && !user.isAnonymous;
@@ -306,12 +311,27 @@ class _MyAppState extends State<MyApp> {
     };
     // Oturum kendiliğinden kapandı (arka plandan dönüşte yenilenemedi):
     // açık ekran misafir yetkisiyle kalmasın, giriş ekranı açılır.
+    // yonetim.ligmasasi.com/masa: girişten sonra masa; masadan uygulamaya
+    // geçilebilir.
+    final desk = MatchDeskScreen.webEntry;
+    if (desk) {
+      LoginScreen.homeRoute = MatchDeskScreen.rootRoute;
+      MatchDeskScreen.onOpenApp = () =>
+          appNavigatorKey.currentState?.pushAndRemoveUntil(
+            MaterialPageRoute<void>(
+              settings: const RouteSettings(name: 'MainNavigator'),
+              builder: (_) => const MainNavigator(),
+            ),
+            (_) => false,
+          );
+    }
     AppSessionController.onSessionLost = () async {
       await GuestMode.set(false);
       appNavigatorKey.currentState?.pushAndRemoveUntil(
         MaterialPageRoute<void>(
           settings: const RouteSettings(name: 'LoginScreen'),
-          builder: (_) => const LoginScreen(gate: true),
+          builder: (_) =>
+              desk ? const DeskLoginScreen() : const LoginScreen(gate: true),
         ),
         (_) => false,
       );
@@ -319,12 +339,16 @@ class _MyAppState extends State<MyApp> {
     // Yenile: tüm sayfalar kapanır; oturum varsa ana sayfa, yoksa giriş.
     ErrorReporter.restartHandler = () {
       appNavigatorKey.currentState?.pushAndRemoveUntil(
-        MaterialPageRoute<void>(
-          settings: const RouteSettings(name: 'Root'),
-          builder: (_) => _showLoginGate()
-              ? const LoginScreen(gate: true)
-              : const MainNavigator(),
-        ),
+        desk && _signedIn()
+            ? MatchDeskScreen.rootRoute()
+            : MaterialPageRoute<void>(
+                settings: const RouteSettings(name: 'Root'),
+                builder: (_) => desk
+                    ? const DeskLoginScreen()
+                    : _showLoginGate()
+                    ? const LoginScreen(gate: true)
+                    : const MainNavigator(),
+              ),
         (_) => false,
       );
     };
@@ -570,10 +594,12 @@ class _MyAppState extends State<MyApp> {
         },
         // Oturum yoksa ve misafir seçimi yapılmadıysa uygulama doğrudan giriş
         // ekranıyla açılır; aksi halde (kişinin turnuvasıyla) açılış ekranı.
-        home: _showLoginGate()
-            ? (MatchDeskScreen.webEntry
-                  ? const DeskLoginScreen()
-                  : const LoginScreen(gate: true))
+        // yonetim.ligmasasi.com/masa: giriş ve masa web ekranı; uygulama
+        // ekranları (açılış, ana sayfa) hiç görünmez.
+        home: MatchDeskScreen.webEntry
+            ? (_signedIn() ? const MatchDeskScreen() : const DeskLoginScreen())
+            : _showLoginGate()
+            ? const LoginScreen(gate: true)
             : const SplashScreen(),
       ),
     );
