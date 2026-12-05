@@ -109,7 +109,10 @@ class _MainNavigatorState extends State<MainNavigator> {
       }
     });
     // Mağaza puanı denemesi (store_review.test_users).
-    Future<void>.delayed(const Duration(seconds: 6), StoreReview.maybeAskTester);
+    Future<void>.delayed(
+      const Duration(seconds: 6),
+      StoreReview.maybeAskTester,
+    );
     AppSettings.bottomNavEnabled.addListener(_onSettings);
     AppSettings.menuV2Enabled.addListener(_onSettings);
     // Talimatname kısayolu (Ana Sayfa bandı, menü) seçili turnuvaya bağlı.
@@ -1029,10 +1032,8 @@ class _MenuDrawer extends StatelessWidget {
                           accent: accent,
                           padding: const EdgeInsets.only(top: 8),
                         ),
-                      if (sum != null) ...[
-                        const SizedBox(height: 10),
-                        _summaryRow(sum),
-                      ],
+                      // Turnuva özeti (hafta / takım / maç / gol) menüden
+                      // kalktı: ana sayfada Turnuvanın Enleri kartında.
                       if (onAdminPanel != null) ...[
                         const SizedBox(height: 10),
                         _panelButton(accent, sum?.live ?? 0),
@@ -1277,65 +1278,6 @@ class _MenuDrawer extends StatelessWidget {
       label: 'Çıkış',
       color: red,
       onTap: onLogout,
-    );
-  }
-
-  /// Turnuva özeti: hafta, takım, oynanan maç, gol (ana sayfanın verisi).
-  Widget _summaryRow(HomeSummaryData s) {
-    Widget box(String value, String label) => Expanded(
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(8, 6, 6, 6),
-        decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.28),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                value,
-                maxLines: 1,
-                style: const TextStyle(
-                  fontFamily: 'BarlowCondensed',
-                  fontWeight: FontWeight.w800,
-                  color: Colors.white,
-                  fontSize: 19,
-                  height: 1.05,
-                ),
-              ),
-            ),
-            const SizedBox(height: 2),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                label,
-                maxLines: 1,
-                style: const TextStyle(
-                  color: Color(0xA6FFFFFF),
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.6,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-    return Row(
-      children: [
-        box(s.week == null ? '–' : '${s.week}.', 'HAFTA'),
-        const SizedBox(width: 6),
-        box('${s.teams}', 'TAKIM'),
-        const SizedBox(width: 6),
-        box('${s.matches}', 'MAÇ'),
-        const SizedBox(width: 6),
-        box('${s.goals}', 'GOL'),
-      ],
     );
   }
 

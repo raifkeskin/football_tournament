@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/widgets/app_list_row.dart';
 import '../../core/services/app_session.dart';
 import '../../core/services/app_settings.dart';
+import '../../core/services/menu_v2.dart';
 import '../../core/widgets/admin_form.dart' show kAdminMuted;
 import '../../core/widgets/admin_page.dart';
 import '../../core/widgets/web_safe_image.dart';
@@ -197,21 +198,67 @@ class _TournamentInfoCardState extends State<TournamentInfoCard> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    // Sıfır olan sayaç gösterilmez.
-                    Row(
-                      children: [
-                        for (final (i, e) in [
-                          for (final x in [
-                            (_i(c['teams']), 'TAKIM'),
-                            (_i(c['players']), 'FUTBOLCU'),
-                            (_i(c['goals']), 'GOL'),
-                          ])
-                            if (x.$1 > 0) x,
-                        ].indexed) ...[
-                          if (i > 0) const SizedBox(width: 7),
-                          counter('${e.$1}', e.$2),
+                    // Solda hafta (iki satır boyu), sağda 2×2: takım ·
+                    // futbolcu / maç · gol. (Yan menüdeki özet buraya taşındı.)
+                    IntrinsicHeight(
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ValueListenableBuilder<HomeSummaryData?>(
+                            valueListenable: HomeSummary.current,
+                            builder: (_, sum, _) => SizedBox(
+                              width: 86,
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: _card2,
+                                  borderRadius: BorderRadius.circular(11),
+                                ),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Text(
+                                      sum?.week == null ? '–' : '${sum!.week}.',
+                                      style: _num(34, kAdminAccent),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    const Text(
+                                      'HAFTA',
+                                      style: TextStyle(
+                                        color: kAdminMuted,
+                                        fontSize: 10,
+                                        letterSpacing: 0.6,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 7),
+                          Expanded(
+                            child: Column(
+                              children: [
+                                Row(
+                                  children: [
+                                    counter('${_i(c['teams'])}', 'TAKIM'),
+                                    const SizedBox(width: 7),
+                                    counter('${_i(c['players'])}', 'FUTBOLCU'),
+                                  ],
+                                ),
+                                const SizedBox(height: 7),
+                                Row(
+                                  children: [
+                                    counter('$played', 'MAÇ'),
+                                    const SizedBox(width: 7),
+                                    counter('${_i(c['goals'])}', 'GOL'),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
                         ],
-                      ],
+                      ),
                     ),
                     const SizedBox(height: 10),
                     Row(
