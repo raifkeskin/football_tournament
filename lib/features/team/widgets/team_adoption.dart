@@ -400,15 +400,31 @@ class _AdoptionDialogState extends State<_AdoptionDialog> {
     ),
   );
 
+  /// Numarası olmayan / geçersiz futbolcu: mesaj gönderilemez (düğme
+  /// pasif görünür, dokununca neden yazar).
+  void _noPhone(TeamAdoptionPlayer p) => setState(
+    () => _error =
+        '${p.name} için ${p.hasPhone ? 'geçerli' : 'kayıtlı'} telefon '
+        'numarası yok; WhatsApp mesajı gönderilemez. Numarası eklenince '
+        'gönderebilirsin.',
+  );
+
   Widget _inviteButton(TeamAdoptionPlayer p, DateTime? at) {
     final busy = _busy == p.id;
+    final off = !p.canInvite;
     return SizedBox(
       height: 32,
       child: FilledButton.icon(
-        onPressed: _busy != null ? null : () => _invite(p),
+        onPressed: _busy != null
+            ? null
+            : off
+            ? () => _noPhone(p)
+            : () => _invite(p),
         style: FilledButton.styleFrom(
-          backgroundColor: const Color(0xFF1FA855),
-          foregroundColor: Colors.white,
+          backgroundColor: off
+              ? Colors.white.withValues(alpha: 0.08)
+              : const Color(0xFF1FA855),
+          foregroundColor: off ? Colors.white38 : Colors.white,
           disabledBackgroundColor: const Color(
             0xFF1FA855,
           ).withValues(alpha: 0.35),
@@ -430,9 +446,9 @@ class _AdoptionDialogState extends State<_AdoptionDialog> {
                   color: Colors.white,
                 ),
               )
-            : const BrandIcon(
+            : BrandIcon(
                 BrandIcons.whatsapp,
-                color: Colors.white,
+                color: off ? Colors.white38 : Colors.white,
                 size: 15,
               ),
         label: Text(
@@ -455,8 +471,8 @@ class _AdoptionDialogState extends State<_AdoptionDialog> {
     Widget? sub;
     if (!p.registered) {
       if (p.canShare || p.canInvite) trailing = _inviteButton(p, at);
-      // Alt satır: gol videosu, numara durumu (yoksa WhatsApp'ta kişi
-      // seçilir), son davet.
+      // Alt satır: gol videosu, numara durumu (yoksa gönderilemez; düğme
+      // pasif), son davet.
       final parts = [
         if (p.videos > 0) '${p.videos} gol videosu',
         if (!p.canInvite) p.hasPhone ? 'Numara geçersiz' : 'Numara yok',
@@ -601,8 +617,8 @@ class _AdoptionDialogState extends State<_AdoptionDialog> {
                   padding: EdgeInsets.only(top: 10),
                   child: Text(
                     'WhatsApp, kişiye özel linkli mesajla hazır açılır; '
-                    'göndermek sende. Numarası olmayanı WhatsApp\'ta '
-                    'kendin seçersin.',
+                    'göndermek sende. Numarası olmayan futbolcuya mesaj '
+                    'gönderilemez; düğmesi soluk görünür.',
                     style: TextStyle(
                       color: Colors.white70,
                       fontSize: 12.5,
