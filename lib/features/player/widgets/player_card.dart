@@ -171,29 +171,10 @@ Future<void> _showFootballPlayerCard(
               }
               final rows = snap.data ?? const [];
               if (rows.isEmpty) {
-                return SafeArea(
-                  child: Column(
-                    children: [
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: IconButton(
-                          onPressed: () => Navigator.of(ctx).maybePop(),
-                          icon: const Icon(
-                            Icons.close_rounded,
-                            color: Colors.white70,
-                          ),
-                          tooltip: 'Kapat',
-                        ),
-                      ),
-                      const Expanded(
-                        child: Center(
-                          child: Text(
-                            'Oyuncu bulunamadı.',
-                            style: TextStyle(color: Colors.white70),
-                          ),
-                        ),
-                      ),
-                    ],
+                return const Center(
+                  child: Text(
+                    'Oyuncu bulunamadı.',
+                    style: TextStyle(color: Colors.white70),
                   ),
                 );
               }
@@ -1884,24 +1865,15 @@ class _PlayerCardState extends State<PlayerCard> {
               ],
             ),
           ),
-          // Sağ üst: kapat, takip yıldızı, sezon afişi, düzenle — tek sütun,
-          // her biri aynı genişlikte ortalı.
+          // Sağ üst: takip yıldızı, sezon afişi, düzenle — tek sütun, her
+          // biri aynı genişlikte ortalı. Kapat (X) yok: kart her yerde üst
+          // bantta geri tuşu olan tam sayfa açılır.
           Positioned(
             top: topInset + 2,
             right: 8,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _headBtn(
-                  IconButton(
-                    onPressed: () => Navigator.of(context).maybePop(),
-                    icon: const Icon(
-                      Icons.close_rounded,
-                      color: Colors.white70,
-                    ),
-                    tooltip: 'Kapat',
-                  ),
-                ),
                 // Başkası takip edebilir (kendi profilinde yıldız yok).
                 if (_cardPlayerId.isNotEmpty &&
                     _cardPlayerId != AppSession.of(context).value.playerId)
@@ -1967,8 +1939,7 @@ class _PlayerCardState extends State<PlayerCard> {
                       _cardPlayerId,
                     ) ||
                     (_cardPlayerId.isNotEmpty &&
-                        AppSession.of(context).value.playerId ==
-                            _cardPlayerId))
+                        AppSession.of(context).value.playerId == _cardPlayerId))
                   _headBtn(
                     IconButton(
                       tooltip: 'Turnuva fotoğrafları',
