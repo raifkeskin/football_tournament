@@ -103,6 +103,17 @@ class MatchDeskScreen extends StatefulWidget {
       Uri.base.pathSegments.isNotEmpty &&
       Uri.base.pathSegments.first == 'masa';
 
+  /// /masa: masa uygulamanın ilk sayfası (giriş sonrası da bu açılır).
+  static Route<void> rootRoute() => PageRouteBuilder<void>(
+    settings: const RouteSettings(name: 'MatchDeskScreen'),
+    transitionDuration: Duration.zero,
+    reverseTransitionDuration: Duration.zero,
+    pageBuilder: (_, _, _) => const MatchDeskScreen(),
+  );
+
+  /// /masa'da masa ilk sayfayken "Uygulamaya geç" (main.dart verir).
+  static VoidCallback? onOpenApp;
+
   static Future<void> open(BuildContext context, {String? leagueId}) =>
       Navigator.of(context).push(
         webEntry
@@ -162,6 +173,8 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
       if (!mounted) return;
       _route = ModalRoute.of(context);
       LeagueSwitchScope.setBandHidden(_route, true);
+      // İlk sayfa olarak açıldığında adı yok: web'de tam pencere kaydı.
+      LeagueSwitchScope.setWebWide(_route, true);
     });
     // Maç durumları (başladı, bitti, esame girildi) yarım dakikada bir.
     _poll = Timer.periodic(const Duration(seconds: 30), (_) => _loadMatches());
@@ -171,6 +184,7 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
   void dispose() {
     _poll?.cancel();
     LeagueSwitchScope.setBandHidden(_route, false);
+    LeagueSwitchScope.setWebWide(_route, false);
     if (kIsWeb) unawaited(BrowserContextMenu.enableContextMenu());
     super.dispose();
   }
@@ -755,10 +769,13 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
       child: Row(
         children: [
           // /masa ile gelindiyse masa ana ekran: geri yerine uygulamaya geçiş.
-          if (Navigator.of(context).canPop())
+          if (Navigator.of(context).canPop() ||
+              (MatchDeskScreen.webEntry && MatchDeskScreen.onOpenApp != null))
             IconButton(
               tooltip: MatchDeskScreen.webEntry ? 'Uygulamaya geç' : 'Geri',
-              onPressed: () => Navigator.of(context).maybePop(),
+              onPressed: () => Navigator.of(context).canPop()
+                  ? Navigator.of(context).maybePop()
+                  : MatchDeskScreen.onOpenApp?.call(),
               icon: Icon(
                 MatchDeskScreen.webEntry
                     ? Icons.phone_android_rounded

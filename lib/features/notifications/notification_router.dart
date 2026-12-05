@@ -59,10 +59,6 @@ class NotificationRouter {
     final tag = Uri.base.queryParameters['n'];
     if (tag != null && tag.isNotEmpty) {
       _queue(tag);
-    } else if (Uri.base.pathSegments.isNotEmpty &&
-        Uri.base.pathSegments.first == 'masa') {
-      // yonetim.ligmasasi.com/masa: girişten sonra Maç Masası açılır.
-      _queue('desk');
     }
     bridge.pushOnOpen((url) {
       final t = Uri.tryParse(url)?.queryParameters['n'];
