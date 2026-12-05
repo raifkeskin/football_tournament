@@ -20,6 +20,7 @@ import 'admin_pending_actions_screen.dart';
 import '../features/stats/admin_stats_screen.dart';
 import '../features/stats/admin_cutout_pending_screen.dart';
 import '../features/ai/admin_ai_screen.dart';
+import '../features/billing/admin_membership_screen.dart';
 import '../features/identity/admin_identity_screen.dart';
 import '../features/tournament_request/admin_tournament_requests_screen.dart';
 import '../features/referees/admin_referees_screen.dart';
@@ -254,6 +255,22 @@ class AdminPanelWidget extends StatelessWidget {
               MaterialPageRoute(
                 settings: const RouteSettings(name: 'AdminAiScreen'),
                 builder: (_) => const AdminAiScreen(),
+              ),
+            );
+          },
+        ),
+      // Üyelik: turnuva ödemesi / premium Aktif-Pasif, deneme listesi.
+      if (isAdmin)
+        _AdminMenuData(
+          baslik: 'Üyelik Yönetimi',
+          renkler: const [Color(0xFF34D399), Color(0xFF059669)],
+          ikon: Icons.workspace_premium_rounded,
+          onPressed: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                settings: const RouteSettings(name: 'AdminMembershipScreen'),
+                builder: (_) => const AdminMembershipScreen(),
               ),
             );
           },
@@ -556,7 +573,7 @@ class AdminPanelWidget extends StatelessWidget {
     'Sponsor Yönetimi' ||
     'Medya Künyesi' ||
     'Afiş Arka Planı' => 'İÇERİK',
-    'Yapay Zekâ Yönetimi' => 'SİSTEM',
+    'Yapay Zekâ Yönetimi' || 'Üyelik Yönetimi' => 'SİSTEM',
     _ => 'TURNUVA',
   };
 

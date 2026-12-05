@@ -15,6 +15,7 @@ import '../services/store_review.dart';
 import 'app_name_band.dart';
 import 'mp4_clip_page.dart';
 import '../../features/auth/signup_gate.dart';
+import '../../features/billing/premium_gate.dart';
 
 const youtubePlayerOrigin = 'https://ligmasasi.com';
 
@@ -257,9 +258,14 @@ Future<void> openYoutubeClip(
   String title = 'Gol',
   String? clipUrl,
   String? storyUrl,
+  String premiumFeature = PremiumFeature.goalVideos,
 }) async {
   // Misafir gol videosunu izleyemez: ortak kayıt penceresi.
   if (await signupGate(context, kind: GateKind.video) || !context.mounted) {
+    return;
+  }
+  // Premium kilidi (gol videoları / önemli anlar); kapalıyken etkisi yok.
+  if (await premiumGate(context, premiumFeature) || !context.mounted) {
     return;
   }
   // Gol kesitinin MP4 hâli (Mac'te üretilir): YouTube yerine dosya oynar,

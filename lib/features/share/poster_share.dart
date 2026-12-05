@@ -23,6 +23,7 @@ import 'app_photo_picker.dart';
 import 'poster_background.dart';
 import '../../core/services/app_accent.dart';
 import '../../core/widgets/brand_icons.dart';
+import '../billing/premium_gate.dart';
 
 /// Afişlerin hikâye boyutu (mantıksal); paylaşırken 3x çizilir → 1080×1920.
 /// Gönderi boyutu için [PosterFormat.post].
@@ -94,6 +95,9 @@ Future<bool?> showPosterPreview({
   Future<void> Function(BuildContext context, Uint8List png)? instagramPost,
   double minZoom = 1,
 }) async {
+  // Premium kilidi (iap_products.premium_features 'posters'); kapalıyken
+  // hiç etkisi yok.
+  if (await premiumGate(context, PremiumFeature.posters)) return null;
   // Afişlerde sosyal medya / tanıtım izni (en çok 10 dk önceki liste).
   await PosterConsent.ensureLoaded();
   if (!context.mounted) return null;

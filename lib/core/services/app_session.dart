@@ -819,6 +819,10 @@ class AppSessionController extends ValueNotifier<AppSessionState> {
     LeagueAccess.bump();
   }
 
+  /// Rolleri ve turnuva kapsamını şimdi yeniden oku (ör. ödeme sonrası
+  /// kurucu olunca).
+  void refreshAccess() => _onAccessChanged();
+
   /// Sunucudaki yetki özeti değişti (ör. sorumlu atandı, gizli turnuvanın
   /// kadrosuna eklendi): roller ve turnuva kapsamı yeniden okunur; çıkış
   /// yapıp girmek gerekmez.
