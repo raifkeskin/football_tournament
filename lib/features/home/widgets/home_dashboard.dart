@@ -24,6 +24,7 @@ import '../../../core/services/photo_cutouts.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../match/models/match.dart';
+import '../../match/utils/match_clock.dart';
 import '../../match/services/supabase/supabase_match_service.dart';
 import '../../match/screens/match_details_screen.dart';
 import '../../player/widgets/player_card.dart';
@@ -3529,16 +3530,13 @@ class _HomeDashboardState extends State<HomeDashboard> {
 
   /// [bold] verilirse (Takip Ettiklerim): o takımların adı kalın/beyaz,
   /// diğeri silik; satır zemini boyanmaz, canlı maçta solda kırmızı çizgi.
-  /// BUGÜN: o günün (TR) maçları yana kaydırılan kartlarda; kişinin
-  /// takımının maçı ve canlı maçlar başta. Bölgeli turnuvada kişinin
+  /// BUGÜN: o günün (TR) maçları yana kaydırılan kartlarda, başlama
+  /// saatine göre sıralı. Bölgeli turnuvada kişinin
   /// bölgesi. Ertelenip yeni tarihi bugüne alınan maç da görünür.
   Widget _todayStrip(_DashData d) {
     final now = _tr(DateTime.now().toUtc());
     final groupFilter = _groupId(d);
     final region = groupFilter == null ? null : d.groupRegionId[groupFilter];
-    final focus = d.myTeamIds.isNotEmpty ? d.myTeamIds : _followedHere(d);
-    bool mine(MatchModel m) =>
-        focus.contains(m.homeTeamId) || focus.contains(m.awayTeamId);
     final list = <MatchModel>[];
     for (final m in d.matches) {
       if (m.status == MatchStatus.cancelled || m.awaitingNewDate) continue;
@@ -3557,18 +3555,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
       list.add(m);
     }
     if (list.isEmpty) return const SizedBox.shrink();
-    int rank(MatchModel m) => mine(m)
-        ? 0
-        : _isLive(m)
-        ? 1
-        : m.status == MatchStatus.finished
-        ? 3
-        : 2;
-    list.sort((a, b) {
-      final r = rank(a).compareTo(rank(b));
-      if (r != 0) return r;
-      return _kickoff(a)!.compareTo(_kickoff(b)!);
-    });
+    // Yalnız başlama saatine göre.
+    list.sort((a, b) => _kickoff(a)!.compareTo(_kickoff(b)!));
     final accent = DashColors.accent();
     return Padding(
       padding: const EdgeInsets.only(top: 10),
@@ -3619,7 +3607,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
               padding: const EdgeInsets.symmetric(horizontal: 14),
               itemCount: list.length,
               separatorBuilder: (_, _) => const SizedBox(width: 10),
-              itemBuilder: (_, i) => _todayCard(d, list[i], mine(list[i])),
+              itemBuilder: (_, i) => _todayCard(d, list[i]),
             ),
           ),
         ],
@@ -3627,50 +3615,48 @@ class _HomeDashboardState extends State<HomeDashboard> {
     );
   }
 
-  Widget _todayCard(_DashData d, MatchModel m, bool mine) {
-    final accent = DashColors.accent();
+  Widget _todayCard(_DashData d, MatchModel m) {
     final live = _isLive(m);
     final finished = m.status == MatchStatus.finished;
     final hasTime = RegExp(
       r'^\d{1,2}:\d{2}',
     ).hasMatch((m.matchTime ?? '').trim());
-    final Widget status = live
-        ? Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 7,
-                height: 7,
-                decoration: const BoxDecoration(
-                  color: DashColors.live,
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 4),
-              Text(
-                m.status == MatchStatus.halftime ? 'DEVRE ARASI' : 'CANLI',
-                style: _barlow(
-                  size: 11,
-                  weight: FontWeight.w800,
-                  color: DashColors.live,
-                ),
-              ),
-            ],
-          )
-        : Text(
-            finished
-                ? 'MS'
-                : hasTime
-                ? m.matchTime!.substring(0, 5)
-                : '–',
-            style: finished
-                ? _barlow(
-                    size: 11,
-                    weight: FontWeight.w800,
-                    color: DashColors.muted,
-                  )
-                : _condensed(size: 15),
-          );
+    Widget liveStatus(MatchModel lm, String? minute) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 7,
+          height: 7,
+          decoration: const BoxDecoration(
+            color: DashColors.live,
+            shape: BoxShape.circle,
+          ),
+        ),
+        const SizedBox(width: 4),
+        Text(
+          lm.status == MatchStatus.halftime ? 'DEVRE ARASI' : 'CANLI',
+          style: _barlow(
+            size: 11,
+            weight: FontWeight.w800,
+            color: DashColors.live,
+          ),
+        ),
+        if (lm.status != MatchStatus.halftime && minute != null) ...[
+          const SizedBox(width: 5),
+          Text(minute, style: _condensed(size: 15)),
+        ],
+      ],
+    );
+    final Widget status = Text(
+      finished
+          ? 'MS'
+          : hasTime
+          ? m.matchTime!.substring(0, 5)
+          : '–',
+      style: finished
+          ? _barlow(size: 11, weight: FontWeight.w800, color: DashColors.muted)
+          : _condensed(size: 15),
+    );
     Widget line(String? teamId, String score) {
       final t = d.teams[teamId];
       return Row(
@@ -3703,59 +3689,51 @@ class _HomeDashboardState extends State<HomeDashboard> {
       ],
     );
 
+    Widget body(Widget head, Widget rows) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          height: 18,
+          child: Align(alignment: Alignment.centerLeft, child: head),
+        ),
+        const SizedBox(height: 8),
+        rows,
+      ],
+    );
+
     return SizedBox(
       width: 158,
       child: Material(
-        color: mine
-            ? Color.alphaBlend(
-                accent.withValues(alpha: 0.14),
-                DashColors.surface,
-              )
-            : DashColors.surface,
+        color: DashColors.surface,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(14),
-          side: BorderSide(
-            color: mine ? accent : Colors.white.withValues(alpha: 0.08),
-            width: mine ? 1.5 : 1,
-          ),
+          side: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => _openMatch(m),
           child: Padding(
             padding: const EdgeInsets.all(10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    status,
-                    const Spacer(),
-                    if (mine)
-                      Text(
-                        'TAKIMIN',
-                        style: _barlow(
-                          size: 10,
-                          weight: FontWeight.w800,
-                          color: accent,
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                if (live)
-                  _LiveScore(
+            child: live
+                // Canlı: skor + dakika maçın anlık halinden (2. yarı
+                // başlangıcı dahil); dakika 20 sn'de bir ilerler.
+                ? _LiveScore(
                     match: m,
                     onEnded: _onLiveEnded,
                     builder: (h, a) => lines(h, a),
+                    matchBuilder: (lm, h, a) => MatchClockBuilder(
+                      match: lm,
+                      builder: (_, minute) =>
+                          body(liveStatus(lm, minute), lines(h, a)),
+                    ),
                   )
-                else
-                  lines(
-                    finished ? m.homeScore : null,
-                    finished ? m.awayScore : null,
+                : body(
+                    status,
+                    lines(
+                      finished ? m.homeScore : null,
+                      finished ? m.awayScore : null,
+                    ),
                   ),
-              ],
-            ),
           ),
         ),
       ),
@@ -4613,11 +4591,15 @@ class _LiveScore extends StatefulWidget {
     required this.match,
     required this.builder,
     required this.onEnded,
+    this.matchBuilder,
   });
 
   final MatchModel match;
   final Widget Function(int home, int away) builder;
   final VoidCallback onEnded;
+
+  /// Verilirse maçın anlık hali de verilir (canlı dakika için).
+  final Widget Function(MatchModel m, int home, int away)? matchBuilder;
 
   @override
   State<_LiveScore> createState() => _LiveScoreState();
@@ -4627,6 +4609,7 @@ class _LiveScoreState extends State<_LiveScore> {
   StreamSubscription<MatchModel>? _sub;
   late int _h = widget.match.homeScore;
   late int _a = widget.match.awayScore;
+  late MatchModel _m = widget.match;
   bool _first = true;
 
   @override
@@ -4642,6 +4625,7 @@ class _LiveScoreState extends State<_LiveScore> {
       _sub?.cancel();
       _h = widget.match.homeScore;
       _a = widget.match.awayScore;
+      _m = widget.match;
       _listen();
     }
   }
@@ -4656,6 +4640,18 @@ class _LiveScoreState extends State<_LiveScore> {
       final changed = m.homeScore != _h || m.awayScore != _a;
       final ended =
           m.status != MatchStatus.live && m.status != MatchStatus.halftime;
+      if (widget.matchBuilder != null && !ended) {
+        // Devre / 2. yarı geçişi dakikayı değiştirir.
+        if (m.status != _m.status ||
+            m.kickoffAt != _m.kickoffAt ||
+            m.secondHalfAt != _m.secondHalfAt ||
+            m.extraTimeAt != _m.extraTimeAt ||
+            (m.shootout == null) != (_m.shootout == null)) {
+          setState(() => _m = m);
+        } else {
+          _m = m;
+        }
+      }
       if (changed) {
         setState(() {
           _h = m.homeScore;
@@ -4673,5 +4669,6 @@ class _LiveScoreState extends State<_LiveScore> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.builder(_h, _a);
+  Widget build(BuildContext context) =>
+      widget.matchBuilder?.call(_m, _h, _a) ?? widget.builder(_h, _a);
 }

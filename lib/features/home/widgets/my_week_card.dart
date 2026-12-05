@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/services/service_locator.dart';
 import '../../match/models/match.dart';
+import '../../match/utils/match_clock.dart';
 import '../../../core/services/app_session.dart';
 import '../../../core/services/app_settings.dart';
 import '../../../core/services/data_versions.dart';
@@ -364,8 +365,17 @@ class _MyWeekCardState extends State<MyWeekCard> {
   /// maç kimliği → (ev, deplasman, durum). Biten maç [_ended]'e girer,
   /// sekme GEÇEN MAÇ'a döner.
   final Map<String, (int, int, MatchStatus)> _live = {};
+  // Canlı dakika için maçın son hali (MatchClock).
+  final Map<String, MatchModel> _liveMatch = {};
   final Map<String, StreamSubscription<MatchModel>> _liveSubs = {};
   final Set<String> _ended = {};
+
+  /// "● CANLI 37'" — dakika bilinmiyorsa yalnız "● CANLI".
+  String _canliLabel(_Today t) {
+    final m = _liveMatch[t.id];
+    final min = m == null ? null : MatchClock.liveMinute(m);
+    return min == null ? '● CANLI' : '● CANLI $min';
+  }
 
   void _ensureLive(_Today t) {
     if (t.id.isEmpty || _liveSubs.containsKey(t.id) || _ended.contains(t.id)) {
@@ -380,6 +390,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
         setState(() {
           _ended.add(t.id);
           _live.remove(t.id);
+          _liveMatch.remove(t.id);
         });
         final pid = _pid;
         if (pid != null) {
@@ -388,6 +399,17 @@ class _MyWeekCardState extends State<MyWeekCard> {
         }
         return;
       }
+      // Başlama saati geçti ama maç başlatılmadı: CANLI yazılmaz.
+      if (m.status != MatchStatus.live && m.status != MatchStatus.halftime) {
+        if (_live.containsKey(t.id)) {
+          setState(() {
+            _live.remove(t.id);
+            _liveMatch.remove(t.id);
+          });
+        }
+        return;
+      }
+      _liveMatch[t.id] = m;
       final v = (m.homeScore, m.awayScore, m.status);
       if (_live[t.id] != v) setState(() => _live[t.id] = v);
     }, onError: (_) {});
@@ -396,6 +418,9 @@ class _MyWeekCardState extends State<MyWeekCard> {
   @override
   void initState() {
     super.initState();
+    MatchClock.ensureLoaded().then((_) {
+      if (mounted) setState(() {});
+    });
     _ticker = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted && _today.isNotEmpty) setState(() {});
     });
@@ -1865,7 +1890,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
           children: [
             if (live != null) ...[
               Text(
-                live.$3 == MatchStatus.halftime ? '● DEVRE' : '● CANLI',
+                live.$3 == MatchStatus.halftime ? '● DEVRE' : _canliLabel(t),
                 style: const TextStyle(
                   fontFamily: 'BarlowCondensed',
                   fontWeight: FontWeight.w800,
@@ -2296,7 +2321,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
                       Text(
                         live.$3 == MatchStatus.halftime
                             ? '● DEVRE ARASI'
-                            : '● CANLI',
+                            : _canliLabel(t),
                         style: const TextStyle(
                           fontFamily: 'BarlowCondensed',
                           fontWeight: FontWeight.w800,
