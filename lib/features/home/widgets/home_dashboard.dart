@@ -3080,7 +3080,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
 
     String esame;
     var esameOpen = false;
-    if (openAt == null) {
+    if (m.awaitingNewDate) {
+      esame = 'Maç ertelendi; yeni tarih girilince esame açılır';
+    } else if (openAt == null) {
       esame = 'Maç saati belli olunca esame zamanı görünür';
     } else if (now.isBefore(openAt)) {
       final t = _tr(openAt);
@@ -3294,21 +3296,22 @@ class _HomeDashboardState extends State<HomeDashboard> {
             // Takım sorumlusu: Esame (açılınca etkin) + katılım anketi.
             Row(
               children: [
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(right: 4),
-                    child: _cardButton(
-                      label: 'Esame',
-                      icon: esameOpen
-                          ? Icons.assignment_outlined
-                          : Icons.lock_clock_rounded,
-                      accent: accent,
-                      onPressed: esameOpen
-                          ? () => _esameChoice(m, managedTeamId, myName)
-                          : null,
+                if (!m.awaitingNewDate)
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: _cardButton(
+                        label: 'Esame',
+                        icon: esameOpen
+                            ? Icons.assignment_outlined
+                            : Icons.lock_clock_rounded,
+                        accent: accent,
+                        onPressed: esameOpen
+                            ? () => _esameChoice(m, managedTeamId, myName)
+                            : null,
+                      ),
                     ),
                   ),
-                ),
                 // Anket kapanınca bu düğme kalkar, Esame tam genişliğe yayılır.
                 _HomePollButton(
                   key: ValueKey('poll-${m.id}-$managedTeamId'),
@@ -3422,21 +3425,22 @@ class _HomeDashboardState extends State<HomeDashboard> {
       children: [
         Row(
           children: [
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.only(right: 4),
-                child: _cardButton(
-                  label: 'Esame',
-                  icon: info.esameOpen
-                      ? Icons.assignment_outlined
-                      : Icons.lock_clock_rounded,
-                  accent: accent,
-                  onPressed: info.esameOpen
-                      ? () => _esameChoice(match, managedTeamId, info.myName)
-                      : null,
+            if (!match.awaitingNewDate)
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: _cardButton(
+                    label: 'Esame',
+                    icon: info.esameOpen
+                        ? Icons.assignment_outlined
+                        : Icons.lock_clock_rounded,
+                    accent: accent,
+                    onPressed: info.esameOpen
+                        ? () => _esameChoice(match, managedTeamId, info.myName)
+                        : null,
+                  ),
                 ),
               ),
-            ),
             _HomePollButton(
               key: ValueKey('wk-poll-${match.id}-$managedTeamId'),
               matchId: match.id,

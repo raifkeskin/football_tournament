@@ -272,7 +272,11 @@ Future<void> openYoutubeClip(
     return;
   }
   // Kimliği doğrulanmamış futbolcu: NFC / ibraz yönlendirmesi.
-  if (await identityMediaGate(context) || !context.mounted) {
+  if (await identityMediaGate(
+        context,
+        clip: (videoId: videoId, startSec: startSec),
+      ) ||
+      !context.mounted) {
     return;
   }
   // Gol kesitinin MP4 hâli (Mac'te üretilir): YouTube yerine dosya oynar,
