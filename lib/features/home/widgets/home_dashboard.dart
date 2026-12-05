@@ -1239,7 +1239,6 @@ class _HomeDashboardState extends State<HomeDashboard> {
         ),
       ),
     );
-    _EsameMissingStrip.refresh.value++;
   }
 
   /// Takım sorumlusu: katılım anketi (yanıtlar, WhatsApp bağlantıları).
@@ -3333,14 +3332,6 @@ class _HomeDashboardState extends State<HomeDashboard> {
                 ),
               ],
             ),
-            if (esameOpen && !_basket)
-              _EsameMissingStrip(
-                key: ValueKey('esame-${m.id}-$managedTeamId'),
-                matchId: m.id,
-                teamId: managedTeamId,
-                seasonId: m.seasonId,
-                onTap: () => _esameChoice(m, managedTeamId, myName),
-              ),
             if (!esameOpen) ...[
               const SizedBox(height: 8),
               Text(
@@ -3461,15 +3452,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
             ),
           ],
         ),
-        if (info.esameOpen && !basket)
-          _EsameMissingStrip(
-            key: ValueKey('wk-esame-${match.id}-$managedTeamId'),
-            matchId: match.id,
-            teamId: managedTeamId,
-            seasonId: match.seasonId,
-            onTap: () => _esameChoice(match, managedTeamId, info.myName),
-          )
-        else ...[
+        // Esame eksik uyarısı kaldırıldı: Esame düğmesi zaten okut / elle
+        // gir seçimini açıyor.
+        if (!info.esameOpen || basket) ...[
           const SizedBox(height: 8),
           Text(
             info.esame,
@@ -3543,7 +3528,11 @@ class _HomeDashboardState extends State<HomeDashboard> {
       final k = _kickoff(m);
       if (k == null) continue;
       final t = _tr(k);
-      if (t.year != now.year || t.month != now.month || t.day != now.day) {
+      // Gece yarısını geçen maç (dün başladı, sürüyor) bitene dek görünür;
+      // bitirilmesi unutulmuş eski maç (12 saatten eski) görünmez.
+      if ((t.year != now.year || t.month != now.month || t.day != now.day) &&
+          !(_isLive(m) &&
+              DateTime.now().toUtc().difference(k.toUtc()).inHours < 12)) {
         continue;
       }
       if (region != null &&
@@ -4458,123 +4447,6 @@ class _HomePollButtonState extends State<_HomePollButton> {
                 fontSize: 13,
                 fontWeight: FontWeight.w800,
               ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Takım sorumlusu ana sayfası: esame açıkken İlk 11 eksikse uyarı şeridi;
-/// dokununca "Kağıttan okut / Elle gir" seçimi.
-class _EsameMissingStrip extends StatefulWidget {
-  const _EsameMissingStrip({
-    super.key,
-    required this.matchId,
-    required this.teamId,
-    required this.seasonId,
-    required this.onTap,
-  });
-
-  final String matchId;
-  final String teamId;
-  final String seasonId;
-  final VoidCallback onTap;
-
-  /// Esame ekranından dönünce yeniden sayılır.
-  static final refresh = ValueNotifier<int>(0);
-
-  @override
-  State<_EsameMissingStrip> createState() => _EsameMissingStripState();
-}
-
-class _EsameMissingStripState extends State<_EsameMissingStrip> {
-  final _sb = Supabase.instance.client;
-  bool _missing = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-    _EsameMissingStrip.refresh.addListener(_load);
-  }
-
-  @override
-  void dispose() {
-    _EsameMissingStrip.refresh.removeListener(_load);
-    super.dispose();
-  }
-
-  Future<void> _load() async {
-    try {
-      final (season, rows) = await (
-        _sb
-            .from('seasons')
-            .select('starting_player_count')
-            .eq('id', widget.seasonId)
-            .maybeSingle(),
-        _sb
-            .from('match_rosters')
-            .select('id')
-            .eq('match_id', widget.matchId)
-            .eq('team_id', widget.teamId)
-            .eq('is_starting', true),
-      ).wait;
-      final need = (season?['starting_player_count'] as num?)?.toInt() ?? 11;
-      final missing = rows.length < need;
-      if (mounted && missing != _missing) setState(() => _missing = missing);
-    } catch (_) {
-      // Okunamazsa uyarı gösterilmez.
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (!_missing) return const SizedBox.shrink();
-    const amber = Color(0xFFFBBF24);
-    return Padding(
-      padding: const EdgeInsets.only(top: 10),
-      child: Material(
-        color: const Color(0xFF2A1D0B),
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: widget.onTap,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: amber.withValues(alpha: 0.5)),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.warning_amber_rounded, color: amber, size: 20),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Esame girişi tamamlanmadı',
-                        style: _barlow(
-                          size: 14,
-                          weight: FontWeight.w800,
-                          color: amber,
-                        ),
-                      ),
-                      Text(
-                        'Kağıttan okut ya da elle gir',
-                        style: _barlow(
-                          size: 12,
-                          color: const Color(0xFFFCD34D),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const Icon(Icons.chevron_right_rounded, color: amber),
-              ],
             ),
           ),
         ),
