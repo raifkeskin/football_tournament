@@ -144,6 +144,10 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
   bool _refOn = true;
   List<Map<String, dynamic>> _rows = const [];
   List<Map<String, dynamic>> _upcoming = const [];
+
+  /// Yakın tarihte maç yoksa (son 3 gün, bugün, gelecek hafta) masa boş
+  /// kalmasın: turnuvanın son oynanan maçı sahada gösterilir.
+  String? _lastPlayedId;
   bool _loading = true;
   String? _error;
 
@@ -276,14 +280,32 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
         for (final r in (raw as List? ?? const []))
           if (r is Map) Map<String, dynamic>.from(r),
       ];
+      String? last;
+      if (rows.isEmpty && !up.any((r) => _date(r) != null)) {
+        try {
+          final l = await _sb
+              .from('matches')
+              .select('id')
+              .eq('league_id', id)
+              .eq('status', 'finished')
+              .isFilter('deleted_at', null)
+              .order('match_date', ascending: false)
+              .limit(1);
+          if (l.isNotEmpty) last = '${l.first['id']}';
+        } catch (_) {}
+        if (!mounted || id != _leagueId) return;
+      }
       setState(() {
         _rows = rows;
         _upcoming = up;
+        _lastPlayedId = last;
         _loading = false;
         _error = null;
       });
       final sel = _selId;
-      if (sel == null || _rowOf(sel) == null) _select(_defaultSelection());
+      if (sel == null || (_rowOf(sel) == null && sel != _lastPlayedId)) {
+        _select(_defaultSelection());
+      }
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -319,7 +341,7 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
     for (final r in _upcoming) {
       if (_date(r) != null) return _s(r, 'id');
     }
-    return null;
+    return _lastPlayedId;
   }
 
   void _select(String? id) {
@@ -370,6 +392,7 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
       _league = null;
       _rows = const [];
       _upcoming = const [];
+      _lastPlayedId = null;
       _loading = true;
       _selId = null;
       _matchStream = null;
@@ -1116,6 +1139,16 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
       if (live.isNotEmpty) ...[
         _cap('Canlı · ${live.length}'),
         for (final r in live) _matchCard(r, kind: 'live'),
+      ],
+      if (_lastPlayedId != null && _selId == _lastPlayedId) ...[
+        _cap('Son oynanan'),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(4, 0, 4, 12),
+          child: Text(
+            'Yakın tarihte maç yok; turnuvanın son maçı ortada.',
+            style: TextStyle(color: _mut, fontSize: 12.5),
+          ),
+        ),
       ],
       _cap(next.isEmpty ? 'Bugün' : 'Bugün · ${next.length} maç'),
       if (next.isEmpty)
