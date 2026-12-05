@@ -41,11 +41,15 @@ class _AdminMembershipScreenState extends State<AdminMembershipScreen> {
   static SupabaseClient get _sb => Supabase.instance.client;
 
   static const _features = [
+    PremiumFeature.goalVideos,
+    PremiumFeature.keyMoments,
     PremiumFeature.posters,
     PremiumFeature.goalVideoShare,
     PremiumFeature.detailedStats,
   ];
   static const _featureIcons = <String, IconData>{
+    PremiumFeature.goalVideos: Icons.play_circle_outline_rounded,
+    PremiumFeature.keyMoments: Icons.sports_handball_rounded,
     PremiumFeature.posters: Icons.image_rounded,
     PremiumFeature.goalVideoShare: Icons.movie_rounded,
     PremiumFeature.detailedStats: Icons.query_stats_rounded,

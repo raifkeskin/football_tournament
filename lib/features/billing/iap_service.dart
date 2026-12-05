@@ -379,10 +379,7 @@ class IapService {
         // Mağaza hesabındaki satın alma başka bir uygulama hesabına ait.
         await _complete(p);
         _events.add(
-          IapEvent(
-            'error',
-            message: 'Bu satın alma başka bir hesaba ait.',
-          ),
+          IapEvent('error', message: 'Bu satın alma başka bir hesaba ait.'),
         );
         return;
       }

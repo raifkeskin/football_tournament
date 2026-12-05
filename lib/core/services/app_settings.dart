@@ -443,6 +443,13 @@ class AppSettings {
   /// (PremiumFeature). Boşsa hiçbir özellik kilitli değil.
   static final iapPremiumFeatures = ValueNotifier<Set<String>>({});
 
+  /// `iap_products.premium_exempt_roles`: kilitten muaf roller; anahtar
+  /// yoksa kurucu ve bölge sorumlusu.
+  static final iapPremiumExemptRoles = ValueNotifier<Set<String>>({
+    'owner',
+    'region',
+  });
+
   /// Oyuncu kartındaki "Mevki" sekmesi (asıl mevki + oynayabildiği en çok 3
   /// mevki) herkese açık mı; kapalıyken yalnız admin görür. Veritabanı da
   /// kaydı aynı anahtarla açar (`positions_tab_allowed`).
@@ -561,6 +568,10 @@ class AppSettings {
               for (final f in (v['premium_features'] as List? ?? const []))
                 f.toString(),
           };
+          final ex = v is Map ? v['premium_exempt_roles'] : null;
+          iapPremiumExemptRoles.value = ex is List
+              ? {for (final r in ex) r.toString()}
+              : {'owner', 'region'};
         } else if (r['key'] == _kConsentPreviewUsers) {
           final v = r['value'];
           consentPreviewUsers.value = {

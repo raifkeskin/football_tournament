@@ -12,19 +12,36 @@ import 'premium_screen.dart';
 abstract final class PremiumFeature {
   static const goalVideoShare = 'goal_video_share';
   static const posters = 'posters';
+  static const goalVideos = 'goal_videos';
+  static const keyMoments = 'key_moments';
   static const detailedStats = 'detailed_stats';
 
   static const labels = <String, String>{
+    goalVideos: 'Gol videolarını izle',
+    keyMoments: 'Önemli anları izle (kaçan pozisyonlar dahil)',
     goalVideoShare: 'Gol videolarını paylaş',
     posters: 'Tüm afişleri paylaş',
     detailedStats: 'Detaylı istatistikler',
   };
 }
 
+/// Premium kilidinden muaf roller (`iap_products.premium_exempt_roles`,
+/// sürümsüz değişir). Anahtarlar: owner (kurucu), region (bölge sorumlusu),
+/// manager (takım sorumlusu), player (futbolcu), user (taraftar).
+bool premiumExempt(AppSessionState s) {
+  final roles = AppSettings.iapPremiumExemptRoles.value;
+  return (roles.contains('owner') && s.isLeagueOwner) ||
+      (roles.contains('region') && s.isRegionOwner) ||
+      (roles.contains('manager') && s.isManager) ||
+      (roles.contains('player') && s.role == 'player') ||
+      (roles.contains('user') && s.role == 'user');
+}
+
 /// Özellik bu kullanıcı için premium kilidinde mi? (admin hiç kilitlenmez;
 /// premium kapısı kapalıyken deneme listesi dışında kimse kilitlenmez.)
 bool premiumLocked(AppSessionState s, String feature) =>
     !s.isAdmin &&
+    !premiumExempt(s) &&
     IapGate.premiumOn(s) &&
     AppSettings.iapPremiumFeatures.value.contains(feature);
 
