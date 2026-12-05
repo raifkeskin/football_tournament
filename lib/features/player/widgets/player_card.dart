@@ -98,6 +98,7 @@ Future<void> showPlayerCard(
   BuildContext context, {
   required String playerKey,
   String number = '',
+  int initialTab = 0,
 }) async {
   // Basketbol modunda basketbolcuya basketbol kartı (futbol mevkisi /
   // istatistiği yok). Futbol modunda ya da basketbol kadrosunda değilse
@@ -115,13 +116,19 @@ Future<void> showPlayerCard(
     }
   }
   if (!context.mounted) return;
-  return _showFootballPlayerCard(context, playerKey: playerKey, number: number);
+  return _showFootballPlayerCard(
+    context,
+    playerKey: playerKey,
+    number: number,
+    initialTab: initialTab,
+  );
 }
 
 Future<void> _showFootballPlayerCard(
   BuildContext context, {
   required String playerKey,
   String number = '',
+  int initialTab = 0,
 }) {
   final key = playerKey.trim();
   final isId = RegExp(
@@ -171,29 +178,10 @@ Future<void> _showFootballPlayerCard(
               }
               final rows = snap.data ?? const [];
               if (rows.isEmpty) {
-                return SafeArea(
-                  child: Column(
-                    children: [
-                      Align(
-                        alignment: Alignment.centerRight,
-                        child: IconButton(
-                          onPressed: () => Navigator.of(ctx).maybePop(),
-                          icon: const Icon(
-                            Icons.close_rounded,
-                            color: Colors.white70,
-                          ),
-                          tooltip: 'Kapat',
-                        ),
-                      ),
-                      const Expanded(
-                        child: Center(
-                          child: Text(
-                            'Oyuncu bulunamadı.',
-                            style: TextStyle(color: Colors.white70),
-                          ),
-                        ),
-                      ),
-                    ],
+                return const Center(
+                  child: Text(
+                    'Oyuncu bulunamadı.',
+                    style: TextStyle(color: Colors.white70),
                   ),
                 );
               }
@@ -223,6 +211,7 @@ Future<void> _showFootballPlayerCard(
                 weight: (r['weight'] as num?)?.toInt(),
                 seasons: const [],
                 initialSeasonId: '',
+                initialTab: initialTab,
               );
               if (!guest) return card;
               return Stack(
@@ -279,7 +268,14 @@ class PlayerCard extends StatefulWidget {
     required this.seasons,
     required this.initialSeasonId,
     this.playerId = '',
+    this.initialTab = 0,
   });
+
+  /// İstatistik sekmesinin sırası (menüdeki İstatistiklerim buraya açar).
+  static const statsTab = 3;
+
+  /// Açılışta seçili alt bölüm sekmesi (0 Özet … 3 İstatistik).
+  final int initialTab;
 
   final String playerPhone;
 
@@ -501,8 +497,11 @@ class _PlayerCardState extends State<PlayerCard> {
   late final Future<List<_GoalClip>> _goals = _loadGoals();
   late final Future<List<_GoalClip>> _assists = _loadGoals(assists: true);
 
-  /// İstatistik sekmesinde Goller (0) / Asistler (1).
+  /// İstatistik sekmesinde Goller (0) / Asistler (1) / Önemli Anlar (2).
   int _statTab = 0;
+
+  /// Onaylı önemli anları (key_moments; kalecide kurtarış adıyla).
+  late final Future<List<_GoalClip>> _moments = _loadMoments();
   late final Future<_StarPhotos> _photos = _loadPhotos();
 
   /// Etiketlendiği röportajlar (Medya sekmesinin üstünde).
@@ -513,7 +512,7 @@ class _PlayerCardState extends State<PlayerCard> {
         ).catchError((_) => const <VideoItem>[]);
 
   /// Alt bölüm sekmesi: 0 Özet, 1 Maçlar, 2 Kariyer, 3 Goller, 4 Mevki.
-  int _tab = 0;
+  late int _tab = widget.initialTab;
 
   /// Maçlar sekmesi turnuva süzgeci: -1 tümü, diğerleri bu sezonun sırası.
   int _matchFilter = -1;
@@ -1189,6 +1188,91 @@ class _PlayerCardState extends State<PlayerCard> {
     return out;
   }
 
+  /// Kaleci mi (ana mevki GK / Kaleci): kurtarış anları "Kurtarış" adıyla.
+  bool get _isKeeper {
+    final m = widget.mainPosition.trim().toUpperCase();
+    return m == 'GK' || m == 'KALECİ' || m == 'KALECI';
+  }
+
+  /// Oyuncunun ONAYLI önemli anları (key_moments). Kırmızı kart ve kaçan
+  /// penaltı maç olayında zaten var, burada gösterilmez. Kurtarış yalnız
+  /// kalecide "Kurtarış", diğerlerinde (ve direk / kıl payı) "Önemli An".
+  Future<List<_GoalClip>> _loadMoments() async {
+    final pid = await _resolvePlayerId(widget.playerPhone.trim());
+    if (pid == null || pid.isEmpty) return const [];
+    final List<Map<String, dynamic>> rows;
+    try {
+      rows = List<Map<String, dynamic>>.from(
+        await _sb
+            .from('key_moments')
+            .select(
+              'id, match_id, moment_type, minute, added_minute, video_id, '
+              'start_sec, end_sec, description, clip_url, story_url',
+            )
+            .eq('player_id', pid)
+            .eq('status', 'approved')
+            .not('moment_type', 'in', '(red,penalty)'),
+      );
+    } catch (_) {
+      return const [];
+    }
+    if (rows.isEmpty) return const [];
+    final matchById = <String, Map<String, dynamic>>{};
+    try {
+      final res = await _sb
+          .from('matches')
+          .select(
+            'id, match_date, week, home_score, away_score, leagues(name), '
+            'home:teams!matches_home_team_id_fkey(name), '
+            'away:teams!matches_away_team_id_fkey(name)',
+          )
+          .inFilter('id', {for (final r in rows) r['match_id']}.toList());
+      for (final m in res) {
+        matchById[m['id'].toString()] = m;
+      }
+    } catch (_) {}
+    String name(dynamic v) =>
+        v is Map ? (v['name'] ?? '').toString().trim() : '';
+    final keeper = _isKeeper;
+    final out = <_GoalClip>[];
+    for (final r in rows) {
+      final m = matchById[r['match_id'].toString()];
+      if (m == null) continue;
+      final save = r['moment_type'] == 'save';
+      out.add(
+        _GoalClip(
+          id: r['id'].toString(),
+          videoId: (r['video_id'] ?? '').toString(),
+          startSec: _readInt(r['start_sec']),
+          endSec: _readInt(r['end_sec']),
+          minute: r['minute'] == null ? null : _readInt(r['minute']),
+          addedMinute: r['added_minute'] == null
+              ? null
+              : _readInt(r['added_minute']),
+          description: (r['description'] ?? '').toString().trim(),
+          clipUrl: r['clip_url']?.toString(),
+          storyUrl: r['story_url']?.toString(),
+          home: name(m['home']),
+          away: name(m['away']),
+          homeScore: m['home_score'] == null ? null : _readInt(m['home_score']),
+          awayScore: m['away_score'] == null ? null : _readInt(m['away_score']),
+          date: DateTime.tryParse((m['match_date'] ?? '').toString()),
+          week: m['week'] == null ? null : _readInt(m['week']),
+          league: name(m['leagues']),
+          kind: save && keeper ? 'Kurtarış' : 'Önemli An',
+        ),
+      );
+    }
+    out.sort((a, b) {
+      final da = a.date, db = b.date;
+      if (da != null && db != null && da != db) return db.compareTo(da);
+      if (da == null && db != null) return 1;
+      if (da != null && db == null) return -1;
+      return (b.minute ?? b.startSec).compareTo(a.minute ?? a.startSec);
+    });
+    return out;
+  }
+
   /// Önce cihazdaki kopya (anında), sonra sunucudan tek paket
   /// ([player_card_bundle]); yeni veri gelince ekran sessizce güncellenir.
   Future<_PlayerCardData> _load() async {
@@ -1566,20 +1650,76 @@ class _PlayerCardState extends State<PlayerCard> {
   /// videoya dokununca gol kesiti uygulama içi oynatıcıda açılır.
   /// İstatistik: Goller / Asistler alt sekmesi ve altında videolar.
   Widget _statsTab() {
+    // Önemli Anlar alt sekmesi yalnız onaylı anı olan oyuncuda.
+    return FutureBuilder<List<_GoalClip>>(
+      future: _moments,
+      builder: (context, snap) {
+        final moments = snap.data ?? const <_GoalClip>[];
+        final hasMoments = moments.isNotEmpty;
+        final idx = hasMoments ? _statTab : _statTab.clamp(0, 1);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
+              child: TeamPageTabBar(
+                filled: true,
+                index: idx,
+                labels: ['Goller', 'Asistler', if (hasMoments) 'Önemli Anlar'],
+                indicatorColor: _tone,
+                onChanged: (i) => setState(() => _statTab = i),
+              ),
+            ),
+            if (idx == 2)
+              _momentsList(moments)
+            else
+              _goalsTab(assists: idx == 1),
+          ],
+        );
+      },
+    );
+  }
+
+  /// Önemli anlar: üstte sayılar (kalecide kurtarış), altında satırlar.
+  Widget _momentsList(List<_GoalClip> list) {
+    final saves = list.where((m) => m.isSave).length;
+    final others = list.length - saves;
+    Widget box(int n, String unit) => Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        decoration: _panel(),
+        child: Column(
+          children: [
+            Text(
+              '$n',
+              style: const TextStyle(
+                fontFamily: 'BarlowCondensed',
+                fontWeight: FontWeight.w800,
+                fontSize: 24,
+                height: 1,
+                color: Colors.white,
+              ),
+            ),
+            const SizedBox(height: 3),
+            Text(unit, style: const TextStyle(color: _mid, fontSize: 11.5)),
+          ],
+        ),
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
-          child: TeamPageTabBar(
-            filled: true,
-            index: _statTab,
-            labels: const ['Goller', 'Asistler'],
-            indicatorColor: _tone,
-            onChanged: (i) => setState(() => _statTab = i),
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Row(
+            children: [
+              if (saves > 0) box(saves, 'Kurtarış'),
+              if (saves > 0 && others > 0) const SizedBox(width: 8),
+              if (others > 0) box(others, 'Önemli An'),
+            ],
           ),
         ),
-        _goalsTab(assists: _statTab == 1),
+        for (final m in list) _goalRow(m),
       ],
     );
   }
@@ -1622,11 +1762,19 @@ class _PlayerCardState extends State<PlayerCard> {
         ? '–'
         : '${g.homeScore}–${g.awayScore}';
     final when = [
+      if (g.kind.isNotEmpty) g.kind,
       if (g.date != null) DateFormat('d MMMM y', 'tr_TR').format(g.date!),
       if (g.week != null && g.week! > 0) '${g.week}. Hafta',
     ].join(' · ');
+    final kind = g.kind.isEmpty ? 'Gol' : g.kind;
     final title =
-        "${g.minute != null ? '${minuteLabel(g.minute, g.addedMinute)} ' : ''}Gol";
+        "${g.minute != null ? '${minuteLabel(g.minute, g.addedMinute)} ' : ''}$kind";
+    // Kurtarış mavi, diğer önemli anlar mor; gol turnuva renginde.
+    final badge = g.kind.isEmpty
+        ? _tone
+        : g.isSave
+        ? const Color(0xFF38BDF8)
+        : const Color(0xFFA78BFA);
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
@@ -1654,16 +1802,16 @@ class _PlayerCardState extends State<PlayerCard> {
                   width: 46,
                   padding: const EdgeInsets.symmetric(vertical: 6),
                   decoration: BoxDecoration(
-                    color: _tone,
+                    color: badge,
                     borderRadius: BorderRadius.circular(10),
                   ),
                   alignment: Alignment.center,
                   child: Text(
                     g.minute != null
                         ? minuteLabel(g.minute, g.addedMinute)
-                        : 'Gol',
+                        : kind,
                     style: TextStyle(
-                      color: _on(_tone),
+                      color: _on(badge),
                       fontWeight: FontWeight.w800,
                       fontSize: 14,
                     ),
@@ -1884,24 +2032,15 @@ class _PlayerCardState extends State<PlayerCard> {
               ],
             ),
           ),
-          // Sağ üst: kapat, takip yıldızı, sezon afişi, düzenle — tek sütun,
-          // her biri aynı genişlikte ortalı.
+          // Sağ üst: takip yıldızı, sezon afişi, düzenle — tek sütun, her
+          // biri aynı genişlikte ortalı. Kapat (X) yok: kart her yerde üst
+          // bantta geri tuşu olan tam sayfa açılır.
           Positioned(
             top: topInset + 2,
             right: 8,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _headBtn(
-                  IconButton(
-                    onPressed: () => Navigator.of(context).maybePop(),
-                    icon: const Icon(
-                      Icons.close_rounded,
-                      color: Colors.white70,
-                    ),
-                    tooltip: 'Kapat',
-                  ),
-                ),
                 // Başkası takip edebilir (kendi profilinde yıldız yok).
                 if (_cardPlayerId.isNotEmpty &&
                     _cardPlayerId != AppSession.of(context).value.playerId)
@@ -1967,8 +2106,7 @@ class _PlayerCardState extends State<PlayerCard> {
                       _cardPlayerId,
                     ) ||
                     (_cardPlayerId.isNotEmpty &&
-                        AppSession.of(context).value.playerId ==
-                            _cardPlayerId))
+                        AppSession.of(context).value.playerId == _cardPlayerId))
                   _headBtn(
                     IconButton(
                       tooltip: 'Turnuva fotoğrafları',
@@ -3106,7 +3244,13 @@ class _GoalClip {
     required this.date,
     required this.week,
     required this.league,
+    this.kind = '',
   });
+
+  /// Önemli anda görünen ad ("Kurtarış", "Önemli An"); golde boş.
+  final String kind;
+
+  bool get isSave => kind == 'Kurtarış';
 
   final String id;
   final String videoId;

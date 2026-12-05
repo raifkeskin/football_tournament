@@ -175,8 +175,17 @@ class _ProPlayer {
 
   Map get _g => (stats['games'] as Map?) ?? const {};
   int? get minutes => _int(_g['minutes']);
-  double? get rating =>
-      showRating ? double.tryParse('${_g['rating'] ?? ''}') : null;
+
+  /// Sahaya çıktı mı (oynadığı dakika > 0). Oyuna girmeyen yedeğin puanı
+  /// ve istatistiği gösterilmez (API 0.0 / boş döndürür).
+  bool get played => (minutes ?? 0) > 0;
+
+  double? get rating {
+    if (!showRating || !played) return null;
+    final r = double.tryParse('${_g['rating'] ?? ''}');
+    return r == null || r <= 0 ? null : r;
+  }
+
   bool get captain => _g['captain'] == true;
   int get goals => _int((stats['goals'] as Map?)?['total']) ?? 0;
   int get assists => _int((stats['goals'] as Map?)?['assists']) ?? 0;
@@ -775,7 +784,9 @@ class _SquadTab extends StatelessWidget {
     ];
     final played = p.minutes != null && p.minutes! > 0;
     return InkWell(
-      onTap: p.stats.isEmpty ? null : () => _showPlayer(context, t, p),
+      onTap: p.stats.isEmpty || !p.played
+          ? null
+          : () => _showPlayer(context, t, p),
       child: Container(
         height: 50,
         padding: const EdgeInsets.symmetric(horizontal: 12),
