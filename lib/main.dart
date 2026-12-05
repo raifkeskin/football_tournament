@@ -1,3 +1,4 @@
+import 'core/services/app_text_size.dart';
 import 'core/theme/app_fonts.dart';
 import 'features/admin_panel/desk_login_screen.dart';
 import 'features/admin_panel/match_desk_screen.dart';
@@ -85,6 +86,7 @@ void main() async {
   // Afişlerde sosyal medya / tanıtım izni (arkada; beklemez).
   PosterConsent.ensureLoaded();
   await ProStandings.init();
+  await AppTextSize.init();
 
   // Uygulama (Android/iOS): Firebase Cloud Messaging ile telefon bildirimi.
   if (NativePush.supported) {
@@ -559,15 +561,16 @@ class _MyAppState extends State<MyApp> {
           if (child == null) return const SizedBox.shrink();
           final reserveAndroidNavigationSpace =
               Theme.of(context).platform == TargetPlatform.android;
-          // Telefonun yazı büyütmesi en çok %130 uygulanır (küçültmeye
-          // dokunulmaz); çok büyük ayarda dar alanlar (sponsor, skor,
-          // sekmeler) taşmasın.
+          // Telefonun yazı ayarı uygulanmaz: yazı boyutu uygulama içinden
+          // (menü › Yazı Boyutu, %90–%130, varsayılan %100).
           final mq = MediaQuery.of(context);
           // Bilgi balonları tek yerden: 2 sn sonra kendiliğinden kaybolur.
           return AppSnackMessenger(
-            child: MediaQuery(
-              data: mq.copyWith(
-                textScaler: mq.textScaler.clamp(maxScaleFactor: 1.3),
+            child: ValueListenableBuilder<double>(
+              valueListenable: AppTextSize.scale,
+              builder: (context, scale, inner) => MediaQuery(
+                data: mq.copyWith(textScaler: TextScaler.linear(scale)),
+                child: inner!,
               ),
               child: KeyboardInsetGuard(
                 child: WebResponsiveFrame(
