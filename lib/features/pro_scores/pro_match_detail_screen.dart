@@ -92,12 +92,32 @@ class _ProMatchDetailScreenState extends State<ProMatchDetailScreen> {
         builder: (context, _, _) {
           final m = _m;
           final d = _ProDetail.of(_data, m);
-          // İstatistik yalnız biten maçta (ücretsiz pakette maç boyunca
-          // güncellenmez; yarım istatistik gösterilmez).
-          final stats = m.isFinal;
+          // Kadro / Diziliş yalnız kadro çekildiyse; İstatistik yalnız biten
+          // ve istatistiği gelmiş maçta (ücretsiz pakette maç boyunca
+          // güncellenmez; boş ya da yarım sekme gösterilmez).
+          final squad = d.hasLineups;
+          final lineup = squad && d.home != null && d.away != null;
+          final stats = m.isFinal && d.hasStats;
+          final tabs = <(String, Widget)>[
+            ('Detay', _DetailTab(match: m, detail: d)),
+            if (squad)
+              ('Kadro', _SquadTab(match: m, detail: d, loaded: _loaded)),
+            if (lineup)
+              ('Diziliş', _LineupTab(match: m, detail: d, loaded: _loaded)),
+            if (stats)
+              ('İstatistik', _StatsTab(match: m, detail: d, loaded: _loaded)),
+          ];
+          if (tabs.length == 1) {
+            return Column(
+              children: [
+                _Header(match: m),
+                Expanded(child: tabs.first.$2),
+              ],
+            );
+          }
           return DefaultTabController(
-            key: ValueKey(stats),
-            length: stats ? 4 : 3,
+            key: ValueKey(tabs.map((t) => t.$1).join('|')),
+            length: tabs.length,
             child: Column(
               children: [
                 _Header(match: m),
@@ -112,23 +132,10 @@ class _ProMatchDetailScreenState extends State<ProMatchDetailScreen> {
                     fontWeight: FontWeight.w800,
                     fontSize: 13,
                   ),
-                  tabs: [
-                    const Tab(text: 'Detay'),
-                    const Tab(text: 'Kadro'),
-                    const Tab(text: 'Diziliş'),
-                    if (stats) const Tab(text: 'İstatistik'),
-                  ],
+                  tabs: [for (final t in tabs) Tab(text: t.$1)],
                 ),
                 Expanded(
-                  child: TabBarView(
-                    children: [
-                      _DetailTab(match: m, detail: d),
-                      _SquadTab(match: m, detail: d, loaded: _loaded),
-                      _LineupTab(match: m, detail: d, loaded: _loaded),
-                      if (stats)
-                        _StatsTab(match: m, detail: d, loaded: _loaded),
-                    ],
-                  ),
+                  child: TabBarView(children: [for (final t in tabs) t.$2]),
                 ),
               ],
             ),
