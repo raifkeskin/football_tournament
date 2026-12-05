@@ -47,6 +47,7 @@ import '../../admin_panel/admin_panel_screen.dart';
 import '../../match/screens/esame_edit_screen.dart';
 import '../../match/widgets/attendance_card.dart';
 import 'my_week_card.dart';
+import 'team_summary_home_card.dart';
 import '../../follows/follow_list_screen.dart';
 import 'home_section_header.dart';
 import 'season_strip.dart';
@@ -1414,6 +1415,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
                           child: _followCard(data),
                         ),
                       ClaimProfileCard(seasonId: data?.seasonId),
+                      // Takım sorumlusuna: telefon / uygulama / kimlik özeti.
+                      TeamSummaryHomeCard(seasonId: data?.seasonId),
                     ],
                   ),
                 ),
@@ -1652,9 +1655,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     // Sezon şeridi görünüyorsa bölge seçimi orada: burada tekrar edilmez.
     final multi = data != null && data.groups.length > 1;
     final groupHere =
-        multi &&
-        group != null &&
-        !SeasonStrip.shows(session, widget.league.id);
+        multi && group != null && !SeasonStrip.shows(session, widget.league.id);
     final sub = !loggedIn
         ? ''
         : [
@@ -2523,9 +2524,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     } else if (postponed) {
       // Neden varsa çipte (ör. ERTELENDİ · HAVA DURUMU).
       final why = postponeReasonLabel(m.postponeReason, m.postponeNote);
-      chip = why == null
-          ? 'ERTELENDİ'
-          : 'ERTELENDİ · ${why.trUpper}';
+      chip = why == null ? 'ERTELENDİ' : 'ERTELENDİ · ${why.trUpper}';
       chipBg = DashColors.yellow.withValues(alpha: 0.16);
       chipFg = DashColors.yellow;
     } else if (today) {

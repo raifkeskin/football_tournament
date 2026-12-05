@@ -64,6 +64,7 @@ import '../../videos/video_sections.dart' show TeamVideosTab;
 import '../widgets/team_page_tabs.dart';
 import '../widgets/squad_popups.dart';
 import '../widgets/team_adoption.dart';
+import '../widgets/team_phones.dart';
 import '../../admin/services/approval_service.dart';
 
 import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
@@ -2423,6 +2424,22 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                                               allPlayers,
                                               effectiveTournamentId,
                                             ),
+                                            onPhoneTap: _adoption == null
+                                                ? null
+                                                : () async {
+                                                    await showTeamPhonesDialog(
+                                                      context: context,
+                                                      initial: _adoption,
+                                                      title: titleTeam,
+                                                      seasonId:
+                                                          effectiveTournamentId,
+                                                      teamId: widget.teamId,
+                                                    );
+                                                    if (!mounted) return;
+                                                    _loadAdoption(
+                                                      effectiveTournamentId,
+                                                    );
+                                                  },
                                             onAdoptionTap: _adoption == null
                                                 ? null
                                                 : () async {
@@ -5692,6 +5709,7 @@ class _SquadSummaryCard extends StatelessWidget {
     this.followTeamId,
     this.adoption,
     this.onAdoptionTap,
+    this.onPhoneTap,
     this.verified,
     this.onVerifiedTap,
   });
@@ -5700,6 +5718,9 @@ class _SquadSummaryCard extends StatelessWidget {
   /// yok.
   final TeamAdoption? adoption;
   final VoidCallback? onAdoptionTap;
+
+  /// Telefon şeridine dokununca: telefon numaraları listesi (eksikler üstte).
+  final VoidCallback? onPhoneTap;
 
   /// Kimliği onaylı oyuncular (kimlik okutma açıkken; yoksa şerit yok).
   final Future<Set<String>>? verified;
@@ -5943,6 +5964,16 @@ class _SquadSummaryCard extends StatelessWidget {
                 ],
               ),
             ),
+            // Sıra: telefon → uygulama → kimlik.
+            if (adoption != null)
+              RatioStrip(
+                icon: Icons.phone_rounded,
+                label: 'Telefonu kayıtlı ',
+                done: adoption!.phoneOk,
+                total: adoption!.total,
+                color: kPhoneAmber,
+                onTap: onPhoneTap,
+              ),
             if (adoption != null)
               TeamAdoptionStrip(data: adoption!, onTap: onAdoptionTap),
             if (verified != null)

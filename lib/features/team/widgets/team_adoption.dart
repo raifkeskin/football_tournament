@@ -16,6 +16,8 @@ class TeamAdoptionPlayer {
     required this.name,
     required this.registered,
     required this.hasPhone,
+    this.phoneOk = false,
+    this.verified = false,
     this.canInvite = false,
     this.canShare = false,
     this.videos = 0,
@@ -30,6 +32,16 @@ class TeamAdoptionPlayer {
 
   /// Telefon numarası sistemde kayıtlı (numaranın kendisi gelmez).
   final bool hasPhone;
+
+  /// Kayıtlı numara geçerli bir cep numarası (5XX XXX XX XX).
+  final bool phoneOk;
+
+  /// Kimliği onaylı (player_verifications).
+  final bool verified;
+
+  /// Takım sorumlusu numarasını ekleyebilir / değiştirebilir: uygulamaya
+  /// kayıtlı değil (kayıtlıysa numarayı yalnız kendisi değiştirir).
+  bool get phoneEditable => !registered;
 
   /// Kayıtlı değil ve geçerli cep numarası var: WhatsApp o kişinin
   /// sohbetinde açılır.
@@ -56,6 +68,10 @@ class TeamAdoption {
     required this.registered,
     required this.withPhone,
     required this.players,
+    this.phoneOk = 0,
+    this.verified = 0,
+    this.teamName = '',
+    this.logoUrl = '',
   });
 
   final int total;
@@ -63,8 +79,27 @@ class TeamAdoption {
   final int withPhone;
   final List<TeamAdoptionPlayer> players;
 
+  /// Geçerli cep numarası kayıtlı futbolcu sayısı.
+  final int phoneOk;
+
+  /// Kimliği onaylı futbolcu sayısı.
+  final int verified;
+
+  final String teamName;
+  final String logoUrl;
+
   int get unregistered => total - registered;
   int get percent => total == 0 ? 0 : (registered * 100 / total).round();
+  int get phonePercent => total == 0 ? 0 : (phoneOk * 100 / total).round();
+  int get verifiedPercent => total == 0 ? 0 : (verified * 100 / total).round();
+
+  /// Numarası eksik (yok ya da geçersiz) ve sorumlunun ekleyebileceği.
+  int get missingPhones =>
+      players.where((p) => !p.phoneOk && p.phoneEditable).length;
+
+  /// Bir numara eklenince / değişince artar: kadro bandı ve ana sayfa kartı
+  /// yeniden okur.
+  static final ValueNotifier<int> changes = ValueNotifier<int>(0);
 
   static TeamAdoption? parse(Object? r) {
     if (r is! Map) return null;
@@ -73,6 +108,10 @@ class TeamAdoption {
       total: n(r['total']),
       registered: n(r['registered']),
       withPhone: n(r['with_phone']),
+      phoneOk: n(r['phone_ok'] ?? r['with_phone']),
+      verified: n(r['verified']),
+      teamName: (r['team_name'] ?? '').toString().trim(),
+      logoUrl: (r['logo_url'] ?? '').toString().trim(),
       players: [
         for (final p in (r['players'] as List? ?? const []))
           if (p is Map)
@@ -81,6 +120,10 @@ class TeamAdoption {
               name: (p['name'] ?? '').toString().trim(),
               registered: p['registered'] == true,
               hasPhone: p['has_phone'] == true,
+              phoneOk: p['phone_ok'] == null
+                  ? p['has_phone'] == true
+                  : p['phone_ok'] == true,
+              verified: p['verified'] == true,
               canInvite: p['can_invite'] == true,
               // Eski sunucu alanı yoksa: kayıtsız olan paylaşılabilir.
               canShare:
@@ -271,6 +314,71 @@ class AdoptionBar extends StatelessWidget {
   }
 }
 
+/// Davet mesajı: golü varsa golün videosu, yoksa profil; sonunda kişiye
+/// özel link (`ligmasasi.com/p/<kod>`).
+String _inviteMessage(Map m, String playerName) {
+  final name = (m['name'] ?? playerName).toString().trim();
+  final first = name.split(RegExp(r'\s+')).first;
+  final hello = first.isEmpty ? 'Merhaba' : 'Merhaba $first';
+  final league = (m['league'] ?? '').toString().trim();
+  final url = (m['url'] ?? '').toString().trim();
+  final link = url.isEmpty ? 'https://ligmasasi.com/indir' : url;
+  final goal = m['goal'];
+  if (goal is Map) {
+    int? asInt(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
+    final home = (goal['home'] ?? '').toString().trim();
+    final away = (goal['away'] ?? '').toString().trim();
+    final hs = asInt(goal['hs']);
+    final as = asInt(goal['as']);
+    final match = home.isEmpty || away.isEmpty
+        ? ''
+        : hs == null || as == null
+        ? '$home - $away maçında '
+        : '$home $hs-$as $away maçında ';
+    final min = asInt(goal['minute']);
+    final added = asInt(goal['added']) ?? 0;
+    final minute = min == null
+        ? ''
+        : ' ($min${added > 0 ? '+$added' : ''}. dakika)';
+    final videos = asInt(m['videos']) ?? 0;
+    final more = videos > 1 ? ' Toplam $videos gol videon var.' : '';
+    return '$hello, ${match}attığın golün videosu hazır$minute.$more '
+        'İzle ve paylaş:\n$link';
+  }
+  final where = league.isEmpty ? 'Turnuva' : league;
+  return '$hello, $where kadrosunda Lig Masası profilin hazır. Maç '
+      'saatlerin, sonuçlar, gollerin ve istatistiklerin burada:\n$link';
+}
+
+/// Kayıtlı olmayan futbolcuya WhatsApp daveti: sunucu daveti kaydeder ve
+/// numarayı / kişiye özel linki verir; WhatsApp hazır mesajla o kişinin
+/// sohbetinde (numara yoksa kişi seçimiyle) açılır. Hata fırlatabilir.
+Future<void> sendTeamPlayerInvite({
+  required String seasonId,
+  required String teamId,
+  required String playerId,
+  required String playerName,
+}) async {
+  final r = await Supabase.instance.client.rpc(
+    'team_invite_player',
+    params: {
+      'p_season_id': seasonId,
+      'p_team_id': teamId,
+      'p_player_id': playerId,
+    },
+  );
+  final m = r is Map ? r : const {};
+  final phone = (m['phone'] ?? '').toString().trim();
+  final text = _inviteMessage(m, playerName);
+  final uri = Uri.parse(
+    phone.isEmpty
+        ? 'https://wa.me/?text=${Uri.encodeComponent(text)}'
+        : 'https://wa.me/90$phone?text=${Uri.encodeComponent(text)}',
+  );
+  final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+  if (!ok) await SharePlus.instance.share(ShareParams(text: text));
+}
+
 /// Şeride dokununca: oran ve kayıtlı / kayıtlı değil listesi. Kayıtlı
 /// olmayan ve geçerli numarası olan futbolcuya "Davet et" WhatsApp'ı hazır
 /// mesajla o kişinin sohbetinde açar (listeyi gören herkes gönderebilir).
@@ -315,68 +423,18 @@ class _AdoptionDialogState extends State<_AdoptionDialog> {
   String? _busy;
   String? _error;
 
-  /// Davet mesajı: golü varsa golün videosu, yoksa profil; sonunda kişiye
-  /// özel link (`ligmasasi.com/p/<kod>`).
-  String _message(Map m, TeamAdoptionPlayer p) {
-    final name = (m['name'] ?? p.name).toString().trim();
-    final first = name.split(RegExp(r'\s+')).first;
-    final hello = first.isEmpty ? 'Merhaba' : 'Merhaba $first';
-    final league = (m['league'] ?? '').toString().trim();
-    final url = (m['url'] ?? '').toString().trim();
-    final link = url.isEmpty ? 'https://ligmasasi.com/indir' : url;
-    final goal = m['goal'];
-    if (goal is Map) {
-      int? asInt(Object? v) =>
-          v is num ? v.toInt() : int.tryParse('${v ?? ''}');
-      final home = (goal['home'] ?? '').toString().trim();
-      final away = (goal['away'] ?? '').toString().trim();
-      final hs = asInt(goal['hs']);
-      final as = asInt(goal['as']);
-      final match = home.isEmpty || away.isEmpty
-          ? ''
-          : hs == null || as == null
-          ? '$home - $away maçında '
-          : '$home $hs-$as $away maçında ';
-      final min = asInt(goal['minute']);
-      final added = asInt(goal['added']) ?? 0;
-      final minute = min == null
-          ? ''
-          : ' ($min${added > 0 ? '+$added' : ''}. dakika)';
-      final videos = asInt(m['videos']) ?? 0;
-      final more = videos > 1 ? ' Toplam $videos gol videon var.' : '';
-      return '$hello, ${match}attığın golün videosu hazır$minute.$more '
-          'İzle ve paylaş:\n$link';
-    }
-    final where = league.isEmpty ? 'Turnuva' : league;
-    return '$hello, $where kadrosunda Lig Masası profilin hazır. Maç '
-        'saatlerin, sonuçlar, gollerin ve istatistiklerin burada:\n$link';
-  }
-
   Future<void> _invite(TeamAdoptionPlayer p) async {
     setState(() {
       _busy = p.id;
       _error = null;
     });
     try {
-      final r = await Supabase.instance.client.rpc(
-        'team_invite_player',
-        params: {
-          'p_season_id': widget.seasonId,
-          'p_team_id': widget.teamId,
-          'p_player_id': p.id,
-        },
+      await sendTeamPlayerInvite(
+        seasonId: widget.seasonId,
+        teamId: widget.teamId,
+        playerId: p.id,
+        playerName: p.name,
       );
-      final m = r is Map ? r : const {};
-      final phone = (m['phone'] ?? '').toString().trim();
-      final text = _message(m, p);
-      // Numara varsa o kişinin sohbeti; yoksa WhatsApp'ta kişi seçilir.
-      final uri = Uri.parse(
-        phone.isEmpty
-            ? 'https://wa.me/?text=${Uri.encodeComponent(text)}'
-            : 'https://wa.me/90$phone?text=${Uri.encodeComponent(text)}',
-      );
-      final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
-      if (!ok) await SharePlus.instance.share(ShareParams(text: text));
       if (mounted) setState(() => _sent[p.id] = DateTime.now());
     } on PostgrestException catch (e) {
       if (mounted) setState(() => _error = e.message);
