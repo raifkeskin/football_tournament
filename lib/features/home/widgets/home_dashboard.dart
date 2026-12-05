@@ -71,6 +71,7 @@ import '../../../core/push/notification_prefs.dart';
 import '../../../core/services/app_accent.dart';
 import '../../../core/utils/string_utils.dart';
 import '../../pro_scores/pro_scores.dart';
+import '../../pro_scores/pro_standings.dart';
 import '../../invite/invite_friend.dart';
 import '../../../core/services/season_category.dart';
 import '../../match/utils/postpone_reason.dart';
@@ -1371,10 +1372,15 @@ class _HomeDashboardState extends State<HomeDashboard> {
         // Bandın hemen altında dönen sponsor şeridi (sponsor yoksa boş).
         SponsorStrip(leagueId: widget.league.id),
         // Profesyonel lig skorları: kayan şerit (admin; açılınca herkes).
-        ValueListenableBuilder<bool>(
-          valueListenable: AppSettings.proScoresEnabled,
-          builder: (context, _, _) =>
-              ProScores.visibleFor(AppSession.of(context).value)
+        // Menüdeki "Profesyonel Ligler" anahtarı kapanınca şerit anında kalkar.
+        ListenableBuilder(
+          listenable: Listenable.merge([
+            AppSettings.proScoresEnabled,
+            ProStandings.shown,
+          ]),
+          builder: (context, _) =>
+              ProStandings.shown.value &&
+                  ProScores.visibleFor(AppSession.of(context).value)
               ? const ProScoresTicker()
               : const SizedBox.shrink(),
         ),
