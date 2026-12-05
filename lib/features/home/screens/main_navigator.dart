@@ -50,6 +50,7 @@ import '../../admin_panel/match_desk_screen.dart';
 import '../../invite/invite_friend.dart';
 import '../../../core/services/menu_v2.dart';
 import '../../../core/utils/string_utils.dart';
+import '../../billing/premium_screen.dart';
 
 /// Sol yan menü (Drawer) ile ana ekranlar arasında geçiş.
 class MainNavigator extends StatefulWidget {
@@ -102,12 +103,17 @@ class _MainNavigatorState extends State<MainNavigator> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _onPushOpen());
     // Girişten sonra bir kez "Bildirimlere izin ver" (ana ekran oturunca).
     Future<void>.delayed(const Duration(seconds: 2), () {
-      if (mounted && NotificationRouter.pending.value == null) {
+      if (mounted &&
+          NotificationRouter.pending.value == null &&
+          !MatchDeskScreen.webEntry) {
         PushPrompt.maybeShow(context, PushPromptReason.login);
       }
     });
     // Mağaza puanı denemesi (store_review.test_users).
-    Future<void>.delayed(const Duration(seconds: 6), StoreReview.maybeAskTester);
+    Future<void>.delayed(
+      const Duration(seconds: 6),
+      StoreReview.maybeAskTester,
+    );
     AppSettings.bottomNavEnabled.addListener(_onSettings);
     AppSettings.menuV2Enabled.addListener(_onSettings);
     // Talimatname kısayolu (Ana Sayfa bandı, menü) seçili turnuvaya bağlı.
@@ -868,6 +874,26 @@ class _MenuDrawer extends StatelessWidget {
                                 },
                               ),
                             ),
+                          if (PremiumScreen.visible(session))
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: _tile(
+                                icon: Icons.workspace_premium_rounded,
+                                label: 'Premium',
+                                colors: const [
+                                  Color(0xFFFCD34D),
+                                  Color(0xFFD97706),
+                                ],
+                                accent: accent,
+                                selected: false,
+                                onTap: () {
+                                  final nav = Navigator.of(context);
+                                  final ctx = nav.context;
+                                  nav.pop(); // çekmeceyi kapat
+                                  PremiumScreen.open(ctx);
+                                },
+                              ),
+                            ),
                           if (loggedIn && RosterAddAccess.visible(session))
                             _rosterAddTile(context),
                           // Turnuva Teması: vurgu rengi seçili turnuvadan
@@ -1027,10 +1053,8 @@ class _MenuDrawer extends StatelessWidget {
                           accent: accent,
                           padding: const EdgeInsets.only(top: 8),
                         ),
-                      if (sum != null) ...[
-                        const SizedBox(height: 10),
-                        _summaryRow(sum),
-                      ],
+                      // Turnuva özeti (hafta / takım / maç / gol) menüden
+                      // kalktı: ana sayfada Turnuvanın Enleri kartında.
                       if (onAdminPanel != null) ...[
                         const SizedBox(height: 10),
                         _panelButton(accent, sum?.live ?? 0),
@@ -1122,6 +1146,17 @@ class _MenuDrawer extends StatelessWidget {
                             final ctx = nav.context;
                             nav.pop(); // çekmeceyi kapat
                             InviteFriend.open(ctx);
+                          },
+                        ),
+                      if (PremiumScreen.visible(session))
+                        _row(
+                          icon: Icons.workspace_premium_rounded,
+                          label: 'Premium',
+                          onTap: () {
+                            final nav = Navigator.of(context);
+                            final ctx = nav.context;
+                            nav.pop(); // çekmeceyi kapat
+                            PremiumScreen.open(ctx);
                           },
                         ),
                       if (theme != null &&
@@ -1275,65 +1310,6 @@ class _MenuDrawer extends StatelessWidget {
       label: 'Çıkış',
       color: red,
       onTap: onLogout,
-    );
-  }
-
-  /// Turnuva özeti: hafta, takım, oynanan maç, gol (ana sayfanın verisi).
-  Widget _summaryRow(HomeSummaryData s) {
-    Widget box(String value, String label) => Expanded(
-      child: Container(
-        padding: const EdgeInsets.fromLTRB(8, 6, 6, 6),
-        decoration: BoxDecoration(
-          color: Colors.black.withValues(alpha: 0.28),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                value,
-                maxLines: 1,
-                style: const TextStyle(
-                  fontFamily: 'BarlowCondensed',
-                  fontWeight: FontWeight.w800,
-                  color: Colors.white,
-                  fontSize: 19,
-                  height: 1.05,
-                ),
-              ),
-            ),
-            const SizedBox(height: 2),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                label,
-                maxLines: 1,
-                style: const TextStyle(
-                  color: Color(0xA6FFFFFF),
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.6,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-    return Row(
-      children: [
-        box(s.week == null ? '–' : '${s.week}.', 'HAFTA'),
-        const SizedBox(width: 6),
-        box('${s.teams}', 'TAKIM'),
-        const SizedBox(width: 6),
-        box('${s.matches}', 'MAÇ'),
-        const SizedBox(width: 6),
-        box('${s.goals}', 'GOL'),
-      ],
     );
   }
 

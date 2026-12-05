@@ -38,6 +38,8 @@ import 'league_format_screen.dart';
 import '../../match/utils/season_match_settings.dart';
 import '../../../core/utils/reveal_search.dart';
 import 'package:football_tournament/core/utils/db_error_text.dart';
+import '../../billing/iap_gate.dart';
+import '../../billing/season_fee_screen.dart';
 
 // Fikstür / Ana Sayfa ile ortak renkler
 const _bgDark = Color(0xFF0F172A);
@@ -206,6 +208,11 @@ class SeasonManagementScreen extends StatelessWidget {
     var goalkeeperAddAnytime = season?.goalkeeperAddAnytime ?? false;
     var rollingSubs = season?.rollingSubs ?? false;
     var refereesTracked = season?.refereesTracked ?? true;
+    final feeController = TextEditingController(
+      text: season?.feePerMatch == null
+          ? ''
+          : season!.feePerMatch!.toStringAsFixed(0),
+    );
     final oldPitchId = season?.singlePitchId;
     var samePitch = oldPitchId != null;
     String? pitchId = oldPitchId;
@@ -367,6 +374,10 @@ class SeasonManagementScreen extends StatelessWidget {
       try {
         final payload = Map<String, dynamic>.from(built.toJson());
         payload.remove('id');
+        if (isAdmin) {
+          // Yalnız admin (sunucu da yalnız admin değişikliğini kabul eder).
+          payload['fee_per_match'] = int.tryParse(feeController.text.trim());
+        }
         if (bulkOn) {
           payload['referees_tracked'] = refereesTracked;
           payload['single_pitch_id'] = samePitch ? pitchId : null;
@@ -612,6 +623,21 @@ class SeasonManagementScreen extends StatelessWidget {
                                 ),
                               ),
                             ],
+                          ],
+                        ),
+                      ),
+                    if (tab == 0 && isAdmin)
+                      AdminFormSection(
+                        title: 'Sezon Ücreti',
+                        child: AdminFieldGroup(
+                          children: [
+                            textRow(
+                              Icons.payments_outlined,
+                              'Maç Başı Ücret (TL)',
+                              feeController,
+                              hint: 'Boş = ücretsiz',
+                              number: true,
+                            ),
                           ],
                         ),
                       ),
@@ -1103,6 +1129,7 @@ class SeasonManagementScreen extends StatelessWidget {
     );
 
     _disposeControllersLater([
+      feeController,
       subtitleController,
       startDateController,
       endDateController,
@@ -3385,6 +3412,42 @@ class _SeasonCardState extends State<_SeasonCard> {
                     Icon(Icons.chevron_right_rounded, color: _accent),
                   ],
                 ),
+                if (widget.onEdit != null &&
+                    s.feePerMatch != null &&
+                    IapGate.tournamentOn(AppSession.of(context).value)) ...[
+                  const SizedBox(height: 10),
+                  InkWell(
+                    onTap: () => SeasonFeeScreen.open(
+                      context,
+                      seasonId: s.id,
+                      seasonName: s.name,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.payments_outlined,
+                            color: _accent,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'Sezon Ücreti',
+                              style: TextStyle(
+                                color: _accent,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                          Icon(Icons.chevron_right_rounded, color: _accent),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

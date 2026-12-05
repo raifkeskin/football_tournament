@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -6,7 +8,13 @@ import '../../core/constants/app_constants.dart';
 import '../../core/services/error_reporter.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
+import '../../core/services/app_session.dart';
+import '../ai/ai_packages_screen.dart' show kAiFeatures;
 import '../auth/widgets/phone_input.dart';
+import '../billing/iap_gate.dart';
+import '../billing/iap_service.dart';
+import '../billing/payment_widgets.dart';
+import 'offer_editor.dart' show formatTl;
 import 'tournament_request.dart';
 
 // "Turnuvanı Kur": tanıtım + talep formu. Uygulamada fiyat ve ödeme bilgisi
@@ -23,7 +31,10 @@ const _kinds = <(String, String)>[
 
 /// Pakete zaten dahil olanlar (seçilmez, bilgi).
 const _included = <(IconData, String)>[
-  (Icons.upload_file_rounded, 'Kurulum: takım ve oyuncu listelerini biz gireriz'),
+  (
+    Icons.upload_file_rounded,
+    'Kurulum: takım ve oyuncu listelerini biz gireriz',
+  ),
   (Icons.casino_outlined, 'Canlı kura'),
   (Icons.photo_camera_outlined, 'Instagram maç günü ve skor görselleri'),
 ];
@@ -420,7 +431,46 @@ class TournamentRequestFormScreen extends StatefulWidget {
 
 class _TournamentRequestFormScreenState
     extends State<TournamentRequestFormScreen> {
-  static const _steps = ['Turnuva', 'Format', 'Ek hizmet', 'İletişim'];
+  /// Fiyat açıksa (tournament_pricing): Paket + Teklif adımları ve uygulama
+  /// içi ödeme; kapalıysa bugünkü talep formu.
+  List<String> get _steps => _priced
+      ? const ['Turnuva', 'Format', 'Paket', 'Ek hizmet', 'Teklif']
+      : const ['Turnuva', 'Format', 'Ek hizmet', 'İletişim'];
+  String get _stepName => _steps[_step];
+
+  Map<String, dynamic>? _pricing;
+  String? _packageId;
+
+  /// Gönderilen talebin kodu (ödeme yeniden denenirse tekrar gönderilmez).
+  String? _code;
+  String? _payResult;
+  StreamSubscription<IapEvent>? _iapSub;
+
+  List<Map<String, dynamic>> get _packages => [
+    for (final p in (_pricing?['packages'] as List? ?? const []))
+      if (p is Map) Map<String, dynamic>.from(p),
+  ];
+  bool get _priced =>
+      _pricing?['enabled'] == true && _packages.isNotEmpty && !_infoOnly;
+  double get _discountPct =>
+      (_pricing?['discount_pct'] as num?)?.toDouble() ?? 0;
+  Map<String, dynamic>? get _pkg {
+    for (final p in _packages) {
+      if (p['id'] == _packageId) return p;
+    }
+    return null;
+  }
+
+  double _listFee(Map p) => (p['fee'] as num?)?.toDouble() ?? 0;
+  double _feeOf(Map p) =>
+      (_listFee(p) * (100 - _discountPct) / 100).roundToDouble();
+  double get _total => _pkg == null ? 0 : _feeOf(_pkg!) * _est;
+  PartPlan? get _plan => IapService.planFor(
+    _total,
+    max: (_pricing?['part_max'] as num?)?.toInt() ?? 11000,
+  );
+  bool get _loggedIn => Supabase.instance.client.auth.currentUser != null;
+  bool get _canPay => _priced && IapGate.supported && _loggedIn;
 
   int _step = 0;
   bool _busy = false;
@@ -453,7 +503,46 @@ class _TournamentRequestFormScreenState
   final _note = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    _iapSub = IapService.instance.events.listen(_onIap);
+    _loadPricing();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final s = AppSession.of(context).value;
+    IapService.instance.ensureStarted(s);
+    // Girişli kullanıcı: ad ve telefon hesaptan.
+    if (_contact.text.isEmpty && (s.displayName ?? '').isNotEmpty) {
+      _contact.text = s.displayName!;
+    }
+    if (_phone.text.isEmpty && s.phone.length >= 10) {
+      _phone.text = PhoneMaskFormatter.formatFromRaw(
+        s.phone.substring(s.phone.length - 10),
+      );
+    }
+  }
+
+  Future<void> _loadPricing() async {
+    try {
+      final r = await Supabase.instance.client.rpc('tournament_pricing');
+      if (!mounted || r is! Map) return;
+      setState(() {
+        _pricing = Map<String, dynamic>.from(r);
+        final pk = _packages;
+        if (_packageId == null && pk.isNotEmpty) {
+          // Varsayılan: ortadaki paket (3 pakette Premium).
+          _packageId = pk[pk.length ~/ 2]['id'] as String?;
+        }
+      });
+    } catch (_) {}
+  }
+
+  @override
   void dispose() {
+    _iapSub?.cancel();
     for (final c in [_name, _district, _start, _contact, _phone, _org, _note]) {
       c.dispose();
     }
@@ -500,8 +589,9 @@ class _TournamentRequestFormScreenState
   int get _est => _estimate.total;
 
   String? _validateStep() {
-    if (_step == 0 && _kind == null) return 'Turnuva türünü seçin.';
-    if (_step == 3) {
+    if (_stepName == 'Turnuva' && _kind == null) return 'Turnuva türünü seçin.';
+    if (_stepName == 'Paket' && _pkg == null) return 'Paket seçin.';
+    if (_stepName == 'İletişim' || _stepName == 'Teklif') {
       if (_contact.text.trim().length < 3) return 'Ad soyad gerekli.';
       final raw = normalizePhoneToRaw10(_phone.text);
       if (!RegExp(r'^5\d{9}$').hasMatch(raw)) {
@@ -517,6 +607,8 @@ class _TournamentRequestFormScreenState
     if (e != null) return;
     if (_step < _steps.length - 1) {
       setState(() => _step++);
+    } else if (_canPay) {
+      _pay();
     } else {
       _submit();
     }
@@ -533,44 +625,49 @@ class _TournamentRequestFormScreenState
     }
   }
 
+  /// Talebi kaydeder, kodu döner (LM-0012).
+  Future<String> _send() async {
+    final code = await Supabase.instance.client.rpc(
+      'submit_tournament_request',
+      params: {
+        'p_info_only': _infoOnly,
+        'p_name': _infoOnly ? null : _name.text,
+        'p_city': _infoOnly ? null : _province,
+        'p_start_hint': _infoOnly ? null : _start.text,
+        'p_kind': _kind,
+        'p_team_count': _teams,
+        'p_group_count': _groups,
+        'p_double_round': _double,
+        'p_knockout': _knockout,
+        'p_players_format': _format,
+        'p_est_matches': _est,
+        'p_extras': const <String>[],
+        'p_contact_name': _contact.text,
+        'p_phone': normalizePhoneToRaw10(_phone.text),
+        'p_organization': _org.text,
+        'p_note': _note.text,
+        'p_platform': ErrorReporter.platform,
+        'p_app_version': ErrorReporter.version,
+        'p_district': _infoOnly ? null : _district.text,
+        'p_live_stream': _infoOnly ? null : _live,
+        'p_ko_teams': _knockout ? _koTotal : null,
+        'p_ko_per_group': _knockout && _groups > 1 ? _koTotal ~/ _groups : null,
+        'p_ko_double': _knockout && _koTotal > 2 ? _koDouble : null,
+        'p_third_place': _knockout && _koTotal >= 4 ? _thirdPlace : null,
+        'p_services': _servicesOn.isEmpty ? null : _servicesOn,
+      },
+    );
+    return '$code';
+  }
+
   Future<void> _submit() async {
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final code = await Supabase.instance.client.rpc(
-        'submit_tournament_request',
-        params: {
-          'p_info_only': _infoOnly,
-          'p_name': _infoOnly ? null : _name.text,
-          'p_city': _infoOnly ? null : _province,
-          'p_start_hint': _infoOnly ? null : _start.text,
-          'p_kind': _kind,
-          'p_team_count': _teams,
-          'p_group_count': _groups,
-          'p_double_round': _double,
-          'p_knockout': _knockout,
-          'p_players_format': _format,
-          'p_est_matches': _est,
-          'p_extras': const <String>[],
-          'p_contact_name': _contact.text,
-          'p_phone': normalizePhoneToRaw10(_phone.text),
-          'p_organization': _org.text,
-          'p_note': _note.text,
-          'p_platform': ErrorReporter.platform,
-          'p_app_version': ErrorReporter.version,
-          'p_district': _infoOnly ? null : _district.text,
-          'p_live_stream': _infoOnly ? null : _live,
-          'p_ko_teams': _knockout ? _koTotal : null,
-          'p_ko_per_group': _knockout && _groups > 1
-              ? _koTotal ~/ _groups
-              : null,
-          'p_ko_double': _knockout && _koTotal > 2 ? _koDouble : null,
-          'p_third_place': _knockout && _koTotal >= 4 ? _thirdPlace : null,
-          'p_services': _servicesOn.isEmpty ? null : _servicesOn,
-        },
-      );
+      final code = _code ?? await _send();
+      _code = code;
       if (!mounted) return;
       await showAdminInfoDialog(
         context: context,
@@ -603,9 +700,127 @@ class _TournamentRequestFormScreenState
     }
   }
 
+  /// Uygulama içi ödeme: talep kaydı → teklif (sunucu hesaplar) → mağaza
+  /// (parça × adet, tek onay). Tutar tamamlanınca turnuva kendiliğinden kurulur.
+  Future<void> _pay() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+      _payResult = null;
+    });
+    try {
+      _code ??= await _send();
+      final res = await Supabase.instance.client.rpc(
+        'tournament_request_checkout',
+        params: {'p_code': _code, 'p_package_id': _packageId},
+      );
+      final m = Map<String, dynamic>.from(res as Map);
+      if (m['converted'] == true) {
+        await _done();
+        return;
+      }
+      final plan = PartPlan.fromMap(m['parts']);
+      if (plan == null) {
+        throw const PostgrestException(message: 'Ödeme planı hazırlanamadı.');
+      }
+      final err = await IapService.instance.buyParts(
+        plan,
+        requestId: '${m['request_id']}',
+      );
+      if (err != null && mounted) {
+        setState(() {
+          _busy = false;
+          _error = err;
+          _payResult = err;
+        });
+      }
+    } on PostgrestException catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = e.message;
+          _payResult = e.message;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = 'Ödeme başlatılamadı, bağlantını kontrol et.';
+          _payResult = 'Ödeme başlatılamadı';
+        });
+      }
+    }
+  }
+
+  void _onIap(IapEvent e) {
+    if (!mounted || _code == null) return;
+    switch (e.kind) {
+      case 'pending':
+        setState(() => _busy = true);
+      case 'success':
+        final r = e.result;
+        if (r?['converted'] == true) {
+          _done();
+        } else {
+          setState(() {
+            _busy = false;
+            final due = (r?['due'] as num?)?.toDouble() ?? 0;
+            _payResult = 'Kısmi ödeme alındı, kalan ${formatTl(due)}';
+            _error =
+                '${formatTl((r?['paid'] as num?) ?? 0)} ödendi. Kalan '
+                '${formatTl(due)} için tekrar öde.';
+          });
+        }
+      case 'canceled':
+        setState(() {
+          _busy = false;
+          _payResult = 'Vazgeçildi';
+        });
+      case 'premium':
+        break;
+      default:
+        setState(() {
+          _busy = false;
+          _payResult = e.message ?? 'Ödeme tamamlanamadı';
+          _error = e.message;
+        });
+    }
+  }
+
+  Future<void> _done() async {
+    AppSession.of(context).refreshAccess();
+    setState(() => _busy = false);
+    await showAdminInfoDialog(
+      context: context,
+      icon: Icons.emoji_events_rounded,
+      iconColor: kAdminAccent,
+      title: 'Turnuvan hazır',
+      message:
+          'Ödemen alındı ($_code). Turnuvan kuruldu ve kurucusu sensin. '
+          'Takımları ekleyerek başlayabilirsin.',
+    );
+    if (!mounted) return;
+    Navigator.of(context)
+      ..pop()
+      ..maybePop();
+  }
+
+  String _helpInfo() => [
+    if (_code != null) 'Talep: $_code',
+    if (_name.text.trim().isNotEmpty) 'Turnuva: ${_name.text.trim()}',
+    if (_pkg != null) 'Paket: ${_pkg!['name']}',
+    'Tutar: ${formatTl(_total)}${(_plan?.qty ?? 1) > 1 ? ' · ${_plan!.qty} parça' : ''}',
+    'Ödeme: ${paymentStoreName()}',
+    if (_payResult != null) 'Sonuç: $_payResult',
+  ].join('\n');
+
   @override
   Widget build(BuildContext context) {
     final last = _step == _steps.length - 1;
+    final payLabel = _plan == null
+        ? 'ÖDE'
+        : '${formatTl(_plan!.payable)} Öde ve Turnuvanı Aç';
     return AdminPageScaffold(
       title: 'Turnuva Talebi',
       bandBack: widget.bandBack,
@@ -621,8 +836,16 @@ class _TournamentRequestFormScreenState
           Expanded(
             flex: 2,
             child: AdminPrimaryButton(
-              label: last ? 'GÖNDER' : 'İLERİ',
-              icon: last ? Icons.send_rounded : Icons.arrow_forward_rounded,
+              label: !last
+                  ? 'İLERİ'
+                  : _canPay
+                  ? payLabel
+                  : 'GÖNDER',
+              icon: !last
+                  ? Icons.arrow_forward_rounded
+                  : _canPay
+                  ? Icons.lock_rounded
+                  : Icons.send_rounded,
               busy: _busy,
               onPressed: _next,
             ),
@@ -634,10 +857,12 @@ class _TournamentRequestFormScreenState
         children: [
           _stepper(),
           const SizedBox(height: 18),
-          ...switch (_step) {
-            0 => _stepTournament(),
-            1 => _stepFormat(),
-            2 => _stepExtras(),
+          ...switch (_stepName) {
+            'Turnuva' => _stepTournament(),
+            'Format' => _stepFormat(),
+            'Paket' => _stepPackage(),
+            'Ek hizmet' => _stepExtras(),
+            'Teklif' => _stepOffer(),
             _ => _stepContact(),
           },
           if (_error != null)
@@ -941,29 +1166,30 @@ class _TournamentRequestFormScreenState
   ];
 
   List<Widget> _stepExtras() => [
-    AdminFormSection(
-      title: 'Pakete dahil',
-      child: AdminFieldGroup(
-        children: [
-          for (final e in _included)
-            ListTile(
-              leading: Icon(e.$1, color: kAdminAccent),
-              trailing: const Icon(
-                Icons.check_rounded,
-                color: Color(0xFF22C55E),
-              ),
-              title: Text(
-                e.$2,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 14.5,
-                  fontWeight: FontWeight.w600,
+    if (!_priced)
+      AdminFormSection(
+        title: 'Pakete dahil',
+        child: AdminFieldGroup(
+          children: [
+            for (final e in _included)
+              ListTile(
+                leading: Icon(e.$1, color: kAdminAccent),
+                trailing: const Icon(
+                  Icons.check_rounded,
+                  color: Color(0xFF22C55E),
+                ),
+                title: Text(
+                  e.$2,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
-    ),
     AdminFormSection(
       title: 'Ek hizmet teklifi iste · isteğe bağlı',
       child: AdminFieldGroup(
@@ -1061,12 +1287,392 @@ class _TournamentRequestFormScreenState
         ],
       ),
     ),
-    const Text(
-      'Giriş yapmadan da gönderebilirsin; sana telefon ya da WhatsApp ile '
-      'dönüş yaparız.',
-      textAlign: TextAlign.center,
-      style: TextStyle(color: Colors.white54, fontSize: 12.5),
-    ),
+    if (!_priced)
+      const Text(
+        'Giriş yapmadan da gönderebilirsin; sana telefon ya da WhatsApp ile '
+        'dönüş yaparız.',
+        textAlign: TextAlign.center,
+        style: TextStyle(color: Colors.white54, fontSize: 12.5),
+      ),
     const SizedBox(height: 14),
   ];
+
+  // ───────────── Paket + Teklif (fiyat açıkken) ─────────────
+
+  static String _featureLabel(String key) {
+    for (final f in kAiFeatures) {
+      if (f.$1 == key) {
+        return switch (key) {
+          'clips' => 'Gol videoları',
+          'h2h' => 'Dev Randevu afişi',
+          _ => f.$2,
+        };
+      }
+    }
+    return key;
+  }
+
+  Widget _packageCard(Map<String, dynamic> p) {
+    final on = p['id'] == _packageId;
+    final list = _listFee(p);
+    final fee = _feeOf(p);
+    final feats = [for (final f in (p['features'] as List? ?? const [])) '$f'];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: on
+            ? kAdminAccent.withValues(alpha: 0.10)
+            : const Color(0xFF1E293B).withValues(alpha: 0.94),
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: _busy ? null : () => setState(() => _packageId = p['id']),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: on ? kAdminAccent : Colors.white12,
+                width: on ? 1.5 : 1,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      on
+                          ? Icons.radio_button_checked_rounded
+                          : Icons.radio_button_unchecked_rounded,
+                      color: on ? kAdminAccent : Colors.white38,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        '${p['name']}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        if (fee < list)
+                          Text(
+                            formatTl(list),
+                            style: const TextStyle(
+                              color: kAdminMuted,
+                              fontSize: 12,
+                              decoration: TextDecoration.lineThrough,
+                            ),
+                          ),
+                        Text(
+                          '${formatTl(fee)} / maç',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                if (feats.isNotEmpty || '${p['desc'] ?? ''}'.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(34, 8, 0, 0),
+                    child: Wrap(
+                      spacing: 12,
+                      runSpacing: 6,
+                      children: [
+                        for (final f in feats)
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.check_rounded,
+                                size: 16,
+                                color: Color(0xFF22C55E),
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                _featureLabel(f),
+                                style: const TextStyle(
+                                  color: Color(0xFFE2E8F0),
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        if ('${p['desc'] ?? ''}'.isNotEmpty)
+                          Text(
+                            '${p['desc']}',
+                            style: const TextStyle(
+                              color: kAdminMuted,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                const Divider(color: Colors.white12, height: 18),
+                Padding(
+                  padding: const EdgeInsets.only(left: 34),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '$_est maç · takım başına maç başı '
+                          '${formatTl(fee / 2)}',
+                          style: const TextStyle(
+                            color: kAdminMuted,
+                            fontSize: 12.5,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        formatTl(fee * _est),
+                        style: TextStyle(
+                          color: on ? kAdminAmber : Colors.white,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _stepPackage() => [
+    AdminFieldGroup(
+      children: [
+        AdminFieldRow(
+          icon: Icons.calculate_outlined,
+          label: _knockout
+              ? 'Turnuvan · lig ${_estimate.league} + eleme '
+                    '${_estimate.knockout}'
+              : 'Turnuvan · $_teams takım',
+          child: Text(
+            '$_est maç',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+      ],
+    ),
+    const SizedBox(height: 18),
+    AdminFormSection(
+      title: 'Paket seç',
+      child: Column(children: [for (final p in _packages) _packageCard(p)]),
+    ),
+    if (_discountPct > 0)
+      Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: Text(
+          'İlk turnuvana %${_discountPct.round()} indirim fiyatlara yansıdı.',
+          style: const TextStyle(
+            color: kAdminAmber,
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+    AdminFormSection(
+      title: 'Her pakette var',
+      child: AdminFieldGroup(
+        children: [
+          for (final e in [
+            (
+              Icons.scoreboard_outlined,
+              'Fikstür, canlı skor, puan durumu, istatistik',
+            ),
+            ..._included,
+          ])
+            ListTile(
+              leading: Icon(e.$1, color: kAdminAccent),
+              trailing: const Icon(
+                Icons.check_rounded,
+                color: Color(0xFF22C55E),
+              ),
+              title: Text(
+                e.$2,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+        ],
+      ),
+    ),
+  ];
+
+  List<Widget> _stepOffer() {
+    final p = _pkg;
+    final fee = p == null ? 0.0 : _feeOf(p);
+    final list = p == null ? 0.0 : _listFee(p);
+    final plan = _plan;
+    TextStyle v([Color c = Colors.white]) =>
+        TextStyle(color: c, fontSize: 15, fontWeight: FontWeight.w800);
+    Widget kv(String k, Widget val) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              k,
+              style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 14),
+            ),
+          ),
+          val,
+        ],
+      ),
+    );
+    return [
+      Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: kAdminAccent.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: kAdminAccent.withValues(alpha: 0.3)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'TEKLİFİN',
+                    style: TextStyle(
+                      color: kAdminAccent,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1,
+                    ),
+                  ),
+                ),
+                Text('${p?['name'] ?? ''} paket', style: v()),
+              ],
+            ),
+            const SizedBox(height: 6),
+            kv(
+              'Maç sayısı',
+              Text(
+                _knockout
+                    ? '$_est (lig ${_estimate.league} + eleme '
+                          '${_estimate.knockout})'
+                    : '$_est',
+                style: v(),
+              ),
+            ),
+            kv(
+              'Maç başı',
+              Text.rich(
+                TextSpan(
+                  children: [
+                    if (fee < list)
+                      TextSpan(
+                        text: '${formatTl(list)} ',
+                        style: const TextStyle(
+                          color: kAdminMuted,
+                          fontSize: 14,
+                          decoration: TextDecoration.lineThrough,
+                        ),
+                      ),
+                    TextSpan(text: formatTl(fee), style: v()),
+                  ],
+                ),
+              ),
+            ),
+            kv('Takım başına, maç başı', Text(formatTl(fee / 2), style: v())),
+            if (_teams > 0)
+              kv(
+                'Takım başına sezon',
+                Text(formatTl(_total / _teams), style: v()),
+              ),
+            const Divider(color: Colors.white12, height: 18),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Sezon toplamı',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                Text(
+                  formatTl(_total),
+                  style: const TextStyle(
+                    color: kAdminAmber,
+                    fontSize: 24,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            const Text(
+              'Turnuva ödemeyle açılır. Sonradan takım eklenip maç artarsa '
+              'yalnız fark ödenir.',
+              style: TextStyle(color: kAdminMuted, fontSize: 12.5),
+            ),
+          ],
+        ),
+      ),
+      const SizedBox(height: 18),
+      ..._stepContact(),
+      if (_canPay && plan != null) ...[
+        AdminFormSection(
+          title: 'Ödeme',
+          child: PartPayBox(plan: plan),
+        ),
+        PaymentHelpRow(contextInfo: _helpInfo),
+        const SizedBox(height: 10),
+        Center(
+          child: TextButton(
+            onPressed: _busy ? null : _submit,
+            child: Text(
+              'Ödemeden Talep Gönder',
+              style: TextStyle(
+                color: kAdminAccent,
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ),
+      ] else
+        Text(
+          !_loggedIn
+              ? 'Ödemek için giriş yapman gerekir. Şimdilik talep olarak '
+                    'gönderebilirsin; sana telefon ya da WhatsApp ile dönüş '
+                    'yaparız.'
+              : 'Ödeme iOS / Android uygulamasından alınır. Şimdilik talep '
+                    'olarak gönderebilirsin.',
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Colors.white54, fontSize: 12.5),
+        ),
+      const SizedBox(height: 14),
+    ];
+  }
 }

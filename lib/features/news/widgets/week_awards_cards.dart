@@ -21,6 +21,7 @@ import '../../tournament/models/league_extras.dart';
 import '../../videos/instagram_embed.dart';
 import '../week_awards.dart';
 import 'result_news_cards.dart';
+import '../../billing/premium_gate.dart';
 
 /// Haftanın Enleri kartları (4:5, Instagram gönderisi oranı): haftanın
 /// 11'i (saha + puan) ve her en için ödül kartı. Görseller paylaşımda
@@ -1383,6 +1384,8 @@ class _WeekAwardsNewsCardState extends State<WeekAwardsNewsCard> {
     if (_busy) return;
     if (_goalPages.contains(_page) && _goalVideoUrl.isNotEmpty) {
       // 2 sn kart + gol videosu: hikâye olarak paylaşılır.
+      if (await premiumGate(context, PremiumFeature.goalVideoShare)) return;
+      if (!mounted) return;
       final messenger = ScaffoldMessenger.of(context);
       setState(() => _busy = true);
       try {

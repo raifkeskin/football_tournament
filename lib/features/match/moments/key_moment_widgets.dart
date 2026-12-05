@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../billing/premium_gate.dart';
 import '../../../core/utils/friendly_error.dart';
 import '../../../core/utils/string_utils.dart';
 import '../../../core/utils/team_colors.dart';
@@ -182,6 +183,7 @@ void playKeyMoment(BuildContext context, KeyMoment m) => openYoutubeClip(
   clipUrl: m.clipUrl,
   storyUrl: m.storyUrl,
   title: _clipTitle(m),
+  premiumFeature: PremiumFeature.keyMoments,
 );
 
 /// Anlar sekmesindeki satır: dakika, tür ikonu, oyuncu + açıklama, tür
@@ -718,6 +720,7 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
                           startSec: m.startSec + shift,
                           endSec: m.endSec + shift,
                           title: _clipTitle(m),
+                          premiumFeature: PremiumFeature.keyMoments,
                         ),
                         icon: const Icon(Icons.play_circle_outline_rounded),
                         color: kAdminAccent,

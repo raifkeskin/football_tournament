@@ -174,7 +174,9 @@ class MatchDayTicketPoster extends StatelessWidget {
     final w = size.width;
     final h = size.height;
     final u = w / 100;
-    final top = st.isPost ? 4.5 * u : 12 * u;
+    // Turnuva adı ve logosu en üstte; başlık küçük, fotoğraf ön planda
+    // (2026-12-05).
+    final top = st.isPost ? 3 * u : 4 * u;
     final bottom = st.isPost ? 3 * u : 13 * u;
     final d = data;
     final base = d.teamColor;
@@ -250,8 +252,8 @@ class MatchDayTicketPoster extends StatelessWidget {
                       _deep,
                     ],
                     stops: st.isPost
-                        ? const [0, 0.32, 0.5, 0.72, 0.86]
-                        : const [0, 0.3, 0.52, 0.72, 0.84],
+                        ? const [0, 0.26, 0.5, 0.72, 0.86]
+                        : const [0, 0.2, 0.52, 0.72, 0.84],
                   ),
                 ),
               ),
@@ -263,19 +265,19 @@ class MatchDayTicketPoster extends StatelessWidget {
               child: Column(
                 children: [
                   _leagueRow(d, u, center: true),
-                  SizedBox(height: st.isPost ? 2 * u : 4 * u),
+                  SizedBox(height: st.isPost ? 1 * u : 1.6 * u),
                   if (d.week != null)
                     Text(
                       '${d.week}. HAFTA',
                       style: _cond(4.4 * u, color: _gold, spacing: 1.3 * u),
                     ),
-                  SizedBox(height: 1.4 * u),
+                  SizedBox(height: 0.6 * u),
                   Text(
                     'MAÇ GÜNÜ',
                     maxLines: 1,
                     style:
                         _cond(
-                          st.isPost ? 15 * u : 19 * u,
+                          st.isPost ? 10.5 * u : 13 * u,
                           italic: true,
                           height: 0.9,
                         ).copyWith(

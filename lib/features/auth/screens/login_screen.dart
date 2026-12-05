@@ -73,6 +73,9 @@ class LoginScreen extends StatefulWidget {
   /// arada paneli/profili göstermez (bir an görünüp kaybolmasın).
   static final redirecting = ValueNotifier<bool>(false);
 
+  /// Girişten sonra ana sayfa yerine açılacak sayfa (web /masa: Maç Masası).
+  static Route<void> Function()? homeRoute;
+
   @override
   State<LoginScreen> createState() => _LoginScreenState();
 }
@@ -292,12 +295,13 @@ class _LoginScreenState extends State<LoginScreen> {
         if (!mounted) return;
       }
       Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
-        MaterialPageRoute<void>(
-          settings: const RouteSettings(name: 'MainNavigator'),
-          builder: (_) => const MainNavigator(
-            initialTabIndex: MainNavigator.profileTab,
-          ), // Direkt Profil sekmesine yönlendiriyoruz
-        ),
+        LoginScreen.homeRoute?.call() ??
+            MaterialPageRoute<void>(
+              settings: const RouteSettings(name: 'MainNavigator'),
+              builder: (_) => const MainNavigator(
+                initialTabIndex: MainNavigator.profileTab,
+              ), // Direkt Profil sekmesine yönlendiriyoruz
+            ),
         (Route<dynamic> route) => false,
       );
     } catch (e) {
@@ -430,12 +434,13 @@ class _LoginScreenState extends State<LoginScreen> {
       }
       final toPanel = staff && session.value.hasManagementPanel;
       rootNav.pushAndRemoveUntil(
-        MaterialPageRoute<void>(
-          settings: const RouteSettings(name: 'MainNavigator'),
-          builder: (_) => MainNavigator(
-            initialTabIndex: toPanel ? MainNavigator.profileTab : 0,
-          ),
-        ),
+        LoginScreen.homeRoute?.call() ??
+            MaterialPageRoute<void>(
+              settings: const RouteSettings(name: 'MainNavigator'),
+              builder: (_) => MainNavigator(
+                initialTabIndex: toPanel ? MainNavigator.profileTab : 0,
+              ),
+            ),
         (Route<dynamic> route) => false,
       );
     } catch (e) {

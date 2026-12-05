@@ -59,10 +59,6 @@ class NotificationRouter {
     final tag = Uri.base.queryParameters['n'];
     if (tag != null && tag.isNotEmpty) {
       _queue(tag);
-    } else if (Uri.base.pathSegments.isNotEmpty &&
-        Uri.base.pathSegments.first == 'masa') {
-      // yonetim.ligmasasi.com/masa: girişten sonra Maç Masası açılır.
-      _queue('desk');
     }
     bridge.pushOnOpen((url) {
       final t = Uri.tryParse(url)?.queryParameters['n'];
@@ -72,6 +68,15 @@ class NotificationRouter {
 
   /// Maç Masası (yonetim.ligmasasi.com/masa): yetkisi olana geniş ekranda.
   static Future<void> _openDesk(BuildContext context) async {
+    // /masa: masa hemen açılır (ana sayfa görünmesin); yetkisi olmayana masa
+    // "Yönetebildiğiniz turnuva yok" der.
+    if (MatchDeskScreen.webEntry) {
+      await MatchDeskScreen.open(
+        context,
+        leagueId: ActiveTournament.currentLeagueId.value,
+      );
+      return;
+    }
     // Girişten hemen sonra roller yükleniyor olabilir: kısa bir süre beklenir.
     final ctl = AppSession.of(context);
     for (var i = 0; i < 25 && ctl.value.isLoading; i++) {

@@ -92,8 +92,32 @@ class _ProMatchDetailScreenState extends State<ProMatchDetailScreen> {
         builder: (context, _, _) {
           final m = _m;
           final d = _ProDetail.of(_data, m);
+          // Kadro / Diziliş yalnız kadro çekildiyse; İstatistik yalnız biten
+          // ve istatistiği gelmiş maçta (ücretsiz pakette maç boyunca
+          // güncellenmez; boş ya da yarım sekme gösterilmez).
+          final squad = d.hasLineups;
+          final lineup = squad && d.home != null && d.away != null;
+          final stats = m.isFinal && d.hasStats;
+          final tabs = <(String, Widget)>[
+            ('Detay', _DetailTab(match: m, detail: d)),
+            if (squad)
+              ('Kadro', _SquadTab(match: m, detail: d, loaded: _loaded)),
+            if (lineup)
+              ('Diziliş', _LineupTab(match: m, detail: d, loaded: _loaded)),
+            if (stats)
+              ('İstatistik', _StatsTab(match: m, detail: d, loaded: _loaded)),
+          ];
+          if (tabs.length == 1) {
+            return Column(
+              children: [
+                _Header(match: m),
+                Expanded(child: tabs.first.$2),
+              ],
+            );
+          }
           return DefaultTabController(
-            length: 4,
+            key: ValueKey(tabs.map((t) => t.$1).join('|')),
+            length: tabs.length,
             child: Column(
               children: [
                 _Header(match: m),
@@ -108,22 +132,10 @@ class _ProMatchDetailScreenState extends State<ProMatchDetailScreen> {
                     fontWeight: FontWeight.w800,
                     fontSize: 13,
                   ),
-                  tabs: const [
-                    Tab(text: 'Detay'),
-                    Tab(text: 'Kadro'),
-                    Tab(text: 'Diziliş'),
-                    Tab(text: 'İstatistik'),
-                  ],
+                  tabs: [for (final t in tabs) Tab(text: t.$1)],
                 ),
                 Expanded(
-                  child: TabBarView(
-                    children: [
-                      _DetailTab(match: m, detail: d),
-                      _SquadTab(match: m, detail: d, loaded: _loaded),
-                      _LineupTab(match: m, detail: d, loaded: _loaded),
-                      _StatsTab(match: m, detail: d, loaded: _loaded),
-                    ],
-                  ),
+                  child: TabBarView(children: [for (final t in tabs) t.$2]),
                 ),
               ],
             ),
@@ -156,9 +168,15 @@ class _ProPlayer {
   final bool starter;
   Map stats;
 
+  /// Oyuncu puanı yalnız İstatistik sekmesi açıldığında (maç bitti ve
+  /// istatistik gerçek değerlerle geldi) gösterilir; ilk çekimde gelen
+  /// geçici / boş puan yazılmaz.
+  bool showRating = true;
+
   Map get _g => (stats['games'] as Map?) ?? const {};
   int? get minutes => _int(_g['minutes']);
-  double? get rating => double.tryParse('${_g['rating'] ?? ''}');
+  double? get rating =>
+      showRating ? double.tryParse('${_g['rating'] ?? ''}') : null;
   bool get captain => _g['captain'] == true;
   int get goals => _int((stats['goals'] as Map?)?['total']) ?? 0;
   int get assists => _int((stats['goals'] as Map?)?['assists']) ?? 0;
@@ -218,8 +236,16 @@ class _ProDetail {
   bool get hasLineups =>
       (home?.players.isNotEmpty ?? false) ||
       (away?.players.isNotEmpty ?? false);
-  bool get hasStats =>
-      (home?.stats.isNotEmpty ?? false) || (away?.stats.isNotEmpty ?? false);
+
+  /// İstatistik geldi: en az bir değer sıfırdan farklı (ilk çekimde hepsi
+  /// boş / 0 gelir, o zaman sekme ve oyuncu puanları gösterilmez).
+  bool get hasStats => _filled(home?.stats) || _filled(away?.stats);
+
+  static bool _filled(Map<String, Object?>? st) =>
+      st != null &&
+      st.values.any(
+        (v) => (double.tryParse('${v ?? ''}'.replaceAll('%', '')) ?? 0) != 0,
+      );
 
   static _ProDetail of(Map? d, ProMatch m) {
     if (d == null) {
@@ -289,11 +315,19 @@ class _ProDetail {
             assist: '${(e['assist'] as Map?)?['name'] ?? ''}',
           ),
     ];
-    return _ProDetail(
+    final out = _ProDetail(
       home: side(m.homeId, m.homeName),
       away: side(m.awayId, m.awayName),
       events: events.isEmpty ? m.events : events,
     );
+    // Puanlar İstatistik sekmesiyle aynı kurala bağlı.
+    final ratings = m.isFinal && out.hasStats;
+    for (final t in [out.home, out.away]) {
+      for (final p in t?.players ?? const <_ProPlayer>[]) {
+        p.showRating = ratings;
+      }
+    }
+    return out;
   }
 }
 
@@ -882,7 +916,7 @@ class _SquadTab extends StatelessWidget {
             !loaded
                 ? ''
                 : match.notStarted
-                ? 'Kadrolar genelde maçtan yaklaşık bir saat önce açıklanır.'
+                ? 'Kadrolar maç başladıktan birkaç dakika sonra görünür.'
                 : 'Kadro bilgisi hazırlanıyor; birazdan yenilenir.',
           ),
         ],
@@ -1178,8 +1212,9 @@ class _LineupTab extends StatelessWidget {
           _empty(
             !loaded
                 ? ''
-                : 'Diziliş kadrolar açıklanınca görünür (genelde maçtan '
-                      'yaklaşık bir saat önce).',
+                : match.notStarted
+                ? 'Diziliş maç başladıktan birkaç dakika sonra görünür.'
+                : 'Diziliş hazırlanıyor; birazdan yenilenir.',
           ),
         ],
       );

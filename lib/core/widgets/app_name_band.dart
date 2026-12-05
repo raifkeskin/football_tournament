@@ -97,11 +97,13 @@ class AppNameBand extends StatelessWidget {
                     // ekranı bandı ancak açılış geçişi bitince bıraktığı için
                     // önce giriş bandı görünüyor, sonra bant kısalıp sayfa
                     // yukarı kayıyordu.
-                    if (genericScreens.value > 0 && page == null) {
-                      return _loginBand(top);
-                    }
+                    // Bandı gizleyen sayfa (Maç Masası girişi, tam ekran
+                    // saha) giriş bandından önce gelir.
                     if (LeagueSwitchScope.bandHidden.value) {
                       return SizedBox(height: top);
+                    }
+                    if (genericScreens.value > 0 && page == null) {
+                      return _loginBand(top);
                     }
                     // Temasız sayfa bandı (ör. Bildirim ayarları): uygulama
                     // logosu ve adı (renk seçili turnuvanın), solda geri.
@@ -511,6 +513,18 @@ class LeagueSwitchScope {
   /// sayfalar: Maç Masası ve tam ekran saha.
   static const _wideRouteNames = {'MatchDeskScreen', 'LivePitchScreen'};
   static final webWide = ValueNotifier<bool>(false);
+  static final _wideRoutes = <Route<dynamic>>{};
+
+  /// Adı olmayan (ör. açılış) sayfayı web'de tüm pencereye yayar.
+  static void setWebWide(Route<dynamic>? route, bool wide) {
+    if (route == null) return;
+    if (wide) {
+      _wideRoutes.add(route);
+    } else {
+      _wideRoutes.remove(route);
+    }
+    _update();
+  }
 
   /// Tam ekran detay gibi sayfalar için ortak bandı gizler.
   static final bandHidden = ValueNotifier<bool>(false);
@@ -599,7 +613,10 @@ class LeagueSwitchScope {
     final g = isHomeTop && home != null && home.genericTab;
     final hidden = c || (top != null && _bandHiddenRoutes.contains(top));
     final pb = top == null ? null : _pageBands[top];
-    final w = top != null && _wideRouteNames.contains(top.settings.name);
+    final w =
+        top != null &&
+        (_wideRouteNames.contains(top.settings.name) ||
+            _wideRoutes.contains(top));
     final a = isHomeTop ? home?.action : null;
     // Admin Paneli ve oradan açılan sayfalar Lig Masası renginde (turnuvadan
     // bağımsız); Yönetim Paneli / Maç Masası açıldıysa turnuva renginde.

@@ -14,14 +14,20 @@ import '../../core/utils/team_name.dart';
 import '../../core/widgets/admin_page.dart';
 import '../../core/widgets/app_name_band.dart';
 import '../../core/widgets/team_crest.dart';
+import '../../screens/admin_pending_actions_screen.dart';
+import '../admin/services/approval_service.dart';
+import '../basketball/screens/basket_standings_view.dart';
 import '../match/insights/match_insights.dart';
 import '../match/models/match.dart';
 import '../match/screens/esame_edit_screen.dart';
+import '../match/screens/fixture_screen.dart';
 import '../match/screens/match_details_screen.dart';
 import '../match/utils/match_flow.dart';
 import '../match/widgets/match_control_bar.dart';
 import '../match/widgets/match_schedule_dialog.dart';
 import '../referees/match_referee_picker.dart';
+import '../team/screens/groups_screen.dart';
+import '../team/screens/tournament_teams_screen.dart';
 import '../tournament/screens/formation_tab.dart';
 import 'admin_panel_screen.dart';
 
@@ -96,12 +102,37 @@ class MatchDeskScreen extends StatefulWidget {
     return s.width >= 900 || s.shortestSide >= 600;
   }
 
+  /// Web'de yonetim.ligmasasi.com/masa adresiyle açıldı: giriş ve masa web
+  /// ekranı olarak gelir; masa geçişsiz açılır, uygulama ana sayfası görünmez.
+  static final bool webEntry =
+      kIsWeb &&
+      Uri.base.pathSegments.isNotEmpty &&
+      Uri.base.pathSegments.first == 'masa';
+
+  /// /masa: masa uygulamanın ilk sayfası (giriş sonrası da bu açılır).
+  static Route<void> rootRoute() => PageRouteBuilder<void>(
+    settings: const RouteSettings(name: 'MatchDeskScreen'),
+    transitionDuration: Duration.zero,
+    reverseTransitionDuration: Duration.zero,
+    pageBuilder: (_, _, _) => const MatchDeskScreen(),
+  );
+
+  /// /masa'da masa ilk sayfayken "Uygulamaya geç" (main.dart verir).
+  static VoidCallback? onOpenApp;
+
   static Future<void> open(BuildContext context, {String? leagueId}) =>
       Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          settings: const RouteSettings(name: 'MatchDeskScreen'),
-          builder: (_) => MatchDeskScreen(leagueId: leagueId),
-        ),
+        webEntry
+            ? PageRouteBuilder<void>(
+                settings: const RouteSettings(name: 'MatchDeskScreen'),
+                transitionDuration: Duration.zero,
+                reverseTransitionDuration: Duration.zero,
+                pageBuilder: (_, _, _) => MatchDeskScreen(leagueId: leagueId),
+              )
+            : MaterialPageRoute<void>(
+                settings: const RouteSettings(name: 'MatchDeskScreen'),
+                builder: (_) => MatchDeskScreen(leagueId: leagueId),
+              ),
       );
 
   @override
@@ -119,6 +150,27 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
   bool _refOn = true;
   List<Map<String, dynamic>> _rows = const [];
   List<Map<String, dynamic>> _upcoming = const [];
+
+  /// Yakın tarihte maç yoksa (son 3 gün, bugün, gelecek hafta) masa boş
+  /// kalmasın: turnuvanın son oynanan maçı sahada gösterilir.
+  String? _lastPlayedId;
+
+  /// Üst sekmeler: 0 Maç Günü, 1 Fikstür, 2 Puan Durumu, 3 Takımlar,
+  /// 4 Onaylar.
+  int _tab = 0;
+
+  /// Turnuvanın bekleyen talepleri (sağda kutu, Onaylar sekmesinde sayı).
+  final _approvals = ApprovalService();
+  List<PendingAction> _pending = const [];
+  Map<String, String> _pendNames = const {};
+  bool _pendBusy = false;
+
+  /// Fikstür / Puan Durumu için aktif sezonlar ve seçili sezonun grupları.
+  List<({String id, String name})> _seasons = const [];
+  String? _seasonId;
+  List<({String id, String name})> _groups = const [];
+  String? _groupId;
+  String? _seasonsFor;
   bool _loading = true;
   String? _error;
 
@@ -148,6 +200,8 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
       if (!mounted) return;
       _route = ModalRoute.of(context);
       LeagueSwitchScope.setBandHidden(_route, true);
+      // İlk sayfa olarak açıldığında adı yok: web'de tam pencere kaydı.
+      LeagueSwitchScope.setWebWide(_route, true);
     });
     // Maç durumları (başladı, bitti, esame girildi) yarım dakikada bir.
     _poll = Timer.periodic(const Duration(seconds: 30), (_) => _loadMatches());
@@ -157,6 +211,7 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
   void dispose() {
     _poll?.cancel();
     LeagueSwitchScope.setBandHidden(_route, false);
+    LeagueSwitchScope.setWebWide(_route, false);
     if (kIsWeb) unawaited(BrowserContextMenu.enableContextMenu());
     super.dispose();
   }
@@ -248,14 +303,34 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
         for (final r in (raw as List? ?? const []))
           if (r is Map) Map<String, dynamic>.from(r),
       ];
+      String? last;
+      if (rows.isEmpty && !up.any((r) => _date(r) != null)) {
+        try {
+          final l = await _sb
+              .from('matches')
+              .select('id')
+              .eq('league_id', id)
+              .eq('status', 'finished')
+              .isFilter('deleted_at', null)
+              .order('match_date', ascending: false)
+              .limit(1);
+          if (l.isNotEmpty) last = '${l.first['id']}';
+        } catch (_) {}
+        if (!mounted || id != _leagueId) return;
+      }
       setState(() {
         _rows = rows;
         _upcoming = up;
+        _lastPlayedId = last;
         _loading = false;
         _error = null;
       });
       final sel = _selId;
-      if (sel == null || _rowOf(sel) == null) _select(_defaultSelection());
+      if (sel == null || (_rowOf(sel) == null && sel != _lastPlayedId)) {
+        _select(_defaultSelection());
+      }
+      unawaited(_loadPending());
+      if (_seasonsFor != id) unawaited(_loadSeasons());
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -264,6 +339,92 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
         });
       }
     }
+  }
+
+  Future<void> _loadPending() async {
+    final id = _leagueId;
+    if (id == null) return;
+    try {
+      final list = await _approvals.fetchPendingActions(leagueId: id);
+      final names = <String, String>{..._pendNames};
+      final teamIds = {
+        for (final a in list)
+          if (a.teamId.isNotEmpty && !names.containsKey(a.teamId)) a.teamId,
+      };
+      final playerIds = {
+        for (final a in list)
+          if (a.playerId != null && !names.containsKey(a.playerId)) a.playerId!,
+      };
+      if (teamIds.isNotEmpty) {
+        final t = await _sb
+            .from('teams')
+            .select('id, name')
+            .inFilter('id', teamIds.toList());
+        for (final r in t) {
+          names['${r['id']}'] = '${r['name'] ?? ''}';
+        }
+      }
+      if (playerIds.isNotEmpty) {
+        final p = await _sb
+            .from('players_public')
+            .select('id, name, surname')
+            .inFilter('id', playerIds.toList());
+        for (final r in p) {
+          names['${r['id']}'] = '${r['name'] ?? ''} ${r['surname'] ?? ''}'
+              .trim();
+        }
+      }
+      if (!mounted || id != _leagueId) return;
+      setState(() {
+        _pending = list;
+        _pendNames = names;
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _loadSeasons() async {
+    final id = _leagueId;
+    if (id == null) return;
+    _seasonsFor = id;
+    try {
+      final rows = await _sb
+          .from('seasons')
+          .select('id, name')
+          .eq('league_id', id)
+          .eq('is_active', true)
+          .isFilter('deleted_at', null)
+          .order('name');
+      final list = [
+        for (final r in rows) (id: '${r['id']}', name: '${r['name'] ?? ''}'),
+      ];
+      if (!mounted || id != _leagueId) return;
+      setState(() => _seasons = list);
+      final keep = list.any((x) => x.id == _seasonId);
+      await _useSeason(keep ? _seasonId : list.firstOrNull?.id);
+    } catch (_) {
+      _seasonsFor = null;
+    }
+  }
+
+  Future<void> _useSeason(String? seasonId) async {
+    if (seasonId == null) return;
+    try {
+      final rows = await _sb
+          .from('groups')
+          .select('id, name')
+          .eq('season_id', seasonId)
+          .isFilter('deleted_at', null)
+          .order('name');
+      final list = [
+        for (final r in rows) (id: '${r['id']}', name: '${r['name'] ?? ''}'),
+      ];
+      if (!mounted) return;
+      setState(() {
+        _seasonId = seasonId;
+        _groups = list;
+        if (!list.any((g) => g.id == _groupId)) _groupId = list.firstOrNull?.id;
+      });
+    } catch (_) {}
   }
 
   Map<String, dynamic>? _rowOf(String id) {
@@ -291,7 +452,7 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
     for (final r in _upcoming) {
       if (_date(r) != null) return _s(r, 'id');
     }
-    return null;
+    return _lastPlayedId;
   }
 
   void _select(String? id) {
@@ -342,6 +503,13 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
       _league = null;
       _rows = const [];
       _upcoming = const [];
+      _lastPlayedId = null;
+      _pending = const [];
+      _seasons = const [];
+      _seasonId = null;
+      _groups = const [];
+      _groupId = null;
+      _seasonsFor = null;
       _loading = true;
       _selId = null;
       _matchStream = null;
@@ -615,9 +783,11 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
                   // Ölçü ekranın değil masanın alanı (web'de üstte başka
                   // sayfa açıkken masa dar sütunda kalır).
                   Expanded(
-                    child: LayoutBuilder(
-                      builder: (context, k) => _body(m, k.biggest),
-                    ),
+                    child: _tab == 0
+                        ? LayoutBuilder(
+                            builder: (context, k) => _body(m, k.biggest),
+                          )
+                        : _tabBody(),
                   ),
                 ],
               );
@@ -740,11 +910,20 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
       ),
       child: Row(
         children: [
-          if (Navigator.of(context).canPop())
+          // /masa ile gelindiyse masa ana ekran: geri yerine uygulamaya geçiş.
+          if (Navigator.of(context).canPop() ||
+              (MatchDeskScreen.webEntry && MatchDeskScreen.onOpenApp != null))
             IconButton(
-              tooltip: 'Geri',
-              onPressed: () => Navigator.of(context).maybePop(),
-              icon: Icon(Icons.arrow_back_rounded, color: fg),
+              tooltip: MatchDeskScreen.webEntry ? 'Uygulamaya geç' : 'Geri',
+              onPressed: () => Navigator.of(context).canPop()
+                  ? Navigator.of(context).maybePop()
+                  : MatchDeskScreen.onOpenApp?.call(),
+              icon: Icon(
+                MatchDeskScreen.webEntry
+                    ? Icons.phone_android_rounded
+                    : Icons.arrow_back_rounded,
+                color: fg,
+              ),
             ),
           InkWell(
             borderRadius: BorderRadius.circular(10),
@@ -804,26 +983,39 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
             margin: const EdgeInsets.symmetric(horizontal: 10),
             color: soft.withValues(alpha: 0.35),
           ),
-          Icon(Icons.calendar_today_rounded, color: soft, size: 15),
-          const SizedBox(width: 6),
-          Text(
-            _dayLabel(DateTime.now()),
-            style: TextStyle(
-              color: fg,
-              fontWeight: FontWeight.w700,
-              fontSize: 13.5,
+          if (MediaQuery.sizeOf(context).width >= 1380) ...[
+            Icon(Icons.calendar_today_rounded, color: soft, size: 15),
+            const SizedBox(width: 6),
+            Text(
+              _dayLabel(DateTime.now()),
+              style: TextStyle(
+                color: fg,
+                fontWeight: FontWeight.w700,
+                fontSize: 13.5,
+              ),
+            ),
+            const SizedBox(width: 14),
+          ],
+          // Üst sekmeler (dar pencerede yana kayar).
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _tabBtn(0, 'Maç Günü', fg),
+                  _tabBtn(1, 'Fikstür', fg),
+                  _tabBtn(2, 'Puan Durumu', fg),
+                  _tabBtn(3, 'Takımlar', fg),
+                  _tabBtn(4, 'Onaylar', fg, badge: _pending.length),
+                ],
+              ),
             ),
           ),
-          const Spacer(),
-          TextButton.icon(
-            style: TextButton.styleFrom(foregroundColor: fg),
+          IconButton(
+            tooltip: 'Yönetim Paneli',
             onPressed: () =>
                 AdminPanelScreen.open(context, leagueId: _leagueId),
-            icon: const Icon(Icons.dashboard_customize_rounded, size: 18),
-            label: const Text(
-              'Yönetim Paneli',
-              style: TextStyle(fontWeight: FontWeight.w800),
-            ),
+            icon: Icon(Icons.dashboard_customize_rounded, color: fg, size: 21),
           ),
           const SizedBox(width: 8),
           CircleAvatar(
@@ -867,6 +1059,327 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
         ],
       ),
     );
+  }
+
+  Widget _tabBtn(int i, String label, Color fg, {int badge = 0}) {
+    final sel = _tab == i;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 2),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(10),
+        onTap: () => setState(() => _tab = i),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+            color: sel ? fg.withValues(alpha: 0.14) : null,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  color: sel ? fg : fg.withValues(alpha: 0.8),
+                  fontWeight: sel ? FontWeight.w900 : FontWeight.w700,
+                  fontSize: 14,
+                ),
+              ),
+              if (badge > 0) ...[
+                const SizedBox(width: 6),
+                Container(
+                  constraints: const BoxConstraints(minWidth: 20),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 1,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _red,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '$badge',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 11.5,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  // ------------------------------------------------------------ sekmeler
+
+  /// Fikstür, Puan Durumu, Takımlar ve Onaylar: uygulamanın ekranları masanın
+  /// ortasında, okunur genişlikte.
+  Widget _tabBody() {
+    final id = _leagueId;
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    if (id == null) {
+      return _message(
+        Icons.lock_outline_rounded,
+        'Yönetebildiğiniz turnuva yok',
+        'Maç Masası turnuva sahibi, bölge sorumlusu ve adminlere açıktır.',
+      );
+    }
+    Widget framed(Widget child, {bool seasonBar = false}) => ColoredBox(
+      color: _page,
+      child: Center(
+        child: Container(
+          constraints: const BoxConstraints(maxWidth: 1040),
+          decoration: const BoxDecoration(
+            color: _pane,
+            border: Border.symmetric(vertical: BorderSide(color: _line)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (seasonBar) _seasonBar(),
+              Expanded(child: ClipRect(child: child)),
+            ],
+          ),
+        ),
+      ),
+    );
+    switch (_tab) {
+      case 1:
+      case 2:
+        final sid = _seasonId;
+        final gid = _groupId;
+        if (sid == null || gid == null) {
+          return _seasonsFor == id && _seasons.isEmpty
+              ? _message(
+                  Icons.event_busy_rounded,
+                  'Aktif sezon yok',
+                  'Sezonlar Yönetim Paneli\'nden açılır.',
+                )
+              : const Center(child: CircularProgressIndicator());
+        }
+        if (_tab == 1) {
+          return framed(
+            FixtureView(
+              key: ValueKey('fx|$sid|$gid'),
+              leagueId: id,
+              seasonId: sid,
+              groupId: gid,
+              accent: _accent,
+            ),
+            seasonBar: true,
+          );
+        }
+        return framed(
+          _isBasketball
+              ? BasketStandingsView(
+                  key: ValueKey('bst|$sid|$gid'),
+                  seasonId: sid,
+                  groupId: gid,
+                  leagueId: id,
+                )
+              : StandingsView(
+                  key: ValueKey('st|$sid|$gid'),
+                  leagueId: id,
+                  seasonId: sid,
+                  groupId: gid,
+                ),
+          seasonBar: true,
+        );
+      case 3:
+        return framed(
+          TournamentTeamsScreen(key: ValueKey('tm|$id'), leagueId: id),
+        );
+      default:
+        return framed(const AdminPendingActionsScreen());
+    }
+  }
+
+  /// Birden çok sezon (kategori) ya da grup varsa seçim satırı.
+  Widget _seasonBar() {
+    if (_seasons.length <= 1 && _groups.length <= 1) {
+      return const SizedBox.shrink();
+    }
+    Widget pill(String label, bool sel, VoidCallback onTap) => Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            color: sel ? _accent : _card,
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: sel ? AppAccent.onColorFor(_accent) : _silver,
+              fontWeight: FontWeight.w800,
+              fontSize: 12.5,
+            ),
+          ),
+        ),
+      ),
+    );
+    return Container(
+      height: 48,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: _line)),
+      ),
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          if (_seasons.length > 1)
+            for (final x in _seasons)
+              Center(
+                child: pill(x.name, x.id == _seasonId, () => _useSeason(x.id)),
+              ),
+          if (_seasons.length > 1 && _groups.length > 1)
+            const SizedBox(width: 10),
+          if (_groups.length > 1)
+            for (final g in _groups)
+              Center(
+                child: pill(
+                  g.name,
+                  g.id == _groupId,
+                  () => setState(() => _groupId = g.id),
+                ),
+              ),
+        ],
+      ),
+    );
+  }
+
+  /// Sağ bölmede bekleyen ilk talep: tek tıkla onay / red.
+  List<Widget> _pendingSection() {
+    if (_pending.isEmpty) return const [];
+    final a = _pending.first;
+    final team = _pendNames[a.teamId] ?? '';
+    final who =
+        a.newPlayerName ?? (a.playerId == null ? null : _pendNames[a.playerId]);
+    final jersey = a.jerseyNumber;
+    final sub = [
+      ?who,
+      if (jersey != null) '$jersey numara',
+      if ((a.submitterLabel ?? '').isNotEmpty) a.submitterLabel!,
+    ].join(' · ');
+    return [
+      const SizedBox(height: 14),
+      _cap(
+        'Onay bekleyen · ${_pending.length}',
+        trailing: InkWell(
+          onTap: () => setState(() => _tab = 4),
+          child: Text(
+            'Tümü',
+            style: TextStyle(
+              color: _accent,
+              fontWeight: FontWeight.w800,
+              fontSize: 12,
+            ),
+          ),
+        ),
+      ),
+      _box(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              team.isEmpty ? a.typeLabel : '${a.typeLabel} · $team',
+              style: const TextStyle(
+                color: _txt,
+                fontWeight: FontWeight.w800,
+                fontSize: 14,
+              ),
+            ),
+            if (sub.isNotEmpty) ...[
+              const SizedBox(height: 3),
+              Text(sub, style: const TextStyle(color: _mut, fontSize: 12.5)),
+            ],
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: _accent,
+                      foregroundColor: AppAccent.onColorFor(_accent),
+                    ),
+                    onPressed: _pendBusy ? null : () => _review(a, true),
+                    child: const Text(
+                      'Onayla',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: OutlinedButton(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: _txt,
+                      side: const BorderSide(color: _line),
+                    ),
+                    onPressed: _pendBusy ? null : () => _review(a, false),
+                    child: const Text(
+                      'Reddet',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    ];
+  }
+
+  Future<void> _review(PendingAction a, bool approve) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(approve ? 'Talep onaylansın mı?' : 'Talep reddedilsin mi?'),
+        content: Text(a.typeLabel),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(approve ? 'Onayla' : 'Reddet'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _pendBusy = true);
+    try {
+      if (approve) {
+        await _approvals.approveAction(actionId: a.id);
+      } else {
+        await _approvals.rejectAction(actionId: a.id);
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(approve ? 'Onaylandı.' : 'Reddedildi.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('İşlem yapılamadı, tekrar deneyin.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _pendBusy = false);
+    }
+    await _loadPending();
   }
 
   // ------------------------------------------------------------ sol: maçlar
@@ -1079,6 +1592,16 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
       if (live.isNotEmpty) ...[
         _cap('Canlı · ${live.length}'),
         for (final r in live) _matchCard(r, kind: 'live'),
+      ],
+      if (_lastPlayedId != null && _selId == _lastPlayedId) ...[
+        _cap('Son oynanan'),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(4, 0, 4, 12),
+          child: Text(
+            'Yakın tarihte maç yok; turnuvanın son maçı ortada.',
+            style: TextStyle(color: _mut, fontSize: 12.5),
+          ),
+        ),
       ],
       _cap(next.isEmpty ? 'Bugün' : 'Bugün · ${next.length} maç'),
       if (next.isEmpty)
@@ -1524,6 +2047,7 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
           const SizedBox(height: 14),
           _cap('Otomatik yapılanlar'),
           _box(_autoList(m)),
+          ..._pendingSection(),
           ..._nextSection(m),
         ],
       ),
