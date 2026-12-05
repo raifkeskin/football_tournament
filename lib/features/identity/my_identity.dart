@@ -80,7 +80,12 @@ abstract final class MyIdentity {
 /// Gol videosu / önemli an / afiş: premium kapalıyken kimliği doğrulanmamış
 /// futbolcu doğrulamaya yönlendirilir. Taraftar, kurucu, bölge sorumlusu ve
 /// admin muaf; ibraz bekleyen kişi izler. Anahtar: identity_media_lock_enabled.
-Future<bool> identityMediaGate(BuildContext context) async {
+/// [clip] verilirse (gol videosu / önemli an) yalnız kişinin kendi kesiti
+/// kilitlenir; başkasının golü serbest.
+Future<bool> identityMediaGate(
+  BuildContext context, {
+  ({String videoId, int startSec})? clip,
+}) async {
   if (!AppSettings.identityMediaLockEnabled.value) return false;
   final AppSessionState s;
   try {
@@ -94,8 +99,30 @@ Future<bool> identityMediaGate(BuildContext context) async {
   if (IapGate.premiumOn(s)) return false;
   if (MyIdentity.state.value == null) await MyIdentity.load();
   if (!MyIdentity.needsAction || !context.mounted) return false;
+  if (clip != null) {
+    final owner = await _clipOwner(clip.videoId, clip.startSec);
+    if (owner != s.playerId || !context.mounted) return false;
+  }
   await showIdentitySheet(context);
   return true;
+}
+
+/// Kesitin sahibi futbolcu (gol kesiti, yoksa önemli an).
+Future<String?> _clipOwner(String videoId, int startSec) async {
+  final sb = Supabase.instance.client;
+  for (final table in const ['match_highlights', 'key_moments']) {
+    try {
+      final rows = await sb
+          .from(table)
+          .select('player_id')
+          .eq('video_id', videoId)
+          .eq('start_sec', startSec)
+          .not('player_id', 'is', null)
+          .limit(1);
+      if (rows.isNotEmpty) return rows.first['player_id']?.toString();
+    } catch (_) {}
+  }
+  return null;
 }
 
 Widget _option({

@@ -1,4 +1,5 @@
 import '../utils/minute_label.dart';
+
 import 'dart:convert';
 
 enum MatchStatus { notStarted, live, finished, postponed, cancelled, halftime }
@@ -265,6 +266,10 @@ class MatchModel {
     return !d.isBefore(DateTime(now.year, now.month, now.day));
   }
 
+  /// Ertelenmiş ve henüz yeni tarihi girilmemiş maç (tarih yok ya da eski
+  /// tarihte kalmış): esame açılmaz.
+  bool get awaitingNewDate => status == MatchStatus.postponed && !isRescheduled;
+
   /// Listelerde gösterilecek durum: yeni güne alınmış ertelenen maç,
   /// oynanacak maç (notStarted) gibi görünür.
   MatchStatus get displayStatus =>
@@ -410,15 +415,12 @@ class MatchModel {
       pitchId: pitchIdRaw.isEmpty ? null : pitchIdRaw,
       pitchName: pitchNameRaw.isEmpty ? null : pitchNameRaw,
       refereeName: refereeRaw.isEmpty ? null : refereeRaw,
-      postponeReason: (v('postponeReason', 'postpone_reason') ?? '')
-              .toString()
-              .isEmpty
+      postponeReason:
+          (v('postponeReason', 'postpone_reason') ?? '').toString().isEmpty
           ? null
           : v('postponeReason', 'postpone_reason').toString(),
-      postponeNote: (v('postponeNote', 'postpone_note') ?? '')
-              .toString()
-              .trim()
-              .isEmpty
+      postponeNote:
+          (v('postponeNote', 'postpone_note') ?? '').toString().trim().isEmpty
           ? null
           : v('postponeNote', 'postpone_note').toString().trim(),
       refereeId: idOrNull(v('refereeId', 'referee_id')),

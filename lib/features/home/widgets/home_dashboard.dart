@@ -1404,6 +1404,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
               padding: const EdgeInsets.only(bottom: 24),
               children: [
                 _greetingFor(session, data),
+                // Bugünün maçları: selamlamanın altında yana kaydırılan
+                // kartlar (maç yoksa yer kaplamaz).
+                if (data != null) _todayStrip(data),
                 // Selamlamanın altında: Arkadaşını Davet Et (✕ 30 gün),
                 // takımını seç / takip ettiğin takım, misafire "Bu turnuvada
                 // oynuyor musun?" (✕ 10 gün). Aralarında standart 12 boşluk.
@@ -3080,7 +3083,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
 
     String esame;
     var esameOpen = false;
-    if (openAt == null) {
+    if (m.awaitingNewDate) {
+      esame = 'Maç ertelendi; yeni tarih girilince esame açılır';
+    } else if (openAt == null) {
       esame = 'Maç saati belli olunca esame zamanı görünür';
     } else if (now.isBefore(openAt)) {
       final t = _tr(openAt);
@@ -3294,21 +3299,22 @@ class _HomeDashboardState extends State<HomeDashboard> {
             // Takım sorumlusu: Esame (açılınca etkin) + katılım anketi.
             Row(
               children: [
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(right: 4),
-                    child: _cardButton(
-                      label: 'Esame',
-                      icon: esameOpen
-                          ? Icons.assignment_outlined
-                          : Icons.lock_clock_rounded,
-                      accent: accent,
-                      onPressed: esameOpen
-                          ? () => _esameChoice(m, managedTeamId, myName)
-                          : null,
+                if (!m.awaitingNewDate)
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: _cardButton(
+                        label: 'Esame',
+                        icon: esameOpen
+                            ? Icons.assignment_outlined
+                            : Icons.lock_clock_rounded,
+                        accent: accent,
+                        onPressed: esameOpen
+                            ? () => _esameChoice(m, managedTeamId, myName)
+                            : null,
+                      ),
                     ),
                   ),
-                ),
                 // Anket kapanınca bu düğme kalkar, Esame tam genişliğe yayılır.
                 _HomePollButton(
                   key: ValueKey('poll-${m.id}-$managedTeamId'),
@@ -3422,21 +3428,22 @@ class _HomeDashboardState extends State<HomeDashboard> {
       children: [
         Row(
           children: [
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.only(right: 4),
-                child: _cardButton(
-                  label: 'Esame',
-                  icon: info.esameOpen
-                      ? Icons.assignment_outlined
-                      : Icons.lock_clock_rounded,
-                  accent: accent,
-                  onPressed: info.esameOpen
-                      ? () => _esameChoice(match, managedTeamId, info.myName)
-                      : null,
+            if (!match.awaitingNewDate)
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: _cardButton(
+                    label: 'Esame',
+                    icon: info.esameOpen
+                        ? Icons.assignment_outlined
+                        : Icons.lock_clock_rounded,
+                    accent: accent,
+                    onPressed: info.esameOpen
+                        ? () => _esameChoice(match, managedTeamId, info.myName)
+                        : null,
+                  ),
                 ),
               ),
-            ),
             _HomePollButton(
               key: ValueKey('wk-poll-${match.id}-$managedTeamId'),
               matchId: match.id,
@@ -3516,6 +3523,239 @@ class _HomeDashboardState extends State<HomeDashboard> {
 
   /// [bold] verilirse (Takip Ettiklerim): o takımların adı kalın/beyaz,
   /// diğeri silik; satır zemini boyanmaz, canlı maçta solda kırmızı çizgi.
+  /// BUGÜN: o günün (TR) maçları yana kaydırılan kartlarda; kişinin
+  /// takımının maçı ve canlı maçlar başta. Bölgeli turnuvada kişinin
+  /// bölgesi. Ertelenip yeni tarihi bugüne alınan maç da görünür.
+  Widget _todayStrip(_DashData d) {
+    final now = _tr(DateTime.now().toUtc());
+    final groupFilter = _groupId(d);
+    final region = groupFilter == null ? null : d.groupRegionId[groupFilter];
+    final focus = d.myTeamIds.isNotEmpty ? d.myTeamIds : _followedHere(d);
+    bool mine(MatchModel m) =>
+        focus.contains(m.homeTeamId) || focus.contains(m.awayTeamId);
+    final list = <MatchModel>[];
+    for (final m in d.matches) {
+      if (m.status == MatchStatus.cancelled || m.awaitingNewDate) continue;
+      final k = _kickoff(m);
+      if (k == null) continue;
+      final t = _tr(k);
+      if (t.year != now.year || t.month != now.month || t.day != now.day) {
+        continue;
+      }
+      if (region != null &&
+          m.groupId != null &&
+          d.groupRegionId[m.groupId] != null &&
+          d.groupRegionId[m.groupId] != region) {
+        continue;
+      }
+      list.add(m);
+    }
+    if (list.isEmpty) return const SizedBox.shrink();
+    int rank(MatchModel m) => mine(m)
+        ? 0
+        : _isLive(m)
+        ? 1
+        : m.status == MatchStatus.finished
+        ? 3
+        : 2;
+    list.sort((a, b) {
+      final r = rank(a).compareTo(rank(b));
+      if (r != 0) return r;
+      return _kickoff(a)!.compareTo(_kickoff(b)!);
+    });
+    final accent = DashColors.accent();
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: Row(
+              children: [
+                Text(
+                  'BUGÜN · ${list.length} MAÇ',
+                  style: _barlow(
+                    size: 12,
+                    weight: FontWeight.w800,
+                  ).copyWith(letterSpacing: 0.8),
+                ),
+                const Spacer(),
+                InkWell(
+                  onTap: () => TournamentHubScreen.open(
+                    context,
+                    leagueId: widget.league.id,
+                    seasonId: d.seasonId,
+                    groupId: groupFilter ?? d.groups.keys.firstOrNull,
+                    initialTab: TournamentHubTab.fixture,
+                    initialWeek: list.first.week,
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Text(
+                      'Fikstür ›',
+                      style: _barlow(
+                        size: 13,
+                        weight: FontWeight.w700,
+                        color: accent,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          SizedBox(
+            height: 104,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              itemCount: list.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 10),
+              itemBuilder: (_, i) => _todayCard(d, list[i], mine(list[i])),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _todayCard(_DashData d, MatchModel m, bool mine) {
+    final accent = DashColors.accent();
+    final live = _isLive(m);
+    final finished = m.status == MatchStatus.finished;
+    final hasTime = RegExp(
+      r'^\d{1,2}:\d{2}',
+    ).hasMatch((m.matchTime ?? '').trim());
+    final Widget status = live
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 7,
+                height: 7,
+                decoration: const BoxDecoration(
+                  color: DashColors.live,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 4),
+              Text(
+                m.status == MatchStatus.halftime ? 'DEVRE ARASI' : 'CANLI',
+                style: _barlow(
+                  size: 11,
+                  weight: FontWeight.w800,
+                  color: DashColors.live,
+                ),
+              ),
+            ],
+          )
+        : Text(
+            finished
+                ? 'MS'
+                : hasTime
+                ? m.matchTime!.substring(0, 5)
+                : '–',
+            style: finished
+                ? _barlow(
+                    size: 11,
+                    weight: FontWeight.w800,
+                    color: DashColors.muted,
+                  )
+                : _condensed(size: 15),
+          );
+    Widget line(String? teamId, String score) {
+      final t = d.teams[teamId];
+      return Row(
+        children: [
+          TeamBadge(
+            name: t?.name ?? '?',
+            logoUrl: t?.logoUrl ?? '',
+            color: t?.color,
+            size: 22,
+          ),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Text(
+              t == null ? '-' : shortTeamName(t.name),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: _barlow(size: 13, weight: FontWeight.w600),
+            ),
+          ),
+          if (score.isNotEmpty) Text(score, style: _condensed(size: 16)),
+        ],
+      );
+    }
+
+    Widget lines(int? h, int? a) => Column(
+      children: [
+        line(m.homeTeamId, h == null ? '' : '$h'),
+        const SizedBox(height: 7),
+        line(m.awayTeamId, a == null ? '' : '$a'),
+      ],
+    );
+
+    return SizedBox(
+      width: 158,
+      child: Material(
+        color: mine
+            ? Color.alphaBlend(
+                accent.withValues(alpha: 0.14),
+                DashColors.surface,
+              )
+            : DashColors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(
+            color: mine ? accent : Colors.white.withValues(alpha: 0.08),
+            width: mine ? 1.5 : 1,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _openMatch(m),
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    status,
+                    const Spacer(),
+                    if (mine)
+                      Text(
+                        'TAKIMIN',
+                        style: _barlow(
+                          size: 10,
+                          weight: FontWeight.w800,
+                          color: accent,
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (live)
+                  _LiveScore(
+                    match: m,
+                    onEnded: _onLiveEnded,
+                    builder: (h, a) => lines(h, a),
+                  )
+                else
+                  lines(
+                    finished ? m.homeScore : null,
+                    finished ? m.awayScore : null,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _matchRow(
     _DashData d,
     MatchModel m,
