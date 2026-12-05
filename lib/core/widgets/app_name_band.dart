@@ -97,11 +97,13 @@ class AppNameBand extends StatelessWidget {
                     // ekranı bandı ancak açılış geçişi bitince bıraktığı için
                     // önce giriş bandı görünüyor, sonra bant kısalıp sayfa
                     // yukarı kayıyordu.
-                    if (genericScreens.value > 0 && page == null) {
-                      return _loginBand(top);
-                    }
+                    // Bandı gizleyen sayfa (Maç Masası girişi, tam ekran
+                    // saha) giriş bandından önce gelir.
                     if (LeagueSwitchScope.bandHidden.value) {
                       return SizedBox(height: top);
+                    }
+                    if (genericScreens.value > 0 && page == null) {
+                      return _loginBand(top);
                     }
                     // Temasız sayfa bandı (ör. Bildirim ayarları): uygulama
                     // logosu ve adı (renk seçili turnuvanın), solda geri.
