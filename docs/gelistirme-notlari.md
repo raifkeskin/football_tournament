@@ -189,3 +189,11 @@ Uygulamada yapılan ve panele de dokunan değişiklikler buraya yazılır. Kulla
   - **Faz 4 — bulutta üretim:** Mac yerine kuyruklu bulut işçisi (ffmpeg), maç bitince sıraya girer, paralel üretim; Mac yedek. ~20+ turnuvada.
   - **Faz 5 — saklama kuralı:** biten sezonda gol + onaylı an videoları kalır; pasif turnuvada 1 yıl sonra düşük kaliteye inme ya da yalnız YouTube bağlantısı (karar kullanıcıda).
   - **Faz 6 — paket bazlı kota:** ücretsiz pakette yalnız gol MP4'ü, ücretli pakette önemli anlar da ya da maç başı MP4 sınırı (gelir modeliyle, not 41).
+
+## 47. Uygulama el kitapçığı (rol rehberleri) — SONRA (2026-12-05)
+- **İstek:** Uygulamanın kullanım rehberi. Maliyet konuşuldu, kullanıcı "sonraya bırak" dedi; kod/içerik yok.
+- **Kapsam:** rol rol ayrı rehber — Misafir/Taraftar, Futbolcu, Takım Sorumlusu, Bölge Sorumlusu, Turnuva Kurucusu, Admin. Adım adım anlatım + sık sorulanlar; içerik güncel koddan, kapı arkasındaki (yalnız admin) özellikler yazılmaz.
+- **Biçim önerisi:** aranabilir web sayfası (ligmasasi.com/rehber, yeni sayfaya `?v=`) + PDF (WhatsApp'tan sorumlulara). Uygulamaya "Yardım" bağlantısı küçük iş ama yeni sürüm ister.
+- **Ekran görüntüleri:** emülatörler silindi → web uygulamasından demo hesapla telefon görünümünde (önerilen) ya da kullanıcının telefonundan.
+- **Maliyet:** metin orta (bir oturum), ekran görüntüleri orta-yüksek, her yeni özellikte küçük güncelleme. Ek para yok.
+- **Sıra önerisi:** önce Takım Sorumlusu + Futbolcu, sonra Kurucu + Bölge Sorumlusu. Mevcut tanıtım belgeleri: docs/tanitim.
