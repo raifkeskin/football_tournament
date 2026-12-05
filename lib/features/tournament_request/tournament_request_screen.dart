@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../core/constants/turkey_districts.dart';
+import '../../core/widgets/app_date_picker.dart';
 import '../../core/services/error_reporter.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
@@ -20,12 +22,13 @@ import 'tournament_request.dart';
 // "Turnuvanı Kur": tanıtım + talep formu. Uygulamada fiyat ve ödeme bilgisi
 // yok (mağaza kuralı); teklif telefon / WhatsApp ile iletilir.
 
+// 'master' anahtarı eski taleplerle uyum için korunur; adı Veteran.
 const _kinds = <(String, String)>[
+  ('master', 'Veteran'),
   ('halisaha', 'Halı saha'),
   ('okul', 'Okul'),
   ('sirket', 'Şirket'),
   ('dernek', 'Dernek'),
-  ('master', 'Master'),
   ('diger', 'Diğer'),
 ];
 
@@ -988,35 +991,42 @@ class _TournamentRequestFormScreenState
               value: _province,
               placeholder: 'İl seçin',
               onTap: _pickProvince,
-              onClear: () => setState(() => _province = null),
+              onClear: () => setState(() {
+                _province = null;
+                _district.clear();
+              }),
             ),
-            _textRow(
+            AdminSelectRow(
               icon: Icons.signpost_outlined,
               label: 'İlçe · isteğe bağlı',
-              controller: _district,
-              maxLength: 60,
+              value: _district.text,
+              placeholder: _province == null ? 'Önce il seçin' : 'İlçe seçin',
+              onTap: _province == null ? null : _pickDistrict,
+              onClear: () => setState(_district.clear),
             ),
-            _textRow(
+            AdminSelectRow(
               icon: Icons.event_outlined,
               label: 'Tahmini başlangıç · isteğe bağlı',
-              controller: _start,
-              hint: 'Örn. Kasım başı',
-              maxLength: 60,
+              value: _start.text,
+              placeholder: 'Tarih seçin',
+              onTap: _pickStart,
+              onClear: () => setState(_start.clear),
             ),
           ],
         ),
       ),
     AdminFormSection(
       title: 'Turnuva türü',
-      child: _Choices<String>(
-        options: _kinds,
-        value: _kind,
-        onChanged: (v) => setState(() {
-          _kind = v;
-          _error = null;
-          // Halı sahada en çok 7+1 (8 kişi) oynanır.
-          if (v == 'halisaha' && _format == '11') _format = '7+1';
-        }),
+      child: AdminFieldGroup(
+        children: [
+          AdminSelectRow(
+            icon: Icons.category_outlined,
+            label: 'Tür',
+            value: _kindLabel(_kind),
+            placeholder: 'Tür seçin',
+            onTap: _pickKind,
+          ),
+        ],
       ),
     ),
     if (!_infoOnly)
@@ -1042,7 +1052,66 @@ class _TournamentRequestFormScreenState
       labelBuilder: (c) => c,
       selected: _province,
     );
-    if (picked != null && mounted) setState(() => _province = picked);
+    if (picked != null && mounted) {
+      setState(() {
+        if (picked != _province) _district.clear();
+        _province = picked;
+      });
+    }
+  }
+
+  Future<void> _pickDistrict() async {
+    final list = kTurkeyDistricts[_province] ?? const <String>[];
+    final picked = await showAdminOptionPicker<String>(
+      context: context,
+      title: 'İlçe Seçin',
+      items: list,
+      labelBuilder: (c) => c,
+      selected: _district.text.isEmpty ? null : _district.text,
+    );
+    if (picked != null && mounted) setState(() => _district.text = picked);
+  }
+
+  DateTime? _startDate;
+
+  Future<void> _pickStart() async {
+    final now = DateTime.now();
+    final picked = await showAppDatePicker(
+      context: context,
+      initialDate: _startDate ?? now,
+      firstYear: now.year,
+      lastYear: now.year + 2,
+    );
+    if (picked == null || !mounted || picked == kNoDatePicked) return;
+    String two(int n) => n.toString().padLeft(2, '0');
+    setState(() {
+      _startDate = picked;
+      _start.text = '${two(picked.day)}.${two(picked.month)}.${picked.year}';
+    });
+  }
+
+  static String? _kindLabel(String? k) {
+    for (final e in _kinds) {
+      if (e.$1 == k) return e.$2;
+    }
+    return null;
+  }
+
+  Future<void> _pickKind() async {
+    final picked = await showAdminOptionPicker<String>(
+      context: context,
+      title: 'Tür Seçin',
+      items: [for (final e in _kinds) e.$1],
+      labelBuilder: (k) => _kindLabel(k) ?? k,
+      selected: _kind,
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _kind = picked;
+      _error = null;
+      // Halı sahada en çok 7+1 (8 kişi) oynanır.
+      if (picked == 'halisaha' && _format == '11') _format = '7+1';
+    });
   }
 
   List<Widget> _stepFormat() => [
