@@ -90,7 +90,7 @@ class _AdminMembershipScreenState extends State<AdminMembershipScreen> {
     var premium = 0;
     if (IapGate.supported) {
       try {
-        packs = (await IapService.instance.matchPacks()).length;
+        packs = await IapService.instance.sampleCount();
       } catch (_) {}
       try {
         premium = (await IapService.instance.premiumProducts()).length;
@@ -563,9 +563,9 @@ class _AdminMembershipScreenState extends State<AdminMembershipScreen> {
                       children: [
                         _readyRow(
                           Icons.storefront_rounded,
-                          'Mağaza · maç paketleri',
+                          'Mağaza · ödeme parçaları',
                           _packs,
-                          AppSettings.iapMatchPacks.value.length,
+                          IapService.sampleParts.length,
                         ),
                         _readyRow(
                           Icons.storefront_rounded,

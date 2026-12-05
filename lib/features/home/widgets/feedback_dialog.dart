@@ -9,10 +9,19 @@ import '../../../core/widgets/admin_page.dart';
 /// Menüdeki "Sorun Bildir / Öneri Gönder": mesaj `send_feedback` ile
 /// kaydedilir, yöneticiye Telegram'dan bildirilir. Ad ve telefon sunucuda
 /// hesaptan eklenir.
-Future<void> showFeedbackDialog(BuildContext context, {String? role}) async {
+///
+/// [topic] + [contextInfo]: ödeme adımındaki "Sorun Bildir" gibi yerlerde
+/// konu ve otomatik bilgi (turnuva, tutar, sonuç) mesajın başına eklenir.
+Future<void> showFeedbackDialog(
+  BuildContext context, {
+  String? role,
+  String? topic,
+  String? contextInfo,
+}) async {
   final sent = await showDialog<bool>(
     context: context,
-    builder: (_) => _FeedbackDialog(role: role),
+    builder: (_) =>
+        _FeedbackDialog(role: role, topic: topic, contextInfo: contextInfo),
   );
   if (sent == true && context.mounted) {
     await showAdminInfoDialog(
@@ -26,9 +35,11 @@ Future<void> showFeedbackDialog(BuildContext context, {String? role}) async {
 }
 
 class _FeedbackDialog extends StatefulWidget {
-  const _FeedbackDialog({this.role});
+  const _FeedbackDialog({this.role, this.topic, this.contextInfo});
 
   final String? role;
+  final String? topic;
+  final String? contextInfo;
 
   @override
   State<_FeedbackDialog> createState() => _FeedbackDialogState();
@@ -59,7 +70,11 @@ class _FeedbackDialogState extends State<_FeedbackDialog> {
       await Supabase.instance.client.rpc(
         'send_feedback',
         params: {
-          'p_message': text,
+          'p_message': [
+            if (widget.topic != null) '[${widget.topic}]',
+            ?widget.contextInfo,
+            text,
+          ].join('\n'),
           'p_platform': ErrorReporter.platform,
           'p_app_version': ErrorReporter.version,
           'p_role': widget.role,
@@ -100,11 +115,26 @@ class _FeedbackDialogState extends State<_FeedbackDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const AdminDialogHeader(
+              AdminDialogHeader(
                 icon: Icons.chat_bubble_outline_rounded,
-                title: 'Sorun Bildir / Öneri Gönder',
-                subtitle: 'Gördüğünüz bir hatayı ya da önerinizi yazın.',
+                title: widget.topic != null
+                    ? 'Sorun Bildir · ${widget.topic}'
+                    : 'Sorun Bildir / Öneri Gönder',
+                subtitle: widget.contextInfo != null
+                    ? 'Aşağıdaki bilgiler mesaja kendiliğinden eklenir.'
+                    : 'Gördüğünüz bir hatayı ya da önerinizi yazın.',
               ),
+              if (widget.contextInfo != null) ...[
+                const SizedBox(height: 12),
+                Text(
+                  widget.contextInfo!,
+                  style: const TextStyle(
+                    color: kAdminMuted,
+                    fontSize: 12.5,
+                    height: 1.45,
+                  ),
+                ),
+              ],
               const SizedBox(height: 18),
               AdminFieldGroup(
                 children: [

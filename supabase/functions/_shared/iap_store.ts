@@ -28,6 +28,7 @@ type Json = any;
 
 export type Product =
   | { kind: "tournament"; id: string; matches: number }
+  | { kind: "part"; id: string; unit: number }
   | { kind: "premium"; id: string; period: string };
 
 /** app_settings.iap_products içinden ürün (yoksa null). */
@@ -35,6 +36,20 @@ export async function findProduct(id: string): Promise<Product | null> {
   const { data } = await admin.from("app_settings").select("value")
     .eq("key", "iap_products").maybeSingle();
   const v = data?.value ?? {};
+  // Turnuva ödeme parçası: parca_<tutar> (tournament_pricing: adım + üst sınır)
+  const { data: pr } = await admin.from("app_settings").select("value")
+    .eq("key", "tournament_pricing").maybeSingle();
+  const cfg = pr?.value ?? {};
+  const prefix = String(cfg.part_prefix ?? "parca_");
+  if (id.startsWith(prefix)) {
+    const unit = Number(id.slice(prefix.length));
+    const step = Number(cfg.part_step ?? 100);
+    const max = Number(cfg.part_max ?? 11000);
+    if (Number.isInteger(unit) && unit > 0 && unit % step === 0 && unit <= max) {
+      return { kind: "part", id, unit };
+    }
+    return null;
+  }
   const t = (v.tournament ?? []).find((p: Json) => p.id === id);
   if (t && Number(t.matches) > 0) {
     return { kind: "tournament", id, matches: Number(t.matches) };
@@ -101,6 +116,7 @@ export type AppleTx = {
   currency?: string;
   environment?: string;
   appAccountToken?: string;
+  quantity?: number;
 };
 
 export async function appleTransaction(id: string): Promise<AppleTx> {

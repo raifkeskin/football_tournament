@@ -1,18 +1,20 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:in_app_purchase/in_app_purchase.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/services/app_session.dart';
+import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
 import '../../core/widgets/app_list_row.dart';
+import '../tournament_request/offer_editor.dart' show formatTl;
 import 'iap_gate.dart';
 import 'iap_service.dart';
+import 'payment_widgets.dart';
 
-/// Sezon Ücreti: fikstürdeki maç × maç başı ücret, ödenen, kalan; kalan maç
-/// paketleriyle (büyükten küçüğe) mağazadan ödenir. Sonradan maç eklenirse
-/// yalnız fark görünür.
+/// Sezon Ücreti: fikstürdeki maç × maç başı ücret, ödenen, fark. Ligin
+/// tamamı peşin ödenir; sonradan maç eklenirse fark çıkar ve tek onayla
+/// ödenir. Ödeme zorunlu sezonda fark ödenmeden eklenen maçlar gizlidir.
 class SeasonFeeScreen extends StatefulWidget {
   const SeasonFeeScreen({
     super.key,
@@ -43,13 +45,12 @@ class _SeasonFeeScreenState extends State<SeasonFeeScreen> {
   StreamSubscription<IapEvent>? _sub;
 
   SeasonBilling? _billing;
-  List<(ProductDetails, int)> _packs = const [];
   bool _loading = true;
   bool _busy = false;
   String? _error;
+  String? _lastResult;
 
-  static final _tl = NumberFormat.decimalPattern('tr_TR');
-  String _money(num v) => '${_tl.format(v)} TL';
+  static final _date = DateFormat('d MMMM', 'tr_TR');
 
   @override
   void initState() {
@@ -77,13 +78,9 @@ class _SeasonFeeScreenState extends State<SeasonFeeScreen> {
     });
     try {
       final b = await _iap.billing(widget.seasonId);
-      final packs = IapGate.supported
-          ? await _iap.matchPacks()
-          : const <(ProductDetails, int)>[];
       if (!mounted) return;
       setState(() {
         _billing = b;
-        _packs = packs;
         _loading = false;
       });
     } catch (_) {
@@ -102,66 +99,101 @@ class _SeasonFeeScreenState extends State<SeasonFeeScreen> {
       case 'pending':
         setState(() => _busy = true);
       case 'success':
-        setState(() => _busy = false);
+        setState(() {
+          _busy = false;
+          _lastResult = 'Ödeme alındı';
+        });
         messenger.showSnackBar(const SnackBar(content: Text('Ödeme alındı.')));
         _load();
       case 'canceled':
-        setState(() => _busy = false);
+        setState(() {
+          _busy = false;
+          _lastResult = 'Vazgeçildi';
+        });
       default:
-        setState(() => _busy = false);
+        setState(() {
+          _busy = false;
+          _lastResult = e.message ?? 'Ödeme tamamlanamadı';
+        });
         if (e.message != null) {
           messenger.showSnackBar(SnackBar(content: Text(e.message!)));
         }
     }
   }
 
-  Future<void> _pay((ProductDetails, int) pack) async {
+  Future<void> _pay(PartPlan plan) async {
     setState(() => _busy = true);
     try {
-      await _iap.buyMatchPack(pack.$1, widget.seasonId);
+      final err = await _iap.buyParts(plan, seasonId: widget.seasonId);
+      if (err != null && mounted) {
+        setState(() {
+          _busy = false;
+          _lastResult = err;
+        });
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(err)));
+      }
     } catch (_) {
       if (!mounted) return;
-      setState(() => _busy = false);
+      setState(() {
+        _busy = false;
+        _lastResult = 'Ödeme penceresi açılamadı';
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Ödeme penceresi açılamadı.')),
       );
     }
   }
 
-  Widget _row(String label, String value, {bool divider = true}) =>
-      AppListRow(
-        divider: divider,
-        leadingWidth: 0,
-        title: Text(
-          label,
-          style: const TextStyle(color: Colors.white, fontSize: 15),
+  String _helpInfo() {
+    final b = _billing;
+    return [
+      'Sezon: ${widget.seasonName}',
+      if (b != null) 'Fark: ${formatTl(b.dueAmount)}',
+      if (b?.parts != null && b!.parts!.qty > 1)
+        'Parça: ${b.parts!.qty} × ${formatTl(b.parts!.unit)}',
+      'Ödeme: ${paymentStoreName()}',
+      if (_lastResult != null) 'Sonuç: $_lastResult',
+    ].join('\n');
+  }
+
+  Widget _row(
+    String label,
+    String value, {
+    bool divider = true,
+    Color color = Colors.white,
+    bool bold = false,
+  }) => AppListRow(
+    divider: divider,
+    leadingWidth: 0,
+    title: Text(
+      label,
+      style: TextStyle(
+        color: Colors.white,
+        fontSize: 15,
+        fontWeight: bold ? FontWeight.w800 : FontWeight.w400,
+      ),
+    ),
+    trailing: Padding(
+      padding: const EdgeInsets.only(right: 6),
+      child: Text(
+        value,
+        style: TextStyle(
+          color: color,
+          fontSize: 15,
+          fontWeight: FontWeight.w800,
         ),
-        trailing: Padding(
-          padding: const EdgeInsets.only(right: 6),
-          child: Text(
-            value,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ),
-      );
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     final b = _billing;
-    final plan = b == null ? const <(ProductDetails, int)>[] : IapService.plan(
-      _packs,
-      b.dueMatches,
-    );
-    final canPay =
-        b != null &&
-        b.dueMatches > 0 &&
-        (b.feePerMatch ?? 0) > 0 &&
-        plan.isNotEmpty &&
-        !_busy;
+    final plan = b?.parts;
+    final due = b != null && b.dueAmount > 0 && (b.feePerMatch ?? 0) > 0;
+    final canPay = due && plan != null && IapGate.supported && !_busy;
 
     Widget body;
     if (_loading) {
@@ -175,13 +207,12 @@ class _SeasonFeeScreenState extends State<SeasonFeeScreen> {
       );
     } else {
       final fee = b.feePerMatch ?? 0;
-      final extra = b.paidMatches > 0 && b.dueMatches > 0;
       body = RefreshIndicator(
         onRefresh: _load,
         child: ListView(
           padding: const EdgeInsets.only(bottom: kAppListBottomPad),
           children: [
-            if (extra)
+            if (due && b.paidAmount > 0)
               Container(
                 color: const Color(0x33F59E0B),
                 padding: const EdgeInsets.fromLTRB(
@@ -191,8 +222,10 @@ class _SeasonFeeScreenState extends State<SeasonFeeScreen> {
                   12,
                 ),
                 child: Text(
-                  'Sezona maç eklendi: ${b.dueMatches} maçın ücreti '
-                  'ödenmedi.',
+                  b.heldMatches > 0
+                      ? 'Fikstüre maç eklendi. Fark ödenince eklenen '
+                            '${b.heldMatches} maç herkese görünür.'
+                      : 'Fikstüre maç eklendi: fark ödenmedi.',
                   style: const TextStyle(
                     color: Color(0xFFFCD34D),
                     fontSize: 13,
@@ -202,111 +235,74 @@ class _SeasonFeeScreenState extends State<SeasonFeeScreen> {
               ),
             AppListSection(widget.seasonName),
             _row('Fikstürdeki maç', '${b.totalMatches}'),
-            _row('Maç başı ücret', fee > 0 ? _money(fee) : 'Ücretsiz'),
-            _row('Ödenen maç', '${b.paidMatches}'),
+            _row('Maç başı ücret', fee > 0 ? formatTl(fee) : 'Ücretsiz'),
+            _row('Sezon toplamı', formatTl(b.totalAmount)),
+            _row(
+              'Ödenen',
+              formatTl(b.paidAmount),
+              color: const Color(0xFF4ADE80),
+            ),
+            _row(
+              due ? 'Fark' : 'Durum',
+              due ? formatTl(b.dueAmount) : 'Ödendi',
+              divider: false,
+              bold: true,
+              color: due ? kAdminAmber : const Color(0xFF4ADE80),
+            ),
+            if (due) ...[
+              const AppListSection('Ödeme'),
+              Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: kAppListSidePad,
+                ),
+                child: !IapGate.supported
+                    ? const Text(
+                        'Sezon ücreti iOS / Android uygulamasından ödenir.',
+                        style: TextStyle(color: kAppListMuted, fontSize: 13),
+                      )
+                    : plan == null
+                    ? const Text(
+                        'Ödeme şu an kullanılamıyor. Daha sonra tekrar deneyin.',
+                        style: TextStyle(color: kAppListMuted, fontSize: 13),
+                      )
+                    : PartPayBox(plan: plan, title: 'Fark ödemesi'),
+              ),
+            ],
             Padding(
               padding: const EdgeInsets.fromLTRB(
                 kAppListSidePad,
-                18,
+                14,
                 kAppListSidePad,
-                4,
+                0,
               ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
-                children: [
-                  Expanded(
-                    child: Text(
-                      b.dueMatches > 0 ? 'Ödenecek' : 'Durum',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    b.dueMatches > 0 ? _money(b.dueAmount) : 'Ödendi',
-                    style: TextStyle(
-                      color: kAdminAccent,
-                      fontSize: 28,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ],
-              ),
+              child: PaymentHelpRow(contextInfo: _helpInfo),
             ),
-            if (b.dueMatches > 0 && fee > 0)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  kAppListSidePad,
-                  0,
-                  kAppListSidePad,
-                  8,
+            if (b.payments.isNotEmpty) ...[
+              const AppListSection('Ödemeler'),
+              for (final (i, p) in b.payments.indexed)
+                _row(
+                  [
+                    if (p.$1 != null) _date.format(p.$1!),
+                    switch (p.$2) {
+                      'ios' => 'App Store',
+                      'android' => 'Google Play',
+                      _ => 'Elle',
+                    },
+                    if ((p.$4 ?? 1) > 1) '${p.$4} parça',
+                  ].join(' · '),
+                  formatTl(p.$3),
+                  divider: i < b.payments.length - 1,
                 ),
-                child: Text(
-                  '${b.dueMatches} maç × ${_money(fee)}',
-                  style: const TextStyle(color: kAppListMuted, fontSize: 12),
-                ),
-              ),
-            if (b.dueMatches > 0 && fee > 0) ...[
-              const AppListSection('Ödeme'),
-              if (!IapGate.supported)
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: kAppListSidePad),
-                  child: Text(
-                    'Sezon ücreti iOS / Android uygulamasından ödenir.',
-                    style: TextStyle(color: kAppListMuted, fontSize: 13),
-                  ),
-                )
-              else if (plan.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: kAppListSidePad),
-                  child: Text(
-                    'Ödeme şu an kullanılamıyor. Daha sonra tekrar deneyin.',
-                    style: TextStyle(color: kAppListMuted, fontSize: 13),
-                  ),
-                )
-              else ...[
-                for (final (i, p) in plan.indexed)
-                  _row(
-                    '${i + 1}. ${p.$2} Maçlık Paket',
-                    p.$1.price,
-                    divider: i < plan.length - 1,
-                  ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    kAppListSidePad,
-                    10,
-                    kAppListSidePad,
-                    0,
-                  ),
-                  child: Text(
-                    plan.length > 1
-                        ? 'Ödeme ${plan.length} adımda alınır. Ödeme '
-                              'App Store / Google Play hesabından yapılır; '
-                              'onaylanınca sezon kaydı güncellenir.'
-                        : 'Ödeme App Store / Google Play hesabından yapılır; '
-                              'onaylanınca sezon kaydı güncellenir.',
-                    style: const TextStyle(
-                      color: kAppListMuted,
-                      fontSize: 12,
-                      height: 1.5,
-                    ),
-                  ),
-                ),
-              ],
             ],
           ],
         ),
       );
     }
 
-    final next = plan.isNotEmpty ? plan.first : null;
     return AdminPageScaffold(
       title: 'Sezon Ücreti',
       body: body,
-      bottomBar: !canPay || next == null
+      bottomBar: !canPay
           ? (_busy
                 ? const Padding(
                     padding: EdgeInsets.all(16),
@@ -324,11 +320,9 @@ class _SeasonFeeScreenState extends State<SeasonFeeScreen> {
                       backgroundColor: kAdminAccent,
                       foregroundColor: kAdminOnAccent,
                     ),
-                    onPressed: () => _pay(next),
+                    onPressed: () => _pay(plan),
                     child: Text(
-                      plan.length > 1
-                          ? '1/${plan.length} · ${next.$1.price} Öde'
-                          : '${next.$1.price} Öde',
+                      '${formatTl(plan.payable)} Farkı Öde',
                       style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
