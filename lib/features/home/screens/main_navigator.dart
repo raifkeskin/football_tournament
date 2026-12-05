@@ -1,3 +1,4 @@
+import '../../../core/services/app_text_size.dart';
 import '../../basketball/widgets/sport_switch.dart';
 import '../../pro_scores/pro_standings.dart';
 import '../../../core/services/screen_trail.dart';
@@ -905,6 +906,7 @@ class _MenuDrawer extends StatelessWidget {
                             _themeTile(t),
                           if (ProStandings.visibleFor(session))
                             _proStandingsTile(),
+                          _textSizeTile(),
                         ],
                       ),
                     ),
@@ -1796,6 +1798,147 @@ class _MenuDrawer extends StatelessWidget {
       ),
     );
   }
+
+  /// "Yazı Boyutu": uygulama içi yazı ölçeği (%90–%130); telefonun yazı
+  /// ayarından bağımsız.
+  Widget _textSizeTile() {
+    return ValueListenableBuilder<double>(
+      valueListenable: AppTextSize.scale,
+      builder: (context, v, _) => _row(
+        icon: Icons.format_size_rounded,
+        label: 'Yazı Boyutu',
+        onTap: () => _pickTextSize(context),
+        trailing: Padding(
+          padding: const EdgeInsets.only(right: 6),
+          child: Text(
+            AppTextSize.label(v),
+            style: const TextStyle(
+              color: Colors.white70,
+              fontSize: 14,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickTextSize(BuildContext context) => showDialog<void>(
+    context: context,
+    builder: (ctx) => ValueListenableBuilder<double>(
+      valueListenable: AppTextSize.scale,
+      builder: (ctx, v, _) => Dialog(
+        backgroundColor: const Color(0xFF1E293B),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 20),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(18, 18, 18, 12),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Yazı Boyutu',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Telefonun yazı ayarından bağımsızdır; yalnız bu cihazda '
+                'geçerli.',
+                style: TextStyle(color: Colors.white54, fontSize: 12.5),
+              ),
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.22),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Yıldızspor 2 – 1 Demirspor',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    SizedBox(height: 4),
+                    Text(
+                      '8. hafta · Pazar 20:30 · Şehir Stadı',
+                      style: TextStyle(color: Colors.white60, fontSize: 12.5),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              // Düğmeler ölçekten etkilenmez: seçici her boyutta sığar.
+              MediaQuery(
+                data: MediaQuery.of(
+                  ctx,
+                ).copyWith(textScaler: TextScaler.noScaling),
+                child: Row(
+                  children: [
+                    for (final s in AppTextSize.steps) ...[
+                      if (s != AppTextSize.steps.first)
+                        const SizedBox(width: 6),
+                      Expanded(
+                        child: Material(
+                          color: s == v
+                              ? kAdminAccent
+                              : Colors.white.withValues(alpha: 0.06),
+                          borderRadius: BorderRadius.circular(10),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: () => AppTextSize.set(s),
+                            child: SizedBox(
+                              height: 40,
+                              child: Center(
+                                child: Text(
+                                  AppTextSize.label(s),
+                                  style: TextStyle(
+                                    color: s == v
+                                        ? kAdminOnAccent
+                                        : Colors.white70,
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(height: 6),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: Text(
+                    'Tamam',
+                    style: TextStyle(
+                      color: kAdminAccent,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 
   /// "Turnuva Teması" anahtarı: açıkken uygulamanın vurgu rengi seçili
   /// turnuvanın renginden gelir; kapalıyken orijinal yeşil. Cihazda saklanır.
