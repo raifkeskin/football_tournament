@@ -92,8 +92,12 @@ class _ProMatchDetailScreenState extends State<ProMatchDetailScreen> {
         builder: (context, _, _) {
           final m = _m;
           final d = _ProDetail.of(_data, m);
+          // İstatistik yalnız biten maçta (ücretsiz pakette maç boyunca
+          // güncellenmez; yarım istatistik gösterilmez).
+          final stats = m.isFinal;
           return DefaultTabController(
-            length: 4,
+            key: ValueKey(stats),
+            length: stats ? 4 : 3,
             child: Column(
               children: [
                 _Header(match: m),
@@ -108,11 +112,11 @@ class _ProMatchDetailScreenState extends State<ProMatchDetailScreen> {
                     fontWeight: FontWeight.w800,
                     fontSize: 13,
                   ),
-                  tabs: const [
-                    Tab(text: 'Detay'),
-                    Tab(text: 'Kadro'),
-                    Tab(text: 'Diziliş'),
-                    Tab(text: 'İstatistik'),
+                  tabs: [
+                    const Tab(text: 'Detay'),
+                    const Tab(text: 'Kadro'),
+                    const Tab(text: 'Diziliş'),
+                    if (stats) const Tab(text: 'İstatistik'),
                   ],
                 ),
                 Expanded(
@@ -121,7 +125,8 @@ class _ProMatchDetailScreenState extends State<ProMatchDetailScreen> {
                       _DetailTab(match: m, detail: d),
                       _SquadTab(match: m, detail: d, loaded: _loaded),
                       _LineupTab(match: m, detail: d, loaded: _loaded),
-                      _StatsTab(match: m, detail: d, loaded: _loaded),
+                      if (stats)
+                        _StatsTab(match: m, detail: d, loaded: _loaded),
                     ],
                   ),
                 ),
@@ -882,7 +887,7 @@ class _SquadTab extends StatelessWidget {
             !loaded
                 ? ''
                 : match.notStarted
-                ? 'Kadrolar genelde maçtan yaklaşık bir saat önce açıklanır.'
+                ? 'Kadrolar maç başladıktan birkaç dakika sonra görünür.'
                 : 'Kadro bilgisi hazırlanıyor; birazdan yenilenir.',
           ),
         ],
@@ -1178,8 +1183,9 @@ class _LineupTab extends StatelessWidget {
           _empty(
             !loaded
                 ? ''
-                : 'Diziliş kadrolar açıklanınca görünür (genelde maçtan '
-                      'yaklaşık bir saat önce).',
+                : match.notStarted
+                ? 'Diziliş maç başladıktan birkaç dakika sonra görünür.'
+                : 'Diziliş hazırlanıyor; birazdan yenilenir.',
           ),
         ],
       );
