@@ -13,8 +13,8 @@ import 'week_goals_service.dart';
 /// Kart golü atan takımın renginde; fotoğraf izni olan oyuncunun dekupesi
 /// (yoksa yuvarlak fotoğrafı), fotoğrafı yoksa takım arması. Altta ad, büyük
 /// soyad ve iki arma arasında skor (golü atan tarafın sayısı beyaz). Dokununca
-/// hikâye akışı o golden açılır; izlenmemiş goller yeşil çerçeveli. Gol yoksa
-/// hiç çizilmez.
+/// hikâye akışı o golden açılır; izlenmemiş golde üstteki takım şeridi kalın
+/// ve parlak (tasarım B). Gol yoksa hiç çizilmez.
 class WeekGoalsStrip extends StatefulWidget {
   const WeekGoalsStrip({super.key, required this.leagueId});
 
@@ -112,9 +112,11 @@ class _WeekGoalsStripState extends State<WeekGoalsStrip> {
 
   static const _w = 104.0;
   static const _h = 150.0;
-  static const _fresh = Color(0xFF22C58B);
-  static const _gold = Color(0xFFF2C14E);
+  static const _cardBg = Color(0xFF121A2B);
 
+  /// Tasarım B (2026-12-05): koyu kart, üstte takımın iki renginde şerit
+  /// (izlenmemişte kalın ve parlak, izlenmişte ince ve soluk), oyuncunun
+  /// arkasında takım renginde ışık, dakika büyük ve takım renginde.
   Widget _card(List<WeekGoal> goals, int i) {
     final g = goals[i];
     final fresh = !_seen.contains(g.id);
@@ -126,48 +128,66 @@ class _WeekGoalsStripState extends State<WeekGoalsStrip> {
         : g.penalty
         ? 'PEN'
         : null;
+    // İkinci renk beyaza çok yakınsa dakika birincil rengin açığıyla yazılır.
+    final minuteColor = pal.secondary.computeLuminance() > 0.85
+        ? Color.lerp(pal.primary, Colors.white, 0.45)!
+        : pal.secondary;
     return GestureDetector(
       onTap: () => openGoalStories(context, goals: goals, initial: i),
       child: Container(
         width: _w,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: fresh ? _fresh : Colors.white12,
-            width: fresh ? 2.2 : 1,
-          ),
-          // Golü atan takımın renginde zemin (okunur kalacak kadar koyu).
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              Color.lerp(pal.primary, pal.background, 0.45)!,
-              pal.backgroundDeep,
-            ],
+          color: _cardBg,
+          gradient: RadialGradient(
+            center: const Alignment(0.4, 0.1),
+            radius: 0.8,
+            colors: [pal.primary.withValues(alpha: 0.55), _cardBg],
           ),
         ),
         clipBehavior: Clip.antiAlias,
         child: Stack(
           fit: StackFit.expand,
           children: [
-            _media(g),
             Positioned(
-              top: 6,
-              left: 6,
-              child: Row(
-                children: [
-                  if (g.minuteText.isNotEmpty) _pill(g.minuteText),
-                  if (tag != null) ...[const SizedBox(width: 3), _tag(tag)],
-                ],
+              top: 0,
+              left: 0,
+              right: 0,
+              height: fresh ? 5 : 3,
+              child: Opacity(
+                opacity: fresh ? 1 : 0.45,
+                child: Row(
+                  children: [
+                    Expanded(flex: 62, child: ColoredBox(color: pal.primary)),
+                    Expanded(flex: 38, child: ColoredBox(color: pal.secondary)),
+                  ],
+                ),
               ),
             ),
-            const Positioned(
-              top: 6,
-              right: 6,
-              child: Icon(
-                Icons.play_circle_fill_rounded,
-                color: Colors.white70,
-                size: 18,
+            _media(g, pal),
+            Positioned(
+              top: 9,
+              left: 8,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (g.minuteText.isNotEmpty)
+                    Text(
+                      g.minuteText,
+                      style: TextStyle(
+                        fontFamily: 'BarlowCondensed',
+                        fontStyle: FontStyle.italic,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 24,
+                        height: 1,
+                        color: minuteColor,
+                        shadows: const [
+                          Shadow(color: Color(0x66000000), blurRadius: 6),
+                        ],
+                      ),
+                    ),
+                  if (tag != null) ...[const SizedBox(height: 2), _tag(tag)],
+                ],
               ),
             ),
             Positioned(
@@ -175,13 +195,13 @@ class _WeekGoalsStripState extends State<WeekGoalsStrip> {
               right: 0,
               bottom: 0,
               child: Container(
-                padding: const EdgeInsets.fromLTRB(7, 20, 7, 6),
+                padding: const EdgeInsets.fromLTRB(8, 22, 8, 7),
                 decoration: const BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [Colors.transparent, Color(0xE6050A18)],
-                    stops: [0, 0.45],
+                    colors: [Color(0x000A0F1C), Color(0xF00A0F1C)],
+                    stops: [0, 0.52],
                   ),
                 ),
                 child: Column(
@@ -250,54 +270,50 @@ class _WeekGoalsStripState extends State<WeekGoalsStrip> {
     );
   }
 
-  /// Dekupe varsa oyuncu (alt kısmı ad bandının arkasında); dekupesiz
-  /// fotoğrafta yuvarlak fotoğraf; fotoğraf yoksa (izin verilmemiş ya da
-  /// yüklenmemiş) takım arması.
-  Widget _media(WeekGoal g) {
+  /// Dekupe varsa oyuncu sağa yaslı (alt kısmı ad bandının
+  /// arkasında); dekupesiz fotoğraf takımın iki renginde halkalı yuvarlak;
+  /// fotoğraf yoksa (izin verilmemiş ya da yüklenmemiş) takım arması.
+  Widget _media(WeekGoal g, TeamPalette pal) {
     if (g.cutout.isNotEmpty) {
       return Positioned(
-        left: 2,
-        right: 2,
-        top: 20,
-        bottom: 26,
+        left: 6,
+        top: 18,
+        width: _w - 6,
+        height: 112,
         child: WebSafeImage(
           url: g.cutout,
-          width: _w - 4,
-          height: _h - 46,
+          width: _w - 6,
+          height: 112,
           fit: BoxFit.contain,
         ),
       );
     }
     if (g.photo.isNotEmpty) {
       return Positioned(
-        top: 26,
-        left: 0,
-        right: 0,
-        child: Center(
-          child: Container(
-            width: 60,
-            height: 60,
-            padding: const EdgeInsets.all(2),
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              shape: BoxShape.circle,
+        top: 30,
+        left: 36,
+        child: Container(
+          width: 60,
+          height: 60,
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [pal.secondary, pal.primary],
             ),
-            child: WebSafeImage(
-              url: g.photo,
-              width: 56,
-              height: 56,
-              isCircle: true,
-            ),
+          ),
+          child: WebSafeImage(
+            url: g.photo,
+            width: 54,
+            height: 54,
+            isCircle: true,
           ),
         ),
       );
     }
-    return Positioned(
-      top: 28,
-      left: 0,
-      right: 0,
-      child: Center(child: _crest(g.teamLogo, 50)),
-    );
+    return Positioned(top: 30, left: 30, child: _crest(g.teamLogo, 56));
   }
 
   Widget _crest(String url, double size) => SizedBox(
@@ -325,22 +341,6 @@ class _WeekGoalsStripState extends State<WeekGoalsStrip> {
       fontSize: 14,
       fontWeight: FontWeight.w800,
       height: 1,
-    ),
-  );
-
-  Widget _pill(String text) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-    decoration: BoxDecoration(
-      color: _gold,
-      borderRadius: BorderRadius.circular(5),
-    ),
-    child: Text(
-      text,
-      style: const TextStyle(
-        color: Color(0xFF111111),
-        fontWeight: FontWeight.w900,
-        fontSize: 10.5,
-      ),
     ),
   );
 
