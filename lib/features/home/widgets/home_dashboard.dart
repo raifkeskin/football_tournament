@@ -3589,15 +3589,49 @@ class _HomeDashboardState extends State<HomeDashboard> {
             ),
           ),
           const SizedBox(height: 6),
-          SizedBox(
-            height: 104,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              itemCount: list.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 10),
-              itemBuilder: (_, i) => _todayCard(d, list[i]),
-            ),
+          // Ekranda hep iki kart (tek maçta satırı kaplar); kaydırınca
+          // iki kart birden geçer. Uzun takım adı alt satıra iner, kartlar
+          // en uzununa göre eşit boyda.
+          LayoutBuilder(
+            builder: (context, box) {
+              final pageW = box.maxWidth;
+              final pages = <List<MatchModel>>[
+                for (var i = 0; i < list.length; i += 2)
+                  list.sublist(i, i + 2 > list.length ? list.length : i + 2),
+              ];
+              Widget page(List<MatchModel> ms) => SizedBox(
+                width: pageW,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(child: _todayCard(d, ms[0])),
+                      if (list.length > 1) ...[
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: ms.length > 1
+                              ? _todayCard(d, ms[1])
+                              : const SizedBox.shrink(),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              );
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                physics: pages.length > 1
+                    ? const PageScrollPhysics()
+                    : const NeverScrollableScrollPhysics(),
+                child: IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [for (final ms in pages) page(ms)],
+                  ),
+                ),
+              );
+            },
           ),
         ],
       ),
@@ -3654,15 +3688,18 @@ class _HomeDashboardState extends State<HomeDashboard> {
             name: t?.name ?? '?',
             logoUrl: t?.logoUrl ?? '',
             color: t?.color,
-            size: 22,
+            size: 20,
           ),
           const SizedBox(width: 7),
           Expanded(
             child: Text(
               t == null ? '-' : shortTeamName(t.name),
-              maxLines: 1,
+              maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: _barlow(size: 13, weight: FontWeight.w600),
+              style: _barlow(
+                size: 13,
+                weight: FontWeight.w600,
+              ).copyWith(height: 1.1),
             ),
           ),
           if (score.isNotEmpty) Text(score, style: _condensed(size: 16)),
@@ -3673,7 +3710,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     Widget lines(int? h, int? a) => Column(
       children: [
         line(m.homeTeamId, h == null ? '' : '$h'),
-        const SizedBox(height: 7),
+        const SizedBox(height: 5),
         line(m.awayTeamId, a == null ? '' : '$a'),
       ],
     );
@@ -3685,45 +3722,42 @@ class _HomeDashboardState extends State<HomeDashboard> {
           height: 18,
           child: Align(alignment: Alignment.centerLeft, child: head),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 5),
         rows,
       ],
     );
 
-    return SizedBox(
-      width: 158,
-      child: Material(
-        color: DashColors.surface,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: () => _openMatch(m),
-          child: Padding(
-            padding: const EdgeInsets.all(10),
-            child: live
-                // Canlı: skor + dakika maçın anlık halinden (2. yarı
-                // başlangıcı dahil); dakika 20 sn'de bir ilerler.
-                ? _LiveScore(
-                    match: m,
-                    onEnded: _onLiveEnded,
-                    builder: (h, a) => lines(h, a),
-                    matchBuilder: (lm, h, a) => MatchClockBuilder(
-                      match: lm,
-                      builder: (_, minute) =>
-                          body(liveStatus(lm, minute), lines(h, a)),
-                    ),
-                  )
-                : body(
-                    status,
-                    lines(
-                      finished ? m.homeScore : null,
-                      finished ? m.awayScore : null,
-                    ),
+    return Material(
+      color: DashColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _openMatch(m),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+          child: live
+              // Canlı: skor + dakika maçın anlık halinden (2. yarı
+              // başlangıcı dahil); dakika 20 sn'de bir ilerler.
+              ? _LiveScore(
+                  match: m,
+                  onEnded: _onLiveEnded,
+                  builder: (h, a) => lines(h, a),
+                  matchBuilder: (lm, h, a) => MatchClockBuilder(
+                    match: lm,
+                    builder: (_, minute) =>
+                        body(liveStatus(lm, minute), lines(h, a)),
                   ),
-          ),
+                )
+              : body(
+                  status,
+                  lines(
+                    finished ? m.homeScore : null,
+                    finished ? m.awayScore : null,
+                  ),
+                ),
         ),
       ),
     );
