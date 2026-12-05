@@ -439,6 +439,10 @@ class AppSettings {
   /// `iap_products.premium`: ürün kimliği → dönem (month/year).
   static final iapPremiumProducts = ValueNotifier<Map<String, String>>({});
 
+  /// `iap_products.premium_features`: premium'a bağlı özellik anahtarları
+  /// (PremiumFeature). Boşsa hiçbir özellik kilitli değil.
+  static final iapPremiumFeatures = ValueNotifier<Set<String>>({});
+
   /// Oyuncu kartındaki "Mevki" sekmesi (asıl mevki + oynayabildiği en çok 3
   /// mevki) herkese açık mı; kapalıyken yalnız admin görür. Veritabanı da
   /// kaydı aynı anahtarla açar (`positions_tab_allowed`).
@@ -552,6 +556,11 @@ class AppSettings {
           }
           iapMatchPacks.value = packs;
           iapPremiumProducts.value = premium;
+          iapPremiumFeatures.value = {
+            if (v is Map)
+              for (final f in (v['premium_features'] as List? ?? const []))
+                f.toString(),
+          };
         } else if (r['key'] == _kConsentPreviewUsers) {
           final v = r['value'];
           consentPreviewUsers.value = {
