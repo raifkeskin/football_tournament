@@ -157,6 +157,31 @@ class IapService {
   static bool isPart(String productId) => productId.startsWith(partPrefix);
   static const partPrefix = 'parca_';
 
+  /// Sunucudaki billing_parts ile aynı bölme (ekranda gösterim için;
+  /// ödemede sunucunun planı geçerli).
+  static PartPlan? planFor(
+    double amount, {
+    int step = 100,
+    int max = 11000,
+    int maxParts = 10,
+  }) {
+    final amt = amount.floor();
+    if (amt <= 0) return null;
+    PartPlan mk(int u, int n) => PartPlan(
+      unit: u,
+      qty: n,
+      product: '$partPrefix$u',
+      payable: (u * n).toDouble(),
+    );
+    if (amt <= step) return mk(step, 1);
+    final n0 = (amt / max).ceil();
+    for (var n = n0 < 1 ? 1 : n0; n <= maxParts; n++) {
+      if (amt % (n * step) == 0) return mk(amt ~/ n, n);
+    }
+    if (n0 > maxParts) return null;
+    return mk((amt / n0 / step).floor() * step, n0);
+  }
+
   Future<SeasonBilling?> billing(String seasonId) async {
     final m = await _sb.rpc('season_billing', params: {'p_season': seasonId});
     if (m is Map) return SeasonBilling.fromMap(Map<String, dynamic>.from(m));

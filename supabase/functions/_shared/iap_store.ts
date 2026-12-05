@@ -278,6 +278,16 @@ export async function subscriptionOwner(platform: string, originalId: string): P
 
 /** Turnuva paketinin iadesi: kaydı düş (sezon ücreti yeniden borçlanır). */
 export async function markRefunded(platform: string, column: "transaction_id" | "original_transaction_id", id: string) {
-  await admin.from("iap_purchases").update({ refunded_at: new Date().toISOString() })
-    .eq("platform", platform).eq(column, id).is("refunded_at", null);
+  const { data } = await admin.from("iap_purchases")
+    .update({ refunded_at: new Date().toISOString() })
+    .eq("platform", platform).eq(column, id).is("refunded_at", null)
+    .select("season_id");
+  // İade: ödeme zorunlu sezonda karşılanmayan maçlar yeniden gizlenir.
+  for (const r of data ?? []) {
+    if (r.season_id) {
+      try {
+        await admin.rpc("iap_apply_season_payment", { p_season: r.season_id });
+      } catch (_) { /* sonraki ödeme / maç eklemede yeniden hesaplanır */ }
+    }
+  }
 }

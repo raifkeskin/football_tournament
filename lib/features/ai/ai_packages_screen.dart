@@ -16,14 +16,34 @@ const kAiFeatures = <(String, String, IconData)>[
 ];
 
 class _Pkg {
-  _Pkg({this.id, required String name, Set<String>? features, this.seasons = 0})
-    : name = TextEditingController(text: name),
-      features = features ?? <String>{};
+  _Pkg({
+    this.id,
+    required String name,
+    Set<String>? features,
+    this.seasons = 0,
+    num? fee,
+    this.show = false,
+    String? desc,
+  }) : name = TextEditingController(text: name),
+       fee = TextEditingController(text: fee == null ? '' : '${fee.round()}'),
+       desc = TextEditingController(text: desc ?? ''),
+       features = features ?? <String>{};
 
   final String? id;
   final TextEditingController name;
+
+  /// Maç başı ücret (₺, talep formundaki anlık teklif).
+  final TextEditingController fee;
+  final TextEditingController desc;
+  bool show;
   final Set<String> features;
   final int seasons;
+
+  void dispose() {
+    name.dispose();
+    fee.dispose();
+    desc.dispose();
+  }
 }
 
 /// Paketler (yalnız admin): paket adı ve içerdiği ücretli işlemler; kaydedince
@@ -51,6 +71,10 @@ class _AiPackagesScreenState extends State<AiPackagesScreen> {
   bool _busy = false;
   bool _dirty = false;
 
+  /// İlk turnuva indirimi (%), app_settings.tournament_pricing.
+  final _discount = TextEditingController();
+  String _discountLoaded = '';
+
   @override
   void initState() {
     super.initState();
@@ -60,8 +84,9 @@ class _AiPackagesScreenState extends State<AiPackagesScreen> {
   @override
   void dispose() {
     for (final p in _items ?? const <_Pkg>[]) {
-      p.name.dispose();
+      p.dispose();
     }
+    _discount.dispose();
     super.dispose();
   }
 
@@ -71,9 +96,17 @@ class _AiPackagesScreenState extends State<AiPackagesScreen> {
   Future<void> _load() async {
     try {
       final rows = await _sb.rpc('ai_packages_list');
+      final pricing = await _sb
+          .from('app_settings')
+          .select('value')
+          .eq('key', 'tournament_pricing')
+          .maybeSingle();
       if (!mounted) return;
+      final pct = (pricing?['value'] as Map?)?['first_discount_pct'];
+      _discountLoaded = pct == null ? '' : '${(pct as num).round()}';
+      _discount.text = _discountLoaded;
       for (final p in _items ?? const <_Pkg>[]) {
-        p.name.dispose();
+        p.dispose();
       }
       setState(() {
         _items = [
@@ -86,6 +119,9 @@ class _AiPackagesScreenState extends State<AiPackagesScreen> {
                   f.toString(),
               },
               seasons: (r['seasons'] as num?)?.toInt() ?? 0,
+              fee: r['fee'] as num?,
+              show: r['show'] == true,
+              desc: r['desc']?.toString(),
             ),
         ];
         _dirty = false;
@@ -104,6 +140,18 @@ class _AiPackagesScreenState extends State<AiPackagesScreen> {
       _snack('Paket adı boş olamaz.');
       return;
     }
+    if (items.any(
+      (p) => p.show && (int.tryParse(p.fee.text.trim()) ?? 0) <= 0,
+    )) {
+      _snack("Turnuva Oluştur'da gösterilen pakete maç başı ücret girin.");
+      return;
+    }
+    final pct = int.tryParse(_discount.text.trim());
+    if (_discount.text.trim() != _discountLoaded &&
+        (pct == null || pct < 0 || pct > 90)) {
+      _snack('İlk turnuva indirimi 0-90 arası olmalı.');
+      return;
+    }
     setState(() => _busy = true);
     try {
       await _sb.rpc(
@@ -118,10 +166,16 @@ class _AiPackagesScreenState extends State<AiPackagesScreen> {
                   for (final f in kAiFeatures)
                     if (p.features.contains(f.$1)) f.$1,
                 ],
+                'fee': int.tryParse(p.fee.text.trim()),
+                'show': p.show,
+                'desc': p.desc.text.trim(),
               },
           ],
         },
       );
+      if (_discount.text.trim() != _discountLoaded && pct != null) {
+        await _sb.rpc('admin_set_first_discount', params: {'p_pct': pct});
+      }
       await _load();
       if (mounted) _snack('Paketler kaydedildi.');
     } catch (e) {
@@ -135,7 +189,7 @@ class _AiPackagesScreenState extends State<AiPackagesScreen> {
     if (p.id == null) {
       setState(() {
         _items!.remove(p);
-        p.name.dispose();
+        p.dispose();
       });
       return;
     }
@@ -223,6 +277,67 @@ class _AiPackagesScreenState extends State<AiPackagesScreen> {
                 ),
               ),
             ),
+          AdminFieldRow(
+            icon: Icons.sell_outlined,
+            label: 'Maç başı ücret',
+            child: TextField(
+              controller: p.fee,
+              enabled: !_busy,
+              keyboardType: TextInputType.number,
+              onChanged: (_) => setState(() => _dirty = true),
+              style: const TextStyle(color: Colors.white, fontSize: 15),
+              decoration: const InputDecoration(
+                isDense: true,
+                border: InputBorder.none,
+                hintText: 'Örn. 800',
+                hintStyle: TextStyle(color: kAdminMuted),
+                suffixText: '₺',
+                suffixStyle: TextStyle(color: kAdminMuted),
+              ),
+            ),
+          ),
+          AdminFieldRow(
+            icon: Icons.storefront_outlined,
+            label: "Turnuva Oluştur'da göster",
+            onTap: _busy
+                ? null
+                : () => setState(() {
+                    _dirty = true;
+                    p.show = !p.show;
+                  }),
+            trailing: Switch(
+              value: p.show,
+              activeThumbColor: kAdminAccent,
+              onChanged: _busy
+                  ? null
+                  : (v) => setState(() {
+                      _dirty = true;
+                      p.show = v;
+                    }),
+            ),
+            child: Text(
+              p.show ? 'Talep formunda fiyatıyla görünür' : 'Görünmez',
+              style: const TextStyle(color: kAdminMuted, fontSize: 13),
+            ),
+          ),
+          AdminFieldRow(
+            icon: Icons.short_text_rounded,
+            label: 'Kısa açıklama',
+            child: TextField(
+              controller: p.desc,
+              enabled: !_busy,
+              maxLength: 80,
+              onChanged: (_) => setState(() => _dirty = true),
+              style: const TextStyle(color: Colors.white, fontSize: 15),
+              decoration: const InputDecoration(
+                isDense: true,
+                counterText: '',
+                border: InputBorder.none,
+                hintText: 'Örn. Gol videoları dahil',
+                hintStyle: TextStyle(color: kAdminMuted),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -288,6 +403,35 @@ class _AiPackagesScreenState extends State<AiPackagesScreen> {
                     'sürüm gerekmez. Sezona paket Yapay Zekâ Yönetimi\'nden '
                     'verilir. Paketi olmayan sezonda önemli anlar hariç bütün işlemler açıktır.',
                     style: TextStyle(color: kAdminMuted, fontSize: 12.5),
+                  ),
+                ),
+                AdminFormSection(
+                  title: 'Turnuva Oluştur fiyatları',
+                  child: AdminFieldGroup(
+                    children: [
+                      AdminFieldRow(
+                        icon: Icons.percent_rounded,
+                        label: 'İlk turnuva indirimi',
+                        child: TextField(
+                          controller: _discount,
+                          enabled: !_busy,
+                          keyboardType: TextInputType.number,
+                          onChanged: (_) => setState(() => _dirty = true),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 15,
+                          ),
+                          decoration: const InputDecoration(
+                            isDense: true,
+                            border: InputBorder.none,
+                            hintText: 'Örn. 25',
+                            hintStyle: TextStyle(color: kAdminMuted),
+                            suffixText: '%',
+                            suffixStyle: TextStyle(color: kAdminMuted),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 if (items.isEmpty)

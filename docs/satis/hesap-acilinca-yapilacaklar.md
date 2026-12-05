@@ -10,8 +10,14 @@ açılınca sırayla:
 - **Google (Play Console › Ödeme profili):** banka + vergi bilgisi, %15 için
   hesap grubu kaydı.
 - **Ürünleri iki mağazada aynı kimlikle aç:**
-  - Tüketilebilir (consumable): `mac_paketi_1`, `mac_paketi_5`, `mac_paketi_10`,
-    `mac_paketi_20`, `mac_paketi_50` (fiyat = maç sayısı × maç başı ücret)
+  - Turnuva ödemesi (2026-12-06'dan beri): tüketilebilir (consumable) **parça**
+    ürünleri `parca_100`, `parca_200` … `parca_11000` (₺100 aralıklı, 110 ürün;
+    fiyat = adındaki tutar). Tutar eşit parçalara bölünür, tek onayda adet olarak
+    alınır. Ayar: `app_settings.tournament_pricing` (part_step / part_max).
+    Ürünleri Claude betikle açar (App Store Connect API + Play API).
+    **Google Play'de her parça ürününde "Çoklu adet" (multi-quantity) açık olmalı**;
+    adedi kullanıcı Play penceresinde seçer, uygulama "Adet: N seçin" der.
+  - Eski maç paketleri (`mac_paketi_*`) artık kullanılmıyor.
   - Otomatik yenilenen abonelik: `premium_aylik`, `premium_yillik`
 
 ## 2. Sunucu fonksiyonlarını yükle
