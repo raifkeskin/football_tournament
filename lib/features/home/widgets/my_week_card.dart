@@ -1103,7 +1103,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
                   child: Row(
                     children: [
                       Text(
-                        'BU HAFTA SEN',
+                        'SANA ÖZEL',
                         style: TextStyle(
                           color: _green,
                           fontSize: 11,
@@ -1464,7 +1464,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
   );
 
   /// Yeni ana sayfa: kartın üstünde turnuva renginde kişisel şerit:
-  /// fotoğraf (yoksa baş harfler), ad, "BU HAFTA SEN · SANA ÖZEL"; sağda
+  /// fotoğraf (yoksa baş harfler), ad, "SANA ÖZEL"; sağda
   /// hafta (bugün maçı varsa turnuva adı ya da "Bugün"). Dokununca Profil.
   Widget _band(
     AppSessionState session, {
@@ -1578,7 +1578,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text(
-                            'BU HAFTA SEN · SANA ÖZEL',
+                            'SANA ÖZEL',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
