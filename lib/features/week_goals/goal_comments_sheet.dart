@@ -65,7 +65,7 @@ class _CommentsSheetState extends State<_CommentsSheet> {
       context,
       kind: GateKind.social,
       title: 'Yorum yazmak için kayıt ol',
-      message: 'Gollere yorum yaz, beğen ve gol videolarını paylaş.',
+      message: 'Gollere ve önemli anlara yorum yaz, beğen, videolarını paylaş.',
     )) {
       return;
     }
@@ -316,8 +316,8 @@ class _CommentsSheetState extends State<_CommentsSheet> {
                               kind: GateKind.social,
                               title: 'Yorum yazmak için kayıt ol',
                               message:
-                                  'Gollere yorum yaz, beğen ve gol '
-                                  'videolarını paylaş.',
+                                  'Gollere ve önemli anlara yorum yaz, '
+                                  'beğen, videolarını paylaş.',
                             );
                           }
                         },
