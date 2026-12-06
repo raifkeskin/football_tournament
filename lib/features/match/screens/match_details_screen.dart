@@ -7196,6 +7196,20 @@ class _DetailTabView extends StatelessWidget {
             .map((e) => _asMap(e))
             .toList();
 
+        // Bitmiş maçta listedeki gol sayısı skorla tutmuyorsa olaylar bir kez
+        // yeniden okunur (maç bitmeden hemen önce girilen gol bu cihaza
+        // ulaşmadıysa). Canlı maçta yapılmaz: gol anında herkes yeniden
+        // okumasın.
+        if (match.status == MatchStatus.finished && !match.detailsPending) {
+          final goals = normalized.where((e) {
+            final type = _readString(e['event_type']).isNotEmpty
+                ? _readString(e['event_type'])
+                : _readString(e['type']);
+            return type == 'goal';
+          }).length;
+          _recheckGoalsIfMismatch(match, goals);
+        }
+
         // İlk yarı skoru (dakikası devre süresini geçmeyen goller; uzatma
         // dakikası girilen gol de ilk yarıya sayılır). Maç sonucu gibi
         // "İlk Yarı Bitti" satırının yanında yazılır.
@@ -9950,4 +9964,21 @@ class _GoalScoreChip extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Bitmiş maçta gol listesi skorla tutmuyorsa olayları bir kez yeniden okur.
+/// Maç + skor başına en çok bir kez: skoru elle girilip golü işlenmemiş
+/// maçta (olay yok) da döngüye girmez.
+final Set<String> _goalRecheckDone = {};
+
+void _recheckGoalsIfMismatch(MatchModel match, int goals) {
+  if (goals == match.homeScore + match.awayScore) return;
+  if (!_goalRecheckDone.add(
+    '${match.id}|${match.homeScore}-${match.awayScore}',
+  )) {
+    return;
+  }
+  WidgetsBinding.instance.addPostFrameCallback(
+    (_) => ServiceLocator.matchService.refreshMatchEvents(match.id),
+  );
 }

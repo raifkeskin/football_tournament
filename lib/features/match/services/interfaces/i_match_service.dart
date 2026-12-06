@@ -24,6 +24,10 @@ abstract class IMatchService {
 
   Stream<List<Map<String, dynamic>>> watchInlineMatchEvents(String matchId);
 
+  /// Maçın olaylarını bir kez sunucudan yeniden okutur (açık akışlar yeni
+  /// listeyi alır); ör. bitmiş maçta gol listesi skorla tutmuyorsa.
+  void refreshMatchEvents(String matchId);
+
   Future<String> addMatch(MatchModel match);
 
   Future<void> addMatchEvent(MatchEvent event);
