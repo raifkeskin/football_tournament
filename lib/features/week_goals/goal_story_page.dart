@@ -192,7 +192,7 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
       context,
       kind: GateKind.social,
       title: 'Beğenmek için kayıt ol',
-      message: 'Golleri beğen, yorum yaz ve gol videolarını paylaş.',
+      message: 'Golleri ve önemli anları beğen, yorum yaz, videolarını paylaş.',
     )) {
       return;
     }
@@ -508,41 +508,41 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
               ),
             ),
           ),
-        // Sağ düğmeler (önemli anda yok: beğeni / yorum gol kesitine bağlı)
-        if (!g.isMoment)
-          Positioned(
-            right: 10,
-            bottom: pad.bottom + 110,
-            child: Column(
-              children: [
-                _action(
-                  icon: g.liked
-                      ? Icons.favorite_rounded
-                      : Icons.favorite_border_rounded,
-                  color: g.liked ? const Color(0xFFFF4D5E) : Colors.white,
-                  label: '${g.likes}',
-                  locked: guest,
-                  onTap: () => _like(g),
-                ),
+        // Sağ düğmeler: gol ve önemli anda aynı (beğeni / yorum / paylaşım
+        // ortak tabloda: match_clips).
+        Positioned(
+          right: 10,
+          bottom: pad.bottom + 110,
+          child: Column(
+            children: [
+              _action(
+                icon: g.liked
+                    ? Icons.favorite_rounded
+                    : Icons.favorite_border_rounded,
+                color: g.liked ? const Color(0xFFFF4D5E) : Colors.white,
+                label: '${g.likes}',
+                locked: guest,
+                onTap: () => _like(g),
+              ),
+              const SizedBox(height: 16),
+              _action(
+                icon: Icons.mode_comment_outlined,
+                label: '${g.comments}',
+                onTap: () => _comments(g),
+              ),
+              if (g.storyUrl.isNotEmpty) ...[
                 const SizedBox(height: 16),
                 _action(
-                  icon: Icons.mode_comment_outlined,
-                  label: '${g.comments}',
-                  onTap: () => _comments(g),
+                  icon: Icons.send_rounded,
+                  label: 'Paylaş',
+                  locked: guest,
+                  busy: _sharing != null && i == _index,
+                  onTap: () => _share(g),
                 ),
-                if (g.storyUrl.isNotEmpty) ...[
-                  const SizedBox(height: 16),
-                  _action(
-                    icon: Icons.send_rounded,
-                    label: 'Paylaş',
-                    locked: guest,
-                    busy: _sharing != null && i == _index,
-                    onTap: () => _share(g),
-                  ),
-                ],
               ],
-            ),
+            ],
           ),
+        ),
       ],
     );
   }
