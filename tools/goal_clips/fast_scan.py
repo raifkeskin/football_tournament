@@ -48,7 +48,7 @@ NARROW = 150          # uygulamadaki saat gerçek düdükten ~1 dk geç basılı
 RETRY_WINDOW = 300    # bulunamayan gol: ±5 dk
 AMBIGUOUS_MIN = 7     # 'devre + n' dakikası 1. yarı uzatması da olabilir
 CLIP_SEC = 20
-MAX_TRIES = 2
+MAX_TRIES = 3          # analiz denemesi (Gemini hatası); dosyalar yerelde kalır
 KEEP_DRIVE_SEC = 2 * 24 * 3600
 VIDEO_TOKENS_PER_SEC = 66   # düşük çözünürlük, 1 kare/sn
 AUDIO_TOKENS_PER_SEC = 32
@@ -153,6 +153,101 @@ def _save_meta(video_id, meta):
     os.makedirs(_dir(video_id), exist_ok=True)
     with open(os.path.join(_dir(video_id), 'meta.json'), 'w') as f:
         json.dump(meta, f)
+
+
+# --- YouTube'a tek gidiş + engel beklemesi ---------------------------------------
+# Maç başına YouTube'a bir kez gidilir (tam yayın). Dosya sonra silinse de
+# bir daha gidilmez (kayıt ayrı dosyada, yayın klasörüyle silinmez). YouTube
+# bot / istek sınırı hatası verirse 2 saat hiç gidilmez.
+
+STATE_DIR = os.path.dirname(CACHE)
+LEDGER = os.path.join(STATE_DIR, 'indirilen_yayinlar.json')
+BLOCK_FILE = os.path.join(STATE_DIR, 'youtube_engel.json')
+BLOCK_SEC = 2 * 3600
+_BLOCK_MARKS = ('confirm you', 'not a bot', 'cookies', 'http error 429', 'too many requests')
+
+
+def _read_json(path, default):
+    try:
+        return json.load(open(path))
+    except (OSError, ValueError):
+        return default
+
+
+def _write_json(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + '.tmp'
+    with open(tmp, 'w') as f:
+        json.dump(data, f)
+    os.replace(tmp, path)
+
+
+def downloaded_before(video_id):
+    """Bu yayın için YouTube'a gidildi mi (indi ya da 2 kez denendi)."""
+    e = _read_json(LEDGER, {}).get(video_id or '')
+    return bool(e) and (e.get('ok') or e.get('tries', 0) >= 2)
+
+
+def _ledger_mark(video_id, ok):
+    d = _read_json(LEDGER, {})
+    e = d.get(video_id) or {}
+    e['at'] = int(time.time())
+    if ok:
+        e['ok'] = True
+    else:
+        e['tries'] = e.get('tries', 0) + 1
+    d[video_id] = e
+    cutoff = time.time() - 60 * 86400   # 60 günden eski kayıtlar atılır
+    _write_json(LEDGER, {k: v for k, v in d.items() if v.get('at', 0) > cutoff})
+
+
+def youtube_blocked():
+    return time.time() < _read_json(BLOCK_FILE, {}).get('until', 0)
+
+
+def note_youtube_error(text):
+    """YouTube bot / istek sınırı hatasıysa 2 saat YouTube'a gidilmez; adminlere
+    bir kez haber verilir. Dönen: engel hatası mı."""
+    t = (text or '').lower()
+    if not any(k in t for k in _BLOCK_MARKS):
+        return False
+    if youtube_blocked():
+        return True
+    _write_json(BLOCK_FILE, {'until': time.time() + BLOCK_SEC, 'at': int(time.time())})
+    g.log('YouTube engeli: 2 saat YouTube\'a gidilmeyecek')
+    g.notify_admins('⛔ YouTube indirmeyi geçici olarak engelledi.\n'
+                    '2 saat beklenecek, sonra kendiliğinden yeniden denenecek.')
+    return True
+
+
+def _live_warn(m, meta):
+    """Maç bitiminden 2 saat sonra yayın YouTube'da hâlâ açıksa adminlere bir kez."""
+    if meta.get('live_warned'):
+        return
+    try:
+        end = int(m['ko']) + 2 * int(m['period']) * 60 + 15 * 60
+    except (KeyError, TypeError, ValueError):
+        return
+    if time.time() < end + 2 * 3600:
+        return
+    meta['live_warned'] = True
+    g.notify_admins(f"📡 {m['home']} - {m['away']}\nYouTube yayını maç bittiği halde hâlâ açık. "
+                    "Yayıncı yayını kapatınca gol ve önemli an videoları kendiliğinden hazırlanır.")
+
+
+def download_full_once(video_id, match_id):
+    """Hızlı yoldan geçmemiş (sunucunun bulduğu) maç: 1080p tam yayın bir kez
+    iner; kesitler buradan hazırlanır. Hata: RuntimeError."""
+    _ledger_mark(video_id, ok=False)
+    try:
+        _wait(_ytdlp(video_id, 'full.mp4', FMT_FULL), video_id, 'full.mp4', FMT_FULL, retry=False)
+    except Exception as e:
+        note_youtube_error(str(e))
+        raise
+    _ledger_mark(video_id, ok=True)
+    meta = _meta(video_id)
+    meta.update(match_id=match_id, done=True, finished=time.time(), full_only=True)
+    _save_meta(video_id, meta)
 
 
 def local_source(video_id):
@@ -569,15 +664,17 @@ def _settings():
 
 
 def run_all():
-    """Uygun maçları indirir ve analiz eder (goal_clips.py çağırır)."""
+    """Uygun maçları indirir ve analiz eder (goal_clips.py çağırır). Dönen:
+    işlenmeyi bekleyen maç sayısı (bilgisayar uyumasın diye)."""
     if not _key():
-        return
+        return 0
     _recover_stale()
     try:
         cands = json.loads(g.psql(CANDIDATES) or '[]')
     except Exception as e:
         g.log('hızlı yol: adaylar okunamadı:', str(e)[-200:])
-        return
+        return 0
+    waiting = 0
     for m in cands:
         vid = youtube_id(m.get('url'))
         if not vid:
@@ -585,14 +682,32 @@ def run_all():
         meta = _meta(vid)
         if meta.get('tries', 0) >= MAX_TRIES or meta.get('done'):
             continue
-        try:
-            info = json.loads(_sh([f'{g.BREW}/yt-dlp', '-j', '--skip-download', '--no-warnings',
-                                   '--no-playlist', f'https://www.youtube.com/watch?v={vid}'], timeout=120))
-        except Exception as e:
-            g.log('hızlı yol: yayın bilgisi alınamadı', m['id'][:8], str(e)[-150:])
+        low_path = os.path.join(_dir(vid), 'low.mp4')
+        # Yayın bir kez indiyse (sonra silinmiş olsa bile) YouTube'a gidilmez.
+        if not os.path.exists(low_path) and downloaded_before(vid):
             continue
-        if info.get('live_status') in ('is_live', 'is_upcoming'):
-            continue   # yayın sürüyor: sonraki çalışmada
+        waiting += 1
+        info = meta.get('info')
+        if not (info and os.path.exists(low_path)):
+            # Yeniden denemede (Gemini hatası) indirilmiş dosya ve bilgi
+            # kullanılır; YouTube'a yalnız ilk seferde sorulur.
+            if youtube_blocked() or time.time() < meta.get('next_probe', 0):
+                continue
+            try:
+                info = json.loads(_sh([f'{g.BREW}/yt-dlp', '-j', '--skip-download', '--no-warnings',
+                                       '--no-playlist', f'https://www.youtube.com/watch?v={vid}'],
+                                      timeout=120))
+            except Exception as e:
+                note_youtube_error(str(e))
+                g.log('hızlı yol: yayın bilgisi alınamadı', m['id'][:8], str(e)[-150:])
+                continue
+            if info.get('live_status') in ('is_live', 'is_upcoming'):
+                # Yayın sürüyor: 20 dk sonra yeniden sorulur.
+                meta['next_probe'] = time.time() + 20 * 60
+                _live_warn(m, meta)
+                _save_meta(vid, meta)
+                continue
+            info = {k: info.get(k) for k in ('release_timestamp', 'timestamp', 'duration')}
         start = info.get('release_timestamp') or info.get('timestamp')
         if not start:
             continue
@@ -604,13 +719,14 @@ def run_all():
         m.update(video_id=vid, ko_sec=int(m['ko']) - int(start),
                  sh_sec=(int(m['sh']) - int(start)) if m.get('sh') else None,
                  duration=info.get('duration'))
-        meta.update(match_id=m['id'], tries=meta.get('tries', 0) + 1, started=time.time())
+        meta.update(match_id=m['id'], tries=meta.get('tries', 0) + 1, started=time.time(), info=info)
         _save_meta(vid, meta)
         name = f"{g.short(m['home'])}-{g.short(m['away'])}"
         full_proc = None
         try:
             t0 = time.time()
             _download_low(vid)
+            _ledger_mark(vid, ok=True)
             t_dl = round(time.time() - t0)
             # Kesitler için 1080p, analiz sürerken arka planda iner.
             if not os.path.exists(os.path.join(_dir(vid), 'full.mp4')):
@@ -648,8 +764,14 @@ def run_all():
                     # Kesitler YouTube'dan (eski yol) hazırlanır.
                     g.log('hızlı yol: 1080p inmedi:', str(e)[-200:])
         except Exception as e:
+            # 1080p inmekteyse bitmesi beklenir (yeniden denemede YouTube'a
+            # tekrar gidilmesin).
             if full_proc and full_proc.poll() is None:
-                full_proc.kill()
+                try:
+                    _wait(full_proc, vid, 'full.mp4', FMT_FULL, retry=False)
+                except Exception:
+                    pass
+            note_youtube_error(str(e))
             msg = f'bilgisayar: {str(e)[-300:]}'
             g.log('hızlı yol HATA:', name, msg)
             try:
@@ -661,6 +783,9 @@ def run_all():
             if meta.get('tries', 0) >= MAX_TRIES:
                 shutil.rmtree(_dir(vid), ignore_errors=True)
                 _save_meta(vid, meta)
+                g.notify_admins(f"⚠️ {m['home']} - {m['away']}\nGol taraması {MAX_TRIES} denemede "
+                                f"başarısız; videolar hazırlanamadı.\nSon hata: {msg[-150:]}")
+    return waiting
 
 
 def _recover_stale():

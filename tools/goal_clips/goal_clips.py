@@ -141,6 +141,7 @@ with h as (
 )
 select json_agg(json_build_object(
   'id', h.id, 'match_id', h.match_id, 'video_id', h.video_id, 'tries', h.clip_tries,
+  'fresh', h.created_at > now() - interval '48 hours',
   'start', h.start_sec, 'minute', h.minute, 'added', h.added_minute,
   'week', h.week, 'date', h.match_date,
   'league', l.name, 'league_logo', l.logo_url, 'league_id', h.league_id,
@@ -437,6 +438,56 @@ def check_video(path, what, min_sec=LENGTH * 0.6, min_bytes=300_000):
                            f'{dur:.1f} sn, {size} bayt)')
 
 
+class Bekle(Exception):
+    """Tam yayın henüz yok; sonraki çalışmada denenir (deneme sayılmaz)."""
+
+
+class KaynakYok(Exception):
+    """Tam yayın bilgisayarda yok ve YouTube'a tekrar gidilmez."""
+
+
+_FULL_THIS_RUN = []
+
+
+def source_for(c):
+    """Kesitin kaynağı: indirilmiş 1080p tam yayın. Maç başına YouTube'a tek
+    gidiş: hiç inmemiş (sunucunun bulduğu) yeni maçın yayını bir kez bütün
+    iner; inmiş ve silinmişse ya da maç eskiyse bir daha gidilmez."""
+    vid = c.get('video_id')
+    local = fast_scan.local_source(vid)
+    if local:
+        return local
+    if fast_scan.downloaded_before(vid):
+        raise KaynakYok("tam yayın silinmiş; YouTube'a tekrar gidilmez")
+    if not c.get('fresh'):
+        raise KaynakYok("tam yayın yok; YouTube'a gidilmez")
+    if fast_scan.youtube_blocked() or (_FULL_THIS_RUN and vid not in _FULL_THIS_RUN):
+        raise Bekle()   # çalışma başına en çok bir tam indirme
+    if vid not in _FULL_THIS_RUN:
+        _FULL_THIS_RUN.append(vid)
+        log('tam yayın indiriliyor (tek seferlik):', vid)
+        try:
+            fast_scan.download_full_once(vid, c.get('match_id'))
+        except Exception as e:
+            log('tam yayın inmedi:', str(e)[-200:])
+            raise Bekle()
+    local = fast_scan.local_source(vid)
+    if not local:
+        raise Bekle()
+    return local
+
+
+def keep_awake(minutes=20):
+    """İşlenmeyi bekleyen maç varken bilgisayar uykuya geçmesin (her çalışmada
+    yenilenir; iş bitince kendiliğinden düşer)."""
+    try:
+        subprocess.Popen(['/usr/bin/caffeinate', '-ims', '-t', str(minutes * 60)],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+    except Exception as e:
+        log('uyku engellenemedi:', e)
+
+
 def make(c, tmp, fmt=FMT_HQ, crf='17', preset='slow', zoom=1.18):
     """zoom > 1: hikâyede maç görüntüsü yanlardan kırpılıp büyütülür.
 
@@ -444,28 +495,14 @@ def make(c, tmp, fmt=FMT_HQ, crf='17', preset='slow', zoom=1.18):
     s = max(0, int(c['start']) - LEAD)
     src = os.path.join(tmp, 'src.mp4')
     t0 = time.time()
-    local = fast_scan.local_source(c.get('video_id'))
-    if local:
-        # Hızlı yol: indirilmiş tam yayından (kesim saniyesi tam olsun diye
-        # donanımla yeniden kodlanır; asıl dönüştürme aşağıda).
-        run([f'{BREW}/ffmpeg', '-v', 'error', '-y', '-ss', str(s), '-i', local,
-             '-t', str(LENGTH), '-c:v', 'h264_videotoolbox', '-b:v', '25M',
-             '-c:a', 'aac', '-b:a', '192k', src])
-    dl = [f'{BREW}/yt-dlp', '-q', '--no-warnings', '--no-playlist',
-          '-f', fmt,
-          '--download-sections', f'*{hms(s)}-{hms(s + LENGTH)}',
-          '--merge-output-format', 'mp4',
-          '-o', src, f"https://www.youtube.com/watch?v={c['video_id']}"]
-    try:
-        # Kesim noktası zorlanmadan (4K yeniden kodlanmaz); yayın kayıtlarında
-        # kareler sık, başlangıç aynı kareye denk geliyor.
-        if not local:
-            run(dl)
-    except Exception:
-        if os.path.exists(src):
-            os.remove(src)
-        run(dl[:-3] + ['--force-keyframes-at-cuts'] + dl[-3:])
-    check_video(src, 'indirilen kesit')
+    # Kesit yalnız indirilmiş tam yayından (YouTube'dan kesit indirilmez).
+    local = source_for(c)
+    # Kesim saniyesi tam olsun diye donanımla yeniden kodlanır; asıl
+    # dönüştürme aşağıda.
+    run([f'{BREW}/ffmpeg', '-v', 'error', '-y', '-ss', str(s), '-i', local,
+         '-t', str(LENGTH), '-c:v', 'h264_videotoolbox', '-b:v', '25M',
+         '-c:a', 'aac', '-b:a', '192k', src])
+    check_video(src, 'kesit')
     t1 = time.time()
     logos = {k: fetch(c.get(f'{k}_logo') if k != 'league' else c.get('league_logo'),
                       os.path.join(tmp, f'{k}.png'))
@@ -772,32 +809,27 @@ def main():
     ap.add_argument('--limit', type=int, default=8)
     args = ap.parse_args()
     # Hızlı yol: maç biten yayınları indirip golleri bulur (bkz. fast_scan).
+    waiting = 0
     if not args.match:
         try:
-            fast_scan.run_all()
+            waiting = fast_scan.run_all() or 0
         except Exception as e:
             log('hızlı yol:', str(e)[-300:])
     extra = f'and h.match_id = {q(args.match)}' if args.match else \
         "and h.created_at > now() - interval '21 days'"
-    # Yerel tam yayından hazırlananlar sınırsız ve beklemesiz; YouTube'dan
-    # inenler en çok --limit tane, aralarında bekleme.
+    # Kesitler yalnız indirilmiş tam yayından hazırlanır (YouTube'dan kesit
+    # indirilmez; bkz. source_for).
     raw = psql(QUERY.format(tries=MAX_TRIES, extra=extra, limit=max(args.limit, 60)))
     clips = json.loads(raw) if raw else []
+    if waiting or clips:
+        keep_awake()
     clips.sort(key=lambda c: not fast_scan.local_source(c.get('video_id')))
-    remote = [c for c in clips if not fast_scan.local_source(c.get('video_id'))]
-    clips = [c for c in clips if fast_scan.local_source(c.get('video_id'))] + remote[:args.limit]
     if not clips:
         release()
         moment_clips()
         finish_streams()
         return
-    prev_remote = False
     for c in clips:
-        is_remote = not fast_scan.local_source(c.get('video_id'))
-        if is_remote and prev_remote:
-            # YouTube art arda indirmeleri bot sanıp engelleyebiliyor.
-            time.sleep(PAUSE_SEC)
-        prev_remote = is_remote
         name = f"{c['minute']}' {c.get('scorer') or ''} · {short(c['home'])}-{short(c['away'])}"
         t_start = time.time()
         apply_style(c)
@@ -818,6 +850,15 @@ def main():
             tt = c.get('_t') or {}
             log('hazır:', name, f"[maç {c['match_id'][:8]}] indirme {tt.get('indirme')} sn, "
                 f"dönüştürme {tt.get('donusturme')} sn, toplam {round(time.time() - t_start)} sn")
+        except Bekle:
+            continue
+        except KaynakYok as e:
+            # Tam yayın yok: bir daha denenmez (YouTube'a gidilmez).
+            msg = str(e)
+            log('HATA:', name, msg)
+            psql(f"update public.match_highlights set clip_tries = {MAX_TRIES}, "
+                 f"clip_error = {q(msg)} where id = {q(c['id'])}")
+            fail_alert(c, name, msg)
         except Exception as e:
             msg = str(e)[-300:]
             log('HATA:', name, msg)
@@ -861,28 +902,30 @@ select coalesce(json_agg(x), '[]') from (
          m.league_id, k.moment_type
     from public.key_moments k
     join public.matches m on m.id = k.match_id
-   where (k.status = 'approved'
-          -- 2026-12-01: yüksek güvenli bekleyen anın MP4'ü onay beklemeden
-          -- (sorumlu onaylayınca hemen görünür; onaylanmazsa 7 günde silinir).
-          or (k.status = 'pending' and k.confidence = 'high'))
+   where ((k.status = 'approved' and k.created_at > now() - interval '21 days')
+          -- Onay bekleyen anın MP4'ü tam yayın yerelken hemen hazırlanır
+          -- (onaylanınca hemen görünür); 24 saatte onaylanmazsa silinir ve
+          -- bir daha işlenmez.
+          or (k.status = 'pending' and k.created_at > now() - interval '24 hours'))
      and k.clip_url is null and k.clip_tries < {tries}
      and k.video_id !~ '^http'
-     and k.created_at > now() - interval '21 days'
    order by (k.status = 'approved') desc, k.created_at desc
    limit 20) x
 """
 
 
 # Onaylanmamış önemli anların MP4'leri silinir (onaylılar kalır): reddedilen,
-# 7 günden eski bekleyen ya da yayını maçtan kaldırılmış an.
+# 24 saatte onaylanmamış (demo hariç) ya da yayını maçtan kaldırılmış an.
 CLEAN_MOMENTS = """
 select coalesce(json_agg(x), '[]') from (
   select k.id, k.clip_url, k.story_url
     from public.key_moments k
+    join public.matches m on m.id = k.match_id
    where k.status <> 'approved'
      and (k.clip_url is not null or k.story_url is not null)
      and (k.status = 'rejected'
-          or k.created_at < now() - interval '7 days'
+          or (k.created_at < now() - interval '24 hours'
+              and not public.is_demo_league(m.league_id))
           or not exists (select 1 from public.match_media mm
                           where mm.match_id = k.match_id
                             and mm.url like '%' || k.video_id || '%'))
@@ -922,6 +965,21 @@ def clean_moment_clips():
             log('önemli an MP4 silinemedi:', c['id'][:8], str(e)[-200:])
     if items:
         log('önemli an temizliği:', len(items), 'anın MP4\'ü silindi')
+    # 24 saatte onaylanmayan an düşer (reddedildi sayılır); bir daha işlenmez.
+    try:
+        n = psql("""
+with x as (
+  update public.match_clips c set status = 'rejected'
+    from public.matches m
+   where m.id = c.match_id and c.kind <> 'goal' and c.status = 'pending'
+     and c.created_at < now() - interval '24 hours'
+     and not public.is_demo_league(m.league_id)
+  returning c.id)
+select count(*) from x""")
+        if n and n.strip() not in ('', '0'):
+            log('önemli an: 24 saatte onaylanmayan', n.strip(), 'an düştü')
+    except Exception as e:
+        log('önemli an süresi işlenemedi:', str(e)[-200:])
 
 
 def moment_clips(limit=4):
@@ -934,9 +992,8 @@ def moment_clips(limit=4):
     except Exception as e:
         log('önemli an listesi okunamadı:', str(e)[-200:])
         return
-    local = [c for c in items if fast_scan.local_source(c.get('video_id'))]
-    remote = [c for c in items if not fast_scan.local_source(c.get('video_id'))]
-    for c in local + remote[:limit]:
+    # Yalnız yerel tam yayından (YouTube'a gidilmez; yoksa an atlanır).
+    for c in items:
         c['plain'] = True
         apply_style(c)
         name = f"{c.get('minute') or '?'}' önemli an ({c.get('moment_type')})"
@@ -949,6 +1006,12 @@ def moment_clips(limit=4):
             psql(f"update public.key_moments set clip_url = {q(wide_url)}, story_url = {q(story_url)}, "
                  f"clip_error = null where id = {q(c['id'])}")
             log('önemli an hazır:', name, f"[maç {c['match_id'][:8]}]")
+        except Bekle:
+            continue
+        except KaynakYok as e:
+            log('önemli an atlandı:', name, str(e))
+            psql(f"update public.key_moments set clip_tries = {MAX_TRIES}, clip_error = {q(str(e))} "
+                 f"where id = {q(c['id'])}")
         except Exception as e:
             msg = str(e)[-300:]
             log('önemli an HATA:', name, msg)
