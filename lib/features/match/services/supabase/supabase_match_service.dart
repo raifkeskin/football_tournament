@@ -339,6 +339,17 @@ class SupabaseMatchService implements IMatchService {
   /// Maç olayları önbelleği (matchId → olay listesi, oyuncu adları ekli).
   final Map<String, List<Map<String, dynamic>>> _eventsCache = {};
 
+  /// Olayları maç bittikten sonra okunmuş maçlar: önbellekleri kesin
+  /// (bitmiş maçta yeniden okunmaz). Maç sürerken dolan önbellek bitişten
+  /// sonra bir kez tazelenir.
+  final Set<String> _eventsFinal = {};
+
+  @override
+  void refreshMatchEvents(String matchId) {
+    final id = matchId.trim();
+    if (id.isNotEmpty) notifyLocalChange(id);
+  }
+
   Future<List<Map<String, dynamic>>> _fetchInlineMatchEvents(String id) async {
     // İlk okuma maç detayı paketinden (oyuncu adları ekli gelir).
     final seed = await MatchDetailBundle.take(id, 'events');
@@ -410,10 +421,14 @@ class SupabaseMatchService implements IMatchService {
       final finished = await _matchStatus(id) == 'finished';
       if (early != null) {
         yield await early;
-      } else if (!finished) {
+      } else if (!finished || !_eventsFinal.contains(id)) {
+        // Maç sürerken alınmış kopya, bitişten sonra bir kez yeniden okunur:
+        // ekran kapalıyken / arka plandayken gelen son goller eksik kalmasın
+        // (skor 4-6 iken listede 3 gol görünmesin).
         yield await _fetchInlineMatchEvents(id);
       }
       if (finished) {
+        _eventsFinal.add(id);
         await for (final _ in _localChanges.stream.where((m) => m == id)) {
           yield await _fetchInlineMatchEvents(id);
         }

@@ -137,6 +137,10 @@ class ConsentService {
   ) async {
     final ids = playerIds.where((id) => id.trim().isNotEmpty).toSet().toList();
     if (ids.isEmpty) return const {};
+    // Misafir / anonim oturum: izin durumu yalnız yetkiliye döner ve
+    // fonksiyon misafire kapalı; hiç sorulmaz (yetki hatası kaydı düşmesin).
+    final user = _sb.auth.currentUser;
+    if (user == null || user.isAnonymous) return const {};
     final rows = await _sb.rpc(
       'player_consent_status',
       params: {'p_player_ids': ids},
