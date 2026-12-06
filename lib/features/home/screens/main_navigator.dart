@@ -1185,6 +1185,7 @@ class _MenuDrawer extends StatelessWidget {
                               AppSettings.tournamentThemeEnabled.value))
                         _themeTile(theme),
                       if (ProStandings.visibleFor(session)) _proStandingsTile(),
+                      _textSizeTile(),
                     ],
                   ),
                 ),
