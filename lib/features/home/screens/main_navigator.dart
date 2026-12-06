@@ -54,6 +54,7 @@ import '../../admin_panel/match_desk_screen.dart';
 import '../../invite/invite_friend.dart';
 import '../../../core/services/menu_v2.dart';
 import '../../../core/utils/string_utils.dart';
+import '../../billing/iap_service.dart';
 import '../../billing/premium_screen.dart';
 
 /// Sol yan menü (Drawer) ile ana ekranlar arasında geçiş.
@@ -218,6 +219,9 @@ class _MainNavigatorState extends State<MainNavigator> {
   @override
   Widget build(BuildContext context) {
     final session = AppSession.of(context);
+    // Menüdeki Premium Üyeliğim satırı menü açılınca sonradan belirmesin:
+    // üyelik durumu bir kez önceden sorulur (premium kapısı kapalıysa yok).
+    IapService.instance.checkPremium(session.value, onlyIfUnknown: true);
     _route = ModalRoute.of(context);
     final signedIn =
         session.value.user != null && !session.value.user!.isAnonymous;
@@ -878,12 +882,15 @@ class _MenuDrawer extends StatelessWidget {
                                 },
                               ),
                             ),
-                          if (PremiumScreen.visible(session))
-                            Padding(
+                          // Premium: yalnız üyeye "Premium Üyeliğim" (satış
+                          // kilitli özellikte); admin + deneme listesi her zaman.
+                          PremiumMenuEntry(
+                            session: session,
+                            builder: (label) => Padding(
                               padding: const EdgeInsets.only(bottom: 8),
                               child: _tile(
                                 icon: Icons.workspace_premium_rounded,
-                                label: 'Premium',
+                                label: label,
                                 colors: const [
                                   Color(0xFFFCD34D),
                                   Color(0xFFD97706),
@@ -898,6 +905,7 @@ class _MenuDrawer extends StatelessWidget {
                                 },
                               ),
                             ),
+                          ),
                           if (loggedIn && RosterAddAccess.visible(session))
                             _rosterAddTile(context),
                           // Turnuva Teması: vurgu rengi seçili turnuvadan
@@ -1128,12 +1136,17 @@ class _MenuDrawer extends StatelessWidget {
                                 label: 'Kadroya Futbolcu Ekle',
                                 onTap: _closeThen(context, RosterAddFlow.start),
                               ),
-                            if (PremiumScreen.visible(session))
-                              MenuRow(
+                            // Premium: yalnız üyeye "Premium Üyeliğim"
+                            // (satış kilitli özellikte); admin + deneme
+                            // listesi her zaman.
+                            PremiumMenuEntry(
+                              session: session,
+                              builder: (label) => MenuRow(
                                 icon: Icons.workspace_premium_rounded,
-                                label: 'Premium',
+                                label: label,
                                 onTap: _closeThen(context, PremiumScreen.open),
                               ),
+                            ),
                             // Tema, Profesyonel Ligler ve Yazı Boyutu tek
                             // açılır satırda (kapalı başlar).
                             MenuExpandableGroup(

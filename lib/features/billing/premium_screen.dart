@@ -27,12 +27,64 @@ class PremiumScreen extends StatefulWidget {
         MaterialPageRoute(builder: (_) => PremiumScreen(feature: feature)),
       );
 
-  /// Menüde görünür mü (kapı + giriş yapmış).
-  static bool visible(AppSessionState s) =>
-      s.user != null && IapGate.premiumOn(s);
-
   @override
   State<PremiumScreen> createState() => _PremiumScreenState();
+}
+
+/// Menüdeki Premium satırı. Satış menüden değil, kilitli özelliğe dokununca
+/// açılan Premium ekranından yapılır; menüde üye "Premium Üyeliğim"i görür
+/// (durum, bitiş, Aboneliği Yönet, Geri Yükle). Admin ve deneme listesi
+/// (Apple inceleme hesabı kurucu olduğu için kilide takılmaz) ekranı
+/// "Premium" adıyla her zaman görür.
+class PremiumMenuEntry extends StatefulWidget {
+  const PremiumMenuEntry({
+    super.key,
+    required this.session,
+    required this.builder,
+  });
+
+  final AppSessionState session;
+
+  /// Satırı menünün kendi görünümüyle çizer.
+  final Widget Function(String label) builder;
+
+  @override
+  State<PremiumMenuEntry> createState() => _PremiumMenuEntryState();
+}
+
+class _PremiumMenuEntryState extends State<PremiumMenuEntry> {
+  final _iap = IapService.instance;
+
+  @override
+  void initState() {
+    super.initState();
+    _iap.checkPremium(widget.session);
+  }
+
+  @override
+  void didUpdateWidget(PremiumMenuEntry old) {
+    super.didUpdateWidget(old);
+    if (old.session.user?.id != widget.session.user?.id) {
+      _iap.checkPremium(widget.session);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.session;
+    if (s.user == null || !IapGate.premiumOn(s)) {
+      return const SizedBox.shrink();
+    }
+    final tester = s.isAdmin || IapGate.preview(s);
+    return ValueListenableBuilder(
+      valueListenable: _iap.premium,
+      builder: (context, _, _) {
+        final member = _iap.premiumActive;
+        if (!member && !tester) return const SizedBox.shrink();
+        return widget.builder(member ? 'Premium Üyeliğim' : 'Premium');
+      },
+    );
+  }
 }
 
 class _PremiumScreenState extends State<PremiumScreen> {

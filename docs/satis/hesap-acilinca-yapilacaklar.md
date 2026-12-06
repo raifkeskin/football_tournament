@@ -45,6 +45,11 @@ supabase functions deploy iap-notify --project-ref qxdjebzszikeslobrozf --no-ver
 ## 5. Deneme ve açılış
 - Apple incelemesi için demo hesabı `iap_preview_users` listesine eklenir;
   ilk ürünler yeni derlemeyle birlikte incelemeye gönderilir.
+- Menüde Premium satırını yalnız premium üye ("Premium Üyeliğim"), admin ve
+  deneme listesi görür; satış kilitli özelliğe dokununca açılır. Demo hesabı
+  kurucu olduğu için kilide takılmaz → inceleme notuna yazılır:
+  "Menü › Premium (demo hesabı deneme listesinde)". Hesap listeden çıkarılırsa
+  inceleme satın almaya ulaşamaz.
 - Sezonun maç başı ücreti girilir (boş = ücretsiz).
 - Hazır olunca `iap_tournament_enabled` / `iap_premium_enabled` açılır (sürüm gerekmez).
 
