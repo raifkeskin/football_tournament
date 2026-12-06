@@ -116,7 +116,7 @@ class _WeekGoalsStripState extends State<WeekGoalsStrip> {
 
   /// Tasarım B (2026-12-05): koyu kart, üstte takımın iki renginde şerit
   /// (izlenmemişte kalın ve parlak, izlenmişte ince ve soluk), oyuncunun
-  /// arkasında takım renginde ışık, dakika büyük ve takım renginde.
+  /// arkasında takım renginde ışık, dakika sol üstte koyu rozette (sarı).
   Widget _card(List<WeekGoal> goals, int i) {
     final g = goals[i];
     final fresh = !_seen.contains(g.id);
@@ -128,10 +128,6 @@ class _WeekGoalsStripState extends State<WeekGoalsStrip> {
         : g.penalty
         ? 'PEN'
         : null;
-    // İkinci renk beyaza çok yakınsa dakika birincil rengin açığıyla yazılır.
-    final minuteColor = pal.secondary.computeLuminance() > 0.85
-        ? Color.lerp(pal.primary, Colors.white, 0.45)!
-        : pal.secondary;
     return GestureDetector(
       onTap: () => openGoalStories(context, goals: goals, initial: i),
       child: Container(
@@ -171,19 +167,28 @@ class _WeekGoalsStripState extends State<WeekGoalsStrip> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // Dakika koyu rozette: takım rengi ve fotoğraf ne olursa
+                  // olsun okunur.
                   if (g.minuteText.isNotEmpty)
-                    Text(
-                      g.minuteText,
-                      style: TextStyle(
-                        fontFamily: 'BarlowCondensed',
-                        fontStyle: FontStyle.italic,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 24,
-                        height: 1,
-                        color: minuteColor,
-                        shadows: const [
-                          Shadow(color: Color(0x66000000), blurRadius: 6),
-                        ],
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(6, 2, 7, 2),
+                      decoration: BoxDecoration(
+                        color: const Color(0xD90A0F1C),
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.14),
+                        ),
+                      ),
+                      child: Text(
+                        g.minuteText,
+                        style: const TextStyle(
+                          fontFamily: 'BarlowCondensed',
+                          fontStyle: FontStyle.italic,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 17,
+                          height: 1.1,
+                          color: Color(0xFFFBBF24),
+                        ),
                       ),
                     ),
                   if (tag != null) ...[const SizedBox(height: 2), _tag(tag)],
