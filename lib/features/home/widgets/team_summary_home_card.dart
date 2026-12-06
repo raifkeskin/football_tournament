@@ -7,11 +7,14 @@ import '../../../core/widgets/web_safe_image.dart';
 import '../../identity/identity_access.dart';
 import '../../team/widgets/team_adoption.dart';
 import '../../team/widgets/team_phones.dart';
+import '../../team/widgets/team_status_screen.dart';
 
 /// Ana sayfada takım sorumlusuna takım özeti (turnuva geneli katılım
 /// kartının takıma uyarlaması): telefonu kayıtlı, uygulamada, kimlik onaylı
-/// — her biri "11/30", yüzde ve çubuk. Eksik telefon varsa "Tamamla" düğmesi
-/// telefon listesini açar. Veri `team_app_adoption` (yetkisi yoksa kart yok).
+/// — her biri "11/30", yüzde ve çubuk. Altında eksikler tek satırda
+/// (Telefon | Uygulama | Kimlik); dokununca Takım Durumu o sekmede açılır.
+/// Hepsi tamamsa kart görünmez. Veri `team_app_adoption` (yetkisi yoksa
+/// kart yok).
 class TeamSummaryHomeCard extends StatefulWidget {
   const TeamSummaryHomeCard({super.key, required this.seasonId});
 
@@ -89,7 +92,9 @@ class _TeamSummaryHomeCardState extends State<TeamSummaryHomeCard> {
     final showId = IdentityAccess.visible(session);
     final cards = [
       for (final e in _data.entries)
-        if (e.value != null && e.value!.total > 0)
+        if (e.value != null &&
+            e.value!.total > 0 &&
+            !_complete(e.value!, showId))
           _card(e.key, e.value!, showId),
     ];
     if (cards.isEmpty) return const SizedBox.shrink();
@@ -148,15 +153,122 @@ class _TeamSummaryHomeCardState extends State<TeamSummaryHomeCard> {
         ),
       );
 
+  /// Eksik sayıları: numarası olmayan (sorumlu ekleyebilir), numarası olup
+  /// uygulamada olmayan, kimliği onaysız (yalnız kimlik açıksa).
+  static ({int phone, int invite, int identity}) _missing(
+    TeamAdoption a,
+    bool showId,
+  ) => (
+    phone: a.missingPhones,
+    invite: a.players.where((p) => !p.registered && p.phoneOk).length,
+    identity: showId ? a.total - a.verified : 0,
+  );
+
+  /// Hepsi tamamsa kart gösterilmez.
+  static bool _complete(TeamAdoption a, bool showId) {
+    final c = _missing(a, showId);
+    return c.phone == 0 && c.invite == 0 && c.identity == 0;
+  }
+
+  /// Üç eksik tek satırda ("11 Telefon | 8 Uygulama | 24 Kimlik"); her
+  /// bölüm Takım Durumu'nu kendi sekmesinde açar. Tamam olan bölümde ✓.
+  /// Sığmazsa (dar telefon, büyük yazı, üç haneli sayı) yazı küçülür.
+  Widget _strip(
+    List<(int, String, Color, TeamStatusTab)> parts,
+    void Function(TeamStatusTab) open,
+  ) {
+    return Container(
+      constraints: const BoxConstraints(minHeight: 44),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (i, (n, label, color, tab)) in parts.indexed)
+              Expanded(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: i == 0
+                        ? null
+                        : Border(
+                            left: BorderSide(
+                              color: Colors.white.withValues(alpha: 0.14),
+                            ),
+                          ),
+                  ),
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: InkWell(
+                      onTap: () => open(tab),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 10,
+                        ),
+                        child: Center(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (n == 0)
+                                  const Icon(
+                                    Icons.check_rounded,
+                                    size: 18,
+                                    color: kInviteGreen,
+                                  )
+                                else
+                                  Text(
+                                    '$n',
+                                    style: TextStyle(
+                                      color: color,
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w900,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  label,
+                                  maxLines: 1,
+                                  style: TextStyle(
+                                    color: n == 0 ? kAdminMuted : Colors.white,
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _card(String teamId, TeamAdoption a, bool showId) {
     final name = a.teamName.isEmpty ? 'Takımım' : a.teamName;
-    final waiting = a.players.where((p) => !p.registered && p.phoneOk).length;
-    final missing = a.missingPhones;
-    void openPhones() => showTeamPhonesDialog(
-      context: context,
+    final counts = _missing(a, showId);
+    void open(TeamStatusTab tab) => TeamStatusScreen.open(
+      context,
       seasonId: widget.seasonId!,
       teamId: teamId,
       title: name,
+      tab: tab,
+      showId: showId,
       initial: a,
     );
     return Padding(
@@ -233,43 +345,33 @@ class _TeamSummaryHomeCardState extends State<TeamSummaryHomeCard> {
                     a.total,
                     'Kimlik onaylı',
                     a.verifiedPercent,
-                    const Color(0xFF38BDF8),
+                    kIdentityBlue,
                   ),
                 ],
               ],
             ),
-            if (waiting > 0) ...[
-              const SizedBox(height: 10),
-              Text(
-                'Telefonu kayıtlı ama uygulamada değil: $waiting',
-                style: const TextStyle(color: kAdminMuted, fontSize: 12.5),
+            const SizedBox(height: 12),
+            const Text(
+              'EKSİKLER · dokun, tamamla',
+              style: TextStyle(
+                color: kAdminMuted,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 0.3,
               ),
-            ],
-            if (missing > 0) ...[
-              const SizedBox(height: 12),
-              SizedBox(
-                height: 44,
-                child: OutlinedButton.icon(
-                  onPressed: openPhones,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: kPhoneAmber,
-                    backgroundColor: kPhoneAmber.withValues(alpha: 0.14),
-                    side: BorderSide(
-                      color: kPhoneAmber.withValues(alpha: 0.45),
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    textStyle: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
-                  label: Text('$missing Eksik Telefonu Tamamla'),
+            ),
+            const SizedBox(height: 6),
+            _strip([
+              (counts.phone, 'Telefon', kPhoneAmber, TeamStatusTab.phone),
+              (counts.invite, 'Uygulama', kAdminAccent, TeamStatusTab.invite),
+              if (showId)
+                (
+                  counts.identity,
+                  'Kimlik',
+                  kIdentityBlue,
+                  TeamStatusTab.identity,
                 ),
-              ),
-            ],
+            ], open),
           ],
         ),
       ),

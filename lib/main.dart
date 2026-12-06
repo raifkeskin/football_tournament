@@ -562,7 +562,7 @@ class _MyAppState extends State<MyApp> {
           final reserveAndroidNavigationSpace =
               Theme.of(context).platform == TargetPlatform.android;
           // Telefonun yazı ayarı uygulanmaz: yazı boyutu uygulama içinden
-          // (menü › Yazı Boyutu, %90–%130, varsayılan %100).
+          // (menü › Yazı Boyutu, %90–%120, varsayılan %100).
           final mq = MediaQuery.of(context);
           // Bilgi balonları tek yerden: 2 sn sonra kendiliğinden kaybolur.
           return AppSnackMessenger(
