@@ -12,16 +12,17 @@ abstract final class IapGate {
       (defaultTargetPlatform == TargetPlatform.iOS ||
           defaultTargetPlatform == TargetPlatform.android);
 
-  static bool _preview(AppSessionState s) {
+  /// Deneme listesinde mi (iap_preview_users; Apple inceleme hesabı dahil).
+  static bool preview(AppSessionState s) {
     final uid = s.user?.id;
     return uid != null && AppSettings.iapPreviewUsers.value.contains(uid);
   }
 
   /// Turnuva sezon ücreti (maç paketi).
   static bool tournamentOn(AppSessionState s) =>
-      s.isAdmin || AppSettings.iapTournamentEnabled.value || _preview(s);
+      s.isAdmin || AppSettings.iapTournamentEnabled.value || preview(s);
 
   /// Premium abonelik.
   static bool premiumOn(AppSessionState s) =>
-      s.isAdmin || AppSettings.iapPremiumEnabled.value || _preview(s);
+      s.isAdmin || AppSettings.iapPremiumEnabled.value || preview(s);
 }

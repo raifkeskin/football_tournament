@@ -239,27 +239,80 @@ class IapService {
 
   // ───────────── Premium ─────────────
 
-  /// Premium durumu (has_premium); null = henüz bilinmiyor.
-  final premium = ValueNotifier<bool?>(null);
+  /// Premium durumu (has_premium) ve ait olduğu hesap; null = henüz
+  /// bilinmiyor. Okumak için [premiumActive] (başka hesabın değeri sayılmaz:
+  /// çıkış yapıp başka hesapla girende eski durum taşınmaz).
+  final premium = ValueNotifier<({String uid, bool active})?>(null);
   DateTime? _premiumAt;
+  Future<bool>? _premiumReq;
+  String? _premiumReqUid;
+  (String, DateTime)? _premiumTry;
+
+  /// Giriş yapmış hesap premium üye mi (bilinen son durum).
+  bool get premiumActive {
+    final p = premium.value;
+    return p != null && p.active && p.uid == _sb.auth.currentUser?.id;
+  }
+
+  /// Menüdeki Premium satırı için durumu sorar. Çizim sırasında çağrılabilir
+  /// (istek çizimden sonra gider). Premium kapısı bu kullanıcıya kapalıysa
+  /// sunucuya gidilmez. [onlyIfUnknown] (uygulama açılışı): bu hesabın
+  /// durumu biliniyorsa ya da son 1 dakikada sorulduysa yeniden sormaz.
+  void checkPremium(AppSessionState s, {bool onlyIfUnknown = false}) {
+    final uid = s.user?.id;
+    if (uid == null || !IapGate.premiumOn(s)) return;
+    if (onlyIfUnknown) {
+      final t = _premiumTry;
+      if (premium.value?.uid == uid ||
+          (t != null &&
+              t.$1 == uid &&
+              DateTime.now().difference(t.$2) < const Duration(minutes: 1))) {
+        return;
+      }
+    }
+    scheduleMicrotask(() => unawaited(hasPremium()));
+  }
 
   /// Premium mi? Kısa süre (5 dk) önbellekten; [force] ile sunucudan.
-  Future<bool> hasPremium({bool force = false}) async {
-    if (_sb.auth.currentUser == null) return false;
+  /// Aynı anda gelen istekler tek sorguda birleşir.
+  Future<bool> hasPremium({bool force = false}) {
+    final uid = _sb.auth.currentUser?.id;
+    if (uid == null) return Future.value(false);
+    final p = premium.value;
     final at = _premiumAt;
     if (!force &&
-        premium.value != null &&
+        p != null &&
+        p.uid == uid &&
         at != null &&
         DateTime.now().difference(at) < const Duration(minutes: 5)) {
-      return premium.value!;
+      return Future.value(p.active);
     }
+    final pending = _premiumReq;
+    if (!force && pending != null && _premiumReqUid == uid) return pending;
+    final req = _fetchPremium(uid);
+    _premiumReq = req;
+    _premiumReqUid = uid;
+    return req.whenComplete(() {
+      if (identical(_premiumReq, req)) {
+        _premiumReq = null;
+        _premiumReqUid = null;
+      }
+    });
+  }
+
+  Future<bool> _fetchPremium(String uid) async {
+    _premiumTry = (uid, DateTime.now());
     try {
       final v = await _sb.rpc('has_premium') == true;
-      premium.value = v;
-      _premiumAt = DateTime.now();
+      // Bu arada hesap değiştiyse yazılmaz (başka hesabın sonucu olur).
+      if (_sb.auth.currentUser?.id == uid) {
+        _premiumAt = DateTime.now();
+        premium.value = (uid: uid, active: v);
+      }
       return v;
     } catch (_) {
-      return premium.value ?? false;
+      final p = premium.value;
+      return p != null && p.uid == uid && p.active;
     }
   }
 
