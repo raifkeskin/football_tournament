@@ -55,7 +55,11 @@ class TournamentHubScreen extends StatefulWidget {
     this.regionId,
     this.initialTab = TournamentHubTab.standings,
     this.initialWeek,
+    this.initialStats,
   });
+
+  /// İstatistik sekmesinde açılacak alt sekme ('gol' | 'asist' | 'disiplin').
+  final String? initialStats;
 
   final String leagueId;
 
@@ -81,6 +85,7 @@ class TournamentHubScreen extends StatefulWidget {
     String? regionId,
     TournamentHubTab initialTab = TournamentHubTab.standings,
     int? initialWeek,
+    String? initialStats,
   }) {
     return Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -92,6 +97,7 @@ class TournamentHubScreen extends StatefulWidget {
           regionId: regionId,
           initialTab: initialTab,
           initialWeek: initialWeek,
+          initialStats: initialStats,
         ),
       ),
     );
@@ -563,6 +569,7 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
             leagueId: widget.leagueId,
             shareAction: _statsShare,
             accent: accent,
+            initialCategory: widget.initialStats,
           ),
         );
       case TournamentHubTab.news:

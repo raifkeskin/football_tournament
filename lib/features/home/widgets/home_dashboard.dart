@@ -1985,14 +1985,16 @@ class _HomeDashboardState extends State<HomeDashboard> {
     final focusTeams = d.myTeamIds.isNotEmpty ? d.myTeamIds : _followedHere(d);
     final groupFilter = _groupId(d);
     // Bölüm bağlantıları: Turnuva Sayfası, kişinin grubu (yoksa ilk grup).
-    void openHub(TournamentHubTab tab, {int? week}) => TournamentHubScreen.open(
-      context,
-      leagueId: widget.league.id,
-      seasonId: d.seasonId,
-      groupId: groupFilter ?? d.groups.keys.firstOrNull,
-      initialTab: tab,
-      initialWeek: week,
-    );
+    void openHub(TournamentHubTab tab, {int? week, String? stats}) =>
+        TournamentHubScreen.open(
+          context,
+          leagueId: widget.league.id,
+          seasonId: d.seasonId,
+          groupId: groupFilter ?? d.groups.keys.firstOrNull,
+          initialTab: tab,
+          initialWeek: week,
+          initialStats: stats,
+        );
 
     final sorted = [...d.matches]
       ..sort((a, b) {
@@ -2395,21 +2397,21 @@ class _HomeDashboardState extends State<HomeDashboard> {
           _section(
             'GOL KRALLIĞI',
             'İstatistik',
-            () => openHub(TournamentHubTab.stats),
+            () => openHub(TournamentHubTab.stats, stats: 'gol'),
             [_leaders(d, scorers, 'gol')],
           ),
         if (assisters.isNotEmpty)
           _section(
             'ASİST KRALLIĞI',
             'İstatistik',
-            () => openHub(TournamentHubTab.stats),
+            () => openHub(TournamentHubTab.stats, stats: 'asist'),
             [_leaders(d, assisters, 'asist')],
           ),
         if (suspendedHere.isNotEmpty)
           _section(
             'CEZALILAR',
             'İstatistik',
-            () => openHub(TournamentHubTab.stats),
+            () => openHub(TournamentHubTab.stats, stats: 'disiplin'),
             [_leaders(d, suspendedHere, 'maç', limit: 5, penalty: true)],
           ),
         if (lastWeekMatches.isNotEmpty)
