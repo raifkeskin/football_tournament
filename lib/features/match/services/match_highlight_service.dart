@@ -100,6 +100,10 @@ typedef HighlightRosterPlayer = ({
   String teamId,
   String name,
   int? jersey,
+  String photoUrl,
+  // Maçta süre aldı mı: ilk 11, oyuna giren ya da olayı olan. Esame yoksa
+  // (sezon kadrosu) ya da esamede ilk 11 işaretlenmemişse hepsi true.
+  bool played,
 });
 
 /// Maçın son YZ analiz işi.
@@ -560,7 +564,7 @@ class MatchHighlightService {
     required String seasonId,
     required List<String> teamIds,
   }) async {
-    List<HighlightRosterPlayer> read(List rows) => [
+    List<HighlightRosterPlayer> read(List rows, {Set<String>? playedIds}) => [
       for (final r in rows)
         if (r['player_id'] != null)
           (
@@ -573,16 +577,42 @@ class MatchHighlightService {
             jersey: r['jersey_number'] is num
                 ? (r['jersey_number'] as num).toInt()
                 : null,
+            photoUrl: (r['players']?['photo_url'] ?? '').toString(),
+            played:
+                playedIds == null ||
+                playedIds.contains(r['player_id'].toString()),
           ),
     ];
-    const cols = 'player_id, team_id, jersey_number, players(name, surname)';
-    final esame = read(
-      await _db
+    const cols =
+        'player_id, team_id, jersey_number, players(name, surname, photo_url)';
+    final r = await Future.wait([
+      _db
           .from('match_rosters')
-          .select(cols)
+          .select('$cols, is_starting')
           .eq('match_id', matchId)
           .inFilter('team_id', teamIds),
-    );
+      _db
+          .from('match_events')
+          .select('player_id, sub_in_player_id, assist_player_id')
+          .eq('match_id', matchId),
+    ]);
+    final esameRows = r[0] as List;
+    // Süre alanlar: ilk 11 + oyuna girenler + olayı olanlar (gol, kart…).
+    Set<String>? playedIds;
+    if (esameRows.any((x) => x['is_starting'] == true)) {
+      playedIds = {
+        for (final x in esameRows)
+          if (x['is_starting'] == true) x['player_id'].toString(),
+        for (final e in r[1] as List)
+          for (final k in const [
+            'player_id',
+            'sub_in_player_id',
+            'assist_player_id',
+          ])
+            if (e[k] != null) e[k].toString(),
+      };
+    }
+    final esame = read(esameRows, playedIds: playedIds);
     final list = esame.isNotEmpty
         ? esame
         : read(
