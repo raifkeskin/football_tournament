@@ -436,7 +436,7 @@ async function buildDayPack(news: any) {
       })),
     cezalilar,
   };
-  return { pack, style, season: b0.season, matchId: ids[0] };
+  return { pack, style, season: b0.season, matchId: ids[0], rows: built.map((b) => b.matchRow) };
 }
 
 // --- Kapanış cümlesi ---------------------------------------------------------
@@ -504,7 +504,7 @@ Kurallar:
 - Turnuva adını verildiği gibi yaz, çevirme. Takım ve oyuncu adlarını verildiği gibi (ad soyad) yaz. Skor yazımı 2-1 biçiminde.
 - Üslup: akıcı, canlı, futbol terimlerine uygun spor basını dili (ilk yarı, ikinci yarı, uzatma dakikaları, averaj, hat-trick, asist, skor yarışı, geriye düşüp dönmek, liderlik...). Klişe ve abartıdan kaçın; sıralama, seri, sezon golü, önceki karşılaşma gibi veriden çıkan yorumları kat. Asist veren oyuncuları adıyla an.
 - 70+3 gibi gösterimler uzatma dakikalarıdır. 'devre_suresi_dk' bir devrenin süresidir.
-- Manşet normal cümle düzeninde yazılır (tamamı büyük harf olmaz), en çok 110 karakter.
+- MANŞET (spor gazetesi manşeti): en çok 30 karakter, 2-5 kelime, her kelimenin ilk harfi büyük (ör. "Lider Sahaya Çıkıyor"). Manşette turnuva adı, takım adı, stat adı ve hafta numarası YAZMA (bunlar haber kartında zaten görünüyor). Oyuncu anılacaksa yalnız ADI yazılır, soyadı yazılmaz (ör. "Osman'dan 4 Gollük Şov", "Ali'nin Hat-trick'i Zirveye Taşıdı"). Yarım kalmış gibi görünmesin; tam ve vurucu bir ifade olsun. Örnek maç öncesi: "Zirvede Dev Randevu", "İlk Galibiyet İçin Sahadalar", "Puanlar İçin Kıyasıya Mücadele". Örnek maç sonrası: "Müthiş Geri Dönüş", "Geriden Gelip Kazandılar", "Galibiyet Serisi Sürüyor", "Son Nefeste Gelen Beraberlik", "Altı Gollü Nefes Kesen Maç". Spot ve paragraflarda adlar her zamanki gibi tam yazılır.
 - Takım renkleri, lakap, kadro, taraftar, tarihçe gibi veride olmayan hiçbir bilgiyi ekleme (örneğin takım adından renk çıkarma).
 - Yapay zekâdan söz etme.
 - Maçlar tek sahada oynanır; "ev sahibi", "deplasman", "konuk", "evinde", "kendi sahasında", "dış saha" gibi ev/deplasman ifadeleri KULLANMA. Yalnız takım adlarını yaz. 'takimlar' sırası yalnız skor yazımı içindir (skor: ilk takım - ikinci takım).
@@ -533,7 +533,7 @@ Kurallar:
 - Turnuva, takım ve oyuncu adlarını verildiği gibi yaz. Skor 2-1 biçiminde. Sonuç ya da skor tahmini yapma.
 - Maçlar tek sahada oynanır; "ev sahibi", "deplasman", "konuk", "evinde", "kendi sahasında", "dış saha" KULLANMA.
 - Tebrik, iyi şanslar ya da temenni cümlesi yazma. Yapay zekâdan söz etme. Takım rengi, lakap, taraftar gibi veride olmayan bilgi ekleme.
-- Manşet normal cümle düzeninde (tamamı büyük harf değil), en çok 110 karakter. Spot 1 cümle.
+- MANŞET (spor gazetesi manşeti): en çok 30 karakter, 2-5 kelime, her kelimenin ilk harfi büyük. Günün programına uygun GENEL bir ifade olsun; turnuva adı, takım adı, stat adı ve oyuncu adı YAZMA. Örnek: "Pazar Akşamı Futbol Şöleni", "Zirve Yarışı Kızışıyor", "Haftanın Kritik Gecesi", "7. Haftada Perde Açılıyor". Spot 1 cümle.
 Çıktı JSON: {"manset": string, "spot": string, "paragraflar": [string] (tek eleman)}`;
 
 async function gemini(model: "flash" | "pro", kind: "pre" | "post" | "day", pack: any, style = 0) {
@@ -657,11 +657,19 @@ Deno.serve(async (req) => {
       if (!day) return json({ skipped: "günün maçları yok" });
       style = day.style;
       matchId = day.matchId;
-      built = { pack: day.pack, closing: null };
+      built = { pack: day.pack, closing: null, rows: day.rows };
     } else {
       built = await buildPack(matchId, kind);
     }
     if (!built) return dry ? json({ skipped: "pasif turnuva" }) : await release(news, json({ skipped: "pasif turnuva" }));
+    // Maç önü / maç günü haberi bir kez yazılır: maç (günün ilk maçı)
+    // başladıktan sonra puan durumu değişse de yeniden yazılmaz.
+    if (!dry && kind !== "post" && news.editor_meta?.headline) {
+      const rows: any[] = kind === "day" ? (built.rows ?? []) : [built.matchRow];
+      if (rows.some((r) => ["live", "halftime", "finished"].includes(String(r?.status)))) {
+        return json({ skipped: "maç başladı" });
+      }
+    }
     // Paket / sezon ayarı: maç haberleri bu turnuvada kapalıysa kurallarla
     // yazılmış haber kalır.
     if (!dry && matchId) {
