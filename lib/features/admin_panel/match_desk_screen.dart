@@ -22,6 +22,7 @@ import '../match/models/match.dart';
 import '../match/screens/esame_edit_screen.dart';
 import '../match/screens/fixture_screen.dart';
 import '../match/screens/match_details_screen.dart';
+import '../match/utils/match_clock.dart';
 import '../match/utils/match_flow.dart';
 import '../match/widgets/match_control_bar.dart';
 import '../match/widgets/match_schedule_dialog.dart';
@@ -1898,21 +1899,28 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
         const Color(0x24C0C7D1),
       ),
     };
-    return Container(
+    Widget pill(String label) => Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(999),
       ),
       child: Text(
-        text,
+        label,
         style: TextStyle(
           color: fg,
           fontWeight: FontWeight.w900,
           fontSize: 11.5,
           letterSpacing: 0.6,
+          fontFeatures: const [FontFeature.tabularFigures()],
         ),
       ),
+    );
+    // Canlıyken dakika da yazar ("CANLI 7'"); 20 sn'de bir ilerler.
+    if (m.status != MatchStatus.live) return pill(text);
+    return MatchClockBuilder(
+      match: m,
+      builder: (_, minute) => pill(minute == null ? text : '$text $minute'),
     );
   }
 

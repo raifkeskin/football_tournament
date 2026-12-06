@@ -2594,25 +2594,24 @@ class _HomeDashboardState extends State<HomeDashboard> {
     final hasTime = RegExp(
       r'^\d{1,2}:\d{2}',
     ).hasMatch((m.matchTime ?? '').trim());
+    // Canlı: üstte CANLI çipi, skorun altında dakika (1C düzeni).
     final Widget center = live
-        ? Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _LiveScore(
-                match: m,
-                onEnded: _onLiveEnded,
-                builder: (h, a) => Text('$h – $a', style: _condensed(size: 28)),
+        ? _LiveScore(
+            match: m,
+            onEnded: _onLiveEnded,
+            builder: (h, a) =>
+                _scoreWithMinute(m, h, a, null, size: 28, fallback: '● CANLI'),
+            matchBuilder: (lm, h, a) => MatchClockBuilder(
+              match: lm,
+              builder: (_, minute) => _scoreWithMinute(
+                lm,
+                h,
+                a,
+                minute,
+                size: 28,
+                fallback: '● CANLI',
               ),
-              const SizedBox(height: 2),
-              Text(
-                '● CANLI',
-                style: _barlow(
-                  size: 11,
-                  weight: FontWeight.w800,
-                  color: DashColors.live,
-                ),
-              ),
-            ],
+            ),
           )
         : Column(
             mainAxisSize: MainAxisSize.min,
@@ -3247,6 +3246,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                   child: Column(
                     children: [
                       const SizedBox(height: 8),
+                      // Canlı: CANLI üstteki hapta, dakika skorun altında.
                       if (live)
                         _LiveScore(
                           match: m,
@@ -3254,6 +3254,17 @@ class _HomeDashboardState extends State<HomeDashboard> {
                           builder: (h, a) => Text(
                             '$h – $a',
                             style: _condensed(size: 30, color: Colors.white),
+                          ),
+                          matchBuilder: (lm, h, a) => MatchClockBuilder(
+                            match: lm,
+                            builder: (_, minute) => _scoreWithMinute(
+                              lm,
+                              h,
+                              a,
+                              minute,
+                              size: 30,
+                              color: Colors.white,
+                            ),
                           ),
                         )
                       else if (hasTime)
@@ -3769,6 +3780,83 @@ class _HomeDashboardState extends State<HomeDashboard> {
     );
   }
 
+  /// BU HAFTA satırında canlı maçın ortası: üstte "● CANLI", skor, altta
+  /// dakika (devre arasında İY; uzun dakika sütuna sığacak kadar küçülür).
+  Widget _liveCenter(MatchModel lm, int h, int a, String? minute) {
+    final below = minute ?? (lm.status == MatchStatus.halftime ? 'İY' : null);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          '● CANLI',
+          style: _barlow(
+            size: 10,
+            weight: FontWeight.w800,
+            color: DashColors.live,
+          ),
+        ),
+        Text('$h – $a', style: _condensed(size: 20)),
+        if (below != null)
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              below,
+              maxLines: 1,
+              style: _barlow(
+                size: 12,
+                weight: FontWeight.w900,
+                color: DashColors.live,
+              ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// Kartlarda canlı skor ve altında dakika (CANLI kartın üstündeki çipte /
+  /// hapta; 1C düzeni). Devre arasında İY. Dakika bilinmiyorsa [fallback]
+  /// (ör. eskisi gibi "● CANLI") ya da hiçbir şey.
+  Widget _scoreWithMinute(
+    MatchModel lm,
+    int h,
+    int a,
+    String? minute, {
+    required double size,
+    Color? color,
+    String? fallback,
+  }) {
+    final below =
+        minute ??
+        (lm.status == MatchStatus.halftime ? 'İY' : null) ??
+        fallback;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          '$h – $a',
+          style: color == null
+              ? _condensed(size: size)
+              : _condensed(size: size, color: color),
+        ),
+        if (below != null) ...[
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              below,
+              maxLines: 1,
+              style: _barlow(
+                size: below == fallback ? 11 : 14,
+                weight: below == fallback ? FontWeight.w800 : FontWeight.w900,
+                color: DashColors.live,
+              ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
   Widget _matchRow(
     _DashData d,
     MatchModel m,
@@ -3809,27 +3897,32 @@ class _HomeDashboardState extends State<HomeDashboard> {
             ),
         ],
       );
-    } else if (live || finished) {
+    } else if (live) {
+      // Canlı: "● CANLI" skorun üstünde, dakika altında (devre arasında
+      // İY). Dakika maçın anlık halinden; 20 sn'de bir ilerler.
+      center = _LiveScore(
+        match: m,
+        onEnded: _onLiveEnded,
+        builder: (h, a) => _liveCenter(m, h, a, null),
+        matchBuilder: (lm, h, a) => MatchClockBuilder(
+          match: lm,
+          builder: (_, minute) => _liveCenter(lm, h, a, minute),
+        ),
+      );
+    } else if (finished) {
       center = Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (live)
-            _LiveScore(
-              match: m,
-              onEnded: _onLiveEnded,
-              builder: (h, a) => Text('$h – $a', style: _condensed(size: 20)),
-            )
-          else
-            Text(
-              '${m.homeScore} – ${m.awayScore}',
-              style: _condensed(size: 20),
-            ),
           Text(
-            live ? '● CANLI' : 'BİTTİ',
+            '${m.homeScore} – ${m.awayScore}',
+            style: _condensed(size: 20),
+          ),
+          Text(
+            'BİTTİ',
             style: _barlow(
               size: 10,
               weight: FontWeight.w800,
-              color: live ? DashColors.live : DashColors.finished,
+              color: DashColors.finished,
             ),
           ),
         ],
