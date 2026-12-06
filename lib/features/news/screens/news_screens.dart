@@ -87,10 +87,10 @@ Future<void> openNewsDetail(BuildContext context, NewsItem item) async {
   // Hafta özeti: sayfalar hazır değilse en çok yarım saniye beklenir; detay
   // ilk sayfayla açılsın, yükleme görünmesin.
   if (weekPagesOn(context, item) && !WeekResultsPages.isReady(item)) {
-    await WeekResultsPages.warm(context, item).timeout(
-      const Duration(milliseconds: 500),
-      onTimeout: () => false,
-    );
+    await WeekResultsPages.warm(
+      context,
+      item,
+    ).timeout(const Duration(milliseconds: 500), onTimeout: () => false);
     if (!context.mounted) return;
   }
   await Navigator.of(context).push(
@@ -151,12 +151,31 @@ class NewsTag extends StatelessWidget {
 /// Haberin görseli: fotoğraf; yoksa maç sonucu / maç gününde takım renkli
 /// zemin ve armalar (skor ya da saatle); o da yoksa turnuva logosu.
 class NewsVisual extends StatelessWidget {
-  const NewsVisual({super.key, required this.item, this.compact = false});
+  const NewsVisual({
+    super.key,
+    required this.item,
+    this.compact = false,
+    this.footer,
+  });
 
   final NewsItem item;
 
   /// Küçük kapak (listede kare).
   final bool compact;
+
+  /// Maç listesi kapağının altına akışta yerleşen içerik (etiket + başlık).
+  /// Verilince satırlar başlık ile bu içerik arasında ortalanır; üst ve alt
+  /// boşluk eşit olur. Yalnız [hasMatchList] doğruyken kullanılır.
+  final Widget? footer;
+
+  /// Kapak, maçları satır satır gösteren hafta özeti / günün maçları mı?
+  static bool hasMatchList(NewsItem item) {
+    if (item.isWeekAwards || item.isPoll || item.isTransfer) return false;
+    if (item.imageUrls.isNotEmpty || item.autoData == null) return false;
+    final a = NewsArticle.of(item);
+    if (a?.home != null && a?.away != null) return false;
+    return item.isWeekResults || item.isDayPreview;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -251,7 +270,12 @@ class NewsVisual extends StatelessWidget {
           children: [
             const _LmPattern(),
             Padding(
-              padding: const EdgeInsets.fromLTRB(12, 12, 12, 70),
+              padding: EdgeInsets.fromLTRB(
+                12,
+                12,
+                12,
+                footer == null ? 70 : 12,
+              ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -296,6 +320,7 @@ class NewsVisual extends StatelessWidget {
                       ),
                     ),
                   ),
+                  if (footer != null) ...[const SizedBox(height: 6), footer!],
                 ],
               ),
             ),
@@ -581,9 +606,7 @@ class _NewsListBodyState extends State<NewsListBody> {
             ] else ...[
               // Sabit sponsorlu haber ayrı kartla en üstte.
               if (items.first.isSponsored && items.first.pinnedAt != null)
-                SliverToBoxAdapter(
-                  child: SponsoredNewsCard(item: items.first),
-                ),
+                SliverToBoxAdapter(child: SponsoredNewsCard(item: items.first)),
               ...() {
                 final rest =
                     items.first.isSponsored && items.first.pinnedAt != null
