@@ -275,11 +275,11 @@ class MatchScoreLine extends StatelessWidget {
 }
 
 extension on MatchScoreLine {
-  /// Takvim kartı: solda dar durum sütunu (MS / dakika / saat + İzle), ince
-  /// çizgi, sağda [ev sahibi] [skor] [deplasman]. Her satır aynı boyda; ad
-  /// hiç 2. satıra inmez (sığmazsa kısa ad, sonra küçülür, en son "…").
-  /// Telefonun yazı boyutu büyüdükçe satırların hepsi birlikte en çok %30
-  /// büyür.
+  /// Takvim (Bugün) listesi, tek satır: solda dar durum sütunu (MS / dakika /
+  /// saat; yayın varsa altında YouTube simgesi), ince çizgi, sonra
+  /// [ad + arma] [skor] [arma + ad]. Ad en çok iki satır (sığmazsa kısa ad,
+  /// en son "…"); bütün satırlar aynı yükseklikte. Telefonun yazı boyutu
+  /// büyüdükçe satırların hepsi birlikte en çok %30 büyür.
   Widget _buildStacked(BuildContext context, String? liveMinute) {
     const mid = MatchScoreLine._mid;
     const accent = MatchScoreLine._accent;
@@ -303,29 +303,30 @@ extension on MatchScoreLine {
 
     Widget side(String name, String short, String logo, {required bool home}) {
       final won = winner == home;
-      return Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          WebSafeImage(
-            url: logo,
-            width: 26 * k,
-            height: 26 * k,
-            fit: BoxFit.contain,
-            fallbackIconSize: 18 * k,
+      final crest = WebSafeImage(
+        url: logo,
+        width: 22 * k,
+        height: 22 * k,
+        fit: BoxFit.contain,
+        fallbackIconSize: 16 * k,
+      );
+      final label = Expanded(
+        child: _FitName2(
+          full: shortTeamName(name),
+          short: short.trim(),
+          textAlign: home ? TextAlign.right : TextAlign.left,
+          style: TextStyle(
+            fontWeight: decided && !won ? FontWeight.w600 : FontWeight.w700,
+            fontSize: 13 * k,
+            height: 1.12,
+            color: decided && !won ? mid : Colors.white,
+            fontFamily: AppFonts.body,
           ),
-          SizedBox(height: 3 * k),
-          _FitName(
-            full: shortTeamName(name),
-            short: short.trim(),
-            style: TextStyle(
-              fontWeight: decided && !won ? FontWeight.w600 : FontWeight.w700,
-              fontSize: 13 * k,
-              height: 1.1,
-              color: decided && !won ? mid : Colors.white,
-              fontFamily: AppFonts.body,
-            ),
-          ),
-        ],
+        ),
+      );
+      final gap = SizedBox(width: 6 * k);
+      return Row(
+        children: home ? [label, gap, crest] : [crest, gap, label],
       );
     }
 
@@ -398,32 +399,24 @@ extension on MatchScoreLine {
     Widget left = SizedBox(
       width: 46 * k,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               status,
+              // Yayın varsa simge (yazısız; satır alçak kalsın).
               if (onWatch != null) ...[
                 SizedBox(height: 3 * k),
-                YoutubeBrandIcon(size: 18 * k),
-                Text(
-                  isLive ? 'Canlı' : 'İzle',
-                  style: TextStyle(
-                    color: const Color(0xFFFCA5A5),
-                    fontWeight: FontWeight.w800,
-                    fontSize: 9.5 * k,
-                    height: 1,
-                  ),
-                ),
+                YoutubeBrandIcon(size: 16 * k),
               ],
             ],
           ),
         ),
       ),
     );
-    // Sol sütuna dokununca yayın açılır (yoksa kart maç detayına gider).
+    // Sol sütuna dokununca yayın açılır (yoksa satır maç detayına gider).
     if (onWatch != null) {
       left = InkWell(
         onTap: onWatch,
@@ -436,8 +429,8 @@ extension on MatchScoreLine {
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: 54 * k,
-          height: 28 * k,
+          width: 50 * k,
+          height: 26 * k,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: !showScore && !unplayed
@@ -445,7 +438,7 @@ extension on MatchScoreLine {
                 : isLive
                 ? live.withValues(alpha: 0.22)
                 : const Color(0xFF064E3B),
-            borderRadius: BorderRadius.circular(9),
+            borderRadius: BorderRadius.circular(8),
             border: Border.all(
               color: !showScore && !unplayed
                   ? Colors.transparent
@@ -461,7 +454,7 @@ extension on MatchScoreLine {
                     ? live
                     : (showScore ? Colors.white : Colors.white54),
                 fontWeight: FontWeight.w800,
-                fontSize: 17 * k,
+                fontSize: 15.5 * k,
                 fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
@@ -485,26 +478,20 @@ extension on MatchScoreLine {
       // Boyutlar elle k ile ölçeklenir; yazılar ikinci kez büyümesin.
       data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
       child: SizedBox(
-        height: 62 * k,
+        height: 44 * k,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.025),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: left,
-            ),
+            left,
             Container(
               width: 1,
               margin: const EdgeInsets.symmetric(vertical: 6),
               color: const Color(0xFF2B3A57),
             ),
-            const SizedBox(width: 2),
+            SizedBox(width: 6 * k),
             Expanded(child: side(homeName, homeShort, homeLogo, home: true)),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 2),
+              padding: EdgeInsets.symmetric(horizontal: 4 * k),
               child: Center(child: score),
             ),
             Expanded(child: side(awayName, awayShort, awayLogo, home: false)),
@@ -515,45 +502,41 @@ extension on MatchScoreLine {
   }
 }
 
-/// Tek satırlık takım adı: tam ad sığmazsa kısa ad, o da sığmazsa yazı
-/// %20'ye kadar küçülür, en son sonu "…" ile kesilir.
-class _FitName extends StatelessWidget {
-  const _FitName({
+/// En çok iki satırlık takım adı: tam ad iki satıra sığmazsa kısa ad, o da
+/// sığmazsa ikinci satırın sonu "…".
+class _FitName2 extends StatelessWidget {
+  const _FitName2({
     required this.full,
     required this.short,
     required this.style,
+    required this.textAlign,
   });
 
   final String full;
   final String short;
   final TextStyle style;
+  final TextAlign textAlign;
 
-  double _w(String t, TextStyle st) => (TextPainter(
-    text: TextSpan(text: t, style: st),
-    maxLines: 1,
+  bool _fits(String t, double max) => !(TextPainter(
+    text: TextSpan(text: t, style: style),
+    maxLines: 2,
     textDirection: TextDirection.ltr,
     textScaler: TextScaler.noScaling,
-  )..layout()).width;
+  )..layout(maxWidth: max)).didExceedMaxLines;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, c) {
-      final max = c.maxWidth;
       var text = full;
-      var w = _w(text, style);
-      if (w > max && short.isNotEmpty && short != full) {
+      if (short.isNotEmpty && short != full && !_fits(full, c.maxWidth)) {
         text = short;
-        w = _w(text, style);
       }
-      final size = style.fontSize ?? 13;
-      final scale = w <= max ? 1.0 : (max / w).clamp(0.8, 1.0);
       return Text(
         text,
-        maxLines: 1,
-        softWrap: false,
+        maxLines: 2,
         overflow: TextOverflow.ellipsis,
-        textAlign: TextAlign.center,
-        style: style.copyWith(fontSize: size * scale),
+        textAlign: textAlign,
+        style: style,
       );
     },
   );
