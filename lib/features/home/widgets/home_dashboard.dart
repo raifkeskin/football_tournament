@@ -3601,10 +3601,10 @@ class _HomeDashboardState extends State<HomeDashboard> {
     if (list.isEmpty) return const SizedBox.shrink();
     // Yalnız başlama saatine göre.
     list.sort((a, b) => _kickoff(a)!.compareTo(_kickoff(b)!));
-    // Başlık (BUGÜN · N MAÇ / Fikstür) yok: kartlar bandın hemen altında,
-    // şeridin çizgisine binmeyecek kadar (2 px) boşlukla.
+    // Başlık (BUGÜN · N MAÇ / Fikstür) yok: kartlar bandın altında, alttaki
+    // kartla aradaki boşluktan (8) 1 px az boşlukla.
     return Padding(
-      padding: const EdgeInsets.only(top: 2),
+      padding: const EdgeInsets.only(top: 7),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
