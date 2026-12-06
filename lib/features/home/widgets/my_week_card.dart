@@ -1849,17 +1849,23 @@ class _MyWeekCardState extends State<MyWeekCard> {
       children: [
         for (var i = 0; i < list.length; i++) ...[
           if (i > 0) const SizedBox(height: 8),
-          _todayRow(list[i], selected: i == sel, index: i),
-          if (i == sel && actions != null) ...[
-            const SizedBox(height: 8),
-            actions,
-          ],
+          _todayRow(
+            list[i],
+            selected: i == sel,
+            index: i,
+            actions: i == sel ? actions : null,
+          ),
         ],
       ],
     );
   }
 
-  Widget _todayRow(_Today t, {required bool selected, required int index}) {
+  Widget _todayRow(
+    _Today t, {
+    required bool selected,
+    required int index,
+    Widget? actions,
+  }) {
     final k = t.kickoff;
     if (k != null && !DateTime.now().isBefore(k)) _ensureLive(t);
     final live = _live[t.id];
@@ -1958,6 +1964,9 @@ class _MyWeekCardState extends State<MyWeekCard> {
             center: center,
           ),
           if (selected && _tagToday && _posterDay(t)) _posterTag(),
+          // Seçili maçın esame / anket düğmeleri sarı çerçevenin içinde
+          // (hangi maça ait olduğu belli olsun).
+          if (actions != null) ...[const SizedBox(height: 10), actions],
         ],
       ),
     );
