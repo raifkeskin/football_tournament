@@ -1048,9 +1048,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
   /// Maç başlangıcı (Türkiye saati, UTC+3) UTC olarak.
   static DateTime? _kickoff(MatchModel m) {
     final d = DateTime.tryParse((m.matchDate ?? '').trim());
-    final t = RegExp(
-      r'^(\d{1,2}):(\d{2})',
-    ).firstMatch((m.matchTime ?? '').trim());
+    final t = RegExp(r'^(\d{1,2}):(\d{2})')
+        .firstMatch((m.matchTime ?? '').trim());
     if (d == null) return null;
     final h = t == null ? 0 : int.parse(t.group(1)!);
     final min = t == null ? 0 : int.parse(t.group(2)!);
@@ -1210,8 +1209,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
               option(
                 icon: Icons.document_scanner_outlined,
                 title: 'Kağıttan okut',
-                sub:
-                    'Esame kağıdının fotoğrafını çek, liste kendiliğinden dolsun',
+                sub: 'Esame kağıdının fotoğrafını çek, liste kendiliğinden dolsun',
                 scan: true,
                 ctx: ctx,
               ),
@@ -1575,7 +1573,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
               ? data!.groupRegion[group] ?? ''
               : '';
           if (!groupHere && !verify && answered == null && region.isEmpty) {
-            return const SizedBox(height: 10);
+            // Bugünün maç kartları varsa onlar bandın hemen altından başlar.
+            final today = data != null && _todayMatches(data).isNotEmpty;
+            return SizedBox(height: today ? 0 : 10);
           }
           return Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
@@ -2557,9 +2557,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
       if ((m.pitchName ?? '').isNotEmpty) m.pitchName!,
     ].join(' · ');
 
-    final hasTime = RegExp(
-      r'^\d{1,2}:\d{2}',
-    ).hasMatch((m.matchTime ?? '').trim());
+    final hasTime = RegExp(r'^\d{1,2}:\d{2}')
+        .hasMatch((m.matchTime ?? '').trim());
     final Widget center = live
         ? Column(
             mainAxisSize: MainAxisSize.min,
@@ -3061,9 +3060,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
     required bool Function(String teamId) mine,
   }) {
     final kickoff = _kickoff(m);
-    final hasTime = RegExp(
-      r'^\d{1,2}:\d{2}',
-    ).hasMatch((m.matchTime ?? '').trim());
+    final hasTime = RegExp(r'^\d{1,2}:\d{2}')
+        .hasMatch((m.matchTime ?? '').trim());
     // Esame maç günü 00:00'dan (TR) açık; turnuva süresi daha erkense o.
     DateTime? openAt;
     if (kickoff != null && hasTime) {
@@ -3120,9 +3118,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
     final away = d.teams[m.awayTeamId];
     final kickoff = _kickoff(m);
     final live = _isLive(m);
-    final hasTime = RegExp(
-      r'^\d{1,2}:\d{2}',
-    ).hasMatch((m.matchTime ?? '').trim());
+    final hasTime = RegExp(r'^\d{1,2}:\d{2}')
+        .hasMatch((m.matchTime ?? '').trim());
     final info = _esameInfo(session, d, m);
     final esame = info.esame;
     final esameOpen = info.esameOpen;
@@ -3518,7 +3515,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
   /// BUGÜN: o günün (TR) maçları yana kaydırılan kartlarda, başlama
   /// saatine göre sıralı. Bölgeli turnuvada kişinin
   /// bölgesi. Ertelenip yeni tarihi bugüne alınan maç da görünür.
-  Widget _todayStrip(_DashData d) {
+  List<MatchModel> _todayMatches(_DashData d) {
     final now = _tr(DateTime.now().toUtc());
     final groupFilter = _groupId(d);
     final region = groupFilter == null ? null : d.groupRegionId[groupFilter];
@@ -3543,52 +3540,21 @@ class _HomeDashboardState extends State<HomeDashboard> {
       }
       list.add(m);
     }
+    return list;
+  }
+
+  Widget _todayStrip(_DashData d) {
+    final list = _todayMatches(d);
     if (list.isEmpty) return const SizedBox.shrink();
     // Yalnız başlama saatine göre.
     list.sort((a, b) => _kickoff(a)!.compareTo(_kickoff(b)!));
-    final accent = DashColors.accent();
+    // Başlık (BUGÜN · N MAÇ / Fikstür) yok: kartlar bandın hemen altında,
+    // şeridin çizgisine binmeyecek kadar (2 px) boşlukla.
     return Padding(
-      padding: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.only(top: 2),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            child: Row(
-              children: [
-                Text(
-                  'BUGÜN · ${list.length} MAÇ',
-                  style: _barlow(
-                    size: 12,
-                    weight: FontWeight.w800,
-                  ).copyWith(letterSpacing: 0.8),
-                ),
-                const Spacer(),
-                InkWell(
-                  onTap: () => TournamentHubScreen.open(
-                    context,
-                    leagueId: widget.league.id,
-                    seasonId: d.seasonId,
-                    groupId: groupFilter ?? d.groups.keys.firstOrNull,
-                    initialTab: TournamentHubTab.fixture,
-                    initialWeek: list.first.week,
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 4),
-                    child: Text(
-                      'Fikstür ›',
-                      style: _barlow(
-                        size: 13,
-                        weight: FontWeight.w700,
-                        color: accent,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 6),
           // Ekranda hep iki kart (tek maçta satırı kaplar); kaydırınca
           // iki kart birden geçer. Uzun takım adı alt satıra iner, kartlar
           // en uzununa göre eşit boyda.
@@ -3641,9 +3607,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
   Widget _todayCard(_DashData d, MatchModel m) {
     final live = _isLive(m);
     final finished = m.status == MatchStatus.finished;
-    final hasTime = RegExp(
-      r'^\d{1,2}:\d{2}',
-    ).hasMatch((m.matchTime ?? '').trim());
+    final hasTime = RegExp(r'^\d{1,2}:\d{2}')
+        .hasMatch((m.matchTime ?? '').trim());
     Widget liveStatus(MatchModel lm, String? minute) => Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -3830,9 +3795,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
       );
     } else {
       final t = kickoff == null ? null : _tr(kickoff);
-      final hasTime = RegExp(
-        r'^\d{1,2}:\d{2}',
-      ).hasMatch((m.matchTime ?? '').trim());
+      final hasTime = RegExp(r'^\d{1,2}:\d{2}')
+          .hasMatch((m.matchTime ?? '').trim());
       center = Column(
         mainAxisSize: MainAxisSize.min,
         children: [
