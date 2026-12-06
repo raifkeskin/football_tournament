@@ -1048,8 +1048,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
   /// Maç başlangıcı (Türkiye saati, UTC+3) UTC olarak.
   static DateTime? _kickoff(MatchModel m) {
     final d = DateTime.tryParse((m.matchDate ?? '').trim());
-    final t = RegExp(r'^(\d{1,2}):(\d{2})')
-        .firstMatch((m.matchTime ?? '').trim());
+    final t = RegExp(
+      r'^(\d{1,2}):(\d{2})',
+    ).firstMatch((m.matchTime ?? '').trim());
     if (d == null) return null;
     final h = t == null ? 0 : int.parse(t.group(1)!);
     final min = t == null ? 0 : int.parse(t.group(2)!);
@@ -1209,7 +1210,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
               option(
                 icon: Icons.document_scanner_outlined,
                 title: 'Kağıttan okut',
-                sub: 'Esame kağıdının fotoğrafını çek, liste kendiliğinden dolsun',
+                sub:
+                    'Esame kağıdının fotoğrafını çek, liste kendiliğinden dolsun',
                 scan: true,
                 ctx: ctx,
               ),
@@ -2557,8 +2559,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
       if ((m.pitchName ?? '').isNotEmpty) m.pitchName!,
     ].join(' · ');
 
-    final hasTime = RegExp(r'^\d{1,2}:\d{2}')
-        .hasMatch((m.matchTime ?? '').trim());
+    final hasTime = RegExp(
+      r'^\d{1,2}:\d{2}',
+    ).hasMatch((m.matchTime ?? '').trim());
     final Widget center = live
         ? Column(
             mainAxisSize: MainAxisSize.min,
@@ -3060,8 +3063,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
     required bool Function(String teamId) mine,
   }) {
     final kickoff = _kickoff(m);
-    final hasTime = RegExp(r'^\d{1,2}:\d{2}')
-        .hasMatch((m.matchTime ?? '').trim());
+    final hasTime = RegExp(
+      r'^\d{1,2}:\d{2}',
+    ).hasMatch((m.matchTime ?? '').trim());
     // Esame maç günü 00:00'dan (TR) açık; turnuva süresi daha erkense o.
     DateTime? openAt;
     if (kickoff != null && hasTime) {
@@ -3118,8 +3122,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
     final away = d.teams[m.awayTeamId];
     final kickoff = _kickoff(m);
     final live = _isLive(m);
-    final hasTime = RegExp(r'^\d{1,2}:\d{2}')
-        .hasMatch((m.matchTime ?? '').trim());
+    final hasTime = RegExp(
+      r'^\d{1,2}:\d{2}',
+    ).hasMatch((m.matchTime ?? '').trim());
     final info = _esameInfo(session, d, m);
     final esame = info.esame;
     final esameOpen = info.esameOpen;
@@ -3436,6 +3441,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                     onPressed: info.esameOpen
                         ? () => _esameChoice(match, managedTeamId, info.myName)
                         : null,
+                    height: 32,
                   ),
                 ),
               ),
@@ -3444,6 +3450,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
               matchId: match.id,
               teamId: managedTeamId,
               accent: accent,
+              height: 32,
               onOpenRoster: () =>
                   _pollSheet(match, managedTeamId, info.myName, info.rivalName),
             ),
@@ -3469,8 +3476,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
     required IconData icon,
     required Color accent,
     required VoidCallback? onPressed,
+    double height = 38,
   }) => SizedBox(
-    height: 38,
+    height: height,
     child: FilledButton.icon(
       style: FilledButton.styleFrom(
         backgroundColor: accent,
@@ -3607,8 +3615,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
   Widget _todayCard(_DashData d, MatchModel m) {
     final live = _isLive(m);
     final finished = m.status == MatchStatus.finished;
-    final hasTime = RegExp(r'^\d{1,2}:\d{2}')
-        .hasMatch((m.matchTime ?? '').trim());
+    final hasTime = RegExp(
+      r'^\d{1,2}:\d{2}',
+    ).hasMatch((m.matchTime ?? '').trim());
     Widget liveStatus(MatchModel lm, String? minute) => Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -3795,8 +3804,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
       );
     } else {
       final t = kickoff == null ? null : _tr(kickoff);
-      final hasTime = RegExp(r'^\d{1,2}:\d{2}')
-          .hasMatch((m.matchTime ?? '').trim());
+      final hasTime = RegExp(
+        r'^\d{1,2}:\d{2}',
+      ).hasMatch((m.matchTime ?? '').trim());
       center = Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -4294,12 +4304,14 @@ class _HomePollButton extends StatefulWidget {
     required this.teamId,
     required this.accent,
     required this.onOpenRoster,
+    this.height = 38,
   });
 
   final String matchId;
   final String teamId;
   final Color accent;
   final VoidCallback onOpenRoster;
+  final double height;
 
   @override
   State<_HomePollButton> createState() => _HomePollButtonState();
@@ -4416,7 +4428,7 @@ class _HomePollButtonState extends State<_HomePollButton> {
       child: Padding(
         padding: const EdgeInsets.only(left: 4),
         child: SizedBox(
-          height: 38,
+          height: widget.height,
           child: FilledButton.icon(
             style: style,
             onPressed: active == null || _busy || _expired
