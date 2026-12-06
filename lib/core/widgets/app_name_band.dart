@@ -1803,12 +1803,10 @@ class _TournamentBand extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isAdmin = AppSession.of(context).value.isAdmin;
     // Solda menü düğmesi: zil menüdeyse bantta yok, okunmamış varsa düğme
-    // zil + sayı kapsülü olur (yer sabit: sayı gelince ad kaymaz).
+    // zil + sayı kapsülü olur.
     final menuButtonLeft =
         leading == null && actions == null && LeagueSwitchScope.homeTab.value;
-    final capsule = menuButtonLeft && NotificationBell.inMenu(isAdmin: isAdmin);
     final Widget left =
         leading ??
         (actions != null
@@ -1838,17 +1836,8 @@ class _TournamentBand extends StatelessWidget {
               const SizedBox(width: 4),
           ],
         );
-    // İki yan eşit genişlikte: turnuva kimliği tam ortada kalır. Yan
-    // genişlik sağdaki içeriğe göre (zil tek başına daha dar).
-    // Sağda tek simge düğmesi (ör. panelde turnuva seçici) zil kadar yer
-    // kaplar; ad kesilmesin.
-    final iconOnly = trailing is IconButton || trailing is BandIconButton;
-    final side =
-        (trailing != null && !iconOnly) || actions?.onLogout != null || capsule
-        ? 104.0
-        : LeagueSwitchScope.tabAction.value != null
-        ? 88.0
-        : 54.0;
+    // Yanlar kendi genişliğinde; turnuva kimliği aradaki bütün alanı
+    // (iki yandan 2 px boşlukla) kullanır, uzun ad daha az kesilir.
     // Admin Paneli'nden açılan sayfa: turnuva kimliği kalır, renk Lig
     // Masası yeşili.
     final std = AppAccent.standard.value;
@@ -1870,10 +1859,8 @@ class _TournamentBand extends StatelessWidget {
         height: 50,
         child: Row(
           children: [
-            SizedBox(
-              width: side,
-              child: Align(alignment: Alignment.centerLeft, child: left),
-            ),
+            left,
+            const SizedBox(width: 2),
             Expanded(
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
@@ -1973,10 +1960,8 @@ class _TournamentBand extends StatelessWidget {
                 ),
               ),
             ),
-            SizedBox(
-              width: side,
-              child: Align(alignment: Alignment.centerRight, child: right),
-            ),
+            const SizedBox(width: 2),
+            right,
           ],
         ),
       ),
