@@ -13,6 +13,8 @@ import '../../auth/screens/login_screen.dart';
 import '../../../core/services/active_tournament.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/widgets/web_safe_image.dart';
+import '../../../core/widgets/pitch_divider.dart';
+import '../widgets/menu_items.dart';
 import '../../../core/services/app_accent.dart';
 import '../../../core/services/app_settings.dart';
 import '../../../core/services/league_access.dart';
@@ -991,6 +993,7 @@ class _MenuDrawer extends StatelessWidget {
           'Web sitesi',
         ),
     ];
+    final shortcuts = _shortcuts(context, theme);
     return Drawer(
       backgroundColor: _ground,
       elevation: 0,
@@ -1085,107 +1088,72 @@ class _MenuDrawer extends StatelessWidget {
                           ],
                         ),
                       ],
-                      const SizedBox(height: 8),
-                      if (loggedIn &&
-                          !kIsWeb &&
-                          IdentityAccess.visible(session))
-                        _identityTile(context, accent),
-                      if (loggedIn && !kIsWeb && session.role == 'fan')
-                        _fanLinkTile(context, accent),
-                      // Kadroya Futbolcu Ekle: diğer satırlarla aynı görünüm.
-                      // Yalnız sorumlusu olunan turnuva seçiliyken.
-                      if (loggedIn &&
-                          RosterAddAccess.visible(
-                            session,
-                            leagueId: theme?.leagueId,
-                          ))
-                        _row(
-                          icon: Icons.person_add_alt_1_rounded,
-                          label: 'Kadroya Futbolcu Ekle',
-                          onTap: () {
-                            final nav = Navigator.of(context);
-                            final ctx = nav.context;
-                            nav.pop(); // çekmeceyi kapat
-                            RosterAddFlow.start(ctx);
-                          },
+                      // Kısa yollar: yazısız ayraç (saha orta çizgisi) ve
+                      // ikişerli düğmeler.
+                      if (shortcuts.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        const PitchDivider(),
+                        const SizedBox(height: 10),
+                        MenuShortcutGrid(items: shortcuts),
+                      ],
+                      const SizedBox(height: 12),
+                      // Diğer satırlar ve Görünüm Ayarları: üstte ince
+                      // çizgiyle başlayan liste.
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          border: Border(
+                            top: BorderSide(
+                              color: Colors.white.withValues(alpha: 0.06),
+                            ),
+                          ),
                         ),
-                      // Takımlar: seçili turnuvanın takımları (admin her
-                      // zaman; diğerleri ayar açıksa).
-                      if (theme != null &&
-                          (session.isAdmin ||
-                              AppSettings.teamsMenuEnabled.value))
-                        _row(
-                          icon: Icons.groups_rounded,
-                          label: 'Takımlar',
-                          onTap: () {
-                            final nav = Navigator.of(context);
-                            final ctx = nav.context;
-                            nav.pop(); // çekmeceyi kapat
-                            // Basketbol turnuvasında ayrı ekran.
-                            if (ActiveTournament.isBasketball(theme.leagueId)) {
-                              BasketTeamsScreen.open(ctx, theme.leagueId);
-                            } else {
-                              TournamentTeamsScreen.open(ctx, theme.leagueId);
-                            }
-                          },
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (loggedIn &&
+                                !kIsWeb &&
+                                IdentityAccess.visible(session))
+                              _identityTile(context, accent),
+                            if (loggedIn && !kIsWeb && session.role == 'fan')
+                              _fanLinkTile(context, accent),
+                            // Kadroya Futbolcu Ekle: yalnız sorumlusu olunan
+                            // turnuva seçiliyken.
+                            if (loggedIn &&
+                                RosterAddAccess.visible(
+                                  session,
+                                  leagueId: theme?.leagueId,
+                                ))
+                              MenuRow(
+                                icon: Icons.person_add_alt_1_rounded,
+                                label: 'Kadroya Futbolcu Ekle',
+                                onTap: _closeThen(context, RosterAddFlow.start),
+                              ),
+                            if (PremiumScreen.visible(session))
+                              MenuRow(
+                                icon: Icons.workspace_premium_rounded,
+                                label: 'Premium',
+                                onTap: _closeThen(context, PremiumScreen.open),
+                              ),
+                            // Tema, Profesyonel Ligler ve Yazı Boyutu tek
+                            // açılır satırda (kapalı başlar).
+                            MenuExpandableGroup(
+                              icon: Icons.tune_rounded,
+                              label: 'Görünüm Ayarları',
+                              children: [
+                                if (theme != null &&
+                                    (session.isAdmin ||
+                                        AppSettings
+                                            .tournamentThemeEnabled
+                                            .value))
+                                  _themeTile(theme),
+                                if (ProStandings.visibleFor(session))
+                                  _proStandingsTile(),
+                                _textSizeTile(divider: false),
+                              ],
+                            ),
+                          ],
                         ),
-                      // İstatistiklerim: futbolcu profili eşleşmiş kişide
-                      // kendi oyuncu kartı, doğrudan İstatistik sekmesinde.
-                      if (loggedIn &&
-                          (session.playerId ?? '').trim().isNotEmpty)
-                        _row(
-                          icon: Icons.bar_chart_rounded,
-                          label: 'İstatistiklerim',
-                          onTap: () {
-                            final nav = Navigator.of(context);
-                            final ctx = nav.context;
-                            nav.pop(); // çekmeceyi kapat
-                            showPlayerCard(
-                              ctx,
-                              playerKey: session.playerId!.trim(),
-                              initialTab: PlayerCard.statsTab,
-                            );
-                          },
-                        ),
-                      if (Follows.visible(context))
-                        _row(
-                          icon: Icons.star_rounded,
-                          label: 'Takip Listem',
-                          onTap: () {
-                            final nav = Navigator.of(context);
-                            final ctx = nav.context;
-                            nav.pop(); // çekmeceyi kapat
-                            FollowListScreen.open(ctx);
-                          },
-                        ),
-                      if (InviteFriend.visible(session))
-                        _row(
-                          icon: Icons.person_add_alt_1_rounded,
-                          label: 'Arkadaşını Davet Et',
-                          onTap: () {
-                            final nav = Navigator.of(context);
-                            final ctx = nav.context;
-                            nav.pop(); // çekmeceyi kapat
-                            InviteFriend.open(ctx);
-                          },
-                        ),
-                      if (PremiumScreen.visible(session))
-                        _row(
-                          icon: Icons.workspace_premium_rounded,
-                          label: 'Premium',
-                          onTap: () {
-                            final nav = Navigator.of(context);
-                            final ctx = nav.context;
-                            nav.pop(); // çekmeceyi kapat
-                            PremiumScreen.open(ctx);
-                          },
-                        ),
-                      if (theme != null &&
-                          (session.isAdmin ||
-                              AppSettings.tournamentThemeEnabled.value))
-                        _themeTile(theme),
-                      if (ProStandings.visibleFor(session)) _proStandingsTile(),
-                      _textSizeTile(),
+                      ),
                     ],
                   ),
                 ),
@@ -1506,53 +1474,68 @@ class _MenuDrawer extends StatelessWidget {
     );
   }
 
-  /// Yeni menünün liste satırı: vurgu renginde ikon, ad, sağda ok (ya da
-  /// verilen içerik).
-  Widget _row({
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-    Widget? trailing,
-  }) {
-    return Material(
-      type: MaterialType.transparency,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 46),
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          decoration: BoxDecoration(
-            border: Border(
-              bottom: BorderSide(color: Colors.white.withValues(alpha: 0.06)),
+  /// Ana bölüm kutularının altındaki kısa yollar (ikişerli düğmeler); her
+  /// biri kendi görünürlük kuralıyla.
+  List<MenuShortcut> _shortcuts(BuildContext context, TournamentTheme? theme) {
+    final playerId = (session.playerId ?? '').trim();
+    return [
+      // Takımlar: seçili turnuvanın takımları (admin her zaman; diğerleri
+      // ayar açıksa). Basketbol turnuvasında ayrı ekran.
+      if (theme != null &&
+          (session.isAdmin || AppSettings.teamsMenuEnabled.value))
+        MenuShortcut(
+          icon: Icons.groups_rounded,
+          label: 'Takımlar',
+          onTap: _closeThen(context, (ctx) {
+            if (ActiveTournament.isBasketball(theme.leagueId)) {
+              BasketTeamsScreen.open(ctx, theme.leagueId);
+            } else {
+              TournamentTeamsScreen.open(ctx, theme.leagueId);
+            }
+          }),
+        ),
+      // İstatistiklerim: futbolcu profili eşleşmiş kişide kendi oyuncu
+      // kartı, doğrudan İstatistik sekmesinde.
+      if (loggedIn && playerId.isNotEmpty)
+        MenuShortcut(
+          icon: Icons.bar_chart_rounded,
+          label: 'İstatistiklerim',
+          onTap: _closeThen(
+            context,
+            (ctx) => showPlayerCard(
+              ctx,
+              playerKey: playerId,
+              initialTab: PlayerCard.statsTab,
             ),
           ),
-          child: Row(
-            children: [
-              Icon(icon, color: AppAccent.light, size: 20),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-              trailing ??
-                  const Icon(
-                    Icons.chevron_right_rounded,
-                    color: Colors.white38,
-                  ),
-            ],
-          ),
         ),
-      ),
-    );
+      if (Follows.visible(context))
+        MenuShortcut(
+          icon: Icons.star_rounded,
+          label: 'Takip Listem',
+          onTap: _closeThen(context, FollowListScreen.open),
+        ),
+      if (InviteFriend.visible(session))
+        MenuShortcut(
+          icon: Icons.person_add_alt_1_rounded,
+          label: 'Davet Et',
+          onTap: _closeThen(context, InviteFriend.open),
+        ),
+    ];
+  }
+
+  /// Çekmeceyi kapatır, sonra [open]'ı alttaki sayfanın bağlamıyla çağırır
+  /// (çekmecenin bağlamı kapanınca kullanılamaz).
+  VoidCallback _closeThen(
+    BuildContext context,
+    void Function(BuildContext ctx) open,
+  ) {
+    return () {
+      final nav = Navigator.of(context);
+      final ctx = nav.context;
+      nav.pop(); // çekmeceyi kapat
+      open(ctx);
+    };
   }
 
   /// Uygulamanın Instagram hesabı (başlık uygulama kimliğindeyken).
@@ -1732,7 +1715,7 @@ class _MenuDrawer extends StatelessWidget {
     required bool selected,
     required VoidCallback onTap,
   }) {
-    if (v2) return _row(icon: icon, label: label, onTap: onTap);
+    if (v2) return MenuRow(icon: icon, label: label, onTap: onTap);
     return Material(
       color: selected ? Color.lerp(_surface, accent, 0.16) : _surface,
       borderRadius: BorderRadius.circular(14),
@@ -1787,7 +1770,7 @@ class _MenuDrawer extends StatelessWidget {
   Widget _proStandingsTile() {
     return ValueListenableBuilder<bool>(
       valueListenable: ProStandings.shown,
-      builder: (context, on, _) => _row(
+      builder: (context, on, _) => MenuRow(
         icon: Icons.public_rounded,
         label: 'Profesyonel Ligler',
         onTap: () => ProStandings.setShown(!on),
@@ -1802,13 +1785,14 @@ class _MenuDrawer extends StatelessWidget {
 
   /// "Yazı Boyutu": uygulama içi yazı ölçeği (%90–%130); telefonun yazı
   /// ayarından bağımsız.
-  Widget _textSizeTile() {
+  Widget _textSizeTile({bool divider = true}) {
     return ValueListenableBuilder<double>(
       valueListenable: AppTextSize.scale,
-      builder: (context, v, _) => _row(
+      builder: (context, v, _) => MenuRow(
         icon: Icons.format_size_rounded,
         label: 'Yazı Boyutu',
         onTap: () => _pickTextSize(context),
+        divider: divider,
         trailing: Padding(
           padding: const EdgeInsets.only(right: 6),
           child: Text(
@@ -1949,7 +1933,7 @@ class _MenuDrawer extends StatelessWidget {
       builder: (context, on, _) {
         final preview = AppAccent.fromTournament(t.primary, t.secondary);
         if (v2) {
-          return _row(
+          return MenuRow(
             icon: Icons.palette_rounded,
             label: 'Turnuva Teması',
             onTap: () => AppAccent.setEnabled(!on),

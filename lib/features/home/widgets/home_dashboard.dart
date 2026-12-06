@@ -60,6 +60,7 @@ import 'season_strip.dart';
 import 'season_health_card.dart';
 import '../screens/main_navigator.dart';
 import 'overdue_results_banner.dart';
+import 'postponed_matches_card.dart';
 import 'referee_home_card.dart';
 import 'unassigned_referees_banner.dart';
 import 'unscheduled_matches_banner.dart';
@@ -2311,18 +2312,49 @@ class _HomeDashboardState extends State<HomeDashboard> {
             () => openHub(TournamentHubTab.fixture, week: thisWeek),
             [for (final m in thisWeekMatches) _matchRow(d, m, focusTeams)],
           ),
-        for (final w in postponedWeeks)
-          _section(
-            [
-              postponedByWeek[w]!.length > 1
-                  ? 'ERTELENEN MAÇLAR'
-                  : 'ERTELENEN MAÇ',
-              if (w > 0) '$w. HAFTA',
-            ].join(' · '),
-            'Fikstür',
-            () => openHub(TournamentHubTab.fixture, week: w > 0 ? w : null),
-            [for (final m in postponedByWeek[w]!) _matchRow(d, m, focusTeams)],
-          ),
+        // Önceki haftalarda ertelenen maçlar tek kartta: kapalı başlar,
+        // dokununca haftalarına göre açılır.
+        if (_v2 && postponedWeeks.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 14),
+            child: PostponedMatchesCard(
+              key: ValueKey('postponed|${d.seasonId}|$groupFilter'),
+              weeks: [
+                for (final w in postponedWeeks)
+                  PostponedWeek(
+                    week: w,
+                    rows: [
+                      for (final m in postponedByWeek[w]!)
+                        _matchRow(d, m, focusTeams),
+                    ],
+                  ),
+              ],
+              // Fikstür ertelenen maçın ilk haftasıyla açılır.
+              onOpenFixture: () {
+                final week = postponedWeeks.firstWhere(
+                  (w) => w > 0,
+                  orElse: () => 0,
+                );
+                openHub(TournamentHubTab.fixture, week: week > 0 ? week : null);
+              },
+            ),
+          )
+        else
+          for (final w in postponedWeeks)
+            _section(
+              [
+                postponedByWeek[w]!.length > 1
+                    ? 'ERTELENEN MAÇLAR'
+                    : 'ERTELENEN MAÇ',
+                if (w > 0) '$w. HAFTA',
+              ].join(' · '),
+              'Fikstür',
+              () => openHub(TournamentHubTab.fixture, week: w > 0 ? w : null),
+              [
+                for (final m in postponedByWeek[w]!)
+                  _matchRow(d, m, focusTeams),
+              ],
+            ),
         if ((groupFilter != null || d.groups.isNotEmpty) && !_basket)
           _section(
             'PUAN DURUMU',
