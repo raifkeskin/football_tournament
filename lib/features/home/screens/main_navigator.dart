@@ -1796,7 +1796,7 @@ class _MenuDrawer extends StatelessWidget {
     );
   }
 
-  /// "Yazı Boyutu": uygulama içi yazı ölçeği (%90–%130); telefonun yazı
+  /// "Yazı Boyutu": uygulama içi yazı ölçeği (%90–%120); telefonun yazı
   /// ayarından bağımsız.
   Widget _textSizeTile({bool divider = true}) {
     return ValueListenableBuilder<double>(
