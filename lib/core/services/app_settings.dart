@@ -69,6 +69,7 @@ class AppSettings {
   static const _kRosterIdScan = 'roster_id_scan_enabled';
   static const _kGoalClipMp4 = 'goal_clip_mp4_enabled';
   static const _kIdentityMediaLock = 'identity_media_lock_enabled';
+  static const _kIdentityHomeCard = 'identity_home_card_enabled';
   static const _kFollowList = 'follow_list_enabled';
   static const _kTeamsMenu = 'teams_menu_enabled';
   static const _kLoginV2 = 'login_v2_enabled';
@@ -342,6 +343,10 @@ class AppSettings {
   /// Kimliği doğrulanmamış futbolcu: ana sayfa kartı + gol/afişte kimlik
   /// doğrulamaya yönlendirme (premium kapalıyken).
   static final identityMediaLockEnabled = ValueNotifier<bool>(false);
+
+  /// Yalnız ana sayfadaki "Kimliğini doğrula" kartı (kimlik adımı ve
+  /// gol/afiş yönlendirmesi etkilenmez). Kayıt yoksa açık.
+  static final identityHomeCardEnabled = ValueNotifier<bool>(true);
 
   /// Takip Listem: turnuva / takım / futbolcu yıldızla takip herkese açık
   /// mı (admin her zaman görür).
@@ -651,6 +656,8 @@ class AppSettings {
           goalClipMp4Enabled.value = r['value'] == true;
         } else if (r['key'] == _kIdentityMediaLock) {
           identityMediaLockEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kIdentityHomeCard) {
+          identityHomeCardEnabled.value = r['value'] != false;
         } else if (r['key'] == _kFollowList) {
           followListEnabled.value = r['value'] == true;
         } else if (r['key'] == _kLoginV2) {

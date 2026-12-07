@@ -560,7 +560,10 @@ class _HomeIdentityCardState extends State<HomeIdentityCard> {
     return ValueListenableBuilder<Map<String, dynamic>?>(
       valueListenable: MyIdentity.state,
       builder: (context, _, _) {
-        if (!AppSettings.identityMediaLockEnabled.value) {
+        // Kart (doğrula / ibraz onay bekliyor) sunucudan ayrıca kapatılabilir
+        // (identity_home_card_enabled); kimlik adımı ve yönlendirme etkilenmez.
+        if (!AppSettings.identityMediaLockEnabled.value ||
+            !AppSettings.identityHomeCardEnabled.value) {
           return const SizedBox.shrink();
         }
         if (MyIdentity.needsAction) {
