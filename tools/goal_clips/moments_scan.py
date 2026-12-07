@@ -36,6 +36,7 @@ GOAL_GUARD = (-15, 10)     # gol anının 15 sn öncesi / 10 sn sonrası: öneml
 EVENT_PAD = 150            # olaydan (kırmızı kart, penaltı) pencere: uygulama saati ±150 sn
 CHUNK_SEC = 600            # spikersiz taramada parça boyu
 CLIP_SEC = 20
+SAME_EVENT_GAP = 90   # aynı türden iki olay anı bu kadar yakınsa tek pozisyon
 LEAD = 10                  # kesit anın 10 sn öncesinden başlar
 
 CAND_SCHEMA = {
@@ -398,18 +399,35 @@ def scan(match_id, low=None, dry=False):
                         break
             st = max(0, at - LEAD)
             rows.append({
+                '_ev': ev['id'] if ev is not None else None,
                 'match_id': m['id'], 'moment_type': tur, 'team_id': team, 'player_id': player,
                 'minute': _minute(m, at), 'video_id': vid, 'start_sec': int(st),
                 'end_sec': int(st) + CLIP_SEC, 'description': (data.get('aciklama') or '').strip() or None,
                 'confidence': fs.CONFIDENCE.get(data.get('guven') or ''),
                 'status': 'pending', 'source': 'ai'})
-    # Aynı anı iki kez yazma.
+    # Aynı anda iki oyuncuya kırmızı kart (ya da aynı türden yakın iki olay):
+    # 90 sn içindeki aynı türden olay anları tek pozisyondur, hepsi aynı
+    # kesiti kullanır (oyuncu başına bir satır, video aynı).
     rows.sort(key=lambda r: r['start_sec'])
+    for i, r in enumerate(rows):
+        if r['_ev'] is None:
+            continue
+        for p in rows[:i]:
+            if (p['_ev'] is not None and p['moment_type'] == r['moment_type']
+                    and r['start_sec'] - p['start_sec'] < SAME_EVENT_GAP):
+                r['start_sec'], r['end_sec'] = p['start_sec'], p['end_sec']
+                r['minute'] = p['minute']
+                r['description'] = r['description'] or p['description']
+                break
+    # Aynı anı iki kez yazma (farklı olayın satırı kalır: iki ayrı oyuncu).
     uniq = []
     for r in rows:
-        if uniq and r['start_sec'] - uniq[-1]['start_sec'] < 15:
+        if uniq and r['start_sec'] - uniq[-1]['start_sec'] < 15 and not (
+                r['_ev'] is not None and uniq[-1]['_ev'] is not None and r['_ev'] != uniq[-1]['_ev']):
             continue
         uniq.append(r)
+    for r in uniq:
+        r.pop('_ev', None)
     cost = sum(u['cost'] for u in usages)
     if dry:
         return uniq, cost

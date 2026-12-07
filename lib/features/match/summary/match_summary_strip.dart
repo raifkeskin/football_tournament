@@ -36,6 +36,12 @@ class MatchSummaryItem {
   Color? get teamColor => parseHexColor(_s('team_color'));
   Color get momentColor => keyMomentColor(goal.momentColor);
   String get momentIcon => _s('moment_icon');
+  int? get startSec => _i('start_sec');
+
+  /// Aynı pozisyondaki diğer oyuncular (ör. aynı anda iki kırmızı kart):
+  /// şeritte tek kart, adlar yan yana.
+  final List<String> others = [];
+
   int? get runHome => _i('rh');
   int? get runAway => _i('ra');
 
@@ -65,11 +71,29 @@ class MatchSummaryService {
       'match_summary',
       params: {'p_match_id': matchId},
     );
-    final list = [
-      if (raw is List)
-        for (final r in raw)
-          if (r is Map) MatchSummaryItem(Map<String, dynamic>.from(r)),
-    ];
+    final list = <MatchSummaryItem>[];
+    for (final r in raw is List ? raw : const []) {
+      if (r is! Map) continue;
+      final it = MatchSummaryItem(Map<String, dynamic>.from(r));
+      // Aynı kesit (aynı tür, aynı başlangıç) tek kart: diğer oyuncunun adı
+      // ilk karta eklenir.
+      final same = it.isMoment && it.startSec != null
+          ? list
+                .where(
+                  (x) =>
+                      x.isMoment &&
+                      x.startSec == it.startSec &&
+                      x.momentIcon == it.momentIcon,
+                )
+                .firstOrNull
+          : null;
+      if (same != null) {
+        final (_, last) = it.nameParts;
+        same.others.add(last);
+        continue;
+      }
+      list.add(it);
+    }
     _cache[matchId] = list;
     return list;
   }
@@ -348,7 +372,8 @@ class _MatchSummaryStripState extends State<MatchSummaryStrip> {
   Widget _momentCard(int i, MatchSummaryItem it) {
     const w = 66.0, h = 86.0, band = 16.0;
     final c = it.momentColor;
-    final (_, last) = it.nameParts;
+    final (_, own) = it.nameParts;
+    final last = [own, ...it.others].join(' · ');
     return Align(
       alignment: Alignment.bottomCenter,
       child: GestureDetector(
@@ -404,7 +429,9 @@ class _MatchSummaryStripState extends State<MatchSummaryStrip> {
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(
-                        it.goal.momentLabel,
+                        it.others.isEmpty
+                            ? it.goal.momentLabel
+                            : '${it.others.length + 1} × ${it.goal.momentLabel}',
                         maxLines: 1,
                         style: TextStyle(
                           color: c,
