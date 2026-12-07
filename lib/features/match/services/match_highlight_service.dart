@@ -457,6 +457,7 @@ class MatchHighlightService {
     int? minute,
     int? addedMinute,
     String? teamId,
+    bool clearPlayer = false,
   }) async {
     final patch = <String, dynamic>{
       'match_event_id': ?matchEventId,
@@ -469,7 +470,10 @@ class MatchHighlightService {
       'end_sec': ?endSec,
       if (description != null)
         'description': description.trim().isEmpty ? null : description.trim(),
-      'player_id': ?playerId,
+      if (playerId != null)
+        'player_id': playerId
+      else if (clearPlayer)
+        'player_id': null,
       'status': ?status,
       // Sorumlunun dokunduğu kesit (onay, düzeltme, kaldırma) YZ yeniden
       // çalışınca silinmez.

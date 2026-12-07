@@ -13,9 +13,11 @@ import '../../core/services/app_settings.dart';
 import '../../core/services/service_locator.dart';
 import '../../core/services/active_tournament.dart';
 import '../../core/widgets/admin_form.dart';
+import '../../core/utils/friendly_error.dart';
 import '../../core/widgets/admin_page.dart';
 import '../../core/utils/team_name.dart';
 import '../../core/widgets/app_name_band.dart';
+import '../match/moments/key_moment_widgets.dart';
 import '../match/widgets/match_highlights_section.dart';
 import '../match/widgets/match_schedule_dialog.dart';
 import '../referees/match_referee_picker.dart';
@@ -1076,6 +1078,59 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       ),
     );
     _loadMatches();
+  }
+
+  Future<void> _keyMoments(Map row) async {
+    final m = await _model('${row['id']}');
+    if (m == null || !mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => KeyMomentReviewPage(
+          match: m,
+          homeName: '${row['home'] ?? ''}',
+          awayName: '${row['away'] ?? ''}',
+        ),
+      ),
+    );
+    _loadMatches();
+  }
+
+  /// Kesitler kontrol edildi: bilgisayardaki tam yayın (bekleyen MP4
+  /// kalmadıysa) ertesi gün 18:00'i beklemeden silinir.
+  Future<void> _markChecked(Map row) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final waiting = _n(row, 'clips_pending') + _n(row, 'km_pending');
+    if (waiting > 0) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            'Önce onay bekleyen $waiting kesit / anı onaylayın ya da silin.',
+          ),
+        ),
+      );
+      return;
+    }
+    final ok = await showAdminConfirmDialog(
+      context: context,
+      title: 'Kesitler Kontrol Edildi',
+      message:
+          'Gol kesitleri ve önemli anlar kontrol edildi mi? Bilgisayardaki '
+          'maç yayını kaydı silinecek. Sonrasında kesit kaydırma ya da yeni '
+          'kesit eklemede video yeniden hazırlanamaz.',
+      confirmLabel: 'Kontrol Ettim',
+      destructive: false,
+      icon: Icons.task_alt_rounded,
+      cancelLabel: 'Vazgeç',
+    );
+    if (!ok || !mounted) return;
+    try {
+      await _sb.rpc('clips_mark_checked', params: {'p_match_id': row['id']});
+      _loadMatches();
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('Kaydedilemedi: ${friendlyErrorText(e)}')),
+      );
+    }
   }
 
   Future<void> _poster(Map row) async {
@@ -2940,6 +2995,11 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     final moments = _n(m, 'moments');
     final videos = _n(m, 'videos');
     final clips = _n(m, 'clips');
+    final clipsPending = _n(m, 'clips_pending');
+    final km = _n(m, 'km');
+    final kmPending = _n(m, 'km_pending');
+    final showMoments = m['moments_on'] == true || km + kmPending > 0;
+    final checked = m['clips_checked'] == true;
     final clip = m['clip_status'] as String?;
     final news = m['result_news'] as String?;
     final motm = m['motm'] == true;
@@ -2949,6 +3009,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
         pa &&
         moments > 0 &&
         (clips > 0 || !hasStream) &&
+        kmPending == 0 &&
         news == 'published' &&
         motm;
     if (done && !_expanded.contains(id)) {
@@ -3057,8 +3118,35 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                   : 'warn',
               () => _clips(m),
             ),
+            if (showMoments)
+              tile(
+                'Önemli anlar',
+                kmPending > 0
+                    ? '$kmPending onay bekliyor'
+                    : km > 0
+                    ? '$km an'
+                    : 'Yok',
+                kmPending > 0
+                    ? 'warn'
+                    : km > 0
+                    ? 'ok'
+                    : 'none',
+                () => _keyMoments(m),
+              ),
           ],
         ),
+        if (hasStream && (clips > 0 || km > 0))
+          _row(
+            checked ? 'ok' : 'warn',
+            checked
+                ? 'Kesitler kontrol edildi'
+                : clipsPending + kmPending > 0
+                ? 'Kesitler kontrol bekliyor · ${clipsPending + kmPending} onaysız'
+                : 'Kesitler kontrol bekliyor',
+            trailing: checked
+                ? null
+                : _link('Kontrol Ettim', () => _markChecked(m)),
+          ),
         const SizedBox(height: 6),
         _row(
           news == 'published'
