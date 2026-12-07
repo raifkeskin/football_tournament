@@ -450,7 +450,7 @@ _FULL_THIS_RUN = []
 
 
 def source_for(c):
-    """Kesitin kaynağı: indirilmiş 1080p tam yayın. Maç başına YouTube'a tek
+    """Kesitin kaynağı: indirilmiş tam yayın. Maç başına YouTube'a tek
     gidiş: hiç inmemiş (sunucunun bulduğu) yeni maçın yayını bir kez bütün
     iner; inmiş ve silinmişse ya da maç eskiyse bir daha gidilmez."""
     vid = c.get('video_id')
