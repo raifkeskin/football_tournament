@@ -30,6 +30,9 @@ import '../../../core/services/app_accent.dart';
 import '../../../core/services/active_tournament.dart';
 import '../../../core/services/menu_v2.dart';
 import '../screens/main_navigator.dart';
+import '../../match/summary/match_summary_strip.dart';
+import '../../week_goals/week_goals_service.dart';
+import '../../week_goals/week_goals_strip.dart';
 
 /// Ana sayfada "Bu hafta sen": giriş yapan futbolcunun son maçı (son 7 gün,
 /// bu turnuvada) için kart. Üstte gol/asist manşeti (yoksa doğrudan maç
@@ -1003,10 +1006,17 @@ class _MyWeekCardState extends State<MyWeekCard> {
               : goals > 0
               ? 'GOLLER'
               : 'ASİSTLER',
-          _sections(
-            withClips,
-            (w) => SizedBox(height: 86, child: _clipsPage(w.clips)),
-          ),
+          _sections(withClips, (w) {
+            // Haftanın Golleri kartı (maç özetinden); hazır değilse eski
+            // küçük video kutuları.
+            final cards = _clipCards(w);
+            return SizedBox(
+              height: cards == null ? 86 : WeekGoalCard.height,
+              child: cards == null
+                  ? _clipsPage(w.clips)
+                  : _goalCardsPage(cards),
+            );
+          }),
         ),
       if (withPhotos.isNotEmpty)
         (
@@ -3647,6 +3657,61 @@ class _MyWeekCardState extends State<MyWeekCard> {
           ),
         ),
       ],
+    );
+  }
+
+  /// Maç özetindeki (match_summary) kartlar, videosuyla eşleşerek: hepsi
+  /// eşleşmezse null (eski görünüm). Özet bir kez istenir.
+  final Set<String> _summaryAsked = {};
+
+  List<(WeekGoal, _Goal)>? _clipCards(_Week w) {
+    final items = MatchSummaryService.cached(w.id);
+    if (items == null) {
+      if (_summaryAsked.add(w.id)) {
+        MatchSummaryService.fetch(w.id)
+            .then((_) {
+              if (mounted) setState(() {});
+            })
+            .catchError((_) {});
+      }
+      return null;
+    }
+    final byUrl = <String, WeekGoal>{
+      for (final it in items) ...{
+        if ('${it.raw['clip_url'] ?? ''}'.isNotEmpty)
+          '${it.raw['clip_url']}': it.goal,
+        if ('${it.raw['story_url'] ?? ''}'.isNotEmpty)
+          '${it.raw['story_url']}': it.goal,
+      },
+    };
+    final out = <(WeekGoal, _Goal)>[];
+    for (final g in w.clips) {
+      final wg = byUrl[g.clipUrl ?? ''] ?? byUrl[g.storyUrl ?? ''];
+      if (wg == null) return null;
+      out.add((wg, g));
+    }
+    return out;
+  }
+
+  Widget _goalCardsPage(List<(WeekGoal, _Goal)> cards) {
+    final goals = [for (final c in cards) c.$1];
+    return ListView.separated(
+      scrollDirection: Axis.horizontal,
+      itemCount: cards.length,
+      separatorBuilder: (_, _) => const SizedBox(width: 8),
+      itemBuilder: (_, i) {
+        final g = cards[i].$2;
+        return WeekGoalCard(
+          goals: goals,
+          index: i,
+          badge: g.save
+              ? 'KURTARIŞ'
+              : g.assist
+              ? 'ASİST'
+              : null,
+          badgeColor: g.save ? _sky : _green,
+        );
+      },
     );
   }
 

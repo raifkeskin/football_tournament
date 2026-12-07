@@ -97,29 +97,55 @@ class _WeekGoalsStripState extends State<WeekGoalsStrip> {
             onTap: () => openGoalStories(context, goals: goals),
           ),
           SizedBox(
-            height: _h,
+            height: WeekGoalCard.height,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: goals.length,
               separatorBuilder: (_, _) => const SizedBox(width: 8),
-              itemBuilder: (_, i) => _card(goals, i),
+              itemBuilder: (_, i) => WeekGoalCard(
+                goals: goals,
+                index: i,
+                fresh: !_seen.contains(goals[i].id),
+              ),
             ),
           ),
         ],
       ),
     );
   }
+}
+
+/// Haftanın Golleri kartı (tasarım B): ana sayfa şeridinde ve Sana Özel
+/// kartının video sekmesinde aynı görünüm. Dokununca hikâye akışı [goals]
+/// listesiyle [index]'ten açılır. [badge] (ör. ASİST, KURTARIŞ) dakikanın
+/// altında renkli etiket.
+class WeekGoalCard extends StatelessWidget {
+  const WeekGoalCard({
+    super.key,
+    required this.goals,
+    required this.index,
+    this.fresh = false,
+    this.badge,
+    this.badgeColor,
+  });
+
+  final List<WeekGoal> goals;
+  final int index;
+  final bool fresh;
+  final String? badge;
+  final Color? badgeColor;
 
   static const _w = 104.0;
-  static const _h = 150.0;
+  static const height = 150.0;
   static const _cardBg = Color(0xFF121A2B);
 
   /// Tasarım B (2026-12-05): koyu kart, üstte takımın iki renginde şerit
   /// (izlenmemişte kalın ve parlak, izlenmişte ince ve soluk), oyuncunun
   /// arkasında takım renginde ışık, dakika sol üstte koyu rozette (sarı).
-  Widget _card(List<WeekGoal> goals, int i) {
+  @override
+  Widget build(BuildContext context) {
+    final i = index;
     final g = goals[i];
-    final fresh = !_seen.contains(g.id);
     final pal = TeamPalette.of(g.teamColor, g.teamColor2);
     final (first, last) = g.nameParts;
     final home = g.scorerIsHome;
@@ -192,6 +218,10 @@ class _WeekGoalsStripState extends State<WeekGoalsStrip> {
                       ),
                     ),
                   if (tag != null) ...[const SizedBox(height: 2), _tag(tag)],
+                  if (badge != null) ...[
+                    const SizedBox(height: 2),
+                    _tag(badge!, color: badgeColor),
+                  ],
                 ],
               ),
             ),
@@ -349,17 +379,17 @@ class _WeekGoalsStripState extends State<WeekGoalsStrip> {
     ),
   );
 
-  Widget _tag(String text) => Container(
+  Widget _tag(String text, {Color? color}) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
     decoration: BoxDecoration(
-      color: Colors.black45,
+      color: color ?? Colors.black45,
       borderRadius: BorderRadius.circular(5),
-      border: Border.all(color: Colors.white38),
+      border: Border.all(color: color ?? Colors.white38),
     ),
     child: Text(
       text,
-      style: const TextStyle(
-        color: Colors.white,
+      style: TextStyle(
+        color: color == null ? Colors.white : const Color(0xFF0A1020),
         fontWeight: FontWeight.w800,
         fontSize: 9.5,
       ),
