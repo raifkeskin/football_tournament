@@ -1028,7 +1028,31 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
       labelBuilder: _goalLabel,
       emptyText: 'Maç detayında gol kaydı yok.',
     );
-    if (picked == null) return;
+    if (picked == null || !mounted) return;
+    // Aynı gol başka bir kesite bağlıysa uyar (iki kesit aynı skoru gösterir).
+    final other = _items
+        .where(
+          (x) =>
+              x.id != h.id &&
+              x.matchEventId == picked.id &&
+              x.status != 'rejected',
+        )
+        .firstOrNull;
+    if (other != null) {
+      final go = await showAdminConfirmDialog(
+        context: context,
+        title: 'Bu Gol Başka Kesitte',
+        message:
+            '${_goalLabel(picked)} başka bir kesite de bağlı '
+            '(${_clock(other.startSec)}). İkisi de aynı golü gösterecek. '
+            'Yine de bağlansın mı?',
+        confirmLabel: 'Yine De Bağla',
+        destructive: false,
+        icon: Icons.warning_amber_rounded,
+        cancelLabel: 'Vazgeç',
+      );
+      if (!go || !mounted) return;
+    }
     await _update(
       h,
       matchEventId: picked.id,
@@ -1041,6 +1065,8 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
                 : widget.match.homeTeamId)
           : picked.teamId,
       playerId: picked.playerId,
+      // Golü atan girilmemişse kesitteki eski ad kalmasın.
+      clearPlayer: picked.playerId == null,
     );
     try {
       final scores = await MatchHighlightService.goalScores(
@@ -1305,6 +1331,7 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
     int? minute,
     int? addedMinute,
     String? teamId,
+    bool clearPlayer = false,
   }) async {
     setState(() => _busy.add(h.id));
     try {
@@ -1319,12 +1346,13 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
         minute: minute,
         addedMinute: addedMinute,
         teamId: teamId,
+        clearPlayer: clearPlayer,
       );
       if (!mounted) return;
       setState(() {
         _items = MatchHighlightService.cached(widget.match.id) ?? _items;
       });
-      if (playerId != null) _loadScorers();
+      if (playerId != null || clearPlayer) _loadScorers();
       // Süre değiştiyse yeni aralık hemen izlensin.
       if ((startSec != null || endSec != null) && status == null) {
         final updated = _items.where((x) => x.id == h.id).firstOrNull;

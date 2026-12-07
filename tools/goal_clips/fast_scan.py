@@ -1052,7 +1052,15 @@ def finish():
             if age > 3 * 24 * 3600:
                 shutil.rmtree(d, ignore_errors=True)
             continue
-        if time.time() < _keep_until(meta):
+        # Sorumlu Yönetim Paneli'nde "Kontrol Ettim" dediyse (match_highlight_jobs.
+        # checked_at) bekleme yok: hazırlanacak MP4 kalmadıysa hemen silinir.
+        try:
+            checked = g.psql(
+                "select exists (select 1 from public.match_highlight_jobs "
+                f"where match_id = {g.q(meta.get('match_id'))} and checked_at is not null)") == 't'
+        except Exception:
+            checked = False
+        if not checked and time.time() < _keep_until(meta):
             continue  # maçtan sonraki gün (ayar) 18:00'e kadar yerelde kalır
         try:
             left = int(g.psql(
@@ -1066,14 +1074,17 @@ def finish():
         # 2 gün bekler; onaylananlar bu sürede yerelden hazırlanır.
         pending = int(g.psql("select count(*) from public.match_highlights where kind = 'goal' "
                              f"and video_id = {g.q(vid)} and status = 'pending'") or 0)
-        if left or (pending and time.time() - meta.get('finished', 0) < KEEP_DRIVE_SEC):
+        if left or (not checked and pending
+                    and time.time() - meta.get('finished', 0) < KEEP_DRIVE_SEC):
             continue
         # Önemli an MP4'ü hazırlanmayı bekliyorsa (onaylı ya da 24 saatlik
         # onay süresindeki an) yayın kalır.
         try:
+            # Kontrol edildiyse onay bekleyen an beklenmez (yalnız onaylılar).
+            states = "('approved')" if checked else "('approved', 'pending')"
             moments_left = int(g.psql(
                 "select count(*) from public.key_moments "
-                f"where video_id = {g.q(vid)} and status in ('approved', 'pending') "
+                f"where video_id = {g.q(vid)} and status in {states} "
                 f"and clip_url is null and clip_tries < {g.MAX_TRIES}") or 0)
         except Exception:
             continue
@@ -1090,11 +1101,13 @@ def finish():
                 "and h.status <> 'rejected')") or 0)
         except Exception:
             continue
-        keep = missing > 0 and time.time() - meta.get('finished', 0) < KEEP_DRIVE_SEC
+        keep = not checked and missing > 0 and time.time() - meta.get('finished', 0) < KEEP_DRIVE_SEC
         if keep:
             # Yerelde kalır (Drive'a taşınmaz): elle eklenen kesit buradan kesilir.
             continue
         shutil.rmtree(d, ignore_errors=True)
+        if checked:
+            g.log(f'tam yayın silindi (kesitler kontrol edildi) {vid}')
     _clean_drive()
 
 
