@@ -1034,7 +1034,12 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
       matchEventId: picked.id,
       minute: picked.minute,
       addedMinute: picked.addedMinute,
-      teamId: picked.teamId,
+      // Kendi kalesine golde kesit golü kazanan takıma aittir.
+      teamId: picked.ownGoal
+          ? (picked.teamId == widget.match.homeTeamId
+                ? widget.match.awayTeamId
+                : widget.match.homeTeamId)
+          : picked.teamId,
       playerId: picked.playerId,
     );
     try {

@@ -461,7 +461,9 @@ class MatchHighlightService {
     final patch = <String, dynamic>{
       'match_event_id': ?matchEventId,
       'minute': ?minute,
-      'added_minute': ?addedMinute,
+      // 0 = uzatma yok → null (sütun 1-30 kabul eder).
+      if (addedMinute != null)
+        'added_minute': addedMinute > 0 ? addedMinute : null,
       'team_id': ?teamId,
       'start_sec': ?startSec,
       'end_sec': ?endSec,
