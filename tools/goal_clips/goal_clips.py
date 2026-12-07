@@ -979,7 +979,7 @@ def fail_alert(c, name, msg):
 MOMENTS = """
 select coalesce(json_agg(x), '[]') from (
   select k.id, k.match_id, k.video_id, k.start_sec as start, k.minute, k.clip_tries as tries,
-         m.league_id, k.moment_type
+         m.league_id, k.moment_type, k.clip_error as err
     from public.key_moments k
     join public.matches m on m.id = k.match_id
    where ((k.status = 'approved' and k.created_at > now() - interval '21 days')
@@ -987,7 +987,10 @@ select coalesce(json_agg(x), '[]') from (
           -- (onaylanınca hemen görünür); 24 saatte onaylanmazsa silinir ve
           -- bir daha işlenmez.
           or (k.status = 'pending' and k.created_at > now() - interval '24 hours'))
-     and k.clip_url is null and k.clip_tries < {tries}
+     -- Düzenlenen an (clip_error 'yeniden…'): eski video yenisi hazırlanana
+     -- kadar yayında kalır.
+     and (k.clip_url is null or k.clip_error like 'yeniden%')
+     and k.clip_tries < {tries}
      and k.video_id !~ '^http'
    order by (k.status = 'approved') desc, k.created_at desc
    limit 20) x
@@ -1018,7 +1021,7 @@ def delete_clips(urls):
     mark = '/object/public/clips/'
     # Yalnız önemli an dosyaları: bir an gol videosunu gösterebilir
     # (goals/...); o dosya golde kullanılıyor, silinmez.
-    keys = [k for k in (u.split(mark, 1)[1] for u in urls if u and mark in u)
+    keys = [k for k in (u.split(mark, 1)[1].split('?', 1)[0] for u in urls if u and mark in u)
             if k.startswith('moments/')]
     if not keys:
         return
@@ -1076,13 +1079,17 @@ def moment_clips(limit=4):
     for c in items:
         c['plain'] = True
         apply_style(c)
+        # Düzenleme sonrası yeniden: eski video yenisi hazır olana kadar kalır.
+        again = (c.get('err') or '').startswith('yeniden')
         name = f"{c.get('minute') or '?'}' önemli an ({c.get('moment_type')})"
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 wide, story = make(c, tmp, zoom=1.0)
                 key = f"moments/{c['match_id']}/{c['id']}"
-                wide_url = upload(wide, f'{key}.mp4')
-                story_url = upload(story, f'{key}_story.mp4')
+                # Aynı adla üzerine yazılır; ?v= önbellekteki eski videoyu atlatır.
+                ver = f'?v={int(time.time())}'
+                wide_url = upload(wide, f'{key}.mp4') + ver
+                story_url = upload(story, f'{key}_story.mp4') + ver
             psql(f"update public.key_moments set clip_url = {q(wide_url)}, story_url = {q(story_url)}, "
                  f"clip_error = null where id = {q(c['id'])}")
             log('önemli an hazır:', name, f"[maç {c['match_id'][:8]}]")
@@ -1090,13 +1097,17 @@ def moment_clips(limit=4):
             continue
         except KaynakYok as e:
             log('önemli an atlandı:', name, str(e))
-            psql(f"update public.key_moments set clip_tries = {MAX_TRIES}, clip_error = {q(str(e))} "
-                 f"where id = {q(c['id'])}")
+            # Düzenlenmiş anda eski video kalır (yalnız bant güncellenemedi).
+            psql(f"update public.key_moments set clip_tries = {MAX_TRIES}, clip_error = "
+                 f"{q(('bant güncellenemedi: ' if again else '') + str(e))} where id = {q(c['id'])}")
+            if again:
+                notify_admins(f"⚠️ Önemli an ({name}) düzenlendi ama video yeniden hazırlanamadı "
+                              f"(yayın kaydı yok). Eski video yayında kaldı.")
         except Exception as e:
             msg = str(e)[-300:]
             log('önemli an HATA:', name, msg)
-            psql(f"update public.key_moments set clip_tries = clip_tries + 1, clip_error = {q(msg)} "
-                 f"where id = {q(c['id'])}")
+            psql(f"update public.key_moments set clip_tries = clip_tries + 1, clip_error = "
+                 f"{q(('yeniden: ' if again else '') + msg)} where id = {q(c['id'])}")
 
 
 def finish_streams():
