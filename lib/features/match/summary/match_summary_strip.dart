@@ -10,6 +10,7 @@ import '../moments/key_moment_service.dart';
 import '../moments/key_moment_widgets.dart';
 import '../models/match.dart';
 import '../services/match_highlight_service.dart';
+import '../../../core/widgets/dashed_border.dart';
 
 /// Maç Özeti şeridinin bir klibi (gol ya da onaylı önemli an).
 class MatchSummaryItem {
@@ -169,6 +170,7 @@ class _MatchSummaryStripState extends State<MatchSummaryStrip> {
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (context, i) {
           final it = _items[i];
+          if (it.isMoment) return _momentCard(i, it);
           final bg = _teamBg(it);
           final (first, last) = it.nameParts;
           final bandColor = it.isMoment ? it.momentColor : Colors.white;
@@ -337,6 +339,103 @@ class _MatchSummaryStripState extends State<MatchSummaryStrip> {
             ),
           );
         },
+      ),
+    );
+  }
+
+  /// Önemli an kartı: golden küçük (66x86, alta yaslı) ve kesik çerçeveli;
+  /// ilk bakışta gol kartından ayrılır, zaman sırası korunur.
+  Widget _momentCard(int i, MatchSummaryItem it) {
+    const w = 66.0, h = 86.0, band = 16.0;
+    final c = it.momentColor;
+    final (_, last) = it.nameParts;
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: GestureDetector(
+        onTap: () => _open(i),
+        child: DashedBorder(
+          color: c,
+          radius: 10,
+          strokeWidth: 1.3,
+          child: Container(
+            width: w,
+            height: h,
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: const Color(0xFF111A2E),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Stack(
+              children: [
+                Positioned(
+                  left: 6,
+                  right: 6,
+                  top: 16,
+                  bottom: band + 14,
+                  child: _face(it, size: 44),
+                ),
+                Positioned(
+                  left: 4,
+                  right: 4,
+                  bottom: band + 1,
+                  child: Text(
+                    last,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 10.5,
+                      height: 1.1,
+                      fontWeight: FontWeight.w800,
+                      shadows: [Shadow(blurRadius: 4)],
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: band,
+                  child: Container(
+                    color: c.withValues(alpha: 0.22),
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.symmetric(horizontal: 3),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        it.goal.momentLabel,
+                        maxLines: 1,
+                        style: TextStyle(
+                          color: c,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 5,
+                  top: 3,
+                  child: Text(
+                    it.goal.minuteText,
+                    style: TextStyle(
+                      color: c,
+                      fontWeight: FontWeight.w900,
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
+                Positioned(
+                  right: 4,
+                  top: 4,
+                  child: KeyMomentIcon(icon: it.momentIcon, color: c, size: 13),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

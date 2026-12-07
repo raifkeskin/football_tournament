@@ -35,6 +35,7 @@ import 'esame_edit_screen.dart';
 import '../models/match_media.dart';
 import '../../team/models/team.dart';
 import '../../../core/utils/team_name.dart';
+import '../../../core/widgets/dashed_border.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../../core/services/app_session.dart';
 import '../../../core/services/photo_save.dart';
@@ -82,7 +83,6 @@ import '../widgets/match_highlights_section.dart';
 import '../moments/key_moment_service.dart';
 import '../moments/key_moment_widgets.dart';
 import '../summary/match_summary_strip.dart';
-import '../../../core/utils/string_utils.dart';
 import '../../videos/video_sections.dart';
 import '../../videos/videos.dart';
 import '../../media_credits/media_credit.dart';
@@ -7506,7 +7506,7 @@ class _DetailTabView extends StatelessWidget {
                   : type == 'penalty_missed'
                   ? 'Penaltı kaçtı'
                   : type == 'key_moment' && keyMoment != null
-                  ? keyMoment.typeLabel.trUpper
+                  ? keyMoment.typeLabel
                   : null,
               subInName: type == 'substitution' ? subIn : '',
               teamId: sideTeamId,
@@ -8263,6 +8263,88 @@ class _DetailEventTile extends StatelessWidget {
     );
   }
 
+  /// Önemli an satırı: takım tarafında, sütunu kaplayan alçak rozet (gol
+  /// kartından alçak ve farklı): dış kenarda oynat, adın yanında tür ikonu,
+  /// altında küçük tür yazısı.
+  Widget _momentPill({required bool home, required Widget icon}) {
+    final km = moment!;
+    final c = keyMomentColor(km.typeColor);
+    final play = Builder(
+      builder: (context) => Material(
+        color: c.withValues(alpha: 0.18),
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: () => playKeyMoment(context, km),
+          child: SizedBox(
+            width: 28,
+            height: 28,
+            child: Icon(Icons.play_arrow_rounded, size: 19, color: c),
+          ),
+        ),
+      ),
+    );
+    final align = home ? CrossAxisAlignment.end : CrossAxisAlignment.start;
+    final name = Flexible(
+      child: Text(
+        title.isEmpty ? '-' : title,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        textAlign: home ? TextAlign.right : TextAlign.left,
+        style: const TextStyle(
+          fontSize: 12,
+          height: 1.15,
+          fontWeight: FontWeight.w600,
+          color: Color(0xFFE2E8F0),
+        ),
+      ),
+    );
+    final texts = Expanded(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: align,
+        children: [
+          Row(
+            mainAxisAlignment: home
+                ? MainAxisAlignment.end
+                : MainAxisAlignment.start,
+            children: home
+                ? [name, const SizedBox(width: 4), icon]
+                : [icon, const SizedBox(width: 4), name],
+          ),
+          Text(
+            (subtitle ?? km.typeLabel).trim(),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 9.5,
+              height: 1.15,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.3,
+              color: c,
+            ),
+          ),
+        ],
+      ),
+    );
+    return Container(
+      height: 38,
+      padding: home
+          ? const EdgeInsets.fromLTRB(4, 0, 10, 0)
+          : const EdgeInsets.fromLTRB(10, 0, 4, 0),
+      decoration: BoxDecoration(
+        color: const Color(0xFF0F172A),
+        borderRadius: BorderRadius.circular(19),
+        border: Border.all(color: c.withValues(alpha: 0.45)),
+      ),
+      child: Row(
+        children: home
+            ? [play, const SizedBox(width: 6), texts]
+            : [texts, const SizedBox(width: 6), play],
+      ),
+    );
+  }
+
   /// Gol satırı kart olur: dış kenarında tüm yüksekliği kaplayan oynat şeridi.
   Widget _clipCard({required bool home, required Widget content}) {
     final strip = _clipStrip();
@@ -8430,7 +8512,9 @@ class _DetailEventTile extends StatelessWidget {
                 children: [
                   Expanded(
                     child: isHome
-                        ? (clip != null || moment != null
+                        ? (momentRow
+                              ? _momentPill(home: true, icon: icon)
+                              : clip != null || moment != null
                               ? _clipCard(
                                   home: true,
                                   content: Row(
@@ -8486,7 +8570,9 @@ class _DetailEventTile extends StatelessWidget {
                   Expanded(
                     child: isHome
                         ? const SizedBox.shrink()
-                        : (clip != null || moment != null
+                        : (momentRow
+                              ? _momentPill(home: false, icon: icon)
+                              : clip != null || moment != null
                               ? _clipCard(
                                   home: false,
                                   content: Row(
@@ -8725,6 +8811,40 @@ class _DetailEventTile extends StatelessWidget {
   /// Ortadaki dakika rozeti; maçın adamında dakika yerine yıldız. Gol
   /// dakikası yeşil zeminde beyaz, diğer olaylar beyaz zeminde koyu yazı.
   Widget _minuteBadge(String min) {
+    if (momentRow) {
+      // Önemli an: kesik çizgili halka (gol rozetiyle karışmasın).
+      final c = keyMomentColor(moment!.typeColor);
+      return DashedBorder(
+        color: c,
+        radius: 13,
+        strokeWidth: 1.4,
+        dash: 3,
+        gap: 2.5,
+        child: Container(
+          constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
+          padding: const EdgeInsets.symmetric(horizontal: 3),
+          decoration: const BoxDecoration(
+            color: Color(0xFF0F172A),
+            shape: BoxShape.rectangle,
+            borderRadius: BorderRadius.all(Radius.circular(13)),
+          ),
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: Text(
+              min,
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: 10,
+                fontWeight: FontWeight.w800,
+                color: c,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final goal = type == 'goal';
     final fg = goal ? Colors.white : const Color(0xFF0F172A);
     // Sabit boy: 2 haneli dakika sığar, satır genişliğine yayılmaz;
