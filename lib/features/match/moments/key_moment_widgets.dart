@@ -968,7 +968,7 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
                     const Padding(
                       padding: EdgeInsets.only(top: 2),
                       child: Text(
-                        'Kaydedince MP4 yeni kesitle yeniden hazırlanır.',
+                        'Kaydedince video yeniden hazırlanır; o zamana kadar eskisi görünür.',
                         style: TextStyle(color: Colors.white54, fontSize: 12),
                       ),
                     ),

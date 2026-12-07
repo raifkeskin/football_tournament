@@ -324,12 +324,15 @@ class KeyMomentService {
       'start_sec': (m.startSec + shift).clamp(0, 1 << 20),
       'end_sec': (m.endSec + shift).clamp(0, 1 << 20),
     },
-    // Videonun bandında dakika yazar: dakika değişince de yeniden hazırlanır.
-    if (shift != 0 || minute != null) ...{
-      'clip_url': null,
-      'story_url': null,
+    // Kesit, dakika, tür ya da oyuncu değişince video yeniden hazırlanır;
+    // eski video yenisi hazır olana kadar yayında kalır ('yeniden' işareti).
+    if (shift != 0 ||
+        minute != null ||
+        type != m.type ||
+        teamId != m.teamId ||
+        playerId != m.playerId) ...{
       'clip_tries': 0,
-      'clip_error': null,
+      'clip_error': 'yeniden',
     },
   });
 }
