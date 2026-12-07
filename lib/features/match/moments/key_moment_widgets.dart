@@ -418,6 +418,10 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
   bool _loading = true;
   final Set<String> _busy = {};
 
+  /// Yayın kaydı bilgisayardan silindi: video yeniden hazırlanamaz;
+  /// düzenleme kapalı, yalnız yayından kaldırma (Sil).
+  bool _locked = false;
+
   @override
   void initState() {
     super.initState();
@@ -439,6 +443,11 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
   }
 
   Future<void> _refresh() async {
+    MatchHighlightService.job(widget.match.id)
+        .then((j) {
+          if (mounted) setState(() => _locked = j?.sourceGone ?? false);
+        })
+        .catchError((_) {});
     try {
       final l = await KeyMomentService.fetch(widget.match.id, force: true);
       if (mounted) setState(() => _items = l);
@@ -1077,8 +1086,8 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
               KeyMomentBadge(moment: m),
               const SizedBox(width: 8),
               InkWell(
-                onTap: busy ? null : () => _edit(m),
-                child: _typeTag(m, dropdown: true, detail: true),
+                onTap: busy || _locked ? null : () => _edit(m),
+                child: _typeTag(m, dropdown: !_locked, detail: true),
               ),
               const SizedBox(width: 8),
               Text(
@@ -1113,7 +1122,7 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
             borderRadius: BorderRadius.circular(9),
             child: InkWell(
               borderRadius: BorderRadius.circular(9),
-              onTap: busy ? null : () => _edit(m),
+              onTap: busy || _locked ? null : () => _edit(m),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
@@ -1142,11 +1151,12 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
                         ),
                       ),
                     ),
-                    const Icon(
-                      Icons.chevron_right_rounded,
-                      color: Colors.white38,
-                      size: 18,
-                    ),
+                    if (!_locked)
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        color: Colors.white38,
+                        size: 18,
+                      ),
                   ],
                 ),
               ),
@@ -1154,7 +1164,7 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
           ),
           const SizedBox(height: 6),
           InkWell(
-            onTap: busy ? null : () => _editDescription(m),
+            onTap: busy || _locked ? null : () => _editDescription(m),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Text(
@@ -1184,8 +1194,17 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
             runSpacing: 6,
             children: [
               btn('İzle', () => playKeyMoment(context, m)),
-              btn('Düzenle', () => _edit(m)),
-              if (m.isPending) ...[
+              if (_locked)
+                btn(
+                  m.isPending ? 'Sil' : 'Yayından Kaldır',
+                  () => _reject(m),
+                  color: const Color(0xFFF87171),
+                )
+              else
+                btn('Düzenle', () => _edit(m)),
+              if (_locked)
+                ...[]
+              else if (m.isPending) ...[
                 btn('Sil', () => _reject(m), color: const Color(0xFFF87171)),
                 btn(
                   'Onayla',
@@ -1233,6 +1252,15 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
                 ),
               )
             else ...[
+              if (_locked)
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 10),
+                  child: Text(
+                    'Maçın yayın kaydı bilgisayardan silindi: anlar artık '
+                    'düzenlenemez, yalnız yayından kaldırılabilir.',
+                    style: TextStyle(color: kAdminAmber, fontSize: 12.5),
+                  ),
+                ),
               if (pending.isNotEmpty)
                 AdminFormSection(
                   title: 'Onay bekleyen (${pending.length})',

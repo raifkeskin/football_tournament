@@ -128,7 +128,12 @@ class MatchHighlightJob {
   final int? kickoffSec;
   final int? secondHalfSec;
 
+  /// Bilgisayardaki tam yayın silindi: video yeniden hazırlanamaz,
+  /// kesitler düzenlenemez (yalnız yayından kaldırılır).
+  final bool sourceGone;
+
   const MatchHighlightJob({
+    this.sourceGone = false,
     required this.status,
     this.mode,
     this.found,
@@ -215,12 +220,13 @@ class MatchHighlightService {
         .select(
           'status, mode, found, missing, needs_review, error, started_at, '
           'cost_usd, kickoff_sec, '
-          'second_half_sec',
+          'second_half_sec, stream_deleted_at',
         )
         .eq('match_id', matchId)
         .maybeSingle();
     if (r == null) return null;
     return MatchHighlightJob(
+      sourceGone: r['stream_deleted_at'] != null,
       status: (r['status'] ?? '').toString(),
       mode: r['mode']?.toString(),
       found: r['found'] is num ? (r['found'] as num).toInt() : null,
