@@ -3052,20 +3052,31 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
+                // Tek satır: yazı büyükse (%120) sığacak kadar küçülür.
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 3),
-                Text(
-                  sub,
-                  style: TextStyle(
-                    color: fg,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    sub,
+                    maxLines: 1,
+                    style: TextStyle(
+                      color: fg,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ],
@@ -3074,6 +3085,18 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
         ),
       );
     }
+
+    Widget row(List<Widget> items) => IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0) const SizedBox(width: 8),
+            Expanded(child: items[i]),
+          ],
+        ],
+      ),
+    );
 
     Widget pair(Widget a, Widget? b) => IntrinsicHeight(
       child: Row(
@@ -3115,62 +3138,59 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
           ),
         ),
         const SizedBox(height: 8),
-        pair(
+        // Gol kesitleri, önemli anlar ve röportajlar tek satırda.
+        row([
           tile(
             'Gol kesitleri',
-            clips > 0
-                ? '$clips kesit'
+            clips > 0 || clipsPending > 0
+                ? [
+                    if (clips > 0) '$clips ✓',
+                    if (clipsPending > 0) '$clipsPending ✗',
+                  ].join('  ')
                 : !hasStream
-                ? 'Yayın linki yok'
+                ? 'Yayın yok'
                 : switch (clip) {
-                    'failed' => 'Taranamadı · Yeniden tara',
-                    'retry' => 'Hata · yeniden denenecek',
+                    'failed' => 'Taranamadı',
+                    'retry' => 'Yeniden denenecek',
                     'running' => 'Taranıyor…',
                     'pending' => 'Sırada',
-                    _ => 'Yok · Golleri bul',
+                    _ => 'Yok · Bul',
                   },
-            clips > 0
+            clipsPending > 0
+                ? 'warn'
+                : clips > 0
                 ? 'ok'
                 : clip == 'failed'
                 ? 'bad'
                 : 'warn',
             () => _clips(m),
           ),
-          showMoments
-              ? tile(
-                  'Önemli anlar',
-                  kmPending > 0
-                      ? '$kmPending onay bekliyor'
-                      : km > 0
-                      ? '$km an'
-                      : 'Yok',
-                  kmPending > 0
-                      ? 'warn'
-                      : km > 0
-                      ? 'ok'
-                      : 'none',
-                  () => _keyMoments(m),
-                )
-              : tile(
-                  'Röportajlar',
-                  videos == 0 ? 'Yok · Instagram linki' : '$videos video',
-                  videos == 0 ? 'none' : 'ok',
-                  () => _interview(m),
-                ),
-        ),
-        if (showMoments) ...[
-          const SizedBox(height: 8),
-          pair(
+          if (showMoments)
             tile(
-              'Röportajlar',
-              videos == 0 ? 'Yok · Instagram linki' : '$videos video',
-              videos == 0 ? 'none' : 'ok',
-              () => _interview(m),
+              'Önemli anlar',
+              km + kmPending == 0
+                  ? 'Yok'
+                  : [
+                      if (km > 0) '$km ✓',
+                      if (kmPending > 0) '$kmPending ✗',
+                    ].join('  '),
+              kmPending > 0
+                  ? 'warn'
+                  : km > 0
+                  ? 'ok'
+                  : 'none',
+              () => _keyMoments(m),
             ),
-            null,
+          tile(
+            'Röportajlar',
+            videos == 0 ? 'Yok · Ekle' : '$videos video',
+            videos == 0 ? 'none' : 'ok',
+            () => _interview(m),
           ),
-        ],
-        if (hasStream && (clips > 0 || km > 0))
+        ]),
+        // Kontrol edilince (elle ya da hepsi onaylıysa 1 saat sonra
+        // otomatik) satır kalkar.
+        if (hasStream && (clips > 0 || km > 0) && !checked)
           _row(
             checked ? 'ok' : 'warn',
             checked

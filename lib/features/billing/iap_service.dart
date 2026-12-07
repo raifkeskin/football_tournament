@@ -159,12 +159,15 @@ class IapService {
   static const partPrefix = 'parca_';
 
   /// Sunucudaki billing_parts ile aynı bölme (ekranda gösterim için;
-  /// ödemede sunucunun planı geçerli).
+  /// ödemede sunucunun planı geçerli). ₺fineMax üstündeki parçalar yalnız
+  /// ₺coarse katı olabilir (Apple'da ₺10.100–₺10.900 fiyat basamağı yok).
   static PartPlan? planFor(
     double amount, {
     int step = 100,
     int max = 11000,
     int maxParts = 10,
+    int fineMax = 10000,
+    int coarse = 500,
   }) {
     final amt = amount.floor();
     if (amt <= 0) return null;
@@ -174,13 +177,20 @@ class IapService {
       product: '$partPrefix$u',
       payable: (u * n).toDouble(),
     );
+    bool ok(int u) =>
+        u > 0 && u <= max && u % step == 0 && (u <= fineMax || u % coarse == 0);
     if (amt <= step) return mk(step, 1);
-    final n0 = (amt / max).ceil();
-    for (var n = n0 < 1 ? 1 : n0; n <= maxParts; n++) {
-      if (amt % (n * step) == 0) return mk(amt ~/ n, n);
-    }
+    final n0 = (amt / max).ceil() < 1 ? 1 : (amt / max).ceil();
     if (n0 > maxParts) return null;
-    return mk((amt / n0 / step).floor() * step, n0);
+    for (var n = n0; n <= maxParts; n++) {
+      if (amt % n == 0 && ok(amt ~/ n)) return mk(amt ~/ n, n);
+    }
+    // Tam bölünmüyor: parça ₺step'e aşağı yuvarlanır; geçersizse bir parça artar.
+    for (var n = n0; n <= maxParts; n++) {
+      final u = (amt / n / step).floor() * step;
+      if (ok(u)) return mk(u, n);
+    }
+    return null;
   }
 
   Future<SeasonBilling?> billing(String seasonId) async {

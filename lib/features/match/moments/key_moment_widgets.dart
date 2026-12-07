@@ -1043,29 +1043,43 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
       VoidCallback? onTap, {
       Color? color,
       bool primary = false,
-    }) => Padding(
-      padding: const EdgeInsets.only(left: 8),
-      child: primary
-          ? FilledButton(
-              onPressed: busy ? null : onTap,
-              style: FilledButton.styleFrom(
-                backgroundColor: kAdminAccent,
-                visualDensity: VisualDensity.compact,
-              ),
-              child: Text(label),
-            )
-          : OutlinedButton(
-              onPressed: busy ? null : onTap,
-              style: OutlinedButton.styleFrom(
-                foregroundColor: color ?? Colors.white70,
-                side: BorderSide(
-                  color: (color ?? Colors.white).withValues(alpha: 0.3),
+    }) {
+      // Düğmeler tek satırda eşit genişlikte; yazı büyüse de (%120) satır
+      // bölünmez, yazı sığacak kadar küçülür.
+      final text = FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(label, maxLines: 1),
+      );
+      const pad = EdgeInsets.symmetric(horizontal: 6);
+      return Expanded(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 3),
+          child: primary
+              ? FilledButton(
+                  onPressed: busy ? null : onTap,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: kAdminAccent,
+                    visualDensity: VisualDensity.compact,
+                    padding: pad,
+                  ),
+                  child: text,
+                )
+              : OutlinedButton(
+                  onPressed: busy ? null : onTap,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: color ?? Colors.white70,
+                    side: BorderSide(
+                      color: (color ?? Colors.white).withValues(alpha: 0.3),
+                    ),
+                    visualDensity: VisualDensity.compact,
+                    padding: pad,
+                  ),
+                  child: text,
                 ),
-                visualDensity: VisualDensity.compact,
-              ),
-              child: Text(label),
-            ),
-    );
+        ),
+      );
+    }
+
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.fromLTRB(12, 11, 12, 10),
@@ -1112,6 +1126,16 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
                     color: conf.$2,
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
+                  ),
+                )
+              else if (m.isApproved)
+                // Onaylı an: sağ üstte yeşil tik.
+                const Tooltip(
+                  message: 'Onaylı',
+                  child: Icon(
+                    Icons.check_circle_rounded,
+                    color: Color(0xFF22C55E),
+                    size: 22,
                   ),
                 ),
             ],
@@ -1189,9 +1213,7 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
               ),
             ),
           const SizedBox(height: 8),
-          Wrap(
-            alignment: WrapAlignment.end,
-            runSpacing: 6,
+          Row(
             children: [
               btn('İzle', () => playKeyMoment(context, m)),
               if (_locked)
@@ -1214,7 +1236,7 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
               ] else ...[
                 btn('Sil', () => _reject(m), color: const Color(0xFFF87171)),
                 btn(
-                  'Onayı Geri Al',
+                  'Geri Al',
                   () => _run(m, () => KeyMomentService.unapprove(m)),
                 ),
               ],
