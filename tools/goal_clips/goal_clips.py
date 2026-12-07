@@ -477,6 +477,90 @@ def source_for(c):
     return local
 
 
+# Yedek parça: kesit tam yayından hazırlanırken önü ve arkası RESERVE_PAD sn
+# geniş bir parça da saklanır (RESERVE_KEEP). Tam yayın silindikten sonra
+# ±RESERVE_PAD sn içindeki düzeltmede video bu parçadan yeniden hazırlanır;
+# YouTube'a gidilmez.
+RESERVE_DIR = os.path.expanduser('~/Library/Caches/LigMasasi/yedek')
+RESERVE_PAD = 10
+RESERVE_KEEP = 2 * 24 * 3600
+
+
+def _reserve_paths(clip_id):
+    base = os.path.join(RESERVE_DIR, str(clip_id))
+    return base + '.mp4', base + '.json'
+
+
+def _reserve_info(c):
+    """Kesitin yedek parçası bilgisi ({start, end, ...} tam yayın saniyesi) ya da None."""
+    mp4, info = _reserve_paths(c['id'])
+    try:
+        r = json.load(open(info))
+    except (OSError, ValueError):
+        return None
+    return r if r.get('video_id') == c.get('video_id') and os.path.exists(mp4) else None
+
+
+def _save_reserve(c, local, s):
+    """Tam yayından [s - PAD, s + LENGTH + PAD] aralığını yedek parça yapar
+    (aralık zaten varsa yeniden kesmez). Hata kesiti durdurmaz."""
+    start, end = max(0, s - RESERVE_PAD), s + LENGTH + RESERVE_PAD
+    r = _reserve_info(c)
+    if r and r['start'] <= start and end <= r['end']:
+        return
+    mp4, info = _reserve_paths(c['id'])
+    try:
+        os.makedirs(RESERVE_DIR, exist_ok=True)
+        run([f'{BREW}/ffmpeg', '-v', 'error', '-y', '-ss', str(start), '-i', local,
+             '-t', str(end - start), '-c:v', 'h264_videotoolbox', '-b:v', '12M',
+             '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', mp4])
+        with open(info, 'w') as f:
+            json.dump({'video_id': c.get('video_id'), 'match_id': c.get('match_id'),
+                       'start': start, 'end': end, 'created': time.time()}, f)
+    except Exception as e:
+        log('yedek parça kaydedilemedi:', str(e)[-150:])
+
+
+def cut_source(c, s, out):
+    """Kesitin LENGTH sn'lik ham görüntüsü (out). Tam yayın bilgisayardaysa
+    oradan alınır ve yedek parçası saklanır; silindiyse yedek parçadan
+    alınır. Hiçbiri yoksa source_for kuralı (Bekle / KaynakYok)."""
+    src, offset = None, s
+    if not fast_scan.local_source(c.get('video_id')):
+        r = _reserve_info(c)
+        if r and r['start'] <= s and s + LENGTH <= r['end']:
+            src, offset = _reserve_paths(c['id'])[0], s - r['start']
+        elif r:
+            raise KaynakYok(f'düzeltme yedek parçanın dışında (±{RESERVE_PAD} sn); tam yayın silinmiş')
+    if src is None:
+        src = source_for(c)
+        # Yalnız gerçek tam yayından (elle araçların geçici kaynağından değil).
+        if os.path.dirname(src) == fast_scan._dir(c.get('video_id') or ''):
+            _save_reserve(c, src, s)
+    # Kesim saniyesi tam olsun diye donanımla yeniden kodlanır; asıl
+    # dönüştürme make() içinde.
+    run([f'{BREW}/ffmpeg', '-v', 'error', '-y', '-ss', str(offset), '-i', src,
+         '-t', str(LENGTH), '-c:v', 'h264_videotoolbox', '-b:v', '25M',
+         '-c:a', 'aac', '-b:a', '192k', out])
+
+
+def clean_reserves():
+    """Süresi (RESERVE_KEEP) dolan yedek parçalar silinir."""
+    cutoff = time.time() - RESERVE_KEEP
+    for path in glob.glob(os.path.join(RESERVE_DIR, '*.mp4')):
+        info = path[:-4] + '.json'
+        try:
+            created = json.load(open(info)).get('created', 0)
+        except (OSError, ValueError):
+            created = os.path.getmtime(path)
+        if created < cutoff:
+            for p in (path, info):
+                try:
+                    os.remove(p)
+                except OSError:
+                    pass
+
+
 def keep_awake(minutes=20):
     """İşlenmeyi bekleyen maç varken bilgisayar uykuya geçmesin (her çalışmada
     yenilenir; iş bitince kendiliğinden düşer)."""
@@ -495,13 +579,9 @@ def make(c, tmp, fmt=FMT_HQ, crf='17', preset='slow', zoom=1.18):
     s = max(0, int(c['start']) - LEAD)
     src = os.path.join(tmp, 'src.mp4')
     t0 = time.time()
-    # Kesit yalnız indirilmiş tam yayından (YouTube'dan kesit indirilmez).
-    local = source_for(c)
-    # Kesim saniyesi tam olsun diye donanımla yeniden kodlanır; asıl
-    # dönüştürme aşağıda.
-    run([f'{BREW}/ffmpeg', '-v', 'error', '-y', '-ss', str(s), '-i', local,
-         '-t', str(LENGTH), '-c:v', 'h264_videotoolbox', '-b:v', '25M',
-         '-c:a', 'aac', '-b:a', '192k', src])
+    # Kesit yalnız indirilmiş tam yayından ya da yedek parçasından
+    # (YouTube'dan kesit indirilmez).
+    cut_source(c, s, src)
     check_video(src, 'kesit')
     t1 = time.time()
     logos = {k: fetch(c.get(f'{k}_logo') if k != 'league' else c.get('league_logo'),
@@ -1024,6 +1104,10 @@ def finish_streams():
         fast_scan.finish()
     except Exception as e:
         log('tam yayın temizliği:', str(e)[-300:])
+    try:
+        clean_reserves()
+    except Exception as e:
+        log('yedek parça temizliği:', str(e)[-300:])
 
 
 def notify_admins(text):
