@@ -188,6 +188,43 @@ class _StripCard extends StatelessWidget {
   Widget build(BuildContext context) {
     // Ana sayfada yalnız başlık ve ne zaman girildiği.
     final sub = newsAgo(item.createdAt);
+    final text = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        NewsTag(item.tag),
+        const SizedBox(height: 6),
+        Text(
+          NewsArticle.headlineOf(item),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontFamily: 'BarlowCondensed',
+            fontWeight: FontWeight.w800,
+            fontSize: 21,
+            height: 1.02,
+            color: Colors.white,
+            letterSpacing: 0.3,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          sub,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            color: Color(0xFF94A3B8),
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    );
+    // Günün maçları / hafta özeti: satırlar üstteki turnuva satırı ile
+    // alttaki etiket arasında ortalanır (üst ve alt boşluk eşit; büyük yazı
+    // boyutunda satırlar etiketin altında kalmaz).
+    final rowsCover =
+        !weekPagesOn(context, item) && NewsVisual.hasMatchList(item);
     return Material(
       color: const Color(0xFF0B1220),
       clipBehavior: Clip.antiAlias,
@@ -201,7 +238,9 @@ class _StripCard extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             // Hafta özeti: 1. sayfa kapak; detay da hazır açılır.
-            if (weekPagesOn(context, item))
+            if (rowsCover)
+              NewsVisual(item: item, footer: text)
+            else if (weekPagesOn(context, item))
               WeekResultsCover(
                 news: item,
                 fallback: NewsVisual(item: item),
@@ -210,52 +249,19 @@ class _StripCard extends StatelessWidget {
               )
             else
               NewsVisual(item: item),
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: [0.35, 0.72],
-                  colors: [Color(0x00050912), Color(0xEB050912)],
+            if (!rowsCover) ...[
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: [0.35, 0.72],
+                    colors: [Color(0x00050912), Color(0xEB050912)],
+                  ),
                 ),
               ),
-            ),
-            Positioned(
-              left: 12,
-              right: 12,
-              bottom: 12,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  NewsTag(item.tag),
-                  const SizedBox(height: 6),
-                  Text(
-                    NewsArticle.headlineOf(item),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontFamily: 'BarlowCondensed',
-                      fontWeight: FontWeight.w800,
-                      fontSize: 21,
-                      height: 1.02,
-                      color: Colors.white,
-                      letterSpacing: 0.3,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    sub,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Color(0xFF94A3B8),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-              ),
-            ),
+              Positioned(left: 12, right: 12, bottom: 12, child: text),
+            ],
           ],
         ),
       ),

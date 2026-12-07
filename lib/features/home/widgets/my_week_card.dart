@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/services/service_locator.dart';
 import '../../match/models/match.dart';
+import '../../match/utils/match_clock.dart';
 import '../../../core/services/app_session.dart';
 import '../../../core/services/app_settings.dart';
 import '../../../core/services/data_versions.dart';
@@ -364,8 +365,17 @@ class _MyWeekCardState extends State<MyWeekCard> {
   /// maç kimliği → (ev, deplasman, durum). Biten maç [_ended]'e girer,
   /// sekme GEÇEN MAÇ'a döner.
   final Map<String, (int, int, MatchStatus)> _live = {};
+  // Canlı dakika için maçın son hali (MatchClock).
+  final Map<String, MatchModel> _liveMatch = {};
   final Map<String, StreamSubscription<MatchModel>> _liveSubs = {};
   final Set<String> _ended = {};
+
+  /// "● CANLI 37'" — dakika bilinmiyorsa yalnız "● CANLI".
+  String _canliLabel(_Today t) {
+    final m = _liveMatch[t.id];
+    final min = m == null ? null : MatchClock.liveMinute(m);
+    return min == null ? '● CANLI' : '● CANLI $min';
+  }
 
   void _ensureLive(_Today t) {
     if (t.id.isEmpty || _liveSubs.containsKey(t.id) || _ended.contains(t.id)) {
@@ -380,6 +390,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
         setState(() {
           _ended.add(t.id);
           _live.remove(t.id);
+          _liveMatch.remove(t.id);
         });
         final pid = _pid;
         if (pid != null) {
@@ -388,6 +399,17 @@ class _MyWeekCardState extends State<MyWeekCard> {
         }
         return;
       }
+      // Başlama saati geçti ama maç başlatılmadı: CANLI yazılmaz.
+      if (m.status != MatchStatus.live && m.status != MatchStatus.halftime) {
+        if (_live.containsKey(t.id)) {
+          setState(() {
+            _live.remove(t.id);
+            _liveMatch.remove(t.id);
+          });
+        }
+        return;
+      }
+      _liveMatch[t.id] = m;
       final v = (m.homeScore, m.awayScore, m.status);
       if (_live[t.id] != v) setState(() => _live[t.id] = v);
     }, onError: (_) {});
@@ -396,6 +418,9 @@ class _MyWeekCardState extends State<MyWeekCard> {
   @override
   void initState() {
     super.initState();
+    MatchClock.ensureLoaded().then((_) {
+      if (mounted) setState(() {});
+    });
     _ticker = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted && _today.isNotEmpty) setState(() {});
     });
@@ -1078,7 +1103,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
                   child: Row(
                     children: [
                       Text(
-                        'BU HAFTA SEN',
+                        'SANA ÖZEL',
                         style: TextStyle(
                           color: _green,
                           fontSize: 11,
@@ -1285,19 +1310,29 @@ class _MyWeekCardState extends State<MyWeekCard> {
               ],
               if (strip.isNotEmpty) ...[
                 const SizedBox(height: 12),
-                if (stripLeague.isNotEmpty)
+                if (stripLeague.isNotEmpty || (_pid ?? '').isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
-                    child: Text(
-                      '${stripLeague.trUpper} · SEZON',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white54,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.1,
-                      ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            stripLeague.isEmpty
+                                ? ''
+                                : '${stripLeague.trUpper} · SEZON',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white54,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1.1,
+                            ),
+                          ),
+                        ),
+                        // Kısa yol: kendi oyuncu kartının İstatistik sekmesi.
+                        if ((_pid ?? '').isNotEmpty) _statsLink(),
+                      ],
                     ),
                   ),
                 Container(
@@ -1372,8 +1407,14 @@ class _MyWeekCardState extends State<MyWeekCard> {
                   ),
                 ),
               ],
-              // Kısa yol: kendi oyuncu kartının İstatistik sekmesi.
-              if ((_pid ?? '').isNotEmpty) _statsLink(d),
+              if (strip.isEmpty && (_pid ?? '').isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: _statsLink(),
+                  ),
+                ),
               // Maç günü afişleri yalnız bugünkü maçta (BU HAFTA'da ileri
               // tarihli maç seçiliyken afiş şeridi yok).
               // Afiş yalnız iki sekmede: BUGÜN / BU HAFTA'da bugünkü maçın
@@ -1400,59 +1441,30 @@ class _MyWeekCardState extends State<MyWeekCard> {
     );
   }
 
-  /// "İstatistiklerim ›" satırı; sağda sezon toplamı (kalecide kurtarış,
-  /// diğerlerinde gol / asist). Dokununca oyuncu kartı İstatistik sekmesi.
-  Widget _statsLink(_Week? d) {
-    final sum = d == null
-        ? ''
-        : [
-            if (d.keeper && d.seasonSaves > 0) '${d.seasonSaves} kurtarış',
-            if (d.seasonGoals > 0) '${d.seasonGoals} gol',
-            if (d.seasonAssists > 0) '${d.seasonAssists} asist',
-          ].join(' · ');
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => showPlayerCard(
-        context,
-        playerKey: _pid!,
-        initialTab: PlayerCard.statsTab,
-      ),
-      child: Container(
-        margin: const EdgeInsets.fromLTRB(14, 12, 14, 0),
-        padding: const EdgeInsets.only(top: 10),
-        decoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(color: Colors.white.withValues(alpha: 0.09)),
-          ),
-        ),
-        child: Row(
-          children: [
-            const Text(
-              'İstatistiklerim ›',
-              style: TextStyle(
-                color: _gold,
-                fontSize: 13.5,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                sum,
-                textAlign: TextAlign.right,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white60, fontSize: 12),
-              ),
-            ),
-          ],
+  /// "İstatistiklerim ›" (sağa yaslı); dokununca oyuncu kartı İstatistik
+  /// sekmesi.
+  Widget _statsLink() => GestureDetector(
+    behavior: HitTestBehavior.opaque,
+    onTap: () => showPlayerCard(
+      context,
+      playerKey: _pid!,
+      initialTab: PlayerCard.statsTab,
+    ),
+    child: const Padding(
+      padding: EdgeInsets.symmetric(vertical: 2),
+      child: Text(
+        'İstatistiklerim ›',
+        style: TextStyle(
+          color: _gold,
+          fontSize: 13,
+          fontWeight: FontWeight.w800,
         ),
       ),
-    );
-  }
+    ),
+  );
 
   /// Yeni ana sayfa: kartın üstünde turnuva renginde kişisel şerit:
-  /// fotoğraf (yoksa baş harfler), ad, "BU HAFTA SEN · SANA ÖZEL"; sağda
+  /// fotoğraf (yoksa baş harfler), ad, "SANA ÖZEL"; sağda
   /// hafta (bugün maçı varsa turnuva adı ya da "Bugün"). Dokununca Profil.
   Widget _band(
     AppSessionState session, {
@@ -1566,7 +1578,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text(
-                            'BU HAFTA SEN · SANA ÖZEL',
+                            'SANA ÖZEL',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -1837,17 +1849,23 @@ class _MyWeekCardState extends State<MyWeekCard> {
       children: [
         for (var i = 0; i < list.length; i++) ...[
           if (i > 0) const SizedBox(height: 8),
-          _todayRow(list[i], selected: i == sel, index: i),
-          if (i == sel && actions != null) ...[
-            const SizedBox(height: 8),
-            actions,
-          ],
+          _todayRow(
+            list[i],
+            selected: i == sel,
+            index: i,
+            actions: i == sel ? actions : null,
+          ),
         ],
       ],
     );
   }
 
-  Widget _todayRow(_Today t, {required bool selected, required int index}) {
+  Widget _todayRow(
+    _Today t, {
+    required bool selected,
+    required int index,
+    Widget? actions,
+  }) {
     final k = t.kickoff;
     if (k != null && !DateTime.now().isBefore(k)) _ensureLive(t);
     final live = _live[t.id];
@@ -1865,7 +1883,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
           children: [
             if (live != null) ...[
               Text(
-                live.$3 == MatchStatus.halftime ? '● DEVRE' : '● CANLI',
+                live.$3 == MatchStatus.halftime ? '● DEVRE' : _canliLabel(t),
                 style: const TextStyle(
                   fontFamily: 'BarlowCondensed',
                   fontWeight: FontWeight.w800,
@@ -1946,6 +1964,9 @@ class _MyWeekCardState extends State<MyWeekCard> {
             center: center,
           ),
           if (selected && _tagToday && _posterDay(t)) _posterTag(),
+          // Seçili maçın esame / anket düğmeleri sarı çerçevenin içinde
+          // (hangi maça ait olduğu belli olsun).
+          if (actions != null) ...[const SizedBox(height: 10), actions],
         ],
       ),
     );
@@ -2296,7 +2317,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
                       Text(
                         live.$3 == MatchStatus.halftime
                             ? '● DEVRE ARASI'
-                            : '● CANLI',
+                            : _canliLabel(t),
                         style: const TextStyle(
                           fontFamily: 'BarlowCondensed',
                           fontWeight: FontWeight.w800,
@@ -2837,15 +2858,15 @@ class _MyWeekCardState extends State<MyWeekCard> {
             ),
             const SizedBox(width: 8),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+              padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
                 color: _green,
                 borderRadius: BorderRadius.circular(10),
               ),
               child: _posterBusy
                   ? SizedBox(
-                      width: 62,
-                      height: 16,
+                      width: 20,
+                      height: 20,
                       child: Center(
                         child: SizedBox(
                           width: 16,
@@ -2857,26 +2878,10 @@ class _MyWeekCardState extends State<MyWeekCard> {
                         ),
                       ),
                     )
-                  : Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.ios_share_rounded,
-                          size: 16,
-                          color: kAdminOnAccent,
-                        ),
-                        SizedBox(width: 6),
-                        Text(
-                          'PAYLAŞ',
-                          style: TextStyle(
-                            fontFamily: 'BarlowCondensed',
-                            fontWeight: FontWeight.w800,
-                            fontSize: 14,
-                            letterSpacing: 0.6,
-                            color: kAdminOnAccent,
-                          ),
-                        ),
-                      ],
+                  : Icon(
+                      Icons.ios_share_rounded,
+                      size: 20,
+                      color: kAdminOnAccent,
                     ),
             ),
           ],
@@ -3020,15 +3025,15 @@ class _MyWeekCardState extends State<MyWeekCard> {
             ),
             const SizedBox(width: 8),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+              padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
                 color: _green,
                 borderRadius: BorderRadius.circular(10),
               ),
               child: _posterBusy
                   ? SizedBox(
-                      width: 62,
-                      height: 16,
+                      width: 20,
+                      height: 20,
                       child: Center(
                         child: SizedBox(
                           width: 16,
@@ -3040,26 +3045,10 @@ class _MyWeekCardState extends State<MyWeekCard> {
                         ),
                       ),
                     )
-                  : Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.ios_share_rounded,
-                          size: 16,
-                          color: kAdminOnAccent,
-                        ),
-                        SizedBox(width: 6),
-                        Text(
-                          'PAYLAŞ',
-                          style: TextStyle(
-                            fontFamily: 'BarlowCondensed',
-                            fontWeight: FontWeight.w800,
-                            fontSize: 14,
-                            letterSpacing: 0.6,
-                            color: kAdminOnAccent,
-                          ),
-                        ),
-                      ],
+                  : Icon(
+                      Icons.ios_share_rounded,
+                      size: 20,
+                      color: kAdminOnAccent,
                     ),
             ),
           ],

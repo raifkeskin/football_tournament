@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/services/app_session.dart';
 import '../../../core/widgets/admin_page.dart' show showAdminPopup;
+import '../../../core/services/view_as.dart';
 
 const _bgDark = Color(0xFF0F172A);
 const _mid = Color(0xFF94A3B8);
@@ -148,7 +149,7 @@ class _PlayerPositionsTabState extends State<PlayerPositionsTab> {
         sub = (r['sub_position'] ?? '').toString().trim();
         final o = r['other_positions'];
         if (o is List) other = [for (final x in o) x.toString()];
-        final me = _sb.auth.currentUser?.id;
+        final me = Me.id;
         if (me != null && (r['auth_uid'] ?? '').toString() == me) {
           canEdit = true;
         }

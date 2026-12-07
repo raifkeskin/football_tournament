@@ -40,7 +40,11 @@ class StatsView extends StatefulWidget {
     this.leagueId,
     this.shareAction,
     this.accent,
+    this.initialCategory,
   });
+
+  /// Açılışta seçili sekme: 'gol' | 'asist' | 'disiplin' (boşsa Gol).
+  final String? initialCategory;
 
   /// Turnuva Sayfası'nın rengi (seçili turnuvadan farklı olabilir); yoksa
   /// uygulamanın vurgusu.
@@ -265,6 +269,7 @@ class _StatsViewState extends State<StatsView> {
                     groupTeams: _groupTeams,
                     leagueId: widget.leagueId,
                     shareAction: widget.shareAction,
+                    initialCategory: widget.initialCategory,
                   );
                 },
               );
@@ -456,8 +461,10 @@ class _StatsTabs extends StatefulWidget {
     required this.groupTeams,
     required this.leagueId,
     required this.shareAction,
+    this.initialCategory,
   });
 
+  final String? initialCategory;
   final List<PlayerStats> stats;
   final Map<String, Team> teamById;
   final Map<String, int> teamPos;
@@ -475,7 +482,12 @@ class _StatsTabs extends StatefulWidget {
 }
 
 class _StatsTabsState extends State<_StatsTabs> {
-  int _cat = 0;
+  late int _cat = switch (widget.initialCategory) {
+    'asist' => 1,
+    // Disiplin'in sırası Maçın Adamı sekmesi olup olmamasına göre değişir.
+    'disiplin' => _visible.indexOf(_categories[3]).clamp(0, 9),
+    _ => 0,
+  };
 
   /// Gol ve Asist krallık düzeninde (E tasarımı) ve afişle paylaşılır.
   bool get _king => _cat <= 1;

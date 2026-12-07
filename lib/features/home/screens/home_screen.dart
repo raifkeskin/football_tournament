@@ -30,6 +30,7 @@ import '../widgets/home_dashboard.dart';
 import '../home_warmup.dart';
 import '../../../core/design_flags.dart';
 import '../../../core/widgets/admin_page.dart';
+import 'package:football_tournament/core/services/view_as.dart';
 
 /// Ana sayfa — günün maçları, tarih şeridi ve maç kartları.
 
@@ -232,7 +233,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// (my_preferred_league). Fikstür, puan durumu ve istatistik bu ortak
   /// seçimle açılır. Kullanıcı bu arada kendisi seçim yaptıysa dokunulmaz.
   Future<void> _applyPreferredLeague(List<League> leagues) async {
-    final uid = Supabase.instance.client.auth.currentUser?.id;
+    final uid = Me.id;
     if (uid == null || _preferredForUid == uid) return;
     _preferredForUid = uid;
     final before = GlobalFilter.leagueId.value;
@@ -611,7 +612,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   );
                 }
 
-                final uid = Supabase.instance.client.auth.currentUser?.id;
+                final uid = Me.id;
                 if (!_calendar && uid != null && uid != _preferredForUid) {
                   WidgetsBinding.instance.addPostFrameCallback(
                     (_) => _applyPreferredLeague(allLeagues),
@@ -1123,11 +1124,11 @@ class _HomeScreenState extends State<HomeScreen> {
                       );
 
                     return ListView(
-                      // Takvim kartları ekran kenarına neredeyse dayanır.
+                      // Takvim satırları kenardan kenara.
                       padding: EdgeInsets.fromLTRB(
-                        _calendar ? 4 : 16,
-                        12,
-                        _calendar ? 4 : 16,
+                        _calendar ? 0 : 16,
+                        _calendar ? 8 : 12,
+                        _calendar ? 0 : 16,
                         120,
                       ),
                       children: sortedKeys.map((key) {
@@ -1193,6 +1194,7 @@ class _HomeScreenState extends State<HomeScreen> {
                                     _leagueSecondaryById[sectionLeagueId] ??
                                     const Color(0xFF10B981),
                                 compact: _calendar,
+                                sectionCount: sectionMap[key]!.length,
                                 onTapSection: openSection,
                               );
                             }),
@@ -1224,6 +1226,9 @@ class _MatchCard extends StatefulWidget {
   final Color sectionAccent;
   final bool compact;
 
+  /// Bölümdeki maç sayısı (takvimde ince turnuva bandında "4 maç").
+  final int sectionCount;
+
   final VoidCallback? onTapSection;
   const _MatchCard({
     required this.match,
@@ -1237,6 +1242,7 @@ class _MatchCard extends StatefulWidget {
     this.sectionPrimary = const Color(0xFF064E3B),
     this.sectionAccent = const Color(0xFF10B981),
     this.compact = false,
+    this.sectionCount = 0,
     this.onTapSection,
   });
 
@@ -1271,9 +1277,147 @@ class _MatchCardState extends State<_MatchCard> {
     }
   }
 
+  Future<void> _openDetails(bool isAdmin) async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        settings: const RouteSettings(name: 'MatchDetailsScreen'),
+        builder: (_) => MatchDetailsScreen(match: widget.match, isAdmin: isAdmin),
+      ),
+    );
+    _checkBroadcast(); // Geri dönüldüğünde ikonu güncelle
+  }
+
+  Widget _scoreLine() => MatchScoreLine(
+    match: widget.match,
+    homeName: widget.homeName,
+    awayName: widget.awayName,
+    homeLogo: widget.homeLogo,
+    awayLogo: widget.awayLogo,
+    showLogos: true,
+    compact: true,
+    homeShort:
+        TeamDirectory.known.value[widget.match.homeTeamId]?.shortName ?? '',
+    awayShort:
+        TeamDirectory.known.value[widget.match.awayTeamId]?.shortName ?? '',
+    // Maç bitse de yayın kaydı izlenebilsin diye ikon kalır.
+    onWatch: _broadcastUrl == null
+        ? null
+        : () => openYoutubeInApp(context, _broadcastUrl!),
+  );
+
+  /// Takvim: ince turnuva bandı (turnuva renginde; dokununca turnuva
+  /// sayfası), sağda maç sayısı.
+  Widget _sectionBand() {
+    final muted = Color.lerp(Colors.white, widget.sectionAccent, 0.56);
+    final line = BorderSide(color: widget.sectionAccent.withValues(alpha: 0.3));
+    return InkWell(
+      onTap: widget.onTapSection,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 32),
+        padding: const EdgeInsets.fromLTRB(10, 5, 8, 5),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              Color.lerp(widget.sectionPrimary, Colors.black, 0.58)!,
+              Color.lerp(
+                widget.sectionPrimary,
+                const Color(0xFF0B1220),
+                0.76,
+              )!,
+            ],
+          ),
+          border: Border(top: line, bottom: line),
+        ),
+        child: Row(
+          children: [
+            LeagueLogo(
+              url: widget.sectionLogoUrl ?? '',
+              size: 20,
+              fallbackColor: widget.sectionAccent,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                widget.sectionTitle!,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                  fontFamily: AppFonts.body,
+                ),
+              ),
+            ),
+            if (widget.sectionSubtitle.trim().isNotEmpty) ...[
+              const SizedBox(width: 8),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 96),
+                child: Text(
+                  widget.sectionSubtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
+                  style: TextStyle(
+                    color: muted,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                    fontFamily: AppFonts.body,
+                  ),
+                ),
+              ),
+            ],
+            if (widget.sectionCount > 0)
+              Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: Text(
+                  '${widget.sectionCount} maç',
+                  style: TextStyle(
+                    color: muted,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    fontFamily: AppFonts.body,
+                  ),
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.only(left: 2),
+              child: Icon(Icons.chevron_right_rounded, size: 18, color: muted),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isAdmin = AppSession.of(context).value.isAdmin;
+
+    // Takvim (Bugün): kart yok; ince turnuva bandı ve kenardan kenara
+    // satırlar, aralarında ince çizgi (ekrana iki kat maç sığar).
+    if (widget.compact) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (widget.sectionTitle != null) _sectionBand(),
+          InkWell(
+            onTap: () => _openDetails(isAdmin),
+            child: DecoratedBox(
+              decoration: const BoxDecoration(
+                border: Border(bottom: BorderSide(color: Color(0xFF1F2A47))),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(6, 0, 8, 0),
+                child: _scoreLine(),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
 
     return Card(
       margin: EdgeInsets.only(bottom: widget.compact ? 8 : 10),
@@ -1283,17 +1427,7 @@ class _MatchCardState extends State<_MatchCard> {
       color: const Color(0xFF1E293B).withValues(alpha: 0.78),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        onTap: () async {
-          await Navigator.push(
-            context,
-            MaterialPageRoute(
-              settings: const RouteSettings(name: 'MatchDetailsScreen'),
-              builder: (_) =>
-                  MatchDetailsScreen(match: widget.match, isAdmin: isAdmin),
-            ),
-          );
-          _checkBroadcast(); // Geri dönüldüğünde ikonu güncelle
-        },
+        onTap: () => _openDetails(isAdmin),
         child: Padding(
           padding: EdgeInsets.symmetric(
             horizontal: widget.compact ? 4 : 8,

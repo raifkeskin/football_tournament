@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../widgets/admin_page.dart';
 import 'native_push.dart';
 import 'push_service.dart';
 
@@ -47,74 +48,146 @@ class PushPrompt {
     PushPromptReason reason,
   ) async {
     final messenger = ScaffoldMessenger.of(context);
-    final allow = await showModalBottomSheet<bool>(
+    // Ekranın ortasında popup (alttaki pencerede düğmeler home çubuğuna
+    // yaklaşıyordu). En çok ekranın %90'ı; sığmazsa içerik kayar.
+    final allow = await showDialog<bool>(
       context: context,
-      showDragHandle: true,
-      // Küçük iPhone'larda içerik varsayılan %56 yüksekliğe sığmıyor ve
-      // 'Şimdi değil' home çubuğunun altında kalıyordu: içerik kadar uzar,
-      // sığmazsa kayar.
-      isScrollControlled: true,
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.of(context).size.height * 0.9,
-      ),
       builder: (c) {
-        final cs = Theme.of(c).colorScheme;
+        final accent = kAdminAccent;
         Widget line(IconData icon, String text) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 5),
+          padding: const EdgeInsets.symmetric(vertical: 6),
           child: Row(
             children: [
-              Icon(icon, size: 20, color: cs.primary),
-              const SizedBox(width: 12),
-              Expanded(child: Text(text)),
-            ],
-          ),
-        );
-        return SafeArea(
-          top: false,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 0, 24, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Icon(
-                  Icons.notifications_active_rounded,
-                  size: 40,
-                  color: cs.primary,
+              Container(
+                width: 34,
+                height: 34,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.18),
+                  shape: BoxShape.circle,
                 ),
-                const SizedBox(height: 12),
-                Text(
-                  reason == PushPromptReason.follow
-                      ? 'Takımının maçlarını kaçırma'
-                      : 'Maçlarından anında haberin olsun',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(c).textTheme.titleMedium?.copyWith(
+                child: Icon(icon, size: 19, color: accent),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  text,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 16),
-                line(Icons.sports_soccer_rounded, 'Goller ve maç sonuçları'),
-                line(Icons.event_rounded, 'Maç saati ve değişiklikler'),
-                line(Icons.how_to_reg_rounded, 'Katılım sorgusu ve esame'),
-                line(Icons.article_rounded, 'Turnuva haberleri'),
-                const SizedBox(height: 8),
-                Text(
-                  'Hangi bildirimlerin geleceğini daha sonra Bildirim '
-                  'Ayarları\'ndan seçebilirsin.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+              ),
+            ],
+          ),
+        );
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 24,
+            vertical: 24,
+          ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(c).size.height * 0.9,
+            ),
+            child: Container(
+              decoration: adminDialogDecoration(),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(22, 26, 22, 18),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 64,
+                        height: 64,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: accent.withValues(alpha: 0.2),
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          Icons.notifications_active_rounded,
+                          size: 36,
+                          color: accent,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      reason == PushPromptReason.follow
+                          ? 'Takımının maçlarını kaçırma'
+                          : 'Maçlarından anında haberin olsun',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 21,
+                        fontWeight: FontWeight.w800,
+                        height: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    const Divider(color: Colors.white24, height: 1),
+                    const SizedBox(height: 10),
+                    line(
+                      Icons.sports_soccer_rounded,
+                      'Goller ve maç sonuçları',
+                    ),
+                    line(Icons.event_rounded, 'Maç saati ve değişiklikler'),
+                    line(Icons.how_to_reg_rounded, 'Katılım sorgusu ve esame'),
+                    line(Icons.article_rounded, 'Turnuva haberleri'),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Hangi bildirimlerin geleceğini daha sonra Bildirim '
+                      'Ayarları\'ndan seçebilirsin.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Colors.white70,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w500,
+                        height: 1.35,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    SizedBox(
+                      height: 52,
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: accent,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          textStyle: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        onPressed: () => Navigator.pop(c, true),
+                        child: const Text('Bildirimlere İzin Ver'),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: 48,
+                      child: TextButton(
+                        style: TextButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          textStyle: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        onPressed: () => Navigator.pop(c, false),
+                        child: const Text('Şimdi Değil'),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 20),
-                FilledButton(
-                  onPressed: () => Navigator.pop(c, true),
-                  child: const Text('Bildirimlere izin ver'),
-                ),
-                const SizedBox(height: 8),
-                TextButton(
-                  onPressed: () => Navigator.pop(c, false),
-                  child: const Text('Şimdi değil'),
-                ),
-              ],
+              ),
             ),
           ),
         );

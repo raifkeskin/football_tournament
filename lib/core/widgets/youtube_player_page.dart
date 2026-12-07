@@ -1,5 +1,7 @@
 import 'dart:async';
+
 import '../utils/orientation_lock.dart';
+
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -16,6 +18,7 @@ import 'app_name_band.dart';
 import 'mp4_clip_page.dart';
 import '../../features/auth/signup_gate.dart';
 import '../../features/billing/premium_gate.dart';
+import '../../features/identity/my_identity.dart';
 
 const youtubePlayerOrigin = 'https://ligmasasi.com';
 
@@ -266,6 +269,14 @@ Future<void> openYoutubeClip(
   }
   // Premium kilidi (gol videoları / önemli anlar); kapalıyken etkisi yok.
   if (await premiumGate(context, premiumFeature) || !context.mounted) {
+    return;
+  }
+  // Kimliği doğrulanmamış futbolcu: NFC / ibraz yönlendirmesi.
+  if (await identityMediaGate(
+        context,
+        clip: (videoId: videoId, startSec: startSec),
+      ) ||
+      !context.mounted) {
     return;
   }
   // Gol kesitinin MP4 hâli (Mac'te üretilir): YouTube yerine dosya oynar,

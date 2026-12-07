@@ -56,7 +56,7 @@ const _kindNames = {
   'okul': 'Okul',
   'sirket': 'Şirket',
   'dernek': 'Dernek',
-  'master': 'Master',
+  'master': 'Veteran',
   'diger': 'Diğer',
 };
 

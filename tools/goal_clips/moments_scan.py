@@ -17,7 +17,7 @@ Akış (bir maç için; fast_scan gol taramasından sonra, tam yayın silinmeden
 Bütçe: app_private_settings ai_moments_max_usd_per_match (vars. 0.5) ve
 ai_moments_monthly_usd (vars. 10); kullanım ai_usage_log purpose 'moments'.
 
-Elle: python moments_scan.py <match_id> [low.mp4 yolu]
+Elle: python moments_scan.py <match_id> [yayın dosyası yolu]
 """
 from __future__ import annotations
 
@@ -36,6 +36,7 @@ GOAL_GUARD = (-15, 10)     # gol anının 15 sn öncesi / 10 sn sonrası: öneml
 EVENT_PAD = 150            # olaydan (kırmızı kart, penaltı) pencere: uygulama saati ±150 sn
 CHUNK_SEC = 600            # spikersiz taramada parça boyu
 CLIP_SEC = 20
+SAME_EVENT_GAP = 90   # aynı türden iki olay anı bu kadar yakınsa tek pozisyon
 LEAD = 10                  # kesit anın 10 sn öncesinden başlar
 
 CAND_SCHEMA = {
@@ -112,9 +113,8 @@ def _ask(model, f, mime, prompt, schema, thinking='low'):
             'responseMimeType': 'application/json', 'responseSchema': schema,
             'thinkingConfig': {'thinkingLevel': thinking}},
     }
-    _, out = fs._req(f'{fs.API}/v1beta/models/{model}:generateContent', json.dumps(body).encode(),
-                     {'Content-Type': 'application/json'})
-    out = json.loads(out)
+    # Geçici hatada aynı istek yeniden sorulur; son deneme şemasız (fs.generate).
+    out = fs.generate(model, body)
     meta = out.get('usageMetadata', {})
     det = {}
     for d in meta.get('promptTokensDetails', []):
@@ -125,9 +125,8 @@ def _ask(model, f, mime, prompt, schema, thinking='low'):
     out_t = int(meta.get('candidatesTokenCount', 0)) + int(meta.get('thoughtsTokenCount', 0))
     cost = ((text_t + video_t) * fs.PRICE['input'] + audio_t * fs.PRICE['audio']
             + out_t * fs.PRICE['output']) / 1e6
-    text = ''.join(p.get('text', '') for p in out['candidates'][0]['content']['parts'])
-    return json.loads(text or '{}'), {'text': text_t, 'video': video_t, 'audio': audio_t,
-                                      'output': out_t, 'cost': cost}
+    return out['_data'], {'text': text_t, 'video': video_t, 'audio': audio_t,
+                          'output': out_t, 'cost': cost}
 
 
 # --- veri ------------------------------------------------------------------------
@@ -269,9 +268,10 @@ def scan(match_id, low=None, dry=False):
     if not m or not m.get('video_id'):
         raise RuntimeError('maç ya da yayın işi bulunamadı')
     vid = m['video_id']
-    low = low or os.path.join(fs._dir(vid), 'low.mp4')
-    if not os.path.exists(low):
-        raise RuntimeError('480p yayın dosyası yok')
+    # Kaynak: indirilmiş tam yayın (parçalar 480p'ye çevrilerek kesilir).
+    low = low or fs.scan_source(vid)
+    if not low or not os.path.exists(low):
+        raise RuntimeError('tam yayın dosyası yok')
     _types_cache = _types()
     keys = {t['key'] for t in _types_cache}
     per_match, monthly, spent = _settings()
@@ -399,18 +399,35 @@ def scan(match_id, low=None, dry=False):
                         break
             st = max(0, at - LEAD)
             rows.append({
+                '_ev': ev['id'] if ev is not None else None,
                 'match_id': m['id'], 'moment_type': tur, 'team_id': team, 'player_id': player,
                 'minute': _minute(m, at), 'video_id': vid, 'start_sec': int(st),
                 'end_sec': int(st) + CLIP_SEC, 'description': (data.get('aciklama') or '').strip() or None,
                 'confidence': fs.CONFIDENCE.get(data.get('guven') or ''),
                 'status': 'pending', 'source': 'ai'})
-    # Aynı anı iki kez yazma.
+    # Aynı anda iki oyuncuya kırmızı kart (ya da aynı türden yakın iki olay):
+    # 90 sn içindeki aynı türden olay anları tek pozisyondur, hepsi aynı
+    # kesiti kullanır (oyuncu başına bir satır, video aynı).
     rows.sort(key=lambda r: r['start_sec'])
+    for i, r in enumerate(rows):
+        if r['_ev'] is None:
+            continue
+        for p in rows[:i]:
+            if (p['_ev'] is not None and p['moment_type'] == r['moment_type']
+                    and r['start_sec'] - p['start_sec'] < SAME_EVENT_GAP):
+                r['start_sec'], r['end_sec'] = p['start_sec'], p['end_sec']
+                r['minute'] = p['minute']
+                r['description'] = r['description'] or p['description']
+                break
+    # Aynı anı iki kez yazma (farklı olayın satırı kalır: iki ayrı oyuncu).
     uniq = []
     for r in rows:
-        if uniq and r['start_sec'] - uniq[-1]['start_sec'] < 15:
+        if uniq and r['start_sec'] - uniq[-1]['start_sec'] < 15 and not (
+                r['_ev'] is not None and uniq[-1]['_ev'] is not None and r['_ev'] != uniq[-1]['_ev']):
             continue
         uniq.append(r)
+    for r in uniq:
+        r.pop('_ev', None)
     cost = sum(u['cost'] for u in usages)
     if dry:
         return uniq, cost

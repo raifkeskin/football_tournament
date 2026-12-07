@@ -8,6 +8,7 @@ import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/match_event_icons.dart';
 import '../../../core/widgets/youtube_player_page.dart';
+import '../../team/widgets/squad_popups.dart';
 import '../models/match.dart';
 import '../services/match_highlight_service.dart';
 import '../utils/minute_label.dart';
@@ -417,6 +418,10 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
   bool _loading = true;
   final Set<String> _busy = {};
 
+  /// Yayın kaydı bilgisayardan silindi: video yeniden hazırlanamaz;
+  /// düzenleme kapalı, yalnız yayından kaldırma (Sil).
+  bool _locked = false;
+
   @override
   void initState() {
     super.initState();
@@ -438,6 +443,11 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
   }
 
   Future<void> _refresh() async {
+    MatchHighlightService.job(widget.match.id)
+        .then((j) {
+          if (mounted) setState(() => _locked = j?.sourceGone ?? false);
+        })
+        .catchError((_) {});
     try {
       final l = await KeyMomentService.fetch(widget.match.id, force: true);
       if (mounted) setState(() => _items = l);
@@ -540,6 +550,69 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
     return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
   }
 
+  /// Oyuncu listesi satırı: kenardan kenara, ince çizgi, seçilende tik.
+  Widget _momentPlayerRow({
+    required bool selected,
+    required VoidCallback onTap,
+    required Widget leading,
+    required String title,
+    String? subtitle,
+  }) {
+    return Material(
+      color: selected
+          ? kAdminAccent.withValues(alpha: 0.18)
+          : Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 54),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(
+            border: Border(
+              left: BorderSide(
+                color: selected ? kAdminAccent : Colors.transparent,
+                width: 3,
+              ),
+              bottom: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+            ),
+          ),
+          child: Row(
+            children: [
+              leading,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text.rich(
+                  TextSpan(
+                    text: title,
+                    children: [
+                      if (subtitle != null)
+                        TextSpan(
+                          text: ' $subtitle',
+                          style: const TextStyle(
+                            color: Color(0xFF64748B),
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                    ],
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                  ),
+                ),
+              ),
+              if (selected)
+                Icon(Icons.check_rounded, color: kAdminAccent, size: 22),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   /// Tür, takım, oyuncu (ya da bilinmiyor) ve açıklama tek pencerede.
   Future<void> _edit(KeyMoment m) async {
     final match = widget.match;
@@ -567,6 +640,8 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
     final desc = TextEditingController(text: m.description ?? '');
     // Kesit kaydırma (not 44): 5 sn adımlar; başlangıç 0'ın altına inmez.
     var shift = 0;
+    // Dakika (ör. uygulamadaki saat geç başlatıldıysa tabeladaki dakikaya göre).
+    var minute = m.minute ?? 1;
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -605,7 +680,13 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
                   fontWeight: FontWeight.w700,
                 ),
               );
-          final players = roster.where((p) => p.teamId == team).toList();
+          // Maçta süre alanlar; önceden seçilmiş oyuncu süre almamış olsa da kalır.
+          final players = roster
+              .where(
+                (p) =>
+                    p.teamId == team && (p.played || p.playerId == m.playerId),
+              )
+              .toList();
           return Padding(
             padding: EdgeInsets.fromLTRB(
               16,
@@ -647,43 +728,199 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
                     ],
                   ),
                   label('TAKIM'),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      for (final (id, name) in [
-                        (match.homeTeamId, widget.homeName),
-                        (match.awayTeamId, widget.awayName),
-                      ])
-                        chip(name, team == id, () {
-                          if (team != id) player = null;
-                          team = id;
-                        }),
-                    ],
-                  ),
-                  if (team != null) ...[
-                    label('OYUNCU'),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
+                  // Takım sekmesi: iki takım tek satırda (tasarım C).
+                  Container(
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.14),
+                      ),
+                    ),
+                    child: Row(
                       children: [
-                        chip(
-                          'Bilinmiyor (takım adı yazılır)',
-                          player == null,
-                          () => player = null,
-                        ),
-                        for (final p in players)
-                          chip(
-                            [
-                              if (p.jersey != null) '#${p.jersey}',
-                              p.name,
-                            ].join(' '),
-                            player == p.playerId,
-                            () => player = p.playerId,
+                        for (final (id, name) in [
+                          (match.homeTeamId, widget.homeName),
+                          (match.awayTeamId, widget.awayName),
+                        ])
+                          Expanded(
+                            child: Material(
+                              color: team == id
+                                  ? kAdminAccent.withValues(alpha: 0.35)
+                                  : Colors.white.withValues(alpha: 0.05),
+                              child: InkWell(
+                                onTap: () => set(() {
+                                  if (team != id) player = null;
+                                  team = id;
+                                }),
+                                child: Container(
+                                  height: 44,
+                                  alignment: Alignment.center,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    border: Border(
+                                      bottom: BorderSide(
+                                        color: team == id
+                                            ? kAdminAccent
+                                            : Colors.transparent,
+                                        width: 3,
+                                      ),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: team == id
+                                          ? Colors.white
+                                          : const Color(0xFFCBD5E1),
+                                      fontWeight: team == id
+                                          ? FontWeight.w800
+                                          : FontWeight.w700,
+                                      fontSize: 15,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
                       ],
                     ),
+                  ),
+                  if (team != null) ...[
+                    label('OYUNCU'),
+                    // Fotoğraflı liste (tasarım B): yalnız maçta süre alanlar.
+                    _momentPlayerRow(
+                      selected: player == null,
+                      onTap: () => set(() => player = null),
+                      leading: Container(
+                        width: 40,
+                        height: 40,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(color: const Color(0xFF475569)),
+                        ),
+                        child: const Text(
+                          '?',
+                          style: TextStyle(
+                            color: Color(0xFF64748B),
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      title: 'Bilinmiyor',
+                      subtitle: '(takım adı yazılır)',
+                    ),
+                    for (final p in players)
+                      _momentPlayerRow(
+                        selected: player == p.playerId,
+                        onTap: () => set(() => player = p.playerId),
+                        leading: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            Container(
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: player == p.playerId
+                                      ? kAdminAccent
+                                      : Colors.transparent,
+                                  width: 2,
+                                ),
+                              ),
+                              child: SquadPlayerAvatar(
+                                name: p.name,
+                                photoUrl: p.photoUrl,
+                                size: 40,
+                              ),
+                            ),
+                            if (p.jersey != null)
+                              Positioned(
+                                right: -5,
+                                bottom: -4,
+                                child: Container(
+                                  constraints: const BoxConstraints(
+                                    minWidth: 20,
+                                  ),
+                                  height: 20,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 3,
+                                  ),
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: player == p.playerId
+                                        ? kAdminAccent
+                                        : const Color(0xFFE2E8F0),
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: const Color(0xFF0F172A),
+                                      width: 2,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    '${p.jersey}',
+                                    style: TextStyle(
+                                      color: player == p.playerId
+                                          ? Colors.white
+                                          : const Color(0xFF0F172A),
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        title: p.name,
+                      ),
                   ],
+                  label('DAKİKA'),
+                  Row(
+                    children: [
+                      IconButton(
+                        tooltip: '1 dk geri',
+                        onPressed: minute <= 1
+                            ? null
+                            : () => set(() => minute -= 1),
+                        icon: const Icon(Icons.remove_circle_outline_rounded),
+                        color: Colors.white,
+                      ),
+                      SizedBox(
+                        width: 64,
+                        child: Text(
+                          "$minute'",
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 20,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: '1 dk ileri',
+                        onPressed: minute >= 150
+                            ? null
+                            : () => set(() => minute += 1),
+                        icon: const Icon(Icons.add_circle_outline_rounded),
+                        color: Colors.white,
+                      ),
+                      if (minute != (m.minute ?? 1))
+                        Expanded(
+                          child: Text(
+                            'önceki ${m.minute ?? '-'}\'',
+                            style: const TextStyle(
+                              color: Colors.white54,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                   label('KESİT'),
                   Row(
                     children: [
@@ -727,11 +964,11 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
                       ),
                     ],
                   ),
-                  if (shift != 0)
+                  if (shift != 0 || minute != (m.minute ?? 1))
                     const Padding(
                       padding: EdgeInsets.only(top: 2),
                       child: Text(
-                        'Kaydedince MP4 yeni kesitle yeniden hazırlanır.',
+                        'Kaydedince video yeniden hazırlanır; o zamana kadar eskisi görünür.',
                         style: TextStyle(color: Colors.white54, fontSize: 12),
                       ),
                     ),
@@ -775,6 +1012,7 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
       () => KeyMomentService.edit(
         m,
         type: type,
+        minute: minute != m.minute ? minute : null,
         teamId: team,
         playerId: player,
         description: desc.text,
@@ -848,8 +1086,8 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
               KeyMomentBadge(moment: m),
               const SizedBox(width: 8),
               InkWell(
-                onTap: busy ? null : () => _edit(m),
-                child: _typeTag(m, dropdown: true, detail: true),
+                onTap: busy || _locked ? null : () => _edit(m),
+                child: _typeTag(m, dropdown: !_locked, detail: true),
               ),
               const SizedBox(width: 8),
               Text(
@@ -884,7 +1122,7 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
             borderRadius: BorderRadius.circular(9),
             child: InkWell(
               borderRadius: BorderRadius.circular(9),
-              onTap: busy ? null : () => _edit(m),
+              onTap: busy || _locked ? null : () => _edit(m),
               child: Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
@@ -913,11 +1151,12 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
                         ),
                       ),
                     ),
-                    const Icon(
-                      Icons.chevron_right_rounded,
-                      color: Colors.white38,
-                      size: 18,
-                    ),
+                    if (!_locked)
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        color: Colors.white38,
+                        size: 18,
+                      ),
                   ],
                 ),
               ),
@@ -925,7 +1164,7 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
           ),
           const SizedBox(height: 6),
           InkWell(
-            onTap: busy ? null : () => _editDescription(m),
+            onTap: busy || _locked ? null : () => _editDescription(m),
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Text(
@@ -955,8 +1194,17 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
             runSpacing: 6,
             children: [
               btn('İzle', () => playKeyMoment(context, m)),
-              btn('Düzenle', () => _edit(m)),
-              if (m.isPending) ...[
+              if (_locked)
+                btn(
+                  m.isPending ? 'Sil' : 'Yayından Kaldır',
+                  () => _reject(m),
+                  color: const Color(0xFFF87171),
+                )
+              else
+                btn('Düzenle', () => _edit(m)),
+              if (_locked)
+                ...[]
+              else if (m.isPending) ...[
                 btn('Sil', () => _reject(m), color: const Color(0xFFF87171)),
                 btn(
                   'Onayla',
@@ -1004,6 +1252,15 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
                 ),
               )
             else ...[
+              if (_locked)
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 10),
+                  child: Text(
+                    'Maçın yayın kaydı bilgisayardan silindi: anlar artık '
+                    'düzenlenemez, yalnız yayından kaldırılabilir.',
+                    style: TextStyle(color: kAdminAmber, fontSize: 12.5),
+                  ),
+                ),
               if (pending.isNotEmpty)
                 AdminFormSection(
                   title: 'Onay bekleyen (${pending.length})',

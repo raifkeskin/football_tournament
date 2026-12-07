@@ -17,6 +17,7 @@ import 'cutout_check_screen.dart';
 import 'guided_camera_stub.dart'
     if (dart.library.io) 'guided_camera_io.dart'
     as cam;
+import '../../../core/services/view_as.dart';
 
 /// Fotoğraf eklenebilecek turnuva (photo_targets): futbolcunun o turnuvadaki
 /// takımı ve son aktif sezonu.
@@ -190,7 +191,7 @@ class LeaguePhotoFlow {
     if (cropped == null || !context.mounted) return false;
     final messenger = ScaffoldMessenger.of(context);
     // Futbolcu kendi fotoğrafını kendi klasörüne yükler (players/self/<uid>).
-    final uid = _sb.auth.currentUser?.id;
+    final uid = Me.id;
     final selfDir = session.value.playerId == playerId && uid != null
         ? 'self/$uid'
         : null;

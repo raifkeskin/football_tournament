@@ -18,6 +18,7 @@ import 'basket_player_screen.dart';
 import '../widgets/basket_lineup_view.dart';
 import '../widgets/basket_match_hero.dart';
 import '../widgets/basket_team_stats.dart';
+import '../../../core/services/view_as.dart';
 
 /// Basketbol maç detayı: skor bandı, çeyrek skorları, Akış / Kutu Skor /
 /// Kadrolar. Futbolun MatchDetailsScreen'i basketbol turnuvasında bunu açar.
@@ -288,7 +289,7 @@ class _BasketMatchScreenState extends State<BasketMatchScreen>
 
   bool _canEnter(BuildContext context) {
     final s = AppSession.of(context).value;
-    final uid = Supabase.instance.client.auth.currentUser?.id;
+    final uid = Me.id;
     return s.canManageLeague(widget.match.leagueId) ||
         (uid != null && widget.match.observerId == uid);
   }

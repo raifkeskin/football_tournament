@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'consent_texts.dart';
+import '../../../core/services/view_as.dart';
 
 /// Oyuncunun onay durumu ve yürürlükteki metinler.
 class MyConsents {
@@ -137,6 +138,10 @@ class ConsentService {
   ) async {
     final ids = playerIds.where((id) => id.trim().isNotEmpty).toSet().toList();
     if (ids.isEmpty) return const {};
+    // Misafir / anonim oturum: izin durumu yalnız yetkiliye döner ve
+    // fonksiyon misafire kapalı; hiç sorulmaz (yetki hatası kaydı düşmesin).
+    final user = Me.user;
+    if (user == null || user.isAnonymous) return const {};
     final rows = await _sb.rpc(
       'player_consent_status',
       params: {'p_player_ids': ids},

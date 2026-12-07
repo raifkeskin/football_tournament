@@ -1194,15 +1194,35 @@ class _MatchCard extends StatelessWidget {
                   ),
                   if (status != null)
                     Padding(
-                      padding: const EdgeInsets.only(top: 3),
-                      child: Text(
-                        status.text,
-                        style: TextStyle(
-                          color: status.color,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 10,
-                        ),
-                      ),
+                      padding: EdgeInsets.only(top: isLive && !overdue ? 2 : 3),
+                      // Canlı dakika (ve İY) saat kadar büyük; uzun dakika
+                      // (45+2', UZT 4') sütuna sığacak kadar küçülür.
+                      child: isLive && !overdue
+                          ? FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerRight,
+                              child: Text(
+                                status.text,
+                                maxLines: 1,
+                                style: TextStyle(
+                                  color: status.color,
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 14,
+                                  height: 1.1,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            )
+                          : Text(
+                              status.text,
+                              style: TextStyle(
+                                color: status.color,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 10,
+                              ),
+                            ),
                     ),
                   if (canEditSchedule)
                     IconButton(

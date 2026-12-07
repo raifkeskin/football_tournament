@@ -25,6 +25,7 @@ import '../../../core/widgets/youtube_player_page.dart';
 import '../../match/widgets/youtube_find_sheet.dart' show BroadcastThumb;
 import '../../tournament/models/league.dart';
 import '../../match/utils/minute_label.dart';
+import '../../match/utils/season_match_settings.dart' show SeasonMotm;
 import '../../tournament/screens/formation_tab.dart'
     show positionLineLabels, positionLineOf;
 import '../../../core/widgets/web_safe_image.dart';
@@ -43,6 +44,7 @@ import '../../share/player_season_poster.dart';
 import '../../videos/videos.dart';
 import 'player_positions_tab.dart';
 import '../../../core/widgets/app_date_picker.dart';
+import 'package:football_tournament/core/services/view_as.dart';
 
 // Uygulamanın ortak renkleri
 const _bgDark = Color(0xFF0F172A);
@@ -310,7 +312,7 @@ class _PlayerCardState extends State<PlayerCard> {
 
   Future<bool> _loadCanEditBasic() async {
     final id = _cardPlayerId;
-    final u = Supabase.instance.client.auth.currentUser;
+    final u = Me.user;
     if (id.isEmpty || u == null || u.isAnonymous) return false;
     try {
       return await Supabase.instance.client.rpc(
@@ -2161,7 +2163,7 @@ class _PlayerCardState extends State<PlayerCard> {
         matches: e.totals.matches,
         goals: e.totals.goals,
         assists: e.totals.assists,
-        motm: e.totals.motm,
+        motm: _motmOn(e.seasonId) ? e.totals.motm : 0,
       ),
     );
   }
@@ -2272,6 +2274,17 @@ class _PlayerCardState extends State<PlayerCard> {
   }
 
   /// Bu sezonun istatistik kutusu (8 değer); birden çok turnuvada sekmeli.
+  /// Sezonda maçın adamı tutuluyor mu (seasons.motm_tracked); bilinmiyorsa
+  /// okunur, gelince yeniden çizilir.
+  bool _motmOn(String seasonId) {
+    final c = SeasonMotm.cached(seasonId);
+    if (c != null) return c;
+    SeasonMotm.tracked(seasonId).then((v) {
+      if (mounted && !v) setState(() {});
+    });
+    return true;
+  }
+
   Widget _seasonBox(_PlayerCardData data) {
     final entries = data.current;
     final multi = entries.length > 1;
@@ -2294,6 +2307,11 @@ class _PlayerCardState extends State<PlayerCard> {
       t = entries.fold(const _StatTotals(), (a, e) => a + e.totals);
       caption = 'Sezon toplamı · ${entries.length} turnuva';
     }
+    // Gösterilen sezon(lar)dan birinde maçın adamı tutulmuyorsa kutu yok.
+    final shown = entries.isEmpty
+        ? const <_CurrentEntry>[]
+        : (!multi || sel >= 0) ? [entries[multi ? sel : 0]] : entries;
+    final motmOn = shown.every((e) => _motmOn(e.seasonId));
 
     Widget tab(int index, Widget child, String label) {
       final on = sel == index;
@@ -2472,7 +2490,7 @@ class _PlayerCardState extends State<PlayerCard> {
                     stat('${t.matches}', 'Maç', Colors.white),
                     stat('${t.starts}', 'İlk 11', Colors.white),
                     stat("${t.minutes}'", 'Dakika', Colors.white),
-                    stat('${t.motm}', 'Maçın adamı', _yellow),
+                    if (motmOn) stat('${t.motm}', 'Maçın adamı', _yellow),
                   ],
                 ),
                 const SizedBox(height: 14),
@@ -2747,7 +2765,7 @@ class _PlayerCardState extends State<PlayerCard> {
                       Semantics(label: 'Sarı kart', child: _cardRect(_yellow)),
                     if (t.red > 0)
                       Semantics(label: 'Kırmızı kart', child: _cardRect(_red)),
-                    if (t.motm > 0)
+                    if (t.motm > 0 && _motmOn(m.seasonId))
                       const Icon(
                         Icons.star_rounded,
                         color: _yellow,
@@ -3361,7 +3379,7 @@ class _IdentityMenuState extends State<_IdentityMenu> {
   bool _ready = false;
 
   bool get _loggedIn {
-    final u = Supabase.instance.client.auth.currentUser;
+    final u = Me.user;
     return u != null && !u.isAnonymous;
   }
 

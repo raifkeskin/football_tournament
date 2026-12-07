@@ -1,6 +1,11 @@
 import 'package:football_tournament/core/theme/app_fonts.dart';
+
+import '../../identity/my_identity.dart';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
+
 import '../../basketball/widgets/basket_home_sections.dart';
+
 import 'dart:async';
 import 'dart:convert';
 
@@ -19,6 +24,7 @@ import '../../../core/services/photo_cutouts.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../match/models/match.dart';
+import '../../match/utils/match_clock.dart';
 import '../../match/services/supabase/supabase_match_service.dart';
 import '../../match/screens/match_details_screen.dart';
 import '../../player/widgets/player_card.dart';
@@ -54,6 +60,7 @@ import 'season_strip.dart';
 import 'season_health_card.dart';
 import '../screens/main_navigator.dart';
 import 'overdue_results_banner.dart';
+import 'postponed_matches_card.dart';
 import 'referee_home_card.dart';
 import 'unassigned_referees_banner.dart';
 import 'unscheduled_matches_banner.dart';
@@ -66,6 +73,7 @@ import '../../../core/push/notification_prefs.dart';
 import '../../../core/services/app_accent.dart';
 import '../../../core/utils/string_utils.dart';
 import '../../pro_scores/pro_scores.dart';
+import '../../pro_scores/pro_standings.dart';
 import '../../invite/invite_friend.dart';
 import '../../../core/services/season_category.dart';
 import '../../match/utils/postpone_reason.dart';
@@ -1232,7 +1240,6 @@ class _HomeDashboardState extends State<HomeDashboard> {
         ),
       ),
     );
-    _EsameMissingStrip.refresh.value++;
   }
 
   /// Takım sorumlusu: katılım anketi (yanıtlar, WhatsApp bağlantıları).
@@ -1366,10 +1373,15 @@ class _HomeDashboardState extends State<HomeDashboard> {
         // Bandın hemen altında dönen sponsor şeridi (sponsor yoksa boş).
         SponsorStrip(leagueId: widget.league.id),
         // Profesyonel lig skorları: kayan şerit (admin; açılınca herkes).
-        ValueListenableBuilder<bool>(
-          valueListenable: AppSettings.proScoresEnabled,
-          builder: (context, _, _) =>
-              ProScores.visibleFor(AppSession.of(context).value)
+        // Menüdeki "Profesyonel Ligler" anahtarı kapanınca şerit anında kalkar.
+        ListenableBuilder(
+          listenable: Listenable.merge([
+            AppSettings.proScoresEnabled,
+            ProStandings.shown,
+          ]),
+          builder: (context, _) =>
+              ProStandings.shown.value &&
+                  ProScores.visibleFor(AppSession.of(context).value)
               ? const ProScoresTicker()
               : const SizedBox.shrink(),
         ),
@@ -1399,6 +1411,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
               padding: const EdgeInsets.only(bottom: 24),
               children: [
                 _greetingFor(session, data),
+                // Bugünün maçları: selamlamanın altında yana kaydırılan
+                // kartlar (maç yoksa yer kaplamaz).
+                if (data != null) _todayStrip(data),
                 // Selamlamanın altında: Arkadaşını Davet Et (✕ 30 gün),
                 // takımını seç / takip ettiğin takım, misafire "Bu turnuvada
                 // oynuyor musun?" (✕ 10 gün). Aralarında standart 12 boşluk.
@@ -1426,6 +1441,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                   UnassignedRefereesBanner(leagueId: widget.league.id),
                   UnscheduledMatchesBanner(leagueId: widget.league.id),
                 ],
+                if (session.playerId != null) const HomeIdentityCard(),
                 if (session.playerId != null &&
                     SeasonHealthCard.enabledFor(session))
                   const SeasonHealthCard(),
@@ -1560,7 +1576,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
               ? data!.groupRegion[group] ?? ''
               : '';
           if (!groupHere && !verify && answered == null && region.isEmpty) {
-            return const SizedBox(height: 10);
+            // Bugünün maç kartları varsa onlar bandın hemen altından başlar.
+            final today = data != null && _todayMatches(data).isNotEmpty;
+            return SizedBox(height: today ? 0 : 10);
           }
           return Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
@@ -1967,14 +1985,16 @@ class _HomeDashboardState extends State<HomeDashboard> {
     final focusTeams = d.myTeamIds.isNotEmpty ? d.myTeamIds : _followedHere(d);
     final groupFilter = _groupId(d);
     // Bölüm bağlantıları: Turnuva Sayfası, kişinin grubu (yoksa ilk grup).
-    void openHub(TournamentHubTab tab, {int? week}) => TournamentHubScreen.open(
-      context,
-      leagueId: widget.league.id,
-      seasonId: d.seasonId,
-      groupId: groupFilter ?? d.groups.keys.firstOrNull,
-      initialTab: tab,
-      initialWeek: week,
-    );
+    void openHub(TournamentHubTab tab, {int? week, String? stats}) =>
+        TournamentHubScreen.open(
+          context,
+          leagueId: widget.league.id,
+          seasonId: d.seasonId,
+          groupId: groupFilter ?? d.groups.keys.firstOrNull,
+          initialTab: tab,
+          initialWeek: week,
+          initialStats: stats,
+        );
 
     final sorted = [...d.matches]
       ..sort((a, b) {
@@ -2294,18 +2314,49 @@ class _HomeDashboardState extends State<HomeDashboard> {
             () => openHub(TournamentHubTab.fixture, week: thisWeek),
             [for (final m in thisWeekMatches) _matchRow(d, m, focusTeams)],
           ),
-        for (final w in postponedWeeks)
-          _section(
-            [
-              postponedByWeek[w]!.length > 1
-                  ? 'ERTELENEN MAÇLAR'
-                  : 'ERTELENEN MAÇ',
-              if (w > 0) '$w. HAFTA',
-            ].join(' · '),
-            'Fikstür',
-            () => openHub(TournamentHubTab.fixture, week: w > 0 ? w : null),
-            [for (final m in postponedByWeek[w]!) _matchRow(d, m, focusTeams)],
-          ),
+        // Önceki haftalarda ertelenen maçlar tek kartta: kapalı başlar,
+        // dokununca haftalarına göre açılır.
+        if (_v2 && postponedWeeks.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 14),
+            child: PostponedMatchesCard(
+              key: ValueKey('postponed|${d.seasonId}|$groupFilter'),
+              weeks: [
+                for (final w in postponedWeeks)
+                  PostponedWeek(
+                    week: w,
+                    rows: [
+                      for (final m in postponedByWeek[w]!)
+                        _matchRow(d, m, focusTeams),
+                    ],
+                  ),
+              ],
+              // Fikstür ertelenen maçın ilk haftasıyla açılır.
+              onOpenFixture: () {
+                final week = postponedWeeks.firstWhere(
+                  (w) => w > 0,
+                  orElse: () => 0,
+                );
+                openHub(TournamentHubTab.fixture, week: week > 0 ? week : null);
+              },
+            ),
+          )
+        else
+          for (final w in postponedWeeks)
+            _section(
+              [
+                postponedByWeek[w]!.length > 1
+                    ? 'ERTELENEN MAÇLAR'
+                    : 'ERTELENEN MAÇ',
+                if (w > 0) '$w. HAFTA',
+              ].join(' · '),
+              'Fikstür',
+              () => openHub(TournamentHubTab.fixture, week: w > 0 ? w : null),
+              [
+                for (final m in postponedByWeek[w]!)
+                  _matchRow(d, m, focusTeams),
+              ],
+            ),
         if ((groupFilter != null || d.groups.isNotEmpty) && !_basket)
           _section(
             'PUAN DURUMU',
@@ -2346,21 +2397,21 @@ class _HomeDashboardState extends State<HomeDashboard> {
           _section(
             'GOL KRALLIĞI',
             'İstatistik',
-            () => openHub(TournamentHubTab.stats),
+            () => openHub(TournamentHubTab.stats, stats: 'gol'),
             [_leaders(d, scorers, 'gol')],
           ),
         if (assisters.isNotEmpty)
           _section(
             'ASİST KRALLIĞI',
             'İstatistik',
-            () => openHub(TournamentHubTab.stats),
+            () => openHub(TournamentHubTab.stats, stats: 'asist'),
             [_leaders(d, assisters, 'asist')],
           ),
         if (suspendedHere.isNotEmpty)
           _section(
             'CEZALILAR',
             'İstatistik',
-            () => openHub(TournamentHubTab.stats),
+            () => openHub(TournamentHubTab.stats, stats: 'disiplin'),
             [_leaders(d, suspendedHere, 'maç', limit: 5, penalty: true)],
           ),
         if (lastWeekMatches.isNotEmpty)
@@ -2545,25 +2596,24 @@ class _HomeDashboardState extends State<HomeDashboard> {
     final hasTime = RegExp(
       r'^\d{1,2}:\d{2}',
     ).hasMatch((m.matchTime ?? '').trim());
+    // Canlı: üstte CANLI çipi, skorun altında dakika (1C düzeni).
     final Widget center = live
-        ? Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              _LiveScore(
-                match: m,
-                onEnded: _onLiveEnded,
-                builder: (h, a) => Text('$h – $a', style: _condensed(size: 28)),
+        ? _LiveScore(
+            match: m,
+            onEnded: _onLiveEnded,
+            builder: (h, a) =>
+                _scoreWithMinute(m, h, a, null, size: 28, fallback: '● CANLI'),
+            matchBuilder: (lm, h, a) => MatchClockBuilder(
+              match: lm,
+              builder: (_, minute) => _scoreWithMinute(
+                lm,
+                h,
+                a,
+                minute,
+                size: 28,
+                fallback: '● CANLI',
               ),
-              const SizedBox(height: 2),
-              Text(
-                '● CANLI',
-                style: _barlow(
-                  size: 11,
-                  weight: FontWeight.w800,
-                  color: DashColors.live,
-                ),
-              ),
-            ],
+            ),
           )
         : Column(
             mainAxisSize: MainAxisSize.min,
@@ -3074,7 +3124,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
 
     String esame;
     var esameOpen = false;
-    if (openAt == null) {
+    if (m.awaitingNewDate) {
+      esame = 'Maç ertelendi; yeni tarih girilince esame açılır';
+    } else if (openAt == null) {
       esame = 'Maç saati belli olunca esame zamanı görünür';
     } else if (now.isBefore(openAt)) {
       final t = _tr(openAt);
@@ -3196,6 +3248,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                   child: Column(
                     children: [
                       const SizedBox(height: 8),
+                      // Canlı: CANLI üstteki hapta, dakika skorun altında.
                       if (live)
                         _LiveScore(
                           match: m,
@@ -3203,6 +3256,17 @@ class _HomeDashboardState extends State<HomeDashboard> {
                           builder: (h, a) => Text(
                             '$h – $a',
                             style: _condensed(size: 30, color: Colors.white),
+                          ),
+                          matchBuilder: (lm, h, a) => MatchClockBuilder(
+                            match: lm,
+                            builder: (_, minute) => _scoreWithMinute(
+                              lm,
+                              h,
+                              a,
+                              minute,
+                              size: 30,
+                              color: Colors.white,
+                            ),
                           ),
                         )
                       else if (hasTime)
@@ -3288,21 +3352,22 @@ class _HomeDashboardState extends State<HomeDashboard> {
             // Takım sorumlusu: Esame (açılınca etkin) + katılım anketi.
             Row(
               children: [
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.only(right: 4),
-                    child: _cardButton(
-                      label: 'Esame',
-                      icon: esameOpen
-                          ? Icons.assignment_outlined
-                          : Icons.lock_clock_rounded,
-                      accent: accent,
-                      onPressed: esameOpen
-                          ? () => _esameChoice(m, managedTeamId, myName)
-                          : null,
+                if (!m.awaitingNewDate)
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: _cardButton(
+                        label: 'Esame',
+                        icon: esameOpen
+                            ? Icons.assignment_outlined
+                            : Icons.lock_clock_rounded,
+                        accent: accent,
+                        onPressed: esameOpen
+                            ? () => _esameChoice(m, managedTeamId, myName)
+                            : null,
+                      ),
                     ),
                   ),
-                ),
                 // Anket kapanınca bu düğme kalkar, Esame tam genişliğe yayılır.
                 _HomePollButton(
                   key: ValueKey('poll-${m.id}-$managedTeamId'),
@@ -3314,14 +3379,6 @@ class _HomeDashboardState extends State<HomeDashboard> {
                 ),
               ],
             ),
-            if (esameOpen && !_basket)
-              _EsameMissingStrip(
-                key: ValueKey('esame-${m.id}-$managedTeamId'),
-                matchId: m.id,
-                teamId: managedTeamId,
-                seasonId: m.seasonId,
-                onTap: () => _esameChoice(m, managedTeamId, myName),
-              ),
             if (!esameOpen) ...[
               const SizedBox(height: 8),
               Text(
@@ -3416,40 +3473,37 @@ class _HomeDashboardState extends State<HomeDashboard> {
       children: [
         Row(
           children: [
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.only(right: 4),
-                child: _cardButton(
-                  label: 'Esame',
-                  icon: info.esameOpen
-                      ? Icons.assignment_outlined
-                      : Icons.lock_clock_rounded,
-                  accent: accent,
-                  onPressed: info.esameOpen
-                      ? () => _esameChoice(match, managedTeamId, info.myName)
-                      : null,
+            if (!match.awaitingNewDate)
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: _cardButton(
+                    label: 'Esame',
+                    icon: info.esameOpen
+                        ? Icons.assignment_outlined
+                        : Icons.lock_clock_rounded,
+                    accent: accent,
+                    onPressed: info.esameOpen
+                        ? () => _esameChoice(match, managedTeamId, info.myName)
+                        : null,
+                    height: 32,
+                  ),
                 ),
               ),
-            ),
             _HomePollButton(
               key: ValueKey('wk-poll-${match.id}-$managedTeamId'),
               matchId: match.id,
               teamId: managedTeamId,
               accent: accent,
+              height: 32,
               onOpenRoster: () =>
                   _pollSheet(match, managedTeamId, info.myName, info.rivalName),
             ),
           ],
         ),
-        if (info.esameOpen && !basket)
-          _EsameMissingStrip(
-            key: ValueKey('wk-esame-${match.id}-$managedTeamId'),
-            matchId: match.id,
-            teamId: managedTeamId,
-            seasonId: match.seasonId,
-            onTap: () => _esameChoice(match, managedTeamId, info.myName),
-          )
-        else ...[
+        // Esame eksik uyarısı kaldırıldı: Esame düğmesi zaten okut / elle
+        // gir seçimini açıyor.
+        if (!info.esameOpen || basket) ...[
           const SizedBox(height: 8),
           Text(
             info.esame,
@@ -3467,8 +3521,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
     required IconData icon,
     required Color accent,
     required VoidCallback? onPressed,
+    double height = 38,
   }) => SizedBox(
-    height: 38,
+    height: height,
     child: FilledButton.icon(
       style: FilledButton.styleFrom(
         backgroundColor: accent,
@@ -3510,6 +3565,300 @@ class _HomeDashboardState extends State<HomeDashboard> {
 
   /// [bold] verilirse (Takip Ettiklerim): o takımların adı kalın/beyaz,
   /// diğeri silik; satır zemini boyanmaz, canlı maçta solda kırmızı çizgi.
+  /// BUGÜN: o günün (TR) maçları yana kaydırılan kartlarda, başlama
+  /// saatine göre sıralı. Bölgeli turnuvada kişinin
+  /// bölgesi. Ertelenip yeni tarihi bugüne alınan maç da görünür.
+  List<MatchModel> _todayMatches(_DashData d) {
+    final now = _tr(DateTime.now().toUtc());
+    final groupFilter = _groupId(d);
+    final region = groupFilter == null ? null : d.groupRegionId[groupFilter];
+    final list = <MatchModel>[];
+    for (final m in d.matches) {
+      if (m.status == MatchStatus.cancelled || m.awaitingNewDate) continue;
+      final k = _kickoff(m);
+      if (k == null) continue;
+      final t = _tr(k);
+      // Gece yarısını geçen maç (dün başladı, sürüyor) bitene dek görünür;
+      // bitirilmesi unutulmuş eski maç (12 saatten eski) görünmez.
+      if ((t.year != now.year || t.month != now.month || t.day != now.day) &&
+          !(_isLive(m) &&
+              DateTime.now().toUtc().difference(k.toUtc()).inHours < 12)) {
+        continue;
+      }
+      if (region != null &&
+          m.groupId != null &&
+          d.groupRegionId[m.groupId] != null &&
+          d.groupRegionId[m.groupId] != region) {
+        continue;
+      }
+      list.add(m);
+    }
+    return list;
+  }
+
+  Widget _todayStrip(_DashData d) {
+    final list = _todayMatches(d);
+    if (list.isEmpty) return const SizedBox.shrink();
+    // Yalnız başlama saatine göre.
+    list.sort((a, b) => _kickoff(a)!.compareTo(_kickoff(b)!));
+    // Başlık (BUGÜN · N MAÇ / Fikstür) yok: kartlar bandın altında, alttaki
+    // kartla aradaki boşluktan (8) 1 px az boşlukla.
+    return Padding(
+      padding: const EdgeInsets.only(top: 7),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Ekranda hep iki kart (tek maçta satırı kaplar); kaydırınca
+          // iki kart birden geçer. Uzun takım adı alt satıra iner, kartlar
+          // en uzununa göre eşit boyda.
+          LayoutBuilder(
+            builder: (context, box) {
+              final pageW = box.maxWidth;
+              final pages = <List<MatchModel>>[
+                for (var i = 0; i < list.length; i += 2)
+                  list.sublist(i, i + 2 > list.length ? list.length : i + 2),
+              ];
+              Widget page(List<MatchModel> ms) => SizedBox(
+                width: pageW,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(child: _todayCard(d, ms[0])),
+                      if (list.length > 1) ...[
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: ms.length > 1
+                              ? _todayCard(d, ms[1])
+                              : const SizedBox.shrink(),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              );
+              return SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                physics: pages.length > 1
+                    ? const PageScrollPhysics()
+                    : const NeverScrollableScrollPhysics(),
+                child: IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [for (final ms in pages) page(ms)],
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _todayCard(_DashData d, MatchModel m) {
+    final live = _isLive(m);
+    final finished = m.status == MatchStatus.finished;
+    final hasTime = RegExp(
+      r'^\d{1,2}:\d{2}',
+    ).hasMatch((m.matchTime ?? '').trim());
+    Widget liveStatus(MatchModel lm, String? minute) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 7,
+          height: 7,
+          decoration: const BoxDecoration(
+            color: DashColors.live,
+            shape: BoxShape.circle,
+          ),
+        ),
+        const SizedBox(width: 4),
+        Text(
+          lm.status == MatchStatus.halftime ? 'DEVRE ARASI' : 'CANLI',
+          style: _barlow(
+            size: 11,
+            weight: FontWeight.w800,
+            color: DashColors.live,
+          ),
+        ),
+        if (lm.status != MatchStatus.halftime && minute != null) ...[
+          const SizedBox(width: 5),
+          Text(minute, style: _condensed(size: 15)),
+        ],
+      ],
+    );
+    final Widget status = Text(
+      finished
+          ? 'MS'
+          : hasTime
+          ? m.matchTime!.substring(0, 5)
+          : '–',
+      style: finished
+          ? _barlow(size: 11, weight: FontWeight.w800, color: DashColors.muted)
+          : _condensed(size: 15),
+    );
+    Widget line(String? teamId, String score) {
+      final t = d.teams[teamId];
+      return Row(
+        children: [
+          TeamBadge(
+            name: t?.name ?? '?',
+            logoUrl: t?.logoUrl ?? '',
+            color: t?.color,
+            size: 20,
+          ),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Text(
+              t == null ? '-' : shortTeamName(t.name),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: _barlow(
+                size: 13,
+                weight: FontWeight.w600,
+              ).copyWith(height: 1.1),
+            ),
+          ),
+          if (score.isNotEmpty) Text(score, style: _condensed(size: 16)),
+        ],
+      );
+    }
+
+    Widget lines(int? h, int? a) => Column(
+      children: [
+        line(m.homeTeamId, h == null ? '' : '$h'),
+        const SizedBox(height: 5),
+        line(m.awayTeamId, a == null ? '' : '$a'),
+      ],
+    );
+
+    Widget body(Widget head, Widget rows) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          height: 18,
+          child: Align(alignment: Alignment.centerLeft, child: head),
+        ),
+        const SizedBox(height: 5),
+        rows,
+      ],
+    );
+
+    return Material(
+      color: DashColors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _openMatch(m),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+          child: live
+              // Canlı: skor + dakika maçın anlık halinden (2. yarı
+              // başlangıcı dahil); dakika 20 sn'de bir ilerler.
+              ? _LiveScore(
+                  match: m,
+                  onEnded: _onLiveEnded,
+                  builder: (h, a) => lines(h, a),
+                  matchBuilder: (lm, h, a) => MatchClockBuilder(
+                    match: lm,
+                    builder: (_, minute) =>
+                        body(liveStatus(lm, minute), lines(h, a)),
+                  ),
+                )
+              : body(
+                  status,
+                  lines(
+                    finished ? m.homeScore : null,
+                    finished ? m.awayScore : null,
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+
+  /// BU HAFTA satırında canlı maçın ortası: üstte "● CANLI", skor, altta
+  /// dakika (devre arasında İY; uzun dakika sütuna sığacak kadar küçülür).
+  Widget _liveCenter(MatchModel lm, int h, int a, String? minute) {
+    final below = minute ?? (lm.status == MatchStatus.halftime ? 'İY' : null);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          '● CANLI',
+          style: _barlow(
+            size: 10,
+            weight: FontWeight.w800,
+            color: DashColors.live,
+          ),
+        ),
+        Text('$h – $a', style: _condensed(size: 20)),
+        if (below != null)
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              below,
+              maxLines: 1,
+              style: _barlow(
+                size: 12,
+                weight: FontWeight.w900,
+                color: DashColors.live,
+              ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// Kartlarda canlı skor ve altında dakika (CANLI kartın üstündeki çipte /
+  /// hapta; 1C düzeni). Devre arasında İY. Dakika bilinmiyorsa [fallback]
+  /// (ör. eskisi gibi "● CANLI") ya da hiçbir şey.
+  Widget _scoreWithMinute(
+    MatchModel lm,
+    int h,
+    int a,
+    String? minute, {
+    required double size,
+    Color? color,
+    String? fallback,
+  }) {
+    final below =
+        minute ??
+        (lm.status == MatchStatus.halftime ? 'İY' : null) ??
+        fallback;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          '$h – $a',
+          style: color == null
+              ? _condensed(size: size)
+              : _condensed(size: size, color: color),
+        ),
+        if (below != null) ...[
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              below,
+              maxLines: 1,
+              style: _barlow(
+                size: below == fallback ? 11 : 14,
+                weight: below == fallback ? FontWeight.w800 : FontWeight.w900,
+                color: DashColors.live,
+              ).copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
   Widget _matchRow(
     _DashData d,
     MatchModel m,
@@ -3550,27 +3899,32 @@ class _HomeDashboardState extends State<HomeDashboard> {
             ),
         ],
       );
-    } else if (live || finished) {
+    } else if (live) {
+      // Canlı: "● CANLI" skorun üstünde, dakika altında (devre arasında
+      // İY). Dakika maçın anlık halinden; 20 sn'de bir ilerler.
+      center = _LiveScore(
+        match: m,
+        onEnded: _onLiveEnded,
+        builder: (h, a) => _liveCenter(m, h, a, null),
+        matchBuilder: (lm, h, a) => MatchClockBuilder(
+          match: lm,
+          builder: (_, minute) => _liveCenter(lm, h, a, minute),
+        ),
+      );
+    } else if (finished) {
       center = Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (live)
-            _LiveScore(
-              match: m,
-              onEnded: _onLiveEnded,
-              builder: (h, a) => Text('$h – $a', style: _condensed(size: 20)),
-            )
-          else
-            Text(
-              '${m.homeScore} – ${m.awayScore}',
-              style: _condensed(size: 20),
-            ),
           Text(
-            live ? '● CANLI' : 'BİTTİ',
+            '${m.homeScore} – ${m.awayScore}',
+            style: _condensed(size: 20),
+          ),
+          Text(
+            'BİTTİ',
             style: _barlow(
               size: 10,
               weight: FontWeight.w800,
-              color: live ? DashColors.live : DashColors.finished,
+              color: DashColors.finished,
             ),
           ),
         ],
@@ -4077,12 +4431,14 @@ class _HomePollButton extends StatefulWidget {
     required this.teamId,
     required this.accent,
     required this.onOpenRoster,
+    this.height = 38,
   });
 
   final String matchId;
   final String teamId;
   final Color accent;
   final VoidCallback onOpenRoster;
+  final double height;
 
   @override
   State<_HomePollButton> createState() => _HomePollButtonState();
@@ -4199,7 +4555,7 @@ class _HomePollButtonState extends State<_HomePollButton> {
       child: Padding(
         padding: const EdgeInsets.only(left: 4),
         child: SizedBox(
-          height: 38,
+          height: widget.height,
           child: FilledButton.icon(
             style: style,
             onPressed: active == null || _busy || _expired
@@ -4236,123 +4592,6 @@ class _HomePollButtonState extends State<_HomePollButton> {
   }
 }
 
-/// Takım sorumlusu ana sayfası: esame açıkken İlk 11 eksikse uyarı şeridi;
-/// dokununca "Kağıttan okut / Elle gir" seçimi.
-class _EsameMissingStrip extends StatefulWidget {
-  const _EsameMissingStrip({
-    super.key,
-    required this.matchId,
-    required this.teamId,
-    required this.seasonId,
-    required this.onTap,
-  });
-
-  final String matchId;
-  final String teamId;
-  final String seasonId;
-  final VoidCallback onTap;
-
-  /// Esame ekranından dönünce yeniden sayılır.
-  static final refresh = ValueNotifier<int>(0);
-
-  @override
-  State<_EsameMissingStrip> createState() => _EsameMissingStripState();
-}
-
-class _EsameMissingStripState extends State<_EsameMissingStrip> {
-  final _sb = Supabase.instance.client;
-  bool _missing = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-    _EsameMissingStrip.refresh.addListener(_load);
-  }
-
-  @override
-  void dispose() {
-    _EsameMissingStrip.refresh.removeListener(_load);
-    super.dispose();
-  }
-
-  Future<void> _load() async {
-    try {
-      final (season, rows) = await (
-        _sb
-            .from('seasons')
-            .select('starting_player_count')
-            .eq('id', widget.seasonId)
-            .maybeSingle(),
-        _sb
-            .from('match_rosters')
-            .select('id')
-            .eq('match_id', widget.matchId)
-            .eq('team_id', widget.teamId)
-            .eq('is_starting', true),
-      ).wait;
-      final need = (season?['starting_player_count'] as num?)?.toInt() ?? 11;
-      final missing = rows.length < need;
-      if (mounted && missing != _missing) setState(() => _missing = missing);
-    } catch (_) {
-      // Okunamazsa uyarı gösterilmez.
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (!_missing) return const SizedBox.shrink();
-    const amber = Color(0xFFFBBF24);
-    return Padding(
-      padding: const EdgeInsets.only(top: 10),
-      child: Material(
-        color: const Color(0xFF2A1D0B),
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(12),
-          onTap: widget.onTap,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: amber.withValues(alpha: 0.5)),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.warning_amber_rounded, color: amber, size: 20),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Esame girişi tamamlanmadı',
-                        style: _barlow(
-                          size: 14,
-                          weight: FontWeight.w800,
-                          color: amber,
-                        ),
-                      ),
-                      Text(
-                        'Kağıttan okut ya da elle gir',
-                        style: _barlow(
-                          size: 12,
-                          color: const Color(0xFFFCD34D),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const Icon(Icons.chevron_right_rounded, color: amber),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// Canlı maçın skoru: maç detayındaki gibi anlık dinlenir (gol olunca ana
 /// sayfada hemen değişir). Maç biter ya da skor değişirse [onEnded] panonun
 /// geri kalanını tazeler.
@@ -4361,11 +4600,15 @@ class _LiveScore extends StatefulWidget {
     required this.match,
     required this.builder,
     required this.onEnded,
+    this.matchBuilder,
   });
 
   final MatchModel match;
   final Widget Function(int home, int away) builder;
   final VoidCallback onEnded;
+
+  /// Verilirse maçın anlık hali de verilir (canlı dakika için).
+  final Widget Function(MatchModel m, int home, int away)? matchBuilder;
 
   @override
   State<_LiveScore> createState() => _LiveScoreState();
@@ -4375,6 +4618,7 @@ class _LiveScoreState extends State<_LiveScore> {
   StreamSubscription<MatchModel>? _sub;
   late int _h = widget.match.homeScore;
   late int _a = widget.match.awayScore;
+  late MatchModel _m = widget.match;
   bool _first = true;
 
   @override
@@ -4390,6 +4634,7 @@ class _LiveScoreState extends State<_LiveScore> {
       _sub?.cancel();
       _h = widget.match.homeScore;
       _a = widget.match.awayScore;
+      _m = widget.match;
       _listen();
     }
   }
@@ -4404,6 +4649,18 @@ class _LiveScoreState extends State<_LiveScore> {
       final changed = m.homeScore != _h || m.awayScore != _a;
       final ended =
           m.status != MatchStatus.live && m.status != MatchStatus.halftime;
+      if (widget.matchBuilder != null && !ended) {
+        // Devre / 2. yarı geçişi dakikayı değiştirir.
+        if (m.status != _m.status ||
+            m.kickoffAt != _m.kickoffAt ||
+            m.secondHalfAt != _m.secondHalfAt ||
+            m.extraTimeAt != _m.extraTimeAt ||
+            (m.shootout == null) != (_m.shootout == null)) {
+          setState(() => _m = m);
+        } else {
+          _m = m;
+        }
+      }
       if (changed) {
         setState(() {
           _h = m.homeScore;
@@ -4421,5 +4678,6 @@ class _LiveScoreState extends State<_LiveScore> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.builder(_h, _a);
+  Widget build(BuildContext context) =>
+      widget.matchBuilder?.call(_m, _h, _a) ?? widget.builder(_h, _a);
 }

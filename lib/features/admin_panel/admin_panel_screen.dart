@@ -13,9 +13,11 @@ import '../../core/services/app_settings.dart';
 import '../../core/services/service_locator.dart';
 import '../../core/services/active_tournament.dart';
 import '../../core/widgets/admin_form.dart';
+import '../../core/utils/friendly_error.dart';
 import '../../core/widgets/admin_page.dart';
 import '../../core/utils/team_name.dart';
 import '../../core/widgets/app_name_band.dart';
+import '../match/moments/key_moment_widgets.dart';
 import '../match/widgets/match_highlights_section.dart';
 import '../match/widgets/match_schedule_dialog.dart';
 import '../referees/match_referee_picker.dart';
@@ -45,6 +47,7 @@ import '../../core/services/app_accent.dart';
 import '../../core/services/menu_v2.dart';
 import '../../core/utils/string_utils.dart';
 import '../match/utils/postpone_reason.dart';
+import '../../core/widgets/match_photo_uploads.dart';
 
 /// Menüdeki Yönetim Paneli: admin, kurucu başkan, bölge sorumlusu.
 /// Ayar kapalıyken (admin_panel_enabled) yalnız admin görür.
@@ -297,10 +300,19 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     _loadScope();
     // Canlı skor ve durumlar için ara ara yenilenir.
     _timer = Timer.periodic(const Duration(seconds: 45), (_) => _loadMatches());
+    MatchPhotoUploads.instance.state.addListener(_onPhotoUpload);
+  }
+
+  /// Fotoğraf (takım fotosu, maçtan fotoğraf) arka planda yüklenir: bitince
+  /// kart hemen yenilenir.
+  void _onPhotoUpload() {
+    final s = MatchPhotoUploads.instance.state.value;
+    if (s != null && s.finished && mounted) _loadMatches();
   }
 
   @override
   void dispose() {
+    MatchPhotoUploads.instance.state.removeListener(_onPhotoUpload);
     _timer?.cancel();
     _retry?.cancel();
     WidgetsBinding.instance.removeObserver(this);
@@ -1076,6 +1088,59 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       ),
     );
     _loadMatches();
+  }
+
+  Future<void> _keyMoments(Map row) async {
+    final m = await _model('${row['id']}');
+    if (m == null || !mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => KeyMomentReviewPage(
+          match: m,
+          homeName: '${row['home'] ?? ''}',
+          awayName: '${row['away'] ?? ''}',
+        ),
+      ),
+    );
+    _loadMatches();
+  }
+
+  /// Kesitler kontrol edildi: bilgisayardaki tam yayın (bekleyen MP4
+  /// kalmadıysa) ertesi gün 18:00'i beklemeden silinir.
+  Future<void> _markChecked(Map row) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final waiting = _n(row, 'clips_pending') + _n(row, 'km_pending');
+    if (waiting > 0) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            'Önce onay bekleyen $waiting kesit / anı onaylayın ya da silin.',
+          ),
+        ),
+      );
+      return;
+    }
+    final ok = await showAdminConfirmDialog(
+      context: context,
+      title: 'Kesitler Kontrol Edildi',
+      message:
+          'Gol kesitleri ve önemli anlar kontrol edildi mi? Bilgisayardaki '
+          'maç yayını kaydı silinecek. Sonrasında kesit kaydırma ya da yeni '
+          'kesit eklemede video yeniden hazırlanamaz.',
+      confirmLabel: 'Kontrol Ettim',
+      destructive: false,
+      icon: Icons.task_alt_rounded,
+      cancelLabel: 'Vazgeç',
+    );
+    if (!ok || !mounted) return;
+    try {
+      await _sb.rpc('clips_mark_checked', params: {'p_match_id': row['id']});
+      _loadMatches();
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('Kaydedilemedi: ${friendlyErrorText(e)}')),
+      );
+    }
   }
 
   Future<void> _poster(Map row) async {
@@ -2579,7 +2644,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
         compact: true,
       ),
       children: [
-        if (why != null) info(Icons.help_outline_rounded, 'Erteleme nedeni: $why'),
+        if (why != null)
+          info(Icons.help_outline_rounded, 'Erteleme nedeni: $why'),
         if (undated)
           info(Icons.event_busy_rounded, 'Tarih/saat girilmemiş', warn: true),
         info(
@@ -2940,6 +3006,13 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     final moments = _n(m, 'moments');
     final videos = _n(m, 'videos');
     final clips = _n(m, 'clips');
+    final clipsPending = _n(m, 'clips_pending');
+    final km = _n(m, 'km');
+    final kmPending = _n(m, 'km_pending');
+    final showMoments = m['moments_on'] == true || km + kmPending > 0;
+    final checked = m['clips_checked'] == true;
+    // Sezonda Maçın Adamı tutulmuyorsa satır gösterilmez, tamam sayılır.
+    final motmTracked = m['motm_tracked'] != false;
     final clip = m['clip_status'] as String?;
     final news = m['result_news'] as String?;
     final motm = m['motm'] == true;
@@ -2949,8 +3022,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
         pa &&
         moments > 0 &&
         (clips > 0 || !hasStream) &&
+        kmPending == 0 &&
         news == 'published' &&
-        motm;
+        (motm || !motmTracked);
     if (done && !_expanded.contains(id)) {
       return _summary(
         m,
@@ -2971,10 +3045,12 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
           onTap: onTap,
-          child: Padding(
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 64),
             padding: const EdgeInsets.all(10),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Text(
                   title,
@@ -2999,6 +3075,17 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       );
     }
 
+    Widget pair(Widget a, Widget? b) => IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: a),
+          const SizedBox(width: 8),
+          Expanded(child: b ?? const SizedBox.shrink()),
+        ],
+      ),
+    );
+
     return _shell(
       head: _head(
         m,
@@ -3009,56 +3096,92 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       ),
       children: [
         const SizedBox(height: 6),
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: 8,
-          crossAxisSpacing: 8,
-          childAspectRatio: 2.3,
-          children: [
-            tile(
-              'Takım fotosu',
-              ph && pa
-                  ? 'İki takım ✓'
-                  : '${ph ? '✓' : '✗'} ev · ${pa ? '✓' : '✗'} dep',
-              ph && pa ? 'ok' : 'warn',
-              () => _media(id, type: 'Takım Fotosu'),
-            ),
-            tile(
-              'Maçtan fotoğraflar',
-              moments == 0 ? 'Yok · Ekle' : '$moments fotoğraf',
-              moments == 0 ? 'warn' : 'ok',
-              () => _media(id, type: 'Önemli An'),
-            ),
+        // İki sütunlu kutular; yükseklik yazı boyutuna göre (yazı %120'de de
+        // taşmaz). Gol kesitleri ile önemli anlar yan yana.
+        pair(
+          tile(
+            'Takım fotosu',
+            ph && pa
+                ? 'İki takım ✓'
+                : '${ph ? '✓' : '✗'} ev · ${pa ? '✓' : '✗'} dep',
+            ph && pa ? 'ok' : 'warn',
+            () => _media(id, type: 'Takım Fotosu'),
+          ),
+          tile(
+            'Maçtan fotoğraflar',
+            moments == 0 ? 'Yok · Ekle' : '$moments fotoğraf',
+            moments == 0 ? 'warn' : 'ok',
+            () => _media(id, type: 'Önemli An'),
+          ),
+        ),
+        const SizedBox(height: 8),
+        pair(
+          tile(
+            'Gol kesitleri',
+            clips > 0
+                ? '$clips kesit'
+                : !hasStream
+                ? 'Yayın linki yok'
+                : switch (clip) {
+                    'failed' => 'Taranamadı · Yeniden tara',
+                    'retry' => 'Hata · yeniden denenecek',
+                    'running' => 'Taranıyor…',
+                    'pending' => 'Sırada',
+                    _ => 'Yok · Golleri bul',
+                  },
+            clips > 0
+                ? 'ok'
+                : clip == 'failed'
+                ? 'bad'
+                : 'warn',
+            () => _clips(m),
+          ),
+          showMoments
+              ? tile(
+                  'Önemli anlar',
+                  kmPending > 0
+                      ? '$kmPending onay bekliyor'
+                      : km > 0
+                      ? '$km an'
+                      : 'Yok',
+                  kmPending > 0
+                      ? 'warn'
+                      : km > 0
+                      ? 'ok'
+                      : 'none',
+                  () => _keyMoments(m),
+                )
+              : tile(
+                  'Röportajlar',
+                  videos == 0 ? 'Yok · Instagram linki' : '$videos video',
+                  videos == 0 ? 'none' : 'ok',
+                  () => _interview(m),
+                ),
+        ),
+        if (showMoments) ...[
+          const SizedBox(height: 8),
+          pair(
             tile(
               'Röportajlar',
               videos == 0 ? 'Yok · Instagram linki' : '$videos video',
               videos == 0 ? 'none' : 'ok',
               () => _interview(m),
             ),
-            tile(
-              'Gol kesitleri',
-              clips > 0
-                  ? '$clips kesit'
-                  : !hasStream
-                  ? 'Yayın linki yok'
-                  : switch (clip) {
-                      'failed' => 'Taranamadı · Yeniden tara',
-                      'retry' => 'Hata · yeniden denenecek',
-                      'running' => 'Taranıyor…',
-                      'pending' => 'Sırada',
-                      _ => 'Yok · Golleri bul',
-                    },
-              clips > 0
-                  ? 'ok'
-                  : clip == 'failed'
-                  ? 'bad'
-                  : 'warn',
-              () => _clips(m),
-            ),
-          ],
-        ),
+            null,
+          ),
+        ],
+        if (hasStream && (clips > 0 || km > 0))
+          _row(
+            checked ? 'ok' : 'warn',
+            checked
+                ? 'Kesitler kontrol edildi'
+                : clipsPending + kmPending > 0
+                ? 'Kesitler kontrol bekliyor · ${clipsPending + kmPending} onaysız'
+                : 'Kesitler kontrol bekliyor',
+            trailing: checked
+                ? null
+                : _link('Kontrol Ettim', () => _markChecked(m)),
+          ),
         const SizedBox(height: 6),
         _row(
           news == 'published'
@@ -3075,11 +3198,12 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
               ? _link('Gör', () => _openMatch(id))
               : null,
         ),
-        _row(
-          motm ? 'ok' : 'warn',
-          motm ? 'Maçın oyuncusu seçildi' : 'Maçın oyuncusu seçilmedi',
-          trailing: motm ? null : _link('Seç', () => _openMatch(id, tab: 1)),
-        ),
+        if (motmTracked)
+          _row(
+            motm ? 'ok' : 'warn',
+            motm ? 'Maçın oyuncusu seçildi' : 'Maçın oyuncusu seçilmedi',
+            trailing: motm ? null : _link('Seç', () => _openMatch(id, tab: 1)),
+          ),
         if (hasStream) _streamRow(m, okText: 'Yayın kaydı izlenebilir'),
         _row(
           'none',

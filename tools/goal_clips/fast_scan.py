@@ -9,16 +9,21 @@ Akış (goal_clips.py her çalışmada çağırır):
   1. Uygun maç: highlights_auto_eligible + uygulamada başlama (ve gerekiyorsa
      2. yarı) saati kayıtlı + henüz analiz yok / hata. YouTube yayını sürüyorsa
      beklenir.
-  2. Önce 480p iner (Gemini); analiz sürerken 1080p (kesitler) iner.
-  3. Gol aralıkları (uygulamadaki saatlerden, ±150 sn) 480p'den kesilip Gemini
-     Files API ile analiz edilir; sunucu fonksiyonunun (video-highlights)
-     kayıtları birebir yazılır: match_highlight_jobs, match_highlights,
-     ai_usage_log, highlight_attempt_log. Bütçe sınırları aynı.
+  2. YouTube'dan tam yayın bir kez iner (2026-12-07); 720p (FULL_HEIGHT, deneme
+     2026-12-07: indirme ~yarı süre; kesitler zaten 720p üretilir).
+  3. Gol aralıkları (uygulamadaki saatlerden, ±150 sn) bu dosyadan 480p'ye
+     çevrilerek kesilip Gemini Files API ile analiz edilir; sunucu
+     fonksiyonunun (video-highlights) kayıtları birebir yazılır:
+     match_highlight_jobs, match_highlights, ai_usage_log,
+     highlight_attempt_log. Bütçe sınırları aynı. Sonra önemli anlar
+     (sezonda açıksa) aynı dosyadan taranır.
   4. MP4'ler goal_clips.make() ile bu yerel dosyadan (beklemesiz) hazırlanır.
-  5. Maçın bütün kesitleri bitince yerel dosyalar silinir; kesiti olmayan gol
-     varsa 1080p dosya 2 güne kadar yerelde kalır (elle eklenen kesit için).
+  5. Tam yayın, goller ve önemli anlar bitmeden silinmez; bitince maçın
+     başladığı günden sonraki gün 18:00'de (stream_keep) silinir. Kesiti
+     olmayan gol varsa 2 güne kadar kalır (elle eklenen kesit için).
 Bir şey ters giderse iş 'error' olur; sunucunun otomatik (YouTube) yolu
-yedek olarak devralır. Maç başına en çok 2 deneme.
+yedek olarak devralır. Maç başına en çok 3 deneme; denemeler yerel dosyadan
+yapılır ve başarısız maçın yayını silinmez.
 
 Gemini anahtarı: ~/.config/football_tournament/gemini.key (yazdırılmaz).
 """
@@ -42,13 +47,21 @@ import goal_clips as g
 CACHE = os.path.expanduser('~/Library/Caches/LigMasasi/streams')
 KEY_FILE = os.path.join(g.CFG, 'gemini.key')
 API = 'https://generativelanguage.googleapis.com'
-FMT_FULL = 'bv*[height<=1080]+ba/b'
-FMT_LOW = 'bv*[height<=480][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=480]+ba/b[height<=480]'
+FULL_HEIGHT = 720     # tam yayın çözünürlüğü (1080 → 720 denemesi 2026-12-07)
+FMT_FULL = f'bv*[height<={FULL_HEIGHT}]+ba/b'
+FULL_TIMEOUT = 3 * 3600   # tam yayın indirme süresi sınırı
+SCAN_FILTER = 'fps=30,scale=-2:480'   # Gemini'ye giden parçalar (düşük çözünürlük okunur)
+ASK_TRIES = 3         # aynı parça için Gemini denemesi; sonuncusu şemasız
+ASK_WAIT = (10, 30)   # denemeler arası bekleme (sn)
 NARROW = 150          # uygulamadaki saat gerçek düdükten ~1 dk geç basılıyor
 RETRY_WINDOW = 300    # bulunamayan gol: ±5 dk
 AMBIGUOUS_MIN = 7     # 'devre + n' dakikası 1. yarı uzatması da olabilir
+REPLAY_GAP = 90       # aynı takımın 90 sn içindeki ikinci "golü" tekrar sayılır
+GAP_AFTER = 45        # sıraya göre arama, önceki golün tekrarlarını atlar
+GAP_MAX = 1200        # sıraya göre arama parçası en çok 20 dk
+RANK = {'high': 0, 'medium': 1, 'low': 2}
 CLIP_SEC = 20
-MAX_TRIES = 2
+MAX_TRIES = 3          # analiz denemesi (Gemini hatası); dosyalar yerelde kalır
 KEEP_DRIVE_SEC = 2 * 24 * 3600
 VIDEO_TOKENS_PER_SEC = 66   # düşük çözünürlük, 1 kare/sn
 AUDIO_TOKENS_PER_SEC = 32
@@ -72,6 +85,7 @@ GOALS_SCHEMA = {
                     'bitis': {'type': 'STRING', 'nullable': True},
                     'aciklama': {'type': 'STRING', 'nullable': True},
                     'guven': {'type': 'STRING', 'enum': ['yuksek', 'orta', 'dusuk']},
+                    'tekrar': {'type': 'BOOLEAN', 'nullable': True},
                 },
                 'required': ['gol_ani', 'guven'],
             },
@@ -155,10 +169,125 @@ def _save_meta(video_id, meta):
         json.dump(meta, f)
 
 
+# --- YouTube'a tek gidiş + engel beklemesi ---------------------------------------
+# Maç başına YouTube'a bir kez gidilir (tam yayın). Dosya sonra silinse de
+# bir daha gidilmez (kayıt ayrı dosyada, yayın klasörüyle silinmez). YouTube
+# bot / istek sınırı hatası verirse 2 saat hiç gidilmez.
+
+STATE_DIR = os.path.dirname(CACHE)
+LEDGER = os.path.join(STATE_DIR, 'indirilen_yayinlar.json')
+BLOCK_FILE = os.path.join(STATE_DIR, 'youtube_engel.json')
+BLOCK_SEC = 2 * 3600
+_BLOCK_MARKS = ('confirm you', 'not a bot', 'cookies', 'http error 429', 'too many requests')
+
+
+def _read_json(path, default):
+    try:
+        return json.load(open(path))
+    except (OSError, ValueError):
+        return default
+
+
+def _write_json(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + '.tmp'
+    with open(tmp, 'w') as f:
+        json.dump(data, f)
+    os.replace(tmp, path)
+
+
+def downloaded_before(video_id):
+    """Bu yayın için YouTube'a gidildi mi (indi ya da 2 kez denendi)."""
+    e = _read_json(LEDGER, {}).get(video_id or '')
+    return bool(e) and (e.get('ok') or e.get('tries', 0) >= 2)
+
+
+def _ledger_mark(video_id, ok):
+    d = _read_json(LEDGER, {})
+    e = d.get(video_id) or {}
+    e['at'] = int(time.time())
+    if ok:
+        e['ok'] = True
+    else:
+        e['tries'] = e.get('tries', 0) + 1
+    d[video_id] = e
+    cutoff = time.time() - 60 * 86400   # 60 günden eski kayıtlar atılır
+    _write_json(LEDGER, {k: v for k, v in d.items() if v.get('at', 0) > cutoff})
+
+
+def youtube_blocked():
+    return time.time() < _read_json(BLOCK_FILE, {}).get('until', 0)
+
+
+def note_youtube_error(text):
+    """YouTube bot / istek sınırı hatasıysa 2 saat YouTube'a gidilmez; adminlere
+    bir kez haber verilir. Dönen: engel hatası mı."""
+    t = (text or '').lower()
+    if not any(k in t for k in _BLOCK_MARKS):
+        return False
+    if youtube_blocked():
+        return True
+    _write_json(BLOCK_FILE, {'until': time.time() + BLOCK_SEC, 'at': int(time.time())})
+    g.log('YouTube engeli: 2 saat YouTube\'a gidilmeyecek')
+    g.notify_admins('⛔ YouTube indirmeyi geçici olarak engelledi.\n'
+                    '2 saat beklenecek, sonra kendiliğinden yeniden denenecek.')
+    return True
+
+
+def _live_warn(m, meta):
+    """Maç bitiminden 2 saat sonra yayın YouTube'da hâlâ açıksa adminlere bir kez."""
+    if meta.get('live_warned'):
+        return
+    try:
+        end = int(m['ko']) + 2 * int(m['period']) * 60 + 15 * 60
+    except (KeyError, TypeError, ValueError):
+        return
+    if time.time() < end + 2 * 3600:
+        return
+    meta['live_warned'] = True
+    g.notify_admins(f"📡 {m['home']} - {m['away']}\nYouTube yayını maç bittiği halde hâlâ açık. "
+                    "Yayıncı yayını kapatınca gol ve önemli an videoları kendiliğinden hazırlanır.")
+
+
+def download_full_once(video_id, match_id):
+    """Hızlı yoldan geçmemiş (sunucunun bulduğu) maç: tam yayın bir kez
+    iner; kesitler buradan hazırlanır. Hata: RuntimeError."""
+    _ledger_mark(video_id, ok=False)
+    try:
+        _wait(_ytdlp(video_id, 'full.mp4', FMT_FULL), video_id, 'full.mp4', FMT_FULL, retry=False)
+    except Exception as e:
+        note_youtube_error(str(e))
+        raise
+    _ledger_mark(video_id, ok=True)
+    meta = _meta(video_id)
+    # Önemli anlar bu yolda taranmaz (gol taraması sunucuda yapıldı).
+    meta.update(match_id=match_id, ko=_kickoff(match_id), done=True, moments_done=True,
+                finished=time.time(), full_only=True)
+    _save_meta(video_id, meta)
+
+
+def _kickoff(match_id):
+    """Maçın başlama saati (unix sn) ya da None: tam yayının silinme günü buna
+    göre hesaplanır."""
+    try:
+        v = g.psql("select extract(epoch from kickoff_at)::bigint from public.matches "
+                   f"where id = {g.q(match_id)}")
+        return int(v) if v else None
+    except Exception:
+        return None
+
+
 def local_source(video_id):
-    """MP4 kesitleri için indirilmiş 1080p dosya (yoksa None)."""
+    """MP4 kesitleri için indirilmiş tam yayın (yoksa None)."""
     p = os.path.join(_dir(video_id or ''), 'full.mp4')
     return p if video_id and os.path.exists(p) else None
+
+
+def scan_source(video_id):
+    """Gemini taraması için kaynak: eski indirmelerde 480p (low.mp4), yoksa
+    tam yayın (parçalar kesilirken 480p'ye çevrilir). Yoksa None."""
+    low = os.path.join(_dir(video_id or ''), 'low.mp4')
+    return low if video_id and os.path.exists(low) else local_source(video_id)
 
 
 def _attempt(match_id, stage, status, error):
@@ -204,6 +333,30 @@ def _upload(path):
     return f
 
 
+def generate(model, body):
+    """generateContent; geçici hatada (ör. "Failed to convert server response
+    to JSON", aşırı yük) aynı istek ASK_TRIES kez sorulur. Son denemede cevap
+    şeması kaldırılır (yalnız JSON istenir): şemalı cevabı çözemeyen sunucu
+    hatası böylece aşılır. Dönen: cevap (dict)."""
+    url = f'{API}/v1beta/models/{model}:generateContent'
+    for attempt in range(ASK_TRIES):
+        cfg = body['generationConfig']
+        if attempt == ASK_TRIES - 1:
+            cfg = {k: v for k, v in cfg.items() if k != 'responseSchema'}
+        try:
+            _, out = _req(url, json.dumps({**body, 'generationConfig': cfg}).encode(),
+                          {'Content-Type': 'application/json'})
+            out = json.loads(out)
+            text = ''.join(p.get('text', '') for p in out['candidates'][0]['content']['parts'])
+            out['_data'] = json.loads(text or '{}')
+            return out
+        except Exception as e:
+            if attempt == ASK_TRIES - 1:
+                raise
+            g.log(f'Gemini yeniden deneniyor ({attempt + 1}/{ASK_TRIES - 1}):', str(e)[-120:])
+            time.sleep(ASK_WAIT[min(attempt, len(ASK_WAIT) - 1)])
+
+
 def _ask(model, file, prompt, seconds):
     body = {
         'contents': [{'role': 'user', 'parts': [
@@ -214,9 +367,7 @@ def _ask(model, file, prompt, seconds):
             'responseMimeType': 'application/json', 'responseSchema': GOALS_SCHEMA,
             'thinkingConfig': {'thinkingLevel': 'medium'}},
     }
-    _, out = _req(f'{API}/v1beta/models/{model}:generateContent', json.dumps(body).encode(),
-                  {'Content-Type': 'application/json'})
-    out = json.loads(out)
+    out = generate(model, body)
     meta = out.get('usageMetadata', {})
     if int(meta.get('promptTokenCount', 0)) < min(1500, seconds * 20):
         raise RuntimeError(f"Gemini: video okunmadı ({model}, {meta.get('promptTokenCount', 0)} birim)")
@@ -228,9 +379,8 @@ def _ask(model, file, prompt, seconds):
     audio_t = det.get('AUDIO', 0)
     out_t = int(meta.get('candidatesTokenCount', 0)) + int(meta.get('thoughtsTokenCount', 0))
     cost = ((text_t + video_t) * PRICE['input'] + audio_t * PRICE['audio'] + out_t * PRICE['output']) / 1e6
-    text = ''.join(p.get('text', '') for p in out['candidates'][0]['content']['parts'])
     usage = {'text': text_t, 'video': video_t, 'audio': audio_t, 'output': out_t, 'cost': cost}
-    return json.loads(text or '{}'), usage
+    return out['_data'], usage
 
 
 def _estimate(seconds):
@@ -248,6 +398,13 @@ def _prompt(home, away, goals):
         '2. Golü görüntüden doğrula: topun ağlara gitmesi, sevinç, oyunun orta',
         '   sahadan yeniden başlaması. Spiker varsa anlatımı da kullan.',
         "3. Görmediğin bir golü uydurma; emin değilsen guven 'dusuk' olsun.", '',
+        'TEKRARLAR GOL DEĞİLDİR',
+        'Yayında goller çoğu zaman yeniden gösterilir: ağır çekim, farklı açı, tekrar',
+        "geçiş grafiği ya da spikerin 'tekrar', 'bir daha izleyelim', 'tekrarda görüyoruz'",
+        'demesi. Her golü yalnız bir kez, canlı (ilk) anıyla yaz; tekrarını ayrı gol',
+        'olarak yazma. Gerçek golden sonra oyun orta sahadan yeniden başlar; başlamıyorsa',
+        "o an büyük ihtimalle tekrardır. Tekrar olabilecek bir anı yazarsan tekrar: true",
+        "ve guven 'dusuk' olsun.", '',
         'TÜM ZAMANLARI BU PARÇANIN BAŞINDAN İTİBAREN (DD:ss) yaz.', '',
         'Maç raporuna göre bu parçada şu goller var (dakika maç dakikasıdır, video zamanı değil):',
     ]
@@ -269,6 +426,7 @@ def _prompt(home, away, goals):
         '- mac_dakikasi: tabelada okunuyorsa maç süresi, yoksa boş',
         "- aciklama: kısa Türkçe açıklama; olay_no verdiysen oyuncu adı yazma",
         '- guven: yuksek | orta | dusuk',
+        '- tekrar: bu an bir tekrar görüntüsüyse true',
     ]
     return '\n'.join(lines)
 
@@ -342,6 +500,69 @@ def _windows(goals, period, ko, sh, narrow):
     return merged
 
 
+def _gap_windows(missing, rows, goals, centre, duration):
+    """Sıraya göre arama: ±5 dk'da bulunamayan gol, önceki ve sonraki bulunan
+    golün arasında aranır (maç detayına dakika yanlış girilmiş olabilir)."""
+    no_of = {gl['id']: gl['no'] for gl in goals}
+    at = [(no_of[r['match_event_id']], r['_goal']) for r in rows
+          if r['match_event_id'] in no_of and not r.get('_held')]
+    ws = {}
+    for gl in missing:
+        before = [t for n, t in at if n < gl['no']]
+        after = [t for n, t in at if n > gl['no']]
+        start = max(before) + GAP_AFTER if before else 0
+        end = min(after) - 5 if after else (duration or start + GAP_MAX)
+        if end - start > GAP_MAX:
+            start = int(max(start, min(centre(gl) - GAP_MAX // 2, end - GAP_MAX)))
+            end = start + GAP_MAX
+        start, end = int(start), int(end)
+        if end - start < 30:
+            continue
+        ws.setdefault((start, end), {'start': start, 'end': end, 'goals': []})['goals'].append(gl)
+    return sorted(ws.values(), key=lambda w: w['start'])
+
+
+def _hold_replays(rows, used):
+    """Aynı takımın REPLAY_GAP içindeki ikinci kesiti tekrar sayılır: onay
+    bekler. Gol bağlantısı varsa önceki (canlı) kesite geçer ya da serbest kalır."""
+    rows.sort(key=lambda r: r['_goal'])
+    for i, r in enumerate(rows):
+        if r.get('_held') or not r['team_id']:
+            continue
+        prev = next((p for p in reversed(rows[:i]) if not p.get('_held')
+                     and p['team_id'] == r['team_id'] and r['_goal'] - p['_goal'] < REPLAY_GAP), None)
+        if prev is None:
+            continue
+        r['_held'] = True
+        if r['match_event_id']:
+            if prev['match_event_id'] is None:
+                for k in ('match_event_id', 'player_id', 'minute', 'added_minute'):
+                    prev[k] = r[k]
+            else:
+                used.discard(r['match_event_id'])
+            r['match_event_id'] = r['player_id'] = None
+
+
+def _cap_by_team(rows, goals, side_of):
+    """Her takımın kesiti attığı gol sayısını geçmez: önce gole bağlı olanlar,
+    sonra güveni yüksek olanlar tutulur; fazlası onay bekler."""
+    count = {}
+    for gl in goals:
+        count[side_of(gl)] = count.get(side_of(gl), 0) + 1
+    for team in {r['team_id'] for r in rows if r['team_id']}:
+        live = sorted((r for r in rows if r['team_id'] == team and not r.get('_held')),
+                      key=lambda r: (r['match_event_id'] is None, RANK.get(r['confidence'], 3), r['_goal']))
+        for r in live[count.get(team, 0):]:
+            r['_held'] = True
+    kept = sum(1 for r in rows if r['team_id'] and not r.get('_held'))
+    for r in rows:
+        if not r['team_id'] and not r.get('_held'):
+            if kept >= len(goals):
+                r['_held'] = True
+            else:
+                kept += 1
+
+
 # --- bir maç ---------------------------------------------------------------------
 
 def _ytdlp(video_id, name, f):
@@ -358,24 +579,32 @@ def _ytdlp(video_id, name, f):
 
 
 def _wait(proc, video_id, name, f, retry=True):
-    out, err = proc.communicate(timeout=3600)
+    try:
+        out, err = proc.communicate(timeout=FULL_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        out, err = proc.communicate()
+        err = f'{FULL_TIMEOUT // 3600} saatte inmedi. {err or ""}'
     if proc.returncode == 0 and os.path.exists(os.path.join(_dir(video_id), name)):
         return
     if retry:
+        # Yarım kalan dosya (.part) kaldığı yerden devam eder.
         time.sleep(20)
         return _wait(_ytdlp(video_id, name, f), video_id, name, f, retry=False)
     raise RuntimeError(f'indirme ({name}): ' + (err or out).strip()[-300:])
 
 
-def _download_low(video_id):
-    if not os.path.exists(os.path.join(_dir(video_id), 'low.mp4')):
-        _wait(_ytdlp(video_id, 'low.mp4', FMT_LOW), video_id, 'low.mp4', FMT_LOW)
+def _download_full(video_id):
+    """Maçın YouTube'a tek gidişi: tam yayın (varsa yeniden inmez)."""
+    if not local_source(video_id):
+        _wait(_ytdlp(video_id, 'full.mp4', FMT_FULL), video_id, 'full.mp4', FMT_FULL)
 
 
 def _cut(src, start, end, out):
-    # 480p yeniden kodlanır (donanımla, hızlı): kesim saniyesi tam olsun.
+    # Gemini parçası: 480p / 30 kare (tam yayından küçültülür),
+    # donanımla yeniden kodlanır ki kesim saniyesi tam olsun.
     _sh([f'{g.BREW}/ffmpeg', '-v', 'error', '-y', '-ss', str(start), '-i', src,
-         '-t', str(end - start), '-c:v', 'h264_videotoolbox', '-b:v', '700k',
+         '-t', str(end - start), '-vf', SCAN_FILTER, '-c:v', 'h264_videotoolbox', '-b:v', '700k',
          '-c:a', 'aac', '-b:a', '64k', '-movflags', '+faststart', out])
 
 
@@ -406,31 +635,47 @@ values ({g.q(mid)}, 'running', {g.q(vid)}, 'events', {g.q(model)}, null, null, 0
 on conflict (match_id) do update set status = 'running', video_id = excluded.video_id,
   mode = 'events', model = excluded.model, found = null, error = null, cost_usd = 0,
   kickoff_sec = excluded.kickoff_sec, second_half_sec = excluded.second_half_sec,
-  requested_by = null, started_at = now(), finished_at = null""")
+  requested_by = null, started_at = now(), finished_at = null, stream_deleted_at = null""")
     _attempt(mid, 'start', None, 'bilgisayar: tam yayın indirildi')
 
-    low = os.path.join(_dir(vid), 'low.mp4')
+    src = scan_source(vid)
+    if not src:
+        raise RuntimeError('tam yayın dosyası yok')
     usages = []
 
     def scan(ws):
-        def one(i_w):
-            i, w = i_w
+        """Parçaları aynı anda tarar. Bir parça hata verirse yalnız onun
+        golleri bulunamamış sayılır (eksik gol uyarısı gider); hepsi hata
+        verirse maç hata olur ve yeniden denenir."""
+        def one(w):
             part = os.path.join(_dir(vid), f"w{w['start']}_{w['end']}.mp4")
-            _cut(low, w['start'], w['end'], part)
-            f = _upload(part)
             try:
-                data, usage = _ask(model, f, _prompt(m['home'], m['away'], w['goals']),
-                                   w['end'] - w['start'])
-            finally:
+                _cut(src, w['start'], w['end'], part)
+                f = _upload(part)
                 try:
-                    _req(f"{API}/v1beta/{f['name']}", method='DELETE')
-                except Exception:
-                    pass
-                os.remove(part)
+                    data, usage = _ask(model, f, _prompt(m['home'], m['away'], w['goals']),
+                                       w['end'] - w['start'])
+                finally:
+                    try:
+                        _req(f"{API}/v1beta/{f['name']}", method='DELETE')
+                    except Exception:
+                        pass
+            except Exception as e:
+                return w, None, e
+            finally:
+                if os.path.exists(part):
+                    os.remove(part)
             usages.append(usage)
-            return w, (data.get('goller') or [])
+            return w, (data.get('goller') or []), None
         with cf.ThreadPoolExecutor(6) as ex:
-            return list(ex.map(one, enumerate(ws)))
+            results = list(ex.map(one, ws))
+        errors = [e for _, _, e in results if e is not None]
+        if errors and len(errors) == len(results):
+            raise errors[0]
+        for w, _, e in results:
+            if e is not None:
+                g.log(f"gol parçası taranamadı ({fmt(w['start'])}-{fmt(w['end'])}):", str(e)[-150:])
+        return [(w, found) for w, found, e in results if e is None]
 
     rows, used, seen = [], set(), []
 
@@ -441,9 +686,10 @@ on conflict (match_id) do update set status = 'running', video_id = excluded.vid
 
     def collect(results):
         for w, found in results:
-            for f in found:
+            # Zamana göre: canlı gol tekrarından önce gelir, gol bağlantısını o alır.
+            for f in sorted(found, key=lambda f: to_sec(f.get('gol_ani')) or 0):
                 rel = to_sec(f.get('gol_ani'))
-                if rel is None:
+                if rel is None or f.get('tekrar') is True:
                     continue
                 goal = w['start'] + rel
                 if goal < w['start'] - 30 or goal > w['end'] + 30:
@@ -462,6 +708,9 @@ on conflict (match_id) do update set status = 'running', video_id = excluded.vid
                 ev = None
                 if f.get('olay_no') is not None:
                     ev = next((x for x in covered if x['no'] == f['olay_no'] and x['id'] not in used), None)
+                    # Diğer takımın golüne bağlanmaz (kendi kalesine gol hariç).
+                    if ev and found_team and not ev['own'] and side_of(ev) != found_team:
+                        ev = None
                 if ev is None:
                     free = [x for x in w['goals'] if x['id'] not in used]
                     same = [x for x in free if found_team and side_of(x) == found_team]
@@ -482,21 +731,46 @@ on conflict (match_id) do update set status = 'running', video_id = excluded.vid
                     'video_id': vid, 'start_sec': st, 'end_sec': st + CLIP_SEC,
                     'description': (f.get('aciklama') or '').strip() or None,
                     'confidence': CONFIDENCE.get(f.get('guven') or ''),
-                    'status': 'approved' if m['auto_publish'] else 'pending', 'source': 'ai'})
+                    'status': 'approved' if m['auto_publish'] else 'pending', 'source': 'ai',
+                    '_goal': goal})
+
+    def centre(gl):
+        return (sh + (gl['minute'] - period) * 60) if gl['minute'] > period else ko + gl['minute'] * 60
 
     try:
         if windows:
             collect(scan(windows))
+        _hold_replays(rows, used)
         missing = [x for x in covered if x['id'] not in used]
         if missing:
             retry = _windows(missing, period, ko, sh, RETRY_WINDOW)
             extra = sum(_estimate(w['end'] - w['start']) for w in retry)
             if sum(u['cost'] for u in usages) + extra <= limits['perMatch']:
                 collect(scan(retry))
+                _hold_replays(rows, used)
+            missing = [x for x in covered if x['id'] not in used]
+        if missing:
+            # Dakika yanlış girilmiş olabilir: önceki ve sonraki golün arası.
+            gaps = _gap_windows(missing, rows, goals, centre, duration)
+            extra = sum(_estimate(w['end'] - w['start']) for w in gaps)
+            if gaps and sum(u['cost'] for u in usages) + extra <= limits['perMatch']:
+                try:
+                    collect(scan(gaps))
+                    _hold_replays(rows, used)
+                except Exception as e:
+                    g.log('sıraya göre gol araması yapılamadı:', str(e)[-150:])
             missing = [x for x in covered if x['id'] not in used]
     except Exception:
         _log_usage(mid, model, usages)
         raise
+    # Takım bazında sayı; tekrar şüphelileri ve fazlası düşük güvenle onay bekler.
+    _cap_by_team(rows, goals, side_of)
+    held = 0
+    for r in rows:
+        if r.pop('_held', False):
+            r['confidence'], r['status'] = 'low', 'pending'
+            held += 1
+        r.pop('_goal', None)
     cost = sum(u['cost'] for u in usages)
     needs_review = bool(covered) and (len(covered) - len(missing)) * 2 < len(covered)
     _log_usage(mid, model, usages)
@@ -515,14 +789,14 @@ update public.match_highlight_jobs set status = 'done', found = {len(rows)}, mis
   needs_review = {'true' if needs_review else 'false'}, cost_usd = {cost:.5f}, finished_at = now()
  where match_id = {g.q(mid)};
 commit;""")
-    _attempt(mid, 'done', 200, f'{len(rows)} kesit, {len(missing)} eksik (bilgisayar, '
-                               f'{round(time.time() - t0)} sn)')
+    _attempt(mid, 'done', 200, f'{len(rows)} kesit ({held} onay bekliyor), {len(missing)} eksik '
+                               f'(bilgisayar, {round(time.time() - t0)} sn)')
     if missing:
         _missing_alert(m, missing, len(covered))
     if needs_review:
         g.psql(f"select public.highlights_review_notify({g.q(mid)}, "
                f"{g.q(f'{len(covered)} golden {len(covered) - len(missing)} tanesi yayında bulundu; kesitleri kontrol edin.')})")
-    return cost, len(rows), len(missing)
+    return cost, len(rows) - held, len(missing), held
 
 
 def _missing_alert(m, missing, total):
@@ -569,15 +843,17 @@ def _settings():
 
 
 def run_all():
-    """Uygun maçları indirir ve analiz eder (goal_clips.py çağırır)."""
+    """Uygun maçları indirir ve analiz eder (goal_clips.py çağırır). Dönen:
+    işlenmeyi bekleyen maç sayısı (bilgisayar uyumasın diye)."""
     if not _key():
-        return
+        return 0
     _recover_stale()
     try:
         cands = json.loads(g.psql(CANDIDATES) or '[]')
     except Exception as e:
         g.log('hızlı yol: adaylar okunamadı:', str(e)[-200:])
-        return
+        return 0
+    waiting = 0
     for m in cands:
         vid = youtube_id(m.get('url'))
         if not vid:
@@ -585,14 +861,32 @@ def run_all():
         meta = _meta(vid)
         if meta.get('tries', 0) >= MAX_TRIES or meta.get('done'):
             continue
-        try:
-            info = json.loads(_sh([f'{g.BREW}/yt-dlp', '-j', '--skip-download', '--no-warnings',
-                                   '--no-playlist', f'https://www.youtube.com/watch?v={vid}'], timeout=120))
-        except Exception as e:
-            g.log('hızlı yol: yayın bilgisi alınamadı', m['id'][:8], str(e)[-150:])
+        # Yayın bir kez indiyse (sonra silinmiş olsa bile) YouTube'a gidilmez.
+        have = scan_source(vid)
+        if not have and downloaded_before(vid):
             continue
-        if info.get('live_status') in ('is_live', 'is_upcoming'):
-            continue   # yayın sürüyor: sonraki çalışmada
+        waiting += 1
+        info = meta.get('info')
+        if not (info and have):
+            # Yeniden denemede (Gemini hatası) indirilmiş dosya ve bilgi
+            # kullanılır; YouTube'a yalnız ilk seferde sorulur.
+            if youtube_blocked() or time.time() < meta.get('next_probe', 0):
+                continue
+            try:
+                info = json.loads(_sh([f'{g.BREW}/yt-dlp', '-j', '--skip-download', '--no-warnings',
+                                       '--no-playlist', f'https://www.youtube.com/watch?v={vid}'],
+                                      timeout=120))
+            except Exception as e:
+                note_youtube_error(str(e))
+                g.log('hızlı yol: yayın bilgisi alınamadı', m['id'][:8], str(e)[-150:])
+                continue
+            if info.get('live_status') in ('is_live', 'is_upcoming'):
+                # Yayın sürüyor: 20 dk sonra yeniden sorulur.
+                meta['next_probe'] = time.time() + 20 * 60
+                _live_warn(m, meta)
+                _save_meta(vid, meta)
+                continue
+            info = {k: info.get(k) for k in ('release_timestamp', 'timestamp', 'duration')}
         start = info.get('release_timestamp') or info.get('timestamp')
         if not start:
             continue
@@ -604,52 +898,38 @@ def run_all():
         m.update(video_id=vid, ko_sec=int(m['ko']) - int(start),
                  sh_sec=(int(m['sh']) - int(start)) if m.get('sh') else None,
                  duration=info.get('duration'))
-        meta.update(match_id=m['id'], tries=meta.get('tries', 0) + 1, started=time.time())
+        meta.update(match_id=m['id'], ko=int(m['ko']), tries=meta.get('tries', 0) + 1,
+                    started=time.time(), info=info)
         _save_meta(vid, meta)
         name = f"{g.short(m['home'])}-{g.short(m['away'])}"
-        full_proc = None
         try:
             t0 = time.time()
-            _download_low(vid)
+            _download_full(vid)
+            _ledger_mark(vid, ok=True)
             t_dl = round(time.time() - t0)
-            # Kesitler için 1080p, analiz sürerken arka planda iner.
-            if not os.path.exists(os.path.join(_dir(vid), 'full.mp4')):
-                full_proc = _ytdlp(vid, 'full.mp4', FMT_FULL)
             model, limits = _settings()
             spent = float(g.psql("select coalesce(sum(cost_usd), 0) from public.ai_usage_log "
                                  "where created_at >= date_trunc('month', now() at time zone 'UTC') "
                                  "at time zone 'UTC'") or 0)
             t1 = time.time()
-            cost, found, missing = scan_match(m, model, limits, spent)
+            cost, found, missing, held = scan_match(m, model, limits, spent)
             t_an = round(time.time() - t1)
-            meta.update(done=True, finished=time.time())
+            # Önemli anlar sezonda kapalıysa tamam sayılır.
+            meta.update(done=True, finished=time.time(), moments=bool(m.get('moments')),
+                        moments_done=not m.get('moments'))
             _save_meta(vid, meta)
-            g.log(f'hızlı yol: {name} 480p indirme {t_dl} sn, analiz {t_an} sn, '
-                  f'{found} gol ({missing} eksik), {cost:.3f} $')
+            g.log(f'hızlı yol: {name} {FULL_HEIGHT}p indirme {t_dl} sn, analiz {t_an} sn, '
+                  f'{found} gol ({missing} eksik, {held} onay bekliyor), {cost:.3f} $')
             g.notify_admins(
-                f"📥 {m['home']} - {m['away']}\nYayın bilgisayara indi (480p, {max(1, round(t_dl / 60))} dk). "
+                f"📥 {m['home']} - {m['away']}\nYayın bilgisayara indi ({FULL_HEIGHT}p, {max(1, round(t_dl / 60))} dk). "
                 f"Gol taraması: {found} gol bulundu" + (f", {missing} eksik" if missing else ", eksik yok")
-                + f" ({cost:.2f} $). Gol videoları için 1080p iniyor.")
-            # Önemli anlar (sezonda açıksa): tam yayın silinmeden, gollerden sonra.
+                + (f"; {held} kesit tekrar/fazla olabilir, onay bekliyor" if held else "")
+                + f" ({cost:.2f} $). Gol videoları hazırlanıyor.")
+            # Önemli anlar: gollerden sonra, aynı yerel dosyadan.
             if m.get('moments'):
-                try:
-                    import moments_scan
-                    mfound, mcost = moments_scan.scan(m['id'])
-                    g.log(f'önemli anlar: {name} {len(mfound)} an, {mcost:.3f} $')
-                except Exception as e:
-                    g.log('önemli anlar HATA:', name, str(e)[-300:])
-            if full_proc:
-                try:
-                    _wait(full_proc, vid, 'full.mp4', FMT_FULL)
-                    g.log(f'hızlı yol: {name} 1080p hazır ({round(time.time() - t0)} sn)')
-                    g.notify_admins(f"📥 {m['home']} - {m['away']}\n1080p yayın bilgisayara indi "
-                                    f"({max(1, round((time.time() - t0) / 60))} dk); gol videoları hazırlanıyor.")
-                except Exception as e:
-                    # Kesitler YouTube'dan (eski yol) hazırlanır.
-                    g.log('hızlı yol: 1080p inmedi:', str(e)[-200:])
+                _scan_moments(vid, meta, name)
         except Exception as e:
-            if full_proc and full_proc.poll() is None:
-                full_proc.kill()
+            note_youtube_error(str(e))
             msg = f'bilgisayar: {str(e)[-300:]}'
             g.log('hızlı yol HATA:', name, msg)
             try:
@@ -658,9 +938,54 @@ def run_all():
                 _attempt(m['id'], 'run', None, msg)
             except Exception:
                 pass
+            # Yayın silinmez: goller ve önemli anlar bitmeden tam yayın
+            # bilgisayarda kalır (yeniden deneme buradan yapılır).
             if meta.get('tries', 0) >= MAX_TRIES:
-                shutil.rmtree(_dir(vid), ignore_errors=True)
-                _save_meta(vid, meta)
+                g.notify_admins(f"⚠️ {m['home']} - {m['away']}\nGol taraması {MAX_TRIES} denemede "
+                                f"başarısız; videolar hazırlanamadı. Yayın bilgisayarda saklanıyor.\n"
+                                f"Son hata: {msg[-150:]}")
+    return waiting + _retry_moments()
+
+
+def _scan_moments(vid, meta, name):
+    """Önemli an taraması (yerel tam yayından). Başarıda meta'ya tamam yazılır;
+    hata verirse sonraki çalışmalarda MAX_TRIES'a kadar yeniden denenir."""
+    meta['moments_tries'] = meta.get('moments_tries', 0) + 1
+    _save_meta(vid, meta)
+    try:
+        import moments_scan
+        found, cost = moments_scan.scan(meta['match_id'])
+    except Exception as e:
+        g.log('önemli anlar HATA:', name, str(e)[-300:])
+        meta['moments_next'] = time.time() + 30 * 60
+        _save_meta(vid, meta)
+        if meta['moments_tries'] >= MAX_TRIES:
+            g.notify_admins(f"⚠️ {name}\nÖnemli an taraması {MAX_TRIES} denemede başarısız. "
+                            "Yayın bilgisayarda saklanıyor.")
+        return False
+    meta['moments_done'] = True
+    _save_meta(vid, meta)
+    g.log(f'önemli anlar: {name} {len(found)} an, {cost:.3f} $')
+    return True
+
+
+def _retry_moments():
+    """Goller bitmiş ama önemli an taraması hata vermiş maçlar yeniden taranır
+    (YouTube'a gidilmez). Dönen: bekleyen maç sayısı."""
+    waiting = 0
+    for meta_file in glob.glob(os.path.join(CACHE, '*', 'meta.json')):
+        vid = os.path.basename(os.path.dirname(meta_file))
+        meta = _meta(vid)
+        if not (meta.get('done') and meta.get('moments')) or meta.get('moments_done'):
+            continue
+        if meta.get('moments_tries', 0) >= MAX_TRIES or not scan_source(vid):
+            continue
+        if time.time() < meta.get('moments_next', 0):
+            waiting += 1
+            continue
+        waiting += 1
+        _scan_moments(vid, meta, f"maç {str(meta.get('match_id'))[:8]}")
+    return waiting
 
 
 def _recover_stale():
@@ -684,8 +1009,8 @@ def _recover_stale():
 # --- bitirme: Drive'a taşı, temizle ------------------------------------------------
 
 def _keep_until(meta):
-    """Tam yayının en az saklanacağı an (unix sn): maç gününden N gün sonra
-    saat H (İstanbul). Ayar app_settings.stream_keep = {"days": 1, "hour": 18};
+    """Tam yayının en az saklanacağı an (unix sn): maçın başladığı günden N
+    gün sonra saat H (İstanbul). Ayar app_settings.stream_keep = {"days": 1, "hour": 18};
     yoksa varsayılan bu. {"days": 0, "hour": 0} → eski davranış (beklemez).
     Bu sürede onaylanan önemli an / düzeltilen kesit YouTube'u beklemeden
     buradan hazırlanır."""
@@ -698,21 +1023,28 @@ def _keep_until(meta):
     if days <= 0 and hour <= 0:
         return 0
     ist = datetime.timezone(datetime.timedelta(hours=3))
-    base = meta.get('finished') or meta.get('started') or time.time()
+    info = meta.get('info') or {}
+    base = (meta.get('ko') or info.get('release_timestamp') or info.get('timestamp')
+            or meta.get('finished') or meta.get('started') or time.time())
     day = datetime.datetime.fromtimestamp(base, ist).date() + datetime.timedelta(days=days)
     return datetime.datetime(day.year, day.month, day.day, hour, tzinfo=ist).timestamp()
 
 
 def finish():
-    """Tam yayın en az maçtan sonraki gün 18:00'e kadar (stream_keep ayarı)
-    yerelde kalır; sonra bütün kesitleri biten maçınki silinir, kesiti
-    olmayan gol varsa 2 güne kadar kalır. Drive'daki eski tam yayınlar silinir."""
+    """Tam yayının silinmesi. Goller ve önemli anlar (tarama + MP4) bitmeden
+    silinmez; bitince maçın başladığı günden sonraki gün 18:00'den (ayar
+    stream_keep) sonra silinir. Kesiti olmayan gol varsa 2 güne kadar kalır
+    (elle eklenen kesit buradan kesilir). Tamamlanamayan maçın yayını
+    silinmez; 3 gün sonra adminlere bir kez hatırlatılır. Drive'daki eski tam
+    yayınlar silinir."""
     for d in glob.glob(os.path.join(CACHE, '*')):
         vid = os.path.basename(d)
         meta = _meta(vid)
-        if not meta.get('done'):
-            # Başarısız ya da süren iş: deneme sayısı (meta) 3 gün tutulur,
-            # sonra silinir (meta yoksa klasörün tarihine bakılır).
+        if not (meta.get('done') and meta.get('moments_done', True)):
+            if scan_source(vid):
+                _remind_unfinished(vid, meta)
+                continue
+            # Yalnız durum dosyası kaldı (yayın inmedi): 3 gün sonra atılır.
             try:
                 age = time.time() - (meta.get('started') or os.path.getmtime(d))
             except OSError:
@@ -720,7 +1052,15 @@ def finish():
             if age > 3 * 24 * 3600:
                 shutil.rmtree(d, ignore_errors=True)
             continue
-        if time.time() < _keep_until(meta):
+        # Sorumlu Yönetim Paneli'nde "Kontrol Ettim" dediyse (match_highlight_jobs.
+        # checked_at) bekleme yok: hazırlanacak MP4 kalmadıysa hemen silinir.
+        try:
+            checked = g.psql(
+                "select exists (select 1 from public.match_highlight_jobs "
+                f"where match_id = {g.q(meta.get('match_id'))} and checked_at is not null)") == 't'
+        except Exception:
+            checked = False
+        if not checked and time.time() < _keep_until(meta):
             continue  # maçtan sonraki gün (ayar) 18:00'e kadar yerelde kalır
         try:
             left = int(g.psql(
@@ -734,7 +1074,21 @@ def finish():
         # 2 gün bekler; onaylananlar bu sürede yerelden hazırlanır.
         pending = int(g.psql("select count(*) from public.match_highlights where kind = 'goal' "
                              f"and video_id = {g.q(vid)} and status = 'pending'") or 0)
-        if left or (pending and time.time() - meta.get('finished', 0) < KEEP_DRIVE_SEC):
+        if left or (not checked and pending
+                    and time.time() - meta.get('finished', 0) < KEEP_DRIVE_SEC):
+            continue
+        # Önemli an MP4'ü hazırlanmayı bekliyorsa (onaylı ya da 24 saatlik
+        # onay süresindeki an) yayın kalır.
+        try:
+            # Kontrol edildiyse onay bekleyen an beklenmez (yalnız onaylılar).
+            states = "('approved')" if checked else "('approved', 'pending')"
+            moments_left = int(g.psql(
+                "select count(*) from public.key_moments "
+                f"where video_id = {g.q(vid)} and status in {states} "
+                f"and clip_url is null and clip_tries < {g.MAX_TRIES}") or 0)
+        except Exception:
+            continue
+        if moments_left:
             continue
         # Tam yayın yalnız kesiti olmayan (bulunamayan) gol varken saklanır:
         # elle eklenen kesit YouTube'u beklemeden buradan hazırlanır. Eksik
@@ -747,12 +1101,35 @@ def finish():
                 "and h.status <> 'rejected')") or 0)
         except Exception:
             continue
-        keep = missing > 0 and time.time() - meta.get('finished', 0) < KEEP_DRIVE_SEC
+        keep = not checked and missing > 0 and time.time() - meta.get('finished', 0) < KEEP_DRIVE_SEC
         if keep:
             # Yerelde kalır (Drive'a taşınmaz): elle eklenen kesit buradan kesilir.
             continue
         shutil.rmtree(d, ignore_errors=True)
+        # Uygulama düzenlemeyi kapatır (video yeniden hazırlanamaz).
+        try:
+            g.psql("update public.match_highlight_jobs set stream_deleted_at = now() "
+                   f"where match_id = {g.q(meta.get('match_id'))} and stream_deleted_at is null")
+        except Exception:
+            pass
+        if checked:
+            g.log(f'tam yayın silindi (kesitler kontrol edildi) {vid}')
     _clean_drive()
+
+
+def _remind_unfinished(vid, meta):
+    """Tamamlanamayan maçın yayını 3 gündür bilgisayardaysa adminlere bir kez."""
+    if meta.get('reminded') or time.time() - meta.get('started', time.time()) < 3 * 24 * 3600:
+        return
+    meta['reminded'] = True
+    _save_meta(vid, meta)
+    try:
+        size = sum(os.path.getsize(os.path.join(_dir(vid), n)) for n in ('full.mp4', 'low.mp4')
+                   if os.path.exists(os.path.join(_dir(vid), n)))
+    except OSError:
+        size = 0
+    g.notify_admins(f"⏳ Maç {str(meta.get('match_id'))[:8]}: gol / önemli an işi tamamlanmadı; "
+                    f"yayın 3 gündür bilgisayarda ({size / 1e9:.1f} GB). Silinmedi.")
 
 
 def _clean_drive():

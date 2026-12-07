@@ -8,6 +8,7 @@ import '../../../core/utils/friendly_error.dart';
 import '../../player/consent/consent_service.dart';
 import '../../player/consent/consent_texts.dart';
 import '../../player/consent/consent_widgets.dart';
+import '../../../core/services/view_as.dart';
 
 /// Ana sayfa: futbolcunun beyan bekleyen sezonları için sağlık beyanı kartı.
 /// Kadrosunda olduğu her aktif sezon için bir kez "oynamama engel bir sağlık
@@ -20,9 +21,7 @@ class SeasonHealthCard extends StatefulWidget {
   static bool enabledFor(AppSessionState s) =>
       s.isAdmin ||
       AppSettings.seasonHealthEnabled.value ||
-      AppSettings.consentPreviewUsers.value.contains(
-        Supabase.instance.client.auth.currentUser?.id,
-      );
+      AppSettings.consentPreviewUsers.value.contains(Me.id);
 
   @override
   State<SeasonHealthCard> createState() => _SeasonHealthCardState();
@@ -52,7 +51,7 @@ class _SeasonHealthCardState extends State<SeasonHealthCard> {
   }
 
   Future<void> _load() async {
-    final u = _sb.auth.currentUser;
+    final u = Me.user;
     if (u == null || u.isAnonymous) return;
     try {
       final rows = await _sb.rpc('my_pending_health_seasons') as List;

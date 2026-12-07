@@ -34,6 +34,38 @@ Future<void> showTeamPhonesDialog({
   );
 }
 
+/// Sorumlunun kayıtsız futbolcuya numara eklemesi: mobilde önce rehber
+/// açılır, seçilen numarayla onay penceresi gelir; web'de numara elle
+/// yazılır. Kaydedilirse true (kadro bandı ve ana sayfa kartı yenilenir).
+Future<bool> addTeamPlayerPhone(
+  BuildContext context, {
+  required String seasonId,
+  required String teamId,
+  required TeamAdoptionPlayer player,
+}) async {
+  String? number;
+  String? contactName;
+  if (!kIsWeb) {
+    final picked = await _pickContact();
+    if (picked == null) return false; // vazgeçti
+    number = picked.$1;
+    contactName = picked.$2;
+  }
+  if (!context.mounted) return false;
+  final saved = await showDialog<bool>(
+    context: context,
+    builder: (_) => _PhoneEditDialog(
+      seasonId: seasonId,
+      teamId: teamId,
+      player: player,
+      initialNumber: number,
+      contactName: contactName,
+    ),
+  );
+  if (saved == true) TeamAdoption.changes.value++;
+  return saved == true;
+}
+
 class _PhonesDialog extends StatefulWidget {
   const _PhonesDialog({
     required this.seasonId,
@@ -74,29 +106,13 @@ class _PhonesDialogState extends State<_PhonesDialog> {
   /// Mobilde önce rehber açılır; seçilen numarayla onay penceresi gelir.
   /// Web'de (rehber yok) numara elle yazılır.
   Future<void> _add(TeamAdoptionPlayer p) async {
-    String? number;
-    String? contactName;
-    if (!kIsWeb) {
-      final picked = await _pickContact();
-      if (picked == null) return; // vazgeçti
-      number = picked.$1;
-      contactName = picked.$2;
-    }
-    if (!mounted) return;
-    final saved = await showDialog<bool>(
-      context: context,
-      builder: (_) => _PhoneEditDialog(
-        seasonId: widget.seasonId,
-        teamId: widget.teamId,
-        player: p,
-        initialNumber: number,
-        contactName: contactName,
-      ),
+    final saved = await addTeamPlayerPhone(
+      context,
+      seasonId: widget.seasonId,
+      teamId: widget.teamId,
+      player: p,
     );
-    if (saved == true) {
-      TeamAdoption.changes.value++;
-      await _reload();
-    }
+    if (saved && mounted) await _reload();
   }
 
   Widget _group(String label, {Color color = kAdminMuted}) => Padding(

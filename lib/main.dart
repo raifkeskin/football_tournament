@@ -1,3 +1,4 @@
+import 'core/services/app_text_size.dart';
 import 'core/theme/app_fonts.dart';
 import 'features/admin_panel/desk_login_screen.dart';
 import 'features/admin_panel/match_desk_screen.dart';
@@ -37,6 +38,8 @@ import 'features/auth/password_input.dart';
 import 'core/push/push_service.dart';
 import 'core/services/notification_center.dart';
 import 'core/services/access_guard.dart';
+import 'core/services/view_as.dart';
+import 'features/view_as/view_as_flow.dart';
 import 'features/notifications/notification_router.dart';
 
 bool _signedIn() {
@@ -85,6 +88,7 @@ void main() async {
   // Afişlerde sosyal medya / tanıtım izni (arkada; beklemez).
   PosterConsent.ensureLoaded();
   await ProStandings.init();
+  await AppTextSize.init();
 
   // Uygulama (Android/iOS): Firebase Cloud Messaging ile telefon bildirimi.
   if (NativePush.supported) {
@@ -297,6 +301,9 @@ class _MyAppState extends State<MyApp> {
     super.initState();
     // Admin yazı tipini değiştirince tema yeniden kurulur.
     AppFonts.saira.addListener(_onFont);
+    // Kullanıcı Gözünden Gör: süre bitince / Çık'ta adminin hesabına dönüş.
+    ViewAsFlow.session = _sessionController;
+    ViewAs.onEnd = ViewAsFlow.stop;
     ErrorReporter.roleProvider = () {
       final s = _sessionController.value;
       if (s.user == null || s.user!.isAnonymous) return null;
@@ -307,7 +314,9 @@ class _MyAppState extends State<MyApp> {
         if (s.isManager || s.managedTeams.isNotEmpty) 'manager',
         if (s.playerId != null) 'player',
       ];
-      return roles.isEmpty ? s.role : roles.join('+');
+      final role = roles.isEmpty ? s.role : roles.join('+');
+      // Gözlemde hata adminin cihazından gelir; rol gözlenen kişinin.
+      return ViewAs.isOn ? 'admin gözlem: $role' : role;
     };
     // Oturum kendiliğinden kapandı (arka plandan dönüşte yenilenemedi):
     // açık ekran misafir yetkisiyle kalmasın, giriş ekranı açılır.
@@ -559,30 +568,49 @@ class _MyAppState extends State<MyApp> {
           if (child == null) return const SizedBox.shrink();
           final reserveAndroidNavigationSpace =
               Theme.of(context).platform == TargetPlatform.android;
-          // Telefonun yazı büyütmesi en çok %130 uygulanır (küçültmeye
-          // dokunulmaz); çok büyük ayarda dar alanlar (sponsor, skor,
-          // sekmeler) taşmasın.
+          // Telefonun yazı ayarı uygulanmaz: yazı boyutu uygulama içinden
+          // (menü › Yazı Boyutu, %90–%120, varsayılan %100).
           final mq = MediaQuery.of(context);
           // Bilgi balonları tek yerden: 2 sn sonra kendiliğinden kaybolur.
           return AppSnackMessenger(
-            child: MediaQuery(
-              data: mq.copyWith(
-                textScaler: mq.textScaler.clamp(maxScaleFactor: 1.3),
+            key: ViewAs.messengerKey,
+            child: ValueListenableBuilder<double>(
+              valueListenable: AppTextSize.scale,
+              builder: (context, scale, inner) => MediaQuery(
+                data: mq.copyWith(textScaler: TextScaler.linear(scale)),
+                child: inner!,
               ),
-              child: KeyboardInsetGuard(
-                child: WebResponsiveFrame(
-                  child: SafeArea(
-                    bottom: reserveAndroidNavigationSpace,
-                    minimum: reserveAndroidNavigationSpace
-                        ? const EdgeInsets.only(bottom: 24)
-                        : EdgeInsets.zero,
-                    child: AppNameBand(
-                      child: Stack(
-                        fit: StackFit.expand,
+              // Gözlem modunda yazma uyarısı yalnız dokunuştan hemen sonra
+              // çıkar (arka plan yazmaları sessiz).
+              child: Listener(
+                behavior: HitTestBehavior.translucent,
+                onPointerDown: (_) => ViewAs.touched(),
+                child: KeyboardInsetGuard(
+                  child: WebResponsiveFrame(
+                    child: SafeArea(
+                      bottom: reserveAndroidNavigationSpace,
+                      minimum: reserveAndroidNavigationSpace
+                          ? const EdgeInsets.only(bottom: 24)
+                          : EdgeInsets.zero,
+                      // Kullanıcı Gözünden Gör: her ekranın üstünde sarı
+                      // şerit (kapalıyken yer kaplamaz).
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          ErrorRecoveryOverlay(child: child),
-                          // Maç fotoğrafları arka planda yüklenirken şerit.
-                          const MatchPhotoUploadStrip(),
+                          const ViewAsStrip(),
+                          Expanded(
+                            child: AppNameBand(
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  ErrorRecoveryOverlay(child: child),
+                                  // Maç fotoğrafları arka planda yüklenirken
+                                  // şerit.
+                                  const MatchPhotoUploadStrip(),
+                                ],
+                              ),
+                            ),
+                          ),
                         ],
                       ),
                     ),

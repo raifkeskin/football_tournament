@@ -4,11 +4,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/services/active_tournament.dart';
 import '../../core/services/app_session.dart';
 import '../../core/utils/db_error_text.dart';
-import '../../core/utils/team_name.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
 import '../match/utils/season_match_settings.dart';
 import 'ai_packages_screen.dart';
+import 'ai_usage_items.dart';
+import '../packages/package_center_screen.dart';
 
 /// Yapay Zekâ Yönetimi (yalnız admin):
 ///  * Turnuva + sezon (yalnız devam eden sezonlar; biten sezonda ücretli
@@ -35,56 +36,6 @@ typedef _Season = ({String id, String name, bool autoPublish, bool commentary});
 /// Sezon parametresinden gelen kapanma (elle açılamaz).
 const _blockedReasons = {'finished', 'sport', 'no_stream'};
 
-String _usd(double v) => '${v.toStringAsFixed(2).replaceAll('.', ',')} \$';
-
-class _Op {
-  _Op(Map r)
-    : at = DateTime.tryParse('${r['at'] ?? ''}')?.toLocal(),
-      kind = '${r['kind'] ?? ''}',
-      pro = '${r['model'] ?? ''}'.contains('pro'),
-      home = shortTeamName('${r['home_name'] ?? ''}'),
-      away = shortTeamName('${r['away_name'] ?? ''}'),
-      league = '${r['league_name'] ?? ''}',
-      season = '${r['season_name'] ?? ''}',
-      tl = (r['cost_try'] as num?)?.toDouble() ?? 0;
-
-  final DateTime? at;
-  final String kind;
-  final bool pro;
-  final String home;
-  final String away;
-  final String league;
-  final String season;
-  final double tl;
-
-  String get label => switch (kind) {
-    'esame' => 'Esame okuma',
-    'news_pre' => 'Maç öncesi haberi',
-    'news_post' => 'Maç sonrası haberi',
-    'news_day' => 'Günün maçları haberi',
-    'moments' => 'Önemli anlar',
-    'h2h' => 'Kafa kafaya görsel',
-    _ => 'Gol kesitleri',
-  };
-
-  /// Özet satırı için sayım adı.
-  String get countLabel => switch (kind) {
-    'esame' => 'esame okuma',
-    'news_pre' || 'news_post' || 'news_day' => 'haber',
-    'moments' => 'önemli an taraması',
-    'h2h' => 'kafa kafaya görsel',
-    _ => 'gol kesiti taraması',
-  };
-
-  IconData get icon => switch (kind) {
-    'esame' => Icons.document_scanner_outlined,
-    'news_pre' || 'news_post' || 'news_day' => Icons.newspaper_outlined,
-    'moments' => Icons.sports_handball_rounded,
-    'h2h' => Icons.face_retouching_natural_rounded,
-    _ => Icons.movie_outlined,
-  };
-}
-
 const _months = [
   'Ocak',
   'Şubat',
@@ -100,19 +51,6 @@ const _months = [
   'Aralık',
 ];
 
-/// 1234.5 → "1.234,50 TL"
-String _tl(double v) {
-  final s = v.toStringAsFixed(2);
-  final parts = s.split('.');
-  final whole = parts[0].replaceAllMapped(
-    RegExp(r'\B(?=(\d{3})+(?!\d))'),
-    (_) => '.',
-  );
-  return '$whole,${parts[1]} TL';
-}
-
-String _two(int n) => n.toString().padLeft(2, '0');
-
 class _AdminAiScreenState extends State<AdminAiScreen> {
   SupabaseClient get _sb => Supabase.instance.client;
 
@@ -126,8 +64,10 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
   /// Seçili sezonun paketi, işlem durumları ve harcaması (ai_season_state).
   Map<String, dynamic>? _state;
   List<Map<String, dynamic>>? _packages;
-  late DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
-  List<_Op>? _ops;
+
+  /// İşler dönemi; null = tüm zamanlar.
+  DateTime? _month = DateTime(DateTime.now().year, DateTime.now().month);
+  List<AiUsageRow>? _ops;
   bool _busy = false;
 
   @override
@@ -175,10 +115,9 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
     if (id == null) return;
     try {
       // Yalnız devam eden sezonlar (biten sezonda ücretli işlemler kapalı).
-      final rows = await _sb.rpc(
-        'ai_admin_seasons',
-        params: {'p_league_id': id},
-      ) as List;
+      final rows =
+          await _sb.rpc('ai_admin_seasons', params: {'p_league_id': id})
+              as List;
       final list = <_Season>[
         for (final r in rows)
           (
@@ -247,7 +186,11 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
   Future<void> _pickPackage() async {
     final sid = _seasonId;
     if (sid == null) return;
-    final items = <Map<String, dynamic>?>[null, ...?_packages];
+    final items = <Map<String, dynamic>?>[
+      null,
+      for (final p in _packages ?? const <Map<String, dynamic>>[])
+        if ((p['audience'] ?? 'tournament') == 'tournament') p,
+    ];
     final current = _state?['package_id']?.toString();
     final picked = await showAdminOptionPicker<Map<String, dynamic>?>(
       context: context,
@@ -270,7 +213,7 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
   }
 
   Future<void> _openPackages() async {
-    await AiPackagesScreen.open(context);
+    await PackageCenterScreen.open(context);
     if (!mounted) return;
     await _loadPackages();
     await _loadState();
@@ -438,28 +381,40 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
 
   Future<void> _loadOps() async {
     final from = _month;
-    final to = DateTime(from.year, from.month + 1);
     final league = _leagueId;
     setState(() => _ops = null);
     if (league == null) return;
     try {
-      // Yalnız seçili turnuvanın işlemleri.
+      // Yalnız seçili turnuvanın ham kayıtları; gruplama İşler'de.
       final rows = await _sb.rpc(
-        'ai_usage_list',
+        'ai_usage_raw',
         params: {
-          'p_from': from.toUtc().toIso8601String(),
-          'p_to': to.toUtc().toIso8601String(),
+          'p_from': from?.toUtc().toIso8601String(),
+          'p_to': from == null
+              ? null
+              : DateTime(from.year, from.month + 1).toUtc().toIso8601String(),
           'p_league_id': league,
         },
       );
       if (!mounted || from != _month || league != _leagueId) return;
-      setState(() => _ops = [for (final r in rows as List) _Op(r as Map)]);
+      setState(
+        () => _ops = [for (final r in rows as List) AiUsageRow(r as Map)],
+      );
     } catch (e) {
       if (mounted) {
         setState(() => _ops = const []);
-        _snack('Kullanım okunamadı: $e');
+        _snack('Kullanım okunamadı: ${dbErrorText(e)}');
       }
     }
+  }
+
+  /// Güncel kur (TCMB) — $ yazan her yerde TL karşılığı için.
+  double? get _rate => double.tryParse('${_settings?['usd_try'] ?? ''}');
+
+  /// "0,50 $ · 25,45 TL" (bugünkü kurla); kur yoksa yalnız $.
+  String _usd(double v) {
+    final r = _rate;
+    return r == null ? fmtUsd(v) : fmtUsdTl(v, v * r);
   }
 
   Future<void> _pickLeague() async {
@@ -648,20 +603,23 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
     await _setOption('ai_clip_scan_limit', '$picked');
   }
 
+  String _periodLabel(DateTime? d) =>
+      d == null ? 'Tüm zamanlar' : '${_months[d.month - 1]} ${d.year}';
+
   Future<void> _pickMonth() async {
     final now = DateTime.now();
-    final items = [
-      for (var i = 0; i < 12; i++) DateTime(now.year, now.month - i),
-    ];
-    final picked = await showAdminOptionPicker<DateTime>(
+    // İptal null döndüğü için dönemler sıra numarasıyla; -1 = tüm zamanlar.
+    DateTime? at(int i) => i < 0 ? null : DateTime(now.year, now.month - i);
+    final items = [for (var i = 0; i < 12; i++) i, -1];
+    final picked = await showAdminOptionPicker<int>(
       context: context,
-      title: 'Ay',
+      title: 'Dönem',
       items: items,
-      labelBuilder: (d) => '${_months[d.month - 1]} ${d.year}',
-      selected: items.where((d) => d == _month).firstOrNull,
+      labelBuilder: (i) => _periodLabel(at(i)),
+      selected: items.where((i) => at(i) == _month).firstOrNull,
     );
-    if (picked == null || picked == _month) return;
-    _month = picked;
+    if (!mounted || picked == null || at(picked) == _month) return;
+    _month = at(picked);
     await _loadOps();
   }
 
@@ -707,82 +665,91 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
     );
   }
 
-  Widget _opRow(_Op o) {
-    final at = o.at;
-    final when = at == null
-        ? ''
-        : '${at.day} ${_months[at.month - 1].substring(0, 3)} '
-              '${_two(at.hour)}:${_two(at.minute)}';
-    final match = o.home.isEmpty && o.away.isEmpty
-        ? ''
-        : '${o.home} – ${o.away}';
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-      child: Row(
-        children: [
-          Icon(o.icon, color: kAdminAccent, size: 20),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  o.label,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  [
-                    if (match.isNotEmpty) match,
-                    if (when.isNotEmpty) when,
-                    // Turnuvada birden çok sezon varsa hangi sezon.
-                    if ((_seasons?.length ?? 0) > 1 && o.season.isNotEmpty)
-                      o.season,
-                    o.pro ? 'Pro' : 'Flash',
-                  ].join(' · '),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: kAdminMuted, fontSize: 12),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 10),
-          Text(
-            _tl(o.tl),
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 14,
-              fontWeight: FontWeight.w800,
-              fontFeatures: [FontFeature.tabularFigures()],
-            ),
-          ),
-        ],
+  void _openDetail(AiUsageItem? item, String scope) {
+    final rows = _ops;
+    if (rows == null) return;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            AiUsageDetailScreen(rows: rows, scope: scope, item: item),
       ),
     );
   }
 
+  Widget _itemRow(AiUsageItem it, List<AiUsageRow> ops, String scope) {
+    var n = 0;
+    final matches = <String>{};
+    for (final o in ops) {
+      if (o.purpose != it.key) continue;
+      n++;
+      if (o.matchId != null) matches.add(o.matchId!);
+    }
+    return Opacity(
+      opacity: n == 0 ? 0.45 : 1,
+      child: AdminFieldRow(
+        icon: it.icon,
+        label: it.name,
+        onTap: n == 0 ? null : () => _openDetail(it, scope),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  fmtCount(n),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+                Text(
+                  matches.isEmpty ? 'kullanım' : '${matches.length} maç',
+                  style: const TextStyle(color: kAdminMuted, fontSize: 11.5),
+                ),
+              ],
+            ),
+            const SizedBox(width: 4),
+            const Icon(
+              Icons.chevron_right_rounded,
+              color: kAdminMuted,
+              size: 20,
+            ),
+          ],
+        ),
+        child: Text(
+          it.desc,
+          style: const TextStyle(color: kAdminMuted, fontSize: 12.5),
+        ),
+      ),
+    );
+  }
+
+  /// İşler: kalemler ve seçili turnuvadaki kullanım sayıları. Fiyat yalnız
+  /// detayda (kaleme ya da Toplam'a dokununca).
   Widget _usage(String? leagueName) {
     final ops = _ops;
-    final rate = double.tryParse('${_settings?['usd_try'] ?? ''}');
-    final rateDay = '${_settings?['usd_try_date'] ?? ''}';
-    // Bu ay ve tek sezonlu turnuvada sezonun aylık sınırı yanına yazılır.
-    final now = DateTime.now();
-    final thisMonth = _month == DateTime(now.year, now.month);
-    final limitUsd = thisMonth && (_seasons?.length ?? 0) == 1
-        ? (_state?['monthly_usd'] as num?)?.toDouble()
-        : null;
-    final total = (ops ?? const <_Op>[]).fold<double>(0, (a, o) => a + o.tl);
-    final counts = <String, int>{};
-    for (final o in ops ?? const <_Op>[]) {
-      counts[o.countLabel] = (counts[o.countLabel] ?? 0) + 1;
-    }
+    final scope = [?leagueName, _periodLabel(_month)].join(' · ');
+    final used = <String>{
+      for (final o in ops ?? const <AiUsageRow>[]) o.purpose,
+    };
+    final main = [
+      for (final i in kAiUsageItems)
+        if (!i.backup) i,
+      // Listede olmayan yeni bir işlem de görünsün.
+      for (final k in used)
+        if (!kAiUsageItems.any((i) => i.key == k)) aiUsageItemOf(k),
+    ];
+    final backup = [
+      for (final i in kAiUsageItems)
+        if (i.backup) i,
+    ];
+    final backupUsed = backup.any((i) => used.contains(i.key));
     return AdminFormSection(
-      title: leagueName == null ? 'Kullanım' : 'Kullanım · $leagueName',
+      title: leagueName == null ? 'İşler' : 'İşler · $leagueName',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -790,22 +757,23 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
             children: [
               AdminSelectRow(
                 icon: Icons.calendar_month_rounded,
-                label: 'Ay',
-                value: '${_months[_month.month - 1]} ${_month.year}',
+                label: 'Dönem',
+                value: _periodLabel(_month),
                 placeholder: '',
                 onTap: _pickMonth,
               ),
               AdminFieldRow(
-                icon: Icons.payments_outlined,
+                icon: Icons.functions_rounded,
                 label: 'Toplam',
+                onTap: ops == null || ops.isEmpty
+                    ? null
+                    : () => _openDetail(null, scope),
+                trailing: const Icon(
+                  Icons.chevron_right_rounded,
+                  color: kAdminMuted,
+                ),
                 child: Text(
-                  ops == null
-                      ? '…'
-                      : [
-                          _tl(total),
-                          if (limitUsd != null && rate != null)
-                            'sezon sınırı ${_tl(limitUsd * rate)}',
-                        ].join(' / '),
+                  ops == null ? '…' : '${fmtCount(ops.length)} kullanım',
                   style: const TextStyle(
                     color: Colors.white,
                     fontSize: 15,
@@ -815,18 +783,11 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
               ),
             ],
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 8, 4, 12),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(4, 8, 4, 10),
             child: Text(
-              [
-                if (ops != null && counts.isNotEmpty)
-                  [for (final e in counts.entries) '${e.value} ${e.key}']
-                      .join(', '),
-                if (rate != null)
-                  'Kur: 1 \$ = ${rate.toStringAsFixed(4).replaceAll('.', ',')} TL'
-                      '${rateDay.isEmpty ? '' : ' (TCMB $rateDay)'}',
-              ].join(' · '),
-              style: const TextStyle(color: kAdminMuted, fontSize: 12),
+              'Tutarlar detayda: bir kaleme ya da Toplam\'a dokunun.',
+              style: TextStyle(color: kAdminMuted, fontSize: 12),
             ),
           ),
           if (ops == null)
@@ -834,17 +795,31 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
               padding: EdgeInsets.all(24),
               child: Center(child: CircularProgressIndicator()),
             )
-          else if (ops.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(24),
-              child: Text(
-                'Bu ay bu turnuvada yapay zekâ kullanılmadı.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: kAdminMuted),
+          else ...[
+            const _SubHeader('ANA İŞLER'),
+            AdminFieldGroup(
+              children: [for (final i in main) _itemRow(i, ops, scope)],
+            ),
+            const _SubHeader(
+              'YEDEK YÖNTEM',
+              note:
+                  'Bilgisayar kapalıyken ya da YouTube indirmeyi '
+                  'engellediğinde gol kesitleri sunucuda bu adımlarla '
+                  'bulunur.',
+            ),
+            if (backupUsed)
+              AdminFieldGroup(
+                children: [for (final i in backup) _itemRow(i, ops, scope)],
+              )
+            else
+              const Padding(
+                padding: EdgeInsets.fromLTRB(4, 0, 4, 8),
+                child: Text(
+                  'Bu dönemde yedek yöntem kullanılmadı.',
+                  style: TextStyle(color: kAdminMuted, fontSize: 12.5),
+                ),
               ),
-            )
-          else
-            AdminFieldGroup(children: [for (final o in ops) _opRow(o)]),
+          ],
         ],
       ),
     );
@@ -915,14 +890,17 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
                     label: 'Paket',
                     value: _state == null
                         ? '…'
-                        : (_state!['package_name']?.toString() ??
-                              'Paket yok · önemli anlar hariç açık'),
+                        : [
+                            _state!['package_name']?.toString() ??
+                                'Paket yok · önemli anlar hariç açık',
+                            if (_state!['package_stale'] == true) 'eski içerik',
+                          ].join(' · '),
                     placeholder: '',
                     onTap: _busy || _state == null ? null : _pickPackage,
                   ),
                   AdminSelectRow(
                     icon: Icons.tune_rounded,
-                    label: 'Paketleri Düzenle',
+                    label: 'Paket Merkezi',
                     value: '${_packages?.length ?? 0} paket',
                     placeholder: '',
                     onTap: _busy ? null : _openPackages,
@@ -960,9 +938,9 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
                     season.commentary
                         ? 'Spikerli · önemli anlar için önce maçın sesi '
                               'dinlenir, yalnız aday anlara görüntüyle '
-                              'bakılır (~0,20 \$ / maç)'
+                              'bakılır (~${_usd(0.20)} / maç)'
                         : 'Spikersiz · önemli anlar için tüm maç görüntü '
-                              've sesle taranır (~0,40 \$ / maç)',
+                              've sesle taranır (~${_usd(0.40)} / maç)',
                     season.commentary,
                     (v) => _setFlag(season, commentary: v),
                     offNote: _state == null
@@ -1080,6 +1058,41 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SubHeader extends StatelessWidget {
+  const _SubHeader(this.title, {this.note});
+
+  final String title;
+  final String? note;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 10, 4, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              color: kAdminMuted,
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.8,
+            ),
+          ),
+          if (note != null) ...[
+            const SizedBox(height: 3),
+            Text(
+              note!,
+              style: const TextStyle(color: kAdminMuted, fontSize: 12),
+            ),
+          ],
         ],
       ),
     );

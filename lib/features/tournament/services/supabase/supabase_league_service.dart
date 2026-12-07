@@ -13,6 +13,7 @@ import '../../../player/models/award.dart';
 import '../../models/league.dart';
 import '../../models/league_extras.dart';
 import '../../../match/models/match.dart';
+import 'package:football_tournament/core/services/view_as.dart';
 
 class SupabaseLeagueService implements ILeagueService {
   SupabaseLeagueService({
@@ -921,7 +922,7 @@ class SupabaseLeagueService implements ILeagueService {
   }) {
     final id = (leagueId ?? '').trim();
     final sid = (seasonId ?? '').trim();
-    final uid = _client.auth.currentUser?.id;
+    final uid = Me.id;
     // Aynı kullanıcı + filtre için tek akış: build içinde çağrılsa da yeniden
     // bağlanmaz; giriş/çıkışta "beğendim mi" bilgisi doğru kullanıcıya ait olur.
     return _newsFeeds.putIfAbsent('${uid ?? '-'}|$id|$sid|$pending', () {
@@ -1048,7 +1049,7 @@ class SupabaseLeagueService implements ILeagueService {
     required String newsId,
     required bool liked,
   }) async {
-    final uid = _client.auth.currentUser?.id;
+    final uid = Me.id;
     if (uid == null) throw Exception('Beğenmek için giriş yapın.');
     final id = newsId.trim();
     if (id.isEmpty) return;

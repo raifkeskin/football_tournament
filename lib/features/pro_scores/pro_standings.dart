@@ -116,8 +116,9 @@ class ProStandings {
   static const _kPref = 'pro_standings_on';
 
   /// Menüdeki "Profesyonel Ligler" anahtarı (bu cihazda saklanır;
-  /// varsayılan kapalı). Açıkken Puan Durumu'nda profesyonel ligler görünür.
-  static final shown = ValueNotifier<bool>(false);
+  /// varsayılan açık). Açıkken Puan Durumu'nda profesyonel ligler ve ana
+  /// sayfada skor şeridi görünür; kapanınca ikisi de anında kalkar.
+  static final shown = ValueNotifier<bool>(true);
 
   /// Anahtar ve bölüm: admin her zaman; diğerleri `pro_standings_enabled`
   /// açıkken.
@@ -127,7 +128,7 @@ class ProStandings {
   static Future<void> init() async {
     try {
       final p = await SharedPreferences.getInstance();
-      shown.value = p.getBool(_kPref) ?? false;
+      shown.value = p.getBool(_kPref) ?? true;
     } catch (_) {}
   }
 
