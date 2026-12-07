@@ -56,6 +56,10 @@ ASK_WAIT = (10, 30)   # denemeler arası bekleme (sn)
 NARROW = 150          # uygulamadaki saat gerçek düdükten ~1 dk geç basılıyor
 RETRY_WINDOW = 300    # bulunamayan gol: ±5 dk
 AMBIGUOUS_MIN = 7     # 'devre + n' dakikası 1. yarı uzatması da olabilir
+REPLAY_GAP = 90       # aynı takımın 90 sn içindeki ikinci "golü" tekrar sayılır
+GAP_AFTER = 45        # sıraya göre arama, önceki golün tekrarlarını atlar
+GAP_MAX = 1200        # sıraya göre arama parçası en çok 20 dk
+RANK = {'high': 0, 'medium': 1, 'low': 2}
 CLIP_SEC = 20
 MAX_TRIES = 3          # analiz denemesi (Gemini hatası); dosyalar yerelde kalır
 KEEP_DRIVE_SEC = 2 * 24 * 3600
@@ -81,6 +85,7 @@ GOALS_SCHEMA = {
                     'bitis': {'type': 'STRING', 'nullable': True},
                     'aciklama': {'type': 'STRING', 'nullable': True},
                     'guven': {'type': 'STRING', 'enum': ['yuksek', 'orta', 'dusuk']},
+                    'tekrar': {'type': 'BOOLEAN', 'nullable': True},
                 },
                 'required': ['gol_ani', 'guven'],
             },
@@ -393,6 +398,13 @@ def _prompt(home, away, goals):
         '2. Golü görüntüden doğrula: topun ağlara gitmesi, sevinç, oyunun orta',
         '   sahadan yeniden başlaması. Spiker varsa anlatımı da kullan.',
         "3. Görmediğin bir golü uydurma; emin değilsen guven 'dusuk' olsun.", '',
+        'TEKRARLAR GOL DEĞİLDİR',
+        'Yayında goller çoğu zaman yeniden gösterilir: ağır çekim, farklı açı, tekrar',
+        "geçiş grafiği ya da spikerin 'tekrar', 'bir daha izleyelim', 'tekrarda görüyoruz'",
+        'demesi. Her golü yalnız bir kez, canlı (ilk) anıyla yaz; tekrarını ayrı gol',
+        'olarak yazma. Gerçek golden sonra oyun orta sahadan yeniden başlar; başlamıyorsa',
+        "o an büyük ihtimalle tekrardır. Tekrar olabilecek bir anı yazarsan tekrar: true",
+        "ve guven 'dusuk' olsun.", '',
         'TÜM ZAMANLARI BU PARÇANIN BAŞINDAN İTİBAREN (DD:ss) yaz.', '',
         'Maç raporuna göre bu parçada şu goller var (dakika maç dakikasıdır, video zamanı değil):',
     ]
@@ -414,6 +426,7 @@ def _prompt(home, away, goals):
         '- mac_dakikasi: tabelada okunuyorsa maç süresi, yoksa boş',
         "- aciklama: kısa Türkçe açıklama; olay_no verdiysen oyuncu adı yazma",
         '- guven: yuksek | orta | dusuk',
+        '- tekrar: bu an bir tekrar görüntüsüyse true',
     ]
     return '\n'.join(lines)
 
@@ -485,6 +498,69 @@ def _windows(goals, period, ko, sh, narrow):
         else:
             merged.append(dict(w, goals=list(w['goals'])))
     return merged
+
+
+def _gap_windows(missing, rows, goals, centre, duration):
+    """Sıraya göre arama: ±5 dk'da bulunamayan gol, önceki ve sonraki bulunan
+    golün arasında aranır (maç detayına dakika yanlış girilmiş olabilir)."""
+    no_of = {gl['id']: gl['no'] for gl in goals}
+    at = [(no_of[r['match_event_id']], r['_goal']) for r in rows
+          if r['match_event_id'] in no_of and not r.get('_held')]
+    ws = {}
+    for gl in missing:
+        before = [t for n, t in at if n < gl['no']]
+        after = [t for n, t in at if n > gl['no']]
+        start = max(before) + GAP_AFTER if before else 0
+        end = min(after) - 5 if after else (duration or start + GAP_MAX)
+        if end - start > GAP_MAX:
+            start = int(max(start, min(centre(gl) - GAP_MAX // 2, end - GAP_MAX)))
+            end = start + GAP_MAX
+        start, end = int(start), int(end)
+        if end - start < 30:
+            continue
+        ws.setdefault((start, end), {'start': start, 'end': end, 'goals': []})['goals'].append(gl)
+    return sorted(ws.values(), key=lambda w: w['start'])
+
+
+def _hold_replays(rows, used):
+    """Aynı takımın REPLAY_GAP içindeki ikinci kesiti tekrar sayılır: onay
+    bekler. Gol bağlantısı varsa önceki (canlı) kesite geçer ya da serbest kalır."""
+    rows.sort(key=lambda r: r['_goal'])
+    for i, r in enumerate(rows):
+        if r.get('_held') or not r['team_id']:
+            continue
+        prev = next((p for p in reversed(rows[:i]) if not p.get('_held')
+                     and p['team_id'] == r['team_id'] and r['_goal'] - p['_goal'] < REPLAY_GAP), None)
+        if prev is None:
+            continue
+        r['_held'] = True
+        if r['match_event_id']:
+            if prev['match_event_id'] is None:
+                for k in ('match_event_id', 'player_id', 'minute', 'added_minute'):
+                    prev[k] = r[k]
+            else:
+                used.discard(r['match_event_id'])
+            r['match_event_id'] = r['player_id'] = None
+
+
+def _cap_by_team(rows, goals, side_of):
+    """Her takımın kesiti attığı gol sayısını geçmez: önce gole bağlı olanlar,
+    sonra güveni yüksek olanlar tutulur; fazlası onay bekler."""
+    count = {}
+    for gl in goals:
+        count[side_of(gl)] = count.get(side_of(gl), 0) + 1
+    for team in {r['team_id'] for r in rows if r['team_id']}:
+        live = sorted((r for r in rows if r['team_id'] == team and not r.get('_held')),
+                      key=lambda r: (r['match_event_id'] is None, RANK.get(r['confidence'], 3), r['_goal']))
+        for r in live[count.get(team, 0):]:
+            r['_held'] = True
+    kept = sum(1 for r in rows if r['team_id'] and not r.get('_held'))
+    for r in rows:
+        if not r['team_id'] and not r.get('_held'):
+            if kept >= len(goals):
+                r['_held'] = True
+            else:
+                kept += 1
 
 
 # --- bir maç ---------------------------------------------------------------------
@@ -610,9 +686,10 @@ on conflict (match_id) do update set status = 'running', video_id = excluded.vid
 
     def collect(results):
         for w, found in results:
-            for f in found:
+            # Zamana göre: canlı gol tekrarından önce gelir, gol bağlantısını o alır.
+            for f in sorted(found, key=lambda f: to_sec(f.get('gol_ani')) or 0):
                 rel = to_sec(f.get('gol_ani'))
-                if rel is None:
+                if rel is None or f.get('tekrar') is True:
                     continue
                 goal = w['start'] + rel
                 if goal < w['start'] - 30 or goal > w['end'] + 30:
@@ -631,6 +708,9 @@ on conflict (match_id) do update set status = 'running', video_id = excluded.vid
                 ev = None
                 if f.get('olay_no') is not None:
                     ev = next((x for x in covered if x['no'] == f['olay_no'] and x['id'] not in used), None)
+                    # Diğer takımın golüne bağlanmaz (kendi kalesine gol hariç).
+                    if ev and found_team and not ev['own'] and side_of(ev) != found_team:
+                        ev = None
                 if ev is None:
                     free = [x for x in w['goals'] if x['id'] not in used]
                     same = [x for x in free if found_team and side_of(x) == found_team]
@@ -651,21 +731,46 @@ on conflict (match_id) do update set status = 'running', video_id = excluded.vid
                     'video_id': vid, 'start_sec': st, 'end_sec': st + CLIP_SEC,
                     'description': (f.get('aciklama') or '').strip() or None,
                     'confidence': CONFIDENCE.get(f.get('guven') or ''),
-                    'status': 'approved' if m['auto_publish'] else 'pending', 'source': 'ai'})
+                    'status': 'approved' if m['auto_publish'] else 'pending', 'source': 'ai',
+                    '_goal': goal})
+
+    def centre(gl):
+        return (sh + (gl['minute'] - period) * 60) if gl['minute'] > period else ko + gl['minute'] * 60
 
     try:
         if windows:
             collect(scan(windows))
+        _hold_replays(rows, used)
         missing = [x for x in covered if x['id'] not in used]
         if missing:
             retry = _windows(missing, period, ko, sh, RETRY_WINDOW)
             extra = sum(_estimate(w['end'] - w['start']) for w in retry)
             if sum(u['cost'] for u in usages) + extra <= limits['perMatch']:
                 collect(scan(retry))
+                _hold_replays(rows, used)
+            missing = [x for x in covered if x['id'] not in used]
+        if missing:
+            # Dakika yanlış girilmiş olabilir: önceki ve sonraki golün arası.
+            gaps = _gap_windows(missing, rows, goals, centre, duration)
+            extra = sum(_estimate(w['end'] - w['start']) for w in gaps)
+            if gaps and sum(u['cost'] for u in usages) + extra <= limits['perMatch']:
+                try:
+                    collect(scan(gaps))
+                    _hold_replays(rows, used)
+                except Exception as e:
+                    g.log('sıraya göre gol araması yapılamadı:', str(e)[-150:])
             missing = [x for x in covered if x['id'] not in used]
     except Exception:
         _log_usage(mid, model, usages)
         raise
+    # Takım bazında sayı; tekrar şüphelileri ve fazlası düşük güvenle onay bekler.
+    _cap_by_team(rows, goals, side_of)
+    held = 0
+    for r in rows:
+        if r.pop('_held', False):
+            r['confidence'], r['status'] = 'low', 'pending'
+            held += 1
+        r.pop('_goal', None)
     cost = sum(u['cost'] for u in usages)
     needs_review = bool(covered) and (len(covered) - len(missing)) * 2 < len(covered)
     _log_usage(mid, model, usages)
@@ -684,14 +789,14 @@ update public.match_highlight_jobs set status = 'done', found = {len(rows)}, mis
   needs_review = {'true' if needs_review else 'false'}, cost_usd = {cost:.5f}, finished_at = now()
  where match_id = {g.q(mid)};
 commit;""")
-    _attempt(mid, 'done', 200, f'{len(rows)} kesit, {len(missing)} eksik (bilgisayar, '
-                               f'{round(time.time() - t0)} sn)')
+    _attempt(mid, 'done', 200, f'{len(rows)} kesit ({held} onay bekliyor), {len(missing)} eksik '
+                               f'(bilgisayar, {round(time.time() - t0)} sn)')
     if missing:
         _missing_alert(m, missing, len(covered))
     if needs_review:
         g.psql(f"select public.highlights_review_notify({g.q(mid)}, "
                f"{g.q(f'{len(covered)} golden {len(covered) - len(missing)} tanesi yayında bulundu; kesitleri kontrol edin.')})")
-    return cost, len(rows), len(missing)
+    return cost, len(rows) - held, len(missing), held
 
 
 def _missing_alert(m, missing, total):
@@ -807,17 +912,18 @@ def run_all():
                                  "where created_at >= date_trunc('month', now() at time zone 'UTC') "
                                  "at time zone 'UTC'") or 0)
             t1 = time.time()
-            cost, found, missing = scan_match(m, model, limits, spent)
+            cost, found, missing, held = scan_match(m, model, limits, spent)
             t_an = round(time.time() - t1)
             # Önemli anlar sezonda kapalıysa tamam sayılır.
             meta.update(done=True, finished=time.time(), moments=bool(m.get('moments')),
                         moments_done=not m.get('moments'))
             _save_meta(vid, meta)
             g.log(f'hızlı yol: {name} {FULL_HEIGHT}p indirme {t_dl} sn, analiz {t_an} sn, '
-                  f'{found} gol ({missing} eksik), {cost:.3f} $')
+                  f'{found} gol ({missing} eksik, {held} onay bekliyor), {cost:.3f} $')
             g.notify_admins(
                 f"📥 {m['home']} - {m['away']}\nYayın bilgisayara indi ({FULL_HEIGHT}p, {max(1, round(t_dl / 60))} dk). "
                 f"Gol taraması: {found} gol bulundu" + (f", {missing} eksik" if missing else ", eksik yok")
+                + (f"; {held} kesit tekrar/fazla olabilir, onay bekliyor" if held else "")
                 + f" ({cost:.2f} $). Gol videoları hazırlanıyor.")
             # Önemli anlar: gollerden sonra, aynı yerel dosyadan.
             if m.get('moments'):
