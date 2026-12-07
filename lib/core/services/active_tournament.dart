@@ -9,6 +9,7 @@ import '../../features/basketball/basketball_gate.dart';
 import '../utils/app_activity.dart';
 import 'app_settings.dart';
 import 'global_filter.dart';
+import 'view_as.dart';
 
 /// Uygulamanın büründüğü turnuva kimliği (logo, ad, renkler).
 @immutable
@@ -143,7 +144,7 @@ class ActiveTournament {
   static int _retries = 0;
   static bool get _leaguesLoaded =>
       _leaguesLoadedFor != null &&
-      _leaguesLoadedFor == _sb.auth.currentUser?.id;
+      _leaguesLoadedFor == Me.id;
 
   static SupabaseClient get _sb => Supabase.instance.client;
 
@@ -151,7 +152,7 @@ class ActiveTournament {
   static bool get isRealUser => _isRealUser;
 
   static bool get _isRealUser {
-    final u = _sb.auth.currentUser;
+    final u = Me.user;
     return u != null && !u.isAnonymous;
   }
 
@@ -233,7 +234,7 @@ class ActiveTournament {
       String? id;
       final prefs = await SharedPreferences.getInstance();
       if (_isRealUser) {
-        final uid = _sb.auth.currentUser!.id;
+        final uid = Me.id!;
         final raw = await _loadMyLeagues();
         if (gen == _generation) {
           _setLeagues(raw);
@@ -323,7 +324,7 @@ class ActiveTournament {
     try {
       final prefs = await SharedPreferences.getInstance();
       if (_isRealUser) {
-        final uid = _sb.auth.currentUser!.id;
+        final uid = Me.id!;
         final own = myLeagues.value.any((c) => c.id == id && c.isOwn);
         // Kendi turnuvası kalıcı seçim; diğerine bakmak yalnız bu oturumda.
         _sessionPick = own ? null : (uid: uid, id: id);
@@ -348,7 +349,7 @@ class ActiveTournament {
     final prefs = await SharedPreferences.getInstance();
     final realUser = _isRealUser;
     if (realUser) {
-      final uid = _sb.auth.currentUser!.id;
+      final uid = Me.id!;
       _sessionPick = (uid: uid, id: id);
       await prefs.setString(_kChosen(uid), id);
     } else {
@@ -361,7 +362,7 @@ class ActiveTournament {
       final choices = await _loadMyLeagues(guest: !realUser);
       if (gen == _generation) {
         _setLeagues(choices);
-        if (realUser) _leaguesLoadedFor = _sb.auth.currentUser?.id;
+        if (realUser) _leaguesLoadedFor = Me.id;
       }
     } catch (e) {
       debugPrint('Turnuva seçici listesi güncellenemedi: $e');

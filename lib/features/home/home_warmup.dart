@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/services/active_tournament.dart';
 import '../../core/services/app_session.dart';
@@ -12,6 +11,7 @@ import '../tournament/models/league.dart';
 import '../tournament/models/league_extras.dart';
 import 'widgets/home_dashboard.dart';
 import 'widgets/overdue_results_banner.dart';
+import '../../core/services/view_as.dart';
 
 /// Açılış ekranı görünürken ana sayfayı hazırlar: oturum, turnuva listesi,
 /// pano verisi, haberler, sponsorlar ve görseller belleğe alınır. Ana sayfa
@@ -33,8 +33,7 @@ class HomeWarmup {
   /// Hazırlanan haber akışı (aynı hesap için), haber kartının ilk karesi.
   static List<NewsItem>? get news => _sameUser ? _news : null;
 
-  static bool get _sameUser =>
-      _uid == Supabase.instance.client.auth.currentUser?.id;
+  static bool get _sameUser => _uid == Me.id;
 
   /// En fazla [limit] kadar bekler; süre dolarsa eksikler ana sayfada
   /// arkadan gelir (bağlantı yavaşken açılış takılmaz).
@@ -43,7 +42,7 @@ class HomeWarmup {
     AppSessionController session, {
     Duration limit = const Duration(milliseconds: 2500),
   }) async {
-    _uid = Supabase.instance.client.auth.currentUser?.id;
+    _uid = Me.id;
     try {
       await _run(context, session).timeout(limit);
     } catch (_) {

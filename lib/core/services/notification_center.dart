@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../utils/app_activity.dart';
+import 'view_as.dart';
 
 /// Uygulama içi bildirimlerin okunmamış sayısı (zildeki rozet).
 ///
@@ -24,7 +25,7 @@ class NotificationCenter {
   static SupabaseClient get _sb => Supabase.instance.client;
 
   static bool get _isRealUser {
-    final u = _sb.auth.currentUser;
+    final u = Me.user;
     return u != null && !u.isAnonymous;
   }
 

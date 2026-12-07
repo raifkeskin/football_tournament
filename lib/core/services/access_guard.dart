@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
 import 'app_session.dart';
 import 'error_reporter.dart';
+import 'view_as.dart';
 
 // Not 8: yetki kapısı.
 //
@@ -43,6 +45,7 @@ const _rules = <String, _Rule>{
   'AdminTournamentRequestsScreen': _admin,
   'AdminTeamFixtureBuildScreen': _admin,
   'ProLeaguesAdminScreen': _admin,
+  'ViewAsScreen': _admin,
   // Admin + kurucu başkan.
   'AdminSponsorsScreen': _adminOrOwner,
   'AdminMediaCreditsScreen': _adminOrOwner,
@@ -126,16 +129,29 @@ class PermissionWatchClient extends http.BaseClient {
 
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    // Kullanıcı Gözünden Gör: okumalara başlık eklenir, yazmalar sunucuya
+    // gitmeden reddedilir.
+    final viewing = ViewAs.isOn;
+    if (viewing) {
+      final blocked = ViewAs.prepare(request);
+      if (blocked != null) return blocked;
+    }
     final res = await _inner.send(request);
     final code = res.statusCode;
-    if (code != 401 && code != 403 && code != 400) return res;
+    final viewError = viewing && code >= 400;
+    if (!viewError && code != 401 && code != 403 && code != 400) return res;
     final path = request.url.path;
     final rest = path.startsWith('/rest/v1/');
     final storage = path.startsWith('/storage/v1/object');
     if (!rest && !storage) return res;
     // Hata kaydının kendisi döngüye girmesin.
     if (path.endsWith('/rpc/log_client_error')) return res;
-    final bytes = await res.stream.toBytes();
+    var bytes = await res.stream.toBytes();
+    if (viewError) {
+      try {
+        bytes = Uint8List.fromList(ViewAs.inspect(request, code, bytes));
+      } catch (_) {}
+    }
     try {
       _inspect(request, path, bytes, rest: rest);
     } catch (_) {}
@@ -144,7 +160,10 @@ class PermissionWatchClient extends http.BaseClient {
       code,
       contentLength: bytes.length,
       request: res.request,
-      headers: res.headers,
+      // Gözlemde gövde değişmiş olabilir: eski uzunluk bilgisi taşınmaz.
+      headers: viewError
+          ? ({...res.headers}..remove('content-length'))
+          : res.headers,
       isRedirect: res.isRedirect,
       persistentConnection: res.persistentConnection,
       reasonPhrase: res.reasonPhrase,

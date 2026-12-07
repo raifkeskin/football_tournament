@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/services/image_upload_service.dart';
 import '../../match/models/match.dart';
+import '../../../core/services/view_as.dart';
 
 /// Profil değişikliğinde gönderilebilen alanlar (veritabanı sütun adları).
 abstract final class ProfileField {
@@ -541,7 +542,7 @@ class PlayerProfileService {
 
   /// Yeni fotoğrafı futbolcunun onay klasörüne yükler; linki döner.
   Future<String> uploadPendingPhoto(XFile file) async {
-    final uid = _client.auth.currentUser?.id;
+    final uid = Me.id;
     if (uid == null) throw Exception('Giriş yapmalısınız.');
     final url = await _uploads.uploadImage(
       file,

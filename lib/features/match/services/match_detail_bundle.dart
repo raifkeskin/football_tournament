@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/services/app_settings.dart';
 import '../../../core/services/data_versions.dart';
 import '../../player/player_columns.dart';
+import '../../../core/services/view_as.dart';
 
 /// Maç detayı tek istekte (bkz. 20261113130000_match_detail_bundle.sql).
 ///
@@ -87,7 +88,7 @@ class MatchDetailBundle {
   _onRefreshed = [];
 
   static SupabaseClient get _db => Supabase.instance.client;
-  static String get _uid => _db.auth.currentUser?.id ?? 'guest';
+  static String get _uid => Me.id ?? 'guest';
 
   /// Kapı: herkese açık değilse yalnız admin (bkz.
   /// [AppSettings.matchBundleEnabled]).

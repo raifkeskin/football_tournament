@@ -44,6 +44,7 @@ import '../../share/player_season_poster.dart';
 import '../../videos/videos.dart';
 import 'player_positions_tab.dart';
 import '../../../core/widgets/app_date_picker.dart';
+import 'package:football_tournament/core/services/view_as.dart';
 
 // Uygulamanın ortak renkleri
 const _bgDark = Color(0xFF0F172A);
@@ -311,7 +312,7 @@ class _PlayerCardState extends State<PlayerCard> {
 
   Future<bool> _loadCanEditBasic() async {
     final id = _cardPlayerId;
-    final u = Supabase.instance.client.auth.currentUser;
+    final u = Me.user;
     if (id.isEmpty || u == null || u.isAnonymous) return false;
     try {
       return await Supabase.instance.client.rpc(
@@ -3378,7 +3379,7 @@ class _IdentityMenuState extends State<_IdentityMenu> {
   bool _ready = false;
 
   bool get _loggedIn {
-    final u = Supabase.instance.client.auth.currentUser;
+    final u = Me.user;
     return u != null && !u.isAnonymous;
   }
 

@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/services/app_session.dart';
 import '../../../core/services/app_settings.dart';
 import '../../tournament/models/league_extras.dart';
+import '../../../core/services/view_as.dart';
 
 /// Turnuva anketi (news.auto_kind = 'poll'). Soru, tür, kapsam ve
 /// seçenekler haberin auto_data'sında; oy sayıları news.poll'da
@@ -302,7 +303,7 @@ class PollService {
 
   /// Bu hesabın verdiği oy (seçenek anahtarı).
   static Future<String?> myVote(String newsId) async {
-    final uid = _sb.auth.currentUser?.id;
+    final uid = Me.id;
     if (uid == null) return null;
     final row = await _sb
         .from('poll_votes')

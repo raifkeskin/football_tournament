@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:in_app_review/in_app_review.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'view_as.dart';
 
 /// Mağaza puanı: telefonun kendi değerlendirme penceresi (uygulamadan
 /// çıkmadan yıldız). Sonuna kadar izlenen gol / önemli an videoları sayılır;
@@ -48,9 +49,10 @@ class StoreReview {
 
   /// Açılışta: deneme listesindeki hesaba pencere bir kez istenir.
   static Future<void> maybeAskTester() async {
-    if (kIsWeb || _askedThisSession) return;
+    // Gözlem modunda pencere adminin cihazında açılmasın.
+    if (kIsWeb || _askedThisSession || ViewAs.isOn) return;
     try {
-      final uid = Supabase.instance.client.auth.currentUser?.id;
+      final uid = Me.id;
       if (uid == null) return;
       final c = await _config();
       final users = c['test_users'];
@@ -79,7 +81,7 @@ class StoreReview {
 
   /// Video sayfası kapandıktan sonra çağrılır; koşullar tutarsa istenir.
   static Future<void> maybeAsk() async {
-    if (kIsWeb || _askedThisSession) return;
+    if (kIsWeb || _askedThisSession || ViewAs.isOn) return;
     try {
       final c = await _config();
       if (c['enabled'] != true) return;

@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/services/app_session.dart';
 import '../../core/services/app_settings.dart';
+import '../../core/services/view_as.dart';
 import 'iap_gate.dart';
 
 /// Mağaza ödeme planı: aynı parça ürünü × adet (tek onay).
@@ -209,6 +210,7 @@ class IapService {
     String? requestId,
     String? seasonId,
   }) async {
+    if (ViewAs.isOn) return ViewAs.blockedText;
     if (!await InAppPurchase.instance.isAvailable()) {
       return 'Mağaza şu an kullanılamıyor.';
     }
@@ -251,7 +253,7 @@ class IapService {
   /// Giriş yapmış hesap premium üye mi (bilinen son durum).
   bool get premiumActive {
     final p = premium.value;
-    return p != null && p.active && p.uid == _sb.auth.currentUser?.id;
+    return p != null && p.active && p.uid == Me.id;
   }
 
   /// Menüdeki Premium satırı için durumu sorar. Çizim sırasında çağrılabilir
@@ -276,7 +278,7 @@ class IapService {
   /// Premium mi? Kısa süre (5 dk) önbellekten; [force] ile sunucudan.
   /// Aynı anda gelen istekler tek sorguda birleşir.
   Future<bool> hasPremium({bool force = false}) {
-    final uid = _sb.auth.currentUser?.id;
+    final uid = Me.id;
     if (uid == null) return Future.value(false);
     final p = premium.value;
     final at = _premiumAt;
@@ -305,7 +307,7 @@ class IapService {
     try {
       final v = await _sb.rpc('has_premium') == true;
       // Bu arada hesap değiştiyse yazılmaz (başka hesabın sonucu olur).
-      if (_sb.auth.currentUser?.id == uid) {
+      if (Me.id == uid) {
         _premiumAt = DateTime.now();
         premium.value = (uid: uid, active: v);
       }
@@ -318,7 +320,7 @@ class IapService {
 
   /// Aboneliğin bitişi (kendi satırı; yoksa null).
   Future<DateTime?> premiumExpiry() async {
-    final uid = _sb.auth.currentUser?.id;
+    final uid = Me.id;
     if (uid == null) return null;
     final rows = await _sb
         .from('premium_subscriptions')
@@ -347,16 +349,21 @@ class IapService {
     return out;
   }
 
-  Future<void> buyPremium(ProductDetails p) =>
-      InAppPurchase.instance.buyNonConsumable(
-        purchaseParam: PurchaseParam(
-          productDetails: p,
-          applicationUserName: _sb.auth.currentUser?.id,
-        ),
-      );
+  Future<void> buyPremium(ProductDetails p) async {
+    if (ViewAs.isOn) throw Exception(ViewAs.blockedText);
+    await InAppPurchase.instance.buyNonConsumable(
+      purchaseParam: PurchaseParam(
+        productDetails: p,
+        applicationUserName: _sb.auth.currentUser?.id,
+      ),
+    );
+  }
 
   /// Satın Alımları Geri Yükle (cihazı değiştiren / uygulamayı silen).
-  Future<void> restore() => InAppPurchase.instance.restorePurchases();
+  Future<void> restore() async {
+    if (ViewAs.isOn) throw Exception(ViewAs.blockedText);
+    await InAppPurchase.instance.restorePurchases();
+  }
 
   Future<void> _onPurchases(List<PurchaseDetails> list) async {
     for (final p in list) {

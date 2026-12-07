@@ -56,6 +56,8 @@ import '../../../core/services/menu_v2.dart';
 import '../../../core/utils/string_utils.dart';
 import '../../billing/iap_service.dart';
 import '../../billing/premium_screen.dart';
+import '../../../core/services/view_as.dart';
+import '../../view_as/view_as_screen.dart';
 
 /// Sol yan menü (Drawer) ile ana ekranlar arasında geçiş.
 class MainNavigator extends StatefulWidget {
@@ -1147,6 +1149,14 @@ class _MenuDrawer extends StatelessWidget {
                                 onTap: _closeThen(context, PremiumScreen.open),
                               ),
                             ),
+                            // Kullanıcı Gözünden Gör: yalnız admin (gözlemde
+                            // menü gözlenen kişinin; çıkış sarı şeritte).
+                            if (session.isAdmin && !ViewAs.isOn)
+                              MenuRow(
+                                icon: Icons.visibility_rounded,
+                                label: 'Kullanıcı Gözünden Gör',
+                                onTap: _closeThen(context, ViewAsScreen.open),
+                              ),
                             // Tema, Profesyonel Ligler ve Yazı Boyutu tek
                             // açılır satırda (kapalı başlar).
                             MenuExpandableGroup(

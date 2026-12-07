@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'view_as.dart';
 
 /// Sunucudaki veri sürümleri (bkz. 20261018180000_data_versions.sql).
 ///
@@ -38,8 +39,7 @@ class DataVersions {
   /// değişimi ayrıca ele alınıyor).
   static final accessEpoch = ValueNotifier<int>(0);
 
-  static String get _uid =>
-      Supabase.instance.client.auth.currentUser?.id ?? 'guest';
+  static String get _uid => Me.id ?? 'guest';
 
   /// Şu anki hesabın bilinen yetki özeti (bu oturumda henüz okunmadıysa
   /// `null`).
@@ -152,7 +152,7 @@ class VersionedCache {
   static const personalPrefix = 'p:';
 
   static String _key(String key) {
-    final uid = Supabase.instance.client.auth.currentUser?.id ?? 'guest';
+    final uid = Me.id ?? 'guest';
     return 'vc1:$uid:$key';
   }
 
@@ -237,7 +237,7 @@ class VersionedCache {
   /// (herkese açık veri) kopyalarına dokunulmaz. Bedeli: sonraki girişte
   /// ilk açılış bir kez sunucudan yüklenir.
   static Future<void> purgeAccount() async {
-    if (Supabase.instance.client.auth.currentUser == null) return;
+    if (Me.user == null) return;
     final prefix = _key('');
     _meta.removeWhere((k, _) => k.startsWith(prefix));
     try {

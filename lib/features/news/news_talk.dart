@@ -1,6 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../tournament/models/league_extras.dart';
+import '../../core/services/view_as.dart';
 
 /// Haber yorumu (`news_comments`).
 class NewsComment {
@@ -143,7 +144,7 @@ class NewsTalkService {
       e is PostgrestException ? e.message : e.toString();
 
   static Future<int?> myReaction(String newsId) async {
-    final uid = _sb.auth.currentUser?.id;
+    final uid = Me.id;
     if (uid == null) return null;
     final row = await _sb
         .from('news_reactions')
@@ -164,7 +165,7 @@ class NewsTalkService {
   }
 
   static Future<String?> myPick(String matchId) async {
-    final uid = _sb.auth.currentUser?.id;
+    final uid = Me.id;
     if (uid == null) return null;
     final row = await _sb
         .from('match_predictions')
@@ -202,7 +203,7 @@ class NewsTalkService {
   static String? _termsUid;
 
   static Future<Map<String, String>> blocks() {
-    final uid = _sb.auth.currentUser?.id;
+    final uid = Me.id;
     if (uid == null) return Future.value(const {});
     if (_blocksUid != uid) _blocks = null;
     _blocksUid = uid;
@@ -241,7 +242,7 @@ class NewsTalkService {
 
   /// Yorum kurallarını kabul etti mi.
   static Future<bool> termsAccepted() async {
-    final uid = _sb.auth.currentUser?.id;
+    final uid = Me.id;
     if (uid == null) return false;
     if (_termsOk && _termsUid == uid) return true;
     _termsUid = uid;
@@ -256,7 +257,7 @@ class NewsTalkService {
   static Future<void> acceptTerms() async {
     await _sb.rpc('news_comment_accept_terms');
     _termsOk = true;
-    _termsUid = _sb.auth.currentUser?.id;
+    _termsUid = Me.id;
   }
 
   static Future<List<NewsComment>> comments(String newsId) async {
@@ -284,7 +285,7 @@ class NewsTalkService {
 
   /// Benim oylarım: yorum kimliği → 1 / -1.
   static Future<Map<String, int>> myVotes(List<String> ids) async {
-    if (ids.isEmpty || _sb.auth.currentUser == null) return const {};
+    if (ids.isEmpty || Me.user == null) return const {};
     final rows = await _sb
         .from('news_comment_votes')
         .select('comment_id, vote')
@@ -311,7 +312,7 @@ class NewsTalkService {
 
   /// Bu haberin yetkilisi miyim (admin, kurucu, bölge / takım sorumlusu).
   static Future<bool> isStaff(String newsId) async {
-    if (_sb.auth.currentUser == null) return false;
+    if (Me.user == null) return false;
     try {
       return await _sb.rpc('news_is_staff', params: {'p_news_id': newsId}) ==
           true;

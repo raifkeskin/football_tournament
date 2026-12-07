@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../services/view_as.dart';
 
 /// Bildirim tercihleri (notification_prefs satırı). Kapatılan tür telefona
 /// gitmez; uygulama içi bildirimlerde yine görünür.
@@ -170,7 +171,7 @@ class NotificationPrefsService {
   /// Giriş yapmamış (misafir) kişi için cihaza bağlı isimsiz oturum açar;
   /// tercihler ve bildirim aboneliği bu kimliğe bağlanır.
   static Future<String?> ensureUser() async {
-    final current = _sb.auth.currentUser;
+    final current = Me.user;
     if (current != null) return current.id;
     try {
       final res = await _sb.auth.signInAnonymously();
@@ -182,12 +183,12 @@ class NotificationPrefsService {
   }
 
   static bool get isGuest {
-    final u = _sb.auth.currentUser;
+    final u = Me.user;
     return u == null || u.isAnonymous;
   }
 
   static Future<NotificationPrefs> load() async {
-    final uid = _sb.auth.currentUser?.id;
+    final uid = Me.id;
     final fallback = isGuest
         ? NotificationPrefs.guest
         : const NotificationPrefs();
@@ -212,7 +213,7 @@ class NotificationPrefsService {
   /// Takip edilen takımlar: turnuva adı ve takım adıyla.
   static Future<List<({String leagueId, String league, String team})>>
   followedTeams() async {
-    final uid = _sb.auth.currentUser?.id;
+    final uid = Me.id;
     if (uid == null) return const [];
     final rows = await _sb
         .from('followed_teams')
@@ -235,7 +236,7 @@ class NotificationPrefsService {
     String? teamId, {
     bool ensureSession = false,
   }) async {
-    final uid = ensureSession ? await ensureUser() : _sb.auth.currentUser?.id;
+    final uid = ensureSession ? await ensureUser() : Me.id;
     if (uid == null) return;
     if (teamId == null) {
       await _sb
@@ -253,7 +254,7 @@ class NotificationPrefsService {
   }
 
   static Future<Set<String>> followedLeagues() async {
-    final uid = _sb.auth.currentUser?.id;
+    final uid = Me.id;
     if (uid == null) return const {};
     final rows = await _sb
         .from('followed_leagues')
