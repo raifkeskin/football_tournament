@@ -115,6 +115,13 @@ const HALFTIME_SLACK = 900;
 const DETECT_FPS = 0.2;
 // Bulunamayan gol için ikinci tarama: ±5 dk.
 const RETRY_WINDOW = 300;
+// Kurallar bilgisayardaki hızlı yolla (tools/goal_clips/fast_scan.py) aynı:
+// aynı takımın 90 sn içindeki ikinci "golü" tekrar sayılır; sıraya göre arama
+// önceki golün tekrarlarını atlar (45 sn) ve en çok 20 dk'lık parça tarar.
+const REPLAY_GAP = 90;
+const GAP_AFTER = 45;
+const GAP_MAX = 1200;
+const RANK: Record<string, number> = { high: 0, medium: 1, low: 2 };
 // Skor tabelası okumada kare hızı (2 sn'de bir kare, 90 sn'lik aralık).
 const CLOCK_FPS = 0.5;
 // Tüm video taramasında kare hızı (varsayılan 2 sn'de bir kare; görüntü
@@ -226,6 +233,7 @@ type FoundGoal = {
   bitis?: string | null;
   aciklama?: string | null;
   guven?: string | null;
+  tekrar?: boolean | null;
 };
 
 // --- Maliyet -----------------------------------------------------------------
@@ -599,6 +607,7 @@ const GOALS_SCHEMA = {
           atan_oyuncu: { type: "STRING", nullable: true },
           forma_no: { type: "INTEGER", nullable: true },
           guven: { type: "STRING", enum: ["yuksek", "orta", "dusuk"] },
+          tekrar: { type: "BOOLEAN", nullable: true },
         },
         required: ["gol_ani", "guven"],
       },
@@ -671,6 +680,14 @@ function goalsPrompt(
     "   sahadan yeniden başlaması. Spiker varsa anlatımı da kullan.",
     "3. Görmediğin bir golü uydurma; emin değilsen guven 'dusuk' olsun.",
     "",
+    "TEKRARLAR GOL DEĞİLDİR",
+    "Yayında goller çoğu zaman yeniden gösterilir: ağır çekim, farklı açı, tekrar",
+    "geçiş grafiği ya da spikerin 'tekrar', 'bir daha izleyelim', 'tekrarda görüyoruz'",
+    "demesi. Her golü yalnız bir kez, canlı (ilk) anıyla yaz; tekrarını ayrı gol",
+    "olarak yazma. Gerçek golden sonra oyun orta sahadan yeniden başlar; başlamıyorsa",
+    "o an büyük ihtimalle tekrardır. Tekrar olabilecek bir anı yazarsan tekrar: true",
+    "ve guven 'dusuk' olsun.",
+    "",
   ];
   if (window) {
     lines.push(
@@ -732,6 +749,7 @@ function goalsPrompt(
     "  formasından kesin okunuyorsa (kadrodaki yazılışla); yoksa boş",
     "- forma_no: golü atanın forma numarası, kesin okunuyorsa; yoksa boş",
     "- guven: yuksek | orta | dusuk",
+    "- tekrar: bu an bir tekrar görüntüsüyse true",
   );
   return lines.join("\n");
 }
@@ -779,6 +797,90 @@ function buildWindows(
 }
 
 const CONFIDENCE: Record<string, string> = { yuksek: "high", orta: "medium", dusuk: "low" };
+
+/** Kesit satırı (yazılmadan önce `_goal` gol anı, `_held` onay bekler). */
+type ClipRow = Record<string, unknown> & { _goal: number; _held?: boolean };
+
+/** Sıraya göre arama: ±5 dk'da bulunamayan gol, önceki ve sonraki bulunan
+ * golün arasında aranır (maç detayına dakika yanlış girilmiş olabilir). */
+function gapWindows(
+  missing: GoalEvent[],
+  rows: ClipRow[],
+  goals: GoalEvent[],
+  centre: (g: GoalEvent) => number | null,
+  duration: number | null,
+): Window[] {
+  const noOf = new Map(goals.map((g) => [g.id, g.no]));
+  const at = rows
+    .filter((r) => !r._held && noOf.has(r.match_event_id as string))
+    .map((r) => [noOf.get(r.match_event_id as string)!, r._goal] as const);
+  const ws = new Map<string, Window>();
+  for (const g of missing) {
+    const before = at.filter(([n]) => n < g.no).map(([, t]) => t);
+    const after = at.filter(([n]) => n > g.no).map(([, t]) => t);
+    let start = before.length ? Math.max(...before) + GAP_AFTER : 0;
+    let end = after.length ? Math.min(...after) - 5 : (duration ?? start + GAP_MAX);
+    if (end - start > GAP_MAX) {
+      const c = centre(g) ?? start + GAP_MAX / 2;
+      start = Math.max(start, Math.min(c - GAP_MAX / 2, end - GAP_MAX));
+      end = start + GAP_MAX;
+    }
+    start = Math.round(start);
+    end = Math.round(end);
+    if (end - start < 30) continue;
+    const key = `${start}-${end}`;
+    if (!ws.has(key)) ws.set(key, { start, end, goals: [] });
+    ws.get(key)!.goals.push(g);
+  }
+  return [...ws.values()].sort((a, b) => a.start - b.start);
+}
+
+/** Aynı takımın REPLAY_GAP içindeki ikinci kesiti tekrar sayılır: onay
+ * bekler. Gol bağlantısı varsa önceki (canlı) kesite geçer ya da serbest kalır. */
+function holdReplays(rows: ClipRow[], used: Set<string>) {
+  rows.sort((a, b) => a._goal - b._goal);
+  rows.forEach((r, i) => {
+    if (r._held || !r.team_id) return;
+    const prev = rows.slice(0, i).reverse().find((p) =>
+      !p._held && p.team_id === r.team_id && r._goal - p._goal < REPLAY_GAP
+    );
+    if (!prev) return;
+    r._held = true;
+    if (r.match_event_id) {
+      if (prev.match_event_id == null) {
+        for (const k of ["match_event_id", "player_id", "minute", "added_minute"]) prev[k] = r[k];
+      } else {
+        used.delete(r.match_event_id as string);
+      }
+      r.match_event_id = null;
+      r.player_id = null;
+    }
+  });
+}
+
+/** Her takımın kesiti attığı gol sayısını geçmez: önce gole bağlı olanlar,
+ * sonra güveni yüksek olanlar tutulur; fazlası onay bekler. */
+function capByTeam(rows: ClipRow[], goals: GoalEvent[], sideOf: (g: GoalEvent) => string | null) {
+  const count = new Map<string | null, number>();
+  for (const g of goals) count.set(sideOf(g), (count.get(sideOf(g)) ?? 0) + 1);
+  const teams = new Set(rows.map((r) => r.team_id as string | null).filter((t) => t));
+  for (const team of teams) {
+    const live = rows
+      .filter((r) => r.team_id === team && !r._held)
+      .sort((a, b) =>
+        Number(a.match_event_id == null) - Number(b.match_event_id == null) ||
+        (RANK[a.confidence as string] ?? 3) - (RANK[b.confidence as string] ?? 3) ||
+        a._goal - b._goal
+      );
+    for (const r of live.slice(count.get(team) ?? 0)) r._held = true;
+  }
+  let kept = rows.filter((r) => r.team_id && !r._held).length;
+  for (const r of rows) {
+    if (r.team_id || r._held) continue;
+    if (kept >= goals.length) r._held = true;
+    else kept++;
+  }
+}
 
 type RunOpts = {
   matchId: string;
@@ -892,14 +994,18 @@ async function run(opts: RunOpts) {
 
     const results = await scanWindows(windows);
 
-    const rows: Record<string, unknown>[] = [];
+    const rows: ClipRow[] = [];
     const usedEvents = new Set<string>();
     const seenSec: number[] = [];
+    const sideOf = (g: GoalEvent) =>
+      g.ownGoal ? (g.teamId === home.id ? away.id : home.id) : g.teamId;
     const collect = (res: { w: Window | null; found: FoundGoal[] }[]) => {
     for (const { w, found } of res) {
-      for (const f of found) {
+      // Zamana göre: canlı gol tekrarından önce gelir, gol bağlantısını o alır.
+      const ordered = [...found].sort((a, b) => (toSec(a.gol_ani) ?? 0) - (toSec(b.gol_ani) ?? 0));
+      for (const f of ordered) {
         let goalSec = toSec(f.gol_ani);
-        if (goalSec == null) continue;
+        if (goalSec == null || f.tekrar === true) continue;
         // Model zamanı aralığın başından verdiyse mutlağa çevir.
         if (w && goalSec < w.start) goalSec += w.start;
         if (w && (goalSec < w.start - 30 || goalSec > w.end + 30)) continue;
@@ -917,8 +1023,6 @@ async function run(opts: RunOpts) {
         end = start + CLIP_SEC;
 
         const teamName = (f.atan_takim ?? "").toLocaleLowerCase("tr");
-        const sideOf = (g: GoalEvent) =>
-          g.ownGoal ? (g.teamId === home.id ? away.id : home.id) : g.teamId;
         const foundTeam = teamName && home.name.toLocaleLowerCase("tr").includes(teamName)
           ? home.id
           : teamName && away.name.toLocaleLowerCase("tr").includes(teamName)
@@ -927,6 +1031,8 @@ async function run(opts: RunOpts) {
         let ev = f.olay_no != null
           ? goals.find((g) => g.no === f.olay_no && !usedEvents.has(g.id))
           : undefined;
+        // Diğer takımın golüne bağlanmaz (kendi kalesine gol hariç).
+        if (ev && foundTeam && !ev.ownGoal && sideOf(ev) !== foundTeam) ev = undefined;
         // YZ olay_no vermediyse (ör. spiker başka oyuncu adı söyledi) bu
         // aralıktaki kullanılmamış gol olayı eşleşir: önce aynı takım, tek
         // adaysa takım bilinmese de. Dakika ve oyuncu maç raporundan gelir.
@@ -964,11 +1070,13 @@ async function run(opts: RunOpts) {
           confidence: CONFIDENCE[f.guven ?? ""] ?? null,
           status: opts.autoPublish ? "approved" : "pending",
           source: "ai",
+          _goal: goalSec,
         });
       }
     }
     };
     collect(results);
+    holdReplays(rows, usedEvents);
 
     // Görüntüsü bulunamayan goller: aralık bir kez genişletilip yeniden
     // taranır (bütçe yetmezse atlanır). Hâlâ yoksa hata verilmez; o gol
@@ -979,10 +1087,43 @@ async function run(opts: RunOpts) {
       try {
         budget.ensure(retry.reduce((t, w) => t + estimateCost(w.end - w.start), 0));
         collect(await scanWindows(retry));
+        holdReplays(rows, usedEvents);
       } catch (e) {
         console.warn("retry skipped", matchId, (e as Error).message);
       }
       missing = covered.filter((g) => !usedEvents.has(g.id));
+    }
+    // Dakika yanlış girilmiş olabilir: önceki ve sonraki bulunan golün arası.
+    if (missing.length && windows.length && windows[0] != null) {
+      const gaps = gapWindows(
+        missing,
+        rows,
+        goals,
+        (g) => goalVideoSec(g, period, kickoff, secondHalf),
+        yt.durationSec ?? approxVideoLength(period, kickoff),
+      );
+      if (gaps.length) {
+        try {
+          budget.ensure(gaps.reduce((t, w) => t + estimateCost(w.end - w.start), 0));
+          collect(await scanWindows(gaps));
+          holdReplays(rows, usedEvents);
+        } catch (e) {
+          console.warn("gap search skipped", matchId, (e as Error).message);
+        }
+        missing = covered.filter((g) => !usedEvents.has(g.id));
+      }
+    }
+    // Takım bazında sayı; tekrar şüphelileri ve fazlası düşük güvenle onay bekler.
+    capByTeam(rows, goals, sideOf);
+    let held = 0;
+    for (const r of rows) {
+      if (r._held) {
+        r.confidence = "low";
+        r.status = "pending";
+        held++;
+      }
+      delete r._held;
+      delete (r as Record<string, unknown>)._goal;
     }
     // Yayının kapsadığı gollerin yarısından azı bulunduysa yetkiliye haber.
     const foundGoals = covered.length - missing.length;
@@ -1013,7 +1154,7 @@ async function run(opts: RunOpts) {
       opts.auto,
       "done",
       200,
-      `${rows.length} kesit, ${missing.length} eksik`,
+      `${rows.length} kesit (${held} onay bekliyor), ${missing.length} eksik`,
     );
     if (needsReview) {
       await admin.rpc("highlights_review_notify", {
