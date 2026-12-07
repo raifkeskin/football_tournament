@@ -267,7 +267,7 @@ def scan(match_id, low=None, dry=False):
     if not m or not m.get('video_id'):
         raise RuntimeError('maç ya da yayın işi bulunamadı')
     vid = m['video_id']
-    # Kaynak: indirilmiş tam yayın (1080p; parçalar 480p'ye çevrilerek kesilir).
+    # Kaynak: indirilmiş tam yayın (parçalar 480p'ye çevrilerek kesilir).
     low = low or fs.scan_source(vid)
     if not low or not os.path.exists(low):
         raise RuntimeError('tam yayın dosyası yok')

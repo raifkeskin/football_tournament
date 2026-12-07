@@ -9,7 +9,8 @@ Akış (goal_clips.py her çalışmada çağırır):
   1. Uygun maç: highlights_auto_eligible + uygulamada başlama (ve gerekiyorsa
      2. yarı) saati kayıtlı + henüz analiz yok / hata. YouTube yayını sürüyorsa
      beklenir.
-  2. YouTube'dan yalnız 1080p tam yayın bir kez iner (2026-12-07).
+  2. YouTube'dan tam yayın bir kez iner (2026-12-07); 720p (FULL_HEIGHT, deneme
+     2026-12-07: indirme ~yarı süre; kesitler zaten 720p üretilir).
   3. Gol aralıkları (uygulamadaki saatlerden, ±150 sn) bu dosyadan 480p'ye
      çevrilerek kesilip Gemini Files API ile analiz edilir; sunucu
      fonksiyonunun (video-highlights) kayıtları birebir yazılır:
@@ -46,8 +47,9 @@ import goal_clips as g
 CACHE = os.path.expanduser('~/Library/Caches/LigMasasi/streams')
 KEY_FILE = os.path.join(g.CFG, 'gemini.key')
 API = 'https://generativelanguage.googleapis.com'
-FMT_FULL = 'bv*[height<=1080]+ba/b'
-FULL_TIMEOUT = 3 * 3600   # 1080p tam yayın indirme süresi sınırı
+FULL_HEIGHT = 720     # tam yayın çözünürlüğü (1080 → 720 denemesi 2026-12-07)
+FMT_FULL = f'bv*[height<={FULL_HEIGHT}]+ba/b'
+FULL_TIMEOUT = 3 * 3600   # tam yayın indirme süresi sınırı
 SCAN_FILTER = 'fps=30,scale=-2:480'   # Gemini'ye giden parçalar (düşük çözünürlük okunur)
 ASK_TRIES = 3         # aynı parça için Gemini denemesi; sonuncusu şemasız
 ASK_WAIT = (10, 30)   # denemeler arası bekleme (sn)
@@ -243,7 +245,7 @@ def _live_warn(m, meta):
 
 
 def download_full_once(video_id, match_id):
-    """Hızlı yoldan geçmemiş (sunucunun bulduğu) maç: 1080p tam yayın bir kez
+    """Hızlı yoldan geçmemiş (sunucunun bulduğu) maç: tam yayın bir kez
     iner; kesitler buradan hazırlanır. Hata: RuntimeError."""
     _ledger_mark(video_id, ok=False)
     try:
@@ -271,14 +273,14 @@ def _kickoff(match_id):
 
 
 def local_source(video_id):
-    """MP4 kesitleri için indirilmiş 1080p dosya (yoksa None)."""
+    """MP4 kesitleri için indirilmiş tam yayın (yoksa None)."""
     p = os.path.join(_dir(video_id or ''), 'full.mp4')
     return p if video_id and os.path.exists(p) else None
 
 
 def scan_source(video_id):
     """Gemini taraması için kaynak: eski indirmelerde 480p (low.mp4), yoksa
-    1080p tam yayın (parçalar kesilirken 480p'ye çevrilir). Yoksa None."""
+    tam yayın (parçalar kesilirken 480p'ye çevrilir). Yoksa None."""
     low = os.path.join(_dir(video_id or ''), 'low.mp4')
     return low if video_id and os.path.exists(low) else local_source(video_id)
 
@@ -517,13 +519,13 @@ def _wait(proc, video_id, name, f, retry=True):
 
 
 def _download_full(video_id):
-    """Maçın YouTube'a tek gidişi: 1080p tam yayın (varsa yeniden inmez)."""
+    """Maçın YouTube'a tek gidişi: tam yayın (varsa yeniden inmez)."""
     if not local_source(video_id):
         _wait(_ytdlp(video_id, 'full.mp4', FMT_FULL), video_id, 'full.mp4', FMT_FULL)
 
 
 def _cut(src, start, end, out):
-    # Gemini parçası: 480p / 30 kare (tam yayın 1080p ise küçültülür),
+    # Gemini parçası: 480p / 30 kare (tam yayından küçültülür),
     # donanımla yeniden kodlanır ki kesim saniyesi tam olsun.
     _sh([f'{g.BREW}/ffmpeg', '-v', 'error', '-y', '-ss', str(start), '-i', src,
          '-t', str(end - start), '-vf', SCAN_FILTER, '-c:v', 'h264_videotoolbox', '-b:v', '700k',
@@ -811,10 +813,10 @@ def run_all():
             meta.update(done=True, finished=time.time(), moments=bool(m.get('moments')),
                         moments_done=not m.get('moments'))
             _save_meta(vid, meta)
-            g.log(f'hızlı yol: {name} 1080p indirme {t_dl} sn, analiz {t_an} sn, '
+            g.log(f'hızlı yol: {name} {FULL_HEIGHT}p indirme {t_dl} sn, analiz {t_an} sn, '
                   f'{found} gol ({missing} eksik), {cost:.3f} $')
             g.notify_admins(
-                f"📥 {m['home']} - {m['away']}\nYayın bilgisayara indi (1080p, {max(1, round(t_dl / 60))} dk). "
+                f"📥 {m['home']} - {m['away']}\nYayın bilgisayara indi ({FULL_HEIGHT}p, {max(1, round(t_dl / 60))} dk). "
                 f"Gol taraması: {found} gol bulundu" + (f", {missing} eksik" if missing else ", eksik yok")
                 + f" ({cost:.2f} $). Gol videoları hazırlanıyor.")
             # Önemli anlar: gollerden sonra, aynı yerel dosyadan.
