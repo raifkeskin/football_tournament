@@ -631,6 +631,8 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
     final desc = TextEditingController(text: m.description ?? '');
     // Kesit kaydırma (not 44): 5 sn adımlar; başlangıç 0'ın altına inmez.
     var shift = 0;
+    // Dakika (ör. uygulamadaki saat geç başlatıldıysa tabeladaki dakikaya göre).
+    var minute = m.minute ?? 1;
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -867,6 +869,49 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
                         title: p.name,
                       ),
                   ],
+                  label('DAKİKA'),
+                  Row(
+                    children: [
+                      IconButton(
+                        tooltip: '1 dk geri',
+                        onPressed: minute <= 1
+                            ? null
+                            : () => set(() => minute -= 1),
+                        icon: const Icon(Icons.remove_circle_outline_rounded),
+                        color: Colors.white,
+                      ),
+                      SizedBox(
+                        width: 64,
+                        child: Text(
+                          "$minute'",
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w900,
+                            fontSize: 20,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: '1 dk ileri',
+                        onPressed: minute >= 150
+                            ? null
+                            : () => set(() => minute += 1),
+                        icon: const Icon(Icons.add_circle_outline_rounded),
+                        color: Colors.white,
+                      ),
+                      if (minute != (m.minute ?? 1))
+                        Expanded(
+                          child: Text(
+                            'önceki ${m.minute ?? '-'}\'',
+                            style: const TextStyle(
+                              color: Colors.white54,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
                   label('KESİT'),
                   Row(
                     children: [
@@ -910,7 +955,7 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
                       ),
                     ],
                   ),
-                  if (shift != 0)
+                  if (shift != 0 || minute != (m.minute ?? 1))
                     const Padding(
                       padding: EdgeInsets.only(top: 2),
                       child: Text(
@@ -958,6 +1003,7 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
       () => KeyMomentService.edit(
         m,
         type: type,
+        minute: minute != m.minute ? minute : null,
         teamId: team,
         playerId: player,
         description: desc.text,

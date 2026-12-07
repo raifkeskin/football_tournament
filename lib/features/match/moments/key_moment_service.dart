@@ -311,8 +311,10 @@ class KeyMomentService {
     required String? playerId,
     required String description,
     int shift = 0,
+    int? minute,
   }) => _patch(m, {
     'moment_type': type,
+    'minute': ?minute,
     'team_id': teamId,
     'player_id': playerId,
     'description': description.trim().isEmpty ? null : description.trim(),
@@ -321,6 +323,9 @@ class KeyMomentService {
     if (shift != 0) ...{
       'start_sec': (m.startSec + shift).clamp(0, 1 << 20),
       'end_sec': (m.endSec + shift).clamp(0, 1 << 20),
+    },
+    // Videonun bandında dakika yazar: dakika değişince de yeniden hazırlanır.
+    if (shift != 0 || minute != null) ...{
       'clip_url': null,
       'story_url': null,
       'clip_tries': 0,
