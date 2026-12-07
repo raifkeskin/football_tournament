@@ -181,8 +181,9 @@ class _MatchHighlightsStripState extends State<MatchHighlightsStrip> {
   /// Sezonda gol dakikası tutulmuyorsa (halısaha) YZ tüm videoyu tarar
   /// (pahalı): analiz/inceleme yalnız admin'e görünür. Onaylı kesitler
   /// herkese görünmeye devam eder.
-  late bool? _tracksMinutes = SeasonMatchSettings.cached(widget.match.seasonId)
-      ?.tracksGoalMinutes;
+  late bool? _tracksMinutes = SeasonMatchSettings.cached(
+    widget.match.seasonId,
+  )?.tracksGoalMinutes;
 
   /// Yeni biten maçta kesitler (otomatik analiz) maç detayı açıkken gelir:
   /// `match:<id>` Broadcast konusundan dinlenir. Eski maçlarda kanal açılmaz.
@@ -1511,7 +1512,17 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
           children: [
             _statusCard(running),
-            if (AppSession.of(context).value.isAdmin && !running) ...[
+            if (_locked) ...[
+              const SizedBox(height: 10),
+              const Text(
+                'Maçın yayın kaydı bilgisayardan silindi: kesitler artık '
+                'düzenlenemez, yalnız yayından kaldırılabilir.',
+                style: TextStyle(color: kAdminAmber, fontSize: 12.5),
+              ),
+            ],
+            if (AppSession.of(context).value.isAdmin &&
+                !running &&
+                !_locked) ...[
               const SizedBox(height: 10),
               SizedBox(
                 width: double.infinity,
@@ -1563,6 +1574,9 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
     );
   }
 
+  /// Yayın kaydı silindi: düzenleme kapalı, yalnız yayından kaldırma.
+  bool get _locked => _job?.sourceGone ?? false;
+
   Widget _statusCard(bool running) {
     final job = _job;
     String text;
@@ -1598,6 +1612,8 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
                   height: 22,
                   child: CircularProgressIndicator(strokeWidth: 2.4),
                 )
+              : _locked
+              ? null
               : FilledButton(
                   onPressed: _startAnalysis,
                   style: FilledButton.styleFrom(
@@ -1639,6 +1655,7 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
               // karıştırmasın); hata alan taramada anlamsız.
               if (job != null &&
                   !running &&
+                  !_locked &&
                   job.status != 'error' &&
                   AppSession.of(context).value.isAdmin) ...[
                 const SizedBox(height: 12),
@@ -1774,19 +1791,23 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
             ),
           ),
         ),
-        TextButton(
-          onPressed: onTap,
-          style: TextButton.styleFrom(
-            foregroundColor: kAdminAccent,
-            visualDensity: VisualDensity.compact,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            minimumSize: const Size(0, 28),
+        if (!_locked)
+          TextButton(
+            onPressed: onTap,
+            style: TextButton.styleFrom(
+              foregroundColor: kAdminAccent,
+              visualDensity: VisualDensity.compact,
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              minimumSize: const Size(0, 28),
+            ),
+            child: Text(
+              action,
+              style: const TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 12.5,
+              ),
+            ),
           ),
-          child: Text(
-            action,
-            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5),
-          ),
-        ),
       ],
     );
   }
@@ -1964,23 +1985,24 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              const Text(
-                'Kaydır',
-                style: TextStyle(color: kAdminMuted, fontSize: 12),
-              ),
-              nudge('−5 sn', start > 0 ? () => _shift(h, -5) : null),
-              nudge('+5 sn', () => _shift(h, 5)),
-              const SizedBox(width: 6),
-              nudge('Başl. ${_mmss(start)}', () => _typeTime(h, start: true)),
-              nudge('Bitiş ${_mmss(end)}', () => _typeTime(h, start: false)),
-            ],
-          ),
+          if (!_locked) const SizedBox(height: 8),
+          if (!_locked)
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                const Text(
+                  'Kaydır',
+                  style: TextStyle(color: kAdminMuted, fontSize: 12),
+                ),
+                nudge('−5 sn', start > 0 ? () => _shift(h, -5) : null),
+                nudge('+5 sn', () => _shift(h, 5)),
+                const SizedBox(width: 6),
+                nudge('Başl. ${_mmss(start)}', () => _typeTime(h, start: true)),
+                nudge('Bitiş ${_mmss(end)}', () => _typeTime(h, start: false)),
+              ],
+            ),
           if (dirty) ...[
             const SizedBox(height: 8),
             Row(
@@ -2028,7 +2050,7 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
               ),
               // Yayındaki kesit onay beklemeye döner: izleyiciden gizlenir,
               // "Uygula" ile yeniden konumlanabilir.
-              if (h.isApproved) ...[
+              if (h.isApproved && !_locked) ...[
                 const SizedBox(width: 10),
                 Expanded(
                   child: OutlinedButton.icon(
@@ -2044,7 +2066,7 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
                   ),
                 ),
               ],
-              if (h.isPending) ...[
+              if (h.isPending && !_locked) ...[
                 const SizedBox(width: 10),
                 Expanded(
                   child: FilledButton(

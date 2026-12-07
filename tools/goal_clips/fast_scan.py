@@ -635,7 +635,7 @@ values ({g.q(mid)}, 'running', {g.q(vid)}, 'events', {g.q(model)}, null, null, 0
 on conflict (match_id) do update set status = 'running', video_id = excluded.video_id,
   mode = 'events', model = excluded.model, found = null, error = null, cost_usd = 0,
   kickoff_sec = excluded.kickoff_sec, second_half_sec = excluded.second_half_sec,
-  requested_by = null, started_at = now(), finished_at = null""")
+  requested_by = null, started_at = now(), finished_at = null, stream_deleted_at = null""")
     _attempt(mid, 'start', None, 'bilgisayar: tam yayın indirildi')
 
     src = scan_source(vid)
@@ -1106,6 +1106,12 @@ def finish():
             # Yerelde kalır (Drive'a taşınmaz): elle eklenen kesit buradan kesilir.
             continue
         shutil.rmtree(d, ignore_errors=True)
+        # Uygulama düzenlemeyi kapatır (video yeniden hazırlanamaz).
+        try:
+            g.psql("update public.match_highlight_jobs set stream_deleted_at = now() "
+                   f"where match_id = {g.q(meta.get('match_id'))} and stream_deleted_at is null")
+        except Exception:
+            pass
         if checked:
             g.log(f'tam yayın silindi (kesitler kontrol edildi) {vid}')
     _clean_drive()
