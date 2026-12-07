@@ -8038,6 +8038,10 @@ class _DetailEventTile extends StatelessWidget {
 
   bool get momentRow => moment != null && type == 'key_moment';
 
+  /// Önemli an rozeti: önemli an satırı ve önemli anı olan kırmızı kart /
+  /// kaçan penaltı satırı aynı görünür (alt satırda tür yazısı).
+  bool get pillRow => moment != null && type != 'goal';
+
   /// Maçın bölge sorumlusu (turnuva sorumlusu) da olayı düzenler/siler.
   final bool regionOwner;
 
@@ -8313,7 +8317,7 @@ class _DetailEventTile extends StatelessWidget {
                 : [icon, const SizedBox(width: 4), name],
           ),
           Text(
-            (subtitle ?? km.typeLabel).trim(),
+            (momentRow ? (subtitle ?? km.typeLabel) : km.typeLabel).trim(),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
@@ -8327,20 +8331,26 @@ class _DetailEventTile extends StatelessWidget {
         ],
       ),
     );
-    return Container(
-      height: 38,
-      padding: home
-          ? const EdgeInsets.fromLTRB(4, 0, 10, 0)
-          : const EdgeInsets.fromLTRB(10, 0, 4, 0),
-      decoration: BoxDecoration(
-        color: const Color(0xFF0F172A),
-        borderRadius: BorderRadius.circular(19),
-        border: Border.all(color: c.withValues(alpha: 0.45)),
-      ),
-      child: Row(
-        children: home
-            ? [play, const SizedBox(width: 6), texts]
-            : [texts, const SizedBox(width: 6), play],
+    return DashedBorder(
+      color: c.withValues(alpha: 0.8),
+      radius: 19,
+      strokeWidth: 1.3,
+      dash: 5,
+      gap: 3,
+      child: Container(
+        height: 38,
+        padding: home
+            ? const EdgeInsets.fromLTRB(4, 0, 10, 0)
+            : const EdgeInsets.fromLTRB(10, 0, 4, 0),
+        decoration: BoxDecoration(
+          color: const Color(0xFF0F172A),
+          borderRadius: BorderRadius.circular(19),
+        ),
+        child: Row(
+          children: home
+              ? [play, const SizedBox(width: 6), texts]
+              : [texts, const SizedBox(width: 6), play],
+        ),
       ),
     );
   }
@@ -8512,7 +8522,7 @@ class _DetailEventTile extends StatelessWidget {
                 children: [
                   Expanded(
                     child: isHome
-                        ? (momentRow
+                        ? (pillRow
                               ? _momentPill(home: true, icon: icon)
                               : clip != null || moment != null
                               ? _clipCard(
@@ -8570,7 +8580,7 @@ class _DetailEventTile extends StatelessWidget {
                   Expanded(
                     child: isHome
                         ? const SizedBox.shrink()
-                        : (momentRow
+                        : (pillRow
                               ? _momentPill(home: false, icon: icon)
                               : clip != null || moment != null
                               ? _clipCard(
@@ -8811,7 +8821,7 @@ class _DetailEventTile extends StatelessWidget {
   /// Ortadaki dakika rozeti; maçın adamında dakika yerine yıldız. Gol
   /// dakikası yeşil zeminde beyaz, diğer olaylar beyaz zeminde koyu yazı.
   Widget _minuteBadge(String min) {
-    if (momentRow) {
+    if (pillRow) {
       // Önemli an: kesik çizgili halka (gol rozetiyle karışmasın).
       final c = keyMomentColor(moment!.typeColor);
       return DashedBorder(
