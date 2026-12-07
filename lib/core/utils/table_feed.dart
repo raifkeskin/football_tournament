@@ -6,6 +6,7 @@ import '../services/data_versions.dart';
 
 import 'realtime_signal.dart';
 import 'resilient_stream.dart';
+import '../services/view_as.dart';
 
 final Map<String, Stream<List<Map<String, dynamic>>>> _feeds = {};
 final Map<String, List<Map<String, dynamic>>> _cache = {};
@@ -94,7 +95,7 @@ Stream<List<Map<String, dynamic>>> watchTableRows(
   // Görünen satırlar hesaba bağlı (gizli turnuva vb.): bellekteki akış ve
   // liste kullanıcıya göre ayrılır. Yoksa hesap değişince önceki hesabın
   // listesi, yeni hesabın (değişmemiş) sürüm damgasıyla geçerli sayılıyordu.
-  final uid = client.auth.currentUser?.id ?? 'guest';
+  final uid = Me.id ?? 'guest';
   final memKey = '$uid|$key';
   final scopes = _scopesFor(table, column, value);
   final persist = scopes != null && !_memoryOnly.contains(table);

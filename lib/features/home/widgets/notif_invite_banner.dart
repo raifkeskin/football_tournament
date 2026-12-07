@@ -7,6 +7,7 @@ import '../../../core/push/notification_prefs.dart';
 import '../../../core/push/push_service.dart';
 import '../../follows/follow_list_screen.dart';
 import '../../../core/widgets/admin_page.dart';
+import '../../../core/services/view_as.dart';
 
 /// Ana sayfa bildirim daveti: bildirimler varsayılan kapalı; ayda bir
 /// hatırlatılır. Kapatılınca o ay bir daha çıkmaz; bildirimi açmış,
@@ -44,7 +45,7 @@ class _NotifInviteBannerState extends State<NotifInviteBanner> {
   }
 
   Future<void> _check() async {
-    final u = _sb.auth.currentUser;
+    final u = Me.user;
     if (u == null || u.isAnonymous) return;
     try {
       final prefs = await SharedPreferences.getInstance();

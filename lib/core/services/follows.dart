@@ -8,6 +8,7 @@ import 'app_session.dart';
 import 'app_settings.dart';
 import '../widgets/admin_form.dart';
 import '../widgets/admin_page.dart';
+import 'view_as.dart';
 
 enum FollowKind { league, team, player }
 
@@ -51,7 +52,7 @@ class Follows {
 
   /// Oturumun takipleri (oturum başına bir kez; [force] ile yeniden).
   static Future<void> load({bool force = false}) async {
-    final uid = _sb.auth.currentUser?.id;
+    final uid = Me.id;
     if (uid == null) {
       _loadedFor = null;
       leagues.value = teams.value = players.value = const {};
@@ -122,7 +123,7 @@ class Follows {
   /// Takibin telefon kademesini kaydeder (eski "takımımı takip et" kaydı
   /// dahil).
   static Future<bool> setLevel(FollowKind k, String id, int level) async {
-    final uid = _sb.auth.currentUser?.id;
+    final uid = Me.id;
     if (uid == null) return false;
     final before = levels.value;
     levels.value = {...before, levelKey(k, id): level};

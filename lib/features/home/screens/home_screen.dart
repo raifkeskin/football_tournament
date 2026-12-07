@@ -30,6 +30,7 @@ import '../widgets/home_dashboard.dart';
 import '../home_warmup.dart';
 import '../../../core/design_flags.dart';
 import '../../../core/widgets/admin_page.dart';
+import 'package:football_tournament/core/services/view_as.dart';
 
 /// Ana sayfa — günün maçları, tarih şeridi ve maç kartları.
 
@@ -232,7 +233,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// (my_preferred_league). Fikstür, puan durumu ve istatistik bu ortak
   /// seçimle açılır. Kullanıcı bu arada kendisi seçim yaptıysa dokunulmaz.
   Future<void> _applyPreferredLeague(List<League> leagues) async {
-    final uid = Supabase.instance.client.auth.currentUser?.id;
+    final uid = Me.id;
     if (uid == null || _preferredForUid == uid) return;
     _preferredForUid = uid;
     final before = GlobalFilter.leagueId.value;
@@ -611,7 +612,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   );
                 }
 
-                final uid = Supabase.instance.client.auth.currentUser?.id;
+                final uid = Me.id;
                 if (!_calendar && uid != null && uid != _preferredForUid) {
                   WidgetsBinding.instance.addPostFrameCallback(
                     (_) => _applyPreferredLeague(allLeagues),

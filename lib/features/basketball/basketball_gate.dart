@@ -1,6 +1,5 @@
-import 'package:supabase_flutter/supabase_flutter.dart';
-
 import '../../core/services/app_settings.dart';
+import '../../core/services/view_as.dart';
 
 /// Turnuvanın sporu (leagues.sport).
 abstract final class Sport {
@@ -23,7 +22,7 @@ abstract final class BasketballGate {
     // Admin panelinden gizlendiyse admin dahil kimse görmez.
     if (!AppSettings.basketballVisible.value) return false;
     if (isAdmin || AppSettings.basketballEnabled.value) return true;
-    final uid = Supabase.instance.client.auth.currentUser?.id;
+    final uid = Me.id;
     return uid != null && AppSettings.basketballUsers.value.contains(uid);
   }
 }

@@ -1,4 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../core/services/view_as.dart';
 
 /// Onay taleplerinin durumları (`pending_actions.status`).
 enum PendingActionStatus { pending, approved, rejected, cancelled }
@@ -169,7 +170,7 @@ class ApprovalService {
 
   /// Kullanıcının kendi açtığı talepler (en yeni önce).
   Future<List<PendingAction>> fetchMyActions() async {
-    final uid = _client.auth.currentUser?.id;
+    final uid = Me.id;
     if (uid == null) return const [];
     final rows = await _client
         .from(_table)

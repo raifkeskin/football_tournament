@@ -11,6 +11,7 @@ import 'package:supabase_flutter/supabase_flutter.dart'
     as sb; // Supabase çakışmasını önlemek için alias
 import '../push/push_service.dart';
 import 'error_reporter.dart';
+import 'view_as.dart';
 import '../utils/app_activity.dart';
 
 const _kRememberMeKey = 'auth_remember_me';
@@ -202,10 +203,16 @@ class AppSessionController extends ValueNotifier<AppSessionState> {
     // Akışı Supabase Auth değişikliklerine kaydırdık
     _sub = _supabase.auth.onAuthStateChange.listen((data) {
       if (data.event == sb.AuthChangeEvent.signedOut) {
+        // Adminin kendi oturumu kapandı: gözlem de biter.
+        if (ViewAs.isOn) ViewAs.end();
         _checkSessionLost();
       }
-      _onAuthChanged(data.session?.user);
+      final real = data.session?.user;
+      // Gözlemde (token yenileme vb.) uygulama seçilen kişiyle kalır.
+      _onAuthChanged(real == null ? null : (ViewAs.isOn ? Me.user : real));
     });
+    // Kullanıcı Gözünden Gör açılıp kapanınca uygulama o kişiyle kurulur.
+    ViewAs.target.addListener(_onViewAsChanged);
     AppActivity.foreground.addListener(_onForegroundChanged);
     DataVersions.accessEpoch.addListener(_onAccessChanged);
 
@@ -261,6 +268,11 @@ class AppSessionController extends ValueNotifier<AppSessionState> {
     } catch (_) {}
   }
 
+  void _onViewAsChanged() {
+    if (_supabase.auth.currentUser == null) return;
+    _onAuthChanged(Me.user);
+  }
+
   /// Arka plana geçiş anı saklanır; ön plana dönünce silinir.
   void _onForegroundChanged() {
     final fg = AppActivity.foreground.value;
@@ -308,6 +320,11 @@ class AppSessionController extends ValueNotifier<AppSessionState> {
   static bool signedOutThisRun = false;
 
   Future<void> signOut() async {
+    // Gözlemde Çıkış yalnız gözlemi bitirir; adminin oturumu kapanmaz.
+    if (ViewAs.isOn) {
+      await ViewAs.onEnd?.call();
+      return;
+    }
     signedOutThisRun = true;
     _signingOut = true;
     await setRememberMe(false);
@@ -482,6 +499,7 @@ class AppSessionController extends ValueNotifier<AppSessionState> {
       ActiveTournament.refresh();
       // Çıkışta cihazdaki kodlarla isimsiz takip; girişte hesaba taşınır.
       if ((authUser == null || !authUser.isAnonymous) &&
+          !ViewAs.isOn &&
           AppSettings.privateLeaguesEnabled.value) {
         LeagueAccess.restoreFollows().then((changed) {
           if (changed && authUser != null) LeagueAccess.bump();
@@ -673,7 +691,7 @@ class AppSessionController extends ValueNotifier<AppSessionState> {
       _downgradeRechecked = true;
       try {
         await Future<void>.delayed(const Duration(seconds: 2));
-        if (_supabase.auth.currentUser?.id != user.id) return;
+        if (Me.id != user.id) return;
         await _onAuthChanged(user);
       } finally {
         _downgradeRechecked = false;
@@ -773,7 +791,7 @@ class AppSessionController extends ValueNotifier<AppSessionState> {
         ? 'fan'
         : 'player';
 
-    if (_supabase.auth.currentUser?.id != user.id) return; // bu arada çıkış
+    if (Me.id != user.id) return; // bu arada çıkış / gözlem değişti
     value = value.copyWith(
       user: user,
       isAdmin: isAdmin,
@@ -790,7 +808,7 @@ class AppSessionController extends ValueNotifier<AppSessionState> {
       isLoading: false,
     );
     // Admin, "Beni Hatırla" işaretlemese de hatırlanır.
-    if (isAdmin) await setRememberMe(true);
+    if (isAdmin && !ViewAs.isOn) await setRememberMe(true);
     await _loadLeagueScope(isAdmin);
   }
 
@@ -829,7 +847,7 @@ class AppSessionController extends ValueNotifier<AppSessionState> {
   void _onAccessChanged() {
     // Eski yetkiyle saklanan kişisel veri kopyaları cihazdan silinir.
     VersionedCache.purgePersonal();
-    final user = _supabase.auth.currentUser;
+    final user = Me.user;
     if (user == null || user.id != _lastAuthId) return;
     _onAuthChanged(user);
     ActiveTournament.refresh();
@@ -839,6 +857,7 @@ class AppSessionController extends ValueNotifier<AppSessionState> {
   void dispose() {
     _sub?.cancel();
     _profileSub?.cancel();
+    ViewAs.target.removeListener(_onViewAsChanged);
     AppActivity.foreground.removeListener(_onForegroundChanged);
     DataVersions.accessEpoch.removeListener(_onAccessChanged);
     super.dispose();

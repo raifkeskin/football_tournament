@@ -11,6 +11,7 @@ import '../billing/iap_gate.dart';
 import '../team/screens/team_squad_screen.dart' show BirthDateInputFormatter;
 import 'identity_verify_screen.dart';
 import 'verified_badge.dart';
+import '../../core/services/view_as.dart';
 
 /// Giriş yapan futbolcunun kimlik durumu (`my_identity_state`): telefonla
 /// eşleşip kimliksiz giren kişi NFC ya da kimlik ibrazına yönlendirilir.
@@ -21,7 +22,7 @@ abstract final class MyIdentity {
   static SupabaseClient get _sb => Supabase.instance.client;
 
   static Future<void> load() async {
-    if (_sb.auth.currentUser == null) {
+    if (Me.user == null) {
       state.value = null;
       return;
     }

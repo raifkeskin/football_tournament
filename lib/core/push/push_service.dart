@@ -9,6 +9,7 @@ import 'notification_prefs.dart';
 import 'push_bridge_stub.dart'
     if (dart.library.js_interop) 'push_bridge_web.dart'
     as bridge;
+import '../services/view_as.dart';
 
 /// Web Push açık anahtarı (VAPID). Gizli eşi yalnızca Supabase'de
 /// (send-push fonksiyonunun gizli değerlerinde) durur.
@@ -85,6 +86,7 @@ class PushService {
   /// İzin ister ve abone olur. Bir butona basılınca çağrılmalı (tarayıcılar
   /// kullanıcı etkileşimi olmadan izin penceresi açmaz).
   static Future<void> enable() async {
+    if (ViewAs.isOn) throw Exception(ViewAs.blockedText);
     // Misafir: abonelik cihaza bağlı isimsiz kimliğe kaydedilir.
     if (_sb.auth.currentUser == null) {
       await NotificationPrefsService.ensureUser();
@@ -140,6 +142,8 @@ class PushService {
 
   /// Bu cihazda bildirimleri kapatır.
   static Future<void> disable() async {
+    // Gözlem modunda adminin kendi cihazındaki bildirim kapanmasın.
+    if (ViewAs.isOn) throw Exception(ViewAs.blockedText);
     if (NativePush.supported) {
       final token = await NativePush.disable();
       if (token.isEmpty) return;

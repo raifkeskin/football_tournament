@@ -19,6 +19,7 @@ import '../../../core/services/image_upload_service.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../../core/widgets/photo_crop_screen.dart';
 import 'package:football_tournament/core/utils/db_error_text.dart';
+import 'package:football_tournament/core/services/view_as.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, required this.onRequestHomeTab});
@@ -270,7 +271,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         uid.isNotEmpty && uid != 'guest' && uid != 'anonymous' && uid != '0';
 
     // Eğer Supabase kullanılıyorsa, "Sahte Giriş" hatasını önlemek için kesin kontrolü oradan yapıyoruz
-    final su = Supabase.instance.client.auth.currentUser;
+    final su = Me.user;
     if (su == null || su.isAnonymous) {
       isRealUser =
           false; // Supabase oturumu yoksa kesinlikle Login Ekranı çıkmalı
@@ -572,7 +573,7 @@ class _StaffHeaderCardState extends State<_StaffHeaderCard> {
     // ekler. Kurucu başkan ve bölge sorumlusu her zaman ekler.
     if (!await SelfPhoto.ensure(context) || !mounted) return;
     final controller = AppSession.of(context);
-    final uid = Supabase.instance.client.auth.currentUser?.id;
+    final uid = Me.id;
     if (uid == null) return;
     final file = await pickAndCropPortraitPhoto(context);
     if (file == null || !mounted) return;
