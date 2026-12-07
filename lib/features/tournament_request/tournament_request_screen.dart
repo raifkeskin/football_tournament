@@ -11,11 +11,11 @@ import '../../core/services/error_reporter.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
 import '../../core/services/app_session.dart';
-import '../ai/ai_packages_screen.dart' show kAiFeatures;
 import '../auth/widgets/phone_input.dart';
 import '../billing/iap_gate.dart';
 import '../billing/iap_service.dart';
 import '../billing/payment_widgets.dart';
+import '../packages/package_models.dart';
 import 'offer_editor.dart' show formatTl;
 import 'tournament_request.dart';
 
@@ -449,16 +449,68 @@ class _TournamentRequestFormScreenState
   String? _payResult;
   StreamSubscription<IapEvent>? _iapSub;
 
+  /// Kendin Oluştur kartının kimliği (paket değil, kalem seçimi).
+  static const _customId = '_custom';
+
+  /// Kendin Oluştur'da seçilen kalemler.
+  final Set<String> _customFeatures = {};
+
+  /// Hazır paketler (Paket Merkezi'nden, sürümsüz).
   List<Map<String, dynamic>> get _packages => [
     for (final p in (_pricing?['packages'] as List? ?? const []))
       if (p is Map) Map<String, dynamic>.from(p),
   ];
+
+  /// Kendin Oluştur açıksa ayarı; değilse null.
+  CustomPackageCfg? get _customCfg {
+    final c = _pricing?['custom'];
+    return c is Map && c['enabled'] == true
+        ? CustomPackageCfg.fromMap(c)
+        : null;
+  }
+
+  List<Map<String, dynamic>> get _customItems => [
+    for (final i
+        in ((_pricing?['custom'] as Map?)?['items'] as List? ?? const []))
+      if (i is Map) Map<String, dynamic>.from(i),
+  ];
+
+  /// Kendin Oluştur fiyatı (sunucudaki custom_package_fee ile aynı kural).
+  ({double raw, double discount, double fee})? get _customFee {
+    final cfg = _customCfg;
+    if (cfg == null) return null;
+    return cfg.feeFor([
+      for (final i in _customItems)
+        if (_customFeatures.contains(i['key']) && i['soon'] != true)
+          (i['price'] as num?)?.toDouble() ?? 0,
+    ]);
+  }
+
+  Map<String, dynamic>? get _customPkg {
+    final f = _customFee;
+    if (f == null) return null;
+    final chosen = [
+      for (final i in _customItems)
+        if (_customFeatures.contains(i['key']) && i['soon'] != true) i,
+    ];
+    return {
+      'id': _customId,
+      'name': 'Kendin Oluştur',
+      'fee': f.fee,
+      'features': [for (final i in chosen) i['key']],
+      'items': chosen,
+    };
+  }
+
+  /// Seçilebilen kartlar: hazır paketler + Kendin Oluştur.
+  List<Map<String, dynamic>> get _cards => [..._packages, ?_customPkg];
+
   bool get _priced =>
-      _pricing?['enabled'] == true && _packages.isNotEmpty && !_infoOnly;
+      _pricing?['enabled'] == true && _cards.isNotEmpty && !_infoOnly;
   double get _discountPct =>
       (_pricing?['discount_pct'] as num?)?.toDouble() ?? 0;
   Map<String, dynamic>? get _pkg {
-    for (final p in _packages) {
+    for (final p in _cards) {
       if (p['id'] == _packageId) return p;
     }
     return null;
@@ -536,8 +588,13 @@ class _TournamentRequestFormScreenState
         _pricing = Map<String, dynamic>.from(r);
         final pk = _packages;
         if (_packageId == null && pk.isNotEmpty) {
-          // Varsayılan: ortadaki paket (3 pakette Premium).
-          _packageId = pk[pk.length ~/ 2]['id'] as String?;
+          // Varsayılan: Önerilen rozetli paket; yoksa ortadaki.
+          final badge = pk
+              .where((p) => '${p['badge'] ?? ''}'.isNotEmpty)
+              .firstOrNull;
+          _packageId = (badge ?? pk[pk.length ~/ 2])['id'] as String?;
+        } else if (_packageId == null && _customCfg != null) {
+          _packageId = _customId;
         }
       });
     } catch (_) {}
@@ -715,7 +772,13 @@ class _TournamentRequestFormScreenState
       _code ??= await _send();
       final res = await Supabase.instance.client.rpc(
         'tournament_request_checkout',
-        params: {'p_code': _code, 'p_package_id': _packageId},
+        params: _packageId == _customId
+            ? {
+                'p_code': _code,
+                'p_package_id': null,
+                'p_features': _pkg?['features'] ?? const [],
+              }
+            : {'p_code': _code, 'p_package_id': _packageId},
       );
       final m = Map<String, dynamic>.from(res as Map);
       if (m['converted'] == true) {
@@ -1368,24 +1431,25 @@ class _TournamentRequestFormScreenState
 
   // ───────────── Paket + Teklif (fiyat açıkken) ─────────────
 
-  static String _featureLabel(String key) {
-    for (final f in kAiFeatures) {
-      if (f.$1 == key) {
-        return switch (key) {
-          'clips' => 'Gol videoları',
-          'h2h' => 'Dev Randevu afişi',
-          _ => f.$2,
-        };
-      }
+  /// Paketin kalem adları (Paket Merkezi'nden; eski sunucuda anahtar).
+  static List<String> _itemNames(Map p) {
+    final items = p['items'];
+    if (items is List && items.isNotEmpty) {
+      return [
+        for (final i in items)
+          if (i is Map) '${i['name']}${i['soon'] == true ? ' (yakında)' : ''}',
+      ];
     }
-    return key;
+    return [for (final f in (p['features'] as List? ?? const [])) '$f'];
   }
 
   Widget _packageCard(Map<String, dynamic> p) {
     final on = p['id'] == _packageId;
     final list = _listFee(p);
     final fee = _feeOf(p);
-    final feats = [for (final f in (p['features'] as List? ?? const [])) '$f'];
+    final custom = p['id'] == _customId;
+    final feats = custom ? <String>[] : _itemNames(p);
+    final badge = '${p['badge'] ?? ''}';
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
@@ -1418,13 +1482,38 @@ class _TournamentRequestFormScreenState
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Text(
-                        '${p['name']}',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                        ),
+                      child: Wrap(
+                        spacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          Text(
+                            '${p['name']}',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          if (badge.isNotEmpty)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: kAdminAccent,
+                                borderRadius: BorderRadius.circular(99),
+                              ),
+                              child: Text(
+                                badge,
+                                style: const TextStyle(
+                                  color: Color(0xFF0F172A),
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                     Column(
@@ -1451,6 +1540,19 @@ class _TournamentRequestFormScreenState
                     ),
                   ],
                 ),
+                if (custom)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(34, 6, 0, 0),
+                    child: Text(
+                      on
+                          ? 'Aşağıdan istediğin kalemleri seç.'
+                          : 'Turnuva yönetimi + istediğin kalemler.',
+                      style: const TextStyle(
+                        color: kAdminMuted,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ),
                 if (feats.isNotEmpty || '${p['desc'] ?? ''}'.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(34, 8, 0, 0),
@@ -1469,7 +1571,7 @@ class _TournamentRequestFormScreenState
                               ),
                               const SizedBox(width: 4),
                               Text(
-                                _featureLabel(f),
+                                f,
                                 style: const TextStyle(
                                   color: Color(0xFFE2E8F0),
                                   fontSize: 12.5,
@@ -1524,6 +1626,136 @@ class _TournamentRequestFormScreenState
     );
   }
 
+  /// Kendin Oluştur: kalemleri tek tek seç; fiyat anında hesaplanır.
+  List<Widget> _customPicker() {
+    final cfg = _customCfg;
+    final f = _customFee;
+    if (cfg == null || f == null) return const [];
+    // Seçilenlerin hepsini içeren daha ucuz hazır paket varsa öner.
+    final chosen = {
+      for (final i in _customItems)
+        if (_customFeatures.contains(i['key']) && i['soon'] != true)
+          '${i['key']}',
+    };
+    Map<String, dynamic>? better;
+    for (final p in _packages) {
+      final keys = {for (final k in (p['features'] as List? ?? const [])) '$k'};
+      if (keys.containsAll(chosen) && _listFee(p) < f.fee) {
+        if (better == null || _listFee(p) < _listFee(better)) better = p;
+      }
+    }
+    return [
+      AdminFormSection(
+        title: 'Kalemleri seç',
+        child: AdminFieldGroup(
+          children: [
+            AdminFieldRow(
+              icon: Icons.scoreboard_outlined,
+              label: 'Turnuva yönetimi',
+              trailing: const Icon(
+                Icons.check_rounded,
+                color: Color(0xFF22C55E),
+              ),
+              child: Text(
+                '${formatTl(cfg.baseFee)} / maç · her turnuvada',
+                style: const TextStyle(color: kAdminMuted, fontSize: 13),
+              ),
+            ),
+            for (final i in _customItems)
+              Opacity(
+                opacity: i['soon'] == true ? 0.5 : 1,
+                child: AdminFieldRow(
+                  icon: packageItemIcon(i['icon']?.toString()),
+                  label: '${i['name']}',
+                  onTap: _busy || i['soon'] == true
+                      ? null
+                      : () => setState(() {
+                          if (!_customFeatures.remove(i['key'])) {
+                            _customFeatures.add('${i['key']}');
+                          }
+                        }),
+                  trailing: Checkbox(
+                    value:
+                        _customFeatures.contains(i['key']) && i['soon'] != true,
+                    activeColor: kAdminAccent,
+                    onChanged: _busy || i['soon'] == true
+                        ? null
+                        : (v) => setState(() {
+                            if (v == true) {
+                              _customFeatures.add('${i['key']}');
+                            } else {
+                              _customFeatures.remove(i['key']);
+                            }
+                          }),
+                  ),
+                  child: Text(
+                    i['soon'] == true
+                        ? 'Yakında'
+                        : '+${formatTl((i['price'] as num?) ?? 0)} / maç'
+                              '${'${i['desc'] ?? ''}'.isEmpty ? '' : ' · ${i['desc']}'}',
+                    style: const TextStyle(color: kAdminMuted, fontSize: 13),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 0, 4, 14),
+        child: Text(
+          [
+            'Maç başı ${formatTl(f.raw)}',
+            if (f.discount > 0)
+              '${cfg.bundleMin}+ kalem indirimi %${cfg.bundlePct.round()}: '
+                  '−${formatTl(f.discount)} = ${formatTl(f.fee)}',
+            if (f.discount == 0 && cfg.bundleMin > 0 && cfg.bundlePct > 0)
+              '${cfg.bundleMin} kalem ve üstünde %${cfg.bundlePct.round()} '
+                  'indirim',
+          ].join(' · '),
+          style: const TextStyle(
+            color: kAdminAmber,
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+      if (better != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 14),
+          child: Material(
+            color: kAdminAccent.withValues(alpha: 0.10),
+            borderRadius: BorderRadius.circular(12),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: _busy
+                  ? null
+                  : () => setState(() => _packageId = better!['id'] as String?),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  children: [
+                    Icon(Icons.lightbulb_outline_rounded, color: kAdminAccent),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        '${better['name']} seçtiklerinin hepsini içeriyor ve '
+                        'maç başı ${formatTl(f.fee - _listFee(better))} daha '
+                        'ucuz. Seçmek için dokun.',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13.5,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+    ];
+  }
+
   List<Widget> _stepPackage() => [
     AdminFieldGroup(
       children: [
@@ -1547,8 +1779,9 @@ class _TournamentRequestFormScreenState
     const SizedBox(height: 18),
     AdminFormSection(
       title: 'Paket seç',
-      child: Column(children: [for (final p in _packages) _packageCard(p)]),
+      child: Column(children: [for (final p in _cards) _packageCard(p)]),
     ),
+    if (_packageId == _customId) ..._customPicker(),
     if (_discountPct > 0)
       Padding(
         padding: const EdgeInsets.only(bottom: 14),

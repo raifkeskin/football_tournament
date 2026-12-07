@@ -9,6 +9,7 @@ import '../../core/widgets/admin_page.dart';
 import '../match/utils/season_match_settings.dart';
 import 'ai_packages_screen.dart';
 import 'ai_usage_items.dart';
+import '../packages/package_center_screen.dart';
 
 /// Yapay Zekâ Yönetimi (yalnız admin):
 ///  * Turnuva + sezon (yalnız devam eden sezonlar; biten sezonda ücretli
@@ -185,7 +186,11 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
   Future<void> _pickPackage() async {
     final sid = _seasonId;
     if (sid == null) return;
-    final items = <Map<String, dynamic>?>[null, ...?_packages];
+    final items = <Map<String, dynamic>?>[
+      null,
+      for (final p in _packages ?? const <Map<String, dynamic>>[])
+        if ((p['audience'] ?? 'tournament') == 'tournament') p,
+    ];
     final current = _state?['package_id']?.toString();
     final picked = await showAdminOptionPicker<Map<String, dynamic>?>(
       context: context,
@@ -208,7 +213,7 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
   }
 
   Future<void> _openPackages() async {
-    await AiPackagesScreen.open(context);
+    await PackageCenterScreen.open(context);
     if (!mounted) return;
     await _loadPackages();
     await _loadState();
@@ -885,14 +890,17 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
                     label: 'Paket',
                     value: _state == null
                         ? '…'
-                        : (_state!['package_name']?.toString() ??
-                              'Paket yok · önemli anlar hariç açık'),
+                        : [
+                            _state!['package_name']?.toString() ??
+                                'Paket yok · önemli anlar hariç açık',
+                            if (_state!['package_stale'] == true) 'eski içerik',
+                          ].join(' · '),
                     placeholder: '',
                     onTap: _busy || _state == null ? null : _pickPackage,
                   ),
                   AdminSelectRow(
                     icon: Icons.tune_rounded,
-                    label: 'Paketleri Düzenle',
+                    label: 'Paket Merkezi',
                     value: '${_packages?.length ?? 0} paket',
                     placeholder: '',
                     onTap: _busy ? null : _openPackages,
