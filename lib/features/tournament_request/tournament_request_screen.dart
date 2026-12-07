@@ -523,6 +523,8 @@ class _TournamentRequestFormScreenState
   PartPlan? get _plan => IapService.planFor(
     _total,
     max: (_pricing?['part_max'] as num?)?.toInt() ?? 11000,
+    fineMax: (_pricing?['part_fine_max'] as num?)?.toInt() ?? 10000,
+    coarse: (_pricing?['part_coarse_step'] as num?)?.toInt() ?? 500,
   );
   bool get _loggedIn => Supabase.instance.client.auth.currentUser != null;
   bool get _canPay => _priced && IapGate.supported && _loggedIn;
