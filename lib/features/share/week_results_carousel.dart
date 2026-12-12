@@ -937,22 +937,23 @@ class _WeekResultsPagesState extends State<WeekResultsPages> {
               duration: const Duration(milliseconds: 220),
               builder: (_, v, child) => Opacity(opacity: v, child: child),
               child: PageView.builder(
-              controller: _pc,
-              itemCount: count,
-              onPageChanged: (i) => setState(() => _page = i),
-              itemBuilder: (_, i) => Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Center(
-                  child: AspectRatio(
-                    aspectRatio: size.width / size.height,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: FittedBox(
-                        child: SizedBox.fromSize(
-                          size: size,
-                          child: PosterOptions(
-                            style: _style,
-                            child: posters[i],
+                controller: _pc,
+                itemCount: count,
+                onPageChanged: (i) => setState(() => _page = i),
+                itemBuilder: (_, i) => Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Center(
+                    child: AspectRatio(
+                      aspectRatio: size.width / size.height,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: FittedBox(
+                          child: SizedBox.fromSize(
+                            size: size,
+                            child: PosterOptions(
+                              style: _style,
+                              child: posters[i],
+                            ),
                           ),
                         ),
                       ),
@@ -960,7 +961,6 @@ class _WeekResultsPagesState extends State<WeekResultsPages> {
                   ),
                 ),
               ),
-            ),
             ),
           ),
           // Sayfa noktaları; altındaki 34 px'i küpür örter.

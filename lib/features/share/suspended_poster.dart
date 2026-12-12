@@ -251,7 +251,11 @@ class SuspendedPoster extends StatelessWidget {
               right: data.withPhoto ? 8 : size.width * 0.12,
               bottom: data.withPhoto ? heroH * 0.12 : -heroH * 0.06,
               child: data.withPhoto
-                  ? _photo(PosterConsent.of(r.photoUrl), size.width * 0.5, heroH * 0.82)
+                  ? _photo(
+                      PosterConsent.of(r.photoUrl),
+                      size.width * 0.5,
+                      heroH * 0.82,
+                    )
                   : _redCard(heroH * 0.52),
             ),
           ],

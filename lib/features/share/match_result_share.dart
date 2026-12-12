@@ -17,6 +17,7 @@ import 'standings_poster_picker.dart' show PosterSponsorField;
 
 /// Maç sonucu afişinin tasarımları. [photo]: maçtan bir fotoğraf zemin olur.
 enum MatchResultDesign {
+  template('Turnuva Tasarımı', 'Turnuvanın afiş tasarımı', false),
   classic('Klasik', 'Turnuva zemini', false),
   cross('Çapraz', 'Haftanın Maçları çerçevesi', false),
   band('Skor Şeridi', 'Fotoğraf + eğik skor şeridi', true),
@@ -80,8 +81,17 @@ Future<void> showMatchResultShare({
   required String fileSlug,
   required String leagueId,
   required List<String> imageUrls,
+
+  /// Turnuvanın seçtiği afiş tasarımı; verilirse listede ilk ve seçili.
+  Widget Function(List<Sponsor> sponsors)? template,
+  String templateName = '',
 }) async {
-  final design = ValueNotifier(await _savedDesign());
+  var saved = await _savedDesign();
+  if (template != null) saved = MatchResultDesign.template;
+  if (template == null && saved == MatchResultDesign.template) {
+    saved = MatchResultDesign.cross;
+  }
+  final design = ValueNotifier(saved);
   if (!context.mounted) return;
   final sponsorSel = ValueNotifier<Set<String>>({
     for (final s in sponsors) s.id,
@@ -98,6 +108,7 @@ Future<void> showMatchResultShare({
     ImageProvider? photo,
     PhotoFrame frame,
   ) => switch (d) {
+    MatchResultDesign.template => template?.call(sp) ?? classic(sp),
     MatchResultDesign.classic => classic(sp),
     MatchResultDesign.cross => MatchCrossPoster(data: data.withSponsors(sp)),
     MatchResultDesign.band => PhotoBandPoster(
@@ -139,13 +150,17 @@ Future<void> showMatchResultShare({
         onChanged: _saveDesign,
         items: [
           for (final d in MatchResultDesign.values)
-            PosterDesignItem(
-              value: d,
-              label: d.label,
-              subtitle: d.subtitle,
-              photo: d.photo,
-              thumb: () => build(d, const [], firstPhoto, const PhotoFrame()),
-            ),
+            if (d != MatchResultDesign.template || template != null)
+              PosterDesignItem(
+                value: d,
+                label:
+                    d == MatchResultDesign.template && templateName.isNotEmpty
+                    ? templateName
+                    : d.label,
+                subtitle: d.subtitle,
+                photo: d.photo,
+                thumb: () => build(d, const [], firstPhoto, const PhotoFrame()),
+              ),
         ],
         whenClosed: (d) => d.photo || sponsors.isEmpty
             ? const SizedBox.shrink()
