@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/services/app_session.dart';
+import '../home/widgets/my_todo.dart';
 import 'identity_access.dart';
 import 'identity_service.dart';
 import 'identity_verify_screen.dart';
@@ -41,6 +42,8 @@ class _VerifyPromptChipState extends State<VerifyPromptChip>
     final s = widget.session;
     if (!VerifyPromptChip._platform()) return false;
     if ((s.playerId ?? '').trim().isEmpty) return false;
+    // Sana Özel "!" sekmesi açıksa rozet yerine sekmede.
+    if (MyTodo.on(s)) return false;
     return IdentityAccess.visible(s);
   }
 

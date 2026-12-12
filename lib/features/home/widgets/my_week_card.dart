@@ -33,6 +33,8 @@ import '../screens/main_navigator.dart';
 import '../../match/summary/match_summary_strip.dart';
 import '../../week_goals/week_goals_service.dart';
 import '../../week_goals/week_goals_strip.dart';
+import '../../identity/my_identity.dart';
+import 'my_todo.dart';
 
 /// Ana sayfada "Bu hafta sen": giriş yapan futbolcunun son maçı (son 7 gün,
 /// bu turnuvada) için kart. Üstte gol/asist manşeti (yoksa doğrudan maç
@@ -423,6 +425,16 @@ class _MyWeekCardState extends State<MyWeekCard> {
     super.initState();
     MatchClock.ensureLoaded().then((_) {
       if (mounted) setState(() {});
+    });
+    // "!" sekmesi: kimlik / sağlık beyanı durumu değişince yeniden çizilir.
+    MyTodo.changes.addListener(_onTodo);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final s = AppSession.of(context).value;
+      if (!MyTodo.on(s)) return;
+      MyTodo.ensureLoaded(s);
+      // Kimlik kartı artık sekmede: tek seferlik kimlik sorusu buradan.
+      MyIdentity.promptOnce(context);
     });
     _ticker = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted && _today.isNotEmpty) setState(() {});
@@ -874,8 +886,13 @@ class _MyWeekCardState extends State<MyWeekCard> {
   final _todayPager = PageController();
   int _todayIdx = 0;
 
+  void _onTodo() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    MyTodo.changes.removeListener(_onTodo);
     for (final sub in _liveSubs.values) {
       sub.cancel();
     }
@@ -937,9 +954,13 @@ class _MyWeekCardState extends State<MyWeekCard> {
         final sb = b.leagueId == widget.leagueId ? 0 : 1;
         return sa.compareTo(sb);
       });
-    _publishShown(!(weeks.isEmpty && today.isEmpty));
-    if (weeks.isEmpty && today.isEmpty) return const SizedBox.shrink();
     final session = AppSession.of(context).value;
+    // Bekleyen işler (kimlik, sağlık beyanı): maç yoksa da kart çıkar.
+    final todoN = MyTodo.count(session);
+    _publishShown(!(weeks.isEmpty && today.isEmpty && todoN == 0));
+    if (weeks.isEmpty && today.isEmpty && todoN == 0) {
+      return const SizedBox.shrink();
+    }
     final v2 = HomeV2.on(isAdmin: session.isAdmin, uid: session.user?.id);
     final manyWeeks = weeks.length > 1;
     final upcoming = _upcoming;
@@ -1026,6 +1047,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
             (w) => SizedBox(height: 92, child: _photosPage(w)),
           ),
         ),
+      if (todoN > 0) ('! $todoN', MyTodoPage(session: session)),
     ];
     final tab = _tab.clamp(0, pages.length - 1);
     final onToday = today.isNotEmpty && tab == 0;
@@ -1230,7 +1252,9 @@ class _MyWeekCardState extends State<MyWeekCard> {
                                       fontWeight: FontWeight.w800,
                                       fontSize: 13,
                                       letterSpacing: 0.6,
-                                      color: i == tab
+                                      color: pages[i].$1.startsWith('!')
+                                          ? const Color(0xFFF87171)
+                                          : i == tab
                                           ? Colors.white
                                           : Colors.white60,
                                     ),
@@ -1270,7 +1294,11 @@ class _MyWeekCardState extends State<MyWeekCard> {
                             fontWeight: FontWeight.w800,
                             fontSize: 13,
                             letterSpacing: 0.8,
-                            color: i == tab ? kAdminOnAccent : Colors.white70,
+                            color: i == tab
+                                ? kAdminOnAccent
+                                : pages[i].$1.startsWith('!')
+                                ? const Color(0xFFF87171)
+                                : Colors.white70,
                           ),
                         ),
                       ),
