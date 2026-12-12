@@ -284,7 +284,13 @@ class _MatchStatsTabState extends State<MatchStatsTab>
     if (d == null) {
       return const Center(child: CircularProgressIndicator(strokeWidth: 2));
     }
-    if (d.isEmpty) return _emptyState();
+    // Admin dışı: yalnız pozisyon varsa gösterilecek bir şey yok.
+    if (d.isEmpty ||
+        (!widget.isAdmin &&
+            d.momentum.isEmpty &&
+            d.stats.values.every((m) => m.isEmpty))) {
+      return _emptyState();
+    }
 
     final hasDetailed = d.stats.values.any(
       (m) =>
@@ -294,7 +300,8 @@ class _MatchStatsTabState extends State<MatchStatsTab>
     final sections = <(int, String)>[
       if (d.stats.values.any((m) => m.isNotEmpty)) (0, 'Genel'),
       if (hasDetailed) (1, 'Detaylı'),
-      if (d.events.isNotEmpty) (2, 'Pozisyonlar'),
+      // Pozisyon listesi yalnız admin (kontrol/onay aracı).
+      if (widget.isAdmin && d.events.isNotEmpty) (2, 'Pozisyonlar'),
     ];
     final section = sections.any((s) => s.$1 == _section)
         ? _section
