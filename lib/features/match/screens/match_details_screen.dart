@@ -9812,10 +9812,17 @@ Future<void> shareMatchPoster(
           '$homeName ${m.homeScore}-${m.awayScore} $awayName'
           '${leagueName.isEmpty ? '' : '\n$leagueName'}';
     }
+    // Turnuvanın seçtiği afiş tasarımı (varsa listede ilk ve seçili).
+    final tpl = await PosterTemplates.forLeague(m.leagueId);
     if (!context.mounted) return;
     await showMatchResultShare(
       context: context,
       data: data,
+      template: tpl == null
+          ? null
+          : (sp) =>
+                TemplateMatchPoster(template: tpl, data: data.withSponsors(sp)),
+      templateName: tpl?.name ?? '',
       sponsors: sponsors,
       photos: photos,
       caption: caption,
@@ -9953,9 +9960,20 @@ Future<void> shareMatchPoster(
     secondHex: kits[id]?['second_color']?.toString(),
     jerseyStyle: kits[id]?['jersey_style']?.toString(),
   );
+  final tpl = crossData == null
+      ? null
+      : await PosterTemplates.forLeague(m.leagueId);
+  if (!context.mounted) return;
   await showMatchPosterShare(
     context: context,
     fileSlug: slug,
+    template: tpl == null
+        ? null
+        : (sp) => TemplateMatchPoster(
+            template: tpl,
+            data: crossData!.withSponsors(sp),
+          ),
+    templateName: tpl?.name ?? '',
     leagueId: m.leagueId,
     imageUrls: const [],
     designsEnabled: designs,
