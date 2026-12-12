@@ -1,3 +1,4 @@
+import '../../../core/app_navigator.dart';
 import '../../invite/team_invite.dart';
 import '../../basketball/services/basketball_service.dart';
 import '../../basketball/screens/basket_player_screen.dart';
@@ -6141,9 +6142,14 @@ class _TeamActionsButton extends StatelessWidget {
 
   Future<void> _open(BuildContext context) async {
     final box = context.findRenderObject() as RenderBox?;
-    final overlay =
-        Overlay.of(context).context.findRenderObject() as RenderBox?;
-    if (box == null || overlay == null) return;
+    // Düğme bantta: bant uygulamanın gezgininin dışında da çizilebilir
+    // (Overlay yok). Menü kök gezginin katmanında açılır.
+    final nav = appNavigatorKey.currentState;
+    final menuContext = nav?.overlay?.context ?? context;
+    final overlayState =
+        nav?.overlay ?? Overlay.maybeOf(context, rootOverlay: true);
+    final overlay = overlayState?.context.findRenderObject() as RenderBox?;
+    if (box == null || overlay == null || !box.attached) return;
     final topLeft = box.localToGlobal(
       Offset(0, box.size.height + 6),
       ancestor: overlay,
@@ -6153,7 +6159,7 @@ class _TeamActionsButton extends StatelessWidget {
       ancestor: overlay,
     );
     final picked = await showMenu<_TeamAction>(
-      context: context,
+      context: menuContext,
       position: RelativeRect.fromRect(
         Rect.fromPoints(topLeft, bottomRight),
         Offset.zero & overlay.size,
