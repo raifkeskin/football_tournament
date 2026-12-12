@@ -36,6 +36,9 @@ class WhatsAppShare {
         files: [
           XFile.fromData(mp4, mimeType: 'application/octet-stream', name: name),
         ],
+        // iOS'ta XFile.fromData adı yok sayılır; ad verilmezse dosya rastgele
+        // ad + türden gelen uzantıyla gider (octet-stream → .bin, açılmaz).
+        fileNameOverrides: [name],
         sharePositionOrigin: origin,
       ),
     );

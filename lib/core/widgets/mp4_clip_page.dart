@@ -153,6 +153,7 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
               name: 'lig-masasi.mp4',
             ),
           ],
+          fileNameOverrides: const ['lig-masasi.mp4'],
           sharePositionOrigin: origin,
         ),
       );
