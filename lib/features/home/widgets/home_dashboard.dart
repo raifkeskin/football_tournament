@@ -23,6 +23,7 @@ import '../../../core/services/app_session.dart';
 import '../../../core/services/photo_cutouts.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/web_safe_image.dart';
+import '../../match/widgets/match_weather.dart';
 import '../../match/models/match.dart';
 import '../../match/utils/match_clock.dart';
 import '../../match/services/supabase/supabase_match_service.dart';
@@ -1049,9 +1050,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
   /// Maç başlangıcı (Türkiye saati, UTC+3) UTC olarak.
   static DateTime? _kickoff(MatchModel m) {
     final d = DateTime.tryParse((m.matchDate ?? '').trim());
-    final t = RegExp(
-      r'^(\d{1,2}):(\d{2})',
-    ).firstMatch((m.matchTime ?? '').trim());
+    final t = RegExp(r'^(\d{1,2}):(\d{2})')
+        .firstMatch((m.matchTime ?? '').trim());
     if (d == null) return null;
     final h = t == null ? 0 : int.parse(t.group(1)!);
     final min = t == null ? 0 : int.parse(t.group(2)!);
@@ -1211,8 +1211,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
               option(
                 icon: Icons.document_scanner_outlined,
                 title: 'Kağıttan okut',
-                sub:
-                    'Esame kağıdının fotoğrafını çek, liste kendiliğinden dolsun',
+                sub: 'Esame kağıdının fotoğrafını çek, liste kendiliğinden dolsun',
                 scan: true,
                 ctx: ctx,
               ),
@@ -2593,9 +2592,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
       if ((m.pitchName ?? '').isNotEmpty) m.pitchName!,
     ].join(' · ');
 
-    final hasTime = RegExp(
-      r'^\d{1,2}:\d{2}',
-    ).hasMatch((m.matchTime ?? '').trim());
+    final hasTime = RegExp(r'^\d{1,2}:\d{2}')
+        .hasMatch((m.matchTime ?? '').trim());
     // Canlı: üstte CANLI çipi, skorun altında dakika (1C düzeni).
     final Widget center = live
         ? _LiveScore(
@@ -3096,9 +3094,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
     required bool Function(String teamId) mine,
   }) {
     final kickoff = _kickoff(m);
-    final hasTime = RegExp(
-      r'^\d{1,2}:\d{2}',
-    ).hasMatch((m.matchTime ?? '').trim());
+    final hasTime = RegExp(r'^\d{1,2}:\d{2}')
+        .hasMatch((m.matchTime ?? '').trim());
     // Esame maç günü 00:00'dan (TR) açık; turnuva süresi daha erkense o.
     DateTime? openAt;
     if (kickoff != null && hasTime) {
@@ -3155,9 +3152,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
     final away = d.teams[m.awayTeamId];
     final kickoff = _kickoff(m);
     final live = _isLive(m);
-    final hasTime = RegExp(
-      r'^\d{1,2}:\d{2}',
-    ).hasMatch((m.matchTime ?? '').trim());
+    final hasTime = RegExp(r'^\d{1,2}:\d{2}')
+        .hasMatch((m.matchTime ?? '').trim());
     final info = _esameInfo(session, d, m);
     final esame = info.esame;
     final esameOpen = info.esameOpen;
@@ -3599,6 +3595,11 @@ class _HomeDashboardState extends State<HomeDashboard> {
   Widget _todayStrip(_DashData d) {
     final list = _todayMatches(d);
     if (list.isEmpty) return const SizedBox.shrink();
+    // Kartların havası tek istekte.
+    MatchWeatherService.prefetch([
+      for (final m in list)
+        if (m.status != MatchStatus.finished) m.id,
+    ]);
     // Yalnız başlama saatine göre.
     list.sort((a, b) => _kickoff(a)!.compareTo(_kickoff(b)!));
     // Başlık (BUGÜN · N MAÇ / Fikstür) yok: kartlar bandın altında, alttaki
@@ -3660,9 +3661,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
   Widget _todayCard(_DashData d, MatchModel m) {
     final live = _isLive(m);
     final finished = m.status == MatchStatus.finished;
-    final hasTime = RegExp(
-      r'^\d{1,2}:\d{2}',
-    ).hasMatch((m.matchTime ?? '').trim());
+    final hasTime = RegExp(r'^\d{1,2}:\d{2}')
+        .hasMatch((m.matchTime ?? '').trim());
     Widget liveStatus(MatchModel lm, String? minute) => Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -3771,7 +3771,16 @@ class _HomeDashboardState extends State<HomeDashboard> {
                   ),
                 )
               : body(
-                  status,
+                  // Başlamamış maçta saatin sağında hava durumu.
+                  finished
+                      ? status
+                      : Row(
+                          children: [
+                            status,
+                            const Spacer(),
+                            MatchWeatherChip(matchId: m.id),
+                          ],
+                        ),
                   lines(
                     finished ? m.homeScore : null,
                     finished ? m.awayScore : null,
@@ -3828,9 +3837,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     String? fallback,
   }) {
     final below =
-        minute ??
-        (lm.status == MatchStatus.halftime ? 'İY' : null) ??
-        fallback;
+        minute ?? (lm.status == MatchStatus.halftime ? 'İY' : null) ?? fallback;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -3915,10 +3922,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
       center = Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            '${m.homeScore} – ${m.awayScore}',
-            style: _condensed(size: 20),
-          ),
+          Text('${m.homeScore} – ${m.awayScore}', style: _condensed(size: 20)),
           Text(
             'BİTTİ',
             style: _barlow(
@@ -3931,9 +3935,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
       );
     } else {
       final t = kickoff == null ? null : _tr(kickoff);
-      final hasTime = RegExp(
-        r'^\d{1,2}:\d{2}',
-      ).hasMatch((m.matchTime ?? '').trim());
+      final hasTime = RegExp(r'^\d{1,2}:\d{2}')
+          .hasMatch((m.matchTime ?? '').trim());
       center = Column(
         mainAxisSize: MainAxisSize.min,
         children: [
