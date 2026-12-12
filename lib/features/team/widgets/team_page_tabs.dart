@@ -26,7 +26,11 @@ class TeamPageTabBar extends StatelessWidget {
     this.icons = const [],
     this.scrollable = false,
     this.twoRows = false,
+    this.dense = false,
   }) : _indicatorColor = indicatorColor;
+
+  /// true (filled ile): alçak sekmeler; listede daha çok satır görünsün.
+  final bool dense;
 
   final int index;
   final ValueChanged<int> onChanged;
@@ -262,10 +266,10 @@ class _ScrollTabsState extends State<_ScrollTabs> {
 extension on TeamPageTabBar {
   Widget _buildFilled() {
     return Container(
-      padding: const EdgeInsets.all(3),
+      padding: EdgeInsets.all(dense ? 2 : 3),
       decoration: BoxDecoration(
         color: _card.withValues(alpha: 0.9),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(dense ? 11 : 14),
         border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
       ),
       child: Row(
@@ -276,12 +280,12 @@ extension on TeamPageTabBar {
               flex: labels[i].isEmpty ? 2 : 3,
               child: Material(
                 color: i == index ? indicatorColor : Colors.transparent,
-                borderRadius: BorderRadius.circular(11),
+                borderRadius: BorderRadius.circular(dense ? 9 : 11),
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(11),
+                  borderRadius: BorderRadius.circular(dense ? 9 : 11),
                   onTap: () => onChanged(i),
                   child: Container(
-                    height: 38,
+                    height: dense ? 30 : 38,
                     alignment: Alignment.center,
                     padding: const EdgeInsets.symmetric(horizontal: 4),
                     child: FittedBox(
