@@ -1,3 +1,5 @@
+import '../widgets/my_todo.dart';
+import '../widgets/season_health_card.dart';
 import '../../../core/services/app_text_size.dart';
 import '../../basketball/widgets/sport_switch.dart';
 import '../../pro_scores/pro_standings.dart';
@@ -839,6 +841,8 @@ class _MenuDrawer extends StatelessWidget {
                               !kIsWeb &&
                               IdentityAccess.visible(session))
                             _identityTile(context, accent),
+                          if (loggedIn && MyTodo.on(session))
+                            _healthTile(context, accent),
                           // Taraftar: kimlikle futbolcu profiline bağlanma
                           // talebi (admin onaylı; kapıyı sunucu uygular).
                           if (loggedIn && !kIsWeb && session.role == 'fan')
@@ -1124,6 +1128,8 @@ class _MenuDrawer extends StatelessWidget {
                                 !kIsWeb &&
                                 IdentityAccess.visible(session))
                               _identityTile(context, accent),
+                            if (loggedIn && MyTodo.on(session))
+                              _healthTile(context, accent),
                             if (loggedIn && !kIsWeb && session.role == 'fan')
                               _fanLinkTile(context, accent),
                             // Kadroya Futbolcu Ekle: yalnız sorumlusu olunan
@@ -2134,6 +2140,34 @@ class _MenuDrawer extends StatelessWidget {
         builder: (context, snap) =>
             snap.data == false ? tile() : const SizedBox.shrink(),
       ),
+    );
+  }
+
+  /// Sağlık Beyanım: bekleyen beyan varken (Sana Özel "!" sekmesi açıkken
+  /// kart dışında da erişim).
+  Widget _healthTile(BuildContext context, Color accent) {
+    if (!SeasonHealthCard.enabledFor(session)) return const SizedBox.shrink();
+    SeasonHealthCard.refresh();
+    return ValueListenableBuilder(
+      valueListenable: SeasonHealthCard.pending,
+      builder: (context, list, _) => list.isEmpty
+          ? const SizedBox.shrink()
+          : Padding(
+              padding: EdgeInsets.only(bottom: v2 ? 0 : 8),
+              child: _tile(
+                icon: Icons.health_and_safety_outlined,
+                label: 'Sağlık Beyanım',
+                colors: const [Color(0xFFFBBF24), Color(0xFFD97706)],
+                accent: accent,
+                selected: false,
+                onTap: () {
+                  final nav = Navigator.of(context);
+                  final ctx = nav.context;
+                  nav.pop(); // çekmeceyi kapat
+                  SeasonHealthCard.openSheet(ctx);
+                },
+              ),
+            ),
     );
   }
 

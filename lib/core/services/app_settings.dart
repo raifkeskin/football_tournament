@@ -93,6 +93,7 @@ class AppSettings {
   static const _kNewsScreen = 'news_screen_enabled';
   static const _kNewsComments = 'news_comments_enabled';
   static const _kSeasonHealth = 'season_health_enabled';
+  static const _kMyWeekTodo = 'my_week_todo_enabled';
   static const _kConsentPreviewUsers = 'consent_preview_users';
   static const _kIapTournament = 'iap_tournament_enabled';
   static const _kIapPremium = 'iap_premium_enabled';
@@ -430,6 +431,10 @@ class AppSettings {
   /// yalnız admin. Veritabanı da aynı kuralı uygular (season_health_on).
   static final seasonHealthEnabled = ValueNotifier<bool>(false);
 
+  /// Sana Özel "!" sekmesi (kimlik / sağlık beyanı ana sayfadan karta
+  /// taşınır); kapalıyken yalnız admin.
+  static final myWeekTodoEnabled = ValueNotifier<bool>(false);
+
   /// Onay deneme listesi (auth uid): taslak onay metinlerini (avukat onayı
   /// bekleyen sürüm) ve sağlık beyanı kartını görür. Veritabanında
   /// consent_preview_on() aynı listeyi kullanır.
@@ -548,6 +553,8 @@ class AppSettings {
           newsCommentsEnabled.value = r['value'] == true;
         } else if (r['key'] == _kSeasonHealth) {
           seasonHealthEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kMyWeekTodo) {
+          myWeekTodoEnabled.value = r['value'] == true;
         } else if (r['key'] == _kIapTournament) {
           iapTournamentEnabled.value = r['value'] == true;
         } else if (r['key'] == _kIapPremium) {
