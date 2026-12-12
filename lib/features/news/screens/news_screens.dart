@@ -2128,6 +2128,7 @@ class _NewsStoryScreenState extends State<_NewsStoryScreen> {
             files: [
               XFile.fromData(bytes, mimeType: 'image/png', name: 'haber.png'),
             ],
+            fileNameOverrides: const ['haber.png'],
             text: '${widget.article.headline}\n${newsLink(n)}',
           ),
         );
