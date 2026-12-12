@@ -83,6 +83,7 @@ import '../widgets/match_highlights_section.dart';
 import '../moments/key_moment_service.dart';
 import '../moments/key_moment_widgets.dart';
 import '../summary/match_summary_strip.dart';
+import '../stats/match_stats.dart';
 import '../../videos/video_sections.dart';
 import '../../videos/videos.dart';
 import '../../media_credits/media_credit.dart';
@@ -669,7 +670,30 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
   final IMatchService _matchService = ServiceLocator.matchService;
   final ILeagueService _leagueService = ServiceLocator.leagueService;
 
-  late final TabController _tabController;
+  late TabController _tabController;
+
+  /// İstatistik sekmesi (en sonda): admin her zaman; turnuva / bölge
+  /// sorumlusu sezonda 'stats' kalemi açıksa (paket ya da elle).
+  bool _statsTab = false;
+
+  int get _tabCount =>
+      (_hasStandings ? 6 : 5) - (_lineupInRoster ? 1 : 0) + (_statsTab ? 1 : 0);
+
+  void _onTabChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// Sekme sayısı değişince denetleyici yeniden kurulur (seçili sekme kalır).
+  void _rebuildTabs() {
+    final old = _tabController;
+    _tabController = TabController(
+      length: _tabCount,
+      vsync: this,
+      initialIndex: old.index.clamp(0, _tabCount - 1),
+    )..addListener(_onTabChanged);
+    old.removeListener(_onTabChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+  }
 
   /// Son çizimdeki takım adları (esame uyarısı için).
   (String, String) _names = ('Ev Sahibi', 'Deplasman');
@@ -709,14 +733,32 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
     super.initState();
     // 0: Bilgi (kâğıt ikonu); ekran Detay ile açılır, dışarıdan gelen
     // sekme numarası Detay=0 sayılır.
+    final session = context
+        .getInheritedWidgetOfExactType<AppSession>()
+        ?.notifier
+        ?.value;
+    final m0 = widget.match;
+    _statsTab =
+        (session?.isAdmin ?? false) ||
+        ((session?.canSharePosters(m0.leagueId) ?? false) &&
+            MatchStatsService.cachedSeasonOn(m0.seasonId) == true);
     _tabController = TabController(
-      length: (_hasStandings ? 6 : 5) - (_lineupInRoster ? 1 : 0),
+      length: _tabCount,
       vsync: this,
       initialIndex: widget.initialTabIndex + 1,
     );
-    _tabController.addListener(() {
-      if (mounted) setState(() {});
-    });
+    _tabController.addListener(_onTabChanged);
+    if (!_statsTab &&
+        (session?.canSharePosters(m0.leagueId) ?? false) &&
+        MatchStatsService.cachedSeasonOn(m0.seasonId) == null) {
+      MatchStatsService.seasonOn(m0.seasonId).then((on) {
+        if (!mounted || !on || _statsTab) return;
+        setState(() {
+          _statsTab = true;
+          _rebuildTabs();
+        });
+      });
+    }
     // Maç, olaylar, esame, kadrolar, medya ve sezon ayarları tek istekte;
     // aşağıdaki akışların ilk okumaları bu cevabı bekler.
     final isAdmin =
@@ -2146,6 +2188,14 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                                                     MatchStatus.halftime,
                                           ),
                                         ),
+                                      if (_statsTab)
+                                        SizedBox(
+                                          width: tabW,
+                                          child: const _IconTab(
+                                            icon: Icons.bar_chart_rounded,
+                                            label: 'İstatistik',
+                                          ),
+                                        ),
                                     ],
                                   );
                                 },
@@ -2243,6 +2293,15 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                                           m.homeTeamId,
                                           m.awayTeamId,
                                         },
+                                      ),
+                                    if (_statsTab)
+                                      MatchStatsTab(
+                                        match: m,
+                                        homeName: homeName,
+                                        awayName: awayName,
+                                        isAdmin: isSuperAdmin,
+                                        homeColor: sides.home,
+                                        awayColor: sides.away,
                                       ),
                                   ],
                                 ),

@@ -314,7 +314,7 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
         : '$name kapalı';
   }
 
-  Widget _featureRow((String, String, IconData) f) {
+  Widget _featureRow((String, String, IconData) f, {bool paid = true}) {
     final list = (_state?['features'] as List?) ?? const [];
     final st = list.whereType<Map>().where((m) => m['key'] == f.$1).firstOrNull;
     final override = (st?['override'] ?? 'package').toString();
@@ -357,10 +357,11 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
                   ),
                 ),
               ),
-              Text(
-                'bu ay ${_usd(spent)}',
-                style: const TextStyle(color: kAdminMuted, fontSize: 12),
-              ),
+              if (paid)
+                Text(
+                  'bu ay ${_usd(spent)}',
+                  style: const TextStyle(color: kAdminMuted, fontSize: 12),
+                ),
             ],
           ),
           const SizedBox(height: 8),
@@ -912,6 +913,19 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
               title: 'Ücretli işlemler · bu sezon',
               child: AdminFieldGroup(
                 children: [for (final f in kAiFeatures) _featureRow(f)],
+              ),
+            ),
+            // Yapay zekâ dışı turnuva kalemleri (paket ya da elle açılır).
+            AdminFormSection(
+              title: 'Turnuva özellikleri · bu sezon',
+              child: AdminFieldGroup(
+                children: [
+                  _featureRow((
+                    'stats',
+                    'Maç istatistiği',
+                    Icons.bar_chart_rounded,
+                  ), paid: false),
+                ],
               ),
             ),
             AdminFormSection(
