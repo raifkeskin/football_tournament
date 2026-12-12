@@ -1505,6 +1505,11 @@ Future<void> showMatchPosterShare({
   /// iki fotoğraflı tasarımlar (Üst / Alt: takım fotoğrafları, Çapraz
   /// Bölünme: tekli fotoğraflar).
   MatchDuoChoices? duo,
+
+  /// Turnuvanın seçtiği afiş tasarımı (Yönetim Paneli › Afiş Arka Planı);
+  /// verilirse listede ilk ve seçili gelir.
+  Widget Function(List<Sponsor> sponsors)? template,
+  String templateName = '',
 }) async {
   if (duo != null && designsEnabled) {
     await _showMatchDayDialog(
@@ -1512,6 +1517,8 @@ Future<void> showMatchPosterShare({
       info: info,
       classic: classic,
       cross: cross,
+      template: template,
+      templateName: templateName,
       fileSlug: fileSlug,
       leagueId: leagueId,
       imageUrls: imageUrls,
@@ -2098,6 +2105,7 @@ class MatchDuoChoices {
 }
 
 enum _DayDesign {
+  template('Turnuva Tasarımı', 'Turnuvanın afiş tasarımı', false),
   classic('Klasik', 'Turnuva zemini', false),
   cross('Çapraz', 'Turnuva renkleri', false),
   jerseys('Formalar', 'İki takımın forması', false),
@@ -2132,6 +2140,8 @@ Future<void> _showMatchDayDialog({
   required bool managersEnabled,
   required List<Sponsor> sponsors,
   required MatchDuoChoices duo,
+  Widget Function(List<Sponsor> sponsors)? template,
+  String templateName = '',
 }) async {
   var initial = _DayDesign.cross;
   try {
@@ -2152,6 +2162,11 @@ Future<void> _showMatchDayDialog({
       ? KapismaPick(kap)
       : null;
   if (initial.isKapisma && kapPick == null) initial = _DayDesign.cross;
+  // Turnuvanın tasarımı varsa o açılır; yoksa listede de yok.
+  if (template != null) initial = _DayDesign.template;
+  if (template == null && initial == _DayDesign.template) {
+    initial = _DayDesign.cross;
+  }
   final slogan = await _savedSlogan(info.home);
   if (!context.mounted) return;
 
@@ -2177,6 +2192,7 @@ Future<void> _showMatchDayDialog({
   ];
 
   Widget build(_DayDesign d, List<Sponsor> sp) => switch (d) {
+    _DayDesign.template => template?.call(sp) ?? classic(sp),
     _DayDesign.classic => classic(sp),
     _DayDesign.cross =>
       cross?.call(sp) ?? SplitPoster(info: info, sponsors: sp),
@@ -2210,7 +2226,8 @@ Future<void> _showMatchDayDialog({
   final designs = [
     for (final d in _DayDesign.values)
       if ((d != _DayDesign.managers || managersEnabled) &&
-          (!d.isKapisma || kapPick != null))
+          (!d.isKapisma || kapPick != null) &&
+          (d != _DayDesign.template || template != null))
         d,
   ];
   try {
@@ -2250,7 +2267,9 @@ Future<void> _showMatchDayDialog({
           for (final d in designs)
             PosterDesignItem(
               value: d,
-              label: d.label,
+              label: d == _DayDesign.template && templateName.isNotEmpty
+                  ? templateName
+                  : d.label,
               subtitle: d.subtitle,
               photo: d.photo,
               thumb: () => build(d, const []),

@@ -72,8 +72,16 @@ class StandingsPosterControls extends StatelessWidget {
     required this.pick,
     required this.sponsors,
     this.prefKey = _kPrefDesign,
-    this.designs = StandingsDesign.values,
+    this.designs = const [
+      StandingsDesign.classic,
+      StandingsDesign.cross,
+      StandingsDesign.pill,
+    ],
+    this.templateLabel = '',
   });
+
+  /// Turnuva tasarımının adı (ör. Arena).
+  final String templateLabel;
 
   final ValueNotifier<StandingsPick> pick;
   final List<Sponsor> sponsors;
@@ -126,10 +134,16 @@ class StandingsPosterControls extends StatelessWidget {
               children: [
                 for (final d in designs) ...[
                   if (d != designs.first) const SizedBox(width: 8),
-                  _segment(d.label, v.design == d, () {
-                    pick.value = v.copyWith(design: d);
-                    StandingsPick.saveDesign(d, prefKey);
-                  }),
+                  _segment(
+                    d == StandingsDesign.template && templateLabel.isNotEmpty
+                        ? templateLabel
+                        : d.label,
+                    v.design == d,
+                    () {
+                      pick.value = v.copyWith(design: d);
+                      StandingsPick.saveDesign(d, prefKey);
+                    },
+                  ),
                 ],
               ],
             ),

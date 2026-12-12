@@ -255,7 +255,8 @@ Future<void> shareGroupStandings(
                 rows: classic.rows,
                 sponsors: d.sponsors,
               ),
-              StandingsDesign.cross => StandingsCrossPoster(data: d),
+              StandingsDesign.cross ||
+              StandingsDesign.template => StandingsCrossPoster(data: d),
               StandingsDesign.pill => StandingsPillPoster(data: d),
             };
           },

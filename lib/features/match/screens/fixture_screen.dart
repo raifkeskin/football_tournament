@@ -282,6 +282,8 @@ class _FixtureViewState extends State<FixtureView> {
     final designF = designs
         ? StandingsPick.savedDesign(StandingsPick.fixturePref)
         : Future.value(StandingsDesign.classic);
+    // Turnuvanın seçtiği afiş tasarımı (varsa listede ilk ve seçili).
+    final templateF = PosterTemplates.forLeague(league.id);
     final pitchNameById = <String, String>{};
     try {
       for (final p in await _leagueService.watchPitches().first) {
@@ -398,9 +400,15 @@ class _FixtureViewState extends State<FixtureView> {
     final fileName = results
         ? 'mac_sonuclari_${week}_hafta'
         : 'fikstur_${week}_hafta';
-    if (designs) {
+    final template = await templateF;
+    if (!mounted) return;
+    if (designs || template != null) {
       final sponsors = await sponsorsF;
-      final design = await designF;
+      var design = await designF;
+      if (template != null) design = StandingsDesign.template;
+      if (template == null && design == StandingsDesign.template) {
+        design = StandingsDesign.cross;
+      }
       if (!mounted) return;
       // Yeni tasarımlarda gün başlığı "21 Kasım Cumartesi".
       String longDate(String? ymd) {
@@ -452,6 +460,16 @@ class _FixtureViewState extends State<FixtureView> {
             pick: pick,
             sponsors: sponsors,
             prefKey: StandingsPick.fixturePref,
+            templateLabel: template?.name ?? '',
+            designs: [
+              if (template != null) StandingsDesign.template,
+              if (designs) ...[
+                StandingsDesign.classic,
+                StandingsDesign.cross,
+                StandingsDesign.pill,
+              ] else
+                StandingsDesign.classic,
+            ],
           ),
           poster: ValueListenableBuilder<StandingsPick>(
             valueListenable: pick,
@@ -467,7 +485,10 @@ class _FixtureViewState extends State<FixtureView> {
                   byes: classic.byes,
                   sponsors: d.sponsors,
                 ),
-                StandingsDesign.cross => FixtureCrossPoster(data: d),
+                StandingsDesign.template when template != null =>
+                  TemplateListPoster(template: template, data: d),
+                StandingsDesign.cross ||
+                StandingsDesign.template => FixtureCrossPoster(data: d),
                 StandingsDesign.pill => FixturePillPoster(data: d),
               };
             },
@@ -1099,7 +1120,10 @@ class _MatchCard extends StatelessWidget {
       onDataChanged();
     } catch (e) {
       messenger.showSnackBar(
-        SnackBar(content: Text('Hata: ${dbErrorText(e)}'), backgroundColor: Colors.redAccent),
+        SnackBar(
+          content: Text('Hata: ${dbErrorText(e)}'),
+          backgroundColor: Colors.redAccent,
+        ),
       );
     }
   }

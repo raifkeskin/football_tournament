@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/utils/string_utils.dart';
 import '../../core/utils/team_name.dart';
@@ -15,10 +16,13 @@ import 'poster_share.dart';
 
 part 'fixture_poster_designs.dart';
 part 'match_photo_posters.dart';
+part 'template_posters.dart';
 
 /// Puan durumu afişinin tasarımı. [classic] bugünkü afiş
 /// ([StandingsPoster]); [cross] ve [pill] sponsorlu yeni tasarımlar.
 enum StandingsDesign {
+  /// Turnuvanın seçtiği afiş tasarımı (yalnız fikstür / sonuç afişinde).
+  template('Turnuva'),
   classic('Klasik'),
   cross('Çapraz'),
   pill('Hap');
