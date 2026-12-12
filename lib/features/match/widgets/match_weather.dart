@@ -665,8 +665,8 @@ class _MatchWeatherPanelState extends State<MatchWeatherPanel> {
   );
 }
 
-/// Ana Sayfa BUGÜN kartında saatin sağında kısa hava: ikon, sıcaklık ve
-/// (yüzde 20 ve üstüyse) yağmur olasılığı. Veri yoksa hiçbir şey çizmez.
+/// Ana Sayfa BUGÜN kartında saatin sağında sade hava: durum ikonu ve
+/// sıcaklık. Veri yoksa hiçbir şey çizmez.
 class MatchWeatherChip extends StatelessWidget {
   final String matchId;
   const MatchWeatherChip({super.key, required this.matchId});
@@ -682,17 +682,8 @@ class MatchWeatherChip extends StatelessWidget {
           children: [
             WeatherGlyph(code: w.code, isDay: w.isDay, size: 15),
             const SizedBox(width: 3),
-            Text.rich(
-              TextSpan(
-                text: w.tempLabel,
-                children: [
-                  if (w.pop >= 20)
-                    TextSpan(
-                      text: ' %${w.pop}',
-                      style: const TextStyle(color: Color(0xFF93C5FD)),
-                    ),
-                ],
-              ),
+            Text(
+              w.tempLabel,
               style: const TextStyle(
                 color: Colors.white,
                 fontSize: 12,
