@@ -340,6 +340,8 @@ class AdminDialogCloseOverlay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Kapat işlevi yoksa (cevap zorunlu pencere) köşede düğme çizilmez.
+    if (onClose == null) return child;
     return Stack(
       children: [
         child,

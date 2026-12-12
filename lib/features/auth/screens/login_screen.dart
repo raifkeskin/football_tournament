@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -23,6 +24,7 @@ import '../../../core/services/app_settings.dart';
 import '../registration/register_choice_screen.dart';
 import '../../basketball/basketball_gate.dart';
 import 'login_v2.dart';
+
 import 'package:football_tournament/core/utils/db_error_text.dart';
 
 /// Açılışta "Misafir olarak devam et" seçildi mi (cihazda saklanır). Giriş
@@ -176,20 +178,29 @@ class _LoginScreenState extends State<LoginScreen> {
       if (prefs.getBool(declinedKey) == true) return;
     } catch (_) {}
     final label = await BiometricLogin.label();
-    if (!context.mounted) return;
-    final yes = await showAdminConfirmDialog(
-      context: context,
-      title: '$label ile Giriş',
-      message:
-          'Bir dahaki girişte şifre yazmadan $label ile girebilirsin. '
-          'Şifren yalnız bu telefonda, şifreli olarak saklanır.',
-      confirmLabel: 'KULLAN',
-      cancelLabel: 'ŞİMDİ DEĞİL',
-      destructive: false,
-      icon: label == 'Parmak izi'
-          ? Icons.fingerprint_rounded
-          : Icons.face_rounded,
-    );
+    // Cevap zorunlu: dışarı dokunma / geri tuşu kapatmaz. Pencere başka bir
+    // nedenle cevapsız kapanırsa bir kez daha sorulur; cevapsız kapanma
+    // "Şimdi değil" sayılmaz.
+    bool? answer;
+    for (var i = 0; i < 2 && answer == null; i++) {
+      if (!context.mounted) return;
+      answer = await showAdminDecisionDialog(
+        context: context,
+        title: '$label ile Giriş',
+        message:
+            'Bir dahaki girişte şifre yazmadan $label ile girebilirsin. '
+            'Şifren yalnız bu telefonda, şifreli olarak saklanır.',
+        confirmLabel: 'KULLAN',
+        cancelLabel: 'ŞİMDİ DEĞİL',
+        destructive: false,
+        dismissible: false,
+        icon: label == 'Parmak izi'
+            ? Icons.fingerprint_rounded
+            : Icons.face_rounded,
+      );
+    }
+    if (answer == null) return;
+    final yes = answer;
     if (yes && await BiometricLogin.authenticate('$label ile girişi aç')) {
       await BiometricLogin.save(raw, password);
       return;
@@ -285,9 +296,8 @@ class _LoginScreenState extends State<LoginScreen> {
         // Saklanan şifre artık geçmiyorsa kayıt silinir.
         if (fromBio) await BiometricLogin.clearAdmin();
         if (!mounted) return;
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Şifre hatalı.')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Şifre hatalı.')));
         return;
       }
       if (!fromBio && bioAvailable && saved == null) {
@@ -306,9 +316,8 @@ class _LoginScreenState extends State<LoginScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
