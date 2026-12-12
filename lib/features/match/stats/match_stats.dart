@@ -321,22 +321,28 @@ class _MatchStatsTabState extends State<MatchStatsTab>
             _momentumCard(d),
             const SizedBox(height: 10),
           ],
-          if (sections.length > 1) ...[
-            _segment(
-              [for (final s in sections) s.$2],
-              sections.indexWhere((s) => s.$1 == section),
-              (i) => setState(() => _section = sections[i].$1),
+          // Bölüm sekmeleri ve dönem seçici tek ince satırda; grafiklere
+          // yer kalsın.
+          if (sections.length > 1 || periods.length > 1) ...[
+            Row(
+              children: [
+                if (sections.length > 1)
+                  Expanded(
+                    child: _segment(
+                      [for (final s in sections) s.$2],
+                      sections.indexWhere((s) => s.$1 == section),
+                      (i) => setState(() => _section = sections[i].$1),
+                    ),
+                  )
+                else
+                  const Spacer(),
+                if (periods.length > 1) ...[
+                  const SizedBox(width: 8),
+                  _periodChip(periods, period),
+                ],
+              ],
             ),
             const SizedBox(height: 8),
-          ],
-          if (periods.length > 1) ...[
-            _segment(
-              [for (final p in periods) p.$2],
-              periods.indexWhere((p) => p.$1 == period),
-              (i) => setState(() => _period = periods[i].$1),
-              small: true,
-            ),
-            const SizedBox(height: 10),
           ],
           if (section == 0) _generalCard(d.stats[period] ?? const {}),
           if (section == 1) ..._detailedCards(d.stats[period] ?? const {}),
@@ -417,16 +423,62 @@ class _MatchStatsTabState extends State<MatchStatsTab>
         ),
       );
 
+  /// Dönem seçici: küçük açılır düğme (Tüm Maç ▾).
+  Widget _periodChip(List<(String, String)> periods, String period) =>
+      PopupMenuButton<String>(
+        initialValue: period,
+        color: const Color(0xFF1A2438),
+        position: PopupMenuPosition.under,
+        onSelected: (v) => setState(() => _period = v),
+        itemBuilder: (_) => [
+          for (final p in periods)
+            PopupMenuItem(
+              value: p.$1,
+              height: 38,
+              child: Text(
+                p.$2,
+                style: _t(
+                  13,
+                  w: p.$1 == period ? FontWeight.w800 : FontWeight.w600,
+                ),
+              ),
+            ),
+        ],
+        child: Container(
+          height: 30,
+          padding: const EdgeInsets.only(left: 10, right: 4),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.06),
+            borderRadius: BorderRadius.circular(9),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                periods.firstWhere((p) => p.$1 == period).$2,
+                style: _t(12, w: FontWeight.w700),
+              ),
+              const Icon(
+                Icons.arrow_drop_down_rounded,
+                size: 20,
+                color: Colors.white70,
+              ),
+            ],
+          ),
+        ),
+      );
+
   Widget _segment(
     List<String> labels,
     int selected,
     ValueChanged<int> onTap, {
     bool small = false,
   }) => Container(
-    padding: const EdgeInsets.all(4),
+    height: 30,
+    padding: const EdgeInsets.all(2),
     decoration: BoxDecoration(
       color: Colors.white.withValues(alpha: 0.045),
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(9),
     ),
     child: Row(
       children: [
@@ -438,19 +490,18 @@ class _MatchStatsTabState extends State<MatchStatsTab>
                         ? Colors.white.withValues(alpha: 0.10)
                         : kAdminAccent)
                   : Colors.transparent,
-              borderRadius: BorderRadius.circular(9),
+              borderRadius: BorderRadius.circular(7),
               child: InkWell(
-                borderRadius: BorderRadius.circular(9),
+                borderRadius: BorderRadius.circular(7),
                 onTap: i == selected ? null : () => onTap(i),
-                child: Padding(
-                  padding: EdgeInsets.symmetric(vertical: small ? 7 : 9),
+                child: Center(
                   child: Text(
                     labels[i],
                     textAlign: TextAlign.center,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: _t(
-                      small ? 12.5 : 13.5,
+                      12,
                       w: i == selected ? FontWeight.w800 : FontWeight.w600,
                       c: i == selected
                           ? (small ? Colors.white : Colors.black)
@@ -699,8 +750,13 @@ class _MatchStatsTabState extends State<MatchStatsTab>
 
   Widget _momentumCard(MatchStatsData d) {
     final n = d.momentum.length;
+    // Gol anları: grafiğin üstünde (ev) / altında (deplasman) işaret.
+    final goals = [
+      for (final e in d.events)
+        if (e.kind == 'goal' && e.minute != null) (e.minute!, e.home),
+    ];
     return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+      padding: const EdgeInsets.fromLTRB(12, 7, 12, 6),
       decoration: _cardDeco,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -710,34 +766,39 @@ class _MatchStatsTabState extends State<MatchStatsTab>
               Expanded(
                 child: Text(
                   'Maç İvmelenmesi',
-                  style: _t(14, w: FontWeight.w700),
+                  style: _t(12.5, w: FontWeight.w700),
                 ),
               ),
-              Text("0'–$n'", style: _t(11, c: Colors.white54)),
+              if (goals.isNotEmpty) ...[
+                const Icon(
+                  Icons.sports_soccer_rounded,
+                  size: 11,
+                  color: Colors.white54,
+                ),
+                const SizedBox(width: 3),
+                Text('gol', style: _t(10.5, c: Colors.white54)),
+                const SizedBox(width: 10),
+              ],
+              Text(
+                d.halfMinute != null
+                    ? "0'–$n' · İY ${d.halfMinute}'"
+                    : "0'–$n'",
+                style: _t(10.5, c: Colors.white54),
+              ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 4),
           SizedBox(
-            height: 56,
+            height: 36,
             child: CustomPaint(
               painter: _MomentumPainter(
                 values: d.momentum,
                 halfMinute: d.halfMinute,
                 home: _home,
                 away: _away,
+                goals: goals,
               ),
             ),
-          ),
-          const SizedBox(height: 4),
-          Row(
-            children: [
-              Text("0'", style: _t(10, c: Colors.white54)),
-              const Spacer(),
-              if (d.halfMinute != null)
-                Text("${d.halfMinute}' İY", style: _t(10, c: Colors.white54)),
-              const Spacer(),
-              Text("$n'", style: _t(10, c: Colors.white54)),
-            ],
           ),
         ],
       ),
@@ -898,9 +959,11 @@ class _MomentumPainter extends CustomPainter {
     required this.halfMinute,
     required this.home,
     required this.away,
+    this.goals = const [],
   });
 
   final List<double> values;
+  final List<(int, bool)> goals;
   final int? halfMinute;
   final Color home;
   final Color away;
@@ -908,6 +971,7 @@ class _MomentumPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (values.isEmpty) return;
+    const pad = 5.0; // gol işaretlerine yer
     final mid = size.height / 2;
     final step = size.width / values.length;
     final w = (step * 0.7).clamp(1.0, 8.0);
@@ -925,7 +989,7 @@ class _MomentumPainter extends CustomPainter {
     for (var i = 0; i < values.length; i++) {
       final v = values[i];
       if (v == 0) continue;
-      final h = (v.abs() * (mid - 2)).clamp(1.5, mid - 2);
+      final h = (v.abs() * (mid - pad - 1)).clamp(1.5, mid - pad - 1);
       final x = i * step + (step - w) / 2;
       final r = v > 0
           ? Rect.fromLTWH(x, mid - h, w, h)
@@ -945,9 +1009,31 @@ class _MomentumPainter extends CustomPainter {
         canvas.drawLine(Offset(x, y), Offset(x, y + 2.5), p);
       }
     }
+    // Gol: ince dikey çizgi + takım renginde halkalı nokta (ev üstte).
+    final ring = Paint()
+      ..color = Colors.white
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2;
+    final guide = Paint()
+      ..color = Colors.white.withValues(alpha: 0.25)
+      ..strokeWidth = 1;
+    for (final (minute, isHome) in goals) {
+      final x = ((minute - 0.5) * step).clamp(4.0, size.width - 4);
+      final y = isHome ? 4.0 : size.height - 4;
+      canvas.drawLine(Offset(x, y), Offset(x, mid), guide);
+      canvas.drawCircle(
+        Offset(x, y),
+        3.6,
+        Paint()..color = isHome ? home : away,
+      );
+      canvas.drawCircle(Offset(x, y), 3.6, ring);
+    }
   }
 
   @override
   bool shouldRepaint(_MomentumPainter old) =>
-      old.values != values || old.home != home || old.away != away;
+      old.values != values ||
+      old.home != home ||
+      old.away != away ||
+      old.goals != goals;
 }

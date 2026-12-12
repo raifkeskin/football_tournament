@@ -672,7 +672,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
 
   late TabController _tabController;
 
-  /// İstatistik sekmesi (en sonda): admin her zaman; turnuva / bölge
+  /// İstatistik sekmesi (Detay ile Kadro arasında): admin her zaman; turnuva / bölge
   /// sorumlusu sezonda 'stats' kalemi açıksa (paket ya da elle).
   bool _statsTab = false;
 
@@ -686,10 +686,12 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
   /// Sekme sayısı değişince denetleyici yeniden kurulur (seçili sekme kalır).
   void _rebuildTabs() {
     final old = _tabController;
+    // Sekme Detay'ın sağına girer: Kadro ve sonrası bir kayar.
+    final i = _statsTab && old.index >= 2 ? old.index + 1 : old.index;
     _tabController = TabController(
       length: _tabCount,
       vsync: this,
-      initialIndex: old.index.clamp(0, _tabCount - 1),
+      initialIndex: i.clamp(0, _tabCount - 1),
     )..addListener(_onTabChanged);
     old.removeListener(_onTabChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
@@ -698,8 +700,17 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
   /// Son çizimdeki takım adları (esame uyarısı için).
   (String, String) _names = ('Ev Sahibi', 'Deplasman');
 
-  /// Bilgi sekmesi hariç sekme numarası (Detay=0, Medya=2); Bilgi'de -1.
-  int get _tab => _tabController.index - 1;
+  /// Bilgi sekmesi hariç sekme numarası (Detay=0, Kadro=1, Medya=2);
+  /// Bilgi'de -1, İstatistik'te 99 (Detay'ın sağında, numaraları kaydırmaz).
+  int get _tab {
+    final raw = _tabController.index - 1;
+    if (!_statsTab || raw < 1) return raw;
+    return raw == 1 ? 99 : raw - 1;
+  }
+
+  /// Dış sekme numarasından (Detay=0) denetleyici sırası.
+  int _physical(int logical) =>
+      logical + 1 + (_statsTab && logical >= 1 ? 1 : 0);
 
   /// Yeni özellik: diziliş Kadro sekmesinin üstünde, Diziliş sekmesi yok
   /// (admin her zaman; ekran açılışında bir kez belirlenir).
@@ -745,7 +756,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
     _tabController = TabController(
       length: _tabCount,
       vsync: this,
-      initialIndex: widget.initialTabIndex + 1,
+      initialIndex: _physical(widget.initialTabIndex).clamp(0, _tabCount - 1),
     );
     _tabController.addListener(_onTabChanged);
     if (!_statsTab &&
@@ -1262,7 +1273,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
     String homeName = '',
     String awayName = '',
   }) {
-    if (tabIndex == 1 || tabIndex == 3) return null;
+    if (tabIndex == 1 || tabIndex == 3 || tabIndex == 99) return null;
     // İptal maçta işlem yok (iptali kaldırmak fikstürdeki maç menüsünde).
     if (match.status == MatchStatus.cancelled) return null;
 
@@ -2150,6 +2161,14 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                                           label: 'Detay',
                                         ),
                                       ),
+                                      if (_statsTab)
+                                        SizedBox(
+                                          width: tabW,
+                                          child: const _IconTab(
+                                            icon: Icons.bar_chart_rounded,
+                                            label: 'İstatistik',
+                                          ),
+                                        ),
                                       SizedBox(
                                         width: tabW,
                                         child: const _IconTab(
@@ -2188,14 +2207,6 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                                                     MatchStatus.halftime,
                                           ),
                                         ),
-                                      if (_statsTab)
-                                        SizedBox(
-                                          width: tabW,
-                                          child: const _IconTab(
-                                            icon: Icons.bar_chart_rounded,
-                                            label: 'İstatistik',
-                                          ),
-                                        ),
                                     ],
                                   );
                                 },
@@ -2213,6 +2224,15 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                                       homeColor: sides.home,
                                       awayColor: sides.away,
                                     ),
+                                    if (_statsTab)
+                                      MatchStatsTab(
+                                        match: m,
+                                        homeName: homeName,
+                                        awayName: awayName,
+                                        isAdmin: isSuperAdmin,
+                                        homeColor: sides.home,
+                                        awayColor: sides.away,
+                                      ),
 
                                     _LineupTab(
                                       match: m,
@@ -2293,15 +2313,6 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                                           m.homeTeamId,
                                           m.awayTeamId,
                                         },
-                                      ),
-                                    if (_statsTab)
-                                      MatchStatsTab(
-                                        match: m,
-                                        homeName: homeName,
-                                        awayName: awayName,
-                                        isAdmin: isSuperAdmin,
-                                        homeColor: sides.home,
-                                        awayColor: sides.away,
                                       ),
                                   ],
                                 ),
@@ -2407,7 +2418,8 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
 
   /// Kadro sekmesine geçer (esame girişi orada).
   void _openRosterTab() {
-    if (_tabController.length > 2) _tabController.animateTo(2);
+    final i = _physical(1);
+    if (_tabController.length > i) _tabController.animateTo(i);
   }
 
   Future<void> _runPhaseAction(
