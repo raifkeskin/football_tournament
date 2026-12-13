@@ -1282,7 +1282,8 @@ class _MatchCardState extends State<_MatchCard> {
       context,
       MaterialPageRoute(
         settings: const RouteSettings(name: 'MatchDetailsScreen'),
-        builder: (_) => MatchDetailsScreen(match: widget.match, isAdmin: isAdmin),
+        builder: (_) =>
+            MatchDetailsScreen(match: widget.match, isAdmin: isAdmin),
       ),
     );
     _checkBroadcast(); // Geri dönüldüğünde ikonu güncelle
@@ -1320,11 +1321,7 @@ class _MatchCardState extends State<_MatchCard> {
           gradient: LinearGradient(
             colors: [
               Color.lerp(widget.sectionPrimary, Colors.black, 0.58)!,
-              Color.lerp(
-                widget.sectionPrimary,
-                const Color(0xFF0B1220),
-                0.76,
-              )!,
+              Color.lerp(widget.sectionPrimary, const Color(0xFF0B1220), 0.76)!,
             ],
           ),
           border: Border(top: line, bottom: line),

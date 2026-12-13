@@ -23,6 +23,83 @@ class SeasonHealthCard extends StatefulWidget {
       AppSettings.seasonHealthEnabled.value ||
       AppSettings.consentPreviewUsers.value.contains(Me.id);
 
+  /// Bekleyen beyanlar (Sana Özel "!" sekmesi de sayar).
+  static final pending = ValueNotifier<List<_PendingSeason>>(const []);
+  static ConsentDoc? _doc;
+  static String? _loadedFor;
+  static Future<void>? _loading;
+
+  /// Bekleyen beyanları okur (hesap başına bir kez; [force] ile yeniden).
+  static Future<void> refresh({bool force = false}) {
+    final u = Me.user;
+    if (u == null || u.isAnonymous) {
+      pending.value = const [];
+      _loadedFor = null;
+      return Future.value();
+    }
+    if (!force && _loadedFor == u.id) return _loading ?? Future.value();
+    _loadedFor = u.id;
+    return _loading = _load(u.id);
+  }
+
+  static Future<void> _load(String uid) async {
+    try {
+      final rows =
+          await Supabase.instance.client.rpc('my_pending_health_seasons')
+              as List;
+      if (rows.isEmpty) {
+        if (Me.id == uid) pending.value = const [];
+        return;
+      }
+      final doc = await ConsentService().loadDoc();
+      if (Me.id != uid) return;
+      _doc = doc;
+      pending.value = [
+        for (final r in rows.cast<Map>())
+          _PendingSeason(
+            seasonId: r['season_id'].toString(),
+            label: [
+              (r['league_name'] ?? '').toString().trim(),
+              (r['season_name'] ?? '').toString().trim(),
+            ].where((s) => s.isNotEmpty).join(' · '),
+            team: (r['team_name'] ?? '').toString().trim(),
+          ),
+      ];
+    } catch (_) {
+      // Okunamazsa kart çıkmaz; sonraki açılışta yeniden denenir.
+      _loadedFor = null;
+    }
+  }
+
+  /// Beyan penceresi (menüdeki "Sağlık Beyanım" da açar). Bekleyen yoksa
+  /// bilgi verir.
+  static Future<void> openSheet(BuildContext context) async {
+    await refresh();
+    if (!context.mounted) return;
+    final list = pending.value;
+    if (list.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Bekleyen sağlık beyanın yok.')),
+      );
+      return;
+    }
+    final done = await showModalBottomSheet<bool>(
+      context: context,
+      backgroundColor: const Color(0xFF16213A),
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => _DeclarationSheet(seasons: list, doc: _doc),
+    );
+    if (done == true) {
+      pending.value = const [];
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Sağlık beyanın kaydedildi.')),
+        );
+      }
+    }
+  }
+
   @override
   State<SeasonHealthCard> createState() => _SeasonHealthCardState();
 }
@@ -40,65 +117,25 @@ class _PendingSeason {
 }
 
 class _SeasonHealthCardState extends State<SeasonHealthCard> {
-  final _sb = Supabase.instance.client;
-  List<_PendingSeason> _pending = const [];
-  ConsentDoc? _doc;
-
   @override
   void initState() {
     super.initState();
-    _load();
+    SeasonHealthCard.refresh();
   }
 
-  Future<void> _load() async {
-    final u = Me.user;
-    if (u == null || u.isAnonymous) return;
-    try {
-      final rows = await _sb.rpc('my_pending_health_seasons') as List;
-      if (rows.isEmpty) return;
-      final doc = await ConsentService().loadDoc();
-      final list = [
-        for (final r in rows.cast<Map>())
-          _PendingSeason(
-            seasonId: r['season_id'].toString(),
-            label: [
-              (r['league_name'] ?? '').toString().trim(),
-              (r['season_name'] ?? '').toString().trim(),
-            ].where((s) => s.isNotEmpty).join(' · '),
-            team: (r['team_name'] ?? '').toString().trim(),
-          ),
-      ];
-      if (mounted) {
-        setState(() {
-          _pending = list;
-          _doc = doc;
-        });
-      }
-    } catch (_) {
-      // Okunamazsa kart çıkmaz.
-    }
-  }
-
-  Future<void> _open() async {
-    final done = await showModalBottomSheet<bool>(
-      context: context,
-      backgroundColor: const Color(0xFF16213A),
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (_) => _DeclarationSheet(seasons: _pending, doc: _doc),
-    );
-    if (done == true && mounted) {
-      setState(() => _pending = const []);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Sağlık beyanın kaydedildi.')),
-      );
-    }
-  }
+  Future<void> _open() => SeasonHealthCard.openSheet(context);
 
   @override
   Widget build(BuildContext context) {
-    if (_pending.isEmpty) return const SizedBox.shrink();
-    final names = _pending.map((p) => p.label).join(', ');
+    return ValueListenableBuilder<List<_PendingSeason>>(
+      valueListenable: SeasonHealthCard.pending,
+      builder: (context, list, _) => _card(list),
+    );
+  }
+
+  Widget _card(List<_PendingSeason> pending) {
+    if (pending.isEmpty) return const SizedBox.shrink();
+    final names = pending.map((p) => p.label).join(', ');
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Material(

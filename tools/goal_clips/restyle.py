@@ -2,7 +2,7 @@
 """Hazır gol / önemli an MP4'lerini sezonun GÜNCEL tasarımıyla (clip_style,
 dekupe, zoom) yeniden üretir ve kayıtları yeni dosyalara çevirir.
 
-Kullanım: restyle.py (--season ID ... | --match ID ...) [--dry]
+Kullanım: restyle.py (--season ID ... | --match ID ...) [--only ID] [--dry]
 Yeni dosya adı tasarım + zaman ekiyle yazılır (eski adres önbellekte
 kalmasın); eski dosya silinmez. Kaynak YouTube'dan iner (yayın işlenmiş
 olmalı).
@@ -32,6 +32,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--season', nargs='*', default=[])
     ap.add_argument('--match', nargs='*', default=[])
+    ap.add_argument('--only', help='yalnız bu kimlikle başlayan gol / an')
     ap.add_argument('--dry', action='store_true')
     a = ap.parse_args()
     conds = []
@@ -43,6 +44,8 @@ def main():
         raise SystemExit('--season ya da --match gerekli')
     items = json.loads(gc.psql(ITEMS.format(where='(' + ' or '.join(conds) + ')')) or '[]')
     done = fail = 0
+    if a.only:
+        items = [it for it in items if str(it['id']).startswith(a.only)]
     for it in items:
         c = gc.clip_b.enrich(gc.psql, gc.q, it['id'])
         if not c:

@@ -1,10 +1,12 @@
 import 'dart:math';
 import 'dart:convert';
+
 import 'package:archive/archive.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../../../core/services/app_session.dart';
 import '../../../core/services/app_settings.dart';
 import '../../../core/services/panel_scope.dart';
@@ -18,13 +20,16 @@ import '../../../core/widgets/team_crest.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../../core/utils/team_colors.dart';
 import '../../share/match_poster_designs.dart';
+
 import 'package:football_tournament/core/widgets/picked_image.dart';
+
 import 'team_squad_screen.dart';
 import '../../../core/utils/instagram_handle.dart';
 import '../../../core/utils/reveal_search.dart';
 import '../../../core/widgets/list_filter.dart';
 import '../../auth/widgets/phone_input.dart';
 import '../../../core/services/app_accent.dart';
+
 import 'package:football_tournament/core/utils/db_error_text.dart';
 
 class AdminManageTeamsScreen extends StatefulWidget {
@@ -340,9 +345,8 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
       ];
     } catch (e) {
       if (ctx.mounted) {
-        ScaffoldMessenger.of(
-          ctx,
-        ).showSnackBar(SnackBar(content: Text('Sezonlar okunamadı: $e')));
+        ScaffoldMessenger.of(ctx)
+            .showSnackBar(SnackBar(content: Text('Sezonlar okunamadı: $e')));
       }
       return;
     }
@@ -384,10 +388,31 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
     );
   }
 
-  Future<({String phone, String name})?> _editManager({
+  /// Takım sorumlusu: Kadrodan Seç (futbolcu kaydına bağlanır) ya da Yeni
+  /// Kişi (telefon + ad). Kadro, takım kayıtlıysa sunucudan okunur.
+  Future<({String phone, String name, String? playerId})?> _editManager({
     required String phone,
     required String name,
+    String? teamId,
   }) async {
+    var roster = const <Map<String, dynamic>>[];
+    if ((teamId ?? '').isNotEmpty) {
+      try {
+        final rows = await Supabase.instance.client.rpc(
+          'team_manager_roster',
+          params: {'p_team_id': teamId},
+        );
+        roster = [
+          for (final r in rows as List) Map<String, dynamic>.from(r as Map),
+        ];
+      } catch (_) {
+        // Kadro okunamazsa yalnız Yeni Kişi.
+      }
+      if (!mounted) return null;
+    }
+    // 0: Kadrodan Seç, 1: Yeni Kişi.
+    var mode = roster.isNotEmpty && phone.isEmpty ? 0 : 1;
+    Map<String, dynamic>? pickedPlayer;
     final phoneCtrl = TextEditingController(
       text: PhoneMaskFormatter.formatFromRaw(phone),
     );
@@ -396,153 +421,375 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
     var found = false;
     var looking = false;
 
-    final result = await showDialog<({String phone, String name})>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setState) {
-          final raw = normalizePhoneToRaw10(phoneCtrl.text);
-          final phoneOk = RegExp(r'^5\d{9}$').hasMatch(raw);
+    final result =
+        await showDialog<({String phone, String name, String? playerId})>(
+          context: context,
+          builder: (ctx) => StatefulBuilder(
+            builder: (ctx, setState) {
+              final raw = normalizePhoneToRaw10(phoneCtrl.text);
+              final phoneOk = RegExp(r'^5\d{9}$').hasMatch(raw);
 
-          Future<void> lookup() async {
-            lookedUp = raw;
-            setState(() => looking = true);
-            String? hit;
-            try {
-              final res = await Supabase.instance.client.rpc(
-                'lookup_person_by_phone',
-                params: {'p_phone': raw},
-              );
-              if (res is Map) hit = (res['name'] ?? '').toString().trim();
-            } catch (_) {
-              // Sorgu başarısızsa ad elle yazılabilir.
-            }
-            // Bu arada telefon değiştiyse eski sonuç yazılmaz.
-            if (!ctx.mounted || lookedUp != raw) return;
-            setState(() {
-              looking = false;
-              found = (hit ?? '').isNotEmpty;
-              if (found) nameCtrl.text = hit!;
-            });
-          }
+              Future<void> lookup() async {
+                lookedUp = raw;
+                setState(() => looking = true);
+                String? hit;
+                try {
+                  final res = await Supabase.instance.client.rpc(
+                    'lookup_person_by_phone',
+                    params: {'p_phone': raw},
+                  );
+                  if (res is Map) hit = (res['name'] ?? '').toString().trim();
+                } catch (_) {
+                  // Sorgu başarısızsa ad elle yazılabilir.
+                }
+                // Bu arada telefon değiştiyse eski sonuç yazılmaz.
+                if (!ctx.mounted || lookedUp != raw) return;
+                setState(() {
+                  looking = false;
+                  found = (hit ?? '').isNotEmpty;
+                  if (found) nameCtrl.text = hit!;
+                });
+              }
 
-          // Telefon tamamlanınca bir kez sorulur; değişince ad sıfırlanır.
-          if (phoneOk && lookedUp != raw && !looking) {
-            Future.microtask(lookup);
-          } else if (!phoneOk && lookedUp.isNotEmpty) {
-            lookedUp = '';
-            if (found) nameCtrl.clear();
-            found = false;
-          }
+              // Telefon tamamlanınca bir kez sorulur; değişince ad sıfırlanır.
+              if (phoneOk && lookedUp != raw && !looking) {
+                Future.microtask(lookup);
+              } else if (!phoneOk && lookedUp.isNotEmpty) {
+                lookedUp = '';
+                if (found) nameCtrl.clear();
+                found = false;
+              }
 
-          final ready =
-              phoneOk &&
-              lookedUp == raw &&
-              !looking &&
-              nameCtrl.text.trim().length >= 3;
-          return Dialog(
-            backgroundColor: Colors.transparent,
-            insetPadding: const EdgeInsets.symmetric(horizontal: 24),
-            child: AdminDialogCloseOverlay(
-              onClose: () => Navigator.pop(ctx),
-              child: Container(
-                padding: const EdgeInsets.all(22),
-                decoration: adminDialogDecoration(),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const AdminDialogHeader(
-                      icon: Icons.badge_outlined,
-                      title: 'Takım Sorumlusu',
-                      subtitle:
-                          'Önce telefonu yazın. Kayıtlı kişinin adı '
-                          'kendiliğinden gelir. Kişi bu telefonla kayıt olup '
-                          'onaylandığında takımı yönetebilir.',
-                    ),
-                    const SizedBox(height: 16),
-                    AdminFieldGroup(
+              final pickedHasPhone = pickedPlayer?['has_phone'] == true;
+              final ready = mode == 0
+                  ? pickedPlayer != null && (pickedHasPhone || phoneOk)
+                  : phoneOk &&
+                        lookedUp == raw &&
+                        !looking &&
+                        nameCtrl.text.trim().length >= 3;
+              return Dialog(
+                backgroundColor: Colors.transparent,
+                insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+                child: AdminDialogCloseOverlay(
+                  onClose: () => Navigator.pop(ctx),
+                  child: Container(
+                    padding: const EdgeInsets.all(22),
+                    decoration: adminDialogDecoration(),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        AdminFieldRow(
-                          icon: Icons.phone_iphone_rounded,
-                          label: 'Cep Telefonu',
-                          child: TextField(
-                            controller: phoneCtrl,
-                            autofocus: true,
-                            keyboardType: TextInputType.phone,
-                            inputFormatters: [PhoneMaskFormatter()],
-                            onChanged: (_) => setState(() {}),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700,
-                            ),
-                            cursorColor: kAdminAccent,
-                            decoration: adminInlineInputDecoration(
-                              hint: '(5XX) XXX XX XX',
+                        const AdminDialogHeader(
+                          icon: Icons.badge_outlined,
+                          title: 'Takım Sorumlusu',
+                          subtitle:
+                              'Önce telefonu yazın. Kayıtlı kişinin adı '
+                              'kendiliğinden gelir. Kişi bu telefonla kayıt olup '
+                              'onaylandığında takımı yönetebilir.',
+                        ),
+                        const SizedBox(height: 16),
+                        if (roster.isNotEmpty) ...[
+                          Row(
+                            children: [
+                              for (final (i, label) in const [
+                                (0, 'Kadrodan Seç'),
+                                (1, 'Yeni Kişi'),
+                              ]) ...[
+                                if (i > 0) const SizedBox(width: 8),
+                                Expanded(
+                                  child: _modeChip(
+                                    label,
+                                    mode == i,
+                                    () => setState(() => mode = i),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                        ],
+                        if (mode == 0) ...[
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxHeight: 240),
+                            child: ListView(
+                              shrinkWrap: true,
+                              children: [
+                                for (final r in roster)
+                                  _rosterPickRow(
+                                    r,
+                                    selected:
+                                        pickedPlayer?['player_id'] ==
+                                        r['player_id'],
+                                    onTap: () => setState(() {
+                                      pickedPlayer = r;
+                                      phoneCtrl.clear();
+                                      lookedUp = '';
+                                    }),
+                                  ),
+                              ],
                             ),
                           ),
-                        ),
-                        if (phoneOk)
-                          AdminFieldRow(
-                            icon: found
-                                ? Icons.verified_user_outlined
-                                : Icons.person_outline_rounded,
-                            label: found ? 'Ad Soyad (kayıtlı)' : 'Ad Soyad',
-                            child: looking
-                                ? Align(
-                                    alignment: Alignment.centerLeft,
-                                    child: SizedBox(
-                                      width: 18,
-                                      height: 18,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: kAdminAccent,
-                                      ),
-                                    ),
-                                  )
-                                : TextField(
-                                    controller: nameCtrl,
-                                    readOnly: found,
-                                    autofocus: !found,
-                                    maxLength: 80,
-                                    textCapitalization:
-                                        TextCapitalization.words,
+                          if (pickedPlayer != null && !pickedHasPhone) ...[
+                            const SizedBox(height: 10),
+                            AdminFieldGroup(
+                              children: [
+                                AdminFieldRow(
+                                  icon: Icons.phone_iphone_rounded,
+                                  label: 'Cep Telefonu (futbolcuya da yazılır)',
+                                  child: TextField(
+                                    controller: phoneCtrl,
+                                    autofocus: true,
+                                    keyboardType: TextInputType.phone,
+                                    inputFormatters: [PhoneMaskFormatter()],
                                     onChanged: (_) => setState(() {}),
-                                    style: TextStyle(
-                                      color: found
-                                          ? Colors.white70
-                                          : Colors.white,
+                                    style: const TextStyle(
+                                      color: Colors.white,
                                       fontSize: 15,
                                       fontWeight: FontWeight.w700,
                                     ),
                                     cursorColor: kAdminAccent,
                                     decoration: adminInlineInputDecoration(
-                                      hint: 'Örn. Ahmet Yılmaz',
-                                    ).copyWith(counterText: ''),
+                                      hint: '(5XX) XXX XX XX',
+                                    ),
                                   ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ],
+                        if (mode == 1)
+                          AdminFieldGroup(
+                            children: [
+                              AdminFieldRow(
+                                icon: Icons.phone_iphone_rounded,
+                                label: 'Cep Telefonu',
+                                child: TextField(
+                                  controller: phoneCtrl,
+                                  autofocus: true,
+                                  keyboardType: TextInputType.phone,
+                                  inputFormatters: [PhoneMaskFormatter()],
+                                  onChanged: (_) => setState(() {}),
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                  cursorColor: kAdminAccent,
+                                  decoration: adminInlineInputDecoration(
+                                    hint: '(5XX) XXX XX XX',
+                                  ),
+                                ),
+                              ),
+                              if (phoneOk)
+                                AdminFieldRow(
+                                  icon: found
+                                      ? Icons.verified_user_outlined
+                                      : Icons.person_outline_rounded,
+                                  label: found
+                                      ? 'Ad Soyad (kayıtlı)'
+                                      : 'Ad Soyad',
+                                  child: looking
+                                      ? Align(
+                                          alignment: Alignment.centerLeft,
+                                          child: SizedBox(
+                                            width: 18,
+                                            height: 18,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: kAdminAccent,
+                                            ),
+                                          ),
+                                        )
+                                      : TextField(
+                                          controller: nameCtrl,
+                                          readOnly: found,
+                                          autofocus: !found,
+                                          maxLength: 80,
+                                          textCapitalization:
+                                              TextCapitalization.words,
+                                          onChanged: (_) => setState(() {}),
+                                          style: TextStyle(
+                                            color: found
+                                                ? Colors.white70
+                                                : Colors.white,
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                          cursorColor: kAdminAccent,
+                                          decoration:
+                                              adminInlineInputDecoration(
+                                                hint: 'Örn. Ahmet Yılmaz',
+                                              ).copyWith(counterText: ''),
+                                        ),
+                                ),
+                            ],
                           ),
+                        const SizedBox(height: 22),
+                        AdminPrimaryButton(
+                          label: 'TAMAM',
+                          onPressed: !ready
+                              ? null
+                              : () => Navigator.pop(
+                                  ctx,
+                                  mode == 0
+                                      ? (
+                                          phone: pickedHasPhone ? '' : raw,
+                                          name:
+                                              (pickedPlayer!['full_name'] ?? '')
+                                                  .toString(),
+                                          playerId: pickedPlayer!['player_id']
+                                              .toString(),
+                                        )
+                                      : (
+                                          phone: raw,
+                                          name: nameCtrl.text.trim(),
+                                          playerId: null,
+                                        ),
+                                ),
+                        ),
                       ],
                     ),
-                    const SizedBox(height: 22),
-                    AdminPrimaryButton(
-                      label: 'TAMAM',
-                      onPressed: !ready
-                          ? null
-                          : () => Navigator.pop(ctx, (
-                              phone: raw,
-                              name: nameCtrl.text.trim(),
-                            )),
-                    ),
-                  ],
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+    _disposeControllersLater([phoneCtrl, nameCtrl]);
+    return result;
+  }
+
+  Widget _modeChip(String label, bool on, VoidCallback onTap) => Material(
+    color: on
+        ? kAdminAccent.withValues(alpha: 0.16)
+        : Colors.white.withValues(alpha: 0.04),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(10),
+      side: BorderSide(
+        color: on ? kAdminAccent : Colors.white.withValues(alpha: 0.12),
+      ),
+    ),
+    child: InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: on ? null : onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 9),
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: on ? Colors.white : Colors.white70,
+            fontSize: 13,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _rosterPickRow(
+    Map<String, dynamic> r, {
+    required bool selected,
+    required VoidCallback onTap,
+  }) {
+    final hasPhone = r['has_phone'] == true;
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: Colors.white.withValues(alpha: 0.07)),
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              selected
+                  ? Icons.radio_button_checked_rounded
+                  : Icons.radio_button_off_rounded,
+              size: 20,
+              color: selected ? kAdminAccent : Colors.white38,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                (r['full_name'] ?? '').toString(),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ),
-          );
-        },
+            Text(
+              hasPhone ? '•••• ${r['phone_tail']}' : 'telefon yok',
+              style: TextStyle(
+                color: hasPhone ? Colors.white54 : const Color(0xFFF59E0B),
+                fontSize: 12,
+              ),
+            ),
+          ],
+        ),
       ),
     );
-    _disposeControllersLater([phoneCtrl, nameCtrl]);
-    return result;
+  }
+
+  /// Sorumluyu atar; kadroda aynı adda farklı numaralı kayıt varsa "Bu kişi
+  /// mi?" sorulur. Pencere kapatılırsa kayıt yapılmaz (false).
+  Future<bool> _assignManager(
+    BuildContext ctx, {
+    required String teamId,
+    required String phone,
+    required String name,
+    String? playerId,
+  }) async {
+    final sb = Supabase.instance.client;
+    Future<Map> call({bool confirm = false, bool skip = false}) async =>
+        Map.from(
+          await sb.rpc(
+            'team_manager_assign',
+            params: {
+              'p_team_id': teamId,
+              'p_phone': phone.isEmpty ? null : phone,
+              'p_full_name': name.isEmpty ? null : name,
+              'p_player_id': playerId,
+              'p_confirm': confirm,
+              'p_skip_link': skip,
+            },
+          ) as Map,
+        );
+    var res = await call();
+    String? note;
+    if (res['status'] == 'confirm') {
+      if (!ctx.mounted) return false;
+      final yes = await showAdminDecisionDialog(
+        context: ctx,
+        title: 'Bu kişi mi?',
+        message:
+            'Kadroda ${res['player_name']} (•••• ${res['phone_tail']}) '
+            'kayıtlı. Takım sorumlusu bu futbolcu mu? Evet derseniz '
+            'futbolcunun numarası yeni numarayla değişir.',
+        confirmLabel: 'Evet, Bağla',
+        cancelLabel: 'Hayır',
+        destructive: false,
+        icon: Icons.link_rounded,
+      );
+      if (yes == null) return false;
+      res = yes ? await call(confirm: true) : await call(skip: true);
+      if (!yes) {
+        note = 'Kadroya bağlanmadı, yalnız takım sorumlusu olarak eklendi.';
+      }
+    }
+    if (note == null && playerId == null && res['player_name'] != null) {
+      note = 'Kadrodaki ${res['player_name']} ile eşleştirildi.';
+    }
+    if (note != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(note)));
+    }
+    return true;
   }
 
   Future<void> _openTeamFormSheet({
@@ -573,6 +820,7 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
         (existing?['logo_url'] ?? existing?['logoUrl'] ?? '').toString().trim();
     String managerPhone = (existing?['manager_phone'] ?? '').toString().trim();
     String managerName = (existing?['manager_name'] ?? '').toString().trim();
+    String? managerPlayerId;
     final initialManagerPhone = managerPhone;
     final initialManagerName = managerName;
     String? firstColor = (existing?['first_color'] ?? '').toString().trim();
@@ -687,16 +935,33 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
 
         // Sorumlu telefonla atanır; futbolcu eşleşmesi ve kayıtlı ad
         // veritabanında kurulur (set_team_manager).
-        if (managerPhone != initialManagerPhone ||
+        if (managerPlayerId != null ||
+            managerPhone != initialManagerPhone ||
             managerName != initialManagerName) {
-          await Supabase.instance.client.rpc(
-            'set_team_manager',
-            params: {
-              'p_team_id': savedTeamId,
-              'p_phone': managerPhone.isEmpty ? null : managerPhone,
-              'p_full_name': managerName.isEmpty ? null : managerName,
-            },
-          );
+          if (managerPhone.isEmpty && managerPlayerId == null) {
+            await Supabase.instance.client.rpc(
+              'set_team_manager',
+              params: {
+                'p_team_id': savedTeamId,
+                'p_phone': null,
+                'p_full_name': null,
+              },
+            );
+          } else {
+            // Kadrodaki kayıtla eşleşme (Kadrodan Seç ya da aynı ad).
+            if (!mounted) return;
+            final ok = await _assignManager(
+              context,
+              teamId: savedTeamId,
+              phone: managerPhone,
+              name: managerName,
+              playerId: managerPlayerId,
+            );
+            if (!ok) {
+              setSheetState(() => saving = false);
+              return;
+            }
+          }
         }
 
         if (isEdit &&
@@ -725,9 +990,8 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
         );
       } catch (e) {
         if (!mounted) return;
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
         if (sheetContext.mounted) setSheetState(() => saving = false);
       }
     }
@@ -746,11 +1010,13 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
               final picked = await _editManager(
                 phone: managerPhone,
                 name: managerName,
+                teamId: teamId,
               );
               if (picked == null) return;
               setSheetState(() {
                 managerPhone = picked.phone;
                 managerName = picked.name;
+                managerPlayerId = picked.playerId;
               });
             }
 
@@ -995,7 +1261,9 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
                                   value: managerName.isEmpty
                                       ? ''
                                       : managerPhone.isEmpty
-                                      ? managerName
+                                      ? (managerPlayerId != null
+                                            ? '$managerName · kadrodan'
+                                            : managerName)
                                       : '$managerName · '
                                             '${formatPhoneRaw10(managerPhone)}'
                                             '${existing?['manager_pending'] == true && managerPhone == initialManagerPhone ? ' · Hesap bekliyor' : ''}',
@@ -1004,6 +1272,7 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
                                   onClear: () => setSheetState(() {
                                     managerPhone = '';
                                     managerName = '';
+                                    managerPlayerId = null;
                                   }),
                                 ),
                                 if (isEdit)
@@ -1313,9 +1582,8 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
       matchCount = r[1].length;
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Kontrol edilemedi: $e')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Kontrol edilemedi: $e')));
       return;
     }
     if (!mounted) return;
@@ -1352,17 +1620,15 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
       );
       await _imageUploadService.deleteImageByUrl(logoUrl);
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Takım silindi.')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Takım silindi.')));
       setState(() {
         _teamsFuture = _fetchTeamsOnce();
       });
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     }
   }
 
@@ -1872,9 +2138,8 @@ class _EditTeamScreenState extends State<EditTeamScreen> {
       if (!mounted) return;
       Navigator.pop(context);
     } catch (e) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }

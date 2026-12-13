@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../../../core/utils/string_utils.dart';
 
 /// Maç saatindeki hava (match_weather; saatlik cron + match-weather edge
@@ -79,6 +80,40 @@ class MatchWeatherService {
       _fetch(matchId, n);
     }
     return n;
+  }
+
+  /// Birden çok maçın havası tek istekte (Ana Sayfa BUGÜN kartları); sonra
+  /// [of] bu maçlar için ayrı istek atmaz.
+  static Future<void> prefetch(Iterable<String> matchIds) async {
+    final ids = [
+      for (final id in matchIds)
+        if (_fetchedAt[id] == null ||
+            DateTime.now().difference(_fetchedAt[id]!) >
+                const Duration(minutes: 10))
+          id,
+    ];
+    if (ids.isEmpty) return;
+    final now = DateTime.now();
+    for (final id in ids) {
+      _fetchedAt[id] = now;
+      _notifiers.putIfAbsent(id, () => ValueNotifier(null));
+    }
+    try {
+      final rows = await Supabase.instance.client
+          .from('match_weather')
+          .select('*, pitches(geo_area)')
+          .inFilter('match_id', ids);
+      for (final r in rows) {
+        final id = (r['match_id'] ?? '').toString();
+        _notifiers[id]?.value = MatchWeather.fromMap(
+          Map<String, dynamic>.from(r),
+        );
+      }
+    } catch (_) {
+      for (final id in ids) {
+        _fetchedAt.remove(id);
+      }
+    }
   }
 
   static Future<void> _fetch(
@@ -628,4 +663,37 @@ class _MatchWeatherPanelState extends State<MatchWeatherPanel> {
       ),
     ),
   );
+}
+
+/// Ana Sayfa BUGÜN kartında saatin sağında sade hava: durum ikonu ve
+/// sıcaklık. Veri yoksa hiçbir şey çizmez.
+class MatchWeatherChip extends StatelessWidget {
+  final String matchId;
+  const MatchWeatherChip({super.key, required this.matchId});
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<MatchWeather?>(
+      valueListenable: MatchWeatherService.of(matchId),
+      builder: (context, w, _) {
+        if (w == null) return const SizedBox.shrink();
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            WeatherGlyph(code: w.code, isDay: w.isDay, size: 15),
+            const SizedBox(width: 3),
+            Text(
+              w.tempLabel,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
 }

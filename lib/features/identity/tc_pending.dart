@@ -83,7 +83,11 @@ class TcPendingRow extends StatelessWidget {
     required this.info,
     required this.enabled,
     this.onClear,
+    this.required = false,
   });
+
+  /// Sunucu ayarıyla zorunlu (player_add_required içinde 'tc').
+  final bool required;
 
   final TextEditingController controller;
   final TcPendingInfo? info;
@@ -112,7 +116,7 @@ class TcPendingRow extends StatelessWidget {
     final pending = i?.pending == true;
     return AdminFieldRow(
       icon: Icons.badge_outlined,
-      label: 'TC Kimlik No',
+      label: required ? 'TC Kimlik No *' : 'TC Kimlik No',
       trailing: pending && onClear != null
           ? TextButton(
               onPressed: enabled ? onClear : null,
@@ -142,6 +146,8 @@ class TcPendingRow extends StatelessWidget {
         decoration: adminInlineInputDecoration(
           hint: pending
               ? 'Girildi · değiştirmek için yeni TC'
+              : required
+              ? '11 hane'
               : '11 hane (isteğe bağlı)',
         ),
       ),
@@ -230,12 +236,6 @@ class TcPendingNote extends StatelessWidget {
                 ),
               ),
             ),
-          const Text(
-            'TC hiçbir yerde gösterilmez, admin dahil kimse göremez. Yalnız '
-            'futbolcu kimliğini okutunca eşleştirmek için geri çevrilemez '
-            'şekilde saklanır.',
-            style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.35),
-          ),
         ],
       ),
     );

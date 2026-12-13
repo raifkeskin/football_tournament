@@ -23,6 +23,7 @@ import '../../../core/services/app_session.dart';
 import '../../../core/services/photo_cutouts.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/web_safe_image.dart';
+import '../../match/widgets/match_weather.dart';
 import '../../match/models/match.dart';
 import '../../match/utils/match_clock.dart';
 import '../../match/services/supabase/supabase_match_service.dart';
@@ -52,6 +53,7 @@ import 'notif_invite_banner.dart';
 import '../../admin_panel/admin_panel_screen.dart';
 import '../../match/screens/esame_edit_screen.dart';
 import '../../match/widgets/attendance_card.dart';
+import 'my_todo.dart';
 import 'my_week_card.dart';
 import 'team_summary_home_card.dart';
 import '../../follows/follow_list_screen.dart';
@@ -1441,9 +1443,12 @@ class _HomeDashboardState extends State<HomeDashboard> {
                   UnassignedRefereesBanner(leagueId: widget.league.id),
                   UnscheduledMatchesBanner(leagueId: widget.league.id),
                 ],
-                if (session.playerId != null) const HomeIdentityCard(),
+                // Sana Özel "!" sekmesi açıksa kimlik ve sağlık beyanı orada.
+                if (session.playerId != null && !MyTodo.on(session))
+                  const HomeIdentityCard(),
                 if (session.playerId != null &&
-                    SeasonHealthCard.enabledFor(session))
+                    SeasonHealthCard.enabledFor(session) &&
+                    !MyTodo.on(session))
                   const SeasonHealthCard(),
                 const RefereeHomeCard(),
                 NotifInviteBanner(
@@ -3599,6 +3604,11 @@ class _HomeDashboardState extends State<HomeDashboard> {
   Widget _todayStrip(_DashData d) {
     final list = _todayMatches(d);
     if (list.isEmpty) return const SizedBox.shrink();
+    // Kartların havası tek istekte.
+    MatchWeatherService.prefetch([
+      for (final m in list)
+        if (m.status != MatchStatus.finished) m.id,
+    ]);
     // Yalnız başlama saatine göre.
     list.sort((a, b) => _kickoff(a)!.compareTo(_kickoff(b)!));
     // Başlık (BUGÜN · N MAÇ / Fikstür) yok: kartlar bandın altında, alttaki
@@ -3771,7 +3781,16 @@ class _HomeDashboardState extends State<HomeDashboard> {
                   ),
                 )
               : body(
-                  status,
+                  // Başlamamış maçta saatin sağında hava durumu.
+                  finished
+                      ? status
+                      : Row(
+                          children: [
+                            status,
+                            const Spacer(),
+                            MatchWeatherChip(matchId: m.id),
+                          ],
+                        ),
                   lines(
                     finished ? m.homeScore : null,
                     finished ? m.awayScore : null,
@@ -3828,9 +3847,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     String? fallback,
   }) {
     final below =
-        minute ??
-        (lm.status == MatchStatus.halftime ? 'İY' : null) ??
-        fallback;
+        minute ?? (lm.status == MatchStatus.halftime ? 'İY' : null) ?? fallback;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -3915,10 +3932,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
       center = Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            '${m.homeScore} – ${m.awayScore}',
-            style: _condensed(size: 20),
-          ),
+          Text('${m.homeScore} – ${m.awayScore}', style: _condensed(size: 20)),
           Text(
             'BİTTİ',
             style: _barlow(

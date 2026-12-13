@@ -28,6 +28,8 @@ SLATE = (148, 163, 184, 255)
 INK = (12, 18, 32, 255)
 GREEN = (52, 211, 153, 255)
 GOAL_COLOR = '#22C55E'
+RED = (239, 68, 68, 255)   # kendi kalesine gol: kırmızı top + etiket
+OG_LABEL = 'KENDİ KALESİNE'
 WIDE_FULL_SEC = 6  # yatayda dekupe + bant bu kadar görünür, sonra söner
 # 3D ikonlar (dikey bant): gol = hız izli top, önemli an türleri adıyla
 # (glove, post, miss, redcard, penalty, star). Üretici: icons3d/make_icons.py (+ make_ball.py; gol topu = ball_b → goal.png)
@@ -55,7 +57,7 @@ with x as (
    where e.event_type = 'goal' and e.match_id = (select match_id from x limit 1)
 )
 select json_build_object(
-  'kind', x.kind, 'id', x.id, 'match_id', x.match_id, 'video_id', x.video_id, 'start', x.start,
+  'kind', x.kind, 'id', x.id, 'og', x.og, 'match_id', x.match_id, 'video_id', x.video_id, 'start', x.start,
   'minute', x.minute, 'added', x.added, 'week', m.week, 'date', m.match_date, 'league_id', m.league_id,
   'league', l.name, 'league_logo', l.logo_url,
   'home', th.name, 'away', ta.name, 'home_logo', th.logo_url, 'away_logo', ta.logo_url,
@@ -220,6 +222,29 @@ def icon(name, color, size):
     return im.resize((size, size), Image.LANCZOS)
 
 
+def ball_image(og=False):
+    """Gol topu (3D); kendi kalesine golde beyaz yüzeyler kırmızı."""
+    im = Image.open(BALL).convert('RGBA')
+    if not og:
+        return im
+    r, g, b, a = im.split()
+    tint = Image.merge('RGB', (r, g, b))
+    tint = ImageChops.multiply(tint, Image.new('RGB', im.size, RED[:3]))
+    out = tint.convert('RGBA')
+    out.putalpha(a)
+    return out
+
+
+def _og_tag(d, x, y, size, height):
+    """Kırmızı 'KENDİ KALESİNE' etiketi; genişliğini döndürür."""
+    tf = XB(size)
+    tw = d.textlength(OG_LABEL, font=tf)
+    d.rounded_rectangle((x, y, x + tw + 28, y + height), 9, fill=RED)
+    asc, desc = tf.getmetrics()
+    d.text((x + 14, y + (height - (asc + desc)) // 2 + 1), OG_LABEL, font=tf, fill=WHITE)
+    return tw + 28
+
+
 def kind_info(c):
     """(etiket, renk, ikon) — gol ya da önemli an türü."""
     if c.get('kind') == 'moment':
@@ -321,8 +346,9 @@ def _watermark(im, d, bottom, cx=W / 2):
     d.text((gx + 92, cy - 26), tt, font=fw, fill=(255, 255, 255, 235))
 
 
-def _tag_row(label, col, icon_name, height, size, pad=(24, 30)):
-    """Renkli etiket şeridi (ikon + yazı) ayrı katman olarak."""
+def _tag_row(label, col, icon_name, height, size, pad=(24, 30), img=None):
+    """Renkli etiket şeridi (ikon + yazı) ayrı katman olarak; img verilirse
+    ikon yerine o resim (ör. kırmızı top)."""
     fg = ink_on(col)
     fo = XBI(size)
     tmp = ImageDraw.Draw(Image.new('RGBA', (1, 1)))
@@ -332,7 +358,12 @@ def _tag_row(label, col, icon_name, height, size, pad=(24, 30)):
     lay = Image.new('RGBA', (w, height), (0, 0, 0, 0))
     ld = ImageDraw.Draw(lay)
     ld.rectangle((0, 0, w, height), fill=col)
-    lay.alpha_composite(icon(icon_name, fg, isz), (pad[0], (height - isz) // 2))
+    if img is not None:
+        bi = img.resize((round(img.width * isz / img.height), isz), Image.LANCZOS)
+        bi = bi.crop((bi.width - isz, 0, bi.width, isz)) if bi.width > isz else bi
+        lay.alpha_composite(bi, (pad[0], (height - isz) // 2))
+    else:
+        lay.alpha_composite(icon(icon_name, fg, isz), (pad[0], (height - isz) // 2))
     asc, desc = fo.getmetrics()
     ld.text((pad[0] + isz + 16, (height - (asc + desc)) // 2 + 2), label, font=fo, fill=fg)
     return lay
@@ -380,7 +411,7 @@ def story(c, out, logos, cut, zoom=1.0):
     lx = 470
     p3d = BALL if goal else os.path.join(ICONS3D, f'{icn}.png')
     if p3d and os.path.exists(p3d):
-        bi = Image.open(p3d).convert('RGBA')
+        bi = ball_image(c.get('og')) if goal else Image.open(p3d).convert('RGBA')
         bh = 100
         bi = bi.resize((round(bi.width * bh / bi.height), bh), Image.LANCZOS)
         lay.alpha_composite(bi, (lx + 96 - bi.width, 150 - bh // 2))
@@ -420,7 +451,10 @@ def story(c, out, logos, cut, zoom=1.0):
     d.text((x + mw + 2, y + 6), name, font=nf, fill=(0, 0, 0, 140))
     d.text((x + mw, y + 4), name, font=nf, fill=WHITE)
     y = 1542
-    if c.get('assist'):
+    if goal and c.get('og'):
+        _og_tag(d, x, y + 2, 32, 46)
+        y += 58
+    elif c.get('assist'):
         tf, af = XB(28), XB(38)
         tag = 'ASİST'
         tw = d.textlength(tag, font=tf)
@@ -510,10 +544,11 @@ def wide(c, base_out, full_out, logos, cut):
     # Sol üstte turnuva yazılmaz: yayıncıların skor tabelası çoğunlukla orada.
     label, col, icn = kind_info(c)
     _face(im, cut, logos.get('team'), col, (30, 730, 320, 1060), (175, 912), 118, 150)
-    has_assist = bool(c.get('assist'))
+    og = c.get('kind') != 'moment' and bool(c.get('og'))
+    has_assist = bool(c.get('assist')) and not og
     x = 350
-    ty = 812 if has_assist else 846
-    tag = _tag_row(label, col, icn, 96, 56)
+    ty = 812 if has_assist or og else 846
+    tag = _tag_row(label, col, icn, 96, 56, img=ball_image(True) if og else None)
     # eğik etiket (sola yatık paralelkenar)
     off = int(96 * math.tan(math.radians(8)))
     sk = Image.new('RGBA', (tag.width + off, tag.height), (0, 0, 0, 0))
@@ -545,4 +580,6 @@ def wide(c, base_out, full_out, logos, cut):
         af = XB(36)
         d.text((x + tw + 40 + 2, ay + 2), an, font=af, fill=(0, 0, 0, 160))
         d.text((x + tw + 40, ay), an, font=af, fill=(226, 232, 240, 255))
+    elif og:
+        _og_tag(d, x, ny + 90, 30, 44)
     im.save(full_out)

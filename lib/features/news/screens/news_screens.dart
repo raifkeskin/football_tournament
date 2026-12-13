@@ -1,6 +1,10 @@
 import '../../videos/video_sections.dart';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:image_picker/image_picker.dart';
+import '../../../core/services/image_upload_service.dart';
+import '../../../core/widgets/picked_image.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -790,6 +794,85 @@ class _Empty extends StatelessWidget {
 
 /// Haberin uzun hâli: üstte fotoğraf (ya da takım renkli zemin), altında
 /// bantla yapıştırılmış gazete küpürü; altta Maç Detayı, beğen, paylaş.
+/// Otomatik haberin düzenleme sonucu ('' = otomatiğe dönüldü;
+/// [photos] null = fotoğraflar değişmedi).
+typedef AutoNewsEdit = ({
+  String headline,
+  String article,
+  List<String>? photos,
+});
+
+/// Otomatik haberi düzenler: manşet ve metin; maç sonu haberinde
+/// fotoğraflar da (en fazla 5, telefondan eklenir / çıkarılır). Kaydedilirse
+/// yeni değerler döner. Haber detayı ve Haber Yönetimi kullanır.
+Future<AutoNewsEdit?> editAutoNews(
+  BuildContext context,
+  NewsItem n, {
+  NewsArticle? current,
+  bool? custom,
+  List<String>? photos,
+}) async {
+  final article = current ?? NewsArticle.of(n);
+  if (article == null) return null;
+  final messenger = ScaffoldMessenger.of(context);
+  final withPhotos = n.autoKind == 'match_result';
+  final result = await showModalBottomSheet<_HeadlineResult>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: _card,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
+    builder: (_) => _HeadlineSheet(
+      current: article.headline,
+      currentBody: article.paragraphs.join('\n\n'),
+      autoBody: NewsArticle.autoBody(n),
+      suggestions: NewsArticle.suggestions(n),
+      custom:
+          custom ??
+          ((n.headline ?? '').isNotEmpty || (n.article ?? '').isNotEmpty),
+      photos: withPhotos ? (photos ?? n.imageUrls) : null,
+    ),
+  );
+  if (result == null) return null;
+  try {
+    List<String>? urls;
+    final picked = result.photos;
+    if (picked != null) {
+      urls = <String>[];
+      for (final p in picked) {
+        if (p is String) {
+          urls.add(p);
+          continue;
+        }
+        final url = await SupabaseImageUploadService().uploadImage(
+          p as XFile,
+          folder: MediaFolder.news,
+        );
+        if (url == null) {
+          throw Exception('Fotoğraf yüklenemedi, tekrar deneyin.');
+        }
+        urls.add(url);
+      }
+    }
+    await ServiceLocator.leagueService.setNewsHeadline(
+      newsId: n.id,
+      headline: result.headline,
+      article: result.article,
+      imageUrls: urls,
+    );
+    messenger.showSnackBar(const SnackBar(content: Text('Haber kaydedildi.')));
+    return (
+      headline: result.headline.trim(),
+      article: result.article.trim(),
+      photos: urls,
+    );
+  } catch (e) {
+    messenger.showSnackBar(SnackBar(content: Text('Haber kaydedilemedi: $e')));
+    return null;
+  }
+}
+
 class NewsDetailScreen extends StatefulWidget {
   const NewsDetailScreen({super.key, required this.item});
 
@@ -808,6 +891,9 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
   /// Bu ekranda kaydedilen manşet ve metin ('' = otomatiğe dönüldü).
   String? _headline;
   String? _article;
+
+  /// Bu ekranda kaydedilen fotoğraflar (maç sonu haberi).
+  List<String>? _urls;
 
   /// Instagram yüklü mü (Android / iOS).
   late final Future<bool> _ig = InstagramShare.isAvailable();
@@ -961,45 +1047,24 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
 
   Future<void> _editHeadline(NewsArticle current) async {
     final n = widget.item;
-    final result = await showModalBottomSheet<(String, String)>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: _card,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (_) => _HeadlineSheet(
-        current: current.headline,
-        currentBody: current.paragraphs.join('\n\n'),
-        autoBody: NewsArticle.autoBody(n),
-        suggestions: NewsArticle.suggestions(n),
-        custom:
-            (_headline ?? n.headline ?? '').isNotEmpty ||
-            (_article ?? n.article ?? '').isNotEmpty,
-      ),
+    final r = await editAutoNews(
+      context,
+      n,
+      current: current,
+      custom:
+          (_headline ?? n.headline ?? '').isNotEmpty ||
+          (_article ?? n.article ?? '').isNotEmpty,
+      photos: _urls ?? n.imageUrls,
     );
-    if (result == null || !mounted) return;
-    final (headline, article) = result;
-    try {
-      await ServiceLocator.leagueService.setNewsHeadline(
-        newsId: n.id,
-        headline: headline,
-        article: article,
-      );
-      if (!mounted) return;
-      setState(() {
-        _headline = headline.trim();
-        _article = article.trim();
-      });
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Haber kaydedildi.')));
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Haber kaydedilemedi: $e')));
-    }
+    if (r == null || !mounted) return;
+    setState(() {
+      _headline = r.headline;
+      _article = r.article;
+      if (r.photos != null) {
+        _urls = r.photos;
+        _page = 0;
+      }
+    });
   }
 
   Future<void> _toggleLike() async {
@@ -1117,7 +1182,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
   }
 
   Widget _hero(NewsItem n, double top) {
-    final urls = n.imageUrls;
+    final urls = _urls ?? n.imageUrls;
     // Hafta özeti: Instagram gönderisindeki sayfalar (sonuçlar + her maç).
     if (weekPagesOn(context, n)) {
       final w = MediaQuery.sizeOf(context).width;
@@ -1909,6 +1974,12 @@ class _TornClipper extends CustomClipper<Path> {
 
 /// Haberi düzenleme: manşet (hazır önerilerle) ve metin; otomatiğe dönüş.
 /// (manşet, metin) döndürür; '' = kurallarla yazılan.
+typedef _HeadlineResult = ({
+  String headline,
+  String article,
+  List<Object>? photos,
+});
+
 class _HeadlineSheet extends StatefulWidget {
   const _HeadlineSheet({
     required this.current,
@@ -1916,10 +1987,14 @@ class _HeadlineSheet extends StatefulWidget {
     required this.autoBody,
     required this.suggestions,
     required this.custom,
+    this.photos,
   });
 
   final String current;
   final String currentBody;
+
+  /// Maç sonu haberi: mevcut fotoğraflar (null = fotoğraf düzenlenmez).
+  final List<String>? photos;
   final String autoBody;
   final List<String> suggestions;
 
@@ -1933,6 +2008,132 @@ class _HeadlineSheet extends StatefulWidget {
 class _HeadlineSheetState extends State<_HeadlineSheet> {
   late final _ctrl = TextEditingController(text: _plain(widget.current));
   late final _body = TextEditingController(text: _plain(widget.currentBody));
+
+  /// Fotoğraflar: kayıtlı adres (String) ya da yeni seçilen dosya (XFile).
+  late final List<Object> _photos = [...?widget.photos];
+  bool _photosChanged = false;
+  static const _maxPhotos = 5;
+
+  Future<void> _pickPhotos() async {
+    final room = _maxPhotos - _photos.length;
+    if (room <= 0) return;
+    final files = await ImagePicker().pickMultiImage(
+      maxWidth: 1600,
+      maxHeight: 1600,
+      imageQuality: 82,
+      limit: room > 1 ? room : null,
+    );
+    if (files.isEmpty || !mounted) return;
+    setState(() {
+      _photos.addAll(files.take(room));
+      _photosChanged = true;
+    });
+  }
+
+  Widget _photoStrip(Color accent) {
+    Widget thumb(Object p, int i) {
+      final Widget image = p is String
+          ? WebSafeImage(url: p, fit: BoxFit.cover)
+          : (kIsWeb
+                ? Image.network((p as XFile).path, fit: BoxFit.cover)
+                : Image(
+                    image: pickedImageProvider(p as XFile),
+                    fit: BoxFit.cover,
+                  ));
+      return Stack(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: SizedBox(width: 92, height: 92, child: image),
+          ),
+          if (i == 0)
+            Positioned(
+              left: 4,
+              bottom: 4,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: accent,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  'KAPAK',
+                  style: TextStyle(
+                    color: kAdminOnAccent,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
+          Positioned(
+            right: 4,
+            top: 4,
+            child: Material(
+              color: _bg.withValues(alpha: 0.85),
+              shape: const CircleBorder(),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () => setState(() {
+                  _photos.removeAt(i);
+                  _photosChanged = true;
+                }),
+                child: const SizedBox(
+                  width: 28,
+                  height: 28,
+                  child: Icon(
+                    Icons.close_rounded,
+                    size: 16,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
+    return SizedBox(
+      height: 92,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          for (var i = 0; i < _photos.length; i++) ...[
+            thumb(_photos[i], i),
+            const SizedBox(width: 8),
+          ],
+          if (_photos.length < _maxPhotos)
+            InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: _pickPhotos,
+              child: Container(
+                width: 92,
+                height: 92,
+                decoration: BoxDecoration(
+                  color: _bg,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.12),
+                  ),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.add_a_photo_outlined, color: accent),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Fotoğraf Ekle',
+                      style: TextStyle(color: _soft, fontSize: 11),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 
   /// Satır kırılmasın diye eklenen görünmez işaretler alanda görünmez.
   static String _plain(String s) =>
@@ -2036,12 +2237,21 @@ class _HeadlineSheetState extends State<_HeadlineSheet> {
                   ),
                   decoration: _field,
                 ),
+                if (widget.photos != null) ...[
+                  const SizedBox(height: 12),
+                  _label('FOTOĞRAFLAR · en fazla $_maxPhotos, ilki kapak'),
+                  _photoStrip(accent),
+                ],
                 const SizedBox(height: 12),
                 Row(
                   children: [
                     if (widget.custom)
                       TextButton(
-                        onPressed: () => Navigator.of(context).pop(('', '')),
+                        onPressed: () => Navigator.of(context).pop((
+                          headline: '',
+                          article: '',
+                          photos: _photosChanged ? _photos : null,
+                        )),
                         child: const Text(
                           'Otomatiğe dön',
                           style: TextStyle(color: _muted),
@@ -2057,9 +2267,11 @@ class _HeadlineSheetState extends State<_HeadlineSheet> {
                         final t = _ctrl.text.trim();
                         final b = _body.text.trim();
                         // Otomatikle aynıysa elle yazılmış sayılmaz.
-                        Navigator.of(
-                          context,
-                        ).pop((t == auto ? '' : t, b == autoBody ? '' : b));
+                        Navigator.of(context).pop((
+                          headline: t == auto ? '' : t,
+                          article: b == autoBody ? '' : b,
+                          photos: _photosChanged ? _photos : null,
+                        ));
                       },
                       child: const Text('Kaydet'),
                     ),
@@ -2128,6 +2340,7 @@ class _NewsStoryScreenState extends State<_NewsStoryScreen> {
             files: [
               XFile.fromData(bytes, mimeType: 'image/png', name: 'haber.png'),
             ],
+            fileNameOverrides: const ['haber.png'],
             text: '${widget.article.headline}\n${newsLink(n)}',
           ),
         );
