@@ -22,6 +22,7 @@ import '../../identity/verified_badge.dart';
 import '../widgets/squad_popups.dart';
 import '../transfers/transfer_service.dart';
 import '../transfers/transfer_sheet.dart';
+import 'team_squad_screen.dart' show openPlayerAddPage;
 
 /// "Kadroya Futbolcu Ekle" kısayolu kimde görünür: admin her zaman; takım
 /// sorumlusu anahtar açıksa ya da deneme listesindeyse.
@@ -168,6 +169,42 @@ class RosterAddFlow {
     );
   }
 
+  /// Menüdeki tek "Futbolcu Ekle": yetkilinin takımları yüklenir, ekran
+  /// takıma bağlı olmadan açılır. Takım yoksa doğrudan yeni futbolcu formu.
+  static Future<void> startUnified(BuildContext context) async {
+    List<RosterAddTarget> targets;
+    try {
+      final r = await Supabase.instance.client.rpc('player_add_targets');
+      targets = [
+        for (final m in (r as List? ?? const []))
+          RosterAddTarget.fromMap(Map<String, dynamic>.from(m as Map)),
+      ];
+    } catch (e) {
+      if (!context.mounted) return;
+      await showAdminInfoDialog(
+        context: context,
+        title: 'Takımlar yüklenemedi',
+        message: 'Bağlantıyı kontrol edip tekrar deneyin.',
+      );
+      return;
+    }
+    if (!context.mounted) return;
+    if (targets.isEmpty) {
+      await openPlayerAddPage(context);
+      return;
+    }
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: 'PlayerAddScreen'),
+        builder: (_) => RosterAddScreen(
+          targets: targets,
+          initial: targets.first,
+          unified: true,
+        ),
+      ),
+    );
+  }
+
   /// Birden çok turnuva varsa önce turnuva, sonra o turnuvanın takımları
   /// seçilir (uzun tek listede takım aranmaz).
   static Future<RosterAddTarget?> pickTarget(
@@ -176,6 +213,7 @@ class RosterAddFlow {
     RosterAddTarget? current, {
     String? seasonSubtitle,
     bool forcePickTeam = false,
+    String? teamTitle,
   }) async {
     final bySeason = <String, List<RosterAddTarget>>{};
     for (final t in targets) {
@@ -193,7 +231,7 @@ class RosterAddFlow {
       list = bySeason[sid]!;
       if (list.length == 1 && !forcePickTeam) return list.first;
     }
-    return _pickTeam(context, list, current);
+    return _pickTeam(context, list, current, title: teamTitle);
   }
 
   static Future<String?> _pickSeason(
@@ -237,8 +275,9 @@ class RosterAddFlow {
   static Future<RosterAddTarget?> _pickTeam(
     BuildContext context,
     List<RosterAddTarget> targets,
-    RosterAddTarget? current,
-  ) => showAdminPopup<RosterAddTarget>(
+    RosterAddTarget? current, {
+    String? title,
+  }) => showAdminPopup<RosterAddTarget>(
     context: context,
     builder: (ctx) => Column(
       mainAxisSize: MainAxisSize.min,
@@ -246,7 +285,7 @@ class RosterAddFlow {
       children: [
         AdminDialogHeader(
           icon: Icons.group_add_rounded,
-          title: 'Hangi kadroya ekleyeceksin?',
+          title: title ?? 'Hangi kadroya ekleyeceksin?',
           subtitle: targets.first.tournamentLabel,
         ),
         Flexible(
@@ -458,10 +497,15 @@ class RosterAddScreen extends StatefulWidget {
     super.key,
     required this.targets,
     required this.initial,
+    this.unified = false,
   });
 
   final List<RosterAddTarget> targets;
   final RosterAddTarget initial;
+
+  /// Menüdeki tek "Futbolcu Ekle" (admin, kurucu, bölge sorumlusu): ekran
+  /// takıma bağlı değil; takım Takıma Ekle / Transfer'e basınca sorulur.
+  final bool unified;
 
   @override
   State<RosterAddScreen> createState() => _RosterAddScreenState();
@@ -544,14 +588,14 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
       photoUrl: photo,
       from: from,
       to: _toTeam,
-      direct: _transferDirect || _isAdmin,
+      direct: _transferDirect || _direct,
     );
     if (publish == null || !mounted) return;
     final jersey = await _askJersey(name);
     if (jersey == null || !mounted) return;
     final number = int.tryParse(jersey);
     try {
-      if (_transferDirect || _isAdmin) {
+      if (_transferDirect || _direct) {
         await TransferService.transfer(
           seasonId: _target.seasonId,
           playerId: playerId,
@@ -576,7 +620,7 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
       if (!mounted) return;
       setState(() {
         _sent.add(playerId);
-        if (_transferDirect || _isAdmin) {
+        if (_transferDirect || _direct) {
           _transferRows = [
             for (final c in _transferRows)
               if (c.id != playerId) c,
@@ -586,7 +630,7 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            _transferDirect || _isAdmin
+            _transferDirect || _direct
                 ? '$name transfer edildi${publish ? '; haber yayınlandı' : ''}.'
                 : '$name için transfer talebi gönderildi. Bölge sorumlusu '
                       'onaylayınca kadroya geçer.',
@@ -630,11 +674,22 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
 
   bool get _isAdmin => AppSession.of(context).value.isAdmin;
 
+  /// Talep yerine doğrudan ekleme / transfer: admin; tek ekranda yalnız
+  /// yetkilinin kendi takımları hedef olduğundan yetkili de.
+  bool get _direct => _isAdmin || widget.unified;
+
   Future<Map<String, dynamic>> _call(
     Map<String, String> f, {
     int offset = 0,
     int limit = _pageSize,
   }) async {
+    if (widget.unified) {
+      final r = await _sb.rpc(
+        'player_add_list',
+        params: {'p_q': _q, 'p_offset': offset, 'p_limit': limit},
+      );
+      return Map<String, dynamic>.from(r as Map);
+    }
     final pos = f['position'] ?? 'all';
     final r = await _sb.rpc(
       'roster_add_candidates',
@@ -664,8 +719,12 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
       _error = null;
     });
     try {
-      _basket = await BasketballService.isBasketballSeason(_target.seasonId);
-      unawaited(_loadTransfers(id));
+      // Tek ekranda liste birden çok sezondan: basketbol mevkisi ve
+      // transfer bölümü yok (satırdaki Transfer düğmesi).
+      _basket = widget.unified
+          ? false
+          : await BasketballService.isBasketballSeason(_target.seasonId);
+      if (!widget.unified) unawaited(_loadTransfers(id));
       final r = await _call(_filter);
       final rows = _rowsOf(r);
       final bpos = _basket ? await _basketPos(rows) : const <String, String>{};
@@ -973,7 +1032,7 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
     if (jersey == null || !mounted) return;
     final number = int.tryParse(jersey);
     try {
-      if (_isAdmin) {
+      if (_direct) {
         // Bu sezon kadrodan çıkarılmış (pasif) kaydı varsa o canlanır.
         final old = await _sb
             .from('season_team_players')
@@ -1015,8 +1074,8 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            _isAdmin
-                ? '$name kadroya eklendi.'
+            _direct
+                ? '$name ${_target.teamName} kadrosuna eklendi.'
                 : '$name için talep gönderildi. Turnuva sorumlusu '
                       'onaylayınca kadroda görünür.',
           ),
@@ -1082,6 +1141,7 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.unified) return _unifiedBuild();
     final multi = widget.targets.length > 1;
     final topActions = <Widget>[
       if (!_searchOpen)
@@ -1311,6 +1371,9 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
                   ? '"$_q" ile eşleşen futbolcu yok.'
                   : 'Bu filtreye uyan futbolcu yok.')
             : null);
+    if (widget.unified && _error == null && message != null && _q.isNotEmpty) {
+      return _notFound();
+    }
     return RefreshIndicator(
       color: kAdminAccent,
       onRefresh: _reload,
@@ -1330,7 +1393,10 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
           : ListView.separated(
               controller: _scroll,
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.only(bottom: kAppListBottomPad),
+              // Tek ekranda alttaki düğmeler son satırı örtmesin.
+              padding: EdgeInsets.only(
+                bottom: widget.unified ? 96 : kAppListBottomPad,
+              ),
               itemCount:
                   head.length + _rows.length + (_rows.length < _total ? 1 : 0),
               separatorBuilder: (_, _) => const SizedBox.shrink(),
@@ -1364,7 +1430,10 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
     final pos = _basket
         ? (_bpos[id] ?? '')
         : (p['main_position'] ?? '').toString().trim();
-    final other = (p['other_league'] ?? '').toString().trim();
+    final team = (p['team_name'] ?? '').toString().trim();
+    final other = team.isNotEmpty
+        ? team
+        : (p['other_league'] ?? '').toString().trim();
     final sent = _sent.contains(id);
     final sub = [if (age != null) '$age yaş', if (pos.isNotEmpty) pos];
     final tagColor = other.isEmpty ? kAdminAccent : const Color(0xFFFCD34D);
@@ -1475,13 +1544,256 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    onPressed: () => _add(p),
-                    child: const Text(
-                      'Ekle',
-                      style: TextStyle(fontWeight: FontWeight.w800),
+                    onPressed: () => widget.unified ? _unifiedAction(p) : _add(p),
+                    child: Text(
+                      !widget.unified
+                          ? 'Ekle'
+                          : team.isNotEmpty
+                          ? 'Transfer'
+                          : 'Takıma Ekle',
+                      style: const TextStyle(fontWeight: FontWeight.w800),
                     ),
                   ),
           ),
+        ],
+      ),
+    );
+  }
+
+  // ---- Tek ekran (Futbolcu Ekle) ----------------------------------------
+
+  /// Satır düğmesi: boştaysa Takıma Ekle (yetkilinin tüm takımları), bu
+  /// turnuvalardan birinde takımı varsa Transfer (aynı sezonun diğer
+  /// takımları). Takım burada sorulur.
+  Future<void> _unifiedAction(Map<String, dynamic> p) async {
+    final id = '${p['id']}';
+    final name = '${p['name'] ?? ''} ${p['surname'] ?? ''}'.trim();
+    final teamId = (p['team_id'] ?? '').toString();
+    if (teamId.isEmpty) {
+      final t = await RosterAddFlow.pickTarget(
+        context,
+        widget.targets,
+        null,
+        seasonSubtitle: '$name hangi turnuvaya eklenecek?',
+        forcePickTeam: true,
+        teamTitle: '$name hangi takıma?',
+      );
+      if (t == null || !mounted) return;
+      setState(() => _target = t);
+      await _add(p);
+    } else {
+      final seasonId = (p['season_id'] ?? '').toString();
+      final options = [
+        for (final t in widget.targets)
+          if (t.seasonId == seasonId && t.teamId != teamId) t,
+      ];
+      if (options.isEmpty) {
+        await showAdminInfoDialog(
+          context: context,
+          title: 'Transfer edilecek takım yok',
+          message:
+              'Bu turnuvada yetkili olduğun başka takım yok. $name şu an '
+              '${p['team_name'] ?? 'bir takımın'} kadrosunda.',
+        );
+        return;
+      }
+      final t = await RosterAddFlow.pickTarget(
+        context,
+        options,
+        null,
+        forcePickTeam: true,
+        teamTitle: '$name hangi takıma?',
+      );
+      if (t == null || !mounted) return;
+      setState(() => _target = t);
+      await _transfer(
+        playerId: id,
+        name: name,
+        photo: (p['photo_url'] ?? '').toString(),
+        from: TransferTeam(
+          id: teamId,
+          name: '${p['team_name'] ?? 'Başka takım'}',
+          logo: '${p['team_logo'] ?? ''}',
+          color: p['team_color'] as String?,
+        ),
+      );
+    }
+    // Başarılıysa satırdaki takım değişti: liste tazelenir.
+    if (mounted && _sent.contains(id)) {
+      _sent.clear();
+      _reload();
+    }
+  }
+
+  /// Kimlik Okut: önce hangi takıma eklenecek.
+  Future<void> _unifiedIdentity() async {
+    final t = await RosterAddFlow.pickTarget(
+      context,
+      widget.targets,
+      null,
+      seasonSubtitle: 'Yeni futbolcu hangi turnuvaya eklenecek?',
+      forcePickTeam: true,
+      teamTitle: 'Yeni futbolcu hangi takıma?',
+    );
+    if (t == null || !mounted) return;
+    setState(() => _target = t);
+    await _addWithIdentity();
+  }
+
+  Future<void> _newPlayer() async {
+    await openPlayerAddPage(context);
+    if (mounted) _reload();
+  }
+
+  void _openSearch() {
+    setState(() => _searchOpen = true);
+    revealSearchField(_searchFocus);
+  }
+
+  void _closeSearch() {
+    _searchController.clear();
+    _searchFocus.unfocus();
+    setState(() => _searchOpen = false);
+    if (_q.isNotEmpty) {
+      _q = '';
+      _reload();
+    }
+  }
+
+  Widget _notFound() => ListView(
+    padding: const EdgeInsets.fromLTRB(24, 60, 24, 24),
+    children: [
+      const Icon(Icons.person_search_rounded, color: Colors.white38, size: 44),
+      const SizedBox(height: 12),
+      Text(
+        '"$_q" bulunamadı',
+        textAlign: TextAlign.center,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 16,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+      const SizedBox(height: 6),
+      const Text(
+        'Başka yazımla arayın ya da futbolcuyu yeni açın.',
+        textAlign: TextAlign.center,
+        style: TextStyle(color: Colors.white54),
+      ),
+      const SizedBox(height: 20),
+      AdminPrimaryButton(
+        label: 'Yeni Futbolcu Aç',
+        icon: Icons.person_add_alt_1_rounded,
+        onPressed: _newPlayer,
+      ),
+      if (!kIsWeb) ...[
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: const Color(0xFFFBBF24),
+            side: const BorderSide(color: Color(0xFFFBBF24)),
+            minimumSize: const Size.fromHeight(50),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+          onPressed: _unifiedIdentity,
+          icon: const Icon(Icons.badge_outlined),
+          label: const Text(
+            'Kimlik Okut',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
+        ),
+      ],
+    ],
+  );
+
+  Widget _unifiedBuild() {
+    return AdminPageScaffold(
+      title: 'Futbolcu Ekle',
+      body: Stack(
+        children: [
+          Column(
+            children: [
+              if (_searchOpen)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
+                  child: TextField(
+                    controller: _searchController,
+                    focusNode: _searchFocus,
+                    textInputAction: TextInputAction.search,
+                    style: const TextStyle(color: Colors.white),
+                    cursorColor: kAdminAccent,
+                    decoration:
+                        adminInputDecoration(
+                          hint: 'İsimle ara',
+                          icon: Icons.search_rounded,
+                        ).copyWith(
+                          suffixIcon: IconButton(
+                            tooltip: 'Aramayı kapat',
+                            icon: const Icon(
+                              Icons.close_rounded,
+                              color: Colors.white54,
+                            ),
+                            onPressed: _closeSearch,
+                          ),
+                        ),
+                    onChanged: _onSearch,
+                  ),
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    kAppListSidePad,
+                    12,
+                    16,
+                    6,
+                  ),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'FUTBOLCULAR${_loading && _rows.isEmpty ? '' : ' · $_total'}',
+                      style: const TextStyle(
+                        color: Colors.white54,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.8,
+                      ),
+                    ),
+                  ),
+                ),
+              Expanded(child: _list()),
+            ],
+          ),
+          if (!(_searchOpen && _rows.isEmpty && _q.isNotEmpty))
+            Positioned(
+              left: 14,
+              bottom: 14 + MediaQuery.paddingOf(context).bottom,
+              child: FloatingActionButton.extended(
+                heroTag: 'player_add_new',
+                backgroundColor: kAdminAccent,
+                foregroundColor: kAdminOnAccent,
+                onPressed: _newPlayer,
+                icon: const Icon(Icons.person_add_alt_1_rounded),
+                label: const Text(
+                  'Yeni Futbolcu',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+          if (!_searchOpen)
+            Positioned(
+              right: 14,
+              bottom: 14 + MediaQuery.paddingOf(context).bottom,
+              child: FloatingActionButton(
+                heroTag: 'player_add_search',
+                tooltip: 'Futbolcu ara',
+                backgroundColor: const Color(0xFF1E293B),
+                foregroundColor: Colors.white,
+                onPressed: _openSearch,
+                child: const Icon(Icons.search_rounded),
+              ),
+            ),
         ],
       ),
     );
