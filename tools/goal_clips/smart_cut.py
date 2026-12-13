@@ -92,7 +92,12 @@ def find_replay(src, s, anchor):
     pres = _overlay_presence(frames, ref_n)
     if pres is None:
         return None
-    absent = pres < 0.45
+    # Grafik ancak 0,75 sn net görünürse "var" sayılır (geçiş grafiğinin
+    # arkasından yarı görünmesi tekrarı bitirmez).
+    k = 3
+    stable = np.array([bool((pres[i:i + k] >= 0.85).all()) and i + k <= len(pres)
+                       for i in range(len(pres))])
+    absent = ~stable
     for a, b, closed in _runs(absent, times, int(2 * FPS)):
         if a <= anchor + 1 or a > anchor + REPLAY_WINDOW:
             continue
@@ -156,8 +161,8 @@ def window(src, s, lead, log=print):
         log('tekrar taraması atlandı:', str(e)[-120:])
     if rep:
         a, b, cuts = rep
-        if b is not None and b - start <= MAX_LEN:
-            end, why = b, 'tekrar sonuna kadar'
+        if b is not None and b + 0.5 - start <= MAX_LEN:
+            end, why = b + 0.5, 'tekrar sonuna kadar (canlıya dönüş)'
         else:
             fit = [t for t in cuts if a + 4 <= t <= start + MAX_LEN]
             if fit:
