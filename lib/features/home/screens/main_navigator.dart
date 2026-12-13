@@ -39,6 +39,8 @@ import '../widgets/feedback_dialog.dart';
 import '../../fan_link/fan_link_service.dart';
 import '../../identity/identity_access.dart';
 import '../../team/screens/roster_add_screen.dart';
+import '../../team/screens/team_squad_screen.dart'
+    show openPlayerAddPage, playerAddMenuVisible;
 import '../../identity/identity_service.dart';
 import '../../identity/identity_verify_screen.dart';
 import '../../identity/verified_badge.dart';
@@ -1143,6 +1145,14 @@ class _MenuDrawer extends StatelessWidget {
                                 icon: Icons.person_add_alt_1_rounded,
                                 label: 'Kadroya Futbolcu Ekle',
                                 onTap: _closeThen(context, RosterAddFlow.start),
+                              ),
+                            // Futbolcu Ekle (lisansa yeni futbolcu): admin,
+                            // kurucu başkan ve bölge sorumlusu.
+                            if (loggedIn && playerAddMenuVisible(session))
+                              MenuRow(
+                                icon: Icons.badge_outlined,
+                                label: 'Futbolcu Ekle',
+                                onTap: _closeThen(context, openPlayerAddPage),
                               ),
                             // Premium: yalnız üyeye "Premium Üyeliğim"
                             // (satış kilitli özellikte); admin + deneme

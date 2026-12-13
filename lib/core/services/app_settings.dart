@@ -38,6 +38,8 @@ class AppSettings {
   static const _kReferees = 'referees_enabled';
   static const _kPositionsTab = 'positions_tab_enabled';
   static const _kRosterAdd = 'roster_add_shortcut_enabled';
+  static const _kPlayerAddStaff = 'player_add_staff_enabled';
+  static const _kPlayerAddRequired = 'player_add_required';
   static const _kBiometricLogin = 'biometric_login_enabled';
   static const _kMatchPosterDesigns = 'match_poster_designs_enabled';
   static const _kMatchPosterManagers = 'match_poster_managers_enabled';
@@ -220,6 +222,17 @@ class AppSettings {
   /// Takım sorumlusu menüsünde "Kadroya Futbolcu Ekle" kısayolu herkese açık
   /// mı; kapalıyken yalnız admin ve [rosterAddShortcutUsers] görür.
   static final rosterAddShortcutEnabled = ValueNotifier<bool>(false);
+
+  /// Menüde "Futbolcu Ekle" kurucu başkan ve bölge sorumlusuna açık mı
+  /// (admin her zaman; sunucu da aynı kuralı uygular: player_add_allowed).
+  static final playerAddStaffEnabled = ValueNotifier<bool>(false);
+
+  /// Yeni futbolcuda zorunlu alanlar (ad + soyad her zaman): birth_date,
+  /// phone, tc. Sunucudan değişir; staff_create_player da denetler.
+  static final playerAddRequired = ValueNotifier<Set<String>>(const {
+    'birth_date',
+    'phone',
+  });
 
   /// Yüz tanıma / parmak izi ile giriş teklifi herkese açık mı (admin her zaman).
   static final biometricLoginEnabled = ValueNotifier<bool>(false);
@@ -547,6 +560,13 @@ class AppSettings {
           refereesEnabled.value = r['value'] == true;
         } else if (r['key'] == _kRosterAdd) {
           rosterAddShortcutEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kPlayerAddStaff) {
+          playerAddStaffEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kPlayerAddRequired) {
+          final v = r['value'];
+          if (v is List) {
+            playerAddRequired.value = {for (final x in v) x.toString()};
+          }
         } else if (r['key'] == _kNewsScreen) {
           newsScreenEnabled.value = r['value'] == true;
         } else if (r['key'] == _kNewsComments) {
