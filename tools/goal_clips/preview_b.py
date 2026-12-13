@@ -94,7 +94,7 @@ def main():
                 logos = {k: gc.fetch(c.get(f'{k}_logo'), os.path.join(tmp, f'{k}.png'))
                          for k in ('league', 'home', 'away')}
                 logos['team'] = logos['away'] if c.get('side') == 'away' else logos['home']
-                use = c.get('cut_moments') if c['kind'] == 'moment' else c.get('cut_goals')
+                use = c.get('cut_moments') if c['kind'] == 'moment' else (c.get('cut_goals') and not c.get('og'))
                 cut = gc.fetch(c.get('cutout'), os.path.join(tmp, 'cut.png')) \
                     if use and c.get('cutout') else None
                 clip_b.story(c, os.path.join(a.png, f'{i[:8]}_story.png'), logos, cut,

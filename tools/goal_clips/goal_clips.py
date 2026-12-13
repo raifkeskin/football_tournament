@@ -150,6 +150,7 @@ select json_agg(json_build_object(
   'home_color', ht.first_color, 'away_color', at.first_color,
   'fh', h.home_score, 'fa', h.away_score,
   'team', st.name, 'side', case when h.team_id = h.away_team_id then 'away' else 'home' end,
+  'og', coalesce((select ev.is_own_goal from ev where ev.id = h.match_event_id), false),
   'scorer', coalesce(nullif(trim(p.name || ' ' || p.surname), ''),
                      (select trim(pp.name || ' ' || pp.surname)
                         from ev join public.players pp on pp.id = ev.player_id
@@ -280,14 +281,15 @@ def story_overlay(c, out, logos, zoom=1.0):
 
     # GOL! + dakika + golcü; asist varsa altında küçük satır (herkes aynı
     # hikâyeyi paylaşır, asist yapanın adı da görünür).
-    assist = tr_upper(c.get('assist')) if c.get('scorer') else ''
+    assist = tr_upper(c.get('assist')) if c.get('scorer') and not c.get('og') else ''
+    og = bool(c.get('og'))
     minute = f"{c['minute']}+{c['added']}'" if c.get('added') else f"{c['minute']}'"
     ctext(1282, 'GOL!', font('BarlowCondensed-ExtraBoldItalic.ttf', 128), GOLD)
     who = f"{minute}  {c['scorer']}" if c.get('scorer') else f"{minute}  {short(c['team'])}"
-    fo = font('BarlowCondensed-ExtraBold.ttf', 56 if assist else 60)
+    fo = font('BarlowCondensed-ExtraBold.ttf', 56 if assist or og else 60)
     if d.textlength(who, font=fo) > W - 80:
         fo = font('BarlowCondensed-ExtraBold.ttf', 48)
-    ctext(1412 if assist else 1424, who, fo, WHITE)
+    ctext(1412 if assist or og else 1424, who, fo, WHITE)
     if assist:
         GREEN = (52, 211, 153, 255)
         tag, tf = 'ASİST', font('BarlowCondensed-ExtraBold.ttf', 28)
@@ -298,6 +300,14 @@ def story_overlay(c, out, logos, zoom=1.0):
         d.rounded_rectangle((x, y + 3, x + tw + 28, y + 41), 9, outline=GREEN, width=3)
         d.text((x + 14, y + 5), tag, font=tf, fill=GREEN)
         d.text((x + tw + 28 + 16, y), assist, font=nf, fill=MUTED)
+    elif og:
+        # Kendi kalesine gol: golcü adının altında kırmızı etiket.
+        RED = (239, 68, 68, 255)
+        tag, tf = 'KENDİ KALESİNE', font('BarlowCondensed-ExtraBold.ttf', 30)
+        tw = d.textlength(tag, font=tf)
+        x, y = (W - (tw + 32)) / 2, 1486
+        d.rounded_rectangle((x, y + 3, x + tw + 32, y + 45), 10, fill=RED)
+        d.text((x + 16, y + 6), tag, font=tf, fill=WHITE)
 
     # Golle gelen skor: iki takımın logosu arasında; golü atan tarafın
     # sayısı altın rengi.
@@ -307,7 +317,7 @@ def story_overlay(c, out, logos, zoom=1.0):
     w_h, w_d, w_a = (d.textlength(t, font=sf) for t in (hs, dash, as_))
     total = w_h + w_d + w_a
     x = (W - total) / 2
-    y = 1548 if assist else 1530
+    y = 1548 if assist or og else 1530
     pad = 22
     d.rounded_rectangle((x - 92 - pad, y - 4, x + total + 92 + pad, y + 92),
                         radius=48, fill=(11, 18, 32, 190), outline=(226, 184, 69, 140), width=2)
@@ -502,9 +512,9 @@ def _reserve_info(c):
 
 
 def _save_reserve(c, local, s):
-    """Tam yayından [s - PAD, s + LENGTH + PAD] aralığını yedek parça yapar
+    """Tam yayından [s - PAD, s + MAX_LEN + PAD] aralığını yedek parça yapar
     (aralık zaten varsa yeniden kesmez). Hata kesiti durdurmaz."""
-    start, end = max(0, s - RESERVE_PAD), s + LENGTH + RESERVE_PAD
+    start, end = max(0, s - RESERVE_PAD), s + smart_cut.MAX_LEN + RESERVE_PAD
     r = _reserve_info(c)
     if r and r['start'] <= start and end <= r['end']:
         return
@@ -522,9 +532,11 @@ def _save_reserve(c, local, s):
 
 
 def cut_source(c, s, out):
-    """Kesitin LENGTH sn'lik ham görüntüsü (out). Tam yayın bilgisayardaysa
-    oradan alınır ve yedek parçası saklanır; silindiyse yedek parçadan
-    alınır. Hiçbiri yoksa source_for kuralı (Bekle / KaynakYok)."""
+    """Kesitin ham görüntüsü (out); süresini döndürür. Tam yayın
+    bilgisayardaysa oradan alınır ve yedek parçası saklanır; silindiyse
+    yedek parçadan alınır. Hiçbiri yoksa source_for kuralı (Bekle /
+    KaynakYok). Süre ve başlangıç smart_cut ile (tekrar / spiker sesi;
+    20-30 sn); hesaplanamazsa sabit LENGTH."""
     src, offset = None, s
     if not fast_scan.local_source(c.get('video_id')):
         r = _reserve_info(c)
@@ -537,11 +549,25 @@ def cut_source(c, s, out):
         # Yalnız gerçek tam yayından (elle araçların geçici kaynağından değil).
         if os.path.dirname(src) == fast_scan._dir(c.get('video_id') or ''):
             _save_reserve(c, src, s)
+    # Akıllı pencere: tekrar bitene / spiker duraklayana kadar (en çok 30 sn).
+    # Yedek parçada parçanın sonunu aşmaz.
+    length = LENGTH
+    try:
+        lead = 10 if c.get('plain') or c.get('kind') == 'moment' else 12
+        o, n = smart_cut.window(src, offset, lead, log=log)
+        r = _reserve_info(c) if src == _reserve_paths(c['id'])[0] else None
+        if r:
+            n = min(n, r['end'] - r['start'] - o)
+        if n >= LENGTH * 0.6:
+            offset, length = o, n
+    except Exception as e:
+        log('akıllı pencere atlandı:', str(e)[-150:])
     # Kesim saniyesi tam olsun diye donanımla yeniden kodlanır; asıl
     # dönüştürme make() içinde.
     run([f'{BREW}/ffmpeg', '-v', 'error', '-y', '-ss', str(offset), '-i', src,
-         '-t', str(LENGTH), '-c:v', 'h264_videotoolbox', '-b:v', '25M',
+         '-t', str(length), '-c:v', 'h264_videotoolbox', '-b:v', '25M',
          '-c:a', 'aac', '-b:a', '192k', out])
+    return length
 
 
 def clean_reserves():
@@ -581,7 +607,7 @@ def make(c, tmp, fmt=FMT_HQ, crf='17', preset='slow', zoom=1.18):
     t0 = time.time()
     # Kesit yalnız indirilmiş tam yayından ya da yedek parçasından
     # (YouTube'dan kesit indirilmez).
-    cut_source(c, s, src)
+    dur = cut_source(c, s, src) or LENGTH
     check_video(src, 'kesit')
     t1 = time.time()
     logos = {k: fetch(c.get(f'{k}_logo') if k != 'league' else c.get('league_logo'),
@@ -613,6 +639,8 @@ def make(c, tmp, fmt=FMT_HQ, crf='17', preset='slow', zoom=1.18):
         zoom = float(c.get('zoom') or 1)
         logos['team'] = logos['away'] if c.get('side') == 'away' else logos['home']
         use_cut = c.get('cut_moments') if c.get('kind') == 'moment' else c.get('cut_goals')
+        if c.get('og'):
+            use_cut = False   # kendi kalesine golde dekupe yok (arma: golü kazanan takım)
         cut = fetch(c.get('cutout'), os.path.join(tmp, 'cutout.png')) \
             if use_cut and c.get('cutout') else None
         clip_b.story(c, ov, logos, cut, zoom)
@@ -628,7 +656,7 @@ def make(c, tmp, fmt=FMT_HQ, crf='17', preset='slow', zoom=1.18):
     if style_b:
         # Tam katman ilk saniyelerde görünür, sonra yarım saniyede söner.
         fade = clip_b.WIDE_FULL_SEC - 0.5
-        wide_in = ['-i', ovw, '-loop', '1', '-t', str(LENGTH), '-i', ovf]
+        wide_in = ['-i', ovw, '-loop', '1', '-t', str(dur), '-i', ovf]
         wide_fc = ('[0:v]scale=1920:1080:flags=lanczos[v];[v][1:v]overlay=0:0[v1];'
                    f'[2:v]format=rgba,fade=t=out:st={fade}:d=0.5:alpha=1[f];'
                    f'[v1][f]overlay=0:0:shortest=1,{WIDE_OUT}format=yuv420p[out]')
@@ -636,6 +664,8 @@ def make(c, tmp, fmt=FMT_HQ, crf='17', preset='slow', zoom=1.18):
         wide_in = ['-i', ovw]
         wide_fc = f'[0:v]scale=1920:1080:flags=lanczos[v];[v][1:v]overlay=0:0,{WIDE_OUT}format=yuv420p[out]'
     story, wide = os.path.join(tmp, 'story.mp4'), os.path.join(tmp, 'wide.mp4')
+    # Ses sonda yumuşakça kısılır (spiker cümle ortasında kesilmesin).
+    afade = ['-af', f'afade=t=out:st={max(0, dur - smart_cut.FADE_OUT):.2f}:d={smart_cut.FADE_OUT}']
     t2 = time.time()
     run_parallel([[f'{BREW}/ffmpeg', '-v', 'error', '-y', '-i', src, '-i', ov, '-filter_complex',
          '[0:v]split[a][b];[a]scale=-2:1920,crop=1080:1920,gblur=sigma=40,eq=brightness=-0.18[bg];'
@@ -644,11 +674,11 @@ def make(c, tmp, fmt=FMT_HQ, crf='17', preset='slow', zoom=1.18):
          f"[bg][fg]overlay=0:{story_y}[v];"
          '[v][1:v]overlay=0:0,format=yuv420p[out]',
          '-map', '[out]', '-map', '0:a?', *venc('story', crf, preset),
-         '-r', '30', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', story],
+         '-r', '30', *afade, '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', story],
         [f'{BREW}/ffmpeg', '-v', 'error', '-y', '-i', src, *wide_in, '-filter_complex',
          wide_fc,
          '-map', '[out]', '-map', '0:a?', *venc('wide', crf, preset),
-         '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', wide]])
+         *afade, '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', wide]])
     check_video(wide, 'yatay video')
     check_video(story, 'hikâye videosu')
     c['_t'] = {'indirme': round(t1 - t0), 'hazirlik': round(t2 - t1),
@@ -1162,6 +1192,7 @@ select coalesce(json_agg(x), '[]') from (
 sys.modules.setdefault('goal_clips', sys.modules[__name__])
 import fast_scan  # noqa: E402
 import clip_b  # noqa: E402
+import smart_cut  # noqa: E402
 
 if __name__ == '__main__':
     lock = os.path.join(tempfile.gettempdir(), 'ligmasasi_goal_clips.lock')
