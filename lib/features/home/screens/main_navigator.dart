@@ -40,7 +40,7 @@ import '../../fan_link/fan_link_service.dart';
 import '../../identity/identity_access.dart';
 import '../../team/screens/roster_add_screen.dart';
 import '../../team/screens/team_squad_screen.dart'
-    show openPlayerAddPage, playerAddMenuVisible;
+    show playerAddMenuVisible;
 import '../../identity/identity_service.dart';
 import '../../identity/identity_verify_screen.dart';
 import '../../identity/verified_badge.dart';
@@ -1139,8 +1139,10 @@ class _MenuDrawer extends StatelessWidget {
                             if (loggedIn && !kIsWeb && session.role == 'fan')
                               _fanLinkTile(context, accent),
                             // Kadroya Futbolcu Ekle: yalnız sorumlusu olunan
-                            // turnuva seçiliyken.
+                            // turnuva seçiliyken. Futbolcu Ekle görenlerde
+                            // yok (o ekran kadroya eklemeyi de yapar).
                             if (loggedIn &&
+                                !playerAddMenuVisible(session) &&
                                 RosterAddAccess.visible(
                                   session,
                                   leagueId: theme?.leagueId,
@@ -1150,13 +1152,17 @@ class _MenuDrawer extends StatelessWidget {
                                 label: 'Kadroya Futbolcu Ekle',
                                 onTap: _closeThen(context, RosterAddFlow.start),
                               ),
-                            // Futbolcu Ekle (lisansa yeni futbolcu): admin,
-                            // kurucu başkan ve bölge sorumlusu.
+                            // Futbolcu Ekle (tek ekran: ara, takıma ekle,
+                            // transfer, yeni futbolcu): admin, kurucu başkan
+                            // ve bölge sorumlusu.
                             if (loggedIn && playerAddMenuVisible(session))
                               MenuRow(
-                                icon: Icons.badge_outlined,
+                                icon: Icons.person_add_alt_1_rounded,
                                 label: 'Futbolcu Ekle',
-                                onTap: _closeThen(context, openPlayerAddPage),
+                                onTap: _closeThen(
+                                  context,
+                                  RosterAddFlow.startUnified,
+                                ),
                               ),
                             // Premium: yalnız üyeye "Premium Üyeliğim"
                             // (satış kilitli özellikte); admin + deneme
