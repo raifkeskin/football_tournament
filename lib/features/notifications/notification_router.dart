@@ -27,6 +27,7 @@ import '../news/widgets/news_talk_widgets.dart';
 import '../../core/widgets/youtube_player_page.dart';
 import '../player/widgets/player_card.dart';
 import '../fan_link/fan_match_invite_screen.dart';
+import '../user_clips/my_clips_screen.dart';
 
 /// Bildirimin açtığı ekran: maç bildirimleri maç detayını, haber Turnuva
 /// Sayfası'nın Haberler sekmesini, onay bekleyen ceza ceza onaylarını açar.
@@ -195,6 +196,9 @@ class NotificationRouter {
       // Not 40: Taraftar Eşleşmeleri'nden davet → "Bu profil senin mi?".
       case 'fanmatch':
         if (ref != null) await FanMatchInviteScreen.open(context, ref);
+      // Maçtan Kesit Al: kesit hazır / arşivden geldi → Kesitlerim.
+      case 'ukesit':
+        await MyClipsScreen.open(context);
       case 'penalty':
         await Navigator.of(context).push(
           MaterialPageRoute<void>(

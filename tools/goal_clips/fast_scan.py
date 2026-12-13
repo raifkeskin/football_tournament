@@ -1052,6 +1052,11 @@ def finish():
             if age > 3 * 24 * 3600:
                 shutil.rmtree(d, ignore_errors=True)
             continue
+        # Maçtan Kesit Al: kesit alma süresi (maç sonu + 2 gün) dolmadan ve
+        # sıradaki / süren kullanıcı kesiti varken silinmez ("Kontrol Ettim"
+        # dahil). Süre dolunca uygulamada satır zaten kapanmıştır.
+        if _user_clip_hold(meta.get('match_id')):
+            continue
         # Sorumlu Yönetim Paneli'nde "Kontrol Ettim" dediyse (match_highlight_jobs.
         # checked_at) bekleme yok: hazırlanacak MP4 kalmadıysa hemen silinir.
         try:
@@ -1115,6 +1120,15 @@ def finish():
         if checked:
             g.log(f'tam yayın silindi (kesitler kontrol edildi) {vid}')
     _clean_drive()
+
+
+def _user_clip_hold(match_id):
+    try:
+        import user_clips
+    except Exception as e:
+        g.log('kullanıcı kesiti modülü yüklenemedi:', str(e)[-150:])
+        return False
+    return user_clips.user_clip_hold(match_id)
 
 
 def _remind_unfinished(vid, meta):
