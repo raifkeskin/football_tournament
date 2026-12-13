@@ -18,6 +18,8 @@ import '../../../core/widgets/custom_popup_selector.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import 'package:football_tournament/core/widgets/picked_image.dart';
 import 'week_awards_screen.dart';
+import 'news_screens.dart' show editAutoNews;
+import '../news_article.dart';
 import '../widgets/sponsored_news.dart';
 import '../../auth/widgets/phone_input.dart';
 import '../polls/poll.dart';
@@ -217,7 +219,9 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
     String linkText(String? l) {
       final v = (l ?? '').trim();
       if (v.startsWith('tel:')) return normalizePhoneToRaw10(v);
-      if (v.contains('wa.me/')) return normalizePhoneToRaw10(v.split('wa.me/').last);
+      if (v.contains('wa.me/')) {
+        return normalizePhoneToRaw10(v.split('wa.me/').last);
+      }
       return v;
     }
 
@@ -243,6 +247,7 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
         setLocal(() {});
       } catch (_) {}
     }
+
     // Fotoğraflar (en fazla 5): kayıtlı adresler ve yeni seçilen dosyalar,
     // gösterim sırasıyla. İlki kapak olur.
     const maxPhotos = 5;
@@ -366,8 +371,7 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
         return;
       }
       var link = linkController.text.trim();
-      final phoneCta =
-          sponsored && !ctaNone && cta != SponsorCta.site;
+      final phoneCta = sponsored && !ctaNone && cta != SponsorCta.site;
       if (sponsored && ctaNone) link = '';
       if (phoneCta) {
         final raw = normalizePhoneToRaw10(link);
@@ -1251,6 +1255,15 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
                       ),
                     ),
                   ),
+                ] else if (NewsArticle.of(doc) != null) ...[
+                  // Otomatik haber: manşet, metin; maç sonunda fotoğraflar.
+                  const SizedBox(width: 6),
+                  AdminSmallAction(
+                    icon: Icons.edit_outlined,
+                    tooltip: 'Düzenle',
+                    color: Colors.white70,
+                    onTap: () => editAutoNews(context, doc),
+                  ),
                 ],
                 const SizedBox(width: 6),
                 AdminSmallAction(
@@ -1469,7 +1482,6 @@ class _PhotoButton extends StatelessWidget {
     return tip == null ? child : Tooltip(message: tip, child: child);
   }
 }
-
 
 /// Sponsorlu haber: sponsor, sabit mi, görüntülenme / tıklama toplamı.
 class _SponsorStatsLine extends StatelessWidget {
