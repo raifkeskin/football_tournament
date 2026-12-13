@@ -116,6 +116,27 @@ main{max-width:560px;margin:0 auto;padding:18px 16px 40px;display:flex;flex-dire
   // Bilgisayarda uygulama yok: yalnız mağaza düğmeleri.
   if (isAndroid || isIOS) wire(open); else open.hidden = true;
 
+  // Telefonda uygulama yoksa profil kısa süre görünür, sonra mağaza açılır.
+  // Android'de uygulama yüklüyse bağlantı zaten uygulamada açılır.
+  // Geri gelince tekrar yönlendirilmez.
+  function toStore() {
+    if (!(isAndroid || isIOS)) return;
+    try { if (sessionStorage.getItem('lm_store_' + code)) return; } catch (e) {}
+    var url = isIOS
+      ? 'https://apps.apple.com/tr/app/lig-masas%C4%B1/id6820082632'
+      : 'https://play.google.com/store/apps/details?id=com.ligmasasi.app';
+    var note = document.createElement('p');
+    note.className = 'sub';
+    note.style.marginTop = '10px';
+    note.textContent = (isIOS ? 'App Store' : 'Google Play') + ' açılıyor…';
+    document.querySelector('.btns').after(note);
+    setTimeout(function () {
+      if (document.hidden) return;
+      try { sessionStorage.setItem('lm_store_' + code, '1'); } catch (e) {}
+      location.href = url;
+    }, 2500);
+  }
+
   function fail() {
     box.innerHTML = '<div class="card msg">Bu davet bulunamadı. Bağlantıyı gönderen takım sorumlusundan yenisini isteyebilirsin.</div>';
   }
@@ -166,6 +187,7 @@ main{max-width:560px;margin:0 auto;padding:18px 16px 40px;display:flex;flex-dire
     box.innerHTML = html;
     var ga = document.getElementById('goal');
     if (ga && (isAndroid || isIOS)) wire(ga); else if (ga) ga.removeAttribute('href');
+    if (!d.registered) toStore();
     if (d.registered) {
       document.getElementById('cta-t').textContent = 'Profilin uygulamada';
       document.getElementById('cta-s').textContent = 'Bu profil bir hesaba bağlı. Uygulamayı açıp giriş yapman yeterli.';
