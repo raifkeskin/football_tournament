@@ -161,6 +161,8 @@ const _general = <(String, String, bool)>[
   ('shots', 'Toplam Şut', false),
   ('shots_on', 'İsabetli Şut', false),
   ('shots_off', 'İsabetsiz Şut', false),
+  // Toplam Şut = İsabetli + İsabetsiz + Engellenen (savunmacıya çarpıp kesilen).
+  ('shots_blocked', 'Engellenen Şut', false),
   ('woodwork', 'Direkten Dönen', false),
   ('saves', 'Kaleci Kurtarışı', false),
   ('big_chances_missed', 'Kaçan Net Pozisyon', false),
@@ -816,6 +818,7 @@ class _MatchStatsTabState extends State<MatchStatsTab>
     'goal': 'GOL',
     'shot_on': 'İsabetli şut',
     'shot_off': 'İsabetsiz şut',
+    'shot_blocked': 'Engellenen şut',
     'woodwork': 'Direkten döndü',
     'big_chance': 'Net pozisyon kaçtı',
   };
@@ -824,7 +827,12 @@ class _MatchStatsTabState extends State<MatchStatsTab>
     const filters = ['Tümü', 'Goller', 'Şutlar', 'Kaçanlar'];
     bool match(StatEvent e) => switch (_filter) {
       1 => e.kind == 'goal',
-      2 => const {'shot_on', 'shot_off', 'woodwork'}.contains(e.kind),
+      2 => const {
+        'shot_on',
+        'shot_off',
+        'shot_blocked',
+        'woodwork',
+      }.contains(e.kind),
       3 => e.kind == 'big_chance',
       _ => true,
     };
