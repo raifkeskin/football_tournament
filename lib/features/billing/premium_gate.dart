@@ -15,6 +15,7 @@ abstract final class PremiumFeature {
   static const goalVideos = 'goal_videos';
   static const keyMoments = 'key_moments';
   static const detailedStats = 'detailed_stats';
+  static const userClips = 'user_clips';
 
   static const labels = <String, String>{
     goalVideos: 'Gol videolarını izle',
@@ -22,6 +23,7 @@ abstract final class PremiumFeature {
     goalVideoShare: 'Gol videolarını paylaş',
     posters: 'Tüm afişleri paylaş',
     detailedStats: 'Detaylı istatistikler',
+    userClips: 'Maçtan kesit al (maç başına 2 hak)',
   };
 }
 

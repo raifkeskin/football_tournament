@@ -46,6 +46,8 @@ import '../../identity/identity_verify_screen.dart';
 import '../../identity/verified_badge.dart';
 import '../../../core/services/follows.dart';
 import '../../follows/follow_list_screen.dart';
+import '../../user_clips/my_clips_screen.dart';
+import '../../user_clips/user_clips_service.dart';
 import '../../team/screens/tournament_teams_screen.dart';
 import '../../team/widgets/my_team_menu.dart';
 import '../../basketball/screens/basket_teams_screen.dart';
@@ -231,6 +233,8 @@ class _MainNavigatorState extends State<MainNavigator> {
     _route = ModalRoute.of(context);
     final signedIn =
         session.value.user != null && !session.value.user!.isAnonymous;
+    // Menüde Kesitlerim: kesiti olan mı? (kullanıcı başına bir kez sorulur)
+    if (signedIn) UserClips.checkHasAny();
     RegulationsShortcut.sync(ActiveTournament.currentLeagueId.value);
     final regulations = RegulationsShortcut.current.value;
     final showRegulations = regulations?.shownTo(session.value) ?? false;
@@ -1547,6 +1551,13 @@ class _MenuDrawer extends StatelessWidget {
               initialTab: PlayerCard.statsTab,
             ),
           ),
+        ),
+      // Kesitlerim: Maçtan Kesit Al ile kesit almış kullanıcıda.
+      if (loggedIn && UserClips.hasAny.value)
+        MenuShortcut(
+          icon: Icons.content_cut_rounded,
+          label: 'Kesitlerim',
+          onTap: _closeThen(context, MyClipsScreen.open),
         ),
       if (Follows.visible(context))
         MenuShortcut(
