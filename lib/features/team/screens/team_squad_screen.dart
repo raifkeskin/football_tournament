@@ -3325,9 +3325,13 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
 
   /// Yeni futbolcuda zorunlu alanlar sunucudan (player_add_required; ad ve
   /// soyad her zaman). Düzenlemede eski kayıtlar engellenmez.
+  /// Yeni futbolcuda doğum tarihi ve telefon herkes için zorunlu;
+  /// TC sunucu ayarına (player_add_required) bağlı.
   bool _required(String field) =>
       widget.editing == null &&
-      AppSettings.playerAddRequired.value.contains(field);
+      (field == 'birth_date' ||
+          field == 'phone' ||
+          AppSettings.playerAddRequired.value.contains(field));
 
   /// TC satırı: admin; TC zorunluysa yeni futbolcu açan yetkili de.
   bool get _showTc => _isAdmin || _required('tc');
@@ -3696,6 +3700,19 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
     return true;
   }
 
+  /// Telefon başka futbolcuya kayıtlıysa {id, name, birth_date, teams[]}.
+  Future<Map<String, dynamic>?> _phoneOwner(String raw) async {
+    try {
+      final r = await Supabase.instance.client.rpc(
+        'player_phone_owner',
+        params: {'p_phone': raw},
+      );
+      return r is Map ? Map<String, dynamic>.from(r) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _save() async {
     final firstName = _nameController.text.trim();
     final surname = _surnameController.text.trim();
@@ -3774,6 +3791,32 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
           if (mounted) setState(() => _saving = false);
           _showError(problem, tab: 0);
           return;
+        }
+      }
+      // Numara başka futbolcuya kayıtlıysa yeni kayıt açılmaz: yetkili
+      // mevcut kişiyi kullanmayı onaylar ya da numarayı düzeltir.
+      if (!isEditing && rawPhone.isNotEmpty) {
+        final owner = await _phoneOwner(rawPhone);
+        if (owner != null) {
+          if (!mounted) return;
+          final who = (owner['name'] ?? '').toString();
+          final teams = (owner['teams'] as List? ?? const []).join(', ');
+          final ok = await showAdminConfirmDialog(
+            context: context,
+            title: 'Bu Numara Kayıtlı',
+            message:
+                '0$rawPhone numarası $who${teams.isEmpty ? '' : ' ($teams)'} '
+                'adına kayıtlı. Yeni futbolcu açılmaz; formdaki bilgiler '
+                'yazılmaz.\n\nBu kişiyi kullanmak istiyor musunuz?',
+            confirmLabel: 'Bu Kişiyi Kullan',
+            destructive: false,
+            icon: Icons.phone_iphone_rounded,
+          );
+          if (!ok) {
+            if (mounted) setState(() => _saving = false);
+            _showError('Telefon numarasını kontrol edin.', tab: 0);
+            return;
+          }
         }
       }
       final sbTeamService = _teamService is SupabaseTeamService

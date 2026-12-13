@@ -35,6 +35,7 @@ import '../../week_goals/week_goals_service.dart';
 import '../../week_goals/week_goals_strip.dart';
 import '../../identity/my_identity.dart';
 import 'my_todo.dart';
+import '../../user_clips/user_clip_row.dart';
 
 /// Ana sayfada "Bu hafta sen": giriş yapan futbolcunun son maçı (son 7 gün,
 /// bu turnuvada) için kart. Üstte gol/asist manşeti (yoksa doğrudan maç
@@ -2022,6 +2023,12 @@ class _MyWeekCardState extends State<MyWeekCard> {
           if (i > 0) const SizedBox(height: 8),
           _weekRow(list[i], selected: i == sel, index: i),
         ],
+        // Maçtan Kesit Al: seçili maçın altında.
+        if (list[sel].id.isNotEmpty)
+          UserClipRow(
+            matchId: list[sel].id,
+            title: '${list[sel].homeName} – ${list[sel].awayName}',
+          ),
       ],
     );
   }
@@ -2118,6 +2125,9 @@ class _MyWeekCardState extends State<MyWeekCard> {
           _minuteChips(d),
         ],
         if (d.banLeft > 0) ...[const SizedBox(height: 10), _banBand(d)],
+        // Maçtan Kesit Al: bitmiş maçta 2 gün (kesit alınamıyorsa görünmez).
+        if (d.id.isNotEmpty)
+          UserClipRow(matchId: d.id, title: '${d.homeName} – ${d.awayName}'),
       ],
     ),
   );
