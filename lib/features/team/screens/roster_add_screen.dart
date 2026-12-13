@@ -173,18 +173,25 @@ class RosterAddFlow {
   static Future<RosterAddTarget?> pickTarget(
     BuildContext context,
     List<RosterAddTarget> targets,
-    RosterAddTarget? current,
-  ) async {
+    RosterAddTarget? current, {
+    String? seasonSubtitle,
+    bool forcePickTeam = false,
+  }) async {
     final bySeason = <String, List<RosterAddTarget>>{};
     for (final t in targets) {
       bySeason.putIfAbsent(t.seasonId, () => []).add(t);
     }
     var list = targets;
     if (bySeason.length > 1) {
-      final sid = await _pickSeason(context, bySeason, current?.seasonId);
+      final sid = await _pickSeason(
+        context,
+        bySeason,
+        current?.seasonId,
+        subtitle: seasonSubtitle,
+      );
       if (sid == null || !context.mounted) return null;
       list = bySeason[sid]!;
-      if (list.length == 1) return list.first;
+      if (list.length == 1 && !forcePickTeam) return list.first;
     }
     return _pickTeam(context, list, current);
   }
@@ -192,17 +199,18 @@ class RosterAddFlow {
   static Future<String?> _pickSeason(
     BuildContext context,
     Map<String, List<RosterAddTarget>> bySeason,
-    String? currentSeasonId,
-  ) => showAdminPopup<String>(
+    String? currentSeasonId, {
+    String? subtitle,
+  }) => showAdminPopup<String>(
     context: context,
     builder: (ctx) => Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const AdminDialogHeader(
+        AdminDialogHeader(
           icon: Icons.emoji_events_rounded,
           title: 'Hangi turnuva?',
-          subtitle: 'Birden fazla turnuvada takım sorumlususun.',
+          subtitle: subtitle ?? 'Birden fazla turnuvada takım sorumlususun.',
         ),
         Flexible(
           child: ListView(
@@ -591,7 +599,8 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
       await showAdminInfoDialog(
         context: context,
         title: 'Transfer yapılamadı',
-        message: msg.contains('pending_actions_one_open_per_player') ||
+        message:
+            msg.contains('pending_actions_one_open_per_player') ||
                 msg.contains('23505')
             ? '$name için zaten onay bekleyen bir talep var.'
             : friendlyErrorText(msg),
@@ -1234,8 +1243,10 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
                     const SizedBox(width: 5),
                     Flexible(
                       child: Text(
-                        [team.name, if (c.position.isNotEmpty) c.position]
-                            .join(' · '),
+                        [
+                          team.name,
+                          if (c.position.isNotEmpty) c.position,
+                        ].join(' · '),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
@@ -1321,9 +1332,7 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.only(bottom: kAppListBottomPad),
               itemCount:
-                  head.length +
-                  _rows.length +
-                  (_rows.length < _total ? 1 : 0),
+                  head.length + _rows.length + (_rows.length < _total ? 1 : 0),
               separatorBuilder: (_, _) => const SizedBox.shrink(),
               itemBuilder: (_, i) => i < head.length
                   ? head[i]

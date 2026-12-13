@@ -44,6 +44,7 @@ import '../../tournament/services/interfaces/i_league_service.dart';
 import '../../match/models/match.dart';
 import '../../player/widgets/player_card.dart';
 import '../../../core/services/app_session.dart';
+import 'roster_add_screen.dart';
 import '../../../core/widgets/list_filter.dart';
 import '../../../core/services/image_upload_service.dart';
 import '../photos/roster_photo_screen.dart';
@@ -3232,35 +3233,43 @@ class _SmallActionButton extends StatelessWidget {
   }
 }
 
-/// Futbolcu ekle / güncelle formunu ortada açılan temalı popup olarak açar.
-/// Dışarı dokunmak kaydetmeden kapatır. Kaydedilirse true döner.
+/// Futbolcu ekle / güncelle formunu tam ekran sayfa olarak açar (popup
+/// klavye açılınca tek satıra iniyordu). Kaydedilirse true döner.
 Future<bool?> showPlayerFormPopup(BuildContext context, PlayerFormScreen form) {
-  return showDialog<bool>(
-    context: context,
-    builder: (ctx) {
-      // Klavye açılınca popup ortada küçülmesin: üst bandın hemen altından
-      // başlar (bandı örtmez), klavyenin üstüne kadar uzar.
-      final mq = MediaQuery.of(ctx);
-      final kb = mq.viewInsets.bottom > 0;
-      return Dialog(
-        backgroundColor: Colors.transparent,
-        alignment: kb ? Alignment.topCenter : Alignment.center,
-        insetPadding: kb
-            ? EdgeInsets.fromLTRB(12, mq.padding.top + 62, 12, 8)
-            : const EdgeInsets.symmetric(horizontal: 12, vertical: 24),
-        child: AdminDialogCloseOverlay(
-          onClose: () => Navigator.pop(ctx),
-          child: Container(
-            constraints: BoxConstraints(maxHeight: mq.size.height * 0.9),
-            clipBehavior: Clip.antiAlias,
-            decoration: adminDialogDecoration(),
-            child: form,
-          ),
-        ),
-      );
-    },
+  return Navigator.of(context).push<bool>(
+    MaterialPageRoute<bool>(
+      settings: const RouteSettings(name: 'PlayerFormScreen'),
+      builder: (_) => AdminPageScaffold(
+        title: form.editing != null ? 'Futbolcu Güncelle' : 'Futbolcu Ekle',
+        body: form,
+      ),
+    ),
   );
 }
+
+/// Menüden "Futbolcu Ekle": lisansa yeni futbolcu (isteğe bağlı kadroya).
+Future<void> openPlayerAddPage(BuildContext context) async {
+  final saved = await showPlayerFormPopup(
+    context,
+    const PlayerFormScreen(standalone: true),
+  );
+  if (saved == true && context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(PlayerFormScreen.lastRosterNote ?? 'Futbolcu eklendi.'),
+      ),
+    );
+  }
+  PlayerFormScreen.lastRosterNote = null;
+}
+
+/// Menüde "Futbolcu Ekle" kimde: admin; kurucu başkan ve bölge sorumlusu
+/// sunucu anahtarı (player_add_staff_enabled) açıkken.
+bool playerAddMenuVisible(AppSessionState s) =>
+    s.isAdmin ||
+    ((s.isLeagueOwner || s.isRegionOwner) &&
+        (AppSettings.playerAddStaffEnabled.value ||
+            AppSettings.manualPlayerCreateEnabled.value));
 
 class PlayerFormScreen extends StatefulWidget {
   const PlayerFormScreen({
@@ -3313,6 +3322,18 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
   TcPendingInfo? _tcInfo;
 
   bool get _isAdmin => AppSession.of(context).value.isAdmin;
+
+  /// Yeni futbolcuda zorunlu alanlar sunucudan (player_add_required; ad ve
+  /// soyad her zaman). Düzenlemede eski kayıtlar engellenmez.
+  bool _required(String field) =>
+      widget.editing == null &&
+      AppSettings.playerAddRequired.value.contains(field);
+
+  /// TC satırı: admin; TC zorunluysa yeni futbolcu açan yetkili de.
+  bool get _showTc => _isAdmin || _required('tc');
+
+  String _req(String label, String field) =>
+      _required(field) ? '$label *' : label;
 
   /// Lisanstan yeni futbolcu eklerken isteğe bağlı aktif sezon takımı.
   String? _rosterSeasonId;
@@ -3702,13 +3723,21 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
     }
 
     final rawPhone = _rawPhone();
+    if (rawPhone.isEmpty && _required('phone')) {
+      _showError('Telefon boş geçilemez.', tab: 0);
+      return;
+    }
     if (!_isValidPhoneRaw(rawPhone)) {
       _showError('Telefon no 10 haneli olmalı.', tab: 0);
       return;
     }
-    final tc = _isAdmin && _tcInfo?.verified != true
+    final tc = _showTc && _tcInfo?.verified != true
         ? _tcController.text.trim()
         : '';
+    if (tc.isEmpty && _required('tc')) {
+      _showError('TC Kimlik No boş geçilemez.', tab: 0);
+      return;
+    }
     if (tc.isNotEmpty) {
       if (!tcChecksumValid(tc)) {
         _showError('TC Kimlik No geçersiz. 11 haneyi kontrol edin.', tab: 0);
@@ -4007,71 +4036,53 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
     );
   }
 
-  /// Önce aktif sezon (turnuva · sezon), sonra o sezonun takımı.
+  /// Seçilebilen kadrolar (yalnız yetkili olunan turnuvalar; sunucudan).
+  List<RosterAddTarget>? _targets;
+
+  /// Kadroya Futbolcu Ekle'deki pencereler: tek turnuvada doğrudan takım
+  /// listesi, birden çoksa önce turnuva.
   Future<void> _pickRosterTeam() async {
-    final db = Supabase.instance.client;
-    List<(String, String)> seasons;
-    try {
-      final rows = await db
-          .from('seasons')
-          .select('id, name, subtitle, leagues(name)')
-          .eq('is_active', true)
-          .isFilter('deleted_at', null)
-          .order('name');
-      seasons = [
-        for (final r in rows)
-          (
-            '${r['id']}',
-            [
-              '${(r['leagues'] as Map?)?['name'] ?? ''}'.trim(),
-              ('${r['subtitle'] ?? ''}'.trim().isNotEmpty
-                      ? '${r['subtitle']}'
-                      : '${r['name'] ?? ''}')
-                  .trim(),
-            ].where((x) => x.isNotEmpty).join(' · '),
-          ),
-      ]..sort((a, b) => a.$2.compareTo(b.$2));
-    } catch (e) {
-      if (mounted) _showError(friendlyErrorText(e));
-      return;
+    if (_targets == null) {
+      try {
+        final r = await Supabase.instance.client.rpc('player_add_targets');
+        _targets = [
+          for (final m in (r as List? ?? const []))
+            RosterAddTarget.fromMap(Map<String, dynamic>.from(m as Map)),
+        ];
+      } catch (e) {
+        if (mounted) _showError(friendlyErrorText(e));
+        return;
+      }
     }
     if (!mounted) return;
-    final season = await showAdminOptionPicker<(String, String)>(
-      context: context,
-      title: 'Sezon',
-      items: seasons,
-      labelBuilder: (x) => x.$2,
-      emptyText: 'Aktif sezon yok.',
-    );
-    if (season == null || !mounted) return;
-    List<(String, String)> teams;
-    try {
-      final rows = await db
-          .from('season_teams')
-          .select('team_id, teams(name)')
-          .eq('season_id', season.$1);
-      teams = [
-        for (final r in rows)
-          ('${r['team_id']}', '${(r['teams'] as Map?)?['name'] ?? ''}'.trim()),
-      ]..sort((a, b) => a.$2.compareTo(b.$2));
-    } catch (e) {
-      if (mounted) _showError(friendlyErrorText(e));
+    final targets = _targets!;
+    if (targets.isEmpty) {
+      await showAdminInfoDialog(
+        context: context,
+        title: 'Takım bulunamadı',
+        message: 'Yetkili olduğun, devam eden bir turnuvada takım yok.',
+      );
       return;
     }
-    if (!mounted) return;
-    final team = await showAdminOptionPicker<(String, String)>(
-      context: context,
-      title: 'Takım',
-      items: teams,
-      labelBuilder: (x) => x.$2,
-      emptyText: 'Bu sezonda takım yok.',
+    RosterAddTarget? current;
+    for (final t in targets) {
+      if (t.seasonId == _rosterSeasonId && t.teamId == _rosterTeamId) {
+        current = t;
+      }
+    }
+    final picked = await RosterAddFlow.pickTarget(
+      context,
+      targets,
+      current,
+      seasonSubtitle: 'Futbolcuyu hangi turnuvadaki takıma ekleyeceksin?',
+      forcePickTeam: true,
     );
-    if (team == null || !mounted) return;
+    if (picked == null || !mounted) return;
     setState(() {
-      _rosterSeasonId = season.$1;
-      _rosterSeasonLabel = season.$2;
-      _rosterTeamId = team.$1;
-      _rosterTeamName = team.$2;
+      _rosterSeasonId = picked.seasonId;
+      _rosterSeasonLabel = picked.tournamentLabel;
+      _rosterTeamId = picked.teamId;
+      _rosterTeamName = picked.teamName;
     });
   }
 
@@ -4111,6 +4122,8 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
       child: TextField(
         controller: controller,
         enabled: enabled && !_saving,
+        // Klavyede "İleri" sıradaki alana geçer (alan görünür olur).
+        textInputAction: TextInputAction.next,
         keyboardType: keyboardType,
         inputFormatters: inputFormatters,
         textCapitalization: capitalization,
@@ -4241,60 +4254,50 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
     String? valueOrNull(String v) =>
         v.trim().isEmpty || v == _unsetOption ? null : v;
 
-    // Popup içinde kendi ScaffoldMessenger'ı: uyarılar popup'ın içinde görünür.
+    // Tam ekran sayfa: sekmeler üstte, alanlar kayar; KAYDET listenin
+    // sonunda (sabit değil; klavye açıkken alanlara yer kalır).
     return ScaffoldMessenger(
       child: Scaffold(
         backgroundColor: Colors.transparent,
+        resizeToAvoidBottomInset: false,
         body: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  AdminDialogHeader(
-                    icon: editing
-                        ? Icons.manage_accounts_rounded
-                        : Icons.person_add_alt_1_rounded,
-                    title: editing ? 'Futbolcu Güncelle' : 'Futbolcu Ekle',
-                  ),
-                  const SizedBox(height: 14),
-                  AdminFormTabs(
-                    labels: const ['Kimlik', 'Özellik', 'Profil'],
-                    selected: _tab,
-                    onChanged: _saving ? null : (i) => setState(() => _tab = i),
-                  ),
-                ],
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: AdminFormTabs(
+                labels: const ['Profil', 'Özellik', 'Fotoğraf'],
+                selected: _tab,
+                onChanged: _saving ? null : (i) => setState(() => _tab = i),
               ),
             ),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
                 children: [
                   if (_tab == 2) Center(child: _photoCard()),
                   if (_tab == 0) ...[
                     AdminFormSection(
-                      title: 'Kimlik',
+                      title: 'Profil',
                       child: AdminFieldGroup(
                         children: [
                           _textRow(
                             icon: Icons.person_outline_rounded,
-                            label: 'Ad',
+                            label: editing ? 'Ad' : 'Ad *',
                             controller: _nameController,
                             hint: 'Ad',
                             capitalization: TextCapitalization.words,
                           ),
                           _textRow(
                             icon: Icons.person_outline_rounded,
-                            label: 'Soyad',
+                            label: editing ? 'Soyad' : 'Soyad *',
                             controller: _surnameController,
                             hint: 'Soyad',
                             capitalization: TextCapitalization.words,
                           ),
                           _textRow(
                             icon: Icons.cake_outlined,
-                            label: 'Doğum Tarihi',
+                            label: _req('Doğum Tarihi', 'birth_date'),
                             controller: _birthDateController,
                             keyboardType: TextInputType.number,
                             inputFormatters: [BirthDateInputFormatter()],
@@ -4310,7 +4313,7 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
                           ),
                           _textRow(
                             icon: Icons.phone_outlined,
-                            label: 'Telefon',
+                            label: _req('Telefon', 'phone'),
                             enabled: _phoneReady,
                             controller: _phoneController,
                             keyboardType: TextInputType.phone,
@@ -4318,17 +4321,18 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
                             prefixText: '0 ',
                             hint: '(5XX) XXX XX XX',
                           ),
-                          if (_isAdmin)
+                          if (_showTc)
                             TcPendingRow(
                               controller: _tcController,
                               info: _tcInfo,
                               enabled: !_saving,
                               onClear: _clearTc,
+                              required: _required('tc'),
                             ),
                         ],
                       ),
                     ),
-                    if (_isAdmin)
+                    if (_showTc)
                       TcPendingNote(
                         info: _tcInfo,
                         typed: _tcTyped,
@@ -4454,24 +4458,16 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
                         ],
                       ),
                     ),
+                  const SizedBox(height: 20),
+                  AdminPrimaryButton(
+                    label: editing ? 'GÜNCELLE' : 'KAYDET',
+                    busy: _saving,
+                    onPressed: _save,
+                  ),
                 ],
               ),
             ),
           ],
-        ),
-        bottomNavigationBar: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AdminPrimaryButton(
-                label: editing ? 'GÜNCELLE' : 'KAYDET',
-                busy: _saving,
-                onPressed: _save,
-              ),
-            ],
-          ),
         ),
       ),
     );
