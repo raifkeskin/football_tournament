@@ -3325,9 +3325,13 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
 
   /// Yeni futbolcuda zorunlu alanlar sunucudan (player_add_required; ad ve
   /// soyad her zaman). Düzenlemede eski kayıtlar engellenmez.
+  /// Yeni futbolcuda doğum tarihi ve telefon herkes için zorunlu;
+  /// TC sunucu ayarına (player_add_required) bağlı.
   bool _required(String field) =>
       widget.editing == null &&
-      AppSettings.playerAddRequired.value.contains(field);
+      (field == 'birth_date' ||
+          field == 'phone' ||
+          AppSettings.playerAddRequired.value.contains(field));
 
   /// TC satırı: admin; TC zorunluysa yeni futbolcu açan yetkili de.
   bool get _showTc => _isAdmin || _required('tc');
@@ -3696,7 +3700,7 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
     return true;
   }
 
-  /// Telefon başka futbolcuya kayıtlıysa {name, teams}; değilse null.
+  /// Telefon başka futbolcuya kayıtlıysa {id, name, birth_date, teams[]}.
   Future<Map<String, dynamic>?> _phoneOwner(String raw) async {
     try {
       final r = await Supabase.instance.client.rpc(
@@ -3796,7 +3800,7 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
         if (owner != null) {
           if (!mounted) return;
           final who = (owner['name'] ?? '').toString();
-          final teams = (owner['teams'] ?? '').toString();
+          final teams = (owner['teams'] as List? ?? const []).join(', ');
           final ok = await showAdminConfirmDialog(
             context: context,
             title: 'Bu Numara Kayıtlı',
