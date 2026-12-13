@@ -13,6 +13,7 @@ class UserClipStatus {
     this.until,
     this.videoId = '',
     this.clock = const ClockMap([]),
+    this.maxSec = 60,
   });
 
   factory UserClipStatus.fromJson(Map<String, dynamic> j) => UserClipStatus(
@@ -23,6 +24,7 @@ class UserClipStatus {
     until: DateTime.tryParse((j['until'] ?? '').toString())?.toLocal(),
     videoId: (j['video'] ?? '').toString(),
     clock: ClockMap.fromJson(j['clock']),
+    maxSec: (j['max'] as num?)?.toInt() ?? 60,
   );
 
   static const none = UserClipStatus(ok: false);
@@ -34,6 +36,12 @@ class UserClipStatus {
   final DateTime? until;
   final String videoId;
   final ClockMap clock;
+
+  /// En uzun kesit (sn; sunucu ayarı user_clip_max_sec).
+  final int maxSec;
+
+  /// "1 dk" / "90 sn".
+  String get maxText => maxSec % 60 == 0 ? '${maxSec ~/ 60} dk' : '$maxSec sn';
 
   /// Admin için sınırsız (sunucu 99 döner).
   bool get unlimited => left >= 99;
@@ -312,7 +320,7 @@ class UserClips {
     if (s.contains('closed')) return 'Bu maçta kesit alma süresi doldu.';
     if (s.contains('no_stream')) return 'Maçın yayını artık alınamıyor.';
     if (s.contains('bad_range')) {
-      return 'Süre en az 3 saniye, en çok 2 dakika olmalı.';
+      return 'Kesit süresi izin verilen sınırın dışında.';
     }
     if (s.contains('not_player')) {
       return 'Kesit hakkı yalnız bu maçın kadrosundaki futbolculara açık.';

@@ -48,7 +48,6 @@ class UserClipScreen extends StatefulWidget {
 }
 
 class _UserClipScreenState extends State<UserClipScreen> {
-  static const _maxSec = 120;
   static const _minSec = 3;
 
   late final _c = YoutubePlayerController.fromVideoId(
@@ -127,8 +126,8 @@ class _UserClipScreenState extends State<UserClipScreen> {
       err = 'Başlangıç ve bitişi dakika:saniye olarak yaz (ör. 58:45).';
     } else if (e - s < _minSec) {
       err = 'Bitiş, başlangıçtan en az $_minSec saniye sonra olmalı.';
-    } else if (e - s > _maxSec) {
-      err = 'Kesit en çok 2 dakika olabilir.';
+    } else if (e - s > widget.status.maxSec) {
+      err = 'Kesit en çok ${widget.status.maxText} olabilir.';
     }
     if (err != null) {
       setState(() => _error = err);
@@ -256,9 +255,9 @@ class _UserClipScreenState extends State<UserClipScreen> {
               d == null ? 'Süre: –' : 'Süre: ${d < 0 ? 0 : d} sn',
               style: const TextStyle(fontSize: 13, color: _muted),
             ),
-            const Text(
-              ' (en çok 2 dk)',
-              style: TextStyle(fontSize: 13, color: _muted),
+            Text(
+              ' (en çok ${s.maxText})',
+              style: const TextStyle(fontSize: 13, color: _muted),
             ),
             const Spacer(),
             Text(
