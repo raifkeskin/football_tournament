@@ -1032,6 +1032,7 @@ class SupabaseLeagueService implements ILeagueService {
     required String newsId,
     String? headline,
     String? article,
+    List<String>? imageUrls,
   }) async {
     final h = (headline ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');
     final a = (article ?? '').trim().replaceAll(RegExp(r'\n{3,}'), '\n\n');
@@ -1040,6 +1041,11 @@ class SupabaseLeagueService implements ILeagueService {
         .update({
           'headline': h.isEmpty ? null : h,
           'article': a.isEmpty ? null : a,
+          // Elle seçilen fotoğraflar otomatik güncellemede korunur.
+          if (imageUrls != null) ...{
+            'image_urls': _cleanImages(imageUrls),
+            'photos_manual': true,
+          },
         })
         .eq('id', newsId);
   }

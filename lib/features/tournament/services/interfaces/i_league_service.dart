@@ -78,6 +78,7 @@ abstract class ILeagueService {
     required String newsId,
     String? headline,
     String? article,
+    List<String>? imageUrls,
   });
 
   /// Haber sezona yazılır: [seasonId] yoksa bölgenin sezonu, o da yoksa
