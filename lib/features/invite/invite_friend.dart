@@ -11,6 +11,7 @@ import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
 import '../../core/widgets/brand_icons.dart';
 import '../auth/widgets/phone_input.dart';
+import '../../core/services/share_log.dart';
 
 /// Arkadaşını Davet Et: numara yazılır ya da telefonun kişi seçicisinden
 /// seçilir; WhatsApp o numaranın sohbetinde hazır mesajla açılır (gönderen
@@ -82,8 +83,13 @@ class _InviteSheetState extends State<_InviteSheet> {
       'https://wa.me/90$_raw10?text=${Uri.encodeComponent(text)}',
     );
     try {
+      ShareLog.about('invite');
       final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
-      if (!ok) await SharePlus.instance.share(ShareParams(text: text));
+      if (ok) {
+        ShareLog.hit('whatsapp');
+      } else {
+        await ShareLog.sheet(ShareParams(text: text));
+      }
       if (mounted) Navigator.pop(context);
     } catch (_) {
       if (mounted) setState(() => _busy = false);

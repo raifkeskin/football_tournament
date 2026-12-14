@@ -64,6 +64,7 @@ import '../../billing/iap_service.dart';
 import '../../billing/premium_screen.dart';
 import '../../../core/services/view_as.dart';
 import '../../view_as/view_as_screen.dart';
+import '../../engagement/engagement_screen.dart';
 
 /// Sol yan menü (Drawer) ile ana ekranlar arasında geçiş.
 class MainNavigator extends StatefulWidget {
@@ -1162,6 +1163,17 @@ class _MenuDrawer extends StatelessWidget {
                                 onTap: _closeThen(
                                   context,
                                   RosterAddFlow.startUnified,
+                                ),
+                              ),
+                            // Etkileşimler: paylaşım, beğeni, yorum, anket
+                            // oyu kişi listesi (admin, kurucu, bölge sor.).
+                            if (loggedIn && engagementMenuVisible(session))
+                              MenuRow(
+                                icon: Icons.insights_rounded,
+                                label: 'Etkileşimler',
+                                onTap: _closeThen(
+                                  context,
+                                  EngagementScreen.open,
                                 ),
                               ),
                             // Premium: yalnız üyeye "Premium Üyeliğim"

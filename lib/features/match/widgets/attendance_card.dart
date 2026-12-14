@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../models/match.dart';
+import '../../../core/services/share_log.dart';
 
 /// Cevap renkleri turnuva temasından bağımsız: geliyor yeşil, gelemiyor
 /// kırmızı (kAdminDanger).
@@ -228,7 +229,8 @@ class _AttendanceCardState extends State<AttendanceCard> {
           ? 'Cevap vermeyenler buradan bildirsin: $link'
           : 'Cevabını değiştirmek isteyen: $link',
     ].join('\n');
-    await SharePlus.instance.share(ShareParams(text: text));
+    ShareLog.about('attendance');
+    await ShareLog.sheet(ShareParams(text: text));
   }
 
   Future<void> _sendPersonal(_Player p) async {
@@ -254,8 +256,13 @@ class _AttendanceCardState extends State<AttendanceCard> {
       final uri = Uri.parse(
         'https://wa.me/$to?text=${Uri.encodeComponent(text)}',
       );
+      ShareLog.about('attendance');
       final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
-      if (!ok) await SharePlus.instance.share(ShareParams(text: text));
+      if (ok) {
+        ShareLog.hit('whatsapp');
+      } else {
+        await ShareLog.sheet(ShareParams(text: text));
+      }
     } on PostgrestException catch (e) {
       if (mounted) _toast(e.message);
     }

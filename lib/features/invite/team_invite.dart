@@ -14,6 +14,7 @@ import '../auth/registration/register_player_screen.dart';
 import '../auth/signup_gate.dart';
 import '../auth/widgets/phone_input.dart';
 import '../team/screens/team_squad_screen.dart';
+import '../../core/services/share_log.dart';
 
 /// Takım daveti (2026-12-04): takım sorumlusu uygulamada olmayan bir kişiyi
 /// telefon numarasıyla kadrosuna davet eder; WhatsApp'ta hazır mesaj ve
@@ -408,8 +409,13 @@ class _InviteSheetState extends State<_InviteSheet> {
       final uri = Uri.parse(
         'https://wa.me/90$_raw10?text=${Uri.encodeComponent(text)}',
       );
+      ShareLog.about('team_invite');
       final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
-      if (!ok) await SharePlus.instance.share(ShareParams(text: text));
+      if (ok) {
+        ShareLog.hit('whatsapp');
+      } else {
+        await ShareLog.sheet(ShareParams(text: text));
+      }
       if (!mounted) return;
       setState(() {
         _busy = false;
@@ -459,8 +465,13 @@ class _InviteSheetState extends State<_InviteSheet> {
       'https://wa.me/90${r.phone}?text=${Uri.encodeComponent(text)}',
     );
     try {
+      ShareLog.about('team_invite');
       final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
-      if (!ok) await SharePlus.instance.share(ShareParams(text: text));
+      if (ok) {
+        ShareLog.hit('whatsapp');
+      } else {
+        await ShareLog.sheet(ShareParams(text: text));
+      }
     } catch (_) {}
   }
 

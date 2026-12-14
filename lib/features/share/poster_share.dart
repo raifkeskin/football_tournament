@@ -27,6 +27,7 @@ import 'poster_background.dart';
 import '../../core/services/app_accent.dart';
 import '../../core/widgets/brand_icons.dart';
 import '../billing/premium_gate.dart';
+import '../../core/services/share_log.dart';
 
 /// Afişlerin hikâye boyutu (mantıksal); paylaşırken 3x çizilir → 1080×1920.
 /// Gönderi boyutu için [PosterFormat.post].
@@ -557,8 +558,9 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
       _notice = null;
     });
     try {
+      ShareLog.about('poster', ref: _name);
       final bytes = await _png();
-      await SharePlus.instance.share(
+      await ShareLog.sheet(
         ShareParams(
           files: [
             XFile.fromData(bytes, mimeType: 'image/png', name: '$_name.png'),
@@ -582,11 +584,13 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
       _notice = null;
     });
     try {
+      ShareLog.about('poster', ref: _name);
       final bytes = await _png();
       if (_format == PosterFormat.post && widget.instagramPost != null) {
         if (mounted) await widget.instagramPost!(context, bytes);
         return;
       }
+      ShareLog.about('poster', ref: _name);
       final ok = await InstagramShare.share(
         bytes,
         story: _format == PosterFormat.story,
@@ -617,6 +621,7 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
       _notice = null;
     });
     try {
+      ShareLog.about('poster', ref: _name);
       final bytes = await _png();
       if (kIsWeb) {
         await XFile.fromData(

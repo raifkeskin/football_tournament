@@ -60,6 +60,8 @@ const _rules = <String, _Rule>{
   'AdminManageTeamsScreen': _panel,
   'FootballerLicenseScreen': _panel,
   'AdminManageNewsScreen': _panel,
+  'EngagementScreen': _panel,
+  'EngagementPersonScreen': _panel,
   'AdminLiveDrawsScreen': _panel,
   'LeaguePhotoStatusScreen': _panel,
   'TeamSummaryScreen': _panel,
