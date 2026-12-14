@@ -3,6 +3,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'share_log.dart';
+
 /// Videoyu WhatsApp'ta BELGE olarak paylaşır (video olarak gidince WhatsApp
 /// kaliteyi düşürüyor; belge olarak dosya olduğu gibi gider). Sohbet
 /// WhatsApp'ın kendi ekranında seçilir. Android'de WhatsApp doğrudan açılır
@@ -28,9 +30,12 @@ class WhatsAppShare {
       final ok = await _channel
           .invokeMethod<bool>('whatsapp', {'bytes': mp4})
           .catchError((_) => false);
-      if (ok == true) return;
+      if (ok == true) {
+        ShareLog.hit('whatsapp');
+        return;
+      }
     }
-    await SharePlus.instance.share(
+    await ShareLog.sheet(
       ShareParams(
         // Video türü yerine genel dosya türü: WhatsApp belge olarak alır.
         files: [

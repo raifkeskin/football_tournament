@@ -36,6 +36,7 @@ import '../../../core/services/app_accent.dart';
 import '../../../core/widgets/admin_page.dart' show kAdminOnAccent;
 import '../../share/week_results_carousel.dart';
 import '../../auth/signup_gate.dart';
+import '../../../core/services/share_log.dart';
 
 const _bg = Color(0xFF0F172A);
 const _card = Color(0xFF1E293B);
@@ -2332,10 +2333,11 @@ class _NewsStoryScreenState extends State<_NewsStoryScreen> {
       );
       final data = await image.toByteData(format: ui.ImageByteFormat.png);
       if (data == null) throw StateError('Görsel oluşturulamadı.');
+      ShareLog.about('news', ref: widget.item.id);
       final bytes = data.buffer.asUint8List();
       if (widget.card) {
         final n = widget.item;
-        await SharePlus.instance.share(
+        await ShareLog.sheet(
           ShareParams(
             files: [
               XFile.fromData(bytes, mimeType: 'image/png', name: 'haber.png'),

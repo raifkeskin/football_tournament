@@ -22,6 +22,7 @@ import '../../videos/instagram_embed.dart';
 import '../week_awards.dart';
 import 'result_news_cards.dart';
 import '../../billing/premium_gate.dart';
+import '../../../core/services/share_log.dart';
 
 /// Haftanın Enleri kartları (4:5, Instagram gönderisi oranı): haftanın
 /// 11'i (saha + puan) ve her en için ödül kartı. Görseller paylaşımda
@@ -1389,6 +1390,7 @@ class _WeekAwardsNewsCardState extends State<WeekAwardsNewsCard> {
       final messenger = ScaffoldMessenger.of(context);
       setState(() => _busy = true);
       try {
+        ShareLog.about('week_goal_video');
         final r = await http.get(Uri.parse(_goalVideoUrl));
         if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
         if (!await InstagramShare.shareVideo(r.bodyBytes, story: true)) {
@@ -1413,6 +1415,7 @@ class _WeekAwardsNewsCardState extends State<WeekAwardsNewsCard> {
       final card = await captureCard(_keys[_page]!);
       // Gönderi 4:5 (1080×1350) olduğu gibi; hikâye 9:16 tuvale ortalanır,
       // Instagram'da büyütüp küçültmeden tam oturur.
+      ShareLog.about('week_awards');
       final png = story ? await storyCanvas(card) : card;
       final ok = await InstagramShare.share(png, story: story);
       if (!ok) {
@@ -1801,6 +1804,7 @@ class _AwardsFullScreenState extends State<_AwardsFullScreen> {
     if (story == null || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     await _run((card) async {
+      ShareLog.about('week_awards');
       final png = story ? await storyCanvas(card) : card;
       if (!await InstagramShare.share(png, story: story)) {
         messenger.showSnackBar(
@@ -1810,16 +1814,19 @@ class _AwardsFullScreenState extends State<_AwardsFullScreen> {
     });
   }
 
-  Future<void> _shareOther() => _run(
-    (card) => SharePlus.instance.share(
-      ShareParams(
-        files: [
-          XFile.fromData(card, mimeType: 'image/png', name: '$_fileName.png'),
-        ],
-        fileNameOverrides: ['$_fileName.png'],
+  Future<void> _shareOther() {
+    ShareLog.about('week_awards');
+    return _run(
+      (card) => ShareLog.sheet(
+        ShareParams(
+          files: [
+            XFile.fromData(card, mimeType: 'image/png', name: '$_fileName.png'),
+          ],
+          fileNameOverrides: ['$_fileName.png'],
+        ),
       ),
-    ),
-  );
+    );
+  }
 
   @override
   Widget build(BuildContext context) {

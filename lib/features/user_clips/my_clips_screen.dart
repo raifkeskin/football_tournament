@@ -10,6 +10,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../core/services/app_accent.dart';
 import '../../core/widgets/admin_page.dart';
 import '../../core/widgets/mp4_clip_page.dart';
+import '../../core/services/share_log.dart';
 import 'user_clips_service.dart';
 
 /// Kesitlerim: kullanıcının Maçtan Kesit Al ile aldığı kesitler. Hazır olan
@@ -84,6 +85,7 @@ class _MyClipsScreenState extends State<MyClipsScreen> {
       if (!await Gal.hasAccess(toAlbum: false)) {
         await Gal.requestAccess(toAlbum: false);
       }
+      ShareLog.about('user_clip');
       final f = await _file(c);
       await Gal.putVideo(f.path);
       messenger.showSnackBar(
@@ -103,8 +105,9 @@ class _MyClipsScreenState extends State<MyClipsScreen> {
         ? null
         : box.localToGlobal(Offset.zero) & box.size;
     try {
+      ShareLog.about('user_clip');
       final f = await _file(c);
-      await SharePlus.instance.share(
+      await ShareLog.sheet(
         ShareParams(
           files: [XFile(f.path, mimeType: 'video/mp4')],
           sharePositionOrigin: origin,

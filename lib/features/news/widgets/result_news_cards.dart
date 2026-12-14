@@ -16,6 +16,7 @@ import '../../match/widgets/match_weather.dart';
 import '../../match/screens/match_details_screen.dart';
 import '../../tournament/models/league_extras.dart';
 import '../../../core/services/app_accent.dart';
+import '../../../core/services/share_log.dart';
 
 const _card = Color(0xFF1E293B);
 const _center = Color(0xFF111827);
@@ -512,6 +513,7 @@ class _MatchResultNewsCardState extends State<MatchResultNewsCard> {
       );
       final data = await image.toByteData(format: ui.ImageByteFormat.png);
       if (data == null) throw Exception('Görsel oluşturulamadı.');
+      ShareLog.about('result_card');
       final ok = await InstagramShare.share(
         data.buffer.asUint8List(),
         story: story,

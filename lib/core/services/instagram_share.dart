@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'share_log.dart';
+
 /// Görseli telefondaki Instagram uygulamasında açar: hikâye düzenleyicisi
 /// (müzik, çıkartma) ya da gönderi ekranı (açıklama). Paylaşım Instagram'da o
 /// an açık olan hesaptan yapılır. Android (MainActivity.kt) ve iOS
@@ -37,6 +39,7 @@ class InstagramShare {
       'story': story,
       'appId': _facebookAppId,
     });
+    if (ok == true) ShareLog.hit('instagram');
     return ok ?? false;
   }
 
@@ -49,9 +52,9 @@ class InstagramShare {
     final r = await _channel.invokeMethod<Object?>('shareMany', {
       'images': images,
     });
-    if (r is String) return r;
-    if (r == true) return 'gallery';
-    return 'none';
+    final out = r is String ? r : (r == true ? 'gallery' : 'none');
+    if (out != 'none') ShareLog.hit('instagram');
+    return out;
   }
 
   /// MP4'ü Instagram'da açar (hikâyede arka plan videosu); açılamazsa false.
@@ -62,6 +65,7 @@ class InstagramShare {
       'appId': _facebookAppId,
       'video': true,
     });
+    if (ok == true) ShareLog.hit('instagram');
     return ok ?? false;
   }
 }

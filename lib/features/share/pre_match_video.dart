@@ -15,6 +15,7 @@ import 'package:webview_flutter_wkwebview/webview_flutter_wkwebview.dart';
 
 import '../../core/app_navigator.dart';
 import '../../core/widgets/admin_page.dart';
+import '../../core/services/share_log.dart';
 
 /// Maç önü Reels videosu (müzikli MP4) web/mac-onu sayfasında üretilir.
 /// Şimdilik yalnız admin görür. Uygulamada sayfa uygulamanın içinde açılır:
@@ -141,7 +142,8 @@ class _PreMatchVideoScreenState extends State<_PreMatchVideoScreen> {
     final file = File('${dir.path}/$name');
     await file.writeAsBytes(bytes, flush: true);
     if (action == 'share') {
-      await SharePlus.instance.share(ShareParams(files: [XFile(file.path)]));
+      ShareLog.about('pre_match_video');
+      await ShareLog.sheet(ShareParams(files: [XFile(file.path)]));
       return;
     }
     try {

@@ -8,6 +8,7 @@ import '../../../core/utils/friendly_error.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/brand_icons.dart';
+import '../../../core/services/share_log.dart';
 
 /// Kadrodaki bir futbolcunun uygulama durumu.
 class TeamAdoptionPlayer {
@@ -375,8 +376,13 @@ Future<void> sendTeamPlayerInvite({
         ? 'https://wa.me/?text=${Uri.encodeComponent(text)}'
         : 'https://wa.me/90$phone?text=${Uri.encodeComponent(text)}',
   );
+  ShareLog.about('team_adoption');
   final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
-  if (!ok) await SharePlus.instance.share(ShareParams(text: text));
+  if (ok) {
+    ShareLog.hit('whatsapp');
+  } else {
+    await ShareLog.sheet(ShareParams(text: text));
+  }
 }
 
 /// Şeride dokununca: oran ve kayıtlı / kayıtlı değil listesi. Kayıtlı
