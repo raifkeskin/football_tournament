@@ -25,6 +25,7 @@ import '../../tournament/models/league_format.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/services/app_style.dart';
 import '../../../core/widgets/style_kit.dart';
+import '../../share/poster_design_prefs.dart';
 
 /// Bir turnuva + sezon + grubun puan durumu. Başlık çubuğu ve grup sekmesi
 /// yok; Turnuva Sayfası'nın Puan Durumu sekmesinde gösterilir.
@@ -141,6 +142,12 @@ Future<void> shareGroupStandings(
                 )
           : Future.value(const <Sponsor>[]),
       designs ? StandingsPick.savedDesign() : Future.value(null),
+      // Turnuvanın Puan Durumu tasarımı ve seçimi (açık tasarımlar,
+      // varsayılan).
+      designs
+          ? PosterTemplates.forCategory(leagueId, PosterCategory.standings)
+          : Future.value(null),
+      PosterDesignPrefs.of(leagueId, PosterCategory.standings),
     ]);
     final matches = (results[0] as List)
         .map((e) => Map<String, dynamic>.from(e as Map))
@@ -216,10 +223,24 @@ Future<void> shareGroupStandings(
       primary: _hexColor(league?['theme_primary']),
       secondary: _hexColor(league?['theme_secondary']),
     );
+    final template = results[7] as PosterTemplate?;
+    final prefs = results[8] as PosterCategoryPrefs;
+    final shown = prefs.apply([
+      if (template != null) StandingsDesign.template,
+      StandingsDesign.classic,
+      StandingsDesign.cross,
+      StandingsDesign.pill,
+    ], (d) => d.name);
+    var initial = results[6] as StandingsDesign;
+    if (template != null) initial = StandingsDesign.template;
+    if (template == null && initial == StandingsDesign.template) {
+      initial = StandingsDesign.cross;
+    }
+    initial = prefs.initial(shown, initial, (d) => d.name);
     // Varsayılan: tüm sponsorlar işaretli.
     final pick = ValueNotifier(
       StandingsPick(
-        design: results[6] as StandingsDesign,
+        design: initial,
         selected: {for (final s in sponsors) s.id},
       ),
     );
@@ -236,7 +257,12 @@ Future<void> shareGroupStandings(
           for (final s in sponsors)
             if (s.logoUrl.trim().isNotEmpty) s.logoUrl,
         ],
-        controls: StandingsPosterControls(pick: pick, sponsors: sponsors),
+        controls: StandingsPosterControls(
+          pick: pick,
+          sponsors: sponsors,
+          designs: shown,
+          templateLabel: template?.name ?? '',
+        ),
         poster: ValueListenableBuilder<StandingsPick>(
           valueListenable: pick,
           builder: (_, v, _) {
@@ -257,6 +283,8 @@ Future<void> shareGroupStandings(
                 rows: classic.rows,
                 sponsors: d.sponsors,
               ),
+              StandingsDesign.template when template != null =>
+                TemplateStandingsPoster(template: template, data: d),
               StandingsDesign.cross ||
               StandingsDesign.template => StandingsCrossPoster(data: d),
               StandingsDesign.pill => StandingsPillPoster(data: d),
@@ -558,12 +586,14 @@ class _GroupStandingsTableState extends State<_GroupStandingsTable> {
                     context,
                     MaterialPageRoute(
                       settings: const RouteSettings(name: 'TeamSquadScreen'),
-                      builder: (_) => StyleScope(child: TeamSquadScreen(
-                        teamId: rows[i].teamId,
-                        tournamentId: widget.leagueId,
-                        teamName: rows[i].name,
-                        teamLogoUrl: rows[i].logo,
-                      )),
+                      builder: (_) => StyleScope(
+                        child: TeamSquadScreen(
+                          teamId: rows[i].teamId,
+                          tournamentId: widget.leagueId,
+                          teamName: rows[i].name,
+                          teamLogoUrl: rows[i].logo,
+                        ),
+                      ),
                     ),
                   );
                 },

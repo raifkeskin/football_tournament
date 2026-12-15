@@ -21,6 +21,9 @@ import '../../../core/services/app_session.dart';
 import '../../../core/services/app_settings.dart';
 import '../services/penalty_service.dart';
 import '../../share/king_poster.dart';
+import '../../share/poster_design_prefs.dart';
+import '../../share/standings_poster_designs.dart'
+    show PosterTemplates, TemplateKingPoster;
 import '../../share/poster_background.dart';
 import '../../share/poster_share.dart';
 import '../../share/suspended_poster.dart';
@@ -617,12 +620,12 @@ class _StatsTabsState extends State<_StatsTabs> {
   Future<void> _share(_Category cat, List<_Ranked> rows) async {
     final client = Supabase.instance.client;
     final groupId = widget.groupId;
-    final (league, season, groups, savedDesign) = await (
+    final (league, season, groups, savedDesign, template, prefs) = await (
       widget.leagueId == null
           ? Future<Map<String, dynamic>?>.value()
           : client
                 .from('leagues')
-                .select('name, logo_url')
+                .select('name, logo_url, theme_primary, theme_secondary')
                 .eq('id', widget.leagueId!)
                 .maybeSingle()
                 .catchError((_) => null),
@@ -646,6 +649,9 @@ class _StatsTabsState extends State<_StatsTabs> {
         (d) => d.slug,
         KingDesign.leader,
       ),
+      // Turnuvanın Krallık tasarımı ve seçimi (açık tasarımlar, varsayılan).
+      PosterTemplates.forCategory(widget.leagueId, PosterCategory.king),
+      PosterDesignPrefs.of(widget.leagueId, PosterCategory.king),
     ).wait;
     if (!mounted) return;
     // Sezonda tek grup varsa grup adı yazılmaz.
@@ -683,9 +689,25 @@ class _StatsTabsState extends State<_StatsTabs> {
       ],
     );
     final slug = cat.label.toLowerCase() == 'gol' ? 'gol' : 'asist';
-    // Tasarım pencerede sekme: Lider (fotoğraf seçilir) / Şerit.
-    final design = ValueNotifier(savedDesign);
-    final photoOn = ValueNotifier(savedDesign == KingDesign.leader);
+    // Tasarım pencerede sekme: Turnuva (varsa) / Lider (fotoğraf seçilir) /
+    // Şerit.
+    final shown = prefs.apply([
+      for (final d in KingDesign.values)
+        if (d != KingDesign.template || template != null) d,
+    ], (d) => d.name);
+    var first = savedDesign;
+    if (template == null && first == KingDesign.template) {
+      first = KingDesign.leader;
+    }
+    first = prefs.initial(shown, first, (d) => d.name);
+    Color? hex(Object? v) {
+      final t = (v ?? '').toString().trim();
+      if (!RegExp(r'^#[0-9A-Fa-f]{6}$').hasMatch(t)) return null;
+      return Color(int.parse('FF${t.substring(1)}', radix: 16));
+    }
+
+    final design = ValueNotifier(first);
+    final photoOn = ValueNotifier(first == KingDesign.leader);
     void sync() => photoOn.value = design.value == KingDesign.leader;
     design.addListener(sync);
     try {
@@ -701,12 +723,24 @@ class _StatsTabsState extends State<_StatsTabs> {
         ].where((u) => u.trim().isNotEmpty).toList(),
         controls: PosterDesignTabs<KingDesign>(
           value: design,
-          values: KingDesign.values,
-          label: (d) => d.label,
+          values: shown,
+          label: (d) => d == KingDesign.template && template != null
+              ? template.name
+              : d.label,
           prefKey: _kKingDesignPref,
           prefName: (d) => d.slug,
         ),
-        poster: KingStripPoster(data: data),
+        poster: ValueListenableBuilder<KingDesign>(
+          valueListenable: design,
+          builder: (_, d, _) => d == KingDesign.template && template != null
+              ? TemplateKingPoster(
+                  template: template,
+                  data: data,
+                  primary: hex(league?['theme_primary']),
+                  secondary: hex(league?['theme_secondary']),
+                )
+              : KingStripPoster(data: data),
+        ),
         photoPoster: (photo, frame) =>
             KingPhotoPoster(data: data, photo: photo, frame: frame),
         photoActive: photoOn,
