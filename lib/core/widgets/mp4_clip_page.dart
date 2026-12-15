@@ -14,6 +14,7 @@ import 'youtube_player_page.dart' show resetPlayerOrientation;
 import 'admin_page.dart';
 import '../../features/auth/signup_gate.dart';
 import '../../features/billing/premium_gate.dart';
+import '../services/share_log.dart';
 
 /// Kendi depomuzdaki (yayıncının teslim ettiği) MP4 kesiti tam ekran
 /// oynatır. [endSec] başlangıçtan büyükse o saniyede durur; değilse dosya
@@ -104,6 +105,7 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
     if (await premiumGate(context, PremiumFeature.goalVideoShare)) return;
     if (!mounted) return;
     final messenger = ScaffoldMessenger.of(context);
+    ShareLog.about('goal_video');
     final origin = WhatsAppShare.originOf(context);
     setState(() => _sharing = target);
     if (_c.value.isPlaying) await _c.pause();
@@ -142,9 +144,10 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
         : box.localToGlobal(Offset.zero) & box.size;
     setState(() => _sharing = 'wide');
     try {
+      ShareLog.about('goal_video');
       final r = await http.get(Uri.parse(widget.url));
       if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
-      await SharePlus.instance.share(
+      await ShareLog.sheet(
         ShareParams(
           files: [
             XFile.fromData(

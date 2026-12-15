@@ -17,6 +17,7 @@ import '../widgets/week_awards_cards.dart';
 import '../../../core/services/app_accent.dart';
 import '../polls/poll.dart';
 import '../polls/poll_card.dart';
+import '../../../core/services/share_log.dart';
 
 const _bgDark = Color(0xFF0F172A);
 const _card = Color(0xFF1E293B);
@@ -347,8 +348,9 @@ String newsLink(NewsItem n) => 'https://ligmasasi.com/haber/${n.id}';
 /// (Instagram haberinde gönderinin kendisi).
 Future<void> shareNews(NewsItem n) async {
   final title = n.leagueName.isEmpty ? '' : '${n.leagueName}\n\n';
+  ShareLog.about('news', ref: n.id);
   final link = n.externalLink ?? newsLink(n);
-  await SharePlus.instance.share(
+  await ShareLog.sheet(
     ShareParams(text: '$title${n.content}\n\n$link'),
   );
 }

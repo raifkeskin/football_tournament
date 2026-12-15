@@ -73,6 +73,12 @@ class _UserClipScreenState extends State<UserClipScreen> {
   String? _error;
   double _now = 0;
 
+  /// "Şu An" ile alınan yayın saniyeleri: skorbord saatine çevrilip geri
+  /// dönüştürülmez (skorbord durduğunda/görünmediğinde kayma olmasın).
+  final Map<TextEditingController, int> _pinned = {};
+  bool _setting = false;
+  Timer? _seekTimer;
+
   ClockMap get _map => widget.status.clock;
 
   @override
@@ -86,31 +92,64 @@ class _UserClipScreenState extends State<UserClipScreen> {
         _c.seekTo(seconds: s.toDouble(), allowSeekAhead: true);
       }
     });
-    _startCtl.addListener(_onEdit);
-    _endCtl.addListener(_onEdit);
+    _startCtl.addListener(() => _onEdit(_startCtl));
+    _endCtl.addListener(() => _onEdit(_endCtl));
   }
 
   @override
   void dispose() {
     _pos?.cancel();
+    _seekTimer?.cancel();
     _c.close();
     _startCtl.dispose();
     _endCtl.dispose();
     super.dispose();
   }
 
-  void _onEdit() => setState(() => _error = null);
+  void _onEdit(TextEditingController ctl) {
+    if (!_setting) {
+      _pinned.remove(ctl);
+      _scheduleSeek(ctl);
+    }
+    setState(() => _error = null);
+  }
+
+  /// Elle yazılan süre tamamlanınca (dk:sn) yayın o ana gider: skorbord
+  /// durmuş ya da görünmüyorsa kullanıcı yanlış yeri hemen görür.
+  void _scheduleSeek(TextEditingController ctl) {
+    _seekTimer?.cancel();
+    if (!RegExp(r'^\d{1,3}[:.]\d{2}$').hasMatch(ctl.text.trim())) return;
+    _seekTimer = Timer(const Duration(milliseconds: 700), () async {
+      final v = _toVideo(ctl);
+      if (v == null || !mounted || _preview) return;
+      await _c.seekTo(seconds: v.toDouble(), allowSeekAhead: true);
+      await _c.pauseVideo();
+    });
+  }
 
   Future<void> _setNow(TextEditingController ctl) async {
     final t = await _c.currentTime;
     final v = t.round();
+    _setting = true;
     ctl.text = clockLabel(_map.toClock(v));
+    _setting = false;
+    setState(() => _pinned[ctl] = v);
   }
 
   int? _toVideo(TextEditingController ctl) {
+    final pin = _pinned[ctl];
+    if (pin != null) return pin;
     final c = parseClock(ctl.text);
     if (c == null) return null;
     return _map.toVideo(c, near: _now.round());
+  }
+
+  /// Yayın saniyesi → "1:04:30" / "12:05".
+  static String _videoLabel(int sec) {
+    final s = sec < 0 ? 0 : sec;
+    final h = s ~/ 3600, m = (s % 3600) ~/ 60, x = s % 60;
+    final mm = h > 0 ? m.toString().padLeft(2, '0') : '$m';
+    return '${h > 0 ? '$h:' : ''}$mm:${x.toString().padLeft(2, '0')}';
   }
 
   int? get _duration {
@@ -340,6 +379,14 @@ class _UserClipScreenState extends State<UserClipScreen> {
           ),
         ],
       ),
+      if (_map.has && _toVideo(ctl) != null) ...[
+        const SizedBox(height: 4),
+        Text(
+          'Yayında ${_videoLabel(_toVideo(ctl)!)}'
+          '${_pinned.containsKey(ctl) ? ' · Şu An ile alındı' : ''}',
+          style: const TextStyle(fontSize: 12, color: _muted),
+        ),
+      ],
     ],
   );
 

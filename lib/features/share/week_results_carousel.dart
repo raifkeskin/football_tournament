@@ -15,6 +15,7 @@ import '../../core/widgets/admin_page.dart';
 import '../match/utils/poster_scorers.dart';
 import '../sponsors/sponsor.dart';
 import '../tournament/models/league_extras.dart';
+import '../../core/services/share_log.dart';
 import 'fixture_poster.dart';
 import 'match_result_poster.dart' show PosterScorer;
 import 'poster_background.dart';
@@ -385,6 +386,7 @@ class _WeekCarouselDialogState extends State<_WeekCarouselDialog> {
       for (final (i, m) in d.matches.indexed) {
         if (_picked.contains(m.$1)) pngs.add(await _png(_keys[i + 1]));
       }
+      ShareLog.about('week_results');
       final r = await InstagramShare.shareMany(pngs);
       if (!mounted) return;
       if (r == 'feed' || r == 'sheet') {
@@ -408,6 +410,7 @@ class _WeekCarouselDialogState extends State<_WeekCarouselDialog> {
           await Gal.putImageBytes(b, name: 'ligmasasi_${stamp}_${i + 2}');
         }
       }
+      ShareLog.about('week_results');
       final ok = await InstagramShare.share(pngs.first, story: false);
       if (!mounted) return;
       setState(() {

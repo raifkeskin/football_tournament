@@ -11,6 +11,7 @@ import '../../../core/services/app_settings.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/utils/string_utils.dart';
+import '../../../core/services/share_log.dart';
 
 /// Turnuva talimatnamesi (statü): sezona bağlı serbest metin. "🏆" ile
 /// başlayan satırlar bölüm başlığı olur; ilk başlıktan önceki satırlar
@@ -207,7 +208,8 @@ class _RegulationsScreenState extends State<RegulationsScreen> {
   }
 
   Future<void> _share(String text) async {
-    await SharePlus.instance.share(
+    ShareLog.about('regulations');
+    await ShareLog.sheet(
       ShareParams(
         text: text.trim(),
         subject: '${widget.leagueName} talimatnamesi',

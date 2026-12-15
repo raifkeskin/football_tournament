@@ -9,6 +9,7 @@ import '../../core/services/instagram_share.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
 import '../sponsors/sponsor.dart';
+import '../../core/services/share_log.dart';
 import 'poster_background.dart';
 import 'poster_design_dropdown.dart';
 import 'poster_share.dart';
@@ -212,6 +213,7 @@ Future<void> _instagramPost(
 }) async {
   if (photos.isEmpty) {
     await Clipboard.setData(ClipboardData(text: caption));
+    ShareLog.about('match_result');
     await InstagramShare.share(png, story: false);
     return;
   }
@@ -290,6 +292,7 @@ class _CarouselDialogState extends State<_CarouselDialog> {
           return r.bodyBytes;
         }),
       );
+      ShareLog.about('match_result');
       final r = await InstagramShare.shareMany([widget.png, ...photos]);
       if (!mounted) return;
       if (r == 'feed' || r == 'sheet') {
@@ -314,6 +317,7 @@ class _CarouselDialogState extends State<_CarouselDialog> {
           await Gal.putImageBytes(b, name: 'ligmasasi_${stamp}_${i + 1}');
         }
       }
+      ShareLog.about('match_result');
       final ok = await InstagramShare.share(widget.png, story: false);
       if (!mounted) return;
       setState(() {

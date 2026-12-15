@@ -10,6 +10,7 @@ import '../../core/widgets/admin_page.dart';
 import '../../core/widgets/web_safe_image.dart';
 import '../auth/signup_gate.dart';
 import '../billing/premium_gate.dart';
+import '../../core/services/share_log.dart';
 import 'goal_comments_sheet.dart';
 import 'week_goals_service.dart';
 
@@ -271,6 +272,7 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
       ),
     );
     if (target != null && mounted) {
+      ShareLog.about('goal_video', ref: g.id);
       final origin = WhatsAppShare.originOf(context);
       setState(() => _sharing = target);
       try {

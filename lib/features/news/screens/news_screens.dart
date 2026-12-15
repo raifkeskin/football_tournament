@@ -36,6 +36,8 @@ import '../../../core/services/app_accent.dart';
 import '../../../core/widgets/admin_page.dart' show kAdminOnAccent;
 import '../../share/week_results_carousel.dart';
 import '../../auth/signup_gate.dart';
+import '../../../core/services/share_log.dart';
+import '../../../core/theme/app_fonts.dart';
 
 const _bg = Color(0xFF0F172A);
 const _card = Color(0xFF1E293B);
@@ -2314,6 +2316,30 @@ class _NewsStoryScreenState extends State<_NewsStoryScreen> {
   /// Uzun haber iki hikâyeye bölünür: görünen sayfa (0 / 1).
   int _page = 0;
 
+  /// Görsel biçimi: küpür (gazete küpürü) ya da tabela (büyük skor). Son
+  /// seçim oturum boyunca hatırlanır.
+  static bool _lastTabela = false;
+  late bool _tabela = _canTabela && _lastTabela;
+
+  /// Tabela yalnız iki takımlı maç haberinde (maç sonucu ya da maç önü).
+  bool get _canTabela =>
+      widget.article.home != null &&
+      widget.article.away != null &&
+      (widget.item.isMatchResult || widget.item.isMatchPreview);
+
+  /// Paylaşılacak görsel sayısı (tabela hep tek görsel).
+  int get _pages => _tabela ? 1 : _storyPlan().length;
+
+  /// Küpürde gösterilen haber: editörün 3-4 cümlelik özeti; özet yoksa ve
+  /// metin tek hikâyeye sığmıyorsa spot; ikisi de yoksa metnin tamamı.
+  late final NewsArticle _view = () {
+    final a = widget.article;
+    final short = a.summary.isNotEmpty
+        ? a.summary
+        : (a.deck.isNotEmpty && _planFor(a).length > 1 ? a.deck : '');
+    return short.isEmpty ? a : a.withBody(short).withDeck('');
+  }();
+
   /// Hikâyede kullanılacak fotoğraf (birden fazlaysa seçilir).
   late int _photo = widget.initialPhoto.clamp(
     0,
@@ -2332,10 +2358,11 @@ class _NewsStoryScreenState extends State<_NewsStoryScreen> {
       );
       final data = await image.toByteData(format: ui.ImageByteFormat.png);
       if (data == null) throw StateError('Görsel oluşturulamadı.');
+      ShareLog.about('news', ref: widget.item.id);
       final bytes = data.buffer.asUint8List();
       if (widget.card) {
         final n = widget.item;
-        await SharePlus.instance.share(
+        await ShareLog.sheet(
           ShareParams(
             files: [
               XFile.fromData(bytes, mimeType: 'image/png', name: 'haber.png'),
@@ -2351,7 +2378,7 @@ class _NewsStoryScreenState extends State<_NewsStoryScreen> {
         messenger.showSnackBar(
           const SnackBar(content: Text('Instagram açılamadı.')),
         );
-      } else if (_storyPlan().length > _page + 1 && mounted) {
+      } else if (_pages > _page + 1 && mounted) {
         // 1/2 paylaşıldı: sıradaki sayfa hazır.
         setState(() => _page++);
       }
@@ -2380,6 +2407,7 @@ class _NewsStoryScreenState extends State<_NewsStoryScreen> {
         top: false,
         child: Column(
           children: [
+            if (_canTabela) _styleChips(),
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
@@ -2388,15 +2416,20 @@ class _NewsStoryScreenState extends State<_NewsStoryScreen> {
                     key: _shot,
                     child: SizedBox(
                       width: 360,
-                      // WhatsApp görseli haberin boyuna göre uzar (en az 4:5).
-                      height: widget.card ? null : 640,
-                      child: widget.card ? _shareCard(n) : _story(n),
+                      // WhatsApp küpürü haberin boyuna göre uzar (en az
+                      // 4:5); tabela WhatsApp'ta 4:5, hikâyede 9:16.
+                      height: widget.card ? (_tabela ? 450 : null) : 640,
+                      child: _tabela
+                          ? _board(n, widget.card ? 450 : 640)
+                          : widget.card
+                          ? _shareCard(n)
+                          : _story(n),
                     ),
                   ),
                 ),
               ),
             ),
-            if (!widget.card && _storyPlan().length > 1) _pageChips(),
+            if (!widget.card && _pages > 1) _pageChips(),
             if (n.imageUrls.length > 1) _photoPicker(n.imageUrls),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
@@ -2424,8 +2457,8 @@ class _NewsStoryScreenState extends State<_NewsStoryScreen> {
                         ? 'Hazırlanıyor…'
                         : (widget.card
                               ? 'PAYLAŞ'
-                              : _storyPlan().length > 1
-                              ? 'HİKÂYEDE PAYLAŞ · ${_page + 1}/${_storyPlan().length}'
+                              : _pages > 1
+                              ? 'HİKÂYEDE PAYLAŞ · ${_page + 1}/$_pages'
                               : 'HİKÂYEDE PAYLAŞ'),
                     style: const TextStyle(
                       fontFamily: 'BarlowCondensed',
@@ -2442,8 +2475,8 @@ class _NewsStoryScreenState extends State<_NewsStoryScreen> {
               child: Text(
                 widget.card
                     ? 'Görsel, manşet ve haberin linkiyle gider.'
-                    : _storyPlan().length > 1
-                    ? 'Haber uzun olduğu için ${_storyPlan().length} hikâyeye bölündü: '
+                    : _pages > 1
+                    ? 'Haber uzun olduğu için $_pages hikâyeye bölündü: '
                           'sırayla paylaş.'
                     : 'Instagram\'da o an açık olan hesaptan paylaşılır.',
                 style: const TextStyle(color: _muted, fontSize: 12.5),
@@ -2455,17 +2488,40 @@ class _NewsStoryScreenState extends State<_NewsStoryScreen> {
     );
   }
 
+  /// Görsel biçimi seçimi: Küpür ya da Tabela.
+  Widget _styleChips() => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+    child: Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        for (final t in const [false, true])
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: ChoiceChip(
+              label: Text(t ? 'Tabela' : 'Küpür'),
+              selected: _tabela == t,
+              onSelected: (_) => setState(() {
+                _tabela = t;
+                _lastTabela = t;
+                _page = 0;
+              }),
+            ),
+          ),
+      ],
+    ),
+  );
+
   /// Uzun haberde hikâye sayfası seçimi (1/2, 2/2).
   Widget _pageChips() => Padding(
     padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
     child: Row(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        for (var i = 0; i < _storyPlan().length; i++)
+        for (var i = 0; i < _pages; i++)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: ChoiceChip(
-              label: Text('${i + 1}/${_storyPlan().length}'),
+              label: Text('${i + 1}/$_pages'),
               selected: _page == i,
               onSelected: (_) => setState(() => _page = i),
             ),
@@ -2528,7 +2584,10 @@ class _NewsStoryScreenState extends State<_NewsStoryScreen> {
 
   /// Üstteki fotoğraf: takım fotoğrafı kırpılmaz (kenardaki oyuncular da
   /// görünür); boşluğu aynı fotoğrafın bulanık hâli doldurur.
-  Widget _photoHeader(NewsItem n) => n.imageUrls.isEmpty
+  Widget _photoHeader(
+    NewsItem n, {
+    Alignment align = Alignment.topCenter,
+  }) => n.imageUrls.isEmpty
       ? NewsVisual(item: n)
       : Stack(
           fit: StackFit.expand,
@@ -2539,7 +2598,7 @@ class _NewsStoryScreenState extends State<_NewsStoryScreen> {
             ),
             ColoredBox(color: Colors.black.withValues(alpha: 0.35)),
             Align(
-              alignment: Alignment.topCenter,
+              alignment: align,
               child: WebSafeImage(
                 url: n.imageUrls[_photo],
                 fit: BoxFit.contain,
@@ -2550,7 +2609,7 @@ class _NewsStoryScreenState extends State<_NewsStoryScreen> {
 
   /// Hikâyenin üst bandı: turnuva logosu ve adı ortada (fotoğraf üstünde
   /// okunsun diye koyu geçişli).
-  Widget _storyLeague(NewsItem n) {
+  Widget _storyLeague(NewsItem n, {bool tight = false}) {
     final logo = (n.leagueLogoUrl ?? '').trim();
     return DecoratedBox(
       decoration: const BoxDecoration(
@@ -2561,7 +2620,7 @@ class _NewsStoryScreenState extends State<_NewsStoryScreen> {
         ),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
+        padding: EdgeInsets.fromLTRB(16, tight ? 10 : 12, 16, tight ? 4 : 18),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -2655,8 +2714,8 @@ class _NewsStoryScreenState extends State<_NewsStoryScreen> {
               width: 360,
               child: _Clipping(
                 item: n,
-                article: widget.article,
-                maxParagraphs: widget.article.paragraphs.length,
+                article: _view,
+                maxParagraphs: _view.paragraphs.length,
                 tilt: false,
                 brand: true,
               ),
@@ -2677,8 +2736,9 @@ class _NewsStoryScreenState extends State<_NewsStoryScreen> {
   /// sayfaya okunur ölçekte (>= 0,66) sığıyor mu bakılır; sığmıyorsa 2, o da
   /// yetmezse 3 sayfaya bölünür (hepsi okunur kalacak en dengeli yerden).
   /// 3 sayfaya da sığmayan çok uzun haberde sondaki paragraflar atılır.
-  List<(int, int)> _storyPlan() {
-    final a = widget.article;
+  List<(int, int)> _storyPlan() => _planFor(_view);
+
+  List<(int, int)> _planFor(NewsArticle a) {
     const baseW = 420.0, pad = 36.0, availW = 320.0, availH = 384.0;
     final tw = baseW - pad;
     double h(String t, TextStyle st) {
@@ -2766,6 +2826,252 @@ class _NewsStoryScreenState extends State<_NewsStoryScreen> {
     return out;
   }
 
+  /// Tabela: üstte fotoğraf, üzerinde turnuva ve tür etiketi; armalar ve
+  /// büyük skor (maç önünde saat), altında takım takım goller, manşet ve
+  /// (hikâyede) spot. Hikâye 9:16 (640), WhatsApp 4:5 (450).
+  Widget _board(NewsItem n, double height) {
+    final a = widget.article;
+    final story = height > 500;
+    final photoH = story ? 300.0 : 200.0;
+    final goals = n.isMatchResult
+        ? NewsArticle.goalRows(n)
+        : const <({bool home, String minutes, String name, bool og})>[];
+    final time = (n.autoData?['time'] ?? '').toString();
+    final center = a.hs != null
+        ? '${a.hs}–${a.as}'
+        : (time.length >= 5 ? time.substring(0, 5) : time);
+    final deck = a.deck.isNotEmpty ? a.deck : a.summary;
+    const headStyle = TextStyle(
+      fontFamily: 'PlayfairDisplay',
+      fontWeight: FontWeight.w900,
+      color: Colors.white,
+      fontSize: 27,
+      height: 1.08,
+    );
+    final headTp = TextPainter(
+      text: TextSpan(text: a.headline, style: headStyle),
+      maxLines: 1,
+      textDirection: TextDirection.ltr,
+      textScaler: TextScaler.noScaling,
+    )..layout();
+    final headW = headTp.width;
+    headTp.dispose();
+    final oneLine = headW <= (360 - 44) * 27 / 18;
+    final body = TextStyle(
+      fontFamily: AppFonts.body,
+      fontWeight: FontWeight.w500,
+      color: const Color(0xFFCBD5E1),
+      fontSize: 13,
+      height: 1.3,
+    );
+
+    Widget crest(ArticleTeam t) => SizedBox(
+      width: 60,
+      height: 60,
+      child: t.logo.isEmpty
+          ? const Icon(Icons.shield_rounded, size: 50, color: Colors.white54)
+          : WebSafeImage(url: t.logo, fit: BoxFit.contain),
+    );
+    Widget team(ArticleTeam t) => SizedBox(
+      width: 104,
+      child: Column(
+        children: [
+          crest(t),
+          const SizedBox(height: 7),
+          Text(
+            t.name.trUpper,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: _cond(
+              13,
+              color: _soft,
+            ).copyWith(letterSpacing: 0.4, height: 1.1),
+          ),
+        ],
+      ),
+    );
+    Widget goalCol(bool home) => Column(
+      crossAxisAlignment: home
+          ? CrossAxisAlignment.start
+          : CrossAxisAlignment.end,
+      children: [
+        for (final g in goals)
+          if (g.home == home)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 5),
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    if (home && g.minutes.isNotEmpty)
+                      TextSpan(
+                        text: '${g.minutes}  ',
+                        style: _cond(13.5, color: _amber),
+                      ),
+                    TextSpan(text: g.og ? '${g.name} (k.k.)' : g.name),
+                    if (!home && g.minutes.isNotEmpty)
+                      TextSpan(
+                        text: '  ${g.minutes}',
+                        style: _cond(13.5, color: _amber),
+                      ),
+                  ],
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: home ? TextAlign.left : TextAlign.right,
+                style: body,
+              ),
+            ),
+      ],
+    );
+
+    final lower = SizedBox(
+      width: 360,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 22),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                team(a.home!),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        center,
+                        style: _cond(
+                          a.hs != null ? 64 : 46,
+                        ).copyWith(height: 1),
+                      ),
+                    ),
+                  ),
+                ),
+                team(a.away!),
+              ],
+            ),
+            if (goals.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: goalCol(true)),
+                  const SizedBox(width: 14),
+                  Expanded(child: goalCol(false)),
+                ],
+              ),
+            ],
+            SizedBox(height: story ? 18 : 12),
+            // Manşet tek satıra sığacak kadar küçülür; 18 punto altına
+            // inecekse iki satırda kalır.
+            if (oneLine)
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(a.headline, maxLines: 1, style: headStyle),
+              )
+            else
+              Text(a.headline, style: headStyle),
+            if (story && deck.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                deck,
+                style: body.copyWith(
+                  fontSize: 13.5,
+                  height: 1.42,
+                  color: _muted,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF0B1220), Color(0xFF0F172A)],
+        ),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            height: photoH,
+            // Fotoğraf alta yaslanır: üstteki turnuva adı ve tür etiketi
+            // oyuncuların başına değil, fotoğrafın üstündeki boşluğa düşer.
+            child: _photoHeader(n, align: Alignment.bottomCenter),
+          ),
+          // Fotoğrafın altı zemine kararır (skor ve armalar okunur).
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            height: photoH + 1,
+            child: const IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: [0.4, 1],
+                    colors: [Color(0x000B1220), Color(0xFF0B1220)],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned.fill(
+            child: Column(
+              children: [
+                _storyLeague(n, tight: true),
+                Container(
+                  padding: const EdgeInsets.fromLTRB(10, 4, 10, 3),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFB91C1C),
+                    borderRadius: BorderRadius.circular(4),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x73000000),
+                        blurRadius: 8,
+                        offset: Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Text(
+                    a.kicker,
+                    style: _cond(12.5).copyWith(letterSpacing: 1.6),
+                  ),
+                ),
+                // Armalar fotoğrafın alt kenarına biner.
+                SizedBox(height: story ? 150 : 56),
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.topCenter,
+                    child: lower,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                _storyBrand(),
+                SizedBox(height: story ? 14 : 10),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _story(NewsItem n) {
     final plan = _storyPlan();
     final r = plan[_page.clamp(0, plan.length - 1)];
@@ -2808,7 +3114,7 @@ class _NewsStoryScreenState extends State<_NewsStoryScreen> {
                 width: 420,
                 child: _Clipping(
                   item: n,
-                  article: widget.article,
+                  article: _view,
                   from: from,
                   maxParagraphs: to - from,
                   continued: continued,
