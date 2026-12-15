@@ -14,7 +14,15 @@ part of 'standings_poster_designs.dart';
 /// (sol, üst, genişlik, yükseklik; 0–1).
 @immutable
 class PosterZone {
-  const PosterZone(this.type, this.rect, {this.side, this.align});
+  const PosterZone(
+    this.type,
+    this.rect, {
+    this.side,
+    this.align,
+    this.text = '',
+    this.url = '',
+    this.radius = 0,
+  });
 
   final String type;
   final Rect rect;
@@ -24,6 +32,15 @@ class PosterZone {
 
   /// `left` / `center` / `right` (varsayılan ortalı).
   final String? align;
+
+  /// `text` alanının sabit yazısı (ör. slogan).
+  final String text;
+
+  /// `image` alanının görseli (süs, kupa, dekupe…).
+  final String url;
+
+  /// `photo` / `image` alanının köşesi (oran değil, piksel; 999 = daire).
+  final double radius;
 
   static PosterZone? parse(Object? raw) {
     if (raw is! Map) return null;
@@ -35,6 +52,9 @@ class PosterZone {
       Rect.fromLTWH(n[0], n[1], n[2], n[3]),
       side: raw['side']?.toString(),
       align: raw['align']?.toString(),
+      text: (raw['text'] ?? '').toString(),
+      url: (raw['url'] ?? '').toString().trim(),
+      radius: (raw['radius'] is num) ? (raw['radius'] as num).toDouble() : 0,
     );
   }
 }
@@ -54,6 +74,8 @@ class PosterTemplate {
     this.frame = false,
     this.image = '',
     this.useTheme = true,
+    this.photo = false,
+    this.photoDim = 0.55,
   });
 
   final String key;
@@ -73,7 +95,14 @@ class PosterTemplate {
   /// true: turnuva renkleri seçiliyse zemin ve vurgu onlardan.
   final bool useTheme;
 
-  /// `match` / `result` / `list` → `post` / `story` → alanlar.
+  /// Zeminde turnuvanın afiş fotoğrafı (Afiş Arka Planı; yoksa stadyum).
+  final bool photo;
+
+  /// Fotoğrafın üstündeki zemin rengi örtüsü (0: yok, 1: fotoğraf görünmez).
+  final double photoDim;
+
+  /// `match` / `result` / `list` / `standings` / `king` → `post` / `story` →
+  /// alanlar.
   final Map<String, Map<String, List<PosterZone>>> layouts;
 
   List<PosterZone> zones(String kind, PosterFormat f) {
@@ -84,11 +113,14 @@ class PosterTemplate {
         const [];
   }
 
-  bool get isValid =>
-      key.isNotEmpty &&
-      layouts['match'] != null &&
-      layouts['result'] != null &&
-      layouts['list'] != null;
+  /// En az bir afiş türü olan tasarım geçerli. Eski sürümler üç türün
+  /// (match / result / list) hepsini ister; yalnız yeni türleri olan
+  /// tasarımı görmezler.
+  bool get isValid => key.isNotEmpty && kTemplateLayouts.any((k) => has(k));
+
+  /// [kind] yerleşimi var mı.
+  bool has(String kind) =>
+      (layouts[kind] ?? const {}).values.any((z) => z.isNotEmpty);
 
   static Color? _hex(Object? v) {
     final s = (v ?? '').toString().trim();
@@ -128,6 +160,10 @@ class PosterTemplate {
       frame: bgSpec['frame'] == true,
       image: (bgSpec['image'] ?? '').toString().trim(),
       useTheme: spec['use_theme'] != false,
+      photo: bgSpec['photo'] == true,
+      photoDim: (bgSpec['photo_dim'] is num)
+          ? (bgSpec['photo_dim'] as num).toDouble().clamp(0.0, 1.0)
+          : 0.55,
       layouts: layouts,
     );
     return t.isValid ? t : null;
@@ -163,6 +199,9 @@ class PosterTemplate {
     }
   }
 }
+
+/// Şablonun bilinen afiş türleri.
+const kTemplateLayouts = ['match', 'result', 'list', 'standings', 'king'];
 
 /// Yerleşik Arena tasarımı (sunucuya ulaşılamazsa da çalışsın diye; aynı
 /// tanım `poster_templates` tablosunda da var).
@@ -296,6 +335,66 @@ const Map<String, Object> kArenaTemplateSpec = {
         },
       ],
     },
+    'standings': {
+      'post': [
+        {
+          'type': 'head',
+          'rect': [0.07, 0.035, 0.86, 0.17],
+        },
+        {
+          'type': 'table',
+          'rect': [0.06, 0.215, 0.88, 0.665],
+        },
+        {
+          'type': 'brand',
+          'rect': [0.0, 0.89, 1.0, 0.05],
+        },
+      ],
+      'story': [
+        {
+          'type': 'head',
+          'rect': [0.07, 0.05, 0.86, 0.14],
+        },
+        {
+          'type': 'table',
+          'rect': [0.06, 0.205, 0.88, 0.67],
+        },
+        {
+          'type': 'brand',
+          'rect': [0.0, 0.89, 1.0, 0.035],
+        },
+      ],
+    },
+    'king': {
+      'post': [
+        {
+          'type': 'head',
+          'rect': [0.07, 0.035, 0.86, 0.17],
+        },
+        {
+          'type': 'king',
+          'rect': [0.07, 0.22, 0.86, 0.655],
+        },
+        {
+          'type': 'brand',
+          'rect': [0.0, 0.89, 1.0, 0.05],
+        },
+      ],
+      'story': [
+        {
+          'type': 'head',
+          'rect': [0.07, 0.05, 0.86, 0.14],
+        },
+        {
+          'type': 'king',
+          'rect': [0.07, 0.21, 0.86, 0.665],
+        },
+        {
+          'type': 'brand',
+          'rect': [0.0, 0.89, 1.0, 0.035],
+        },
+      ],
+    },
     'list': {
       'post': [
         {
@@ -380,6 +479,47 @@ class PosterTemplates {
     }
   }
 
+  /// [cat] kategorisinin turnuva tasarımı: kategoride seçilmiş tasarım (yoksa
+  /// turnuvanın genel tasarımı). Kategori şablonu kapattıysa ya da tasarımda
+  /// bu afiş türü yoksa null.
+  static Future<PosterTemplate?> forCategory(
+    String? leagueId,
+    PosterCategory cat,
+  ) async {
+    final layout = cat.layout;
+    if (layout == null) return null;
+    final prefs = await PosterDesignPrefs.of(leagueId, cat);
+    if (!prefs.allows('template')) return null;
+    PosterTemplate? t;
+    final key = prefs.tpl;
+    if (key != null) {
+      t = await byKey(key);
+    }
+    t ??= await forLeague(leagueId);
+    if (t == null || !t.has(layout)) return null;
+    t.warm();
+    return t;
+  }
+
+  static final Map<String, PosterTemplate?> _byKey = {};
+
+  /// Tek tasarım (anahtarıyla); okunamazsa son bilinen.
+  static Future<PosterTemplate?> byKey(String key) async {
+    try {
+      final row = await Supabase.instance.client
+          .from('poster_templates')
+          .select('key, name, spec')
+          .eq('key', key)
+          .maybeSingle();
+      final t = row == null ? null : _fromRow(row);
+      _byKey[key] = t;
+      return t;
+    } catch (e) {
+      debugPrint('Afiş tasarımı okunamadı: $e');
+      return _byKey[key] ?? (key == 'arena' ? kArenaTemplate : null);
+    }
+  }
+
   /// Seçilebilir tasarımlar (herkese açık + bu turnuvaya özel).
   static Future<List<PosterTemplate>> catalog(String leagueId) async {
     try {
@@ -461,6 +601,10 @@ class _TplBackground extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         ColoredBox(color: pal.bg),
+        if (t.photo) ...[
+          Image(image: PosterBackground.photoOf(context), fit: BoxFit.cover),
+          ColoredBox(color: pal.bg.withValues(alpha: t.photoDim)),
+        ],
         if (t.image.isNotEmpty)
           Opacity(
             opacity: 0.9,
@@ -615,6 +759,8 @@ class _TplData {
     required this.sponsors,
     this.match,
     this.list,
+    this.table,
+    this.king,
   });
 
   final String leagueName;
@@ -626,6 +772,8 @@ class _TplData {
   final List<Sponsor> sponsors;
   final MatchCrossData? match;
   final FixturePosterData? list;
+  final List<StandingEntry>? table;
+  final KingPosterData? king;
 }
 
 /// Tek maç afişi (maç öncesi / maç sonucu) seçili tasarımla.
@@ -680,6 +828,66 @@ class TemplateListPoster extends StatelessWidget {
       secondary: data.secondary,
       sponsors: data.sponsors,
       list: data,
+    ),
+  );
+}
+
+/// Puan durumu afişi seçili tasarımla.
+class TemplateStandingsPoster extends StatelessWidget {
+  const TemplateStandingsPoster({
+    super.key,
+    required this.template,
+    required this.data,
+  });
+
+  final PosterTemplate template;
+  final StandingsPosterData data;
+
+  @override
+  Widget build(BuildContext context) => _TplPoster(
+    t: template,
+    kind: 'standings',
+    d: _TplData(
+      leagueName: data.leagueName,
+      leagueLogo: data.leagueLogo,
+      title: 'PUAN DURUMU',
+      subtitle: data.subtitle,
+      primary: data.primary,
+      secondary: data.secondary,
+      sponsors: data.sponsors,
+      table: data.rows,
+    ),
+  );
+}
+
+/// Gol / asist krallığı afişi seçili tasarımla.
+class TemplateKingPoster extends StatelessWidget {
+  const TemplateKingPoster({
+    super.key,
+    required this.template,
+    required this.data,
+    this.primary,
+    this.secondary,
+  });
+
+  final PosterTemplate template;
+  final KingPosterData data;
+  final Color? primary;
+  final Color? secondary;
+
+  @override
+  Widget build(BuildContext context) => _TplPoster(
+    t: template,
+    kind: 'king',
+    d: _TplData(
+      leagueName: data.leagueName,
+      leagueLogo: data.leagueLogo,
+      title: data.title.trUpper,
+      subtitle: data.subtitle,
+      primary: primary,
+      secondary: secondary,
+      sponsors: const [],
+      king: data,
     ),
   );
 }
@@ -754,8 +962,343 @@ class _TplPoster extends StatelessWidget {
         return _TplList(t: t, pal: pal, data: d.list!);
       case 'brand':
         return const Center(child: _AppMark(size: 13, fontSize: 10));
+      case 'table':
+        if (d.table == null) return const SizedBox.shrink();
+        return _TplTable(t: t, pal: pal, rows: d.table!);
+      case 'king':
+        if (d.king == null) return const SizedBox.shrink();
+        return _TplKing(t: t, pal: pal, data: d.king!);
+      case 'photo':
+        return _TplPhoto(radius: z.radius);
+      case 'image':
+        if (z.url.isEmpty) return const SizedBox.shrink();
+        return ClipRRect(
+          borderRadius: BorderRadius.circular(z.radius),
+          child: Image.network(
+            z.url,
+            fit: BoxFit.contain,
+            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+          ),
+        );
+      case 'logo':
+        return LayoutBuilder(
+          builder: (context, box) => Center(
+            child: PosterLogo(
+              url: d.leagueLogo,
+              name: d.leagueName,
+              size: math.min(box.maxWidth, box.maxHeight),
+            ),
+          ),
+        );
+      case 'title':
+        return LayoutBuilder(
+          builder: (context, box) => _FitText(
+            d.title,
+            style: t.style(20, pal.accent).copyWith(letterSpacing: 2),
+            maxSize: box.maxHeight * 0.8,
+            align: _align(z.align),
+          ),
+        );
+      case 'text':
+        if (z.text.trim().isEmpty) return const SizedBox.shrink();
+        return LayoutBuilder(
+          builder: (context, box) => _FitText(
+            z.text.trim().trUpper,
+            style: t.style(20, pal.ink).copyWith(letterSpacing: 1.2),
+            maxSize: box.maxHeight * 0.8,
+            maxLines: 2,
+            align: _align(z.align),
+          ),
+        );
     }
     return const SizedBox.shrink();
+  }
+}
+
+TextAlign _align(String? a) => switch (a) {
+  'left' => TextAlign.left,
+  'right' => TextAlign.right,
+  _ => TextAlign.center,
+};
+
+/// Turnuvanın afiş fotoğrafı (yoksa stadyum) alanı doldurur.
+class _TplPhoto extends StatelessWidget {
+  const _TplPhoto({required this.radius});
+
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(radius),
+    child: Image(
+      image: PosterBackground.photoOf(context),
+      fit: BoxFit.cover,
+      width: double.infinity,
+      height: double.infinity,
+    ),
+  );
+}
+
+/// Puan durumu tablosu: # TAKIM O G B M AV P. Takım çoksa satırlar alçalır,
+/// yazılar küçülür (alanından taşmaz). Lider vurgulu.
+class _TplTable extends StatelessWidget {
+  const _TplTable({required this.t, required this.pal, required this.rows});
+
+  final PosterTemplate t;
+  final _TplPalette pal;
+  final List<StandingEntry> rows;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        final n = rows.length;
+        final headH = math.min(26.0, box.maxHeight * 0.06).floorToDouble();
+        final rowH = n == 0
+            ? 30.0
+            : math.min(44.0, (box.maxHeight - headH) / n).floorToDouble();
+        // Punto genişliğe göre de sınırlı: takım adına en az %45 kalır
+        // (az takımda satır yüksek olsa da sayılar sütunları büyümez).
+        final w = box.maxWidth;
+        final byWidth = (w * 0.55 - math.min(rowH * 0.62, 28) - 8) / 14;
+        final font = math.max(
+          6.0,
+          math.min(math.min(15.0, rowH * 0.42), byWidth),
+        );
+        final logo = math.max(8.0, math.min(rowH * 0.62, font * 2.4));
+        final colW = font * 1.9;
+        final head = _cond(
+          math.max(6, headH * 0.5),
+          pal.accent,
+          w: FontWeight.w800,
+          ls: 1,
+        );
+        Widget cell(String v, TextStyle st, {double? w}) => SizedBox(
+          width: w ?? colW,
+          child: Text(
+            v,
+            textAlign: TextAlign.center,
+            textScaler: TextScaler.noScaling,
+            style: st,
+          ),
+        );
+        // Sayı sütunları: O G B M AV P.
+        List<Widget> nums(StandingEntry e, TextStyle st, TextStyle pts) => [
+          cell('${e.played}', st),
+          cell('${e.won}', st),
+          cell('${e.drawn}', st),
+          cell('${e.lost}', st),
+          cell('${e.goalDiff > 0 ? '+' : ''}${e.goalDiff}', st, w: colW * 1.2),
+          cell('${e.points}', pts, w: colW * 1.2),
+        ];
+        return Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            SizedBox(
+              height: headH,
+              child: Row(
+                children: [
+                  cell('#', head, w: colW),
+                  SizedBox(width: logo + 8),
+                  Expanded(child: Text('TAKIM', style: head)),
+                  for (final (i, h) in ['O', 'G', 'B', 'M', 'AV', 'P'].indexed)
+                    cell(h, head, w: i >= 4 ? colW * 1.2 : colW),
+                ],
+              ),
+            ),
+            for (final (i, e) in rows.indexed)
+              Container(
+                height: rowH,
+                decoration: BoxDecoration(
+                  color: i == 0 ? pal.accent.withValues(alpha: 0.16) : null,
+                  border: Border(
+                    top: BorderSide(
+                      color: pal.accent.withValues(alpha: 0.28),
+                      width: 0.6,
+                    ),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    cell(
+                      '${i + 1}',
+                      t.style(font, i == 0 ? pal.accent : pal.ink),
+                      w: colW,
+                    ),
+                    PosterLogo(url: e.logo, name: e.name, size: logo),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _FitText(
+                        posterTeamName(e.name).trUpper,
+                        style: t.style(font, pal.ink),
+                        maxSize: font,
+                        minSize: 5,
+                        align: TextAlign.left,
+                      ),
+                    ),
+                    ...nums(
+                      e,
+                      _cond(font * 0.95, pal.ink.withValues(alpha: 0.85)),
+                      t.style(font * 1.05, pal.accent),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Krallık listesi: lider büyük (fotoğraf + ad + sayı), diğerleri satır.
+class _TplKing extends StatelessWidget {
+  const _TplKing({required this.t, required this.pal, required this.data});
+
+  final PosterTemplate t;
+  final _TplPalette pal;
+  final KingPosterData data;
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = data.rows;
+    if (rows.isEmpty) return const SizedBox.shrink();
+    return LayoutBuilder(
+      builder: (context, box) {
+        final leadH = (box.maxHeight * 0.36).floorToDouble();
+        final rest = rows.skip(1).toList();
+        final rowH = rest.isEmpty
+            ? 0.0
+            : math
+                  .min(40.0, (box.maxHeight - leadH - 8) / rest.length)
+                  .floorToDouble();
+        final font = math.max(6.0, math.min(15.0, rowH * 0.42));
+        final lead = rows.first;
+        final (first, last) = lead.split;
+        Widget photo(KingRow r, double size) => ClipOval(
+          child: SizedBox.square(
+            dimension: size,
+            child: r.photoUrl.trim().isEmpty
+                ? ColoredBox(
+                    color: pal.accent.withValues(alpha: 0.2),
+                    child: Icon(
+                      Icons.person_rounded,
+                      size: size * 0.7,
+                      color: pal.ink.withValues(alpha: 0.6),
+                    ),
+                  )
+                : Image.network(
+                    r.photoUrl,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) =>
+                        ColoredBox(color: pal.accent.withValues(alpha: 0.2)),
+                  ),
+          ),
+        );
+        return Column(
+          children: [
+            SizedBox(
+              height: leadH,
+              child: Row(
+                children: [
+                  photo(lead, leadH * 0.92),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        if (first.isNotEmpty)
+                          SizedBox(
+                            height: leadH * 0.16,
+                            child: _FitText(
+                              first.trUpper,
+                              style: t.style(14, pal.ink.withValues(alpha: .8)),
+                              maxSize: leadH * 0.14,
+                              align: TextAlign.left,
+                            ),
+                          ),
+                        SizedBox(
+                          height: leadH * 0.26,
+                          child: _FitText(
+                            last,
+                            style: t.style(30, pal.ink),
+                            maxSize: leadH * 0.24,
+                            align: TextAlign.left,
+                          ),
+                        ),
+                        SizedBox(
+                          height: leadH * 0.14,
+                          child: _FitText(
+                            posterTeamName(lead.team).trUpper,
+                            style: _cond(12, pal.ink.withValues(alpha: 0.7)),
+                            maxSize: leadH * 0.11,
+                            align: TextAlign.left,
+                          ),
+                        ),
+                        SizedBox(height: leadH * 0.04),
+                        Text(
+                          '${lead.value} ${data.unit.trUpper}',
+                          textScaler: TextScaler.noScaling,
+                          style: t.style(leadH * 0.18, pal.accent),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            for (final r in rest)
+              Container(
+                height: rowH,
+                decoration: BoxDecoration(
+                  border: Border(
+                    top: BorderSide(
+                      color: pal.accent.withValues(alpha: 0.28),
+                      width: 0.6,
+                    ),
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: font * 2.2,
+                      child: Text(
+                        '${r.rank}',
+                        textAlign: TextAlign.center,
+                        textScaler: TextScaler.noScaling,
+                        style: t.style(font, pal.accent),
+                      ),
+                    ),
+                    photo(r, rowH * 0.78),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _FitText(
+                        r.name.trUpper,
+                        style: t.style(font, pal.ink),
+                        maxSize: font,
+                        minSize: 5,
+                        align: TextAlign.left,
+                      ),
+                    ),
+                    PosterLogo(url: r.teamLogo, name: r.team, size: rowH * 0.6),
+                    SizedBox(
+                      width: font * 3,
+                      child: Text(
+                        '${r.value}',
+                        textAlign: TextAlign.right,
+                        textScaler: TextScaler.noScaling,
+                        style: t.style(font * 1.15, pal.ink),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        );
+      },
+    );
   }
 }
 

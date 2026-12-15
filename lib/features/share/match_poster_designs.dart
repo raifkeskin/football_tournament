@@ -20,6 +20,7 @@ import 'poster_design_dropdown.dart';
 import 'poster_share.dart';
 import 'standings_poster_designs.dart' show PosterSponsorBand;
 import 'standings_poster_picker.dart' show PosterSponsorField;
+import 'poster_design_prefs.dart';
 
 /// Takımın forma deseni (`teams.jersey_style`); afişlerde forma bununla
 /// çizilir. Seçilmemişse düz.
@@ -1510,6 +1511,9 @@ Future<void> showMatchPosterShare({
   /// verilirse listede ilk ve seçili gelir.
   Widget Function(List<Sponsor> sponsors)? template,
   String templateName = '',
+
+  /// Turnuvanın Maç Öncesi kategorisi seçimi (açık tasarımlar, varsayılan).
+  PosterCategoryPrefs prefs = PosterCategoryPrefs.empty,
 }) async {
   if (duo != null && designsEnabled) {
     await _showMatchDayDialog(
@@ -1519,6 +1523,7 @@ Future<void> showMatchPosterShare({
       cross: cross,
       template: template,
       templateName: templateName,
+      prefs: prefs,
       fileSlug: fileSlug,
       leagueId: leagueId,
       imageUrls: imageUrls,
@@ -2142,6 +2147,7 @@ Future<void> _showMatchDayDialog({
   required MatchDuoChoices duo,
   Widget Function(List<Sponsor> sponsors)? template,
   String templateName = '',
+  PosterCategoryPrefs prefs = PosterCategoryPrefs.empty,
 }) async {
   var initial = _DayDesign.cross;
   try {
@@ -2167,6 +2173,16 @@ Future<void> _showMatchDayDialog({
   if (template == null && initial == _DayDesign.template) {
     initial = _DayDesign.cross;
   }
+  // Turnuvanın açtığı tasarımlar (hiçbiri seçilmediyse hepsi); varsayılanı
+  // ilk sırada ve seçili.
+  final designs = prefs.apply([
+    for (final d in _DayDesign.values)
+      if ((d != _DayDesign.managers || managersEnabled) &&
+          (!d.isKapisma || kapPick != null) &&
+          (d != _DayDesign.template || template != null))
+        d,
+  ], (d) => d.name);
+  initial = prefs.initial(designs, initial, (d) => d.name);
   final slogan = await _savedSlogan(info.home);
   if (!context.mounted) return;
 
@@ -2223,13 +2239,6 @@ Future<void> _showMatchDayDialog({
           ),
         );
 
-  final designs = [
-    for (final d in _DayDesign.values)
-      if ((d != _DayDesign.managers || managersEnabled) &&
-          (!d.isKapisma || kapPick != null) &&
-          (d != _DayDesign.template || template != null))
-        d,
-  ];
   try {
     await showPosterPreview(
       context: context,
