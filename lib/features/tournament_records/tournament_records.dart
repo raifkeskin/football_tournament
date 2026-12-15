@@ -17,6 +17,7 @@ import '../auth/signup_gate.dart';
 import '../match/models/match.dart';
 import '../match/screens/match_details_screen.dart';
 import '../player/widgets/player_card.dart';
+import '../../core/widgets/style_kit.dart';
 
 /// Turnuvanın Enleri: sezonun sayıları, krallıklar, takımlar ve rekorlar
 /// (tournament_records RPC, tek sorgu). Ana sayfada kısa kart, dokununca
@@ -517,10 +518,10 @@ class _TournamentRecordsScreenState extends State<TournamentRecordsScreen> {
       await nav.push(
         MaterialPageRoute<void>(
           settings: const RouteSettings(name: 'MatchDetailsScreen'),
-          builder: (_) => MatchDetailsScreen(
+          builder: (_) => StyleScope(child: MatchDetailsScreen(
             match: MatchModel.fromMap(row, id),
             isAdmin: isAdmin,
-          ),
+          )),
         ),
       );
     } catch (_) {}

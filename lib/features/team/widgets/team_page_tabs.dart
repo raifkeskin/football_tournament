@@ -9,9 +9,11 @@ import '../../player/models/player_stats.dart';
 import '../../player/services/player_profile_service.dart';
 import '../../player/widgets/player_card.dart';
 import '../../../core/widgets/admin_page.dart';
+import '../../../core/services/app_style.dart';
+import '../../../core/widgets/style_kit.dart';
 
 const _muted = Color(0xFF94A3B8);
-const _card = Color(0xFF1E293B);
+Color get _card => AppStyle.c(0xFF1E293B);
 Color get _accent => kAdminAccent;
 
 /// Takım sayfasının sekme çubuğu (maç detayındaki sekmelerle aynı görünüm).
@@ -471,13 +473,13 @@ class _TeamFixtureTabState extends State<TeamFixtureTab> {
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
         color: _card,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AppStyle.r(14),
         child: InkWell(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: AppStyle.r(14),
           onTap: () => Navigator.of(context).push(
             MaterialPageRoute(
               settings: const RouteSettings(name: 'MatchDetailsScreen'),
-              builder: (_) => MatchDetailsScreen(match: m),
+              builder: (_) => StyleScope(child: MatchDetailsScreen(match: m)),
             ),
           ),
           child: Padding(
@@ -551,7 +553,7 @@ class _TeamFixtureTabState extends State<TeamFixtureTab> {
                   ),
                   decoration: BoxDecoration(
                     color: result.$2.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: AppStyle.r(10),
                   ),
                   child: Text(
                     result.$1,
@@ -660,7 +662,7 @@ class TeamStatsTab extends StatelessWidget {
             Container(
               decoration: BoxDecoration(
                 color: _card,
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: AppStyle.r(16),
               ),
               padding: const EdgeInsets.fromLTRB(12, 10, 8, 6),
               child: Column(
@@ -730,7 +732,7 @@ class TeamStatsTab extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 10),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AppStyle.r(14),
         border: Border.all(color: color.withValues(alpha: 0.25)),
       ),
       child: Column(

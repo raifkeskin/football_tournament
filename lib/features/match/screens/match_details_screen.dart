@@ -119,6 +119,8 @@ import '../../../core/services/app_accent.dart';
 import 'package:football_tournament/core/utils/db_error_text.dart';
 
 import '../utils/postpone_reason.dart';
+import '../../../core/services/app_style.dart';
+import '../../../core/widgets/style_kit.dart';
 
 // --- YARDIMCI WIDGETLAR ---
 
@@ -178,7 +180,7 @@ class _CancelledGoalIcon extends StatelessWidget {
               decoration: BoxDecoration(
                 color: const Color(0xFFDC2626),
                 shape: BoxShape.circle,
-                border: Border.all(color: const Color(0xFF0F172A), width: 1),
+                border: Border.all(color: AppStyle.c(0xFF0F172A), width: 1),
               ),
               child: const Icon(
                 Icons.close_rounded,
@@ -213,7 +215,7 @@ class _PenaltyGoalIcon extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 2.5),
               decoration: BoxDecoration(
                 color: Colors.amber,
-                borderRadius: BorderRadius.circular(3),
+                borderRadius: AppStyle.r(3),
               ),
               child: const Text(
                 'P',
@@ -293,14 +295,14 @@ class _TeamInfo extends StatelessWidget {
               Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   settings: const RouteSettings(name: 'TeamSquadScreen'),
-                  builder: (_) => TeamSquadScreen(
+                  builder: (_) => StyleScope(child: TeamSquadScreen(
                     teamId: teamId,
                     tournamentId: seasonId,
                     teamName: name,
                     teamLogoUrl: logoUrl,
                     initialFirstColor: firstColor,
                     initialSecondColor: secondColor,
-                  ),
+                  )),
                 ),
               );
             },
@@ -428,7 +430,7 @@ class _MatchPhaseLabel extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(9, 1, 11, 1),
                 decoration: BoxDecoration(
                   color: const Color(0xD1080C14),
-                  borderRadius: BorderRadius.circular(99),
+                  borderRadius: AppStyle.r(99),
                   border: Border.all(color: const Color(0x47FFFFFF)),
                 ),
                 child: Row(
@@ -1347,7 +1349,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
         }
         return FloatingActionButton(
           heroTag: 'fab_locked_${match.id}',
-          backgroundColor: const Color(0xFF334155),
+          backgroundColor: AppStyle.c(0xFF334155),
           foregroundColor: Colors.white,
           onPressed: () => askMatchTakeover(context, match.id),
           child: const Icon(Icons.lock_outline_rounded),
@@ -1632,7 +1634,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
 
             return Scaffold(
               extendBodyBehindAppBar: true,
-              backgroundColor: const Color(0xFF0F172A),
+              backgroundColor: AppStyle.c(0xFF0F172A),
               appBar: AppBar(
                 toolbarHeight: 44,
                 // Başlamış/bitmiş maçta tarih ve saat üst çubukta ortalı.
@@ -1795,9 +1797,9 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                   // Alt köşeleri yuvarlak, gölgeli bant: içerikten net ayrılır.
                   Container(
                     clipBehavior: Clip.antiAlias,
-                    decoration: const BoxDecoration(
+                    decoration: BoxDecoration(
                       borderRadius: BorderRadius.vertical(
-                        bottom: Radius.circular(26),
+                        bottom: AppStyle.rad(26),
                       ),
                       boxShadow: [
                         BoxShadow(
@@ -2101,7 +2103,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                               height: 42,
                               margin: const EdgeInsets.only(top: 6),
                               decoration: BoxDecoration(
-                                color: const Color(0xFF111A2E),
+                                color: AppStyle.c(0xFF111A2E),
                                 border: Border(
                                   bottom: BorderSide(
                                     color: Colors.white.withValues(alpha: 0.08),
@@ -2592,7 +2594,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
       children: [
         FloatingActionButton.extended(
           heroTag: 'media_select_cancel',
-          backgroundColor: const Color(0xFF334155),
+          backgroundColor: AppStyle.c(0xFF334155),
           foregroundColor: Colors.white,
           onPressed: () => _photoSelection.value = null,
           icon: const Icon(Icons.close_rounded),
@@ -2710,7 +2712,7 @@ class _MediaAdderDialogState extends State<_MediaAdderDialog> {
       padding: const EdgeInsets.fromLTRB(14, 10, 6, 10),
       decoration: BoxDecoration(
         color: kAdminAccent.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AppStyle.r(14),
         border: Border.all(color: kAdminAccent.withValues(alpha: 0.35)),
       ),
       child: Row(
@@ -2819,7 +2821,7 @@ class _MediaAdderDialogState extends State<_MediaAdderDialog> {
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.05),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AppStyle.r(14),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2852,7 +2854,7 @@ class _MediaAdderDialogState extends State<_MediaAdderDialog> {
           if (limit > 0) ...[
             const SizedBox(height: 8),
             ClipRRect(
-              borderRadius: BorderRadius.circular(4),
+              borderRadius: AppStyle.r(4),
               child: LinearProgressIndicator(
                 value: limit == 0 ? 1 : (count / limit).clamp(0, 1).toDouble(),
                 minHeight: 5,
@@ -3187,7 +3189,7 @@ class _MediaAdderDialogState extends State<_MediaAdderDialog> {
                 if (!isLink && _pickedFiles.length == 1) ...[
                   const SizedBox(height: 14),
                   ClipRRect(
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: AppStyle.r(16),
                     child: AspectRatio(
                       aspectRatio: 16 / 9,
                       child: Image(
@@ -3206,7 +3208,7 @@ class _MediaAdderDialogState extends State<_MediaAdderDialog> {
                       itemCount: _pickedFiles.length,
                       separatorBuilder: (_, _) => const SizedBox(width: 8),
                       itemBuilder: (_, i) => ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: AppStyle.r(10),
                         child: SizedBox(
                           width: 84,
                           child: Image(
@@ -3406,7 +3408,7 @@ class _SpeedDialFabState extends State<_SpeedDialFab> {
                                 ),
                                 decoration: BoxDecoration(
                                   color: cs.surface.withValues(alpha: 0.95),
-                                  borderRadius: BorderRadius.circular(12),
+                                  borderRadius: AppStyle.r(12),
                                   border: Border.all(color: cs.outlineVariant),
                                 ),
                                 child: Text(
@@ -3623,7 +3625,7 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
             padding: const EdgeInsets.symmetric(vertical: 8),
             decoration: BoxDecoration(
               color: on ? accent : Colors.transparent,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: AppStyle.r(10),
             ),
             // Dört sekmede dar ekranda yazı sığmazsa küçülür.
             child: FittedBox(
@@ -3659,7 +3661,7 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
         padding: const EdgeInsets.all(3),
         decoration: BoxDecoration(
           color: Colors.black.withValues(alpha: 0.3),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: AppStyle.r(12),
           border: Border.all(color: Colors.white10),
         ),
         child: Row(
@@ -4063,7 +4065,7 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
           fontSize: 12.5,
         ),
         selectedColor: const Color(0xFFC8102E),
-        backgroundColor: const Color(0xFF1E293B),
+        backgroundColor: AppStyle.c(0xFF1E293B),
         side: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
         showCheckmark: false,
         visualDensity: VisualDensity.compact,
@@ -4081,10 +4083,10 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
       child: Material(
-        color: const Color(0xFF1E293B),
-        borderRadius: BorderRadius.circular(14),
+        color: AppStyle.c(0xFF1E293B),
+        borderRadius: AppStyle.r(14),
         child: InkWell(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: AppStyle.r(14),
           onTap: () async {
             // Misafir: fotoğraf albümü kayıt ister (video / röportaj açık).
             if ((!isVideo && await signupGate(context, kind: GateKind.media)) ||
@@ -4113,7 +4115,7 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
                   height: 40,
                   decoration: BoxDecoration(
                     color: accent.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: AppStyle.r(10),
                   ),
                   child: Icon(
                     isVideo
@@ -4183,7 +4185,7 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        backgroundColor: const Color(0xFF1E293B),
+        backgroundColor: AppStyle.c(0xFF1E293B),
         title: Text(
           album.mediaType == kMediaVideoLink
               ? 'Video linki kaldırılsın mı?'
@@ -4252,7 +4254,7 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
         fit: StackFit.expand,
         children: [
           ColoredBox(
-            color: const Color(0xFF1E293B),
+            color: AppStyle.c(0xFF1E293B),
             child: WebSafeImage(
               url: media.url,
               width: double.infinity,
@@ -4701,7 +4703,7 @@ class _YoutubeVideoViewState extends State<_YoutubeVideoView> {
                       height: 48,
                       decoration: BoxDecoration(
                         color: const Color(0xFFFF0000),
-                        borderRadius: BorderRadius.circular(14),
+                        borderRadius: AppStyle.r(14),
                         boxShadow: const [
                           BoxShadow(color: Colors.black45, blurRadius: 12),
                         ],
@@ -4723,7 +4725,7 @@ class _YoutubeVideoViewState extends State<_YoutubeVideoView> {
                       ),
                       decoration: BoxDecoration(
                         color: Colors.black.withValues(alpha: 0.6),
-                        borderRadius: BorderRadius.circular(20),
+                        borderRadius: AppStyle.r(20),
                       ),
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,
@@ -4851,7 +4853,7 @@ class _LiveStreamPanelState extends State<_LiveStreamPanel> {
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             color: Colors.black.withValues(alpha: 0.45),
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: AppStyle.r(14),
             border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
           ),
           child: Column(
@@ -5117,7 +5119,7 @@ class _RosterInfoNote extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: BoxDecoration(
         color: const Color(0xFFF59E0B).withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppStyle.r(12),
         border: Border.all(
           color: const Color(0xFFF59E0B).withValues(alpha: 0.35),
         ),
@@ -5555,15 +5557,15 @@ class _LineupTabState extends State<_LineupTab>
         height: 3,
         decoration: BoxDecoration(
           color: c,
-          borderRadius: BorderRadius.circular(3),
+          borderRadius: AppStyle.r(3),
         ),
       ),
     );
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFF0B1220),
-        borderRadius: BorderRadius.circular(8),
+        color: AppStyle.c(0xFF0B1220),
+        borderRadius: AppStyle.r(8),
         border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
       ),
       child: Row(
@@ -5833,15 +5835,15 @@ class _LineupTabState extends State<_LineupTab>
     Widget tab(String? id, Widget child, Color color) {
       final on = _view == id;
       return InkWell(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: AppStyle.r(10),
         onTap: () => setState(() => _view = id),
         child: Container(
           height: 40,
           alignment: Alignment.center,
           padding: const EdgeInsets.symmetric(horizontal: 6),
           decoration: BoxDecoration(
-            color: on ? const Color(0xFF1E293B) : Colors.transparent,
-            borderRadius: BorderRadius.circular(10),
+            color: on ? AppStyle.c(0xFF1E293B) : Colors.transparent,
+            borderRadius: AppStyle.r(10),
             border: on ? Border.all(color: color, width: 1.5) : null,
           ),
           child: DefaultTextStyle.merge(
@@ -5878,8 +5880,8 @@ class _LineupTabState extends State<_LineupTab>
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: const Color(0xFF0F172A),
-        borderRadius: BorderRadius.circular(14),
+        color: AppStyle.c(0xFF0F172A),
+        borderRadius: AppStyle.r(14),
         border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
       ),
       child: Row(
@@ -5935,15 +5937,15 @@ class _LineupTabState extends State<_LineupTab>
       );
     }
 
-    final r = BorderRadius.circular(9);
+    final r = AppStyle.r(9);
     final light =
         _view == null &&
         (hc.computeLuminance() + ac.computeLuminance()) / 2 > 0.55;
     return Container(
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: const Color(0xFF0B1220),
-        borderRadius: BorderRadius.circular(12),
+        color: AppStyle.c(0xFF0B1220),
+        borderRadius: AppStyle.r(12),
         border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
       ),
       child: Row(
@@ -5966,7 +5968,7 @@ class _LineupTabState extends State<_LineupTab>
                 Text(
                   'VS',
                   style: TextStyle(
-                    color: light ? const Color(0xFF0F172A) : Colors.white,
+                    color: light ? AppStyle.c(0xFF0F172A) : Colors.white,
                     fontWeight: FontWeight.w900,
                     fontStyle: FontStyle.italic,
                     fontSize: 14,
@@ -5996,14 +5998,14 @@ class _LineupTabState extends State<_LineupTab>
   /// VS görünümünde sütun başlığı: takım adı; dokununca o takım açılır.
   Widget _columnHead(String name, Color color, String teamId) {
     return InkWell(
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: AppStyle.r(8),
       onTap: () => setState(() => _view = teamId),
       child: Container(
         margin: const EdgeInsets.only(bottom: 6),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
         decoration: BoxDecoration(
           color: color.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: AppStyle.r(8),
           border: Border.all(color: color.withValues(alpha: 0.35)),
         ),
         child: Row(
@@ -6312,13 +6314,13 @@ class _AutoMotmTeamState extends State<_AutoMotmTeam> {
                 padding: const EdgeInsets.only(top: 10),
                 child: Center(
                   child: InkWell(
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: AppStyle.r(20),
                     onTap: () => showPlayerCard(context, playerKey: id),
                     child: Container(
                       padding: const EdgeInsets.fromLTRB(12, 7, 8, 7),
                       decoration: BoxDecoration(
                         color: const Color(0x1FFBBF24),
-                        borderRadius: BorderRadius.circular(20),
+                        borderRadius: AppStyle.r(20),
                         border: Border.all(color: const Color(0x66FBBF24)),
                       ),
                       child: Row(
@@ -6365,7 +6367,7 @@ class _AutoMotmTeamState extends State<_AutoMotmTeam> {
                                   ),
                                   visualDensity: VisualDensity.compact,
                                   shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(14),
+                                    borderRadius: AppStyle.r(14),
                                   ),
                                 ),
                                 child: const Text(
@@ -6714,7 +6716,7 @@ class _TeamLineupColumnState extends State<_TeamLineupColumn> {
         height: 3,
         decoration: BoxDecoration(
           color: color,
-          borderRadius: BorderRadius.circular(3),
+          borderRadius: AppStyle.r(3),
         ),
       ),
     );
@@ -6722,8 +6724,8 @@ class _TeamLineupColumnState extends State<_TeamLineupColumn> {
       margin: const EdgeInsets.only(bottom: 6),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFF0B1220),
-        borderRadius: BorderRadius.circular(8),
+        color: AppStyle.c(0xFF0B1220),
+        borderRadius: AppStyle.r(8),
         border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
       ),
       child: Row(
@@ -6763,7 +6765,7 @@ class _TeamLineupColumnState extends State<_TeamLineupColumn> {
     // İsme dokununca oyuncu kartı açılır.
     return Builder(
       builder: (context) => InkWell(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: AppStyle.r(8),
         onTap: playerId.trim().isEmpty
             ? null
             : () =>
@@ -6811,7 +6813,7 @@ class _TeamLineupColumnState extends State<_TeamLineupColumn> {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: badge.withValues(alpha: 0.2),
-              borderRadius: BorderRadius.circular(7),
+              borderRadius: AppStyle.r(7),
             ),
             child: Text(
               jersey.isEmpty ? '-' : jersey,
@@ -6885,7 +6887,7 @@ class _TeamLineupColumnState extends State<_TeamLineupColumn> {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: badge.withValues(alpha: 0.2),
-              borderRadius: BorderRadius.circular(7),
+              borderRadius: AppStyle.r(7),
             ),
             child: Text(
               jersey.isEmpty ? '-' : jersey,
@@ -6937,7 +6939,7 @@ class _QuotaYearTag extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
       decoration: BoxDecoration(
         color: _gold.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(5),
+        borderRadius: AppStyle.r(5),
         border: Border.all(color: _gold.withValues(alpha: 0.55)),
       ),
       child: Text(
@@ -6962,10 +6964,10 @@ Future<void> showMatchDetailPopup(BuildContext context, MatchModel match) {
   return showDialog<void>(
     context: context,
     builder: (ctx) => Dialog(
-      backgroundColor: const Color(0xFF0F172A),
+      backgroundColor: AppStyle.c(0xFF0F172A),
       insetPadding: const EdgeInsets.symmetric(horizontal: 40, vertical: 16),
       clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      shape: RoundedRectangleBorder(borderRadius: AppStyle.r(16)),
       child: SizedBox(
         width: 620,
         height: size.height * 0.9,
@@ -7765,9 +7767,9 @@ class _MinutelessSummary extends StatelessWidget {
     final messenger = ScaffoldMessenger.of(context);
     final picked = await showModalBottomSheet<(String, Map<String, dynamic>)>(
       context: context,
-      backgroundColor: const Color(0xFF111A2E),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      backgroundColor: AppStyle.c(0xFF111A2E),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: AppStyle.rad(20)),
       ),
       builder: (ctx) => SafeArea(
         child: Padding(
@@ -7804,8 +7806,8 @@ class _MinutelessSummary extends StatelessWidget {
                       margin: const EdgeInsets.only(bottom: 8),
                       padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF1E293B),
-                        borderRadius: BorderRadius.circular(12),
+                        color: AppStyle.c(0xFF1E293B),
+                        borderRadius: AppStyle.r(12),
                       ),
                       child: Row(
                         children: [
@@ -7881,8 +7883,8 @@ class _MinutelessSummary extends StatelessWidget {
     margin: const EdgeInsets.only(bottom: 12),
     padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
     decoration: BoxDecoration(
-      color: const Color(0xFF1E293B).withValues(alpha: 0.7),
-      borderRadius: BorderRadius.circular(16),
+      color: AppStyle.c(0xFF1E293B).withValues(alpha: 0.7),
+      borderRadius: AppStyle.r(16),
       border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
     ),
     child: child,
@@ -8414,8 +8416,8 @@ class _DetailEventTile extends StatelessWidget {
             ? const EdgeInsets.fromLTRB(4, 0, 10, 0)
             : const EdgeInsets.fromLTRB(10, 0, 4, 0),
         decoration: BoxDecoration(
-          color: const Color(0xFF0F172A),
-          borderRadius: BorderRadius.circular(19),
+          color: AppStyle.c(0xFF0F172A),
+          borderRadius: AppStyle.r(19),
         ),
         child: Row(
           children: home
@@ -8433,7 +8435,7 @@ class _DetailEventTile extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: const Color(0xFF131D33),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: AppStyle.r(10),
       ),
       child: IntrinsicHeight(
         child: Row(
@@ -8546,7 +8548,7 @@ class _DetailEventTile extends StatelessWidget {
                   decoration: BoxDecoration(
                     // Opak: ortadaki çizgi rozetin içinden görünmesin.
                     color: const Color(0xFF1A2335),
-                    borderRadius: BorderRadius.circular(999),
+                    borderRadius: AppStyle.r(999),
                     border: Border.all(
                       color: Colors.white.withValues(alpha: 0.12),
                     ),
@@ -8701,7 +8703,7 @@ class _DetailEventTile extends StatelessWidget {
             (match.observerId != null && match.observerId == session.user?.id));
     if (playerId.isEmpty && !canDelete) return tile;
     return InkWell(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: AppStyle.r(12),
       onTap: playerId.isEmpty
           ? null
           : (type == 'substitution' && (event?.subInPlayerId ?? '').isNotEmpty)
@@ -8753,9 +8755,9 @@ class _DetailEventTile extends StatelessWidget {
                   .toUpperCase();
               return Material(
                 color: Colors.white.withValues(alpha: 0.05),
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: AppStyle.r(14),
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: AppStyle.r(14),
                   onTap: () => Navigator.pop(ctx, id),
                   child: Padding(
                     padding: const EdgeInsets.all(10),
@@ -8766,7 +8768,7 @@ class _DetailEventTile extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(vertical: 6),
                           decoration: BoxDecoration(
                             color: c.withValues(alpha: 0.13),
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: AppStyle.r(10),
                           ),
                           child: Column(
                             children: [
@@ -8904,10 +8906,10 @@ class _DetailEventTile extends StatelessWidget {
         child: Container(
           constraints: const BoxConstraints(minWidth: 26, minHeight: 26),
           padding: const EdgeInsets.symmetric(horizontal: 3),
-          decoration: const BoxDecoration(
-            color: Color(0xFF0F172A),
+          decoration: BoxDecoration(
+            color: AppStyle.c(0xFF0F172A),
             shape: BoxShape.rectangle,
-            borderRadius: BorderRadius.all(Radius.circular(13)),
+            borderRadius: BorderRadius.all(AppStyle.rad(13)),
           ),
           child: Center(
             widthFactor: 1,
@@ -8927,7 +8929,7 @@ class _DetailEventTile extends StatelessWidget {
       );
     }
     final goal = type == 'goal';
-    final fg = goal ? Colors.white : const Color(0xFF0F172A);
+    final fg = goal ? Colors.white : AppStyle.c(0xFF0F172A);
     // Sabit boy: 2 haneli dakika sığar, satır genişliğine yayılmaz;
     // 60+4' gibi uzatma dakikası için biraz genişleyebilir.
     return Container(
@@ -8935,7 +8937,7 @@ class _DetailEventTile extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
       decoration: BoxDecoration(
         color: goal ? const Color(0xFF10B981) : Colors.white,
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: AppStyle.r(999),
       ),
       child: min.isEmpty
           ? Icon(Icons.star_rounded, size: 12, color: fg)
@@ -9005,7 +9007,7 @@ class _DetailEventTile extends StatelessWidget {
             foregroundColor: fg,
             elevation: 0,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: AppStyle.r(12),
             ),
           ),
           onPressed: () => Navigator.pop(ctx, value),
@@ -9052,7 +9054,7 @@ class _DetailEventTile extends StatelessWidget {
                     'VAR: GOL İPTALİ',
                     Icons.tv_off_rounded,
                     kAdminAmber,
-                    fg: const Color(0xFF0F172A),
+                    fg: AppStyle.c(0xFF0F172A),
                   ),
                 if (canVarCard)
                   action(
@@ -9061,7 +9063,7 @@ class _DetailEventTile extends StatelessWidget {
                     'VAR: KART İPTALİ',
                     Icons.tv_off_rounded,
                     kAdminAmber,
-                    fg: const Color(0xFF0F172A),
+                    fg: AppStyle.c(0xFF0F172A),
                   ),
                 if (type == 'goal_cancelled')
                   action(
@@ -9155,7 +9157,7 @@ class _MatchHeaderPainter extends CustomPainter {
   final MatchSideColors sides;
 
   static const _stripe = 4.0;
-  static const _dark = Color(0xFF0F172A);
+  static Color get _dark => AppStyle.c(0xFF0F172A);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -9453,7 +9455,7 @@ class _LiveDotState extends State<_LiveDot>
         decoration: BoxDecoration(
           color: const Color(0xFFEF4444),
           shape: BoxShape.circle,
-          border: Border.all(color: const Color(0xFF111A2E), width: 1.5),
+          border: Border.all(color: AppStyle.c(0xFF111A2E), width: 1.5),
         ),
       ),
     );
@@ -10156,11 +10158,11 @@ class _GoalScoreChip extends StatelessWidget {
       height: 12,
       decoration: BoxDecoration(
         color: const Color(0xFF162033),
-        borderRadius: BorderRadius.circular(3),
+        borderRadius: AppStyle.r(3),
         border: Border.all(color: const Color(0xFF94A3B8)),
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(2),
+        borderRadius: AppStyle.r(2),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [

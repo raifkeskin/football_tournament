@@ -12,6 +12,8 @@ import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/utils/string_utils.dart';
 import '../../../core/services/share_log.dart';
+import '../../../core/services/app_style.dart';
+import '../../../core/widgets/style_kit.dart';
 
 /// Turnuva talimatnamesi (statü): sezona bağlı serbest metin. "🏆" ile
 /// başlayan satırlar bölüm başlığı olur; ilk başlıktan önceki satırlar
@@ -175,12 +177,12 @@ class RegulationsScreen extends StatefulWidget {
   }) => Navigator.of(context).push(
     MaterialPageRoute<void>(
       settings: const RouteSettings(name: 'RegulationsScreen'),
-      builder: (_) => RegulationsScreen(
+      builder: (_) => StyleScope(child: RegulationsScreen(
         leagueId: leagueId,
         seasonId: seasonId,
         leagueName: leagueName,
         seasonName: seasonName,
-      ),
+      )),
     ),
   );
 
@@ -237,8 +239,8 @@ class _RegulationsScreenState extends State<RegulationsScreen> {
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF1E293B),
-                  borderRadius: BorderRadius.circular(16),
+                  color: AppStyle.c(0xFF1E293B),
+                  borderRadius: AppStyle.r(16),
                   border: Border.all(
                     color: Colors.white.withValues(alpha: 0.08),
                   ),

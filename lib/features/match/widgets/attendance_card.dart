@@ -8,6 +8,7 @@ import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../models/match.dart';
 import '../../../core/services/share_log.dart';
+import '../../../core/services/app_style.dart';
 
 /// Cevap renkleri turnuva temasından bağımsız: geliyor yeşil, gelemiyor
 /// kırmızı (kAdminDanger).
@@ -102,15 +103,15 @@ class _AttendanceCardState extends State<AttendanceCard> {
       padding: const EdgeInsets.only(bottom: 10),
       child: Material(
         color: c.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: AppStyle.r(22),
         child: InkWell(
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: AppStyle.r(22),
           onTap: () => setState(() => _expanded = true),
           child: Container(
             height: 44,
             padding: const EdgeInsets.symmetric(horizontal: 12),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(22),
+              borderRadius: AppStyle.r(22),
               border: Border.all(color: c.withValues(alpha: 0.5)),
             ),
             child: Row(
@@ -448,7 +449,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
       padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
       decoration: BoxDecoration(
         color: c.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppStyle.r(12),
         border: Border.all(color: c, width: 1.5),
       ),
       child: Row(
@@ -502,7 +503,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
                 side: const BorderSide(color: Colors.white38, width: 1.5),
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: AppStyle.r(10),
                 ),
               ),
               icon: const Icon(Icons.edit_rounded, size: 16),
@@ -521,8 +522,8 @@ class _AttendanceCardState extends State<AttendanceCard> {
     margin: const EdgeInsets.only(bottom: 10),
     padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
     decoration: BoxDecoration(
-      color: const Color(0xFF1E293B).withValues(alpha: 0.94),
-      borderRadius: BorderRadius.circular(14),
+      color: AppStyle.c(0xFF1E293B).withValues(alpha: 0.94),
+      borderRadius: AppStyle.r(14),
       border: Border.all(color: kAdminAccent.withValues(alpha: 0.35)),
     ),
     child: Column(
@@ -570,15 +571,15 @@ class _AttendanceCardState extends State<AttendanceCard> {
   Widget _choice(String label, Color color, bool on, VoidCallback onTap) {
     return Material(
       color: on ? color : Colors.transparent,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: AppStyle.r(10),
       child: InkWell(
         onTap: _busy ? null : onTap,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: AppStyle.r(10),
         child: Container(
           height: 42,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: AppStyle.r(10),
             border: Border.all(color: on ? color : Colors.white24, width: 1.5),
           ),
           child: Text(
@@ -611,7 +612,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
                 backgroundColor: kAdminAccent,
                 foregroundColor: kAdminOnAccent,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: AppStyle.r(10),
                 ),
               ),
               icon: Icon(icon, size: 18),
@@ -635,7 +636,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
                 ),
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: AppStyle.r(10),
                 ),
               ),
               child: FittedBox(
@@ -705,7 +706,7 @@ class _Badge extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
     decoration: BoxDecoration(
       color: color.withValues(alpha: 0.15),
-      borderRadius: BorderRadius.circular(6),
+      borderRadius: AppStyle.r(6),
       border: Border.all(color: color.withValues(alpha: 0.5)),
     ),
     child: Text(

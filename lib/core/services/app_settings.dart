@@ -52,6 +52,7 @@ class AppSettings {
   static const _kMyWeekUpcoming = 'my_week_upcoming_enabled';
   static const _kWeekGoals = 'week_goals_enabled';
   static const _kTournamentTheme = 'tournament_theme_enabled';
+  static const _kStyleFamilies = 'style_families_enabled';
   static const _kTournamentThemeDefault = 'tournament_theme_default_on';
   static const _kMenuV2 = 'menu_v2_enabled';
   static const _kHomeV2 = 'home_v2_enabled';
@@ -282,6 +283,11 @@ class AppSettings {
   /// Menüdeki "Turnuva Teması" anahtarı herkese görünsün mü (kapalıyken
   /// yalnız admin).
   static final tournamentThemeEnabled = ValueNotifier<bool>(false);
+
+  /// Turnuva Kimliği: turnuva düzenleme formundaki Tasarım seçimi (Keskin,
+  /// Gece, Renk Blok, Açık) turnuva sahiplerine görünsün mü (kapalıyken
+  /// yalnız admin). Seçilmiş tasarım kapıdan bağımsız uygulanır.
+  static final styleFamiliesEnabled = ValueNotifier<bool>(false);
 
   /// Turnuva Teması anahtarına hiç dokunmamış kullanıcıda tema açık mı gelsin
   /// (anahtar herkese açıkken). Kullanıcının menüdeki seçimi her zaman önce
@@ -639,6 +645,8 @@ class AppSettings {
           weekGoalsEnabled.value = r['value'] == true;
         } else if (r['key'] == _kTournamentTheme) {
           tournamentThemeEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kStyleFamilies) {
+          styleFamiliesEnabled.value = r['value'] == true;
         } else if (r['key'] == _kTournamentThemeDefault) {
           tournamentThemeDefaultOn.value = r['value'] == true;
         } else if (r['key'] == _kMenuV2) {

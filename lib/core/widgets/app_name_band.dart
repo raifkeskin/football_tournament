@@ -17,6 +17,7 @@ import '../services/notification_center.dart';
 import 'season_region_picker.dart';
 import 'web_safe_image.dart';
 import '../services/app_accent.dart';
+import '../services/app_style.dart';
 
 /// Uygulama adı.
 const kAppName = 'Lig Masası';
@@ -66,6 +67,7 @@ class AppNameBand extends StatelessWidget {
                   listenable: Listenable.merge([
                     ActiveTournament.theme,
                     AppAccent.standard,
+                    AppStyle.family,
                     genericScreens,
                     panelActions,
                     LeagueSwitchScope.panel,
@@ -1841,20 +1843,35 @@ class _TournamentBand extends StatelessWidget {
     // Admin Paneli'nden açılan sayfa: turnuva kimliği kalır, renk Lig
     // Masası yeşili.
     final std = AppAccent.standard.value;
+    // Turnuva Kimliği: kullanıcı ekranlarında bant ailenin biçiminde
+    // (yönetim panelinde değil).
+    // Başka turnuvanın sayfasında (ör. Turnuva Sayfası) o turnuvanın
+    // tasarımı bilinmez: bugünkü bant.
+    final styled =
+        !std &&
+        !LeagueSwitchScope.panel.value &&
+        !AppStyle.isKlasik &&
+        theme.leagueId == ActiveTournament.theme.value?.leagueId;
     return Container(
       padding: EdgeInsets.only(top: top),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: std
-              ? const [Color(0xFF064E3B), Color(0xFF10B981), Color(0xFF064E3B)]
-              : [theme.primaryDark, theme.primary, theme.primaryDark],
-        ),
-        border: Border(
-          bottom: std
-              ? const BorderSide(color: Colors.white, width: 1.5)
-              : BorderSide(color: theme.secondary, width: 2),
-        ),
-      ),
+      decoration: styled
+          ? _styledBandDecoration(theme)
+          : BoxDecoration(
+              gradient: LinearGradient(
+                colors: std
+                    ? const [
+                        Color(0xFF064E3B),
+                        Color(0xFF10B981),
+                        Color(0xFF064E3B),
+                      ]
+                    : [theme.primaryDark, theme.primary, theme.primaryDark],
+              ),
+              border: Border(
+                bottom: std
+                    ? const BorderSide(color: Colors.white, width: 1.5)
+                    : BorderSide(color: theme.secondary, width: 2),
+              ),
+            ),
       child: SizedBox(
         height: 50,
         child: Row(
@@ -1898,7 +1915,10 @@ class _TournamentBand extends StatelessWidget {
                                           2 ||
                                       AppSession.of(context).value.isAdmin ||
                                       AppSettings.seasonStripEnabled.value
-                                  ? _BandTitle(_trUpper(theme.name))
+                                  ? _BandTitle(
+                                      _trUpper(theme.name),
+                                      styled: styled,
+                                    )
                                   : Column(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
@@ -1907,11 +1927,12 @@ class _TournamentBand extends StatelessWidget {
                                           child: Text(
                                             _trUpper(theme.name),
                                             maxLines: 1,
-                                            style: _BandTitle._style.copyWith(
-                                              fontSize: 15,
-                                              letterSpacing: 0.8,
-                                              height: 1.1,
-                                            ),
+                                            style: _BandTitle.styleFor(styled)
+                                                .copyWith(
+                                                  fontSize: 15,
+                                                  letterSpacing: 0.8,
+                                                  height: 1.1,
+                                                ),
                                           ),
                                         ),
                                         SeasonCategoryBandLine(
@@ -1929,7 +1950,7 @@ class _TournamentBand extends StatelessWidget {
                                   child: Text(
                                     _trUpper(theme.name),
                                     maxLines: 1,
-                                    style: _BandTitle._style.copyWith(
+                                    style: _BandTitle.styleFor(styled).copyWith(
                                       fontSize: 14,
                                       letterSpacing: 0.8,
                                       height: 1.1,
@@ -1969,12 +1990,45 @@ class _TournamentBand extends StatelessWidget {
   }
 }
 
+/// Turnuva Kimliği bandı: Keskin çapraz çizgili, Gece koyu zemin + ince
+/// vurgu çizgisi, Renk Blok sayfa zeminiyle bütün, Açık düz ana renk.
+BoxDecoration _styledBandDecoration(TournamentTheme theme) {
+  final t = AppStyle.t;
+  switch (t.family) {
+    case StyleFamily.keskin:
+      final dark = Color.lerp(theme.primary, Colors.black, 0.18)!;
+      return BoxDecoration(
+        gradient: LinearGradient(
+          begin: const Alignment(-1, -1),
+          end: const Alignment(-0.93, -0.55),
+          colors: [theme.primary, theme.primary, dark, dark],
+          stops: const [0, 0.5, 0.5, 1],
+          tileMode: TileMode.repeated,
+        ),
+      );
+    case StyleFamily.gece:
+      return BoxDecoration(
+        color: t.bg,
+        border: Border(bottom: BorderSide(color: t.accent, width: 1)),
+      );
+    case StyleFamily.blok:
+      return BoxDecoration(color: t.bg);
+    case StyleFamily.acik:
+      return BoxDecoration(color: theme.primary);
+    case StyleFamily.klasik:
+      return BoxDecoration(color: theme.primary);
+  }
+}
+
 /// Bant ortasındaki turnuva adı: tek satıra sığarsa 16 punto; sığmazsa
 /// 13 puntoya iner ve iki satıra bölünür (son kelimeler alt satırda).
 class _BandTitle extends StatelessWidget {
-  const _BandTitle(this.text);
+  const _BandTitle(this.text, {this.styled = false});
 
   final String text;
+
+  /// Turnuva Kimliği bandı (adın yazı tipi ailenin başlık yazısı).
+  final bool styled;
 
   static const _style = TextStyle(
     fontFamily: 'BarlowCondensed',
@@ -1987,12 +2041,28 @@ class _BandTitle extends StatelessWidget {
     shadows: [Shadow(color: Color(0x66000000), blurRadius: 4)],
   );
 
+  /// Turnuva Kimliği: kullanıcı ekranlarında adın yazı tipi ailenin
+  /// başlık yazısı (Keskin bugünküyle aynı eğik dar yazı).
+  static TextStyle styleFor(bool styled) {
+    final t = AppStyle.t;
+    if (!styled || t.isKlasik || t.family == StyleFamily.keskin) {
+      return _style;
+    }
+    return t
+        .head(_style)
+        .copyWith(
+          letterSpacing: t.family == StyleFamily.gece ? 0.6 : 0.8,
+          fontSize: t.family == StyleFamily.gece ? 15 : 16,
+        );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final style = styleFor(styled);
     return LayoutBuilder(
       builder: (context, c) {
         final painter = TextPainter(
-          text: TextSpan(text: text, style: _style),
+          text: TextSpan(text: text, style: style),
           maxLines: 1,
           textDirection: TextDirection.ltr,
           textScaler: MediaQuery.textScalerOf(context),
@@ -2000,14 +2070,14 @@ class _BandTitle extends StatelessWidget {
         final fits = !painter.didExceedMaxLines;
         painter.dispose();
         if (fits) {
-          return Text(text, maxLines: 1, style: _style);
+          return Text(text, maxLines: 1, style: style);
         }
         return Text(
           text,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           textAlign: TextAlign.center,
-          style: _style.copyWith(fontSize: 13, letterSpacing: 0.8, height: 1),
+          style: style.copyWith(fontSize: 13, letterSpacing: 0.8, height: 1),
         );
       },
     );

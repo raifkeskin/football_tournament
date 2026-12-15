@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../home/widgets/profile_extra_links.dart';
 import 'referee_service.dart';
 import 'referee_widgets.dart';
+import '../../core/services/app_style.dart';
 
 /// Hakem profili: görev sayıları, orta hakemken girilen kart / penaltı /
 /// gol sayıları, turnuvalara göre tablo, sıradaki ve geçmiş maçlar.
@@ -99,7 +100,7 @@ class _RefereeProfileViewState extends State<RefereeProfileView> {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: AppStyle.r(20),
               gradient: const LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
@@ -113,7 +114,7 @@ class _RefereeProfileViewState extends State<RefereeProfileView> {
                   backgroundColor: kRefYellow,
                   child: CircleAvatar(
                     radius: 29,
-                    backgroundColor: const Color(0xFF334155),
+                    backgroundColor: AppStyle.c(0xFF334155),
                     child: Text(
                       RefereeService.cached(widget.refereeId)?.initials ?? '',
                       style: const TextStyle(
@@ -177,7 +178,7 @@ class _RefereeProfileViewState extends State<RefereeProfileView> {
             padding: const EdgeInsets.symmetric(vertical: 14),
             decoration: BoxDecoration(
               color: kRefCard,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: AppStyle.r(16),
             ),
             child: Row(
               children: [
@@ -219,7 +220,7 @@ class _RefereeProfileViewState extends State<RefereeProfileView> {
               padding: const EdgeInsets.symmetric(horizontal: 14),
               decoration: BoxDecoration(
                 color: kRefCard,
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: AppStyle.r(16),
               ),
               child: Column(
                 children: [
@@ -286,7 +287,7 @@ class _MatchList extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 14),
     decoration: BoxDecoration(
       color: kRefCard,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: AppStyle.r(16),
     ),
     child: Column(
       children: [
@@ -309,7 +310,7 @@ class _CountTile extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 12),
       decoration: BoxDecoration(
         color: kRefCard,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AppStyle.r(14),
       ),
       child: Column(
         children: [
@@ -370,7 +371,7 @@ class _Card extends StatelessWidget {
     height: 23,
     decoration: BoxDecoration(
       color: color,
-      borderRadius: BorderRadius.circular(3),
+      borderRadius: AppStyle.r(3),
     ),
   );
 }

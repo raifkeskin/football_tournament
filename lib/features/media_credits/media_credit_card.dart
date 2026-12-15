@@ -8,6 +8,7 @@ import '../../core/widgets/web_safe_image.dart';
 import '../auth/widgets/phone_input.dart';
 import 'media_credit.dart';
 import '../../core/utils/string_utils.dart';
+import '../../core/services/app_style.dart';
 
 /// Medya sekmesindeki künye etiketi ("Fotoğraf: Ekrem Ayyüz"). Turnuvanın o
 /// türden etkin künyesi yoksa hiçbir şey çizmez. Önce bellekteki/cihazdaki
@@ -137,7 +138,7 @@ class _MediaCreditChipState extends State<MediaCreditChip> {
       child: Align(
         alignment: Alignment.centerLeft,
         child: Material(
-          color: const Color(0xFF1E293B),
+          color: AppStyle.c(0xFF1E293B),
           shape: StadiumBorder(
             side: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
           ),
@@ -231,10 +232,10 @@ Future<void> _open(BuildContext context, String url) async {
 Future<void> showMediaCreditCard(BuildContext context, MediaCredit credit) {
   return showModalBottomSheet<void>(
     context: context,
-    backgroundColor: const Color(0xFF1E293B),
+    backgroundColor: AppStyle.c(0xFF1E293B),
     isScrollControlled: true,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: AppStyle.rad(22)),
     ),
     builder: (_) => _MediaCreditCard(credit: credit),
   );
@@ -288,7 +289,7 @@ class _MediaCreditCard extends StatelessWidget {
                 height: 4,
                 decoration: BoxDecoration(
                   color: Colors.white24,
-                  borderRadius: BorderRadius.circular(2),
+                  borderRadius: AppStyle.r(2),
                 ),
               ),
             ),
@@ -350,10 +351,10 @@ class _MediaCreditCard extends StatelessWidget {
             if (c.youtubeUrl != null) ...[
               const SizedBox(height: 18),
               Material(
-                color: const Color(0xFF0F172A),
-                borderRadius: BorderRadius.circular(12),
+                color: AppStyle.c(0xFF0F172A),
+                borderRadius: AppStyle.r(12),
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: AppStyle.r(12),
                   onTap: () => _open(context, c.youtubeUrl!),
                   child: const Padding(
                     padding: EdgeInsets.symmetric(horizontal: 14, vertical: 14),
@@ -392,10 +393,10 @@ class _MediaCreditCard extends StatelessWidget {
                     if (i > 0) const SizedBox(width: 8),
                     Expanded(
                       child: Material(
-                        color: const Color(0xFF0F172A),
-                        borderRadius: BorderRadius.circular(12),
+                        color: AppStyle.c(0xFF0F172A),
+                        borderRadius: AppStyle.r(12),
                         child: InkWell(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: AppStyle.r(12),
                           onTap: () => _open(context, actions[i].$3),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(vertical: 12),
@@ -456,8 +457,8 @@ class _MediaCreditCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF0F172A),
-                  borderRadius: BorderRadius.circular(12),
+                  color: AppStyle.c(0xFF0F172A),
+                  borderRadius: AppStyle.r(12),
                 ),
                 child: Text(
                   c.note!,
@@ -589,7 +590,7 @@ class _BrandIcon extends StatelessWidget {
       decoration: BoxDecoration(
         color: color,
         gradient: gradient,
-        borderRadius: BorderRadius.circular(11),
+        borderRadius: AppStyle.r(11),
       ),
       child: brand != null
           ? BrandIcon(brand!, color: Colors.white, size: size)

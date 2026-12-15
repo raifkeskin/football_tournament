@@ -13,6 +13,7 @@ import '../../tournament/models/league_extras.dart';
 import '../home_warmup.dart';
 import 'home_dashboard.dart';
 import 'home_section_header.dart';
+import '../../../core/services/app_style.dart';
 
 /// Ana sayfadaki haberler (Kart Akışı): "HABERLER · Tümü ›" başlığı ve
 /// yana kaydırılan büyük fotoğraflı kartlar. Karta dokununca haber detayı,
@@ -118,7 +119,7 @@ class _HomeNewsStripState extends State<HomeNewsStrip> {
                           leagueId: widget.leagueId,
                           regionId: widget.regionId,
                         ),
-                        borderRadius: BorderRadius.circular(8),
+                        borderRadius: AppStyle.r(8),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 6,
@@ -165,7 +166,7 @@ class _HomeNewsStripState extends State<HomeNewsStrip> {
                           height: 5,
                           decoration: BoxDecoration(
                             color: i == _index ? accent : Colors.white30,
-                            borderRadius: BorderRadius.circular(3),
+                            borderRadius: AppStyle.r(3),
                           ),
                         ),
                     ],
@@ -226,10 +227,10 @@ class _StripCard extends StatelessWidget {
     final rowsCover =
         !weekPagesOn(context, item) && NewsVisual.hasMatchList(item);
     return Material(
-      color: const Color(0xFF0B1220),
+      color: AppStyle.c(0xFF0B1220),
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: AppStyle.r(16),
         side: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
       ),
       child: InkWell(

@@ -6,6 +6,7 @@ import '../../../core/services/app_settings.dart';
 import '../../../core/services/league_access.dart';
 import '../../../core/services/menu_v2.dart';
 import 'feedback_dialog.dart';
+import '../../../core/services/app_style.dart';
 
 /// Yeni menüde (menu_v2_enabled) menüden kalkan "Sorun Bildir" ve gizli
 /// turnuva için "Turnuva Kodu Gir": Profil'in altında. Bildirim ayarları
@@ -71,8 +72,8 @@ class ProfileExtraLinks extends StatelessWidget {
         return Padding(
           padding: padding,
           child: Material(
-            color: const Color(0xFF1E293B),
-            borderRadius: BorderRadius.circular(14),
+            color: AppStyle.c(0xFF1E293B),
+            borderRadius: AppStyle.r(14),
             clipBehavior: Clip.antiAlias,
             child: Column(
               mainAxisSize: MainAxisSize.min,

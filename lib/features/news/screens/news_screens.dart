@@ -38,9 +38,11 @@ import '../../share/week_results_carousel.dart';
 import '../../auth/signup_gate.dart';
 import '../../../core/services/share_log.dart';
 import '../../../core/theme/app_fonts.dart';
+import '../../../core/services/app_style.dart';
+import '../../../core/widgets/style_kit.dart';
 
-const _bg = Color(0xFF0F172A);
-const _card = Color(0xFF1E293B);
+Color get _bg => AppStyle.c(0xFF0F172A);
+Color get _card => AppStyle.c(0xFF1E293B);
 const _card2 = Color(0xFF162033);
 const _muted = Color(0xFF94A3B8);
 const _soft = Color(0xFFE2E8F0);
@@ -102,7 +104,7 @@ Future<void> openNewsDetail(BuildContext context, NewsItem item) async {
   await Navigator.of(context).push(
     MaterialPageRoute<void>(
       settings: const RouteSettings(name: 'NewsDetailScreen'),
-      builder: (_) => NewsDetailScreen(item: item),
+      builder: (_) => StyleScope(child: NewsDetailScreen(item: item)),
     ),
   );
 }
@@ -116,11 +118,11 @@ void openNewsList(
   Navigator.of(context).push(
     MaterialPageRoute<void>(
       settings: const RouteSettings(name: 'NewsListScreen'),
-      builder: (_) => NewsListScreen(
+      builder: (_) => StyleScope(child: NewsListScreen(
         leagueId: leagueId,
         regionId: regionId,
         pending: pending,
-      ),
+      )),
     ),
   );
 }
@@ -139,7 +141,7 @@ class NewsTag extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(small ? 6 : 7, 3, small ? 6 : 7, 2),
       decoration: BoxDecoration(
         color: accent,
-        borderRadius: BorderRadius.circular(5),
+        borderRadius: AppStyle.r(5),
       ),
       child: Text(
         text,
@@ -229,7 +231,7 @@ class NewsVisual extends StatelessWidget {
       return DecoratedBox(
         decoration: BoxDecoration(
           gradient: LinearGradient(
-            colors: [home.band, const Color(0xFF0B1220), away.band],
+            colors: [home.band, AppStyle.c(0xFF0B1220), away.band],
             stops: const [0, 0.5, 1],
           ),
         ),
@@ -264,11 +266,11 @@ class NewsVisual extends StatelessWidget {
         if (week != null) '$week. HAFTA',
       ].join(' · ');
       return DecoratedBox(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           gradient: RadialGradient(
             center: Alignment(0, -0.2),
             radius: 0.95,
-            colors: [Color(0xFF172554), Color(0xFF0B1220)],
+            colors: [Color(0xFF172554), AppStyle.c(0xFF0B1220)],
           ),
         ),
         child: Stack(
@@ -336,7 +338,7 @@ class NewsVisual extends StatelessWidget {
     }
     final logo = (item.leagueLogoUrl ?? '').trim();
     return ColoredBox(
-      color: const Color(0xFF0B1220),
+      color: AppStyle.c(0xFF0B1220),
       child: Align(
         alignment: compact ? Alignment.center : const Alignment(0, -0.4),
         child: logo.isEmpty
@@ -439,7 +441,7 @@ class _WeekLine extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 3),
             decoration: BoxDecoration(
               color: const Color(0xD905080F),
-              borderRadius: BorderRadius.circular(6),
+              borderRadius: AppStyle.r(6),
               border: Border.all(color: const Color(0x8CC9A44C)),
             ),
             child: Text(
@@ -653,7 +655,7 @@ class _Featured extends StatelessWidget {
         color: _card,
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: AppStyle.r(16),
           side: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
         ),
         child: InkWell(
@@ -717,18 +719,18 @@ class _Row extends StatelessWidget {
       child: Material(
         color: _card2,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: AppStyle.r(12),
           side: BorderSide(color: Colors.white.withValues(alpha: 0.07)),
         ),
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: AppStyle.r(12),
           onTap: () => openNewsDetail(context, item),
           child: Padding(
             padding: const EdgeInsets.all(8),
             child: Row(
               children: [
                 ClipRRect(
-                  borderRadius: BorderRadius.circular(9),
+                  borderRadius: AppStyle.r(9),
                   child: SizedBox(
                     width: 62,
                     height: 62,
@@ -822,8 +824,8 @@ Future<AutoNewsEdit?> editAutoNews(
     context: context,
     isScrollControlled: true,
     backgroundColor: _card,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: AppStyle.rad(20)),
     ),
     builder: (_) => _HeadlineSheet(
       current: article.headline,
@@ -969,8 +971,8 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
     final choice = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: _card,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: AppStyle.rad(20)),
       ),
       builder: (_) => SafeArea(
         child: Padding(
@@ -1241,7 +1243,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
                   ),
                   decoration: BoxDecoration(
                     color: Colors.black.withValues(alpha: 0.6),
-                    borderRadius: BorderRadius.circular(999),
+                    borderRadius: AppStyle.r(999),
                   ),
                   child: Text(
                     '${_page + 1}/${urls.length}',
@@ -1325,7 +1327,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: _card,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: AppStyle.r(16),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1366,11 +1368,11 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
       child: Material(
         color: const Color(0xFF0D1729),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: AppStyle.r(12),
           side: BorderSide(color: Colors.white.withValues(alpha: 0.1)),
         ),
         child: InkWell(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: AppStyle.r(12),
           onTap: onTap,
           child: SizedBox(
             height: 48,
@@ -1395,7 +1397,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
                       ? const Color(0xFF04241A)
                       : Colors.white,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: AppStyle.r(12),
                   ),
                 ),
                 onPressed: () => openNewsMatch(context, matchId),
@@ -1420,7 +1422,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
                   backgroundColor: _amber,
                   foregroundColor: const Color(0xFF2A1D00),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: AppStyle.r(12),
                   ),
                 ),
                 onPressed: _publishing ? null : _publish,
@@ -2045,7 +2047,7 @@ class _HeadlineSheetState extends State<_HeadlineSheet> {
       return Stack(
         children: [
           ClipRRect(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: AppStyle.r(10),
             child: SizedBox(width: 92, height: 92, child: image),
           ),
           if (i == 0)
@@ -2056,7 +2058,7 @@ class _HeadlineSheetState extends State<_HeadlineSheet> {
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
                   color: accent,
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: AppStyle.r(6),
                 ),
                 child: Text(
                   'KAPAK',
@@ -2107,14 +2109,14 @@ class _HeadlineSheetState extends State<_HeadlineSheet> {
           ],
           if (_photos.length < _maxPhotos)
             InkWell(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: AppStyle.r(10),
               onTap: _pickPhotos,
               child: Container(
                 width: 92,
                 height: 92,
                 decoration: BoxDecoration(
                   color: _bg,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: AppStyle.r(10),
                   border: Border.all(
                     color: Colors.white.withValues(alpha: 0.12),
                   ),
@@ -2153,7 +2155,7 @@ class _HeadlineSheetState extends State<_HeadlineSheet> {
     fillColor: _bg,
     counterStyle: const TextStyle(color: _muted),
     border: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: AppStyle.r(12),
       borderSide: BorderSide.none,
     ),
   );

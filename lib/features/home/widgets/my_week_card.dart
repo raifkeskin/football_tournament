@@ -36,6 +36,7 @@ import '../../week_goals/week_goals_strip.dart';
 import '../../identity/my_identity.dart';
 import 'my_todo.dart';
 import '../../user_clips/user_clip_row.dart';
+import '../../../core/services/app_style.dart';
 
 /// Ana sayfada "Bu hafta sen": giriş yapan futbolcunun son maçı (son 7 gün,
 /// bu turnuvada) için kart. Üstte gol/asist manşeti (yoksa doğrudan maç
@@ -1098,23 +1099,23 @@ class _MyWeekCardState extends State<MyWeekCard> {
           decoration: v2
               ? BoxDecoration(
                   color: const Color(0xFF1A2438),
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: AppStyle.r(16),
                   border: Border.all(
                     color: kAdminAccent.withValues(alpha: 0.45),
                   ),
                 )
               : BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: AppStyle.r(16),
                   border: Border.all(
                     color: kAdminAccent.withValues(alpha: 0.35),
                   ),
-                  gradient: const RadialGradient(
+                  gradient: RadialGradient(
                     center: Alignment.topLeft,
                     radius: 1.6,
                     colors: [
                       Color(0xFF14532D),
                       Color(0xFF0F2A20),
-                      Color(0xFF1E293B),
+                      AppStyle.c(0xFF1E293B),
                     ],
                     stops: [0, 0.45, 1],
                   ),
@@ -1159,7 +1160,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
                               ),
                               decoration: BoxDecoration(
                                 color: _gold,
-                                borderRadius: BorderRadius.circular(4),
+                                borderRadius: AppStyle.r(4),
                               ),
                               child: FittedBox(
                                 fit: BoxFit.scaleDown,
@@ -1286,7 +1287,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
                           color: i == tab
                               ? kAdminAccent
                               : Colors.white.withValues(alpha: 0.08),
-                          borderRadius: BorderRadius.circular(15),
+                          borderRadius: AppStyle.r(15),
                         ),
                         child: Text(
                           pages[i].$1,
@@ -1341,7 +1342,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
                         height: 6,
                         decoration: BoxDecoration(
                           color: i == tab ? kAdminAccent : Colors.white24,
-                          borderRadius: BorderRadius.circular(3),
+                          borderRadius: AppStyle.r(3),
                         ),
                       ),
                   ],
@@ -1584,7 +1585,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: const Color(0xFF334155),
+                        color: AppStyle.c(0xFF334155),
                         border: Border.all(color: ring, width: 2.5),
                         boxShadow: const [
                           BoxShadow(
@@ -1655,7 +1656,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
                           ),
                           decoration: BoxDecoration(
                             color: Colors.black.withValues(alpha: 0.25),
-                            borderRadius: BorderRadius.circular(999),
+                            borderRadius: AppStyle.r(999),
                           ),
                           child: FittedBox(
                             fit: BoxFit.scaleDown,
@@ -1802,7 +1803,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
       padding: const EdgeInsets.fromLTRB(10, 9, 10, 10),
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: 0.22),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppStyle.r(12),
         border: Border.all(
           color: selected ? _gold.withValues(alpha: 0.85) : Colors.transparent,
           width: 1.5,
@@ -1864,7 +1865,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
       decoration: BoxDecoration(
         color: today ? kAdminAccent : Colors.white.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(5),
+        borderRadius: AppStyle.r(5),
       ),
       child: Text(
         _dayLabel(t),
@@ -2141,7 +2142,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
     height: h,
     decoration: BoxDecoration(
       color: red ? _red : _yellow,
-      borderRadius: BorderRadius.circular(2),
+      borderRadius: AppStyle.r(2),
     ),
   );
 
@@ -2173,7 +2174,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       decoration: BoxDecoration(
         color: _red.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppStyle.r(12),
         border: Border.all(color: _red.withValues(alpha: 0.4)),
       ),
       child: Row(
@@ -2353,7 +2354,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
             padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
             decoration: BoxDecoration(
               color: Colors.black.withValues(alpha: 0.22),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: AppStyle.r(12),
             ),
             child: Row(
               children: [
@@ -2424,7 +2425,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
                           ),
                           decoration: BoxDecoration(
                             color: Colors.white.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(20),
+                            borderRadius: AppStyle.r(20),
                           ),
                           child: Text(
                             cd,
@@ -2678,17 +2679,17 @@ class _MyWeekCardState extends State<MyWeekCard> {
       child: Material(
         color: Colors.white.withValues(alpha: 0.04),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: AppStyle.r(14),
           side: BorderSide(color: Colors.white.withValues(alpha: 0.12)),
         ),
         child: InkWell(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: AppStyle.r(14),
           onTap: () => Navigator.pop(ctx, value),
           child: Padding(
             padding: const EdgeInsets.all(10),
             child: Row(
               children: [
-                ClipRRect(borderRadius: BorderRadius.circular(5), child: thumb),
+                ClipRRect(borderRadius: AppStyle.r(5), child: thumb),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Text(
@@ -2709,9 +2710,9 @@ class _MyWeekCardState extends State<MyWeekCard> {
     );
     return showModalBottomSheet<String>(
       context: context,
-      backgroundColor: const Color(0xFF1E293B),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      backgroundColor: AppStyle.c(0xFF1E293B),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: AppStyle.rad(22)),
       ),
       builder: (ctx) => SafeArea(
         child: Padding(
@@ -2726,7 +2727,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
                   height: 4,
                   decoration: BoxDecoration(
                     color: Colors.white24,
-                    borderRadius: BorderRadius.circular(4),
+                    borderRadius: AppStyle.r(4),
                   ),
                 ),
               ),
@@ -2835,13 +2836,13 @@ class _MyWeekCardState extends State<MyWeekCard> {
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
           color: Colors.black.withValues(alpha: 0.25),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: AppStyle.r(12),
           border: Border.all(color: _gold.withValues(alpha: 0.35)),
         ),
         child: Row(
           children: [
             ClipRRect(
-              borderRadius: BorderRadius.circular(4),
+              borderRadius: AppStyle.r(4),
               child: SizedBox(
                 width: 46,
                 height: 57.5,
@@ -2867,7 +2868,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
             if (team) ...[
               const SizedBox(width: 6),
               ClipRRect(
-                borderRadius: BorderRadius.circular(4),
+                borderRadius: AppStyle.r(4),
                 child: _teamThumb(d),
               ),
             ],
@@ -2909,7 +2910,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
                 color: _green,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: AppStyle.r(10),
               ),
               child: _posterBusy
                   ? SizedBox(
@@ -3020,19 +3021,19 @@ class _MyWeekCardState extends State<MyWeekCard> {
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
           color: Colors.black.withValues(alpha: 0.25),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: AppStyle.r(12),
           border: Border.all(color: _gold.withValues(alpha: 0.35)),
         ),
         child: Row(
           children: [
             ClipRRect(
-              borderRadius: BorderRadius.circular(4),
+              borderRadius: AppStyle.r(4),
               child: _mdThumb(t, team: false),
             ),
             if (team) ...[
               const SizedBox(width: 6),
               ClipRRect(
-                borderRadius: BorderRadius.circular(4),
+                borderRadius: AppStyle.r(4),
                 child: _mdThumb(t, team: true),
               ),
             ],
@@ -3076,7 +3077,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
                 color: _green,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: AppStyle.r(10),
               ),
               child: _posterBusy
                   ? SizedBox(
@@ -3356,7 +3357,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
       decoration: BoxDecoration(
         color: color,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: AppStyle.r(6),
       ),
       child: Text(
         text,
@@ -3544,7 +3545,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           decoration: BoxDecoration(
             color: (c.red ? _red : _yellow).withValues(alpha: 0.16),
-            borderRadius: BorderRadius.circular(99),
+            borderRadius: AppStyle.r(99),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -3573,7 +3574,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
             decoration: BoxDecoration(
               color: (e.assist ? _green : _gold).withValues(alpha: 0.16),
-              borderRadius: BorderRadius.circular(99),
+              borderRadius: AppStyle.r(99),
             ),
             child: Text(
               [
@@ -3647,7 +3648,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
                   ),
                   decoration: BoxDecoration(
                     color: Colors.black.withValues(alpha: 0.3),
-                    borderRadius: BorderRadius.circular(9),
+                    borderRadius: AppStyle.r(9),
                   ),
                   child: Row(
                     children: [
@@ -3793,7 +3794,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
                     ),
                     decoration: BoxDecoration(
                       color: Colors.black.withValues(alpha: 0.65),
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: AppStyle.r(6),
                     ),
                     child: Text(
                       g.label,
@@ -3816,7 +3817,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
     decoration: BoxDecoration(
       color: color,
-      borderRadius: BorderRadius.circular(5),
+      borderRadius: AppStyle.r(5),
     ),
     child: Text(
       text,
@@ -3848,7 +3849,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
           return GestureDetector(
             onTap: () => _openGallery(d),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: AppStyle.r(10),
               child: SizedBox(
                 width: 92,
                 child: Stack(
@@ -3897,7 +3898,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
         return GestureDetector(
           onTap: () => _openGallery(d),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: AppStyle.r(10),
             child: SizedBox(
               width: 92,
               child: WebSafeImage(url: shown[i], fit: BoxFit.cover),
@@ -3919,8 +3920,8 @@ class _MyWeekCardState extends State<MyWeekCard> {
       context: context,
       isScrollControlled: true,
       backgroundColor: const Color(0xFF0F1A2B),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: AppStyle.rad(18)),
       ),
       builder: (ctx) => FractionallySizedBox(
         heightFactor: 0.85,
@@ -4232,7 +4233,7 @@ class _MatchPhotoGalleryState extends State<_MatchPhotoGallery> {
                 onTap: () => _openViewer(i),
                 onLongPress: _canStarItem(it) ? () => _toggle(it.id) : null,
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: AppStyle.r(8),
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
@@ -4240,7 +4241,7 @@ class _MatchPhotoGalleryState extends State<_MatchPhotoGallery> {
                       if (on) ...[
                         DecoratedBox(
                           decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(8),
+                            borderRadius: AppStyle.r(8),
                             border: Border.all(color: _gold, width: 2.5),
                           ),
                         ),

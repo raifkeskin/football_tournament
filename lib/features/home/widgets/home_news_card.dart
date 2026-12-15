@@ -12,6 +12,7 @@ import '../../news/widgets/result_news_cards.dart';
 import '../../tournament/models/league_extras.dart';
 import '../../tournament/screens/tournament_hub_screen.dart';
 import '../home_warmup.dart';
+import '../../../core/services/app_style.dart';
 
 /// Ana sayfanın üstündeki haber kartı: en son haberler (yaşına bakılmadan)
 /// sırayla döner; dokununca Haberler sekmesi açılır. Haber yoksa hiç
@@ -138,7 +139,7 @@ class _HomeNewsCardState extends State<HomeNewsCard> {
             // Bant kartın kenarına kadar uzanır; köşeler kırpılır.
             clipBehavior: Clip.antiAlias,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: AppStyle.r(18),
             ),
             child: InkWell(
               // Turnuva Sayfası'nın Haberler sekmesi; bu haber açık gelir.
@@ -155,16 +156,16 @@ class _HomeNewsCardState extends State<HomeNewsCard> {
                   initialTab: TournamentHubTab.news,
                 );
               },
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: AppStyle.r(18),
               child: Ink(
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: AppStyle.r(18),
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                     colors: [
                       primary.withValues(alpha: 0.95),
-                      const Color(0xFF1E293B).withValues(alpha: 0.95),
+                      AppStyle.c(0xFF1E293B).withValues(alpha: 0.95),
                     ],
                   ),
                   border: Border.all(color: accent.withValues(alpha: 0.4)),
@@ -181,7 +182,7 @@ class _HomeNewsCardState extends State<HomeNewsCard> {
                             padding: const EdgeInsets.symmetric(horizontal: 8),
                             decoration: BoxDecoration(
                               color: _red,
-                              borderRadius: BorderRadius.circular(11),
+                              borderRadius: AppStyle.r(11),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
@@ -256,7 +257,7 @@ class _HomeNewsCardState extends State<HomeNewsCard> {
                               height: 5,
                               decoration: BoxDecoration(
                                 color: i == _index ? accent : Colors.white30,
-                                borderRadius: BorderRadius.circular(3),
+                                borderRadius: AppStyle.r(3),
                               ),
                             ),
                         ],

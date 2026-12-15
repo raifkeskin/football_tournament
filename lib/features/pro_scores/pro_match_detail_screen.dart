@@ -9,8 +9,9 @@ import '../../core/widgets/match_event_icons.dart';
 import '../match/insights/insight_widgets.dart' show RatingBadge;
 import '../tournament/screens/formation_tab.dart' show FullPitchPainter;
 import 'pro_scores.dart';
+import '../../core/services/app_style.dart';
 
-const _card = Color(0xFF1E293B);
+Color get _card => AppStyle.c(0xFF1E293B);
 
 /// Profesyonel maçın detayı; bizim maç detayımızın düzeni: Detay (olaylar +
 /// maç bilgisi), Kadro (oyuncular, puan), Diziliş (saha), İstatistik.
@@ -348,7 +349,7 @@ Widget _box({required Widget child, EdgeInsets? padding}) => Container(
   padding: padding ?? const EdgeInsets.fromLTRB(14, 12, 14, 12),
   decoration: BoxDecoration(
     color: _card.withValues(alpha: 0.7),
-    borderRadius: BorderRadius.circular(16),
+    borderRadius: AppStyle.r(16),
     border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
   ),
   child: child,
@@ -411,9 +412,9 @@ class _Header extends StatelessWidget {
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
-            Color.lerp(hc, const Color(0xFF0F172A), 0.6)!,
-            const Color(0xFF0F172A),
-            Color.lerp(ac, const Color(0xFF0F172A), 0.6)!,
+            Color.lerp(hc, AppStyle.c(0xFF0F172A), 0.6)!,
+            AppStyle.c(0xFF0F172A),
+            Color.lerp(ac, AppStyle.c(0xFF0F172A), 0.6)!,
           ],
         ),
       ),
@@ -669,8 +670,8 @@ class _DetailTab extends StatelessWidget {
                                   vertical: 2,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF0F172A),
-                                  borderRadius: BorderRadius.circular(8),
+                                  color: AppStyle.c(0xFF0F172A),
+                                  borderRadius: AppStyle.r(8),
                                   border: Border.all(
                                     color: Colors.white.withValues(alpha: 0.1),
                                   ),
@@ -988,9 +989,9 @@ void _showPlayer(BuildContext context, _ProTeamSide t, _ProPlayer p) {
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: const Color(0xFF0F172A),
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+    backgroundColor: AppStyle.c(0xFF0F172A),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: AppStyle.rad(18)),
     ),
     builder: (ctx) => SafeArea(
       child: Padding(
@@ -1138,7 +1139,7 @@ class _LineupTab extends StatelessWidget {
                           ),
                           decoration: BoxDecoration(
                             color: RatingBadge.colorOf(p.rating!),
-                            borderRadius: BorderRadius.circular(4),
+                            borderRadius: AppStyle.r(4),
                           ),
                           child: Text(
                             p.rating!.toStringAsFixed(1),
@@ -1240,7 +1241,7 @@ class _LineupTab extends StatelessWidget {
             builder: (context, box) {
               final size = Size(box.maxWidth, box.maxHeight);
               return ClipRRect(
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: AppStyle.r(16),
                 child: Stack(
                   clipBehavior: Clip.none,
                   children: [
@@ -1435,7 +1436,7 @@ class _StatsTab extends StatelessWidget {
                             ),
                             const SizedBox(height: 5),
                             ClipRRect(
-                              borderRadius: BorderRadius.circular(4),
+                              borderRadius: AppStyle.r(4),
                               child: SizedBox(
                                 height: 6,
                                 child: tot == 0

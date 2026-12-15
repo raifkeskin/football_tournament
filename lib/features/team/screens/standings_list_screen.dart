@@ -13,6 +13,7 @@ import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/app_list_row.dart';
 import '../../../core/services/app_session.dart';
 import '../../pro_scores/pro_standings.dart';
+import '../../../core/services/app_style.dart';
 
 /// Menüdeki Puan Durumu: kişinin görebildiği aktif turnuvalar (misafire
 /// hepsi), her turnuva tek satır; birden fazla grup varsa sağda grup sayısı
@@ -102,7 +103,7 @@ class _StandingsListScreenState extends State<StandingsListScreen> {
   Widget build(BuildContext context) {
     // Başlık yok: menü düğmesi ve turnuva kimliği üst bantta.
     return Scaffold(
-      backgroundColor: const Color(0xFF0F172A),
+      backgroundColor: AppStyle.c(0xFF0F172A),
       body: SafeArea(
         top: false,
         child: ValueListenableBuilder<TournamentTheme?>(
@@ -205,9 +206,9 @@ class _RowCard extends StatelessWidget {
                 fallbackIconSize: 22,
               )
             : Container(
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: Color(0xFF1E293B),
+                  color: AppStyle.c(0xFF1E293B),
                 ),
                 child: const Icon(
                   Icons.emoji_events_outlined,
@@ -225,7 +226,7 @@ class _RowCard extends StatelessWidget {
           ? Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(999),
+                borderRadius: AppStyle.r(999),
                 border: Border.all(color: kAdminAccent.withValues(alpha: 0.5)),
               ),
               child: Text(

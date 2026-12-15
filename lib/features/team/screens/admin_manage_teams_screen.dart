@@ -31,6 +31,7 @@ import '../../auth/widgets/phone_input.dart';
 import '../../../core/services/app_accent.dart';
 
 import 'package:football_tournament/core/utils/db_error_text.dart';
+import '../../../core/widgets/style_kit.dart';
 
 class AdminManageTeamsScreen extends StatefulWidget {
   const AdminManageTeamsScreen({
@@ -378,12 +379,12 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
     await Navigator.of(ctx).push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 'TeamSquadScreen'),
-        builder: (_) => TeamSquadScreen(
+        builder: (_) => StyleScope(child: TeamSquadScreen(
           teamId: teamId,
           tournamentId: season.id,
           teamName: teamName,
           teamLogoUrl: logoUrl,
-        ),
+        )),
       ),
     );
   }

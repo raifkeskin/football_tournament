@@ -18,9 +18,10 @@ import '../../../core/services/app_accent.dart';
 import '../polls/poll.dart';
 import '../polls/poll_card.dart';
 import '../../../core/services/share_log.dart';
+import '../../../core/services/app_style.dart';
 
-const _bgDark = Color(0xFF0F172A);
-const _card = Color(0xFF1E293B);
+Color get _bgDark => AppStyle.c(0xFF0F172A);
+Color get _card => AppStyle.c(0xFF1E293B);
 const _muted = Color(0xFF94A3B8);
 const _heart = Color(0xFFF87171);
 
@@ -427,7 +428,7 @@ class _NewsTile extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: _card,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: AppStyle.r(16),
         border: Border.all(
           color: open
               ? accent.withValues(alpha: 0.6)
@@ -623,7 +624,7 @@ class _Thumb extends StatelessWidget {
     final imgs = item.imageUrls;
     final logo = (item.leagueLogoUrl ?? '').trim();
     return ClipRRect(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: AppStyle.r(12),
       child: SizedBox(
         width: 68,
         height: 68,
@@ -650,7 +651,7 @@ class _Thumb extends StatelessWidget {
                   padding: const EdgeInsets.all(2),
                   decoration: BoxDecoration(
                     color: Colors.black.withValues(alpha: 0.6),
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: AppStyle.r(6),
                   ),
                   child: const Icon(
                     Icons.camera_alt_outlined,
@@ -670,7 +671,7 @@ class _Thumb extends StatelessWidget {
                   ),
                   decoration: BoxDecoration(
                     color: Colors.black.withValues(alpha: 0.7),
-                    borderRadius: BorderRadius.circular(6),
+                    borderRadius: AppStyle.r(6),
                   ),
                   child: Text(
                     '+${imgs.length - 1}',
@@ -747,7 +748,7 @@ class _CarouselState extends State<_Carousel> {
                     height: 6,
                     decoration: BoxDecoration(
                       color: i == _page ? _accent() : Colors.white24,
-                      borderRadius: BorderRadius.circular(3),
+                      borderRadius: AppStyle.r(3),
                     ),
                   ),
               ],

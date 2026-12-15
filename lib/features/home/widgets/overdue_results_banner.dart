@@ -6,6 +6,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/services/app_session.dart';
 import '../../match/models/match.dart';
 import '../../match/screens/match_details_screen.dart';
+import '../../../core/widgets/style_kit.dart';
 
 /// Sonucu girilmemiş maç (maç saatinden 2 saat geçmiş, bitmemiş).
 class _Overdue {
@@ -150,10 +151,10 @@ class _OverdueResultsBannerState extends State<OverdueResultsBanner> {
       await nav.push(
         MaterialPageRoute<void>(
           settings: const RouteSettings(name: 'MatchDetailsScreen'),
-          builder: (_) => MatchDetailsScreen(
+          builder: (_) => StyleScope(child: MatchDetailsScreen(
             match: MatchModel.fromMap(row, o.id),
             isAdmin: AppSession.of(context).value.isAdmin,
-          ),
+          )),
         ),
       );
     } catch (e) {

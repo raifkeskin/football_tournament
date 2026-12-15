@@ -19,6 +19,7 @@ import '../widgets/basket_lineup_view.dart';
 import '../widgets/basket_match_hero.dart';
 import '../widgets/basket_team_stats.dart';
 import '../../../core/services/view_as.dart';
+import '../../../core/services/app_style.dart';
 
 /// Basketbol maç detayı: skor bandı, çeyrek skorları, Akış / Kutu Skor /
 /// Kadrolar. Futbolun MatchDetailsScreen'i basketbol turnuvasında bunu açar.
@@ -463,7 +464,7 @@ class TeamCrest extends StatelessWidget {
         fit: BoxFit.contain,
       );
     }
-    final c = _hex(t?.color) ?? const Color(0xFF334155);
+    final c = _hex(t?.color) ?? AppStyle.c(0xFF334155);
     return Container(
       width: size,
       height: size,
@@ -582,7 +583,7 @@ class _QuarterTable extends StatelessWidget {
                   if (!total && hv != null && av != null && sum > 0) ...[
                     const SizedBox(height: 4),
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(2),
+                      borderRadius: AppStyle.r(2),
                       child: SizedBox(
                         height: 4,
                         child: Row(
@@ -634,8 +635,8 @@ class _QuarterTable extends StatelessWidget {
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: const Color(0xFF1E293B),
-        borderRadius: BorderRadius.circular(16),
+        color: AppStyle.c(0xFF1E293B),
+        borderRadius: AppStyle.r(16),
       ),
       child: Column(
         children: [
@@ -678,7 +679,7 @@ class _TabStrip extends StatelessWidget {
       height: 40,
       margin: const EdgeInsets.only(top: 6),
       decoration: BoxDecoration(
-        color: const Color(0xFF111A2E),
+        color: AppStyle.c(0xFF111A2E),
         border: Border(
           bottom: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
         ),
@@ -778,8 +779,8 @@ class _Feed extends StatelessWidget {
           margin: const EdgeInsets.only(bottom: 6),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           decoration: BoxDecoration(
-            color: const Color(0xFF1E293B),
-            borderRadius: BorderRadius.circular(12),
+            color: AppStyle.c(0xFF1E293B),
+            borderRadius: AppStyle.r(12),
             border: Border(
               left: home
                   ? BorderSide(color: kAdminAccent, width: 3)
@@ -910,14 +911,14 @@ class BasketTeamSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final r = BorderRadius.circular(9);
+    final r = AppStyle.r(9);
     Widget side(bool isHome) {
       final team = isHome ? home : away;
       final on = homeSelected == isHome;
       final color = TeamCrest._hex(team?.color) ?? kAdminAccent;
       // Çok açık takım renginde yazı koyu.
       final fg = on && color.computeLuminance() > 0.6
-          ? const Color(0xFF0F172A)
+          ? AppStyle.c(0xFF0F172A)
           : Colors.white;
       return Expanded(
         child: GestureDetector(
@@ -959,8 +960,8 @@ class BasketTeamSwitch extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: const Color(0xFF0B1220),
-        borderRadius: BorderRadius.circular(12),
+        color: AppStyle.c(0xFF0B1220),
+        borderRadius: AppStyle.r(12),
         border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
       ),
       child: Row(children: [side(true), const SizedBox(width: 4), side(false)]),
@@ -1006,7 +1007,7 @@ class _BoxScoreTableState extends State<BoxScoreTable> {
     final teamId = widget.teamId;
     final players = d.playersOf(teamId);
     final team = teamId == d.match.homeTeamId ? d.home : d.away;
-    final teamColor = TeamCrest._hex(team?.color) ?? const Color(0xFF334155);
+    final teamColor = TeamCrest._hex(team?.color) ?? AppStyle.c(0xFF334155);
     int teamSum(int Function(String) f) =>
         players.fold(0, (s, p) => s + f(p.id));
     int count(String? pid, Set<String> t) =>
@@ -1153,7 +1154,7 @@ class _BoxScoreTableState extends State<BoxScoreTable> {
                     initials.trUpper,
                     style: TextStyle(
                       color: teamColor.computeLuminance() > 0.6
-                          ? const Color(0xFF0F172A)
+                          ? AppStyle.c(0xFF0F172A)
                           : Colors.white,
                       fontSize: 11,
                       fontWeight: FontWeight.w900,
@@ -1194,7 +1195,7 @@ class _BoxScoreTableState extends State<BoxScoreTable> {
                   ),
                   Expanded(
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
+                      borderRadius: AppStyle.r(4),
                       child: LinearProgressIndicator(
                         value: a == 0 ? 0 : m / a,
                         minHeight: 7,
@@ -1299,7 +1300,7 @@ class _BoxScoreTableState extends State<BoxScoreTable> {
       );
     }
 
-    const bg = Color(0xFF111A2E);
+    final bg = AppStyle.c(0xFF111A2E);
     final topH = widget.top == null ? 0.0 : 56.0;
     return CustomScrollView(
       slivers: [
@@ -1471,9 +1472,9 @@ class BasketPlayerTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = player;
     return Card(
-      color: const Color(0xFF1E293B),
+      color: AppStyle.c(0xFF1E293B),
       margin: const EdgeInsets.only(bottom: 6),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      shape: RoundedRectangleBorder(borderRadius: AppStyle.r(12)),
       child: ListTile(
         dense: true,
         onTap: () => BasketPlayerScreen.open(context, p),

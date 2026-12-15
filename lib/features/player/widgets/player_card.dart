@@ -45,9 +45,11 @@ import '../../videos/videos.dart';
 import 'player_positions_tab.dart';
 import '../../../core/widgets/app_date_picker.dart';
 import 'package:football_tournament/core/services/view_as.dart';
+import '../../../core/services/app_style.dart';
+import '../../../core/widgets/style_kit.dart';
 
 // Uygulamanın ortak renkleri
-const _bgDark = Color(0xFF0F172A);
+Color get _bgDark => AppStyle.c(0xFF0F172A);
 const _forest = Color(0xFF064E3B);
 Color get _accent => kAdminAccent;
 const _mid = Color(0xFF94A3B8);
@@ -606,7 +608,7 @@ class _PlayerCardState extends State<PlayerCard> {
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: c.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: AppStyle.r(12),
             border: Border.all(color: c.withValues(alpha: 0.4)),
           ),
           child: Row(
@@ -699,7 +701,7 @@ class _PlayerCardState extends State<PlayerCard> {
                 itemBuilder: (context, i) => GestureDetector(
                   onTap: () => _openPhotos(d.urls, i),
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: AppStyle.r(8),
                     child: WebSafeImage(url: d.urls[i], fit: BoxFit.cover),
                   ),
                 ),
@@ -1782,7 +1784,7 @@ class _PlayerCardState extends State<PlayerCard> {
       child: Material(
         color: Colors.white.withValues(alpha: 0.04),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: AppStyle.r(14),
           side: BorderSide(color: Colors.white.withValues(alpha: 0.07)),
         ),
         clipBehavior: Clip.antiAlias,
@@ -1805,7 +1807,7 @@ class _PlayerCardState extends State<PlayerCard> {
                   padding: const EdgeInsets.symmetric(vertical: 6),
                   decoration: BoxDecoration(
                     color: badge,
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: AppStyle.r(10),
                   ),
                   alignment: Alignment.center,
                   child: Text(
@@ -1881,7 +1883,7 @@ class _PlayerCardState extends State<PlayerCard> {
 
   BoxDecoration _panel() => BoxDecoration(
     color: Colors.white.withValues(alpha: 0.04),
-    borderRadius: BorderRadius.circular(16),
+    borderRadius: AppStyle.r(16),
     border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
   );
 
@@ -2386,7 +2388,7 @@ class _PlayerCardState extends State<PlayerCard> {
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: Color.lerp(_bgDark, _tone, 0.08),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AppStyle.r(14),
         border: Border.all(color: _tone.withValues(alpha: 0.3)),
       ),
       child: Column(
@@ -2525,7 +2527,7 @@ class _PlayerCardState extends State<PlayerCard> {
   Widget _cardRect(Color c) => Container(
     width: 10,
     height: 14,
-    decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(2)),
+    decoration: BoxDecoration(color: c, borderRadius: AppStyle.r(2)),
   );
 
   Widget _countIcon(Widget icon, int n, String label) => Semantics(
@@ -2557,10 +2559,10 @@ class _PlayerCardState extends State<PlayerCard> {
       await nav.push(
         MaterialPageRoute<void>(
           settings: const RouteSettings(name: 'MatchDetailsScreen'),
-          builder: (_) => MatchDetailsScreen(
+          builder: (_) => StyleScope(child: MatchDetailsScreen(
             match: MatchModel.fromMap(row, id),
             isAdmin: isAdmin,
-          ),
+          )),
         ),
       );
     } catch (e) {
@@ -2781,7 +2783,7 @@ class _PlayerCardState extends State<PlayerCard> {
                 padding: const EdgeInsets.symmetric(horizontal: 6),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: AppStyle.r(6),
                   border: Border.all(color: Colors.white24),
                 ),
                 child: Text(
@@ -2800,7 +2802,7 @@ class _PlayerCardState extends State<PlayerCard> {
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: resColor,
-                  borderRadius: BorderRadius.circular(7),
+                  borderRadius: AppStyle.r(7),
                 ),
                 child: Text(
                   res ?? '-',
@@ -2995,7 +2997,7 @@ class _PlayerCardState extends State<PlayerCard> {
               padding: const EdgeInsets.symmetric(horizontal: 2),
               decoration: BoxDecoration(
                 border: Border.all(color: Colors.white70, width: 1.4),
-                borderRadius: BorderRadius.circular(3),
+                borderRadius: AppStyle.r(3),
               ),
               child: const Text(
                 '11',

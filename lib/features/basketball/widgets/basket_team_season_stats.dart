@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../screens/basket_player_screen.dart';
 import '../services/basketball_service.dart';
+import '../../../core/services/app_style.dart';
 
 /// Takım sayfası İstatistik sekmesi (basketbol sezonu): üstte takım toplamı
 /// (Sayı · Ribaund · Asist · Faul), altta oyuncu tablosu (M · SAY · RİB ·
@@ -23,7 +24,7 @@ class BasketTeamSeasonStats extends StatefulWidget {
 
 class _BasketTeamSeasonStatsState extends State<BasketTeamSeasonStats> {
   static const _muted = Color(0xFF94A3B8);
-  static const _card = Color(0xFF1E293B);
+  static Color get _card => AppStyle.c(0xFF1E293B);
 
   late Future<(List<BasketPlayer>, List<BasketLeaderRow>, BasketRules)> _fut =
       _load();
@@ -139,7 +140,7 @@ class _BasketTeamSeasonStatsState extends State<BasketTeamSeasonStats> {
             Container(
               decoration: BoxDecoration(
                 color: _card,
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: AppStyle.r(16),
               ),
               padding: const EdgeInsets.fromLTRB(12, 10, 8, 6),
               child: Column(
@@ -216,7 +217,7 @@ class _BasketTeamSeasonStatsState extends State<BasketTeamSeasonStats> {
       padding: const EdgeInsets.symmetric(vertical: 10),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AppStyle.r(14),
         border: Border.all(color: color.withValues(alpha: 0.25)),
       ),
       child: Column(

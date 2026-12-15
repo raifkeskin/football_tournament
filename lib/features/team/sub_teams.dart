@@ -8,6 +8,7 @@ import '../../core/services/follows.dart';
 import '../../core/widgets/admin_page.dart';
 import '../../core/widgets/web_safe_image.dart';
 import 'screens/team_squad_screen.dart';
+import '../../core/widgets/style_kit.dart';
 
 /// Kulübün alt yaş takımı (U19, U15 …) ya da bağlı olduğu ana takım.
 class SubTeam {
@@ -167,12 +168,12 @@ class SubTeams {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 'TeamSquadScreen'),
-        builder: (_) => TeamSquadScreen(
+        builder: (_) => StyleScope(child: TeamSquadScreen(
           teamId: t.id,
           tournamentId: season,
           teamName: t.name,
           teamLogoUrl: t.logoUrl,
-        ),
+        )),
       ),
     );
   }

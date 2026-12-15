@@ -20,6 +20,7 @@ import '../../../core/widgets/web_safe_image.dart';
 import '../../../core/widgets/photo_crop_screen.dart';
 import 'package:football_tournament/core/utils/db_error_text.dart';
 import 'package:football_tournament/core/services/view_as.dart';
+import '../../../core/services/app_style.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, required this.onRequestHomeTab});
@@ -153,7 +154,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       backgroundColor: const Color(0xFFDC2626),
                       foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: AppStyle.r(12),
                       ),
                     ),
                     onPressed: () => Navigator.pop(ctx, 'logout'),
@@ -298,13 +299,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _syncBand(panelOn, () => _logout(session));
     }
 
-    const bgDark = Color(0xFF0F172A);
+    final bgDark = AppStyle.c(0xFF0F172A);
 
     // Giriş yeni yapıldı, profil (rol, oyuncu kaydı) henüz yüklenmedi: ara
     // yazı ("eşleşmedi" vb.) yerine yalnızca bekleme göstergesi.
     if (isRealUser &&
         (sessionData.isLoading || LoginScreen.redirecting.value)) {
-      return const Scaffold(
+      return Scaffold(
         backgroundColor: bgDark,
         body: Center(child: CircularProgressIndicator()),
       );
@@ -607,8 +608,8 @@ class _StaffHeaderCardState extends State<_StaffHeaderCard> {
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: const Color(0xFF1E293B).withValues(alpha: 0.85),
-        borderRadius: BorderRadius.circular(22),
+        color: AppStyle.c(0xFF1E293B).withValues(alpha: 0.85),
+        borderRadius: AppStyle.r(22),
         border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
       ),
       child: Column(
@@ -635,7 +636,7 @@ class _StaffHeaderCardState extends State<_StaffHeaderCard> {
                         child: ClipOval(
                           child: _uploading
                               ? ColoredBox(
-                                  color: Color(0xFF334155),
+                                  color: AppStyle.c(0xFF334155),
                                   child: Center(
                                     child: SizedBox(
                                       width: 24,
@@ -648,8 +649,8 @@ class _StaffHeaderCardState extends State<_StaffHeaderCard> {
                                   ),
                                 )
                               : photo.isEmpty
-                              ? const ColoredBox(
-                                  color: Color(0xFF334155),
+                              ? ColoredBox(
+                                  color: AppStyle.c(0xFF334155),
                                   child: Center(
                                     child: Icon(
                                       Icons.person_rounded,
@@ -671,7 +672,7 @@ class _StaffHeaderCardState extends State<_StaffHeaderCard> {
                             color: _accent,
                             shape: BoxShape.circle,
                             border: Border.all(
-                              color: const Color(0xFF1E293B),
+                              color: AppStyle.c(0xFF1E293B),
                               width: 2,
                             ),
                           ),
@@ -721,7 +722,7 @@ class _StaffHeaderCardState extends State<_StaffHeaderCard> {
                         ),
                         decoration: BoxDecoration(
                           color: _accent.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(20),
+                          borderRadius: AppStyle.r(20),
                           border: Border.all(
                             color: _accent.withValues(alpha: 0.4),
                           ),
@@ -773,15 +774,15 @@ class _RoleTabs extends StatelessWidget {
       final on = i == index;
       return Expanded(
         child: Material(
-          color: on ? const Color(0xFF334155) : Colors.transparent,
-          borderRadius: BorderRadius.circular(10),
+          color: on ? AppStyle.c(0xFF334155) : Colors.transparent,
+          borderRadius: AppStyle.r(10),
           child: InkWell(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: AppStyle.r(10),
             onTap: on ? null : () => onChanged(i),
             child: Container(
               height: 40,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: AppStyle.r(10),
                 border: on
                     ? Border(bottom: BorderSide(color: _accent, width: 2))
                     : null,
@@ -814,8 +815,8 @@ class _RoleTabs extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
-        color: const Color(0xFF1E293B),
-        borderRadius: BorderRadius.circular(14),
+        color: AppStyle.c(0xFF1E293B),
+        borderRadius: AppStyle.r(14),
       ),
       child: Row(
         children: [
