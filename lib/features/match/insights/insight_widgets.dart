@@ -4,6 +4,7 @@ import '../../../core/utils/friendly_error.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../models/match.dart';
 import 'match_insights.dart';
+import '../../../core/services/app_style.dart';
 
 const _muted = Color(0xFF94A3B8);
 const _green = Color(0xFF22C55E);
@@ -80,7 +81,7 @@ class CardIcon extends StatelessWidget {
   Widget _card(Color c) => Container(
     width: size * 0.7,
     height: size,
-    decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(2)),
+    decoration: BoxDecoration(color: c, borderRadius: AppStyle.r(2)),
   );
 
   @override
@@ -202,7 +203,7 @@ class RatingBadge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
       decoration: BoxDecoration(
         color: colorOf(value),
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: AppStyle.r(6),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -294,9 +295,9 @@ Future<void> showMomentSheet({
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: const Color(0xFF1E293B),
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+    backgroundColor: AppStyle.c(0xFF1E293B),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: AppStyle.rad(22)),
     ),
     builder: (_) => _MomentSheet(
       match: match,
@@ -460,14 +461,14 @@ class _MomentSheetState extends State<_MomentSheet> {
     return Material(
       color: color.withValues(alpha: sel ? 0.22 : 0.08),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppStyle.r(12),
         side: BorderSide(
           color: sel ? color : Colors.white.withValues(alpha: 0.1),
           width: sel ? 1.6 : 1,
         ),
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppStyle.r(12),
         onTap: () => _pickKind(k),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -531,7 +532,7 @@ class _MomentSheetState extends State<_MomentSheet> {
                   height: 4,
                   decoration: BoxDecoration(
                     color: Colors.white24,
-                    borderRadius: BorderRadius.circular(2),
+                    borderRadius: AppStyle.r(2),
                   ),
                 ),
               ),
@@ -641,13 +642,13 @@ class _MomentSheetState extends State<_MomentSheet> {
                         Material(
                           color: Colors.white.withValues(alpha: 0.04),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: AppStyle.r(10),
                             side: BorderSide(
                               color: Colors.white.withValues(alpha: 0.08),
                             ),
                           ),
                           child: InkWell(
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: AppStyle.r(10),
                             onTap: _saving ? null : () => _save(_kind!, p),
                             child: Padding(
                               padding: const EdgeInsets.symmetric(

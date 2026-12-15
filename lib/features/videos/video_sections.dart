@@ -10,6 +10,8 @@ import '../tournament/models/league_extras.dart';
 import 'instagram_embed.dart';
 import 'videos.dart';
 import '../../core/utils/string_utils.dart';
+import '../../core/services/app_style.dart';
+import '../../core/widgets/style_kit.dart';
 
 /// Maç detayı › Medya › Röportajlar: maç öncesi / maç anı / maç sonrası
 /// grupları. Yetkili her grubun sonunda "Video ekle" görür; diğerleri izler.
@@ -167,11 +169,11 @@ class _AddSlot extends StatelessWidget {
   Widget build(BuildContext context) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: AppStyle.r(12),
       child: Container(
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFF334155), width: 1.5),
+          borderRadius: AppStyle.r(12),
+          border: Border.all(color: AppStyle.c(0xFF334155), width: 1.5),
         ),
         child: const Center(
           child: Column(
@@ -264,7 +266,7 @@ class _NewsVideosCardState extends State<NewsVideosCard> {
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: const Color(0xFF131D33),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: AppStyle.r(16),
         border: item.pinnedAt != null
             ? Border.all(color: const Color(0x66FBBF24))
             : null,
@@ -326,7 +328,7 @@ class _NewsVideosCardState extends State<NewsVideosCard> {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: AppStyle.r(12),
                 child: ColoredBox(
                   color: Colors.black,
                   child: Stack(
@@ -426,7 +428,7 @@ class TournamentVideosScreen extends StatelessWidget {
     MaterialPageRoute<void>(
       settings: const RouteSettings(name: 'TournamentVideosScreen'),
       builder: (_) =>
-          TournamentVideosScreen(leagueId: leagueId, seasonId: seasonId),
+          StyleScope(child: TournamentVideosScreen(leagueId: leagueId, seasonId: seasonId)),
     ),
   );
 

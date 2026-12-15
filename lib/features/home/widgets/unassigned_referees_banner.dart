@@ -7,6 +7,7 @@ import '../../admin_panel/bulk_assign_screen.dart';
 import '../../match/models/match.dart';
 import '../../match/screens/match_details_screen.dart';
 import '../../referees/referee_service.dart';
+import '../../../core/widgets/style_kit.dart';
 
 /// 5 gün içinde oynanacak, hakemi atanmamış maç.
 class _Unassigned {
@@ -131,11 +132,11 @@ class _UnassignedRefereesBannerState extends State<UnassignedRefereesBanner> {
       await nav.push(
         MaterialPageRoute<void>(
           settings: const RouteSettings(name: 'MatchDetailsScreen'),
-          builder: (_) => MatchDetailsScreen(
+          builder: (_) => StyleScope(child: MatchDetailsScreen(
             match: MatchModel.fromMap(row, u.id),
             isAdmin: isAdmin,
             openRefereePicker: true,
-          ),
+          )),
         ),
       );
     } catch (e) {

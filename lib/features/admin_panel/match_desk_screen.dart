@@ -31,6 +31,7 @@ import '../team/screens/groups_screen.dart';
 import '../team/screens/tournament_teams_screen.dart';
 import '../tournament/screens/formation_tab.dart';
 import 'admin_panel_screen.dart';
+import '../../core/widgets/style_kit.dart';
 
 const _page = Color(0xFF0A1426);
 const _pane = Color(0xFF0E1A31);
@@ -620,11 +621,11 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 'MatchDetailsScreen'),
-        builder: (_) => MatchDetailsScreen(
+        builder: (_) => StyleScope(child: MatchDetailsScreen(
           match: m,
           isAdmin: isAdmin,
           initialTabIndex: tab,
-        ),
+        )),
       ),
     );
     _loadMatches();

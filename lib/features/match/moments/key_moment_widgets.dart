@@ -13,6 +13,7 @@ import '../models/match.dart';
 import '../services/match_highlight_service.dart';
 import '../utils/minute_label.dart';
 import 'key_moment_service.dart';
+import '../../../core/services/app_style.dart';
 
 /// Türün rengi (sunucudaki '#RRGGBB'; yoksa sarı).
 Color keyMomentColor(String? hex) =>
@@ -137,7 +138,7 @@ class KeyMomentBadge extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         color: c.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(7),
+        borderRadius: AppStyle.r(7),
       ),
       alignment: Alignment.center,
       child: KeyMomentIcon(icon: moment.typeIcon, color: c, size: size * 0.66),
@@ -152,7 +153,7 @@ Widget _typeTag(KeyMoment m, {bool dropdown = false, bool detail = false}) {
     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
     decoration: BoxDecoration(
       color: c.withValues(alpha: 0.15),
-      borderRadius: BorderRadius.circular(5),
+      borderRadius: AppStyle.r(5),
     ),
     child: Text(
       dropdown
@@ -211,8 +212,8 @@ class KeyMomentRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Material(
-        color: const Color(0xFF1E293B).withValues(alpha: 0.7),
-        borderRadius: BorderRadius.circular(12),
+        color: AppStyle.c(0xFF1E293B).withValues(alpha: 0.7),
+        borderRadius: AppStyle.r(12),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => playKeyMoment(context, m),
@@ -319,10 +320,10 @@ class KeyMomentsView extends StatelessWidget {
       children: [
         if (canReview) ...[
           Material(
-            color: const Color(0xFF1E293B),
-            borderRadius: BorderRadius.circular(14),
+            color: AppStyle.c(0xFF1E293B),
+            borderRadius: AppStyle.r(14),
             child: InkWell(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: AppStyle.r(14),
               onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) => KeyMomentReviewPage(
@@ -645,7 +646,7 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF0F172A),
+      backgroundColor: AppStyle.c(0xFF0F172A),
       showDragHandle: true,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, set) {
@@ -732,7 +733,7 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
                   Container(
                     clipBehavior: Clip.antiAlias,
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(10),
+                      borderRadius: AppStyle.r(10),
                       border: Border.all(
                         color: Colors.white.withValues(alpha: 0.14),
                       ),
@@ -855,9 +856,9 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
                                     color: player == p.playerId
                                         ? kAdminAccent
                                         : const Color(0xFFE2E8F0),
-                                    borderRadius: BorderRadius.circular(10),
+                                    borderRadius: AppStyle.r(10),
                                     border: Border.all(
-                                      color: const Color(0xFF0F172A),
+                                      color: AppStyle.c(0xFF0F172A),
                                       width: 2,
                                     ),
                                   ),
@@ -866,7 +867,7 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
                                     style: TextStyle(
                                       color: player == p.playerId
                                           ? Colors.white
-                                          : const Color(0xFF0F172A),
+                                          : AppStyle.c(0xFF0F172A),
                                       fontWeight: FontWeight.w800,
                                       fontSize: 11,
                                     ),
@@ -983,7 +984,7 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
                       filled: true,
                       fillColor: Colors.white.withValues(alpha: 0.05),
                       border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: AppStyle.r(10),
                         borderSide: BorderSide.none,
                       ),
                     ),
@@ -1084,8 +1085,8 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.fromLTRB(12, 11, 12, 10),
       decoration: BoxDecoration(
-        color: const Color(0xFF1E293B).withValues(alpha: 0.94),
-        borderRadius: BorderRadius.circular(14),
+        color: AppStyle.c(0xFF1E293B).withValues(alpha: 0.94),
+        borderRadius: AppStyle.r(14),
         border: Border.all(
           color: m.isPending
               ? kAdminAmber.withValues(alpha: 0.45)
@@ -1143,9 +1144,9 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
           const SizedBox(height: 8),
           Material(
             color: Colors.white.withValues(alpha: 0.04),
-            borderRadius: BorderRadius.circular(9),
+            borderRadius: AppStyle.r(9),
             child: InkWell(
-              borderRadius: BorderRadius.circular(9),
+              borderRadius: AppStyle.r(9),
               onTap: busy || _locked ? null : () => _edit(m),
               child: Padding(
                 padding: const EdgeInsets.symmetric(

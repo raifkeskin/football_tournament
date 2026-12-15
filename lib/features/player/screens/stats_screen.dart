@@ -29,6 +29,7 @@ import '../../../core/services/app_accent.dart';
 import '../../../core/services/photo_cutouts.dart';
 import '../../../core/widgets/app_underline_tabs.dart';
 import '../../../core/widgets/icons_3d.dart';
+import '../../../core/services/app_style.dart';
 
 /// Bir sezonun oyuncu istatistikleri (gol, asist, maçın oyuncusu, kartlar).
 /// Başlık çubuğu yok; Turnuva Sayfası'nın İstatistik sekmesinde gösterilir.
@@ -323,7 +324,7 @@ Color get _accent => _viewAccent ?? kAdminAccent;
 const _kKingDesignPref = 'king_poster_design';
 const _kSuspendedDesignPref = 'suspended_poster_design';
 String _suspendedPrefName(bool withPhoto) => withPhoto ? 'foto' : 'sade';
-const _card = Color(0xFF1E293B);
+Color get _card => AppStyle.c(0xFF1E293B);
 const _muted = Color(0xFF94A3B8);
 const _gold = Color(0xFFFBBF24);
 
@@ -1023,7 +1024,7 @@ class _LeaderCard extends StatelessWidget {
   final Team? team;
   final _PlayerLite? player;
 
-  static const _dark = Color(0xFF0F172A);
+  static Color get _dark => AppStyle.c(0xFF0F172A);
 
   @override
   Widget build(BuildContext context) {
@@ -1041,7 +1042,7 @@ class _LeaderCard extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: 156),
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: AppStyle.r(22),
           color: _dark,
           boxShadow: const [
             BoxShadow(
@@ -1305,7 +1306,7 @@ class _RankRow extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(3),
+                      borderRadius: AppStyle.r(3),
                       child: Stack(
                         children: [
                           Container(
@@ -1412,7 +1413,7 @@ class _PlayerAvatar extends StatelessWidget {
 // lider yeşil zeminde; 4-10 sade satırlar. Paylaşım afişleriyle aynı dil.
 // ---------------------------------------------------------------------------
 
-const _ink = Color(0xFF0B1220);
+Color get _ink => AppStyle.c(0xFF0B1220);
 
 TextStyle _kCond(
   double size, {
@@ -1638,7 +1639,7 @@ class _KingTopCard extends StatelessWidget {
       height: h,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AppStyle.r(14),
         gradient: leader
             ? RadialGradient(
                 center: const Alignment(-0.64, 0.4),
@@ -1651,7 +1652,7 @@ class _KingTopCard extends StatelessWidget {
                 stops: const [0, 0.38, 0.70],
               )
             : null,
-        color: leader ? null : const Color(0xFF0F172A),
+        color: leader ? null : AppStyle.c(0xFF0F172A),
         border: Border.all(
           color: leader || isMe
               ? accent.withValues(alpha: leader ? 0.45 : 1)
@@ -1695,7 +1696,7 @@ class _KingTopCard extends StatelessWidget {
                         height: leader ? 76 : 70,
                         fill: leader
                             ? Colors.white.withValues(alpha: 0.10)
-                            : const Color(0xFF334155),
+                            : AppStyle.c(0xFF334155),
                         textColor: Colors.white70,
                       ),
                     ],
@@ -1788,7 +1789,7 @@ class _KingTopCard extends StatelessWidget {
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: accent.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: AppStyle.r(10),
                 border: Border.all(color: accent.withValues(alpha: 0.45)),
               ),
               child: Column(
@@ -1846,9 +1847,9 @@ class _KingListRow extends StatelessWidget {
               color: isMe
                   ? Color.lerp(_card, _accent, 0.14)
                   : _card.withValues(alpha: 0.75),
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: AppStyle.r(8),
               child: InkWell(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: AppStyle.r(8),
                 onTap: () =>
                     showPlayerCard(context, playerKey: row.stats.playerPhone),
                 child: Padding(
@@ -1918,7 +1919,7 @@ class _KingListRow extends StatelessWidget {
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: _card,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: AppStyle.r(8),
               border: Border.all(color: _accent.withValues(alpha: 0.45)),
             ),
             child: Column(
@@ -2196,7 +2197,7 @@ class _CardTotal extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
       decoration: BoxDecoration(
         color: _card,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppStyle.r(12),
         border: Border.all(color: const Color(0xFF2A3446)),
       ),
       child: Row(
@@ -2460,9 +2461,9 @@ void _showTeamCards(
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: const Color(0xFF111A2E),
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+    backgroundColor: AppStyle.c(0xFF111A2E),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: AppStyle.rad(22)),
     ),
     builder: (context) => _TeamCardsSheet(
       data: data,
@@ -2479,8 +2480,8 @@ Widget _sheetHandle() => Container(
   width: 40,
   height: 4,
   decoration: BoxDecoration(
-    color: const Color(0xFF334155),
-    borderRadius: BorderRadius.circular(2),
+    color: AppStyle.c(0xFF334155),
+    borderRadius: AppStyle.r(2),
   ),
 );
 
@@ -2764,7 +2765,7 @@ class _Tag extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
       decoration: BoxDecoration(
         color: bg ?? _red.withValues(alpha: .16),
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: AppStyle.r(6),
       ),
       child: Text(
         text,
@@ -2884,7 +2885,7 @@ class _SuspendedRow extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                   color: _red.withValues(alpha: .16),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: AppStyle.r(8),
                   border: Border.all(color: _redSoft.withValues(alpha: .4)),
                 ),
                 child: Column(
@@ -3080,9 +3081,9 @@ void _showSuspendedSheet(
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
-    backgroundColor: const Color(0xFF111A2E),
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+    backgroundColor: AppStyle.c(0xFF111A2E),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: AppStyle.rad(22)),
     ),
     builder: (context) => _SuspendedSheet(
       row: row,
@@ -3304,7 +3305,7 @@ class _SuspendedSheetState extends State<_SuspendedSheet> {
                                     ),
                                     decoration: BoxDecoration(
                                       color: _red.withValues(alpha: .16),
-                                      borderRadius: BorderRadius.circular(8),
+                                      borderRadius: AppStyle.r(8),
                                       border: Border.all(
                                         color: _redSoft.withValues(alpha: .4),
                                       ),
@@ -3343,8 +3344,8 @@ class _SuspendedSheetState extends State<_SuspendedSheet> {
                       margin: const EdgeInsets.fromLTRB(18, 16, 18, 0),
                       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF0F172A),
-                        borderRadius: BorderRadius.circular(12),
+                        color: AppStyle.c(0xFF0F172A),
+                        borderRadius: AppStyle.r(12),
                       ),
                       child: Column(
                         children: [
@@ -3401,8 +3402,8 @@ class _SuspendedSheetState extends State<_SuspendedSheet> {
                                     decoration: BoxDecoration(
                                       color: i < served
                                           ? const Color(0xFFDC2626)
-                                          : const Color(0xFF334155),
-                                      borderRadius: BorderRadius.circular(4),
+                                          : AppStyle.c(0xFF334155),
+                                      borderRadius: AppStyle.r(4),
                                     ),
                                   ),
                                 ),
@@ -3437,10 +3438,10 @@ class _SuspendedSheetState extends State<_SuspendedSheet> {
                         for (final m in info.missed)
                           _matchRow(
                             m,
-                            const _Tag(
+                            _Tag(
                               'oynamadı',
                               color: Color(0xFFCBD5E1),
-                              bg: Color(0xFF334155),
+                              bg: AppStyle.c(0xFF334155),
                             ),
                           ),
                       ],
@@ -3470,7 +3471,7 @@ class _SuspendedSheetState extends State<_SuspendedSheet> {
                               backgroundColor: _accent,
                               foregroundColor: _ink,
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
+                                borderRadius: AppStyle.r(12),
                               ),
                             ),
                             onPressed: () {
@@ -3499,7 +3500,7 @@ class _SuspendedSheetState extends State<_SuspendedSheet> {
                             foregroundColor: Colors.white,
                             side: const BorderSide(color: Color(0xFF475569)),
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: AppStyle.r(12),
                             ),
                           ),
                           onPressed: () => showPlayerCard(

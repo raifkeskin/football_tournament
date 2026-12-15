@@ -17,6 +17,8 @@ import '../../team/utils/standings.dart';
 import '../models/league_format.dart';
 import '../../../core/utils/string_utils.dart';
 import 'package:football_tournament/core/utils/db_error_text.dart';
+import '../../../core/services/app_style.dart';
+import '../../../core/widgets/style_kit.dart';
 
 /// Oluşturulmuş kupa eşleşmeleri (`cup_brackets`).
 class CupBracket {
@@ -159,8 +161,8 @@ class PlayoffView extends StatefulWidget {
 }
 
 class _PlayoffViewState extends State<PlayoffView> {
-  static const _card = Color(0xFF1E293B);
-  static const _line = Color(0xFF334155);
+  static Color get _card => AppStyle.c(0xFF1E293B);
+  static Color get _line => AppStyle.c(0xFF334155);
   static const _muted = Color(0xFF94A3B8);
   static const _gold = Color(0xFFFBBF24);
   static Color get _green => kAdminAccent;
@@ -434,7 +436,7 @@ class _PlayoffViewState extends State<PlayoffView> {
         padding: const EdgeInsets.symmetric(horizontal: 6),
         decoration: BoxDecoration(
           color: on ? color : Colors.transparent,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: AppStyle.r(10),
           border: Border.all(color: on ? color : _line, width: 1.5),
         ),
         child: Text(
@@ -509,7 +511,7 @@ class _PlayoffViewState extends State<PlayoffView> {
         gradient: LinearGradient(
           colors: [_gold.withValues(alpha: 0.18), Colors.transparent],
         ),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppStyle.r(12),
         border: Border.all(color: _gold.withValues(alpha: 0.45)),
       ),
       child: Row(
@@ -721,7 +723,7 @@ class _PlayoffViewState extends State<PlayoffView> {
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: Colors.white.withValues(alpha: 0.07),
-                borderRadius: BorderRadius.circular(5),
+                borderRadius: AppStyle.r(5),
               ),
               child: Text(
                 side.rank?.toString() ?? '–',
@@ -795,7 +797,7 @@ class _PlayoffViewState extends State<PlayoffView> {
       padding: const EdgeInsets.fromLTRB(8, 5, 8, 2),
       decoration: BoxDecoration(
         color: _card,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: AppStyle.r(10),
         border: Border.all(
           color: tie.isFinal ? _gold : _line,
           width: tie.isFinal ? 1.4 : 1,
@@ -842,10 +844,10 @@ class _PlayoffViewState extends State<PlayoffView> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 'MatchDetailsScreen'),
-        builder: (_) => MatchDetailsScreen(
+        builder: (_) => StyleScope(child: MatchDetailsScreen(
           match: MatchModel.fromMap(m, m['id'].toString()),
           isAdmin: AppSession.of(context).value.isAdmin,
-        ),
+        )),
       ),
     );
   }
@@ -890,10 +892,10 @@ class _PlayoffViewState extends State<PlayoffView> {
             style: TextStyle(fontWeight: FontWeight.w800),
           ),
           style: ElevatedButton.styleFrom(
-            backgroundColor: remaining > 0 ? const Color(0xFF334155) : _green,
+            backgroundColor: remaining > 0 ? AppStyle.c(0xFF334155) : _green,
             foregroundColor: Colors.white,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: AppStyle.r(10),
             ),
           ),
         ),
@@ -918,7 +920,7 @@ class _PlayoffViewState extends State<PlayoffView> {
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: BoxDecoration(
         color: _green.withValues(alpha: 0.07),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppStyle.r(12),
         border: Border.all(color: _green.withValues(alpha: 0.35)),
       ),
       child: Column(

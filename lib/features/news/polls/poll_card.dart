@@ -16,8 +16,9 @@ import '../screens/news_screens.dart' show NewsListBody;
 import 'poll.dart';
 import 'poll_editor_screen.dart';
 import 'poll_poster.dart';
+import '../../../core/services/app_style.dart';
 
-const _card = Color(0xFF1E293B);
+Color get _card => AppStyle.c(0xFF1E293B);
 const _row = Color(0xFF26354D);
 const _muted = Color(0xFF94A3B8);
 const _soft = Color(0xFFE2E8F0);
@@ -74,7 +75,7 @@ class PollThumb extends StatelessWidget {
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: o.color == null
-            ? const Color(0xFF334155)
+            ? AppStyle.c(0xFF334155)
             : TeamPalette.of(o.color, null).background,
         shape: BoxShape.circle,
       ),
@@ -345,7 +346,7 @@ class _PollNewsCardState extends State<PollNewsCard> {
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: _card,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: AppStyle.r(16),
         border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
       ),
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
@@ -358,7 +359,7 @@ class _PollNewsCardState extends State<PollNewsCard> {
                 padding: const EdgeInsets.fromLTRB(8, 3, 8, 2),
                 decoration: BoxDecoration(
                   color: _gold,
-                  borderRadius: BorderRadius.circular(5),
+                  borderRadius: AppStyle.r(5),
                 ),
                 child: Text(
                   tag,
@@ -429,7 +430,7 @@ class _PollNewsCardState extends State<PollNewsCard> {
                   backgroundColor: _gold,
                   foregroundColor: _goldInk,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: AppStyle.r(12),
                   ),
                 ),
                 child: Text(
@@ -484,7 +485,7 @@ class _PollNewsCardState extends State<PollNewsCard> {
                   backgroundColor: _gold,
                   foregroundColor: _goldInk,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: AppStyle.r(12),
                   ),
                 ),
                 icon: const Icon(Icons.ios_share_rounded, size: 20),
@@ -567,7 +568,7 @@ class _OptionTile extends StatelessWidget {
       color: _row,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppStyle.r(12),
         side: BorderSide(color: mine ? _gold : Colors.transparent, width: 1.5),
       ),
       child: InkWell(
@@ -677,7 +678,7 @@ class _Winner extends StatelessWidget {
           end: Alignment.bottomRight,
           colors: [Color(0xFF223252), _night],
         ),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AppStyle.r(14),
         border: Border.all(color: _gold.withValues(alpha: 0.45)),
       ),
       child: Column(
@@ -729,7 +730,7 @@ class _Winner extends StatelessWidget {
                   foregroundColor: _gold,
                   side: BorderSide(color: _gold.withValues(alpha: 0.6)),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: AppStyle.r(10),
                   ),
                 ),
                 icon: const Icon(Icons.play_arrow_rounded),

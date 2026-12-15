@@ -79,14 +79,16 @@ import '../../pro_scores/pro_standings.dart';
 import '../../invite/invite_friend.dart';
 import '../../../core/services/season_category.dart';
 import '../../match/utils/postpone_reason.dart';
+import '../../../core/services/app_style.dart';
+import '../../../core/widgets/style_kit.dart';
 
 /// Yeni tasarımın renk sistemi: temel renkler sabit, turnuva yalnızca ana ve
 /// vurgu rengini getirir, durum renkleri her turnuvada aynı.
 class DashColors {
   DashColors._();
 
-  static const ground = Color(0xFF0F172A);
-  static const surface = Color(0xFF1E293B);
+  static Color get ground => AppStyle.c(0xFF0F172A);
+  static Color get surface => AppStyle.c(0xFF1E293B);
   static const raised = Color(0xFF273449);
   static const line = Color(0xFF2A3446);
   static const text = Color(0xFFF8FAFC);
@@ -106,7 +108,7 @@ class DashColors {
 
   /// Vurgu renginin üstündeki yazı rengi (açık vurguda koyu yazı).
   static Color onAccent() =>
-      accent().computeLuminance() > 0.45 ? const Color(0xFF0B1220) : text;
+      accent().computeLuminance() > 0.45 ? AppStyle.c(0xFF0B1220) : text;
 }
 
 TextStyle _barlow({
@@ -1115,12 +1117,12 @@ class _HomeDashboardState extends State<HomeDashboard> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 'TeamSquadScreen'),
-        builder: (_) => TeamSquadScreen(
+        builder: (_) => StyleScope(child: TeamSquadScreen(
           teamId: id,
           tournamentId: seasonId,
           teamName: name,
           teamLogoUrl: logo,
-        ),
+        )),
       ),
     );
   }
@@ -1130,11 +1132,11 @@ class _HomeDashboardState extends State<HomeDashboard> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 'MatchDetailsScreen'),
-        builder: (_) => MatchDetailsScreen(
+        builder: (_) => StyleScope(child: MatchDetailsScreen(
           match: m,
           isAdmin: isAdmin,
           initialTabIndex: tab,
-        ),
+        )),
       ),
     );
   }
@@ -1157,9 +1159,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
         color: scan
             ? DashColors.accent().withValues(alpha: 0.12)
             : Colors.white.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: AppStyle.r(16),
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: AppStyle.r(16),
           onTap: () => Navigator.of(ctx).pop(scan),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
@@ -1484,7 +1486,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
         color: DashColors.surface,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: AppStyle.r(16),
       ),
     );
     return Padding(
@@ -1862,9 +1864,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
     return Builder(
       builder: (ctx) => Material(
         color: Colors.white.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: AppStyle.r(16),
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: AppStyle.r(16),
           onTap: () async {
             final box = ctx.findRenderObject() as RenderBox?;
             final overlay =
@@ -1879,7 +1881,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
               context: ctx,
               color: DashColors.surface,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: AppStyle.r(14),
               ),
               position: RelativeRect.fromRect(
                 Rect.fromLTWH(at.dx, at.dy + 4, 0, 0),
@@ -2455,7 +2457,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     return Padding(
       padding: const EdgeInsets.only(top: 14),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AppStyle.r(14),
         child: ColoredBox(
           color: DashColors.surface,
           child: Column(
@@ -2513,14 +2515,14 @@ class _HomeDashboardState extends State<HomeDashboard> {
               padding: const EdgeInsets.fromLTRB(12, 2, 12, 10),
               child: Material(
                 color: Colors.white.withValues(alpha: 0.04),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: AppStyle.r(12),
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: AppStyle.r(12),
                   onTap: () => setState(() => _followAll = !_followAll),
                   child: Container(
                     height: 42,
                     decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: AppStyle.r(12),
                       border: Border.all(
                         color: Colors.white.withValues(alpha: 0.12),
                       ),
@@ -2677,14 +2679,14 @@ class _HomeDashboardState extends State<HomeDashboard> {
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
       child: Material(
         color: Colors.white.withValues(alpha: 0.05),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: AppStyle.r(16),
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: AppStyle.r(16),
           onTap: () => _openMatch(m),
           child: Container(
             padding: const EdgeInsets.fromLTRB(12, 11, 12, 13),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: AppStyle.r(16),
               border: Border.all(
                 width: 1.5,
                 color: live
@@ -2706,7 +2708,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                       ),
                       decoration: BoxDecoration(
                         color: chipBg,
-                        borderRadius: BorderRadius.circular(7),
+                        borderRadius: AppStyle.r(7),
                       ),
                       child: Text(
                         chip,
@@ -2772,7 +2774,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
           padding: padding ?? const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: DashColors.surface,
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: AppStyle.r(16),
             border: border == null ? null : Border.all(color: border),
           ),
           child: child,
@@ -2801,7 +2803,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
           ),
           InkWell(
             onTap: onTap,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: AppStyle.r(8),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
               child: Text(
@@ -2824,7 +2826,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: BoxDecoration(
         color: DashColors.live.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AppStyle.r(14),
         border: Border.all(color: DashColors.live.withValues(alpha: 0.45)),
       ),
       child: Row(
@@ -2834,7 +2836,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
             height: 17,
             decoration: BoxDecoration(
               color: DashColors.red,
-              borderRadius: BorderRadius.circular(2),
+              borderRadius: AppStyle.r(2),
             ),
           ),
           const SizedBox(width: 10),
@@ -2853,7 +2855,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AppStyle.r(14),
         onTap: onTap,
         child: box,
       ),
@@ -2871,7 +2873,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
         padding: const EdgeInsets.symmetric(vertical: 8),
         decoration: BoxDecoration(
           color: Colors.white.withValues(alpha: 0.07),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: AppStyle.r(12),
         ),
         child: Column(
           children: [
@@ -2885,7 +2887,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: AppStyle.r(20),
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -2944,7 +2946,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                   backgroundColor: DashColors.accent(),
                   foregroundColor: DashColors.onAccent(),
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: AppStyle.r(12),
                   ),
                 ),
                 onPressed: () => _pickFollowedTeam(d),
@@ -2996,13 +2998,13 @@ class _HomeDashboardState extends State<HomeDashboard> {
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AppStyle.r(14),
         onTap: () => _openFollowTeams(d),
         child: Container(
           padding: const EdgeInsets.fromLTRB(12, 10, 2, 10),
           decoration: BoxDecoration(
             color: DashColors.surface,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: AppStyle.r(14),
             border: Border.all(color: accent.withValues(alpha: 0.45)),
           ),
           child: Row(
@@ -3036,7 +3038,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                 ),
                 decoration: BoxDecoration(
                   color: accent,
-                  borderRadius: BorderRadius.circular(999),
+                  borderRadius: AppStyle.r(999),
                 ),
                 child: Text(
                   'Seç',
@@ -3206,7 +3208,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: AppStyle.r(20),
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -3536,7 +3538,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
         disabledBackgroundColor: Colors.white.withValues(alpha: 0.08),
         disabledForegroundColor: DashColors.muted,
         padding: const EdgeInsets.symmetric(horizontal: 10),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        shape: RoundedRectangleBorder(borderRadius: AppStyle.r(10)),
       ),
       onPressed: onPressed,
       icon: Icon(icon, size: 17),
@@ -3560,7 +3562,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     alignment: Alignment.center,
     decoration: BoxDecoration(
       color: bg,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: AppStyle.r(12),
     ),
     child: Text(
       text,
@@ -3759,7 +3761,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     return Material(
       color: DashColors.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AppStyle.r(14),
         side: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
       ),
       clipBehavior: Clip.antiAlias,
@@ -4055,15 +4057,15 @@ class _HomeDashboardState extends State<HomeDashboard> {
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
         color: DashColors.surface,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: AppStyle.r(16),
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: AppStyle.r(16),
           onTap: () => _openMatch(m),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: mine
                 ? BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: AppStyle.r(16),
                     border: Border.all(
                       color: DashColors.accent().withValues(alpha: 0.6),
                     ),
@@ -4230,7 +4232,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
         children: [
           for (var i = 0; i < top.length; i++)
             InkWell(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: AppStyle.r(12),
               onTap: () => showPlayerCard(context, playerKey: top[i].playerId),
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
@@ -4559,7 +4561,7 @@ class _HomePollButtonState extends State<_HomePollButton> {
       disabledForegroundColor: DashColors.muted,
       padding: const EdgeInsets.symmetric(horizontal: 10),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: AppStyle.r(10),
         side: BorderSide(
           color: active == true ? widget.accent : Colors.white24,
         ),

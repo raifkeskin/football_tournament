@@ -29,6 +29,8 @@ import '../models/league_format.dart';
 import 'playoff_view.dart';
 import '../models/season.dart';
 import '../../team/transfers/transfers_screen.dart';
+import '../../../core/services/app_style.dart';
+import '../../../core/widgets/style_kit.dart';
 
 enum TournamentHubTab { standings, playoff, fixture, stats, news }
 
@@ -90,7 +92,7 @@ class TournamentHubScreen extends StatefulWidget {
     return Navigator.of(context).push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 'TournamentHubScreen'),
-        builder: (_) => TournamentHubScreen(
+        builder: (_) => StyleScope(child: TournamentHubScreen(
           leagueId: leagueId,
           seasonId: seasonId,
           groupId: groupId,
@@ -98,7 +100,7 @@ class TournamentHubScreen extends StatefulWidget {
           initialTab: initialTab,
           initialWeek: initialWeek,
           initialStats: initialStats,
-        ),
+        )),
       ),
     );
   }
@@ -109,7 +111,7 @@ class TournamentHubScreen extends StatefulWidget {
 
 class _TournamentHubScreenState extends State<TournamentHubScreen>
     with SingleTickerProviderStateMixin {
-  static const _bgDark = Color(0xFF0F172A);
+  static Color get _bgDark => AppStyle.c(0xFF0F172A);
 
   /// Görünen sekmeler: Play-Off yalnız sezonun lig formatında kupa varsa
   /// ve ("Bugün bitse" açık, eşleşme oluşturulmuş ya da yetkili) görünür.
@@ -325,8 +327,8 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
     final curYear = cur == null ? null : _yearOf(cur);
     final picked = await showMenu<int>(
       context: context,
-      color: const Color(0xFF1E293B),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      color: AppStyle.c(0xFF1E293B),
+      shape: RoundedRectangleBorder(borderRadius: AppStyle.r(14)),
       position: RelativeRect.fromRect(
         Rect.fromLTWH(band.right - 8, band.bottom, 0, 0),
         Offset.zero & overlay.size,
@@ -660,7 +662,7 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
                   FloatingActionButton.small(
                     heroTag: null,
                     tooltip: 'Günün maçları videosu',
-                    backgroundColor: const Color(0xFF1E293B),
+                    backgroundColor: AppStyle.c(0xFF1E293B),
                     foregroundColor: accent,
                     onPressed: video,
                     child: const Icon(Icons.movie_creation_outlined),
@@ -781,7 +783,7 @@ class _GroupStrip extends StatelessWidget {
                 color: const Color(0xFF1E2739),
                 elevation: 12,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: AppStyle.r(14),
                   side: const BorderSide(color: Color(0xFF2C3446)),
                 ),
                 clipBehavior: Clip.antiAlias,
@@ -922,7 +924,7 @@ class _BandSeasonButton extends StatelessWidget {
       type: MaterialType.transparency,
       child: InkWell(
         onTap: canPick ? onTap : null,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: AppStyle.r(16),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(8, 6, 6, 6),
           child: Row(
@@ -1005,7 +1007,7 @@ class _HubBackdrop extends StatelessWidget {
   final Color glow;
   final String logoUrl;
 
-  static const _base = Color(0xFF0B1220);
+  static Color get _base => AppStyle.c(0xFF0B1220);
 
   /// Logoyu gri tonlu ve soluk çizer. Düz beyaz silüet kullanılmaz: logolar
   /// çoğunlukla dolu arma olduğundan silüet içi boş bir lekeye döner.

@@ -6,6 +6,7 @@ import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../../core/utils/string_utils.dart';
+import '../../../core/services/app_style.dart';
 
 /// Takımın oynadığı bir sezon (turnuvanın o yılki sezonu).
 class TeamSeasonOption {
@@ -104,7 +105,7 @@ class SquadPlayerAvatar extends StatelessWidget {
       alignment: Alignment.center,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: const Color(0xFF0F172A),
+        color: AppStyle.c(0xFF0F172A),
         border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
       ),
       child: url.isEmpty
@@ -170,9 +171,9 @@ class _ChoiceRow extends StatelessWidget {
       child: Material(
         color: selected
             ? kAdminAccent.withValues(alpha: 0.12)
-            : const Color(0xFF0F172A).withValues(alpha: 0.6),
+            : AppStyle.c(0xFF0F172A).withValues(alpha: 0.6),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: AppStyle.r(14),
           side: BorderSide(
             color: selected
                 ? kAdminAccent.withValues(alpha: 0.6)
@@ -180,7 +181,7 @@ class _ChoiceRow extends StatelessWidget {
           ),
         ),
         child: InkWell(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: AppStyle.r(14),
           onTap: onTap,
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 56),
@@ -290,7 +291,7 @@ Future<String?> showSquadTournamentPicker({
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: kAdminAmber.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: AppStyle.r(10),
                   ),
                   child: const Icon(
                     Icons.emoji_events_outlined,
@@ -331,7 +332,7 @@ Future<String?> showSquadPlayerActions({
   }) {
     final tintColor = tint ?? kAdminAccent;
     return InkWell(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: AppStyle.r(12),
       onTap: () => Navigator.pop(ctx, key),
       child: ConstrainedBox(
         constraints: const BoxConstraints(minHeight: 54),
@@ -345,7 +346,7 @@ Future<String?> showSquadPlayerActions({
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: tintColor.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: AppStyle.r(10),
                 ),
                 child: Icon(icon, size: 20, color: tintColor),
               ),
@@ -542,15 +543,15 @@ Future<String?> showSquadJerseyPicker({
               hintText: 'Numara yaz',
               hintStyle: const TextStyle(color: kAdminMuted, fontSize: 15),
               filled: true,
-              fillColor: const Color(0xFF0F172A).withValues(alpha: 0.7),
+              fillColor: AppStyle.c(0xFF0F172A).withValues(alpha: 0.7),
               enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: AppStyle.r(12),
                 borderSide: BorderSide(
                   color: Colors.white.withValues(alpha: 0.14),
                 ),
               ),
               focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: AppStyle.r(12),
                 borderSide: BorderSide(color: kAdminAccent),
               ),
             ),
@@ -629,7 +630,7 @@ Future<String?> showSquadJerseyPicker({
                         color: Colors.white.withValues(alpha: 0.14),
                       ),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: AppStyle.r(12),
                       ),
                     ),
                     // Yalnız alanı boşaltır; KAYDET ile numara kaldırılır.
@@ -691,7 +692,7 @@ class _NumberCell extends StatelessWidget {
         type: MaterialType.circle,
         color: taken
             ? Colors.white.withValues(alpha: 0.03)
-            : const Color(0xFF0F172A).withValues(alpha: 0.7),
+            : AppStyle.c(0xFF0F172A).withValues(alpha: 0.7),
         child: InkWell(
           customBorder: const CircleBorder(),
           onTap: taken ? null : onTap,

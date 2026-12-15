@@ -7,6 +7,8 @@ import 'basket_match_screen.dart';
 import 'basket_player_screen.dart';
 import 'basket_rules_screen.dart';
 import '../../team/screens/team_squad_screen.dart';
+import '../../../core/services/app_style.dart';
+import '../../../core/widgets/style_kit.dart';
 
 /// Basketbol puan durumu (Turnuva Sayfası sekmesi): O-G-M, atılan / yenen,
 /// averaj, puan. Puanlar ve eşitlik kuralı sezonun basketbol kurallarından.
@@ -74,7 +76,7 @@ class _BasketStandingsViewState extends State<BasketStandingsView> {
                 clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
                   color: Colors.black.withValues(alpha: 0.45),
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: AppStyle.r(18),
                   border: Border.all(
                     color: Colors.white.withValues(alpha: 0.08),
                   ),
@@ -102,12 +104,12 @@ class _BasketStandingsViewState extends State<BasketStandingsView> {
                                     settings: const RouteSettings(
                                       name: 'TeamSquadScreen',
                                     ),
-                                    builder: (_) => TeamSquadScreen(
+                                    builder: (_) => StyleScope(child: TeamSquadScreen(
                                       teamId: rows[i].team.id,
                                       tournamentId: widget.leagueId!,
                                       teamName: rows[i].team.name,
                                       teamLogoUrl: rows[i].team.logoUrl,
-                                    ),
+                                    )),
                                   ),
                                 );
                               },
@@ -500,8 +502,8 @@ class _BasketLeadersViewState extends State<BasketLeadersView> {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
       decoration: BoxDecoration(
-        color: const Color(0xFF1E293B),
-        borderRadius: BorderRadius.circular(14),
+        color: AppStyle.c(0xFF1E293B),
+        borderRadius: AppStyle.r(14),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

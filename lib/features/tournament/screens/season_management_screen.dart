@@ -40,6 +40,7 @@ import '../../../core/utils/reveal_search.dart';
 import 'package:football_tournament/core/utils/db_error_text.dart';
 import '../../billing/iap_gate.dart';
 import '../../billing/season_fee_screen.dart';
+import '../../../core/widgets/style_kit.dart';
 
 // Fikstür / Ana Sayfa ile ortak renkler
 const _bgDark = Color(0xFF0F172A);
@@ -2200,12 +2201,12 @@ class _TeamListScreenState extends State<TeamListScreen> {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 'TeamSquadScreen'),
-        builder: (_) => TeamSquadScreen(
+        builder: (_) => StyleScope(child: TeamSquadScreen(
           teamId: t.id,
           tournamentId: widget.seasonId,
           teamName: t.name,
           teamLogoUrl: t.logoUrl,
-        ),
+        )),
       ),
     );
     // Kadro değişmiş olabilir.

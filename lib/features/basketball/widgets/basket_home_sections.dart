@@ -4,6 +4,7 @@ import '../../../core/widgets/admin_page.dart';
 import '../screens/basket_match_screen.dart';
 import '../screens/basket_player_screen.dart';
 import '../services/basketball_service.dart';
+import '../../../core/services/app_style.dart';
 
 /// Ana sayfa (basketbol turnuvası): kısa puan durumu (ilk 5 takım).
 class BasketHomeStandings extends StatefulWidget {
@@ -62,8 +63,8 @@ class _BasketHomeStandingsState extends State<BasketHomeStandings> {
           margin: const EdgeInsets.only(bottom: 12),
           padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
           decoration: BoxDecoration(
-            color: const Color(0xFF1E293B),
-            borderRadius: BorderRadius.circular(16),
+            color: AppStyle.c(0xFF1E293B),
+            borderRadius: AppStyle.r(16),
           ),
           child: Column(
             children: [
@@ -85,7 +86,7 @@ class _BasketHomeStandingsState extends State<BasketHomeStandings> {
                     color: widget.focusTeams.contains(rows[i].team.id)
                         ? kAdminAccent.withValues(alpha: 0.15)
                         : null,
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: AppStyle.r(8),
                   ),
                   child: Row(
                     children: [
@@ -175,8 +176,8 @@ class _BasketHomeLeadersState extends State<BasketHomeLeaders> {
               margin: const EdgeInsets.only(bottom: 12),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
               decoration: BoxDecoration(
-                color: const Color(0xFF1E293B),
-                borderRadius: BorderRadius.circular(16),
+                color: AppStyle.c(0xFF1E293B),
+                borderRadius: AppStyle.r(16),
               ),
               child: Column(
                 children: [

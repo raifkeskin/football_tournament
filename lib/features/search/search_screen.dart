@@ -16,6 +16,8 @@ import '../../core/widgets/web_safe_image.dart';
 import '../player/widgets/player_card.dart';
 import '../team/screens/team_squad_screen.dart';
 import '../../core/services/app_accent.dart';
+import '../../core/services/app_style.dart';
+import '../../core/widgets/style_kit.dart';
 
 /// Takım ve futbolcu araması. Ana sayfa bandındaki büyüteç doğrudan
 /// [SearchScreen]'i açar; orada bantta sağdaki X ana sayfaya döndürür. Yeni
@@ -62,7 +64,7 @@ class SearchScreen extends StatefulWidget {
   static Future<void> open(BuildContext context) => Navigator.of(context).push(
     MaterialPageRoute<void>(
       settings: const RouteSettings(name: 'SearchScreen'),
-      builder: (_) => const SearchScreen(),
+      builder: (_) => StyleScope(child: const SearchScreen()),
     ),
   );
 
@@ -222,12 +224,12 @@ class _SearchScreenState extends State<SearchScreen> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 'TeamSquadScreen'),
-        builder: (_) => TeamSquadScreen(
+        builder: (_) => StyleScope(child: TeamSquadScreen(
           teamId: h.id,
           tournamentId: h.seasonId,
           teamName: h.name,
           teamLogoUrl: h.image,
-        ),
+        )),
       ),
     );
   }
@@ -299,7 +301,7 @@ class _SearchScreenState extends State<SearchScreen> {
   Widget _row(_Hit h) {
     final fallback = Container(
       alignment: Alignment.center,
-      color: const Color(0xFF1E293B),
+      color: AppStyle.c(0xFF1E293B),
       child: Text(
         h.name.isEmpty ? '?' : h.name.characters.first,
         style: const TextStyle(
@@ -559,17 +561,17 @@ class _SearchScreenState extends State<SearchScreen> {
                             },
                           ),
                     filled: true,
-                    fillColor: const Color(0xFF0B1220),
+                    fillColor: AppStyle.c(0xFF0B1220),
                     contentPadding: const EdgeInsets.symmetric(vertical: 12),
                     enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(24),
+                      borderRadius: AppStyle.r(24),
                       borderSide: const BorderSide(
                         color: Color(0xFF2B3954),
                         width: 1.5,
                       ),
                     ),
                     focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(24),
+                      borderRadius: AppStyle.r(24),
                       borderSide: BorderSide(color: _green, width: 1.5),
                     ),
                   ),

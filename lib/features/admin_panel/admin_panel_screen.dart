@@ -49,6 +49,7 @@ import '../../core/services/menu_v2.dart';
 import '../../core/utils/string_utils.dart';
 import '../match/utils/postpone_reason.dart';
 import '../../core/widgets/match_photo_uploads.dart';
+import '../../core/widgets/style_kit.dart';
 
 /// Menüdeki Yönetim Paneli: admin, kurucu başkan, bölge sorumlusu.
 /// Ayar kapalıyken (admin_panel_enabled) yalnız admin görür.
@@ -819,12 +820,12 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
           settings: const RouteSettings(name: 'WeekAwardsScreen'),
-          builder: (_) => WeekAwardsScreen(
+          builder: (_) => StyleScope(child: WeekAwardsScreen(
             tournaments: [League.fromMap(Map<String, dynamic>.from(row))],
             initialLeagueId: s.leagueId,
             initialRegionId: e.regionId.isEmpty ? null : e.regionId,
             initialWeek: e.week,
-          ),
+          )),
         ),
       );
       _loadEnler(force: true);
@@ -989,11 +990,11 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 'MatchDetailsScreen'),
-        builder: (_) => MatchDetailsScreen(
+        builder: (_) => StyleScope(child: MatchDetailsScreen(
           match: m,
           isAdmin: AppSession.of(context).value.isAdmin,
           initialTabIndex: tab,
-        ),
+        )),
       ),
     );
     _loadMatches();

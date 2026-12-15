@@ -8,6 +8,7 @@ import '../../identity/identity_access.dart';
 import '../../team/widgets/team_adoption.dart';
 import '../../team/widgets/team_phones.dart';
 import '../../team/widgets/team_status_screen.dart';
+import '../../../core/services/app_style.dart';
 
 /// Ana sayfada takım sorumlusuna takım özeti (turnuva geneli katılım
 /// kartının takıma uyarlaması): telefonu kayıtlı, uygulamada, kimlik onaylı
@@ -181,7 +182,7 @@ class _TeamSummaryHomeCardState extends State<TeamSummaryHomeCard> {
       constraints: const BoxConstraints(minHeight: 44),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.05),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppStyle.r(12),
         border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
       ),
       clipBehavior: Clip.antiAlias,
@@ -276,8 +277,8 @@ class _TeamSummaryHomeCardState extends State<TeamSummaryHomeCard> {
       child: Container(
         padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
         decoration: BoxDecoration(
-          color: const Color(0xFF1E293B),
-          borderRadius: BorderRadius.circular(14),
+          color: AppStyle.c(0xFF1E293B),
+          borderRadius: AppStyle.r(14),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

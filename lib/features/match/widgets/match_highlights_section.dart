@@ -27,6 +27,7 @@ import '../../../core/utils/realtime_signal.dart';
 import '../../../core/utils/resilient_stream.dart';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../core/services/app_style.dart';
 
 /// Videodaki an girişi: alan hep "dakika:saniye" (00:00) düzenindedir.
 /// Yazılan rakam imlecin önündeki haneye yazılır (05:28'de baştan
@@ -321,7 +322,7 @@ class _MatchHighlightsStripState extends State<MatchHighlightsStrip> {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AppStyle.r(14),
         border: Border.all(color: color.withValues(alpha: 0.35)),
       ),
       child: Row(
@@ -470,10 +471,10 @@ class _MatchHighlightsStripState extends State<MatchHighlightsStrip> {
           ],
           if (showReview) ...[
             Material(
-              color: const Color(0xFF1E293B),
-              borderRadius: BorderRadius.circular(14),
+              color: AppStyle.c(0xFF1E293B),
+              borderRadius: AppStyle.r(14),
               child: InkWell(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: AppStyle.r(14),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (_) => MatchHighlightReviewPage(
@@ -585,8 +586,8 @@ class GoalClipRow extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Material(
-        color: const Color(0xFF1E293B).withValues(alpha: 0.94),
-        borderRadius: BorderRadius.circular(12),
+        color: AppStyle.c(0xFF1E293B).withValues(alpha: 0.94),
+        borderRadius: AppStyle.r(12),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onPlay,
@@ -682,8 +683,8 @@ class GoalClipCard extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFF1E293B).withValues(alpha: 0.94),
-        borderRadius: BorderRadius.circular(16),
+        color: AppStyle.c(0xFF1E293B).withValues(alpha: 0.94),
+        borderRadius: AppStyle.r(16),
         border: Border.all(
           color: highlighted
               ? kAdminAccent
@@ -732,7 +733,7 @@ class GoalClipCard extends StatelessWidget {
                     ),
                     decoration: BoxDecoration(
                       color: Colors.white.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(6),
+                      borderRadius: AppStyle.r(6),
                     ),
                     child: Text(
                       '${scorer!.jersey}',
@@ -1721,7 +1722,7 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
           minimumSize: const Size(0, 64),
           side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: AppStyle.r(14),
           ),
           visualDensity: VisualDensity.compact,
         ),
@@ -1845,8 +1846,8 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: const Color(0xFF1E293B).withValues(alpha: 0.94),
-        borderRadius: BorderRadius.circular(16),
+        color: AppStyle.c(0xFF1E293B).withValues(alpha: 0.94),
+        borderRadius: AppStyle.r(16),
         border: Border.all(
           color: playing ? kAdminAccent : Colors.white.withValues(alpha: 0.08),
         ),
@@ -1879,7 +1880,7 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
                   ),
                   decoration: BoxDecoration(
                     color: kAdminAccent.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: AppStyle.r(8),
                   ),
                   child: Text(
                     score,
@@ -1899,7 +1900,7 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
                   ),
                   decoration: BoxDecoration(
                     color: conf.$2.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(999),
+                    borderRadius: AppStyle.r(999),
                   ),
                   child: Text(
                     conf.$1,
@@ -2185,7 +2186,7 @@ class _HighlightPlayerPopupState extends State<_HighlightPlayerPopup> {
             ],
           ),
           ClipRRect(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: AppStyle.r(12),
             child: AspectRatio(
               aspectRatio: 16 / 9,
               child: YoutubePlayer(controller: _controller),
@@ -2223,7 +2224,7 @@ class _AnalyzeDialogState extends State<_AnalyzeDialog> {
     var picked = Duration(seconds: current ?? 0);
     return showModalBottomSheet<int>(
       context: context,
-      backgroundColor: const Color(0xFF1E293B),
+      backgroundColor: AppStyle.c(0xFF1E293B),
       showDragHandle: true,
       builder: (ctx) => SafeArea(
         child: Column(
@@ -2392,7 +2393,7 @@ class _AnalyzeDialogState extends State<_AnalyzeDialog> {
                   backgroundColor: kAdminAccent,
                   foregroundColor: kAdminOnAccent,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: AppStyle.r(12),
                   ),
                 ),
                 child: const Text(

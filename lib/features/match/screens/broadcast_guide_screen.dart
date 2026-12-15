@@ -13,6 +13,7 @@ import '../../team/services/team_directory.dart';
 import '../../tournament/models/league.dart';
 import '../models/match.dart';
 import 'match_details_screen.dart';
+import '../../../core/widgets/style_kit.dart';
 
 /// Yayın Rehberi: seçili gün (varsayılan bugün), görülebilen turnuvalarda
 /// yayın linki eklenmiş maçlar, saat sırasıyla. Biten (MS) maçlar gri;
@@ -285,10 +286,10 @@ class _BroadcastRow extends StatelessWidget {
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute<void>(
           settings: const RouteSettings(name: 'MatchDetailsScreen'),
-          builder: (_) => MatchDetailsScreen(
+          builder: (_) => StyleScope(child: MatchDetailsScreen(
             match: match,
             isAdmin: AppSession.of(context).value.isAdmin,
-          ),
+          )),
         ),
       ),
       child: Container(

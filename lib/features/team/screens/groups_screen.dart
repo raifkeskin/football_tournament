@@ -23,6 +23,8 @@ import '../../../core/services/app_settings.dart';
 import '../../../core/utils/string_utils.dart';
 import '../../tournament/models/league_format.dart';
 import '../../../core/widgets/admin_page.dart';
+import '../../../core/services/app_style.dart';
+import '../../../core/widgets/style_kit.dart';
 
 /// Bir turnuva + sezon + grubun puan durumu. Başlık çubuğu ve grup sekmesi
 /// yok; Turnuva Sayfası'nın Puan Durumu sekmesinde gösterilir.
@@ -556,12 +558,12 @@ class _GroupStandingsTableState extends State<_GroupStandingsTable> {
                     context,
                     MaterialPageRoute(
                       settings: const RouteSettings(name: 'TeamSquadScreen'),
-                      builder: (_) => TeamSquadScreen(
+                      builder: (_) => StyleScope(child: TeamSquadScreen(
                         teamId: rows[i].teamId,
                         tournamentId: widget.leagueId,
                         teamName: rows[i].name,
                         teamLogoUrl: rows[i].logo,
-                      ),
+                      )),
                     ),
                   );
                 },
@@ -889,7 +891,7 @@ class _IfNowCard extends StatelessWidget {
       margin: const EdgeInsets.fromLTRB(4, 10, 4, 0),
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: AppStyle.r(18),
         gradient: LinearGradient(
           colors: [
             _kAccent.withValues(alpha: 0.12),
@@ -1102,7 +1104,7 @@ class _StandingsRow extends StatelessWidget {
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: z == null
-                          ? const Color(0xFF334155)
+                          ? AppStyle.c(0xFF334155)
                           : z.filled
                           ? z.color
                           : z.color.withValues(alpha: 0.18),

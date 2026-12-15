@@ -128,6 +128,9 @@ class AppAccent {
     _rebuildAll();
   }
 
+  /// Tüm ağacı yeniden çizdirir (AppStyle de kullanır).
+  static void rebuildAll() => _rebuildAll();
+
   /// Vurgu sabit değil (getter); değişince tüm ağaç yeniden çizilir.
   /// Seyrek olur: anahtar ya da turnuva değişince.
   static void _rebuildAll() {

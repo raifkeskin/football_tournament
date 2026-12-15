@@ -17,6 +17,7 @@ import '../../match/screens/match_details_screen.dart';
 import '../../tournament/models/league_extras.dart';
 import '../../../core/services/app_accent.dart';
 import '../../../core/services/share_log.dart';
+import '../../../core/widgets/style_kit.dart';
 
 const _card = Color(0xFF1E293B);
 const _center = Color(0xFF111827);
@@ -132,10 +133,10 @@ Future<void> _openMatch(BuildContext context, String matchId) async {
     await nav.push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 'MatchDetailsScreen'),
-        builder: (_) => MatchDetailsScreen(
+        builder: (_) => StyleScope(child: MatchDetailsScreen(
           match: MatchModel.fromMap(row, matchId),
           isAdmin: isAdmin,
-        ),
+        )),
       ),
     );
   } catch (e) {

@@ -25,7 +25,17 @@ class TournamentTheme {
     this.youtubeUrl = '',
     this.websiteUrl = '',
     this.sport = Sport.football,
+    this.styleFamily,
+    this.styleWatermark = true,
   });
+
+  /// Turnuva sahibinin seçtiği görünüm (leagues.style_family): null = Klasik;
+  /// 'keskin' / 'gece' / 'blok' / 'acik'. Yalnız kullanıcı ekranlarında
+  /// uygulanır (bkz. AppStyle).
+  final String? styleFamily;
+
+  /// Bandın altında soluk turnuva logosu (Klasik'te gösterilmez).
+  final bool styleWatermark;
 
   /// Turnuvanın sporu (leagues.sport); ekranlar buna göre futbol ya da
   /// basketbol görünümüyle açılır.
@@ -75,6 +85,11 @@ class TournamentTheme {
       youtubeUrl: (r['youtube_url'] ?? '').toString().trim(),
       websiteUrl: (r['website_url'] ?? '').toString().trim(),
       sport: Sport.parse(r['sport']),
+      styleFamily: switch ((r['style_family'] ?? '').toString().trim()) {
+        final f when f.isNotEmpty => f,
+        _ => null,
+      },
+      styleWatermark: r['style_watermark'] != false,
       secondary:
           _hex(r['theme_secondary']) ??
           (_hex(r['theme_primary']) == null
@@ -94,6 +109,8 @@ class TournamentTheme {
     'youtube_url': youtubeUrl,
     'website_url': websiteUrl,
     'sport': sport,
+    'style_family': styleFamily,
+    'style_watermark': styleWatermark,
   };
 }
 
@@ -143,8 +160,7 @@ class ActiveTournament {
   static String? _leaguesLoadedFor;
   static int _retries = 0;
   static bool get _leaguesLoaded =>
-      _leaguesLoadedFor != null &&
-      _leaguesLoadedFor == Me.id;
+      _leaguesLoadedFor != null && _leaguesLoadedFor == Me.id;
 
   static SupabaseClient get _sb => Supabase.instance.client;
 
@@ -265,8 +281,7 @@ class ActiveTournament {
           }
         }
       } else {
-        final guest =
-            guestChosen || (prefs.getBool(_kGuestChosen) ?? false);
+        final guest = guestChosen || (prefs.getBool(_kGuestChosen) ?? false);
         // Misafir: herkese açık tüm aktif turnuvalar arasında seçebilir.
         final raw = guest
             ? await _loadMyLeagues(guest: true)
@@ -393,9 +408,7 @@ class ActiveTournament {
     final admin = !guest && await _sb.rpc('is_admin') == true;
     BasketballGate.isAdmin = admin;
     final all = guest || admin;
-    var query = _sb
-        .from('leagues')
-        .select('$_themeCols, status');
+    var query = _sb.from('leagues').select('$_themeCols, status');
     Set<String>? own;
     if (!all) {
       List<String> ids(dynamic res) =>
@@ -432,14 +445,12 @@ class ActiveTournament {
             rank:
                 (dir[r['id'].toString()]?['rank'] as num?)?.toInt() ??
                 (own != null && own.contains(r['id'].toString()) ? 2 : 4),
-            teamName: (dir[r['id'].toString()]?['team_name'] ?? '')
-                .toString(),
+            teamName: (dir[r['id'].toString()]?['team_name'] ?? '').toString(),
             activeUsers:
                 (dir[r['id'].toString()]?['active_users'] as num?)?.toInt() ??
                 0,
             seasonCount:
-                (dir[r['id'].toString()]?['active_seasons'] as num?)
-                    ?.toInt() ??
+                (dir[r['id'].toString()]?['active_seasons'] as num?)?.toInt() ??
                 1,
           ),
     ];
@@ -604,7 +615,8 @@ class ActiveTournament {
   static final Map<String, Map<String, dynamic>> _themeRows = {};
   static const _themeCols =
       'id, name, short_name, logo_url, theme_primary, theme_secondary, '
-      'instagram_url, facebook_url, youtube_url, website_url, sport';
+      'instagram_url, facebook_url, youtube_url, website_url, sport, '
+      'style_family, style_watermark';
 
   static Future<void> _apply(String? leagueId, {int? gen}) async {
     TournamentTheme? next;

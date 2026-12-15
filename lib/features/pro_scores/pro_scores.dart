@@ -12,6 +12,8 @@ import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
 import 'pro_match_detail_screen.dart';
 import 'pro_standings.dart';
+import '../../core/services/app_style.dart';
+import '../../core/widgets/style_kit.dart';
 
 /// Profesyonel lig maçı (sunucu `pro_matches`; API-Football'dan dakikada bir
 /// `pro_sync_tick` doldurur). Logo yok: takım rengi `pro_team_colors`.
@@ -478,12 +480,12 @@ class _ProScoresTickerState extends State<ProScoresTicker> {
           });
         final live = sorted.any((m) => m.isLive);
         return Material(
-          color: const Color(0xFF0F172A),
+          color: AppStyle.c(0xFF0F172A),
           child: InkWell(
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute(
                 settings: const RouteSettings(name: 'ProScoresScreen'),
-                builder: (_) => const ProScoresScreen(),
+                builder: (_) => StyleScope(child: const ProScoresScreen()),
               ),
             ),
             child: Container(
@@ -733,13 +735,13 @@ class _ProScoresScreenState extends State<ProScoresScreen> {
   Widget _dayChip(DateTime d, {bool compact = false}) {
     final sel = d == _day;
     return InkWell(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: AppStyle.r(12),
       onTap: () => _pick(d),
       child: Container(
         height: 44,
         decoration: BoxDecoration(
-          color: sel ? kAdminAccent : const Color(0xFF1E293B),
-          borderRadius: BorderRadius.circular(12),
+          color: sel ? kAdminAccent : AppStyle.c(0xFF1E293B),
+          borderRadius: AppStyle.r(12),
         ),
         alignment: Alignment.center,
         child: Text(
@@ -783,11 +785,11 @@ class _ProScoresScreenState extends State<ProScoresScreen> {
       fontWeight: FontWeight.w600,
     );
     return InkWell(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: AppStyle.r(14),
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute(
           settings: const RouteSettings(name: 'ProMatchDetailScreen'),
-          builder: (_) => ProMatchDetailScreen(match: m),
+          builder: (_) => StyleScope(child: ProMatchDetailScreen(match: m)),
         ),
       ),
       child: Padding(
@@ -923,8 +925,8 @@ class _ProScoresScreenState extends State<ProScoresScreen> {
                     margin: const EdgeInsets.only(bottom: 12),
                     clipBehavior: Clip.antiAlias,
                     decoration: BoxDecoration(
-                      color: const Color(0xFF1E293B),
-                      borderRadius: BorderRadius.circular(14),
+                      color: AppStyle.c(0xFF1E293B),
+                      borderRadius: AppStyle.r(14),
                     ),
                     child: Column(
                       children: [
@@ -1040,7 +1042,7 @@ class _ProLeagueHeader extends StatelessWidget {
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: color,
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: AppStyle.r(8),
                   ),
                   child: Text(
                     code,

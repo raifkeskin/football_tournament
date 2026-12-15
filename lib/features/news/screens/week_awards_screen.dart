@@ -20,6 +20,7 @@ import '../../tournament/models/league.dart';
 import '../week_awards.dart';
 import '../widgets/week_awards_cards.dart';
 import '../../../core/services/app_accent.dart';
+import '../../../core/services/app_style.dart';
 
 /// Haftanın Enleri: kurucu başkan / bölge sorumlusu bir haftanın 11'ini ve
 /// enlerini seçip tek bülten haberi olarak yayınlar. Hangi enlerin
@@ -47,7 +48,7 @@ class WeekAwardsScreen extends StatefulWidget {
   State<WeekAwardsScreen> createState() => _WeekAwardsScreenState();
 }
 
-const _card = Color(0xFF1E293B);
+Color get _card => AppStyle.c(0xFF1E293B);
 const _kEleven = 'eleven';
 
 /// Havuzdaki bir oyuncu: o haftaki maçı ve maç istatistiği.
@@ -1006,8 +1007,8 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: _card,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: AppStyle.rad(20)),
       ),
       builder: (ctx) => DraggableScrollableSheet(
         expand: false,
@@ -1054,9 +1055,9 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
                         ),
                         isDense: true,
                         filled: true,
-                        fillColor: const Color(0xFF0F172A),
+                        fillColor: AppStyle.c(0xFF0F172A),
                         border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: AppStyle.r(12),
                           borderSide: BorderSide.none,
                         ),
                       ),
@@ -1572,9 +1573,9 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
     final url = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF0F172A),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      backgroundColor: AppStyle.c(0xFF0F172A),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: AppStyle.rad(20)),
       ),
       builder: (ctx) => SafeArea(
         child: SizedBox(
@@ -1625,8 +1626,8 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
     child: Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: const Color(0xFF111A2E),
-        borderRadius: BorderRadius.circular(10),
+        color: AppStyle.c(0xFF111A2E),
+        borderRadius: AppStyle.r(10),
         border: Border.all(
           color: on ? kAdminAccent : Colors.white.withValues(alpha: 0.08),
           width: on ? 2 : 1,
@@ -1640,7 +1641,7 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
     padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
     decoration: BoxDecoration(
       color: (on ? kAdminAccent : kAdminMuted).withValues(alpha: 0.14),
-      borderRadius: BorderRadius.circular(4),
+      borderRadius: AppStyle.r(4),
     ),
     child: Text(
       text,
@@ -1769,7 +1770,7 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
             if (photo.isNotEmpty) ...[
               const SizedBox(width: 8),
               ClipRRect(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: AppStyle.r(8),
                 child: SizedBox(
                   width: 40,
                   height: 40,
@@ -1933,7 +1934,7 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
               selected: on,
               showCheckmark: false,
               onSelected: (_) => _setFormation(f),
-              backgroundColor: const Color(0xFF111A2E),
+              backgroundColor: AppStyle.c(0xFF111A2E),
               selectedColor: kAdminAccent.withValues(alpha: 0.18),
               side: BorderSide(
                 color: on ? kAdminAccent : Colors.white.withValues(alpha: 0.08),
@@ -1989,10 +1990,10 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
       children: [
         if (!_locked) ...[
           Material(
-            color: const Color(0xFF111A2E),
-            borderRadius: BorderRadius.circular(10),
+            color: AppStyle.c(0xFF111A2E),
+            borderRadius: AppStyle.r(10),
             child: InkWell(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: AppStyle.r(10),
               onTap: () => _changeAward(k),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(12, 9, 10, 9),
@@ -2083,7 +2084,7 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
             filled: true,
             fillColor: Colors.black.withValues(alpha: 0.25),
             border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: AppStyle.r(10),
               borderSide: BorderSide.none,
             ),
           ),
@@ -2187,7 +2188,7 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
       child: AspectRatio(
         aspectRatio: 5 / 4,
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: AppStyle.r(8),
           child: WeekAwardsCover(data: b),
         ),
       ),
@@ -2231,7 +2232,7 @@ class _Hint extends StatelessWidget {
     decoration: BoxDecoration(
       color: color.withValues(alpha: 0.08),
       border: Border.all(color: color.withValues(alpha: 0.3)),
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: AppStyle.r(10),
     ),
     child: Text(text, style: TextStyle(color: color, fontSize: 12)),
   );

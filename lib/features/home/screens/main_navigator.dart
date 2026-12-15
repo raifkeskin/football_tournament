@@ -29,6 +29,7 @@ import 'home_screen.dart';
 import '../../player/screens/profile_screen.dart';
 import '../../player/widgets/player_card.dart';
 import '../../../core/widgets/app_name_band.dart';
+import '../../../core/widgets/style_kit.dart';
 import '../../../core/widgets/notification_bell.dart';
 import '../../../core/services/notification_center.dart';
 import '../../../core/widgets/app_logo.dart';
@@ -39,8 +40,7 @@ import '../widgets/feedback_dialog.dart';
 import '../../fan_link/fan_link_service.dart';
 import '../../identity/identity_access.dart';
 import '../../team/screens/roster_add_screen.dart';
-import '../../team/screens/team_squad_screen.dart'
-    show playerAddMenuVisible;
+import '../../team/screens/team_squad_screen.dart' show playerAddMenuVisible;
 import '../../identity/identity_service.dart';
 import '../../identity/identity_verify_screen.dart';
 import '../../identity/verified_badge.dart';
@@ -425,16 +425,20 @@ class _MainNavigatorState extends State<MainNavigator> {
                   // odağı arkadaki sekmeye taşıyınca sayfa oraya kayıyordu.
                   ExcludeFocus(
                     excluding: _aktifSekme == MainNavigator.profileTab,
-                    child: _TabPager(
-                      index: _aktifSekme < MainNavigator.profileTab
-                          ? _aktifSekme
-                          : null,
-                      onChanged: (i) => setState(() => _aktifSekme = i),
-                      onSwipePastFirst: () =>
-                          _scaffoldKey.currentState?.openDrawer(),
-                      children: ekranlar
-                          .take(MainNavigator.profileTab)
-                          .toList(),
+                    // Turnuva Kimliği: ana sekmeler (kullanıcı ekranları)
+                    // ailenin zemini ve bandın altındaki soluk logoyla.
+                    child: StyleScope(
+                      child: _TabPager(
+                        index: _aktifSekme < MainNavigator.profileTab
+                            ? _aktifSekme
+                            : null,
+                        onChanged: (i) => setState(() => _aktifSekme = i),
+                        onSwipePastFirst: () =>
+                            _scaffoldKey.currentState?.openDrawer(),
+                        children: ekranlar
+                            .take(MainNavigator.profileTab)
+                            .toList(),
+                      ),
                     ),
                   ),
                   Offstage(
@@ -2393,7 +2397,7 @@ class _MenuDrawer extends StatelessWidget {
                       settings: const RouteSettings(
                         name: 'NotificationSettingsScreen',
                       ),
-                      builder: (_) => const NotificationSettingsScreen(),
+                      builder: (_) => StyleScope(child: const NotificationSettingsScreen()),
                     ),
                   ),
                 ),

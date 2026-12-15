@@ -28,6 +28,7 @@ import '../../core/widgets/youtube_player_page.dart';
 import '../player/widgets/player_card.dart';
 import '../fan_link/fan_match_invite_screen.dart';
 import '../user_clips/my_clips_screen.dart';
+import '../../core/widgets/style_kit.dart';
 
 /// Bildirimin açtığı ekran: maç bildirimleri maç detayını, haber Turnuva
 /// Sayfası'nın Haberler sekmesini, onay bekleyen ceza ceza onaylarını açar.
@@ -371,12 +372,12 @@ class NotificationRouter {
       await nav.push(
         MaterialPageRoute<void>(
           settings: const RouteSettings(name: 'MatchDetailsScreen'),
-          builder: (_) => MatchDetailsScreen(
+          builder: (_) => StyleScope(child: MatchDetailsScreen(
             match: match,
             isAdmin: isAdmin,
             initialTabIndex: tab,
             openRefereePicker: openReferee,
-          ),
+          )),
         ),
       );
     } catch (_) {

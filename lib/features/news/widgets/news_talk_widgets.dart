@@ -11,8 +11,9 @@ import '../../tournament/models/league_extras.dart';
 import '../news_talk.dart';
 import '../../../core/services/app_accent.dart';
 import '../../../core/utils/string_utils.dart';
+import '../../../core/services/app_style.dart';
 
-const _card = Color(0xFF1E293B);
+Color get _card => AppStyle.c(0xFF1E293B);
 const _tile = Color(0xFF0D1729);
 const _muted = Color(0xFF94A3B8);
 const _soft = Color(0xFFE2E8F0);
@@ -73,7 +74,7 @@ class NewsTalkSummary extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
       decoration: BoxDecoration(
         color: outline ? null : _tile,
-        borderRadius: BorderRadius.circular(9),
+        borderRadius: AppStyle.r(9),
         border: outline
             ? Border.all(color: Colors.white.withValues(alpha: 0.12))
             : null,
@@ -209,8 +210,8 @@ class _NewsTalkSectionState extends State<NewsTalkSection> {
       context: context,
       isScrollControlled: true,
       backgroundColor: _card,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: AppStyle.rad(20)),
       ),
       builder: (_) => _ReactionPeopleSheet(
         future: NewsTalkService.reactionPeople(widget.item.id),
@@ -294,8 +295,8 @@ class _NewsTalkSectionState extends State<NewsTalkSection> {
       context: context,
       isScrollControlled: true,
       backgroundColor: _card,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: AppStyle.rad(20)),
       ),
       builder: (_) => _ComposeSheet(newsId: widget.item.id),
     );
@@ -320,8 +321,8 @@ class _NewsTalkSectionState extends State<NewsTalkSection> {
       context: context,
       isScrollControlled: true,
       backgroundColor: _card,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: AppStyle.rad(20)),
       ),
       builder: (_) => const _TermsSheet(),
     );
@@ -339,8 +340,8 @@ class _NewsTalkSectionState extends State<NewsTalkSection> {
     await showModalBottomSheet<void>(
       context: context,
       backgroundColor: _card,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: AppStyle.rad(20)),
       ),
       builder: (_) => _BlocksSheet(initial: _blocked),
     );
@@ -404,7 +405,7 @@ class _NewsTalkSectionState extends State<NewsTalkSection> {
                     end: Alignment.bottomRight,
                     colors: [Color(0xFF1A2A46), Color(0xFF141F33)],
                   ),
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: AppStyle.r(16),
                   border: Border.all(
                     color: Colors.white.withValues(alpha: 0.08),
                   ),
@@ -422,7 +423,7 @@ class _NewsTalkSectionState extends State<NewsTalkSection> {
                         if (_staff && total > 0)
                           InkWell(
                             onTap: () => _showPeople(reactions),
-                            borderRadius: BorderRadius.circular(8),
+                            borderRadius: AppStyle.r(8),
                             child: Padding(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 4,
@@ -474,9 +475,9 @@ class _NewsTalkSectionState extends State<NewsTalkSection> {
           const SizedBox(height: 10),
           Material(
             color: _card,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: AppStyle.r(14),
             child: InkWell(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: AppStyle.r(14),
               onTap: _toggle,
               child: Padding(
                 padding: const EdgeInsets.symmetric(
@@ -613,14 +614,14 @@ class _NewsTalkSectionState extends State<NewsTalkSection> {
       const SizedBox(height: 8),
       Material(
         color: _tile,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: AppStyle.r(22),
         child: InkWell(
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: AppStyle.r(22),
           onTap: _write,
           child: Container(
             padding: const EdgeInsets.fromLTRB(16, 11, 8, 11),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(22),
+              borderRadius: AppStyle.r(22),
               border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
             ),
             child: Row(
@@ -685,13 +686,13 @@ class _ReactionBox extends StatelessWidget {
     return Material(
       color: _tile,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(11),
+        borderRadius: AppStyle.r(11),
         side: selected
             ? BorderSide(color: accent, width: 2)
             : BorderSide(color: Colors.white.withValues(alpha: 0.06)),
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(11),
+        borderRadius: AppStyle.r(11),
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 4),
@@ -867,7 +868,7 @@ class _CommentTile extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
       decoration: BoxDecoration(
         color: pending ? _amber.withValues(alpha: 0.07) : null,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppStyle.r(12),
         border: pending
             ? Border(left: BorderSide(color: _amber, width: 3))
             : null,
@@ -954,12 +955,12 @@ class _CommentTile extends StatelessWidget {
 
   Widget _voteChip(String emoji, int count, bool on, int vote) => InkWell(
     onTap: onVote == null ? null : () => onVote!(vote),
-    borderRadius: BorderRadius.circular(14),
+    borderRadius: AppStyle.r(14),
     child: Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
       decoration: BoxDecoration(
         color: on ? Colors.white.withValues(alpha: 0.14) : Colors.transparent,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AppStyle.r(14),
         border: Border.all(
           color: on ? Colors.white54 : Colors.white.withValues(alpha: 0.12),
         ),
@@ -1059,7 +1060,7 @@ class CommentAuthorLine extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
             decoration: BoxDecoration(
               color: _accent().withValues(alpha: 0.18),
-              borderRadius: BorderRadius.circular(4),
+              borderRadius: AppStyle.r(4),
             ),
             child: Text(
               c.authorTeam!.trUpper,
@@ -1101,7 +1102,7 @@ class CommentReviewButtons extends StatelessWidget {
             foregroundColor: fg,
             padding: EdgeInsets.zero,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(9),
+              borderRadius: AppStyle.r(9),
             ),
           ),
           onPressed: () => onReview(action),
@@ -1204,7 +1205,7 @@ class _ComposeSheetState extends State<_ComposeSheet> {
                 fillColor: _tile,
                 counterStyle: const TextStyle(color: _muted),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: AppStyle.r(12),
                   borderSide: BorderSide.none,
                 ),
               ),
@@ -1230,7 +1231,7 @@ class _ComposeSheetState extends State<_ComposeSheet> {
                       ? const Color(0xFF04241A)
                       : Colors.white,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: AppStyle.r(12),
                   ),
                 ),
                 onPressed: _text.text.trim().isEmpty || _sending ? null : _send,
@@ -1317,7 +1318,7 @@ class _NewsCommentReviewScreenState extends State<NewsCommentReviewScreen> {
       theme: ActiveTournament.theme.value,
       subtitle: 'Onay Bekleyen Yorumlar',
       child: Scaffold(
-        backgroundColor: const Color(0xFF0F172A),
+        backgroundColor: AppStyle.c(0xFF0F172A),
         body: _failed
             ? const Center(
                 child: Text(
@@ -1344,7 +1345,7 @@ class _NewsCommentReviewScreenState extends State<NewsCommentReviewScreen> {
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: _card,
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: AppStyle.r(14),
                       border: Border.all(
                         color: Colors.white.withValues(alpha: 0.08),
                       ),
@@ -1361,7 +1362,7 @@ class _NewsCommentReviewScreenState extends State<NewsCommentReviewScreen> {
                             ),
                             decoration: BoxDecoration(
                               color: _amber.withValues(alpha: 0.16),
-                              borderRadius: BorderRadius.circular(6),
+                              borderRadius: AppStyle.r(6),
                             ),
                             child: Text(
                               c.flagReason!,
@@ -1589,7 +1590,7 @@ class _NewsPollBoxState extends State<NewsPollBox> {
           end: Alignment.bottomRight,
           colors: [Color(0xFF1A2A46), Color(0xFF141F33)],
         ),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: AppStyle.r(16),
         border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
       ),
       child: Column(
@@ -1681,7 +1682,7 @@ class _NewsPollBoxState extends State<NewsPollBox> {
               if (total > 0 && _canSeePeople)
                 InkWell(
                   onTap: () => _showPeople(home, away),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: AppStyle.r(8),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 4,
@@ -1719,8 +1720,8 @@ class _NewsPollBoxState extends State<NewsPollBox> {
       context: context,
       isScrollControlled: true,
       backgroundColor: _card,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: AppStyle.rad(20)),
       ),
       builder: (_) => _ReactionPeopleSheet(
         title: 'TAHMİN EDENLER',
@@ -1769,8 +1770,8 @@ class _PollChoice extends StatelessWidget {
         width: 30,
         height: 30,
         alignment: Alignment.center,
-        decoration: const BoxDecoration(
-          color: Color(0xFF334155),
+        decoration: BoxDecoration(
+          color: AppStyle.c(0xFF334155),
           shape: BoxShape.circle,
         ),
         child: Text('X', style: _cond(15)),
@@ -1803,13 +1804,13 @@ class _PollChoice extends StatelessWidget {
     return Material(
       color: selected ? accent.withValues(alpha: 0.12) : _tile,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppStyle.r(12),
         side: selected
             ? BorderSide(color: accent, width: 2)
             : BorderSide(color: Colors.white.withValues(alpha: 0.06)),
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppStyle.r(12),
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(6, 10, 6, 8),
@@ -1920,7 +1921,7 @@ class _PollVerdictState extends State<_PollVerdict> {
         padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
         decoration: BoxDecoration(
           color: color.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: AppStyle.r(12),
           border: Border.all(color: color.withValues(alpha: 0.35)),
         ),
         child: Column(

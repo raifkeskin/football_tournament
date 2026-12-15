@@ -1,3 +1,4 @@
+import '../../../core/services/app_style.dart';
 import 'package:football_tournament/core/theme/app_fonts.dart';
 import 'package:football_tournament/core/services/season_category.dart';
 import 'package:flutter/foundation.dart';
@@ -31,6 +32,7 @@ import '../home_warmup.dart';
 import '../../../core/design_flags.dart';
 import '../../../core/widgets/admin_page.dart';
 import 'package:football_tournament/core/services/view_as.dart';
+import '../../../core/widgets/style_kit.dart';
 
 /// Ana sayfa — günün maçları, tarih şeridi ve maç kartları.
 
@@ -399,12 +401,12 @@ class _HomeScreenState extends State<HomeScreen> {
             padding: const EdgeInsets.symmetric(vertical: 16),
             constraints: const BoxConstraints(maxHeight: 400),
             decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(16),
-              gradient: const LinearGradient(
+              borderRadius: AppStyle.r(16),
+              gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: [
-                  Color(0xFF1E293B), // Üst sol lacivert
+                  AppStyle.c(0xFF1E293B), // Üst sol lacivert
                   Color(0xFF064E3B), // Alt sağ koyu zümrüt yeşili
                 ],
               ),
@@ -486,7 +488,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             ? Icon(Icons.check, color: kAdminAccent)
                             : null,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: AppStyle.r(8),
                         ),
                         onTap: () {
                           if (isLocked) {
@@ -527,18 +529,20 @@ class _HomeScreenState extends State<HomeScreen> {
       body: Stack(
         children: [
           // Sade zemin; altta turnuvanın logosu silik filigran olarak.
-          const Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Color(0xFF13203A), Color(0xFF0F172A)],
+          // Turnuva Kimliği'nde zemin ve logo StyleScope'tan gelir.
+          if (AppStyle.isKlasik)
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0xFF13203A), AppStyle.c(0xFF0F172A)],
+                  ),
                 ),
               ),
             ),
-          ),
-          if (!_calendar)
+          if (!_calendar && AppStyle.isKlasik)
             Positioned(
               left: -40,
               right: -40,
@@ -805,8 +809,8 @@ class _HomeScreenState extends State<HomeScreen> {
                               color: const Color(
                                 0xFF0F172A,
                               ).withValues(alpha: 0.30),
-                              borderRadius: const BorderRadius.vertical(
-                                top: Radius.circular(24),
+                              borderRadius: BorderRadius.vertical(
+                                top: AppStyle.rad(24),
                               ),
                             ),
                             child: Column(
@@ -935,7 +939,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     //       allLeagues,
                     //       isAdmin,
                     //     ),
-                    //     borderRadius: BorderRadius.circular(8),
+                    //     borderRadius: AppStyle.r(8),
                     //     child: Padding(
                     //       padding: const EdgeInsets.symmetric(vertical: 8.0),
                     //       child: Row(
@@ -1160,7 +1164,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             if (!_calendar)
                               InkWell(
                                 onTap: openSection,
-                                borderRadius: BorderRadius.circular(12),
+                                borderRadius: AppStyle.r(12),
                                 child: _LeagueSectionHeader(
                                   logoUrl: _leagueLogoById[sectionLeagueId],
                                   title: leagueText,
@@ -1283,7 +1287,7 @@ class _MatchCardState extends State<_MatchCard> {
       MaterialPageRoute(
         settings: const RouteSettings(name: 'MatchDetailsScreen'),
         builder: (_) =>
-            MatchDetailsScreen(match: widget.match, isAdmin: isAdmin),
+            StyleScope(child: MatchDetailsScreen(match: widget.match, isAdmin: isAdmin)),
       ),
     );
     _checkBroadcast(); // Geri dönüldüğünde ikonu güncelle
@@ -1321,7 +1325,7 @@ class _MatchCardState extends State<_MatchCard> {
           gradient: LinearGradient(
             colors: [
               Color.lerp(widget.sectionPrimary, Colors.black, 0.58)!,
-              Color.lerp(widget.sectionPrimary, const Color(0xFF0B1220), 0.76)!,
+              Color.lerp(widget.sectionPrimary, AppStyle.c(0xFF0B1220), 0.76)!,
             ],
           ),
           border: Border(top: line, bottom: line),
@@ -1421,9 +1425,9 @@ class _MatchCardState extends State<_MatchCard> {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(widget.compact ? 10 : 16),
       ),
-      color: const Color(0xFF1E293B).withValues(alpha: 0.78),
+      color: AppStyle.c(0xFF1E293B).withValues(alpha: 0.78),
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: AppStyle.r(16),
         onTap: () => _openDetails(isAdmin),
         child: Padding(
           padding: EdgeInsets.symmetric(
@@ -1436,7 +1440,7 @@ class _MatchCardState extends State<_MatchCard> {
               if (widget.sectionTitle != null) ...[
                 InkWell(
                   onTap: widget.onTapSection,
-                  borderRadius: BorderRadius.circular(7),
+                  borderRadius: AppStyle.r(7),
                   child: Container(
                     padding: EdgeInsets.symmetric(
                       horizontal: widget.compact ? 9 : 8,
@@ -1452,12 +1456,12 @@ class _MatchCardState extends State<_MatchCard> {
                           )!,
                           Color.lerp(
                             widget.sectionPrimary,
-                            const Color(0xFF0B1220),
+                            AppStyle.c(0xFF0B1220),
                             0.76,
                           )!,
                         ],
                       ),
-                      borderRadius: BorderRadius.circular(7),
+                      borderRadius: AppStyle.r(7),
                       border: Border.all(
                         color: widget.sectionAccent.withValues(alpha: 0.42),
                       ),
@@ -1635,7 +1639,7 @@ class _TarihSeridi extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
                 decoration: BoxDecoration(
                   color: secili ? _green : Colors.transparent,
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: AppStyle.r(12),
                 ),
                 // Büyük yazı ayarında da şeride sığsın (gerekirse küçülür).
                 child: FittedBox(
@@ -1723,13 +1727,13 @@ class _LeagueSectionHeader extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: 58),
             padding: const EdgeInsets.fromLTRB(_badge - 4, 10, 8, 10),
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
+              gradient: LinearGradient(
                 begin: Alignment.centerLeft,
                 end: Alignment.centerRight,
-                colors: [Color(0xF21B2A6B), Color(0xF20B1220)],
+                colors: [Color(0xF21B2A6B), AppStyle.c(0xF20B1220)],
                 stops: [0, 0.7],
               ),
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: AppStyle.r(14),
               border: Border.all(
                 color: _gold.withValues(alpha: 0.55),
                 width: 1.2,

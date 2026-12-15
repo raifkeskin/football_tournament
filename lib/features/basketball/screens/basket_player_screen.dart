@@ -6,6 +6,8 @@ import '../../../core/widgets/web_safe_image.dart';
 import '../../share/player_season_poster.dart' show canShowPlayerPoster;
 import '../posters/basket_match_posters.dart';
 import '../services/basketball_service.dart';
+import '../../../core/services/app_style.dart';
+import '../../../core/widgets/style_kit.dart';
 
 /// Basketbolcu kartı (futbolcu kartı iskeleti): başlıkta arka plansız
 /// (dekupe) fotoğraf, forma no, ad, takım, mevki, boy; sekmeler Özet
@@ -20,7 +22,7 @@ class BasketPlayerScreen extends StatefulWidget {
   static Future<void> open(BuildContext context, BasketPlayer player) =>
       Navigator.of(context).push(
         MaterialPageRoute<void>(
-          builder: (_) => BasketPlayerScreen(player: player),
+          builder: (_) => StyleScope(child: BasketPlayerScreen(player: player)),
         ),
       );
 
@@ -29,7 +31,7 @@ class BasketPlayerScreen extends StatefulWidget {
 }
 
 class _BasketPlayerScreenState extends State<BasketPlayerScreen> {
-  static const _card = Color(0xFF1E293B);
+  static Color get _card => AppStyle.c(0xFF1E293B);
   static const _card2 = Color(0xFF172033);
   static const _muted = Color(0xFF8E98AD);
   static const _dim = Color(0xFF5D6780);
@@ -132,7 +134,7 @@ class _BasketPlayerScreenState extends State<BasketPlayerScreen> {
           end: Alignment.bottomRight,
           colors: [
             kAdminAccent.withValues(alpha: 0.5),
-            const Color(0xFF111A2E),
+            AppStyle.c(0xFF111A2E),
           ],
         ),
       ),
@@ -213,7 +215,7 @@ class _BasketPlayerScreenState extends State<BasketPlayerScreen> {
           return Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: AppStyle.r(14),
               child: WebSafeImage(url: url, fit: BoxFit.cover),
             ),
           );
@@ -229,8 +231,8 @@ class _BasketPlayerScreenState extends State<BasketPlayerScreen> {
   Widget _tabs() {
     const labels = ['Özet', 'Maçlar', 'Kariyer'];
     return Container(
-      decoration: const BoxDecoration(
-        color: Color(0xFF111A2E),
+      decoration: BoxDecoration(
+        color: AppStyle.c(0xFF111A2E),
         border: Border(bottom: BorderSide(color: _line)),
       ),
       child: Row(
@@ -292,7 +294,7 @@ class _BasketPlayerScreenState extends State<BasketPlayerScreen> {
                   if (bar != null) ...[
                     const SizedBox(height: 4),
                     ClipRRect(
-                      borderRadius: BorderRadius.circular(3),
+                      borderRadius: AppStyle.r(3),
                       child: LinearProgressIndicator(
                         value: bar,
                         minHeight: 6,
@@ -431,7 +433,7 @@ class _BasketPlayerScreenState extends State<BasketPlayerScreen> {
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: _card,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppStyle.r(12),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -475,7 +477,7 @@ class _BasketPlayerScreenState extends State<BasketPlayerScreen> {
     return Container(
       decoration: BoxDecoration(
         color: _card,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppStyle.r(12),
       ),
       child: IntrinsicHeight(
         child: Row(
@@ -564,7 +566,7 @@ class _BasketPlayerScreenState extends State<BasketPlayerScreen> {
           clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             color: _card,
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: AppStyle.r(12),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -693,7 +695,7 @@ class _BasketPlayerScreenState extends State<BasketPlayerScreen> {
                   padding: const EdgeInsets.symmetric(vertical: 6),
                   decoration: BoxDecoration(
                     color: _card,
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: AppStyle.r(8),
                   ),
                   child: Column(
                     children: [
@@ -726,8 +728,8 @@ class _BasketPlayerScreenState extends State<BasketPlayerScreen> {
 
   Widget _result(bool? won) {
     final (txt, bg, fg) = switch (won) {
-      true => ('G', const Color(0xFF4ADE80), const Color(0xFF0F172A)),
-      false => ('M', const Color(0xFFF87171), const Color(0xFF0F172A)),
+      true => ('G', const Color(0xFF4ADE80), AppStyle.c(0xFF0F172A)),
+      false => ('M', const Color(0xFFF87171), AppStyle.c(0xFF0F172A)),
       null => ('–', const Color(0xFF475569), Colors.white),
     };
     return Container(
@@ -736,7 +738,7 @@ class _BasketPlayerScreenState extends State<BasketPlayerScreen> {
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: AppStyle.r(6),
       ),
       child: Text(
         txt,
@@ -781,7 +783,7 @@ class _BasketPlayerScreenState extends State<BasketPlayerScreen> {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: _card,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppStyle.r(12),
       ),
       child: Row(
         children: [
