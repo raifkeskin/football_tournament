@@ -12,6 +12,7 @@ import '../team/utils/standings.dart';
 import 'poster_background.dart';
 import 'poster_share.dart';
 import '../../core/utils/string_utils.dart';
+import 'poster_design_prefs.dart';
 
 /// Takımın maç sonucu afişi (takım sorumlusu "Bu hafta sen" kartından
 /// paylaşır). İki tasarım:
@@ -1072,9 +1073,16 @@ class _StripeClipper extends CustomClipper<Path> {
 
 /// Paylaşım penceresinde tasarım seçimi (Yayın Bandı / Takım Renkleri).
 class TeamPosterDesignControls extends StatelessWidget {
-  const TeamPosterDesignControls({super.key, required this.pick});
+  const TeamPosterDesignControls({
+    super.key,
+    required this.pick,
+    this.designs = TeamPosterDesign.values,
+  });
 
   final ValueNotifier<TeamPosterDesign> pick;
+
+  /// Gösterilecek tasarımlar (turnuvanın Takım Sonucu seçimi).
+  final List<TeamPosterDesign> designs;
 
   @override
   Widget build(BuildContext context) {
@@ -1082,8 +1090,8 @@ class TeamPosterDesignControls extends StatelessWidget {
       valueListenable: pick,
       builder: (_, v, _) => Row(
         children: [
-          for (final d in TeamPosterDesign.values) ...[
-            if (d != TeamPosterDesign.values.first) const SizedBox(width: 10),
+          for (final d in designs) ...[
+            if (d != designs.first) const SizedBox(width: 10),
             Expanded(
               child: Material(
                 color: d == v
@@ -1426,9 +1434,14 @@ Future<bool> openTeamResultPoster(
     add((p['url'] ?? '').toString());
   }
 
+  // Turnuvanın Takım Sonucu seçimi (açık tasarımlar, varsayılan).
+  final prefs = await PosterDesignPrefs.of(leagueId, PosterCategory.teamResult);
+  final shown = prefs.apply(TeamPosterDesign.values, (d) => d.name);
   if (!context.mounted) return false;
   onLoaded?.call();
-  final pick = ValueNotifier(TeamPosterDesign.band);
+  final pick = ValueNotifier(
+    prefs.initial(shown, TeamPosterDesign.band, (d) => d.name),
+  );
   final slug = [
     shortTeamName(data.teamName),
     if (week != null) '${week}_hafta',
@@ -1444,7 +1457,9 @@ Future<bool> openTeamResultPoster(
         homeLogo,
         awayLogo,
       ].where((u) => u.isNotEmpty).toList(),
-      controls: TeamPosterDesignControls(pick: pick),
+      controls: shown.length < 2
+          ? null
+          : TeamPosterDesignControls(pick: pick, designs: shown),
       photoPoster: (photo, frame) => ValueListenableBuilder<TeamPosterDesign>(
         valueListenable: pick,
         builder: (_, d, _) =>

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'active_tournament.dart';
 import 'app_accent.dart';
+import 'app_settings.dart';
 
 /// Turnuva Kimliği (2026-12-15): turnuva sahibinin seçtiği görünüm ailesi.
 /// Renk temasının ([AppAccent]) üstüne zemin, kart biçimi, köşeler, başlık
@@ -350,6 +351,11 @@ class AppStyle {
 
   static final family = ValueNotifier<StyleFamily>(StyleFamily.klasik);
 
+  /// Kişi admin mi (ActiveTournament lig listesini yüklerken atar). Kapı
+  /// (style_families_enabled) kapalıyken aileyi yalnız admin görür; diğerleri
+  /// turnuvada aile seçili olsa da Klasik görür (2026-12-16 kullanıcı kararı).
+  static final isAdmin = ValueNotifier<bool>(false);
+
   static StyleTokens _t = StyleTokens.of(
     StyleFamily.klasik,
     primary: const Color(0xFF064E3B),
@@ -417,12 +423,19 @@ class AppStyle {
     AppAccent.enabled.addListener(_recompute);
     AppAccent.standard.addListener(_recompute);
     AppAccent.color.addListener(_recompute);
+    AppSettings.styleFamiliesEnabled.addListener(_recompute);
+    isAdmin.addListener(_recompute);
     _recompute();
   }
 
   static void _recompute() {
     final th = ActiveTournament.theme.value;
-    final f = AppAccent.standard.value || !AppAccent.enabled.value || th == null
+    final allowed = AppSettings.styleFamiliesEnabled.value || isAdmin.value;
+    final f =
+        !allowed ||
+            AppAccent.standard.value ||
+            !AppAccent.enabled.value ||
+            th == null
         ? StyleFamily.klasik
         : StyleFamily.parse(th.styleFamily).orKlasik;
     final next = StyleTokens.of(

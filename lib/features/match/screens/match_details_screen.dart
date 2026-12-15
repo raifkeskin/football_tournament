@@ -121,6 +121,7 @@ import 'package:football_tournament/core/utils/db_error_text.dart';
 import '../utils/postpone_reason.dart';
 import '../../../core/services/app_style.dart';
 import '../../../core/widgets/style_kit.dart';
+import '../../share/poster_design_prefs.dart';
 
 // --- YARDIMCI WIDGETLAR ---
 
@@ -295,14 +296,16 @@ class _TeamInfo extends StatelessWidget {
               Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   settings: const RouteSettings(name: 'TeamSquadScreen'),
-                  builder: (_) => StyleScope(child: TeamSquadScreen(
-                    teamId: teamId,
-                    tournamentId: seasonId,
-                    teamName: name,
-                    teamLogoUrl: logoUrl,
-                    initialFirstColor: firstColor,
-                    initialSecondColor: secondColor,
-                  )),
+                  builder: (_) => StyleScope(
+                    child: TeamSquadScreen(
+                      teamId: teamId,
+                      tournamentId: seasonId,
+                      teamName: name,
+                      teamLogoUrl: logoUrl,
+                      initialFirstColor: firstColor,
+                      initialSecondColor: secondColor,
+                    ),
+                  ),
                 ),
               );
             },
@@ -5555,10 +5558,7 @@ class _LineupTabState extends State<_LineupTab>
     Widget line(Color c) => Expanded(
       child: Container(
         height: 3,
-        decoration: BoxDecoration(
-          color: c,
-          borderRadius: AppStyle.r(3),
-        ),
+        decoration: BoxDecoration(color: c, borderRadius: AppStyle.r(3)),
       ),
     );
     return Container(
@@ -6714,10 +6714,7 @@ class _TeamLineupColumnState extends State<_TeamLineupColumn> {
     Widget line() => Expanded(
       child: Container(
         height: 3,
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: AppStyle.r(3),
-        ),
+        decoration: BoxDecoration(color: color, borderRadius: AppStyle.r(3)),
       ),
     );
     return Container(
@@ -9006,9 +9003,7 @@ class _DetailEventTile extends StatelessWidget {
             backgroundColor: bg,
             foregroundColor: fg,
             elevation: 0,
-            shape: RoundedRectangleBorder(
-              borderRadius: AppStyle.r(12),
-            ),
+            shape: RoundedRectangleBorder(borderRadius: AppStyle.r(12)),
           ),
           onPressed: () => Navigator.pop(ctx, value),
           icon: Icon(icon, size: 20),
@@ -9886,11 +9881,15 @@ Future<void> shareMatchPoster(
           '${leagueName.isEmpty ? '' : '\n$leagueName'}';
     }
     // Turnuvanın seçtiği afiş tasarımı (varsa listede ilk ve seçili).
-    final tpl = await PosterTemplates.forLeague(m.leagueId);
+    final (tpl, prefs) = await (
+      PosterTemplates.forCategory(m.leagueId, PosterCategory.matchResult),
+      PosterDesignPrefs.of(m.leagueId, PosterCategory.matchResult),
+    ).wait;
     if (!context.mounted) return;
     await showMatchResultShare(
       context: context,
       data: data,
+      prefs: prefs,
       template: tpl == null
           ? null
           : (sp) =>
@@ -10033,12 +10032,16 @@ Future<void> shareMatchPoster(
     secondHex: kits[id]?['second_color']?.toString(),
     jerseyStyle: kits[id]?['jersey_style']?.toString(),
   );
-  final tpl = crossData == null
-      ? null
-      : await PosterTemplates.forLeague(m.leagueId);
+  final (tpl, prefs) = await (
+    crossData == null
+        ? Future<PosterTemplate?>.value()
+        : PosterTemplates.forCategory(m.leagueId, PosterCategory.matchDay),
+    PosterDesignPrefs.of(m.leagueId, PosterCategory.matchDay),
+  ).wait;
   if (!context.mounted) return;
   await showMatchPosterShare(
     context: context,
+    prefs: prefs,
     fileSlug: slug,
     template: tpl == null
         ? null

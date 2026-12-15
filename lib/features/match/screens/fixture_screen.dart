@@ -38,6 +38,7 @@ import 'package:football_tournament/core/utils/db_error_text.dart';
 import '../utils/postpone_reason.dart';
 import '../../../core/services/app_style.dart';
 import '../../../core/widgets/style_kit.dart';
+import '../../share/poster_design_prefs.dart';
 
 /// Bir turnuva + sezon + grubun haftalık fikstürü (üstte hafta şeridi).
 /// Başlık çubuğu yok; Turnuva Sayfası'nın Fikstür sekmesinde gösterilir.
@@ -284,8 +285,16 @@ class _FixtureViewState extends State<FixtureView> {
     final designF = designs
         ? StandingsPick.savedDesign(StandingsPick.fixturePref)
         : Future.value(StandingsDesign.classic);
-    // Turnuvanın seçtiği afiş tasarımı (varsa listede ilk ve seçili).
-    final templateF = PosterTemplates.forLeague(league.id);
+    // Haftanın bütün maçları bittiyse afiş "Maç Sonuçları" olarak çıkar;
+    // turnuvanın o kategorideki tasarımı ve seçimi (açık tasarımlar,
+    // varsayılan).
+    final cat =
+        matches.isNotEmpty &&
+            matches.every((m) => m.status == MatchStatus.finished)
+        ? PosterCategory.results
+        : PosterCategory.fixture;
+    final templateF = PosterTemplates.forCategory(league.id, cat);
+    final prefsF = PosterDesignPrefs.of(league.id, cat);
     final pitchNameById = <String, String>{};
     try {
       for (final p in await _leagueService.watchPitches().first) {
@@ -411,6 +420,17 @@ class _FixtureViewState extends State<FixtureView> {
       if (template == null && design == StandingsDesign.template) {
         design = StandingsDesign.cross;
       }
+      final prefs = await prefsF;
+      final shown = prefs.apply([
+        if (template != null) StandingsDesign.template,
+        if (designs) ...[
+          StandingsDesign.classic,
+          StandingsDesign.cross,
+          StandingsDesign.pill,
+        ] else
+          StandingsDesign.classic,
+      ], (d) => d.name);
+      design = prefs.initial(shown, design, (d) => d.name);
       if (!mounted) return;
       // Yeni tasarımlarda gün başlığı "21 Kasım Cumartesi".
       String longDate(String? ymd) {
@@ -463,15 +483,7 @@ class _FixtureViewState extends State<FixtureView> {
             sponsors: sponsors,
             prefKey: StandingsPick.fixturePref,
             templateLabel: template?.name ?? '',
-            designs: [
-              if (template != null) StandingsDesign.template,
-              if (designs) ...[
-                StandingsDesign.classic,
-                StandingsDesign.cross,
-                StandingsDesign.pill,
-              ] else
-                StandingsDesign.classic,
-            ],
+            designs: shown,
           ),
           poster: ValueListenableBuilder<StandingsPick>(
             valueListenable: pick,
@@ -755,7 +767,9 @@ class _FixtureViewState extends State<FixtureView> {
                               settings: const RouteSettings(
                                 name: 'MatchDetailsScreen',
                               ),
-                              builder: (_) => StyleScope(child: MatchDetailsScreen(match: m)),
+                              builder: (_) => StyleScope(
+                                child: MatchDetailsScreen(match: m),
+                              ),
                             ),
                           ),
                           cardColor: cardBg,
