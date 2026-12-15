@@ -2584,7 +2584,10 @@ class _NewsStoryScreenState extends State<_NewsStoryScreen> {
 
   /// Üstteki fotoğraf: takım fotoğrafı kırpılmaz (kenardaki oyuncular da
   /// görünür); boşluğu aynı fotoğrafın bulanık hâli doldurur.
-  Widget _photoHeader(NewsItem n) => n.imageUrls.isEmpty
+  Widget _photoHeader(
+    NewsItem n, {
+    Alignment align = Alignment.topCenter,
+  }) => n.imageUrls.isEmpty
       ? NewsVisual(item: n)
       : Stack(
           fit: StackFit.expand,
@@ -2595,7 +2598,7 @@ class _NewsStoryScreenState extends State<_NewsStoryScreen> {
             ),
             ColoredBox(color: Colors.black.withValues(alpha: 0.35)),
             Align(
-              alignment: Alignment.topCenter,
+              alignment: align,
               child: WebSafeImage(
                 url: n.imageUrls[_photo],
                 fit: BoxFit.contain,
@@ -2606,7 +2609,7 @@ class _NewsStoryScreenState extends State<_NewsStoryScreen> {
 
   /// Hikâyenin üst bandı: turnuva logosu ve adı ortada (fotoğraf üstünde
   /// okunsun diye koyu geçişli).
-  Widget _storyLeague(NewsItem n) {
+  Widget _storyLeague(NewsItem n, {bool tight = false}) {
     final logo = (n.leagueLogoUrl ?? '').trim();
     return DecoratedBox(
       decoration: const BoxDecoration(
@@ -2617,7 +2620,7 @@ class _NewsStoryScreenState extends State<_NewsStoryScreen> {
         ),
       ),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
+        padding: EdgeInsets.fromLTRB(16, tight ? 10 : 12, 16, tight ? 4 : 18),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -2838,6 +2841,22 @@ class _NewsStoryScreenState extends State<_NewsStoryScreen> {
         ? '${a.hs}–${a.as}'
         : (time.length >= 5 ? time.substring(0, 5) : time);
     final deck = a.deck.isNotEmpty ? a.deck : a.summary;
+    const headStyle = TextStyle(
+      fontFamily: 'PlayfairDisplay',
+      fontWeight: FontWeight.w900,
+      color: Colors.white,
+      fontSize: 27,
+      height: 1.08,
+    );
+    final headTp = TextPainter(
+      text: TextSpan(text: a.headline, style: headStyle),
+      maxLines: 1,
+      textDirection: TextDirection.ltr,
+      textScaler: TextScaler.noScaling,
+    )..layout();
+    final headW = headTp.width;
+    headTp.dispose();
+    final oneLine = headW <= (360 - 44) * 27 / 18;
     final body = TextStyle(
       fontFamily: AppFonts.body,
       fontWeight: FontWeight.w500,
@@ -2947,16 +2966,16 @@ class _NewsStoryScreenState extends State<_NewsStoryScreen> {
               ),
             ],
             SizedBox(height: story ? 18 : 12),
-            Text(
-              a.headline,
-              style: const TextStyle(
-                fontFamily: 'PlayfairDisplay',
-                fontWeight: FontWeight.w900,
-                color: Colors.white,
-                fontSize: 27,
-                height: 1.08,
-              ),
-            ),
+            // Manşet tek satıra sığacak kadar küçülür; 18 punto altına
+            // inecekse iki satırda kalır.
+            if (oneLine)
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(a.headline, maxLines: 1, style: headStyle),
+              )
+            else
+              Text(a.headline, style: headStyle),
             if (story && deck.isNotEmpty) ...[
               const SizedBox(height: 8),
               Text(
@@ -2988,7 +3007,9 @@ class _NewsStoryScreenState extends State<_NewsStoryScreen> {
             right: 0,
             top: 0,
             height: photoH,
-            child: _photoHeader(n),
+            // Fotoğraf alta yaslanır: üstteki turnuva adı ve tür etiketi
+            // oyuncuların başına değil, fotoğrafın üstündeki boşluğa düşer.
+            child: _photoHeader(n, align: Alignment.bottomCenter),
           ),
           // Fotoğrafın altı zemine kararır (skor ve armalar okunur).
           Positioned(
@@ -3012,7 +3033,7 @@ class _NewsStoryScreenState extends State<_NewsStoryScreen> {
           Positioned.fill(
             child: Column(
               children: [
-                _storyLeague(n),
+                _storyLeague(n, tight: true),
                 Container(
                   padding: const EdgeInsets.fromLTRB(10, 4, 10, 3),
                   decoration: BoxDecoration(
