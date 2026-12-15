@@ -33,6 +33,8 @@ class League {
     this.updatedAt,
     this.themePrimary,
     this.themeSecondary,
+    this.styleFamily,
+    this.styleWatermark = true,
     this.shortName,
     this.rosterOpenHours = 1,
     this.sponsorMainSeconds = 8,
@@ -84,6 +86,12 @@ class League {
   /// Uygulama teması (#RRGGBB) ve bantta görünen kısa ad.
   final String? themePrimary;
   final String? themeSecondary;
+
+  /// Turnuva Kimliği (leagues.style_family): null = Klasik.
+  final String? styleFamily;
+
+  /// Bandın altında soluk turnuva logosu (Klasik dışında).
+  final bool styleWatermark;
   final String? shortName;
 
   /// Takım sorumlusunun esameyi maçtan kaç saat önce girebileceği.
@@ -208,6 +216,11 @@ class League {
       updatedAt: _readDate(v('updatedAt', 'updated_at')),
       themePrimary: nullableTrimmed(v('themePrimary', 'theme_primary')),
       themeSecondary: nullableTrimmed(v('themeSecondary', 'theme_secondary')),
+      styleFamily: nullableTrimmed(v('styleFamily', 'style_family')),
+      styleWatermark: boolFrom(
+        v('styleWatermark', 'style_watermark'),
+        fallback: true,
+      ),
       shortName: nullableTrimmed(v('shortName', 'short_name')),
       facebookUrl: nullableTrimmed(v('facebookUrl', 'facebook_url')),
       websiteUrl: nullableTrimmed(v('websiteUrl', 'website_url')),

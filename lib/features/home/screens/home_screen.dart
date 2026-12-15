@@ -1,3 +1,4 @@
+import '../../../core/services/app_style.dart';
 import 'package:football_tournament/core/theme/app_fonts.dart';
 import 'package:football_tournament/core/services/season_category.dart';
 import 'package:flutter/foundation.dart';
@@ -527,18 +528,20 @@ class _HomeScreenState extends State<HomeScreen> {
       body: Stack(
         children: [
           // Sade zemin; altta turnuvanın logosu silik filigran olarak.
-          const Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Color(0xFF13203A), Color(0xFF0F172A)],
+          // Turnuva Kimliği'nde zemin ve logo StyleScope'tan gelir.
+          if (AppStyle.isKlasik)
+            const Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0xFF13203A), Color(0xFF0F172A)],
+                  ),
                 ),
               ),
             ),
-          ),
-          if (!_calendar)
+          if (!_calendar && AppStyle.isKlasik)
             Positioned(
               left: -40,
               right: -40,

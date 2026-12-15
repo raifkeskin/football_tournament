@@ -22,6 +22,8 @@ import '../../player/screens/admin_awards_screen.dart';
 import 'season_management_screen.dart';
 import '../widgets/league_instagram_section.dart';
 import '../widgets/league_owners_section.dart';
+import '../widgets/style_family_picker.dart';
+import '../../../core/services/app_style.dart';
 import 'package:football_tournament/core/widgets/picked_image.dart';
 import '../../sponsors/sponsor.dart';
 import 'package:football_tournament/core/utils/db_error_text.dart';
@@ -123,6 +125,9 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
     );
     String? themePrimary = league?.themePrimary;
     String? themeSecondary = league?.themeSecondary;
+    // Turnuva Kimliği: kullanıcı ekranlarının görünümü (null = Klasik).
+    var styleFamily = StyleFamily.parse(league?.styleFamily);
+    var styleWatermark = league?.styleWatermark ?? true;
     // Esame: takım sorumlusu kadroyu maçtan kaç saat önce girebilir.
     var rosterOpenHours = league?.rosterOpenHours ?? 1;
     var sponsorMainSeconds = league?.sponsorMainSeconds ?? 8;
@@ -157,6 +162,8 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
     // YouTube canlı yayın: kanaldaki yayınlar maçlara otomatik eklenir.
     var youtubeLive = league?.youtubeLive ?? false;
     final isAdmin = AppSession.of(context).value.isAdmin;
+    // Tasarım seçimi: kapı açılana dek yalnız admin.
+    final stylePick = isAdmin || AppSettings.styleFamiliesEnabled.value;
     // Spor: yalnız oluştururken seçilir (admin + basketbol kapısı); sonra
     // değişmez (maç / istatistik verisi spora özgü).
     var sport = league?.sport ?? Sport.football;
@@ -202,6 +209,8 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
           if (newLogoUrl == null && removedLogo) 'logo_url': null,
           'theme_primary': themePrimary,
           'theme_secondary': themePrimary == null ? null : themeSecondary,
+          if (stylePick) 'style_family': styleFamily.dbValue,
+          if (stylePick) 'style_watermark': styleWatermark,
           'short_name': shortNameController.text.trim().isEmpty
               ? null
               : shortNameController.text.trim(),
@@ -253,7 +262,9 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
         if (isEdit) SponsorFeed.notifyChanged(league.id);
       } catch (e) {
         if (!mounted) return;
-        messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
+        messenger.showSnackBar(
+          SnackBar(content: Text('Hata: ${dbErrorText(e)}')),
+        );
         if (popupContext.mounted) setPopupState(() => saving = false);
       }
     }
@@ -582,6 +593,90 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
                                                 },
                                           onClear: () => setPopupState(
                                             () => themeSecondary = null,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                          if (tab == 1 && stylePick) ...[
+                            const SizedBox(height: 12),
+                            AdminFormSection(
+                              title: 'Tasarım',
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  const Padding(
+                                    padding: EdgeInsets.only(bottom: 10),
+                                    child: Text(
+                                      'Futbolcu, taraftar ve misafir ekranları '
+                                      'bu tasarımla görünür (yönetim ekranları '
+                                      'değişmez). Kişi menüden Turnuva '
+                                      'Teması\'nı kapatırsa Klasik görür.',
+                                      style: TextStyle(
+                                        color: Colors.white60,
+                                        fontSize: 12.5,
+                                        height: 1.35,
+                                      ),
+                                    ),
+                                  ),
+                                  StyleFamilyPicker(
+                                    value: styleFamily,
+                                    primaryHex: themePrimary,
+                                    secondaryHex: themeSecondary,
+                                    enabled: !saving,
+                                    onChanged: (f) =>
+                                        setPopupState(() => styleFamily = f),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 8),
+                                    child: Text(
+                                      styleFamily.description,
+                                      style: const TextStyle(
+                                        color: Colors.white70,
+                                        fontSize: 12.5,
+                                        height: 1.35,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  AdminFieldGroup(
+                                    children: [
+                                      AdminFieldRow(
+                                        icon: Icons.branding_watermark_rounded,
+                                        label: 'Logo Filigranı',
+                                        enabled:
+                                            !saving &&
+                                            styleFamily != StyleFamily.klasik,
+                                        onTap: () => setPopupState(
+                                          () =>
+                                              styleWatermark = !styleWatermark,
+                                        ),
+                                        trailing: Switch.adaptive(
+                                          value: styleWatermark,
+                                          activeTrackColor: kAdminAccent,
+                                          onChanged:
+                                              saving ||
+                                                  styleFamily ==
+                                                      StyleFamily.klasik
+                                              ? null
+                                              : (v) => setPopupState(
+                                                  () => styleWatermark = v,
+                                                ),
+                                        ),
+                                        child: Text(
+                                          styleFamily == StyleFamily.klasik
+                                              ? 'Klasik\'te yok'
+                                              : styleWatermark
+                                              ? 'Bandın altında soluk logo'
+                                              : 'Kapalı',
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w700,
                                           ),
                                         ),
                                       ),
@@ -1653,7 +1748,9 @@ class _EditLeagueScreenState extends State<EditLeagueScreen> {
       nav.pop(true);
     } catch (e) {
       if (!mounted) return;
-      messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
+      messenger.showSnackBar(
+        SnackBar(content: Text('Hata: ${dbErrorText(e)}')),
+      );
       setState(() => _isLoading = false);
     }
   }

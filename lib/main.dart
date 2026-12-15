@@ -23,6 +23,7 @@ import 'features/home/home_warmup.dart';
 import 'core/services/app_session.dart';
 import 'core/services/active_tournament.dart';
 import 'core/services/app_accent.dart';
+import 'core/services/app_style.dart';
 import 'core/widgets/admin_page.dart';
 import 'core/services/app_client.dart';
 import 'core/services/app_update.dart';
@@ -85,6 +86,7 @@ void main() async {
   // Son turnuva teması hemen; kişiye göre güncel tema arkadan.
   await ActiveTournament.init(guestChosen: GuestMode.chosen);
   await AppAccent.init();
+  AppStyle.init();
   // Afişlerde sosyal medya / tanıtım izni (arkada; beklemez).
   PosterConsent.ensureLoaded();
   await ProStandings.init();
