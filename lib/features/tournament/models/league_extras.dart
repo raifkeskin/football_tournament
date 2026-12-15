@@ -46,6 +46,7 @@ class NewsItem {
     this.headline,
     this.article,
     this.deck,
+    this.summary,
     this.pendingUntil,
     this.reactions = const {},
     this.commentCount = 0,
@@ -95,6 +96,10 @@ class NewsItem {
 
   /// Spor editörü tarzı haberin spotu; null ise kurallarla yazılan spot.
   final String? deck;
+
+  /// Paylaşım görselindeki küpür için 3-4 cümlelik özet (spor editörü yazar;
+  /// metin elle düzenlenince silinir). null: özet yok.
+  final String? summary;
 
   /// Onay bekleyen otomatik haber: bu saatte kendiliğinden yayınlanır.
   final DateTime? pendingUntil;

@@ -504,7 +504,11 @@ Kurallar:
 - Turnuva adını verildiği gibi yaz, çevirme. Takım ve oyuncu adlarını verildiği gibi (ad soyad) yaz. Skor yazımı 2-1 biçiminde.
 - Üslup: akıcı, canlı, futbol terimlerine uygun spor basını dili (ilk yarı, ikinci yarı, uzatma dakikaları, averaj, hat-trick, asist, skor yarışı, geriye düşüp dönmek, liderlik...). Klişe ve abartıdan kaçın; sıralama, seri, sezon golü, önceki karşılaşma gibi veriden çıkan yorumları kat. Asist veren oyuncuları adıyla an.
 - 70+3 gibi gösterimler uzatma dakikalarıdır. 'devre_suresi_dk' bir devrenin süresidir.
-- MANŞET (spor gazetesi manşeti): en çok 30 karakter, 2-5 kelime, her kelimenin ilk harfi büyük (ör. "Lider Sahaya Çıkıyor"). Manşette turnuva adı, takım adı, stat adı ve hafta numarası YAZMA (bunlar haber kartında zaten görünüyor). Oyuncu anılacaksa yalnız ADI yazılır, soyadı yazılmaz (ör. "Osman'dan 4 Gollük Şov", "Ali'nin Hat-trick'i Zirveye Taşıdı"). Yarım kalmış gibi görünmesin; tam ve vurucu bir ifade olsun. Örnek maç öncesi: "Zirvede Dev Randevu", "İlk Galibiyet İçin Sahadalar", "Puanlar İçin Kıyasıya Mücadele". Örnek maç sonrası: "Müthiş Geri Dönüş", "Geriden Gelip Kazandılar", "Galibiyet Serisi Sürüyor", "Son Nefeste Gelen Beraberlik", "Altı Gollü Nefes Kesen Maç". Spot ve paragraflarda adlar her zamanki gibi tam yazılır.
+- MANŞET (spor gazetesi manşeti): en çok 30 karakter, 2-5 kelime, her kelimenin ilk harfi büyük (ör. "Lider Sahaya Çıkıyor"). Manşette turnuva adı, takım adı, stat adı ve hafta numarası YAZMA (bunlar haber kartında zaten görünüyor). Oyuncu anılacaksa yalnız ADI yazılır, soyadı yazılmaz (ör. "Osman Yıldızlaştı Fark Geldi", "Ali'nin Hat-trick'i Zirveye Taşıdı"). Maç sonrası manşeti maçın sonucunu ve karakterini klasik spor gazetesi diliyle anlatır (nasıl kazandı, nasıl berabere kaldı). İstatistik ayrıntısını manşete taşıma: toplam gol sayısı ("Altı Gollü", "On Gollü", "Yarım Düzine Gol"), gol yememek, averaj gibi bilgiler metinde anlatılır. Skorla çelişen ifade kullanma (çok gol atan takım için "kalesini kapattı" gibi). Yarım kalmış gibi görünmesin; tam ve vurucu bir ifade olsun. Örnek maç öncesi: "Zirvede Dev Randevu", "İlk Galibiyet İçin Sahadalar", "Puanlar İçin Kıyasıya Mücadele". Örnek maç sonrası: "Lider Rahat Kazandı", "Lider Farka Koştu", "Müthiş Geri Dönüş", "Geriden Gelip Kazandılar", "Son Dakikada Güldü", "Puanı Son Anda Kurtardı", "Kıran Kırana Maç", "Galibiyet Serisi Sürüyor". Spot ve paragraflarda adlar her zamanki gibi tam yazılır.
+- 'bu_haftanin_diger_mansetleri' aynı haftanın başka maçları için yazılmış manşetlerdir. Bu manşetleri ve onlara benzeyen ifadeleri (aynı ana kelime ya da aynı kalıp) KULLANMA; haftanın her manşeti farklı olsun.
+- Spot turnuva adıyla ya da "N. haftasında" kalıbıyla başlamaz; doğrudan haberin özüyle başlar.
+- Maç sonrası haberinin ilk cümlesi stat adı ve ilk golün dakikasıyla açılmaz; sonuçla ve anlamıyla (kim kazandı, puan tablosuna etkisi) açılır. Stat adını metinde en çok bir kez yaz. Golleri tek tek dakika sırasıyla saymak yerine maçın akışını anlat; belirleyici goller dakikası ve atanıyla anılır.
+- ÖZET ('ozet'): haberin sosyal medyada (Instagram hikâyesi, WhatsApp) tek başına okunacak kısa hâli. 3-4 cümle, toplam 250-420 karakter. Maç sonrası: sonuç, maçın nasıl geçtiği (öne çıkan oyuncu, belirleyici an), puan tablosuna etkisi. Maç öncesi: iki takımın durumu, maçın önemi, gün ve saat. Gol dakikalarını sıralama; turnuva adıyla başlama; tebrik ya da temenni cümlesi yazma.
 - Takım renkleri, lakap, kadro, taraftar, tarihçe gibi veride olmayan hiçbir bilgiyi ekleme (örneğin takım adından renk çıkarma).
 - Yapay zekâdan söz etme.
 - Maçlar tek sahada oynanır; "ev sahibi", "deplasman", "konuk", "evinde", "kendi sahasında", "dış saha" gibi ev/deplasman ifadeleri KULLANMA. Yalnız takım adlarını yaz. 'takimlar' sırası yalnız skor yazımı içindir (skor: ilk takım - ikinci takım).
@@ -512,7 +516,7 @@ Kurallar:
 - Maç sonrası haberinde son paragrafa iki takımın sonraki maçını (tarih, rakip, rakibin durumu) kısaca ekle; veri yoksa ekleme.
 - Maç öncesi haberde 'hava' verisi varsa sıcaklık, rüzgâr ve yağış ihtimalini maçın oynanacağı koşullar olarak bir cümleyle an; yoksa hava durumundan söz etme.
 - Maç öncesi haberde sonuç tahmini yapma; iki takımın durumunu, formunu, önceki karşılaşmalarını, gol yarışını ve maçın yerini/zamanını anlat.
-Çıktı JSON: {"manset": string, "spot": string (1-2 cümle), "paragraflar": string[] (3-5 paragraf, toplam 140-220 kelime)}`;
+Çıktı JSON: {"manset": string, "spot": string (1-2 cümle), "ozet": string (3-4 cümle), "paragraflar": string[] (3-5 paragraf, toplam 140-220 kelime)}`;
 
 const SCHEMA = {
   type: "OBJECT",
@@ -524,6 +528,17 @@ const SCHEMA = {
   required: ["manset", "spot", "paragraflar"],
 };
 
+const SCHEMA_MATCH = {
+  type: "OBJECT",
+  properties: {
+    manset: { type: "STRING" },
+    spot: { type: "STRING" },
+    ozet: { type: "STRING" },
+    paragraflar: { type: "ARRAY", items: { type: "STRING" } },
+  },
+  required: ["manset", "spot", "ozet", "paragraflar"],
+};
+
 const SYSTEM_DAY = `Sen Türkiye spor basınında deneyimli bir yayın editörüsün. Amatör bir turnuvanın MAÇ GÜNÜ için TOPLU ÖN HABER yazıyorsun (maçlar henüz oynanmadı). Sana JSON olarak günün maçları ve turnuva verisi verilecek.
 Kurallar:
 - Tek paragraf, 3-5 cümle. Sırasıyla: 1) günün çerçevesi (kaç maç, kaçıncı hafta, saha), 2) puan tablosuna etkisi (üst sıralar, kazanırsa kimin nereye çıkabileceği; yalnız verilen puan ve maç sayılarıyla hesapla), 3) günün en dikkat çeken maçı ve nedeni, 4) gol krallığı notu, 5) kapanışta maç saatleri.
@@ -533,14 +548,14 @@ Kurallar:
 - Turnuva, takım ve oyuncu adlarını verildiği gibi yaz. Skor 2-1 biçiminde. Sonuç ya da skor tahmini yapma.
 - Maçlar tek sahada oynanır; "ev sahibi", "deplasman", "konuk", "evinde", "kendi sahasında", "dış saha" KULLANMA.
 - Tebrik, iyi şanslar ya da temenni cümlesi yazma. Yapay zekâdan söz etme. Takım rengi, lakap, taraftar gibi veride olmayan bilgi ekleme.
-- MANŞET (spor gazetesi manşeti): en çok 30 karakter, 2-5 kelime, her kelimenin ilk harfi büyük. Günün programına uygun GENEL bir ifade olsun; turnuva adı, takım adı, stat adı ve oyuncu adı YAZMA. Örnek: "Pazar Akşamı Futbol Şöleni", "Zirve Yarışı Kızışıyor", "Haftanın Kritik Gecesi", "7. Haftada Perde Açılıyor". Spot 1 cümle.
+- MANŞET (spor gazetesi manşeti): en çok 30 karakter, 2-5 kelime, her kelimenin ilk harfi büyük. Günün programına uygun GENEL bir ifade olsun; turnuva adı, takım adı, stat adı ve oyuncu adı YAZMA. Örnek: "Pazar Akşamı Futbol Şöleni", "Zirve Yarışı Kızışıyor", "Haftanın Kritik Gecesi", "7. Haftada Perde Açılıyor". 'bu_haftanin_diger_mansetleri' listesindeki manşetleri ve onlara benzeyen ifadeleri (aynı ana kelime ya da aynı kalıp) KULLANMA. Spot 1 cümle.
 Çıktı JSON: {"manset": string, "spot": string, "paragraflar": [string] (tek eleman)}`;
 
 async function gemini(model: "flash" | "pro", kind: "pre" | "post" | "day", pack: any, style = 0) {
   const gen: any = {
     temperature: 0.7,
     responseMimeType: "application/json",
-    responseSchema: SCHEMA,
+    responseSchema: kind === "day" ? SCHEMA : SCHEMA_MATCH,
   };
   if (model === "flash") gen.thinkingConfig = { thinkingLevel: "high" };
   const res = await fetch(
@@ -571,14 +586,14 @@ async function gemini(model: "flash" | "pro", kind: "pre" | "post" | "day", pack
   const inTok = Number(u.promptTokenCount ?? 0);
   const outTok = Number(u.candidatesTokenCount ?? 0) + Number(u.thoughtsTokenCount ?? 0);
   return {
-    out: JSON.parse(text) as { manset: string; spot: string; paragraflar: string[] },
+    out: JSON.parse(text) as { manset: string; spot: string; ozet?: string; paragraflar: string[] },
     inTok, outTok, cost: (inTok * pi + outTok * po) / 1e6,
   };
 }
 
 /** Metindeki skor ve dakikalar veri paketinde yoksa hata metni döner. */
-function check(out: { manset: string; spot: string; paragraflar: string[] }, pack: any): string | null {
-  const text = [out.manset, out.spot, ...out.paragraflar].join(" ");
+function check(out: { manset: string; spot: string; ozet?: string; paragraflar: string[] }, pack: any): string | null {
+  const text = [out.manset, out.spot, out.ozet ?? "", ...out.paragraflar].join(" ");
   if (!out.manset?.trim() || !out.paragraflar?.length) return "boş metin";
   const raw = JSON.stringify(pack).replace(/–/g, "-");
   const scores = new Set<string>();
@@ -601,6 +616,23 @@ function check(out: { manset: string; spot: string; paragraflar: string[] }, pac
 }
 
 // --- İstek -----------------------------------------------------------------
+
+/** Aynı sezon ve haftada aynı türden (maç sonu / maç önü + günün maçları)
+ * diğer haberlerin manşetleri. */
+async function weekHeadlines(
+  season: string | null | undefined,
+  week: number | null | undefined,
+  kind: "pre" | "post" | "day",
+  selfId: string | null,
+): Promise<string[]> {
+  if (!season || week == null) return [];
+  const kinds = kind === "post" ? ["match_result"] : ["match_preview", "day_preview"];
+  let q = admin.from("news").select("headline").eq("season_id", season).eq("week", week)
+    .in("auto_kind", kinds).not("headline", "is", null);
+  if (selfId) q = q.neq("id", selfId);
+  const { data } = await q;
+  return [...new Set((data ?? []).map((r: any) => String(r.headline ?? "").trim()).filter(Boolean))];
+}
 
 async function approvalOn(): Promise<boolean> {
   const { data: ap } = await admin.from("app_settings").select("value").eq("key", "news_approval_enabled").maybeSingle();
@@ -657,7 +689,7 @@ Deno.serve(async (req) => {
       if (!day) return json({ skipped: "günün maçları yok" });
       style = day.style;
       matchId = day.matchId;
-      built = { pack: day.pack, closing: null, rows: day.rows };
+      built = { pack: day.pack, closing: null, rows: day.rows, season: day.season };
     } else {
       built = await buildPack(matchId, kind);
     }
@@ -692,16 +724,32 @@ Deno.serve(async (req) => {
       }
     }
 
+    // Aynı haftanın diğer manşetleri: editör benzerini kullanmaz. Özete
+    // (hash) girmez; başka haberin manşeti değişince bu haber yeniden yazılmaz.
+    const others = await weekHeadlines(
+      built.season,
+      kind === "day" ? built.rows?.[0]?.week : built.matchRow?.week,
+      kind,
+      news?.id ?? null,
+    );
+    const pack = others.length ? { ...built.pack, bu_haftanin_diger_mansetleri: others } : built.pack;
+    const norm = (t: string) => t.toLocaleLowerCase("tr").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    const dup = (o: { manset: string }) => others.some((h) => norm(h) === norm(o.manset ?? ""));
+
     await refreshUsdTry(admin);
-    let attempt = await gemini(model, kind, built.pack, style);
-    let err = check(attempt.out, built.pack);
+    let attempt = await gemini(model, kind, pack, style);
+    let err = check(attempt.out, pack);
     let cost = attempt.cost, inTok = attempt.inTok, outTok = attempt.outTok;
-    if (err) {
-      const again = await gemini(model, kind, built.pack, style);
+    if (err || dup(attempt.out)) {
+      const again = await gemini(model, kind, pack, style);
       cost += again.cost; inTok += again.inTok; outTok += again.outTok;
-      const err2 = check(again.out, built.pack);
-      attempt = again;
-      err = err2;
+      const err2 = check(again.out, pack);
+      // Yalnız manşet tekrarı yüzünden denendiyse ve ikinci yazım hatalıysa
+      // ilk yazım kalır.
+      if (err || !err2) {
+        attempt = again;
+        err = err2;
+      }
     }
     if (!dry) {
       await admin.from("ai_usage_log").insert({
@@ -717,14 +765,17 @@ Deno.serve(async (req) => {
       paras[paras.length - 1] = `${paras[paras.length - 1]} ${built.closing}`;
     }
     const article = paras.join("\n\n").slice(0, 4000);
-    if (dry) return json({ headline, deck, article, check: err, cost, inTok, outTok, model, style, pack: body.include_pack ? built.pack : undefined });
+    // Paylaşım küpürü özeti (günün maçlarında metin zaten tek paragraf).
+    const ozet = (o.ozet ?? "").trim();
+    const summary = kind !== "day" && ozet.length >= 40 && ozet.length <= 900 ? ozet : null;
+    if (dry) return json({ headline, deck, summary, article, check: err, others, cost, inTok, outTok, model, style, pack: body.include_pack ? pack : undefined });
     if (err) {
       await admin.from("news").update({ editor_meta: { hash, error: err, at: new Date().toISOString() } }).eq("id", news.id);
       console.error("news-editor doğrulama", err);
       return await release(news, json({ skipped: "doğrulama", err }));
     }
     const upd: any = {
-      headline, deck, article,
+      headline, deck, article, summary,
       editor_meta: { hash, kind, model, headline, article, deck, at: new Date().toISOString() },
     };
     // Maç sonrası: kısa skor haberi yayınlanmadan bu metni bekler

@@ -76,12 +76,16 @@ class NewsArticle {
     this.away,
     this.hs,
     this.as,
+    this.summary = '',
   });
 
   final String kicker;
   final String headline;
   final String deck;
   final List<String> paragraphs;
+
+  /// Paylaşım küpürü için 3-4 cümlelik özet (boşsa yok).
+  final String summary;
 
   /// Skor kutusu (maç sonucu); maç gününde saat yazılır.
   final ArticleTeam? home;
@@ -100,28 +104,74 @@ class NewsArticle {
     if (body.isNotEmpty) a = a.withBody(body);
     final deck = (n.deck ?? '').trim();
     if (deck.isNotEmpty) a = a.withDeck(deck);
+    final sum = (n.summary ?? '').trim();
+    if (sum.isNotEmpty) a = a.withSummary(sum);
     return a;
+  }
+
+  /// Maçın golleri takım takım (tabela görseli): dakikalar, atan, kendi
+  /// kalesine mi. Sıra dakikaya göre.
+  static List<({bool home, String minutes, String name, bool og})> goalRows(
+    NewsItem n,
+  ) {
+    final d = n.autoData;
+    if (d == null) return const [];
+    final out =
+        <({bool home, String minutes, String name, bool og, int first})>[];
+    for (final side in ['home', 'away']) {
+      for (final m in _scorers(d, side)) {
+        final labels = [
+          for (final v in (m['labels'] as List? ?? const []))
+            if (v != null && v.toString().isNotEmpty) v.toString(),
+        ];
+        final mins = [
+          for (final v in (m['minutes'] as List? ?? const []))
+            if (v is num) v.toInt(),
+        ];
+        final count = (m['n'] as num?)?.toInt() ?? 1;
+        out.add((
+          home: side == 'home',
+          minutes: labels.isNotEmpty
+              ? labels.join(' ')
+              : (count > 1 ? '×$count' : ''),
+          name: (m['name'] ?? '').toString(),
+          og: m['og'] == true,
+          first: mins.isEmpty ? 999 : mins.first,
+        ));
+      }
+    }
+    out.sort((a, b) => a.first.compareTo(b.first));
+    return [
+      for (final g in out)
+        (home: g.home, minutes: g.minutes, name: g.name, og: g.og),
+    ];
   }
 
   /// Kurallarla yazılan metin (düzenleme penceresinde başlangıç).
   static String autoBody(NewsItem n) =>
       (_auto(n)?.paragraphs ?? const <String>[]).join('\n\n');
 
-  /// Metni paragraflara (boş satır) bölerek değiştirir.
-  NewsArticle withBody(String body) => NewsArticle(
-    kicker: kicker,
-    headline: headline,
-    deck: deck,
-    paragraphs: body
+  /// Metni paragraflara (boş satır) bölerek değiştirir. Elle değişen metinde
+  /// özet eskir (sunucu da siler).
+  NewsArticle withBody(String body) {
+    final ps = body
         .split(RegExp(r'\n\s*\n'))
         .map((p) => p.trim())
         .where((p) => p.isNotEmpty)
-        .toList(),
-    home: home,
-    away: away,
-    hs: hs,
-    as: as,
-  );
+        .toList();
+    final same = ps.join('\n\n') == paragraphs.join('\n\n');
+    return NewsArticle(
+      kicker: kicker,
+      headline: headline,
+      deck: deck,
+      paragraphs: ps,
+      home: home,
+      away: away,
+      hs: hs,
+      as: as,
+      summary: same ? summary : '',
+    );
+  }
 
   NewsArticle withDeck(String d) => NewsArticle(
     kicker: kicker,
@@ -132,6 +182,7 @@ class NewsArticle {
     away: away,
     hs: hs,
     as: as,
+    summary: summary,
   );
 
   NewsArticle withHeadline(String h) => NewsArticle(
@@ -143,6 +194,19 @@ class NewsArticle {
     away: away,
     hs: hs,
     as: as,
+    summary: summary,
+  );
+
+  NewsArticle withSummary(String s) => NewsArticle(
+    kicker: kicker,
+    headline: headline,
+    deck: deck,
+    paragraphs: paragraphs,
+    home: home,
+    away: away,
+    hs: hs,
+    as: as,
+    summary: s,
   );
 
   /// Kurallarla yazılan haber (sorumlunun manşeti uygulanmadan).
@@ -587,9 +651,9 @@ class NewsArticle {
       standing(am, away.name),
     ].where((s) => s.isNotEmpty).join(', ');
     if (st.isNotEmpty) paras.add('$st.');
-    String form(Map m) => [
-      for (final f in (m['form'] as List? ?? const [])) f.toString(),
-    ].join(' ');
+    String form(Map m) =>
+        [for (final f in (m['form'] as List? ?? const [])) f.toString()]
+            .join(' ');
     final hf = form(hm), af = form(am);
     if (hf.isNotEmpty || af.isNotEmpty) {
       paras.add(
