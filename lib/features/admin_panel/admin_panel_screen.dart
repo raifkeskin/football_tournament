@@ -28,6 +28,7 @@ import '../home/widgets/unassigned_referees_banner.dart';
 import 'bulk_assign_screen.dart';
 import 'match_desk_screen.dart';
 import '../home/widgets/unscheduled_matches_banner.dart';
+import '../home/widgets/provisional_players_banner.dart';
 import '../identity/ibraz_pending_screen.dart';
 import '../news/screens/week_awards_screen.dart';
 import '../news/week_awards.dart';
@@ -1327,6 +1328,11 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                                   key: ValueKey('us|${_scope!.leagueId}'),
                                   leagueId: _scope!.leagueId,
                                   onCount: (n) => _setAlert('schedule', n),
+                                ),
+                                ProvisionalPlayersBanner(
+                                  key: ValueKey('pp|${_scope!.leagueId}'),
+                                  leagueId: _scope!.leagueId,
+                                  onCount: (n) => _setAlert('provisional', n),
                                 ),
                               ],
                             ],

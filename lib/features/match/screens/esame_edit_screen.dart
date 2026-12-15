@@ -22,6 +22,8 @@ import '../../tournament/screens/formation_tab.dart';
 import '../models/match.dart';
 import '../utils/season_match_settings.dart';
 import '../widgets/esame_scan.dart';
+import '../services/provisional_players.dart';
+import 'provisional_players_screen.dart' show ProvisionalTag;
 import '../../../core/utils/string_utils.dart';
 import 'package:football_tournament/core/utils/db_error_text.dart';
 
@@ -115,6 +117,9 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
   /// Sezon kuralı: any / chip / chip_ibraz.
   String _idMode = 'any';
   Set<String> _verified = const {};
+
+  /// Maç günü kağıttan geçici eklenen oyuncular (kırmızı GEÇİCİ etiketi).
+  Set<String> _provisional = const {};
 
   /// Admin'in bu sezon kimlik istisnası verdiği oyuncular (yırtık kart vb.).
   Set<String> _exempt = const {};
@@ -373,13 +378,26 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
         );
         ex = {for (final x in (r as List? ?? const [])) '$x'};
       } catch (_) {}
+      final pv = await ProvisionalPlayers.idsFor(
+        widget.match.seasonId,
+        widget.teamId,
+      );
       if (mounted) {
         setState(() {
           _verified = v;
           _exempt = ex;
+          _provisional = pv;
         });
       }
     } catch (_) {}
+  }
+
+  /// Kurucu başkan / bölge sorumlusu (admin dahil): kağıtta olup kadroda
+  /// olmayanı geçici oyuncu olarak ekleyebilir. Takım sorumlusu ekleyemez.
+  bool get _canProvisional {
+    final s = AppSession.of(context).value;
+    final ids = s.panelLeagueIds;
+    return s.isAdmin || (ids != null && ids.contains(widget.match.leagueId));
   }
 
   /// Sezon onaylı kimlik istiyor ve oyuncunun kimliği onaylı değil.
@@ -717,6 +735,7 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
       teamId: widget.teamId,
       teamName: widget.teamName,
       players: _players,
+      canProvisional: _canProvisional,
     );
     if (picks == null || !mounted) return;
     // Kimlikle kadroya yeni eklenen oyuncular: liste yeniden okunur.
@@ -2004,7 +2023,11 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                color: p.id == _editingId ? _gold : Colors.white,
+                color: p.id == _editingId
+                    ? _gold
+                    : _provisional.contains(p.id)
+                    ? const Color(0xFFF87171)
+                    : Colors.white,
                 fontSize: 11.5,
                 fontWeight: FontWeight.w700,
               ),
@@ -2013,6 +2036,7 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
           if (isGk) _tag('KL', _gold),
           if (isCap) _tag('C', _green),
           if (_ageRules.hasMatchLimits && _isQuota(p)) _tag('KONT.', _gold),
+          if (_provisional.contains(p.id)) _tag('GEÇİCİ', const Color(0xFFF87171)),
         ],
       ),
     );
@@ -2263,6 +2287,8 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
                     ? _gold
                     : pen != null || noId
                     ? Colors.white38
+                    : _provisional.contains(p.id)
+                    ? const Color(0xFFF87171)
                     : Colors.white,
                 fontSize: 13,
                 fontWeight: FontWeight.w700,
@@ -2284,7 +2310,13 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
             _addButton('İstisna', _gold, () => _grantExempt(p)),
             const SizedBox(width: 4),
           ],
-          if (_exempt.contains(p.id) && AppSession.of(context).value.isAdmin)
+          if (_provisional.contains(p.id))
+            const Padding(
+              padding: EdgeInsets.only(right: 4),
+              child: ProvisionalTag(),
+            )
+          else if (_exempt.contains(p.id) &&
+              AppSession.of(context).value.isAdmin)
             _tag('İSTİSNA', _gold),
           if (noId)
             kIsWeb
