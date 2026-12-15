@@ -12,6 +12,7 @@ import '../../core/widgets/app_name_band.dart';
 import '../../core/widgets/picked_image.dart';
 import '../../core/widgets/web_safe_image.dart';
 import 'instagram_embed.dart';
+import '../../core/services/app_style.dart';
 
 /// Turnuva videoları ve maç röportajları: Instagram gönderisi / Reels
 /// bağlantısı (videos tablosu). Video Instagram'da kalır, uygulamada gömülü
@@ -371,7 +372,7 @@ class VideoTile extends StatelessWidget {
     const shadow = [Shadow(color: Colors.black, blurRadius: 4)];
     return Material(
       color: Colors.transparent,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: AppStyle.r(12),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -382,8 +383,8 @@ class VideoTile extends StatelessWidget {
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [
-                Color.lerp(c, const Color(0xFF0F172A), 0.45)!,
-                const Color(0xFF0F172A),
+                Color.lerp(c, AppStyle.c(0xFF0F172A), 0.45)!,
+                AppStyle.c(0xFF0F172A),
               ],
             ),
           ),
@@ -403,7 +404,7 @@ class VideoTile extends StatelessWidget {
                     gradient: const LinearGradient(
                       colors: [Color(0xFFF58529), Color(0xFFDD2A7B)],
                     ),
-                    borderRadius: BorderRadius.circular(5),
+                    borderRadius: AppStyle.r(5),
                   ),
                   child: const Icon(
                     Icons.camera_alt_rounded,
@@ -493,7 +494,7 @@ class VideoTile extends StatelessWidget {
     final c = item.kind.color;
     return Material(
       color: Colors.transparent,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: AppStyle.r(12),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
@@ -504,8 +505,8 @@ class VideoTile extends StatelessWidget {
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [
-                Color.lerp(c, const Color(0xFF0F172A), 0.45)!,
-                const Color(0xFF0F172A),
+                Color.lerp(c, AppStyle.c(0xFF0F172A), 0.45)!,
+                AppStyle.c(0xFF0F172A),
               ],
             ),
           ),
@@ -519,9 +520,9 @@ class VideoTile extends StatelessWidget {
                   item.logoUrl.isNotEmpty)
                 Positioned.fill(
                   child: Container(
-                    decoration: const BoxDecoration(
+                    decoration: BoxDecoration(
                       gradient: RadialGradient(
-                        colors: [Color(0xFF1E3A8A), Color(0xFF0B1220)],
+                        colors: [Color(0xFF1E3A8A), AppStyle.c(0xFF0B1220)],
                         radius: 0.9,
                       ),
                     ),
@@ -563,7 +564,7 @@ class VideoTile extends StatelessWidget {
                     gradient: const LinearGradient(
                       colors: [Color(0xFFF58529), Color(0xFFDD2A7B)],
                     ),
-                    borderRadius: BorderRadius.circular(5),
+                    borderRadius: AppStyle.r(5),
                   ),
                   child: const Icon(
                     Icons.camera_alt_rounded,
@@ -781,8 +782,8 @@ Future<void> showVideoActions(
   final action = await showModalBottomSheet<String>(
     context: context,
     backgroundColor: const Color(0xFF16213A),
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: AppStyle.rad(20)),
     ),
     builder: (ctx) => SafeArea(
       child: Column(
@@ -1324,14 +1325,14 @@ class _AddVideoDialogState extends State<_AddVideoDialog> {
       children: [
         InkWell(
           onTap: _busy ? null : _pickCover,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: AppStyle.r(10),
           child: Container(
             width: 64,
             height: 80,
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
-              color: const Color(0xFF0B1220),
-              borderRadius: BorderRadius.circular(10),
+              color: AppStyle.c(0xFF0B1220),
+              borderRadius: AppStyle.r(10),
               border: Border.all(color: const Color(0xFF263248)),
               image: c == null
                   ? null
@@ -1399,14 +1400,14 @@ class _AddVideoDialogState extends State<_AddVideoDialog> {
     hintText: hint,
     hintStyle: const TextStyle(color: Colors.white38),
     filled: true,
-    fillColor: const Color(0xFF0B1220),
+    fillColor: AppStyle.c(0xFF0B1220),
     contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
     enabledBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: AppStyle.r(12),
       borderSide: const BorderSide(color: Color(0xFF263248)),
     ),
     focusedBorder: OutlineInputBorder(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: AppStyle.r(12),
       borderSide: BorderSide(color: kAdminAccent, width: 1.5),
     ),
   );
@@ -1575,21 +1576,21 @@ class _VideoTagPickerState extends State<VideoTagPicker> {
                     size: 20,
                   ),
                   filled: true,
-                  fillColor: const Color(0xFF0B1220),
+                  fillColor: AppStyle.c(0xFF0B1220),
                   contentPadding: const EdgeInsets.symmetric(
                     horizontal: 10,
                     vertical: 11,
                   ),
                   enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: AppStyle.r(12),
                     borderSide: const BorderSide(color: Color(0xFF263248)),
                   ),
                   disabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: AppStyle.r(12),
                     borderSide: const BorderSide(color: Color(0xFF263248)),
                   ),
                   focusedBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: AppStyle.r(12),
                     borderSide: BorderSide(color: kAdminAccent, width: 1.5),
                   ),
                 ),
@@ -1609,7 +1610,7 @@ class _VideoTagPickerState extends State<VideoTagPicker> {
                 ),
                 textStyle: const TextStyle(fontWeight: FontWeight.w800),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: AppStyle.r(12),
                 ),
               ),
             ),
@@ -1619,8 +1620,8 @@ class _VideoTagPickerState extends State<VideoTagPicker> {
           Container(
             margin: const EdgeInsets.only(top: 6),
             decoration: BoxDecoration(
-              color: const Color(0xFF0B1220),
-              borderRadius: BorderRadius.circular(12),
+              color: AppStyle.c(0xFF0B1220),
+              borderRadius: AppStyle.r(12),
               border: Border.all(color: const Color(0xFF263248)),
             ),
             child: hits.isEmpty
@@ -1663,7 +1664,7 @@ class _TagAvatar extends StatelessWidget {
               width: size,
               height: size,
               child: ColoredBox(
-                color: const Color(0xFF334155),
+                color: AppStyle.c(0xFF334155),
                 child: Icon(
                   Icons.person_rounded,
                   size: size * 0.7,
@@ -1802,9 +1803,9 @@ class _TagListDialogState extends State<_TagListDialog> {
                   size: 20,
                 ),
                 filled: true,
-                fillColor: const Color(0xFF0B1220),
+                fillColor: AppStyle.c(0xFF0B1220),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: AppStyle.r(12),
                   borderSide: BorderSide.none,
                 ),
               ),
@@ -1909,23 +1910,23 @@ class VideoTagsRow extends StatelessWidget {
         for (final t in tags)
           InkWell(
             onTap: () => onTap(t),
-            borderRadius: BorderRadius.circular(20),
+            borderRadius: AppStyle.r(20),
             child: Container(
               padding: const EdgeInsets.fromLTRB(4, 4, 10, 4),
               decoration: BoxDecoration(
-                color: const Color(0xFF1E293B),
-                borderRadius: BorderRadius.circular(20),
+                color: AppStyle.c(0xFF1E293B),
+                borderRadius: AppStyle.r(20),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   ClipOval(
                     child: t.photo.isEmpty
-                        ? const SizedBox(
+                        ? SizedBox(
                             width: 22,
                             height: 22,
                             child: ColoredBox(
-                              color: Color(0xFF334155),
+                              color: AppStyle.c(0xFF334155),
                               child: Icon(
                                 Icons.person_rounded,
                                 size: 16,

@@ -10,8 +10,9 @@ import '../models/match.dart';
 import 'match_weather.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/services/app_accent.dart';
+import '../../../core/services/app_style.dart';
 
-const _card = Color(0xFF1E293B);
+Color get _card => AppStyle.c(0xFF1E293B);
 const _muted = Color(0xFF94A3B8);
 Color get _accent => AppAccent.light;
 
@@ -171,7 +172,7 @@ class _MatchInfoTabState extends State<MatchInfoTab>
                                 horizontal: 12,
                               ),
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
+                                borderRadius: AppStyle.r(10),
                               ),
                               textStyle: const TextStyle(
                                 fontSize: 12,
@@ -346,13 +347,13 @@ class _RefereesBoxState extends State<_RefereesBox> {
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const CircleAvatar(
+                CircleAvatar(
                   radius: 16,
                   backgroundColor: Color(0xFFFACC15),
                   child: Icon(
                     Icons.sports_rounded,
                     size: 17,
-                    color: Color(0xFF0F172A),
+                    color: AppStyle.c(0xFF0F172A),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -398,7 +399,7 @@ class _Box extends StatelessWidget {
     padding: padding,
     decoration: BoxDecoration(
       color: _card,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: AppStyle.r(16),
       border: Border.all(color: Colors.white.withValues(alpha: 0.06)),
     ),
     child: child,
@@ -426,7 +427,7 @@ class _IconRow extends StatelessWidget {
         height: 40,
         decoration: BoxDecoration(
           color: const Color(0x2410B981),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: AppStyle.r(12),
         ),
         child: Icon(icon, size: 20, color: _accent),
       ),
@@ -548,8 +549,8 @@ class _WeatherTile extends StatelessWidget {
     child: Container(
       padding: const EdgeInsets.symmetric(vertical: 8),
       decoration: BoxDecoration(
-        color: const Color(0xFF0F172A),
-        borderRadius: BorderRadius.circular(10),
+        color: AppStyle.c(0xFF0F172A),
+        borderRadius: AppStyle.r(10),
       ),
       child: Column(
         children: [

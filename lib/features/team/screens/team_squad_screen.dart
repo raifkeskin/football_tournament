@@ -79,6 +79,7 @@ import '../../../core/utils/reveal_search.dart';
 import '../../../core/services/app_accent.dart';
 
 import 'package:football_tournament/core/utils/db_error_text.dart';
+import '../../../core/services/app_style.dart';
 
 class TeamSquadScreen extends StatefulWidget {
   final String teamId;
@@ -538,7 +539,7 @@ Future<void> showSquadBulkUploadDialog({
                                 ),
                                 decoration: BoxDecoration(
                                   color: color.withValues(alpha: 0.14),
-                                  borderRadius: BorderRadius.circular(20),
+                                  borderRadius: AppStyle.r(20),
                                   border: Border.all(
                                     color: color.withValues(alpha: 0.4),
                                   ),
@@ -786,7 +787,7 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
       decoration: BoxDecoration(
         color: tone.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AppStyle.r(14),
         border: Border.all(color: tone.withValues(alpha: 0.35)),
       ),
       child: Text.rich(
@@ -987,7 +988,7 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                 padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
                 decoration: BoxDecoration(
                   color: _squadCard.withValues(alpha: 0.94),
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: AppStyle.r(16),
                   border: Border.all(
                     color: Colors.white.withValues(alpha: 0.08),
                   ),
@@ -1042,7 +1043,7 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: AppStyle.r(6),
       ),
       child: Text(
         quota ? 'K' : 'KURAL DIŞI',
@@ -1602,8 +1603,8 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
       margin: const EdgeInsets.only(top: 12),
       padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
       decoration: BoxDecoration(
-        color: const Color(0xFF1E293B),
-        borderRadius: BorderRadius.circular(14),
+        color: AppStyle.c(0xFF1E293B),
+        borderRadius: AppStyle.r(14),
         border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
       ),
       child: Row(
@@ -1621,7 +1622,7 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
               backgroundColor: kAdminAccent,
               foregroundColor: kAdminOnAccent,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: AppStyle.r(10),
               ),
             ),
             onPressed: _assigningJerseys
@@ -2274,7 +2275,7 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                 ],
               ),
         child: Scaffold(
-          backgroundColor: const Color(0xFF0F172A),
+          backgroundColor: AppStyle.c(0xFF0F172A),
           extendBodyBehindAppBar: true,
           body: Stack(
             children: [
@@ -2643,12 +2644,12 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                             setState(() => _rosterSearchOpen = true);
                             revealSearchField(_rosterSearchFocus);
                           },
-                          child: const SizedBox(
+                          child: SizedBox(
                             width: 52,
                             height: 52,
                             child: Icon(
                               Icons.search_rounded,
-                              color: Color(0xFF0F172A),
+                              color: AppStyle.c(0xFF0F172A),
                               size: 26,
                             ),
                           ),
@@ -2679,7 +2680,7 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
       color: Colors.transparent,
       elevation: 8,
       shadowColor: Colors.black,
-      borderRadius: BorderRadius.circular(24),
+      borderRadius: AppStyle.r(24),
       child: SizedBox(
         height: 48,
         child: TextField(
@@ -2709,13 +2710,13 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
               onPressed: _closeRosterSearch,
             ),
             filled: true,
-            fillColor: const Color(0xFF1E293B),
+            fillColor: AppStyle.c(0xFF1E293B),
             enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(24),
+              borderRadius: AppStyle.r(24),
               borderSide: BorderSide(color: _squadAccent),
             ),
             focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(24),
+              borderRadius: AppStyle.r(24),
               borderSide: BorderSide(color: _squadAccent),
             ),
           ),
@@ -2843,7 +2844,7 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                                   horizontal: 10,
                                 ),
                                 shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(10),
+                                  borderRadius: AppStyle.r(10),
                                 ),
                                 textStyle: const TextStyle(
                                   fontSize: 12.5,
@@ -3169,12 +3170,12 @@ class _IdScanChip extends StatelessWidget {
       message: 'Kimliğini okut',
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(9),
+        borderRadius: AppStyle.r(9),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 5),
           decoration: BoxDecoration(
             color: kVerifiedBlue.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(9),
+            borderRadius: AppStyle.r(9),
             border: Border.all(color: kVerifiedBlue.withValues(alpha: 0.5)),
           ),
           child: const Row(
@@ -3217,14 +3218,14 @@ class _SmallActionButton extends StatelessWidget {
       message: tooltip,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: AppStyle.r(8),
         child: Container(
           width: 32,
           height: 32,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: color.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: AppStyle.r(8),
           ),
           child: Icon(icon, size: 17, color: color),
         ),
@@ -4218,11 +4219,11 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
                 height: h,
                 clipBehavior: Clip.antiAlias,
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(22),
-                  gradient: const LinearGradient(
+                  borderRadius: AppStyle.r(22),
+                  gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [Color(0xFF0F172A), Color(0xFF064E3B)],
+                    colors: [AppStyle.c(0xFF0F172A), Color(0xFF064E3B)],
                   ),
                   border: Border.all(
                     color: Colors.white.withValues(alpha: 0.12),
@@ -4247,7 +4248,7 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
                     color: kAdminAccent,
                     shape: BoxShape.circle,
                     border: Border.all(
-                      color: const Color(0xFF1E293B),
+                      color: AppStyle.c(0xFF1E293B),
                       width: 3,
                     ),
                   ),
@@ -4569,7 +4570,7 @@ class _PlayerPickerSheetState extends State<_PlayerPickerSheet> {
                     height: 42,
                     decoration: BoxDecoration(
                       color: cs.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: AppStyle.r(14),
                       border: Border.all(
                         color: cs.primary.withValues(alpha: 0.35),
                       ),
@@ -4639,7 +4640,7 @@ class _PlayerPickerSheetState extends State<_PlayerPickerSheet> {
                             vertical: 4,
                           ),
                           leading: ClipRRect(
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: AppStyle.r(10),
                             child: Container(
                               width: 40,
                               height: 40,
@@ -4893,8 +4894,8 @@ class _FootballerLicenseScreenState extends State<FootballerLicenseScreen> {
       ),
       showDragHandle: true,
       clipBehavior: Clip.antiAlias,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: AppStyle.rad(24)),
       ),
       builder: (context) => SafeArea(
         child: StatefulBuilder(
@@ -5379,7 +5380,7 @@ class _FootballerLicenseScreenState extends State<FootballerLicenseScreen> {
     return BandBackPage(
       subtitle: 'Lisans Yönetimi',
       child: Scaffold(
-        backgroundColor: const Color(0xFF0F172A),
+        backgroundColor: AppStyle.c(0xFF0F172A),
         // Sağ altta: arama (kapalıyken), toplu yükleme (yalnız admin) ve
         // futbolcu ekleme (bölge sorumlusu ve üstü).
         floatingActionButton: Column(
@@ -5461,13 +5462,13 @@ class _FootballerLicenseScreenState extends State<FootballerLicenseScreen> {
                             filled: true,
                             fillColor: Colors.black.withValues(alpha: 0.3),
                             enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: AppStyle.r(14),
                               borderSide: BorderSide(
                                 color: Colors.white.withValues(alpha: 0.1),
                               ),
                             ),
                             focusedBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
+                              borderRadius: AppStyle.r(14),
                               borderSide: BorderSide(color: accent),
                             ),
                           ),
@@ -5551,7 +5552,7 @@ class _FootballerLicenseScreenState extends State<FootballerLicenseScreen> {
                           ),
                           decoration: BoxDecoration(
                             color: const Color(0xFF22304A),
-                            borderRadius: BorderRadius.circular(999),
+                            borderRadius: AppStyle.r(999),
                           ),
                           child: const Text(
                             'Boşta',
@@ -5601,7 +5602,7 @@ class _FootballerLicenseScreenState extends State<FootballerLicenseScreen> {
 
 Color get _squadAccent => kAdminAccent;
 const _squadMuted = Color(0xFF94A3B8);
-const _squadCard = Color(0xFF1E293B);
+Color get _squadCard => AppStyle.c(0xFF1E293B);
 
 const _unknownPosition = 'Mevkisi belirtilmemiş';
 
@@ -5699,7 +5700,7 @@ class _SquadSection extends StatelessWidget {
         children: [
           InkWell(
             onTap: onToggle,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: AppStyle.r(8),
             child: Padding(
               padding: EdgeInsets.fromLTRB(
                 4,
@@ -5828,8 +5829,8 @@ class _SquadSummaryCard extends StatelessWidget {
       constraints: const BoxConstraints(minWidth: 52),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
       decoration: BoxDecoration(
-        color: const Color(0xFF0F172A).withValues(alpha: 0.45),
-        borderRadius: BorderRadius.circular(12),
+        color: AppStyle.c(0xFF0F172A).withValues(alpha: 0.45),
+        borderRadius: AppStyle.r(12),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -5902,16 +5903,16 @@ class _SquadSummaryCard extends StatelessWidget {
     // Takım renkli üst bant: soldan takımın ana rengi koyu zemine geçer
     // (maç detayı başlığıyla aynı dil); altta iki renkli ince şerit.
     return ClipRRect(
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: AppStyle.r(20),
       child: Container(
         decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              Color.lerp(primary, const Color(0xFF0F172A), 0.35)!,
+              Color.lerp(primary, AppStyle.c(0xFF0F172A), 0.35)!,
               palette.background,
-              const Color(0xFF0F172A),
+              AppStyle.c(0xFF0F172A),
             ],
             stops: const [0, 0.5, 1],
           ),
@@ -6036,7 +6037,7 @@ class _SquadSummaryCard extends StatelessWidget {
             if (adoption != null || verified != null)
               Container(
                 decoration: BoxDecoration(
-                  color: const Color(0xFF0F172A).withValues(alpha: 0.38),
+                  color: AppStyle.c(0xFF0F172A).withValues(alpha: 0.38),
                   border: Border(
                     top: BorderSide(
                       color: Colors.white.withValues(alpha: 0.08),
@@ -6091,7 +6092,7 @@ class _SquadSummaryCard extends StatelessWidget {
                 ),
               ),
             Material(
-              color: const Color(0xFF0F172A).withValues(alpha: 0.55),
+              color: AppStyle.c(0xFF0F172A).withValues(alpha: 0.55),
               child: InkWell(
                 onTap: onPickTournament,
                 child: Container(
@@ -6203,11 +6204,11 @@ class _TeamActionsButton extends StatelessWidget {
         Rect.fromPoints(topLeft, bottomRight),
         Offset.zero & overlay.size,
       ),
-      color: const Color(0xFF1E293B),
+      color: AppStyle.c(0xFF1E293B),
       elevation: 10,
       constraints: const BoxConstraints(minWidth: 236, maxWidth: 280),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AppStyle.r(14),
         side: BorderSide(color: Colors.white.withValues(alpha: 0.10)),
       ),
       items: [
@@ -6543,7 +6544,7 @@ class _SeasonPlayerPickerState extends State<_SeasonPlayerPicker> {
                   height: 38,
                   decoration: BoxDecoration(
                     color: kAdminAccent.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: AppStyle.r(12),
                   ),
                   child: Icon(
                     Icons.person_search_rounded,
@@ -6608,17 +6609,17 @@ class _SeasonPlayerPickerState extends State<_SeasonPlayerPicker> {
                 fillColor: Colors.black.withValues(alpha: 0.3),
                 contentPadding: const EdgeInsets.symmetric(vertical: 14),
                 enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: AppStyle.r(14),
                   borderSide: BorderSide(
                     color: Colors.white.withValues(alpha: 0.12),
                   ),
                 ),
                 focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: AppStyle.r(14),
                   borderSide: BorderSide(color: kAdminAccent),
                 ),
                 disabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: AppStyle.r(14),
                   borderSide: BorderSide(
                     color: Colors.white.withValues(alpha: 0.06),
                   ),
@@ -6667,7 +6668,7 @@ class _SeasonPlayerPickerState extends State<_SeasonPlayerPicker> {
                   disabledBackgroundColor: Colors.white.withValues(alpha: 0.08),
                   disabledForegroundColor: Colors.white38,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: AppStyle.r(12),
                   ),
                 ),
                 onPressed: _busy || _selected.isEmpty ? null : _addSelected,
@@ -6756,7 +6757,7 @@ class _SeasonPlayerPickerState extends State<_SeasonPlayerPicker> {
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
           color: Colors.white.withValues(alpha: 0.08),
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: AppStyle.r(20),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -6811,7 +6812,7 @@ class _SeasonPlayerPickerState extends State<_SeasonPlayerPicker> {
         color: Colors.transparent,
         child: InkWell(
           onTap: locked || _busy ? null : () => _toggle(p),
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: AppStyle.r(14),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 150),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -6819,7 +6820,7 @@ class _SeasonPlayerPickerState extends State<_SeasonPlayerPicker> {
               color: checked
                   ? kAdminAccent.withValues(alpha: 0.12)
                   : Colors.black.withValues(alpha: 0.25),
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: AppStyle.r(14),
               border: Border.all(
                 color: checked
                     ? kAdminAccent.withValues(alpha: 0.7)
@@ -6934,7 +6935,7 @@ class _FreeTag extends StatelessWidget {
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
     decoration: BoxDecoration(
       color: const Color(0xFF22304A),
-      borderRadius: BorderRadius.circular(999),
+      borderRadius: AppStyle.r(999),
     ),
     child: const Text(
       'Boşta',
@@ -7013,7 +7014,7 @@ class _BandSeason extends StatelessWidget {
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: AppStyle.r(10),
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),

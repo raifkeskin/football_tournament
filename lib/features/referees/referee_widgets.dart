@@ -7,6 +7,7 @@ import '../match/models/match.dart';
 import '../match/screens/match_details_screen.dart';
 import 'referee_service.dart';
 import '../../core/utils/string_utils.dart';
+import '../../core/widgets/style_kit.dart';
 
 const kRefYellow = Color(0xFFFACC15);
 const kRefMuted = Color(0xFF94A3B8);
@@ -26,14 +27,14 @@ Future<void> openRefereeMatch(BuildContext context, String matchId) async {
     await nav.push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 'MatchDetailsScreen'),
-        builder: (_) => MatchDetailsScreen(
+        builder: (_) => StyleScope(child: MatchDetailsScreen(
           match: MatchModel.fromMap(
             Map<String, dynamic>.from(row)
               ..['pitch_name'] = (row['pitches'] as Map?)?['name'],
             matchId,
           ),
           isAdmin: isAdmin,
-        ),
+        )),
       ),
     );
   } catch (e) {

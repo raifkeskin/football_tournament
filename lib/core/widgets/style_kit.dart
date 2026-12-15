@@ -21,8 +21,14 @@ class StyleScope extends StatelessWidget {
   /// Filigran gösterilsin mi (turnuvaya bağlı olmayan ekranlarda kapalı).
   final bool watermark;
 
+  /// İçte ikinci bir StyleScope zemin ve filigranı tekrarlamasın (sekme
+  /// içindeki ekran, itilen sayfada da sarılıdır).
+  static bool _inside(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_StyleScopeMark>() != null;
+
   @override
   Widget build(BuildContext context) {
+    if (_inside(context)) return child;
     return ValueListenableBuilder<StyleFamily>(
       valueListenable: AppStyle.family,
       builder: (context, family, _) {
@@ -50,6 +56,22 @@ class StyleScope extends StatelessWidget {
             canvasColor: t.surfaceSolid,
             cardColor: t.surfaceSolid,
             dividerColor: t.line,
+            cardTheme: base.cardTheme.copyWith(
+              color: t.surfaceSolid,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(t.radius),
+              ),
+            ),
+            dialogTheme: base.dialogTheme.copyWith(
+              backgroundColor: t.surfaceSolid,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(t.radius),
+              ),
+            ),
+            bottomSheetTheme: base.bottomSheetTheme.copyWith(
+              backgroundColor: t.surfaceSolid,
+              modalBackgroundColor: t.surfaceSolid,
+            ),
             textTheme: tt.copyWith(
               headlineLarge: head(tt.headlineLarge),
               headlineMedium: head(tt.headlineMedium),
@@ -58,17 +80,26 @@ class StyleScope extends StatelessWidget {
               titleMedium: head(tt.titleMedium),
             ),
           ),
-          child: ColoredBox(
-            color: t.bg,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [if (watermark) const StyleWatermark(), child],
+          child: _StyleScopeMark(
+            child: ColoredBox(
+              color: t.bg,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [if (watermark) const StyleWatermark(), child],
+              ),
             ),
           ),
         );
       },
     );
   }
+}
+
+class _StyleScopeMark extends InheritedWidget {
+  const _StyleScopeMark({required super.child});
+
+  @override
+  bool updateShouldNotify(_StyleScopeMark old) => false;
 }
 
 /// Bandın altında, sayfanın ortasında soluk turnuva logosu (%14). Dokunuş

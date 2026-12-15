@@ -29,8 +29,10 @@ import '../consent/consent_service.dart';
 import '../services/player_profile_service.dart';
 import '../widgets/player_card.dart';
 import 'edit_my_profile_screen.dart';
+import '../../../core/services/app_style.dart';
+import '../../../core/widgets/style_kit.dart';
 
-const _surface = Color(0xFF1E293B);
+Color get _surface => AppStyle.c(0xFF1E293B);
 const _months = [
   'Ocak',
   'Şubat',
@@ -57,7 +59,7 @@ String _dateTime(DateTime? d) {
 
 BoxDecoration _card({Color? border}) => BoxDecoration(
   color: _surface.withValues(alpha: 0.92),
-  borderRadius: BorderRadius.circular(20),
+  borderRadius: AppStyle.r(20),
   border: Border.all(color: border ?? Colors.white.withValues(alpha: 0.08)),
 );
 
@@ -336,8 +338,8 @@ class _MyProfileViewState extends State<MyProfileView> {
     final choice = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: _surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: AppStyle.rad(20)),
       ),
       builder: (ctx) => SafeArea(
         child: Padding(
@@ -506,7 +508,7 @@ class _MyProfileViewState extends State<MyProfileView> {
                 side: BorderSide(color: kAdminDanger.withValues(alpha: 0.6)),
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: AppStyle.r(12),
                 ),
               ),
               icon: const Icon(Icons.logout_rounded, size: 18),
@@ -550,7 +552,7 @@ class _MyProfileViewState extends State<MyProfileView> {
       height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: parseHexColor(color) ?? const Color(0xFF334155),
+        color: parseHexColor(color) ?? AppStyle.c(0xFF334155),
       ),
       child: Icon(
         Icons.shield_outlined,
@@ -625,7 +627,7 @@ class _MyProfileViewState extends State<MyProfileView> {
                             child: ClipOval(
                               child: photo.isEmpty
                                   ? Container(
-                                      color: const Color(0xFF334155),
+                                      color: AppStyle.c(0xFF334155),
                                       child: const Icon(
                                         Icons.person_rounded,
                                         color: Colors.white54,
@@ -734,7 +736,7 @@ class _MyProfileViewState extends State<MyProfileView> {
                                 ),
                                 decoration: BoxDecoration(
                                   color: kAdminAccent.withValues(alpha: 0.15),
-                                  borderRadius: BorderRadius.circular(20),
+                                  borderRadius: AppStyle.r(20),
                                   border: Border.all(
                                     color: kAdminAccent.withValues(alpha: 0.4),
                                   ),
@@ -807,7 +809,7 @@ class _MyProfileViewState extends State<MyProfileView> {
                   backgroundColor: kAdminAccent,
                   foregroundColor: kAdminOnAccent,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: AppStyle.r(14),
                   ),
                 ),
                 onPressed: () => showPlayerCard(
@@ -828,9 +830,9 @@ class _MyProfileViewState extends State<MyProfileView> {
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
               child: Material(
                 color: kAdminAmber.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: AppStyle.r(12),
                 child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: AppStyle.r(12),
                   onTap: _openConsents,
                   child: const Padding(
                     padding: EdgeInsets.fromLTRB(12, 10, 10, 10),
@@ -966,8 +968,8 @@ class _MyProfileViewState extends State<MyProfileView> {
     if (years.length < 2 || y == null) return null;
     return PopupMenuButton<int>(
       tooltip: 'Sezon seç',
-      color: const Color(0xFF1E293B),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      color: AppStyle.c(0xFF1E293B),
+      shape: RoundedRectangleBorder(borderRadius: AppStyle.r(12)),
       onSelected: (v) => setState(() {
         _year = v;
         _allTeams = false;
@@ -990,7 +992,7 @@ class _MyProfileViewState extends State<MyProfileView> {
         padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
         decoration: BoxDecoration(
           color: Colors.black.withValues(alpha: 0.2),
-          borderRadius: BorderRadius.circular(9),
+          borderRadius: AppStyle.r(9),
           border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
         ),
         child: Row(
@@ -1022,13 +1024,13 @@ class _MyProfileViewState extends State<MyProfileView> {
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute<void>(
           settings: const RouteSettings(name: 'TeamSquadScreen'),
-          builder: (_) => TeamSquadScreen(
+          builder: (_) => StyleScope(child: TeamSquadScreen(
             teamId: t.teamId,
             tournamentId: t.seasonId,
             teamName: t.teamName,
             teamLogoUrl: t.logoUrl ?? '',
             initialFirstColor: t.color,
-          ),
+          )),
         ),
       ),
       child: Container(
@@ -1152,10 +1154,10 @@ class _MyProfileViewState extends State<MyProfileView> {
                     child: ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: kVerifiedBlue,
-                        foregroundColor: const Color(0xFF0B1220),
+                        foregroundColor: AppStyle.c(0xFF0B1220),
                         elevation: 0,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: AppStyle.r(12),
                         ),
                       ),
                       onPressed: () => IdentityVerifyScreen.open(context),
@@ -1197,7 +1199,7 @@ class _MyProfileViewState extends State<MyProfileView> {
           side: BorderSide(color: color.withValues(alpha: 0.4)),
           padding: const EdgeInsets.symmetric(horizontal: 6),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: AppStyle.r(12),
           ),
         ),
         onPressed: onTap,
@@ -1268,7 +1270,7 @@ class _MyProfileViewState extends State<MyProfileView> {
                 foregroundColor: kAdminDanger,
                 side: BorderSide(color: kAdminDanger.withValues(alpha: 0.55)),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: AppStyle.r(12),
                 ),
               ),
               onPressed: () => _withdraw(r),
@@ -1365,7 +1367,7 @@ class _MyProfileViewState extends State<MyProfileView> {
       padding: const EdgeInsets.fromLTRB(3, 2, 8, 2),
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: 0.25),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: AppStyle.r(20),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1393,9 +1395,9 @@ class _MyProfileViewState extends State<MyProfileView> {
     Widget seg(String label, bool sel, VoidCallback onTap) => Expanded(
       child: Material(
         color: sel ? kAdminAccent : Colors.transparent,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: AppStyle.r(10),
         child: InkWell(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: AppStyle.r(10),
           onTap: onTap,
           child: SizedBox(
             height: 40,
@@ -1417,7 +1419,7 @@ class _MyProfileViewState extends State<MyProfileView> {
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: _surface,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: AppStyle.r(14),
       ),
       child: Row(
         children: [
@@ -1441,7 +1443,7 @@ class _MyProfileViewState extends State<MyProfileView> {
     Navigator.of(context).push(
       MaterialPageRoute(
         settings: const RouteSettings(name: 'MatchDetailsScreen'),
-        builder: (_) => MatchDetailsScreen(match: m),
+        builder: (_) => StyleScope(child: MatchDetailsScreen(match: m)),
       ),
     );
   }
@@ -1495,7 +1497,7 @@ class _MyProfileViewState extends State<MyProfileView> {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: AppStyle.r(20),
         onTap: () => _openMatch(m.match),
         child: Container(
           padding: const EdgeInsets.all(16),
@@ -1638,7 +1640,7 @@ class _MyProfileViewState extends State<MyProfileView> {
           color: live
               ? kAdminDanger.withValues(alpha: 0.22)
               : const Color(0xFF064E3B),
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: AppStyle.r(8),
           border: Border.all(color: color.withValues(alpha: 0.35)),
         ),
         child: Text(
@@ -1675,12 +1677,12 @@ class _MyProfileViewState extends State<MyProfileView> {
           child: Material(
             color: Colors.transparent,
             child: InkWell(
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: AppStyle.r(18),
               onTap: () => _openMatch(m.match),
               child: Container(
                 padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
                 decoration: _card().copyWith(
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: AppStyle.r(18),
                 ),
                 child: Column(
                   children: [
@@ -1758,9 +1760,9 @@ class _MyProfileViewState extends State<MyProfileView> {
   Widget _historyButton(List<ProfileChangeRequest> items) {
     return Material(
       color: _surface.withValues(alpha: 0.92),
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: AppStyle.r(16),
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: AppStyle.r(16),
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute(
             settings: const RouteSettings(name: 'RequestHistoryScreen'),
@@ -1858,7 +1860,7 @@ Widget _chip(String text, Color color) {
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
     decoration: BoxDecoration(
       color: color.withValues(alpha: 0.15),
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: AppStyle.r(20),
     ),
     child: Text(
       text,
@@ -1898,7 +1900,7 @@ class ProfileChangeDiff extends StatelessWidget {
         child: ClipOval(
           child: (url ?? '').isEmpty
               ? Container(
-                  color: const Color(0xFF334155),
+                  color: AppStyle.c(0xFF334155),
                   child: const Icon(
                     Icons.person_rounded,
                     color: Colors.white54,
@@ -1968,7 +1970,7 @@ class ProfileChangeDiff extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: 0.2),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppStyle.r(12),
       ),
       child: Column(
         children: [
@@ -2083,9 +2085,9 @@ class _UnmatchedView extends StatelessWidget {
           decoration: _card(),
           child: Column(
             children: [
-              const CircleAvatar(
+              CircleAvatar(
                 radius: 42,
-                backgroundColor: Color(0xFF334155),
+                backgroundColor: AppStyle.c(0xFF334155),
                 child: Icon(
                   Icons.person_rounded,
                   color: Colors.white54,
@@ -2158,7 +2160,7 @@ class _UnmatchedView extends StatelessWidget {
               foregroundColor: kAdminAccent,
               side: BorderSide(color: kAdminAccent.withValues(alpha: 0.6)),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: AppStyle.r(14),
               ),
             ),
             onPressed: () => Navigator.of(context).push(

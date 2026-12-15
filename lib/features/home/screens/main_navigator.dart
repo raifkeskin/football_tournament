@@ -2397,7 +2397,7 @@ class _MenuDrawer extends StatelessWidget {
                       settings: const RouteSettings(
                         name: 'NotificationSettingsScreen',
                       ),
-                      builder: (_) => const NotificationSettingsScreen(),
+                      builder: (_) => StyleScope(child: const NotificationSettingsScreen()),
                     ),
                   ),
                 ),

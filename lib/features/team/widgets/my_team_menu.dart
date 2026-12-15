@@ -5,6 +5,7 @@ import '../../../core/services/app_session.dart';
 import '../../../core/services/app_settings.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../screens/team_squad_screen.dart';
+import '../../../core/widgets/style_kit.dart';
 
 /// Yan menüde takım sorumlusu için "TAKIMIM" başlığı ve seçili turnuvadaki
 /// takım(lar)ının ince düğmeleri; dokununca takım sayfası. Kapı
@@ -143,12 +144,12 @@ class _MyTeamMenuSectionState extends State<MyTeamMenuSection> {
           nav.push(
             MaterialPageRoute<void>(
               settings: const RouteSettings(name: 'TeamSquadScreen'),
-              builder: (_) => TeamSquadScreen(
+              builder: (_) => StyleScope(child: TeamSquadScreen(
                 teamId: t.teamId,
                 tournamentId: t.seasonId,
                 teamName: t.name,
                 teamLogoUrl: t.logo,
-              ),
+              )),
             ),
           );
         },

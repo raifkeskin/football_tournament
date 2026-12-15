@@ -5,6 +5,8 @@ import '../../../core/widgets/web_safe_image.dart';
 import '../../team/screens/team_squad_screen.dart';
 import '../screens/basket_match_screen.dart';
 import '../services/basketball_service.dart';
+import '../../../core/services/app_style.dart';
+import '../../../core/widgets/style_kit.dart';
 
 /// Basketbol maç başlığı (futbol maç detayıyla aynı dil): takım renkleri
 /// kenarlardan ortaya koyulaşır, silik parke çizgileri, alt köşeler yuvarlak.
@@ -60,8 +62,8 @@ class BasketMatchHero extends StatelessWidget {
     }
     return Container(
       clipBehavior: Clip.antiAlias,
-      decoration: const BoxDecoration(
-        borderRadius: BorderRadius.vertical(bottom: Radius.circular(26)),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.vertical(bottom: AppStyle.rad(26)),
         boxShadow: [
           BoxShadow(
             color: Colors.black54,
@@ -125,7 +127,7 @@ class BasketMatchHero extends StatelessWidget {
                             color: d.isLive
                                 ? const Color(0xFFDC2626)
                                 : Colors.black.withValues(alpha: 0.45),
-                            borderRadius: BorderRadius.circular(20),
+                            borderRadius: AppStyle.r(20),
                           ),
                           child: Text(
                             status,
@@ -201,12 +203,12 @@ class _Side extends StatelessWidget {
               Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   settings: const RouteSettings(name: 'TeamSquadScreen'),
-                  builder: (_) => TeamSquadScreen(
+                  builder: (_) => StyleScope(child: TeamSquadScreen(
                     teamId: t.id,
                     tournamentId: seasonId,
                     teamName: t.name,
                     teamLogoUrl: t.logoUrl,
-                  ),
+                  )),
                 ),
               );
             },
@@ -247,7 +249,7 @@ class _HeroPainter extends CustomPainter {
   final MatchSideColors sides;
 
   static const _stripe = 4.0;
-  static const _dark = Color(0xFF0F172A);
+  static Color get _dark => AppStyle.c(0xFF0F172A);
 
   @override
   void paint(Canvas canvas, Size size) {

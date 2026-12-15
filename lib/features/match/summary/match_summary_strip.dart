@@ -11,6 +11,7 @@ import '../moments/key_moment_widgets.dart';
 import '../models/match.dart';
 import '../services/match_highlight_service.dart';
 import '../../../core/widgets/dashed_border.dart';
+import '../../../core/services/app_style.dart';
 
 /// Maç Özeti şeridinin bir klibi (gol ya da onaylı önemli an).
 class MatchSummaryItem {
@@ -208,7 +209,7 @@ class _MatchSummaryStripState extends State<MatchSummaryStrip> {
               height: h,
               clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: AppStyle.r(12),
                 border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
@@ -287,7 +288,7 @@ class _MatchSummaryStripState extends State<MatchSummaryStrip> {
                           maxLines: 1,
                           style: TextStyle(
                             color: bandColor.computeLuminance() > 0.45
-                                ? const Color(0xFF0F172A)
+                                ? AppStyle.c(0xFF0F172A)
                                 : Colors.white,
                             fontSize: 9.5,
                             fontWeight: FontWeight.w900,
@@ -320,7 +321,7 @@ class _MatchSummaryStripState extends State<MatchSummaryStrip> {
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
                           color: Colors.black.withValues(alpha: 0.5),
-                          borderRadius: BorderRadius.circular(6),
+                          borderRadius: AppStyle.r(6),
                         ),
                         child: KeyMomentIcon(
                           icon: it.momentIcon,
@@ -387,8 +388,8 @@ class _MatchSummaryStripState extends State<MatchSummaryStrip> {
             height: h,
             clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
-              color: const Color(0xFF111A2E),
-              borderRadius: BorderRadius.circular(10),
+              color: AppStyle.c(0xFF111A2E),
+              borderRadius: AppStyle.r(10),
             ),
             child: Stack(
               children: [

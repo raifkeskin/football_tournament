@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/services/follows.dart';
 import '../../core/widgets/web_safe_image.dart';
+import '../../core/services/app_style.dart';
 
 /// Takip edilebilecek takım (ad, logo).
 typedef FollowTeam = ({String id, String name, String logo});
@@ -60,13 +61,13 @@ class FollowTeamsSheet {
                     for (final t in list)
                       ListTile(
                         leading: ClipRRect(
-                          borderRadius: BorderRadius.circular(17),
+                          borderRadius: AppStyle.r(17),
                           child: SizedBox(
                             width: 34,
                             height: 34,
                             child: t.logo.isEmpty
                                 ? Container(
-                                    color: const Color(0xFF1E293B),
+                                    color: AppStyle.c(0xFF1E293B),
                                     alignment: Alignment.center,
                                     child: Text(
                                       t.name.isEmpty

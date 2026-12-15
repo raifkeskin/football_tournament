@@ -15,6 +15,7 @@ import '../auth/signup_gate.dart';
 import '../auth/widgets/phone_input.dart';
 import '../team/screens/team_squad_screen.dart';
 import '../../core/services/share_log.dart';
+import '../../core/widgets/style_kit.dart';
 
 /// Takım daveti (2026-12-04): takım sorumlusu uygulamada olmayan bir kişiyi
 /// telefon numarasıyla kadrosuna davet eder; WhatsApp'ta hazır mesaj ve
@@ -103,14 +104,14 @@ class TeamInvites {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 'TeamSquadScreen'),
-        builder: (_) => TeamSquadScreen(
+        builder: (_) => StyleScope(child: TeamSquadScreen(
           teamId: row!['team_id'].toString(),
           tournamentId: row['season_id'].toString(),
           teamName: (team['name'] ?? '').toString(),
           teamLogoUrl: (team['logo_url'] ?? '').toString(),
           initialFirstColor: team['first_color']?.toString(),
           initialSecondColor: team['second_color']?.toString(),
-        ),
+        )),
       ),
     );
   }

@@ -26,6 +26,12 @@ enum StyleFamily {
     _ => klasik,
   };
 
+  /// Uygulamada kullanıma hazır mı (Renk Blok ve Açık: yakında).
+  bool get ready => this != blok && this != acik;
+
+  /// Hazır değilse Klasik.
+  StyleFamily get orKlasik => ready ? this : klasik;
+
   /// leagues.style_family değeri (Klasik: null).
   String? get dbValue => this == klasik ? null : name;
 
@@ -115,10 +121,10 @@ class StyleTokens {
 
   /// Kart gölgesi (Renk Blok: alt blok gölgesi; Açık: yumuşak gölge).
   List<BoxShadow> get cardShadow => switch (family) {
-    StyleFamily.blok => const [
+    StyleFamily.blok => [
       BoxShadow(color: Color(0x2E000000), offset: Offset(0, 5)),
     ],
-    StyleFamily.acik => const [
+    StyleFamily.acik => [
       BoxShadow(color: Color(0x0F111827), offset: Offset(0, 1), blurRadius: 2),
       BoxShadow(color: Color(0x0D111827), offset: Offset(0, 4), blurRadius: 14),
     ],
@@ -355,6 +361,41 @@ class AppStyle {
 
   static bool get isKlasik => family.value == StyleFamily.klasik;
 
+  /// Kullanıcı ekranlarındaki sabit (Klasik) koyu renkleri ailenin karşılığına
+  /// çevirir. Klasik'te rengi olduğu gibi döner. Yalnız koyu zeminli aileler
+  /// (Keskin, Gece) için anlamlıdır; paylaşım görsellerinde kullanılmaz.
+  static Color c(int klasik) {
+    final f = family.value;
+    if (f == StyleFamily.klasik) return Color(klasik);
+    final t = _t;
+    final alpha = (klasik >> 24) & 0xFF;
+    final Color base = switch (klasik | 0xFF000000) {
+      0xFF0F172A => t.bg,
+      0xFF0B1220 => Color.lerp(t.bg, Colors.black, 0.3)!,
+      0xFF111A2E => Color.lerp(t.bg, t.surfaceSolid, 0.4)!,
+      0xFF1E293B => t.surfaceSolid,
+      0xFF334155 => Color.lerp(t.surfaceSolid, Colors.white, 0.1)!,
+      _ => Color(klasik | 0xFF000000),
+    };
+    return alpha == 0xFF ? base : base.withAlpha(alpha);
+  }
+
+  /// Köşe: Klasik'te [r]; Keskin köşesiz, Gece en çok 3. 20 ve üstü (yuvarlak
+  /// rozet, kapsül, alt pencere) olduğu gibi kalır.
+  static double rv(double r) {
+    final f = family.value;
+    if (f == StyleFamily.klasik || r >= 20) return r;
+    return switch (f) {
+      StyleFamily.keskin => 0,
+      StyleFamily.gece => r < 3 ? r : 3,
+      _ => r,
+    };
+  }
+
+  static BorderRadius r(double r) => BorderRadius.circular(rv(r));
+
+  static Radius rad(double r) => Radius.circular(rv(r));
+
   /// Bandın altında soluk turnuva logosu gösterilsin mi.
   static bool get watermark {
     final th = ActiveTournament.theme.value;
@@ -383,7 +424,7 @@ class AppStyle {
     final th = ActiveTournament.theme.value;
     final f = AppAccent.standard.value || !AppAccent.enabled.value || th == null
         ? StyleFamily.klasik
-        : StyleFamily.parse(th.styleFamily);
+        : StyleFamily.parse(th.styleFamily).orKlasik;
     final next = StyleTokens.of(
       f,
       primary: th?.primary ?? const Color(0xFF064E3B),

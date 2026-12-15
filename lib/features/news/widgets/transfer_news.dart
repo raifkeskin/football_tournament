@@ -7,6 +7,8 @@ import '../../../core/widgets/team_crest.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../tournament/models/league_extras.dart';
 import '../news_article.dart';
+import '../../../core/services/app_style.dart';
+import '../../../core/widgets/style_kit.dart';
 
 // Transfer haberi (not 37): iki takımın renkleri, ortada futbolcunun dekupesi
 // (yoksa fotoğrafı, o da yoksa baş harfleri), armalar ve TRANSFER etiketi.
@@ -40,17 +42,17 @@ class TransferNewsVisual extends StatelessWidget {
   Widget build(BuildContext context) {
     final d = item.autoData ?? const {};
     final from = _Side.of(d['from']);
-    final to = _Side.of(d['to']) ?? const _Side('', '', Color(0xFF1E293B));
+    final to = _Side.of(d['to']) ?? _Side('', '', AppStyle.c(0xFF1E293B));
     final name = (d['name'] ?? '').toString();
     final cutout = (d['cutout'] ?? '').toString();
     final photo = (d['photo'] ?? '').toString();
-    final left = from?.color ?? const Color(0xFF334155);
+    final left = from?.color ?? AppStyle.c(0xFF334155);
     final bg = DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [left, left, const Color(0xFF0B1220), to.color, to.color],
+          colors: [left, left, AppStyle.c(0xFF0B1220), to.color, to.color],
           stops: const [0, 0.44, 0.5, 0.56, 1],
         ),
       ),
@@ -70,7 +72,7 @@ class TransferNewsVisual extends StatelessWidget {
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           border: Border.all(color: Colors.white, width: 3),
-          color: const Color(0xFF1E293B),
+          color: AppStyle.c(0xFF1E293B),
         ),
         clipBehavior: Clip.antiAlias,
         child: photo.isNotEmpty
@@ -108,7 +110,7 @@ class TransferNewsVisual extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(
               color: Colors.black.withValues(alpha: 0.35),
-              borderRadius: BorderRadius.circular(999),
+              borderRadius: AppStyle.r(999),
             ),
             child: const Text(
               'SERBEST',
@@ -170,7 +172,7 @@ class TransferNewsVisual extends StatelessWidget {
                   ),
                   decoration: BoxDecoration(
                     color: const Color(0xC0050810),
-                    borderRadius: BorderRadius.circular(999),
+                    borderRadius: AppStyle.r(999),
                     border: Border.all(color: Colors.white24),
                   ),
                   child: Row(
@@ -202,11 +204,11 @@ class TransferNewsVisual extends StatelessWidget {
               bottom: 0,
               child: Container(
                 padding: const EdgeInsets.fromLTRB(8, 18, 8, 8),
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [Color(0x000B1220), Color(0xF20B1220)],
+                    colors: [AppStyle.c(0x000B1220), AppStyle.c(0xF20B1220)],
                   ),
                 ),
                 child: Text(
@@ -235,7 +237,7 @@ Future<void> openTransferNews(BuildContext context, NewsItem item) =>
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 'TransferNewsScreen'),
-        builder: (_) => TransferNewsScreen(item: item),
+        builder: (_) => StyleScope(child: TransferNewsScreen(item: item)),
       ),
     );
 
@@ -258,7 +260,7 @@ class TransferNewsScreen extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
           ClipRRect(
-            borderRadius: BorderRadius.circular(18),
+            borderRadius: AppStyle.r(18),
             child: SizedBox(
               height: 300,
               child: TransferNewsVisual(item: item),

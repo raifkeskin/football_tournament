@@ -11,6 +11,8 @@ import '../player/widgets/player_card.dart';
 import '../team/screens/team_squad_screen.dart';
 import 'follow_teams_sheet.dart';
 import '../../core/services/app_accent.dart';
+import '../../core/services/app_style.dart';
+import '../../core/widgets/style_kit.dart';
 
 /// Takip Listem: yıldızlanan turnuvalar, takımlar ve futbolcular; yıldıza
 /// dokununca takip bırakılır. Kişinin kendi takımı "OTOMATİK" (bırakılamaz).
@@ -20,7 +22,7 @@ class FollowListScreen extends StatefulWidget {
   static Future<void> open(BuildContext context) => Navigator.of(context).push(
     MaterialPageRoute<void>(
       settings: const RouteSettings(name: 'FollowListScreen'),
-      builder: (_) => const FollowListScreen(),
+      builder: (_) => StyleScope(child: const FollowListScreen()),
     ),
   );
 
@@ -132,12 +134,12 @@ class _FollowListScreenState extends State<FollowListScreen> {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 'TeamSquadScreen'),
-        builder: (_) => TeamSquadScreen(
+        builder: (_) => StyleScope(child: TeamSquadScreen(
           teamId: t.id,
           tournamentId: seasonId!,
           teamName: t.name,
           teamLogoUrl: t.logo,
-        ),
+        )),
       ),
     );
   }
@@ -198,7 +200,7 @@ class _FollowListScreenState extends State<FollowListScreen> {
   Widget _avatar(_Item it, {bool round = true}) {
     final fallback = Container(
       alignment: Alignment.center,
-      color: const Color(0xFF1E293B),
+      color: AppStyle.c(0xFF1E293B),
       child: Text(
         it.name.isEmpty ? '?' : it.name.characters.first,
         style: const TextStyle(
@@ -264,7 +266,7 @@ class _FollowListScreenState extends State<FollowListScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(
                 color: _green,
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: AppStyle.r(10),
               ),
               child: const Text(
                 'OTOMATİK',

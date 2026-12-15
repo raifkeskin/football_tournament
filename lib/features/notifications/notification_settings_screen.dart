@@ -11,6 +11,8 @@ import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
 import '../../core/widgets/web_safe_image.dart';
 import '../follows/follow_list_screen.dart';
+import '../../core/services/app_style.dart';
+import '../../core/widgets/style_kit.dart';
 
 /// Bildirimler: "Telefonuma ne gelsin?" Uygulama içindeki Bildirimler
 /// listesine her şey düşer; burada yalnız telefona gelenler seçilir.
@@ -31,7 +33,7 @@ class NotificationSettingsScreen extends StatefulWidget {
   static Future<void> open(BuildContext context) => Navigator.of(context).push(
     MaterialPageRoute<void>(
       settings: const RouteSettings(name: 'NotificationSettingsScreen'),
-      builder: (_) => const NotificationSettingsScreen(),
+      builder: (_) => StyleScope(child: const NotificationSettingsScreen()),
     ),
   );
 
@@ -241,8 +243,8 @@ class _NotificationSettingsScreenState
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
       decoration: BoxDecoration(
-        color: const Color(0xFF1E293B),
-        borderRadius: BorderRadius.circular(14),
+        color: AppStyle.c(0xFF1E293B),
+        borderRadius: AppStyle.r(14),
         border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
       ),
       child: items.isEmpty
@@ -447,7 +449,7 @@ class _NotificationSettingsScreenState
                 height: 36,
                 decoration: BoxDecoration(
                   color: kAdminAccent.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(11),
+                  borderRadius: AppStyle.r(11),
                 ),
                 child: Icon(icon, color: kAdminAccent, size: 19),
               ),
@@ -549,7 +551,7 @@ class _LevelSegment extends StatelessWidget {
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: 0.3),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: AppStyle.r(10),
       ),
       child: Row(
         children: [
@@ -564,7 +566,7 @@ class _LevelSegment extends StatelessWidget {
                     color: value == i
                         ? (i == 0 ? const Color(0xFF3B4A63) : kAdminAccent)
                         : Colors.transparent,
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: AppStyle.r(8),
                   ),
                   alignment: Alignment.center,
                   child: FittedBox(

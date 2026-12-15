@@ -7,6 +7,7 @@ import '../../../core/widgets/web_safe_image.dart';
 import '../screens/basket_match_screen.dart';
 import '../screens/basket_player_screen.dart';
 import '../services/basketball_service.dart';
+import '../../../core/services/app_style.dart';
 
 /// Basketbol 5'li diziliş: yarım saha üzerinde ilk 5 (PG, SG, SF, PF, C),
 /// altında yedekler. Yönetici ilk 5'i mevki mevki seçer.
@@ -83,7 +84,7 @@ class _BasketLineupViewState extends State<BasketLineupView> {
                 children: [
                   Positioned.fill(
                     child: ClipRRect(
-                      borderRadius: BorderRadius.circular(16),
+                      borderRadius: AppStyle.r(16),
                       child: CustomPaint(painter: _CourtPainter()),
                     ),
                   ),
@@ -96,7 +97,7 @@ class _BasketLineupViewState extends State<BasketLineupView> {
                         ),
                         decoration: BoxDecoration(
                           color: Colors.black54,
-                          borderRadius: BorderRadius.circular(20),
+                          borderRadius: AppStyle.r(20),
                         ),
                         child: const Text(
                           'İlk 5 girilmedi',
@@ -188,9 +189,9 @@ class _BasketLineupViewState extends State<BasketLineupView> {
     final result = await showModalBottomSheet<Map<String, String?>>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: const Color(0xFF0F172A),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      backgroundColor: AppStyle.c(0xFF0F172A),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: AppStyle.rad(20)),
       ),
       builder: (c) => _StartersEditor(players: players, initial: current),
     );
@@ -333,8 +334,8 @@ class _Marker extends StatelessWidget {
                       vertical: 1,
                     ),
                     decoration: BoxDecoration(
-                      color: const Color(0xFF0F172A),
-                      borderRadius: BorderRadius.circular(8),
+                      color: AppStyle.c(0xFF0F172A),
+                      borderRadius: AppStyle.r(8),
                       border: Border.all(color: Colors.white38),
                     ),
                     child: Text(
@@ -571,8 +572,8 @@ class _StartersEditorState extends State<_StartersEditor> {
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
-        color: const Color(0xFF1E293B),
-        borderRadius: BorderRadius.circular(12),
+        color: AppStyle.c(0xFF1E293B),
+        borderRadius: AppStyle.r(12),
       ),
       child: Row(
         children: [
@@ -600,7 +601,7 @@ class _StartersEditorState extends State<_StartersEditor> {
               child: DropdownButton<String?>(
                 isExpanded: true,
                 value: _sel[pos],
-                dropdownColor: const Color(0xFF1E293B),
+                dropdownColor: AppStyle.c(0xFF1E293B),
                 hint: const Text(
                   'Seç',
                   style: TextStyle(color: Colors.white38),

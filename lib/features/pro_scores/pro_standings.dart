@@ -8,6 +8,8 @@ import '../../core/services/app_settings.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
 import 'pro_scores.dart' show ProTeamDot;
+import '../../core/services/app_style.dart';
+import '../../core/widgets/style_kit.dart';
 
 /// Profesyonel lig puan durumu satırı (sunucu `pro_standings`;
 /// football-data.org'dan `pro_standings_tick` doldurur). Logo yok: renk
@@ -262,7 +264,7 @@ class ProStandingsScreen extends StatefulWidget {
       Navigator.of(context).push(
         MaterialPageRoute(
           settings: const RouteSettings(name: 'ProStandingsScreen'),
-          builder: (_) => ProStandingsScreen(leagueId: leagueId),
+          builder: (_) => StyleScope(child: ProStandingsScreen(leagueId: leagueId)),
         ),
       );
 
@@ -398,7 +400,7 @@ class _ProStandingsScreenState extends State<ProStandingsScreen> {
                       showCheckmark: false,
                       onSelected: (_) => setState(() => _league = l.id),
                       selectedColor: kAdminAccent,
-                      backgroundColor: const Color(0xFF1E293B),
+                      backgroundColor: AppStyle.c(0xFF1E293B),
                       side: BorderSide.none,
                       labelStyle: TextStyle(
                         color: l.id == _league ? Colors.white : Colors.white70,
@@ -436,8 +438,8 @@ class _ProStandingsScreenState extends State<ProStandingsScreen> {
                       else
                         Container(
                           decoration: BoxDecoration(
-                            color: const Color(0xFF1E293B),
-                            borderRadius: BorderRadius.circular(14),
+                            color: AppStyle.c(0xFF1E293B),
+                            borderRadius: AppStyle.r(14),
                           ),
                           child: Column(
                             children: [

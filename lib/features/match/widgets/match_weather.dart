@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/utils/string_utils.dart';
+import '../../../core/services/app_style.dart';
 
 /// Maç saatindeki hava (match_weather; saatlik cron + match-weather edge
 /// function doldurur). Maça 5 gün kalandan başlama saatine kadar tahmin,
@@ -445,9 +446,9 @@ class _MatchWeatherPanelState extends State<MatchWeatherPanel> {
               ? EdgeInsets.zero
               : const EdgeInsets.fromLTRB(16, 12, 16, 0),
           child: Material(
-            color: const Color(0xFF1E293B).withValues(alpha: 0.7),
+            color: AppStyle.c(0xFF1E293B).withValues(alpha: 0.7),
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: AppStyle.r(16),
               side: BorderSide(color: Colors.white.withValues(alpha: 0.06)),
             ),
             clipBehavior: Clip.antiAlias,
@@ -635,7 +636,7 @@ class _MatchWeatherPanelState extends State<MatchWeatherPanel> {
       padding: const EdgeInsets.fromLTRB(9, 6, 9, 6),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.04),
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: AppStyle.r(10),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,

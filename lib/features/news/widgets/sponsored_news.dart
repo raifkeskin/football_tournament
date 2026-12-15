@@ -6,6 +6,8 @@ import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../tournament/models/league_extras.dart';
 import '../news_article.dart';
+import '../../../core/services/app_style.dart';
+import '../../../core/widgets/style_kit.dart';
 
 // Sponsorlu haber (not 45): akışta en üstte sarı bantlı kart, ayrı detay
 // ekranı (yorum/tepki yok), düğme (site / ara / WhatsApp), görüntülenme ve
@@ -129,7 +131,7 @@ class _Logo extends StatelessWidget {
     padding: const EdgeInsets.all(4),
     decoration: BoxDecoration(
       color: Colors.white,
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: AppStyle.r(10),
       border: Border.all(color: const Color(0xFFE2E8F0)),
     ),
     child: url == null
@@ -153,10 +155,10 @@ class _CtaButton extends StatelessWidget {
       child: FilledButton.icon(
         onPressed: () => _openCta(item),
         style: FilledButton.styleFrom(
-          backgroundColor: dark ? const Color(0xFF0F172A) : kAdminAccent,
+          backgroundColor: dark ? AppStyle.c(0xFF0F172A) : kAdminAccent,
           foregroundColor: dark ? Colors.white : kAdminOnAccent,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: AppStyle.r(12),
           ),
         ),
         icon: Icon(sponsorCtaIcon(c), size: 18),
@@ -199,7 +201,7 @@ class _SponsoredNewsCardState extends State<SponsoredNewsCard> {
         color: Colors.white,
         clipBehavior: Clip.antiAlias,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: AppStyle.r(16),
           side: const BorderSide(color: _amber, width: 2),
         ),
         child: InkWell(
@@ -227,8 +229,8 @@ class _SponsoredNewsCardState extends State<SponsoredNewsCard> {
                             NewsArticle.headlineOf(n),
                             maxLines: 3,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Color(0xFF0F172A),
+                            style: TextStyle(
+                              color: AppStyle.c(0xFF0F172A),
                               fontSize: 17,
                               fontWeight: FontWeight.w900,
                               height: 1.2,
@@ -256,7 +258,7 @@ Future<void> openSponsoredNews(BuildContext context, NewsItem item) =>
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 'SponsoredNewsScreen'),
-        builder: (_) => SponsoredNewsScreen(item: item),
+        builder: (_) => StyleScope(child: SponsoredNewsScreen(item: item)),
       ),
     );
 
@@ -295,7 +297,7 @@ class _SponsoredNewsScreenState extends State<SponsoredNewsScreen> {
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
               color: _amberBg,
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: AppStyle.r(12),
             ),
             child: Row(
               children: [
@@ -327,7 +329,7 @@ class _SponsoredNewsScreenState extends State<SponsoredNewsScreen> {
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 2),
                       child: ClipRRect(
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: AppStyle.r(16),
                         child: WebSafeImage(url: u, fit: BoxFit.cover),
                       ),
                     ),

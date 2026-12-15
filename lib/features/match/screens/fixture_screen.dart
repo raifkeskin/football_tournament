@@ -36,6 +36,8 @@ import '../../../core/widgets/app_date_picker.dart';
 import '../../../core/utils/string_utils.dart';
 import 'package:football_tournament/core/utils/db_error_text.dart';
 import '../utils/postpone_reason.dart';
+import '../../../core/services/app_style.dart';
+import '../../../core/widgets/style_kit.dart';
 
 /// Bir turnuva + sezon + grubun haftalık fikstürü (üstte hafta şeridi).
 /// Başlık çubuğu yok; Turnuva Sayfası'nın Fikstür sekmesinde gösterilir.
@@ -753,7 +755,7 @@ class _FixtureViewState extends State<FixtureView> {
                               settings: const RouteSettings(
                                 name: 'MatchDetailsScreen',
                               ),
-                              builder: (_) => MatchDetailsScreen(match: m),
+                              builder: (_) => StyleScope(child: MatchDetailsScreen(match: m)),
                             ),
                           ),
                           cardColor: cardBg,
@@ -1289,7 +1291,7 @@ class _MatchCard extends StatelessWidget {
                       color: dotColor,
                       shape: BoxShape.circle,
                       border: Border.all(
-                        color: const Color(0xFF0F172A),
+                        color: AppStyle.c(0xFF0F172A),
                         width: 2,
                       ),
                     ),
@@ -1305,7 +1307,7 @@ class _MatchCard extends StatelessWidget {
               child: Material(
                 color: Colors.transparent,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: AppStyle.r(14),
                   side: BorderSide(
                     color: isLive
                         ? live.withValues(alpha: 0.45)
@@ -1411,7 +1413,7 @@ class _MatchCard extends StatelessWidget {
                                   color: const Color(
                                     0xFFEF4444,
                                   ).withValues(alpha: 0.12),
-                                  borderRadius: BorderRadius.circular(8),
+                                  borderRadius: AppStyle.r(8),
                                   border: Border.all(
                                     color: const Color(
                                       0xFFEF4444,
@@ -1456,7 +1458,7 @@ class _MatchCard extends StatelessWidget {
   }) {
     const red = Color(0xFFF87171);
     final onAccent = accent.computeLuminance() > 0.45
-        ? const Color(0xFF0B1220)
+        ? AppStyle.c(0xFF0B1220)
         : Colors.white;
     final Color bg, border, fg;
     if (live) {
@@ -1555,7 +1557,7 @@ class _MatchCard extends StatelessWidget {
       margin: const EdgeInsets.only(left: 10),
       decoration: BoxDecoration(
         color: bg,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: AppStyle.r(10),
         border: Border.all(color: border),
       ),
       child: body,
@@ -1633,9 +1635,9 @@ class _WeekHeader extends StatelessWidget {
 
     Widget arrow(IconData icon, int? target, String tip) => Material(
       color: Colors.white.withValues(alpha: 0.06),
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: AppStyle.r(12),
       child: InkWell(
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: AppStyle.r(12),
         onTap: target == null ? null : () => onSelect(target),
         child: SizedBox(
           width: 40,
@@ -1655,7 +1657,7 @@ class _WeekHeader extends StatelessWidget {
           child: Align(
             alignment: Alignment.centerLeft,
             child: InkWell(
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: AppStyle.r(10),
               onTap: sorted.length < 2
                   ? null
                   : () async {
@@ -1725,8 +1727,8 @@ class _FixtureDayStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     // Açık turnuva renginde (ör. beyaz) seçili kutunun yazısı koyu.
     final light = accent.computeLuminance() > 0.6;
-    final onFg = light ? const Color(0xFF0F172A) : Colors.white;
-    final onMuted = light ? const Color(0xB30F172A) : Colors.white70;
+    final onFg = light ? AppStyle.c(0xFF0F172A) : Colors.white;
+    final onMuted = light ? AppStyle.c(0xB30F172A) : Colors.white70;
     Widget chip(String key) {
       final on = key == selected;
       final dt = DateTime.tryParse(key);
@@ -1738,9 +1740,9 @@ class _FixtureDayStrip extends StatelessWidget {
         padding: const EdgeInsets.only(right: 6),
         child: Material(
           color: on ? accent : Colors.white.withValues(alpha: 0.05),
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: AppStyle.r(14),
           child: InkWell(
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: AppStyle.r(14),
             onTap: () => onSelect(key),
             child: SizedBox(
               width: 54,

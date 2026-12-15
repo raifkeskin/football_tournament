@@ -4,8 +4,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/services/app_session.dart';
 import '../../../core/widgets/admin_page.dart' show showAdminPopup;
 import '../../../core/services/view_as.dart';
+import '../../../core/services/app_style.dart';
 
-const _bgDark = Color(0xFF0F172A);
+Color get _bgDark => AppStyle.c(0xFF0F172A);
 const _mid = Color(0xFF94A3B8);
 const _pitch = Color(0xFF2D4468);
 const _pitchLine = Color(0xFF8AA2C6);
@@ -215,7 +216,7 @@ class _PlayerPositionsTabState extends State<PlayerPositionsTab> {
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.04),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: AppStyle.r(16),
         border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
       ),
       child: Column(
@@ -423,7 +424,7 @@ class _PositionsPitch extends StatelessWidget {
                       fontWeight: isMain || isOther
                           ? FontWeight.w800
                           : FontWeight.w600,
-                      shadows: const [Shadow(color: _bgDark, blurRadius: 3)],
+                      shadows: [Shadow(color: _bgDark, blurRadius: 3)],
                     ),
                   ),
                 ],
@@ -436,7 +437,7 @@ class _PositionsPitch extends StatelessWidget {
                 label: isMain ? '$key, asıl mevki' : key,
                 child: InkWell(
                   onTap: () => onTap!(key),
-                  borderRadius: BorderRadius.circular(12),
+                  borderRadius: AppStyle.r(12),
                   child: SizedBox(
                     width: boxW,
                     height: boxH,
@@ -463,7 +464,7 @@ class _PositionsPitch extends StatelessWidget {
           return Container(
             decoration: BoxDecoration(
               color: _pitch,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: AppStyle.r(10),
               border: Border.all(color: const Color(0xFF4D6890), width: 2),
             ),
             clipBehavior: Clip.antiAlias,
@@ -590,13 +591,13 @@ class _PositionsEditorState extends State<_PositionsEditor> {
     return Expanded(
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: AppStyle.r(10),
         child: Container(
           height: 42,
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: selected ? const Color(0xFFF1F5F9) : Colors.transparent,
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: AppStyle.r(10),
           ),
           child: Text(
             label,
@@ -632,7 +633,7 @@ class _PositionsEditorState extends State<_PositionsEditor> {
             padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
               color: Colors.white.withValues(alpha: 0.05),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: AppStyle.r(12),
             ),
             child: Row(
               children: [
@@ -695,7 +696,7 @@ class _PositionsEditorState extends State<_PositionsEditor> {
               foregroundColor: _bgDark,
               minimumSize: const Size.fromHeight(48),
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: AppStyle.r(12),
               ),
             ),
             child: _saving

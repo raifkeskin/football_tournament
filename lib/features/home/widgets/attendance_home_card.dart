@@ -8,6 +8,7 @@ import '../../../core/widgets/admin_form.dart';
 import '../../../core/utils/string_utils.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/team_crest.dart';
+import '../../../core/services/app_style.dart';
 
 /// Ana sayfa: oyuncunun açık Katılım Durum Sorgulamaları; "Geliyorum /
 /// Gelemiyorum" buradan işaretlenir. Sorgu sonlandırılınca ya da maç
@@ -178,8 +179,8 @@ class _AttendanceHomeCardState extends State<AttendanceHomeCard> {
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: const Color(0xFF1E293B).withValues(alpha: 0.94),
-        borderRadius: BorderRadius.circular(14),
+        color: AppStyle.c(0xFF1E293B).withValues(alpha: 0.94),
+        borderRadius: AppStyle.r(14),
         border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
       ),
       child: Column(
@@ -274,15 +275,15 @@ class _AttendanceHomeCardState extends State<AttendanceHomeCard> {
   /// Tek sorguda başlığın sağı: sayılar; basınca liste.
   Widget _countsButton(Map<String, dynamic> p) => Material(
     color: Colors.transparent,
-    borderRadius: BorderRadius.circular(9),
+    borderRadius: AppStyle.r(9),
     child: InkWell(
-      borderRadius: BorderRadius.circular(9),
+      borderRadius: AppStyle.r(9),
       onTap: () => _showList(p),
       child: Container(
         height: 28,
         padding: const EdgeInsets.symmetric(horizontal: 9),
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(9),
+          borderRadius: AppStyle.r(9),
           border: Border.all(color: Colors.white24),
         ),
         child: Row(
@@ -306,7 +307,7 @@ class _AttendanceHomeCardState extends State<AttendanceHomeCard> {
       padding: const EdgeInsets.symmetric(horizontal: 9),
       decoration: BoxDecoration(
         color: c.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(13),
+        borderRadius: AppStyle.r(13),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -346,7 +347,7 @@ class _AttendanceHomeCardState extends State<AttendanceHomeCard> {
       padding: const EdgeInsets.symmetric(vertical: 8),
       decoration: BoxDecoration(
         color: kAdminAccent,
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: AppStyle.r(10),
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -403,16 +404,16 @@ class _AttendanceHomeCardState extends State<AttendanceHomeCard> {
 
   Widget _smallButton(String text, VoidCallback onTap) => Material(
     color: Colors.transparent,
-    borderRadius: BorderRadius.circular(13),
+    borderRadius: AppStyle.r(13),
     child: InkWell(
-      borderRadius: BorderRadius.circular(13),
+      borderRadius: AppStyle.r(13),
       onTap: onTap,
       child: Container(
         height: 26,
         padding: const EdgeInsets.symmetric(horizontal: 10),
         alignment: Alignment.center,
         decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(13),
+          borderRadius: AppStyle.r(13),
           border: Border.all(color: Colors.white38),
         ),
         child: Text(
@@ -486,7 +487,7 @@ class _AttendanceHomeCardState extends State<AttendanceHomeCard> {
                       ),
                       if (!single) ...[
                         InkWell(
-                          borderRadius: BorderRadius.circular(8),
+                          borderRadius: AppStyle.r(8),
                           onTap: () => _showList(p),
                           child: Padding(
                             padding: const EdgeInsets.all(4),
@@ -601,12 +602,12 @@ class _AttendanceHomeCardState extends State<AttendanceHomeCard> {
                         if (k != 'yes') const SizedBox(width: 6),
                         Expanded(
                           child: InkWell(
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: AppStyle.r(10),
                             onTap: () => setPopup(() => tab = k),
                             child: Container(
                               padding: const EdgeInsets.symmetric(vertical: 7),
                               decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(10),
+                                borderRadius: AppStyle.r(10),
                                 border: Border.all(
                                   color: tab == k ? colors[k]! : Colors.white24,
                                 ),
@@ -718,15 +719,15 @@ class _AttendanceHomeCardState extends State<AttendanceHomeCard> {
   Widget _choice(String label, Color color, bool on, VoidCallback? onTap) {
     return Material(
       color: on ? color : color.withValues(alpha: 0.10),
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: AppStyle.r(10),
       child: InkWell(
-        borderRadius: BorderRadius.circular(10),
+        borderRadius: AppStyle.r(10),
         onTap: onTap,
         child: Container(
           height: 38,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: AppStyle.r(10),
             border: Border.all(color: color, width: 1.5),
           ),
           child: Text(

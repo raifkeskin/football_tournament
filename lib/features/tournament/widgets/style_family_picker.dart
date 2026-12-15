@@ -46,10 +46,14 @@ class StyleFamilyPicker extends StatelessWidget {
             for (final f in StyleFamily.values)
               SizedBox(
                 width: w,
-                child: _Tile(
-                  tokens: StyleTokens.of(f, primary: p, secondary: s),
-                  selected: f == value,
-                  onTap: enabled ? () => onChanged(f) : null,
+                child: Opacity(
+                  // Renk Blok ve Açık henüz yok: seçilemez, "Yakında".
+                  opacity: f.ready ? 1 : 0.45,
+                  child: _Tile(
+                    tokens: StyleTokens.of(f, primary: p, secondary: s),
+                    selected: f == value,
+                    onTap: enabled && f.ready ? () => onChanged(f) : null,
+                  ),
                 ),
               ),
           ],
@@ -190,7 +194,7 @@ class _Tile extends StatelessWidget {
             ),
             const SizedBox(height: 5),
             Text(
-              f.label,
+              f.ready ? f.label : '${f.label} · Yakında',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(

@@ -25,6 +25,7 @@ import '../../auth/widgets/phone_input.dart';
 import '../polls/poll.dart';
 import '../polls/poll_editor_screen.dart';
 import 'package:football_tournament/core/utils/db_error_text.dart';
+import '../../../core/widgets/style_kit.dart';
 
 class AdminManageNewsScreen extends StatefulWidget {
   const AdminManageNewsScreen({
@@ -1246,12 +1247,12 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
                         settings: const RouteSettings(name: 'WeekAwardsScreen'),
-                        builder: (_) => WeekAwardsScreen(
+                        builder: (_) => StyleScope(child: WeekAwardsScreen(
                           tournaments: _tournaments,
                           initialLeagueId: doc.tournamentId,
                           initialRegionId: doc.regionId,
                           initialWeek: doc.week,
-                        ),
+                        )),
                       ),
                     ),
                   ),
@@ -1320,7 +1321,7 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 settings: const RouteSettings(name: 'WeekAwardsScreen'),
-                builder: (_) => WeekAwardsScreen(tournaments: _tournaments),
+                builder: (_) => StyleScope(child: WeekAwardsScreen(tournaments: _tournaments)),
               ),
             ),
           ),
