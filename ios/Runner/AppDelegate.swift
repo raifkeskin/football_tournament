@@ -36,6 +36,9 @@ import UserNotifications
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "LigMasasiCutout") {
       PersonMask.register(messenger: registrar.messenger())
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "LigMasasiCapture") {
+      CaptureGuard.register(messenger: registrar.messenger())
+    }
   }
 }
 
@@ -376,6 +379,42 @@ enum AttendActions {
       identifier: "attend-result-\(UUID().uuidString)", content: c, trigger: nil)
     UNUserNotificationCenter.current().add(req) { _ in
       DispatchQueue.main.async { completion() }
+    }
+  }
+}
+
+/// Video ekranlarında ekran kaydı engeli (Dart: CaptureGuard). iOS kaydı
+/// engellemeye izin vermez; kayıt (ya da yansıtma) başlayınca Dart'a
+/// bildirilir, video durdurulup örtülür. Ekran görüntüsü serbest.
+enum CaptureGuard {
+  private static var channel: FlutterMethodChannel?
+  private static var observer: NSObjectProtocol?
+
+  static func register(messenger: FlutterBinaryMessenger) {
+    let ch = FlutterMethodChannel(name: "ligmasasi/capture", binaryMessenger: messenger)
+    channel = ch
+    ch.setMethodCallHandler { call, result in
+      guard call.method == "guard" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      let on = (call.arguments as? Bool) ?? false
+      if let o = observer {
+        NotificationCenter.default.removeObserver(o)
+        observer = nil
+      }
+      if on {
+        observer = NotificationCenter.default.addObserver(
+          forName: UIScreen.capturedDidChangeNotification,
+          object: nil,
+          queue: .main
+        ) { _ in
+          channel?.invokeMethod("captured", arguments: UIScreen.main.isCaptured)
+        }
+        result(UIScreen.main.isCaptured)
+      } else {
+        result(false)
+      }
     }
   }
 }

@@ -1,3 +1,5 @@
+import '../../core/widgets/record_guard.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
@@ -304,6 +306,13 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
   @override
   Widget build(BuildContext context) {
     final pad = MediaQuery.paddingOf(context);
+    return RecordGuard(
+      onCaptured: () => _players[_index]?.pause(),
+      child: _scaffold(pad),
+    );
+  }
+
+  Widget _scaffold(EdgeInsets pad) {
     return Scaffold(
       backgroundColor: Colors.black,
       body: GestureDetector(

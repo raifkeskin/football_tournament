@@ -1,3 +1,5 @@
+import 'record_guard.dart';
+
 import 'dart:async';
 
 import '../utils/orientation_lock.dart';
@@ -134,9 +136,8 @@ Future<bool> youtubeOpensExternally(String url) async {
   final id = youtubeVideoId(url);
   if (id == null) return false;
   try {
-    final ok = await _youtubeEmbeddable(
-      id,
-    ).timeout(const Duration(seconds: 2), onTimeout: () => null);
+    final ok = await _youtubeEmbeddable(id)
+        .timeout(const Duration(seconds: 2), onTimeout: () => null);
     return ok == false;
   } catch (_) {
     return false;
@@ -151,9 +152,8 @@ Future<void> openYoutubeExternally(BuildContext context, String url) async {
   final ok =
       uri != null && await launchUrl(uri, mode: LaunchMode.externalApplication);
   if (!ok && context.mounted) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('YouTube açılamadı.')));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('YouTube açılamadı.')));
   }
 }
 
@@ -434,6 +434,13 @@ class _YoutubeClipPageState extends State<_YoutubeClipPage> {
 
   @override
   Widget build(BuildContext context) {
+    return RecordGuard(
+      onCaptured: _controller.pauseVideo,
+      child: _frame(context),
+    );
+  }
+
+  Widget _frame(BuildContext context) {
     return YoutubePlayerFrame(
       controller: _controller,
       title: widget.title,
@@ -570,9 +577,8 @@ class _YoutubePlayerFrameState extends State<YoutubePlayerFrame> {
     if (uri == null) return;
     final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!ok && mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('YouTube açılamadı.')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('YouTube açılamadı.')));
     }
   }
 

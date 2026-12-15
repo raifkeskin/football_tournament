@@ -7,6 +7,7 @@ import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
 import '../../core/services/app_accent.dart';
 import '../../core/widgets/admin_page.dart';
+import '../../core/widgets/record_guard.dart';
 import '../../core/widgets/youtube_player_page.dart' show youtubePlayerOrigin;
 import '../billing/premium_gate.dart';
 import 'my_clips_screen.dart';
@@ -240,6 +241,10 @@ class _UserClipScreenState extends State<UserClipScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return RecordGuard(onCaptured: _c.pauseVideo, child: _scaffold(context));
+  }
+
+  Widget _scaffold(BuildContext context) {
     return AdminPageScaffold(
       title: _preview ? 'Kesiti Kontrol Et' : 'Kesit Al',
       actions: [
