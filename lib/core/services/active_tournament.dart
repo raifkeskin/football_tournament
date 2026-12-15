@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../features/basketball/basketball_gate.dart';
 import '../utils/app_activity.dart';
 import 'app_settings.dart';
+import 'app_style.dart';
 import 'global_filter.dart';
 import 'view_as.dart';
 
@@ -407,6 +408,7 @@ class ActiveTournament {
   static Future<List<LeagueChoice>> _loadMyLeagues({bool guest = false}) async {
     final admin = !guest && await _sb.rpc('is_admin') == true;
     BasketballGate.isAdmin = admin;
+    AppStyle.isAdmin.value = admin;
     final all = guest || admin;
     var query = _sb.from('leagues').select('$_themeCols, status');
     Set<String>? own;
