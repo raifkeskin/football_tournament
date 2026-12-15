@@ -12,6 +12,7 @@ import '../utils/orientation_lock.dart';
 import '../services/store_review.dart';
 import 'youtube_player_page.dart' show resetPlayerOrientation;
 import 'admin_page.dart';
+import 'record_guard.dart';
 import '../../features/auth/signup_gate.dart';
 import '../../features/billing/premium_gate.dart';
 import '../services/share_log.dart';
@@ -333,7 +334,10 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && _full) _setFull(false);
       },
-      child: fill ? _fullScreen() : _page(),
+      child: RecordGuard(
+        onCaptured: _c.pause,
+        child: fill ? _fullScreen() : _page(),
+      ),
     );
   }
 

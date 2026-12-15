@@ -13,6 +13,8 @@
     <!-- Kimlik doğrulama: kimlik kartı çipini okuma (normal izin, soru
          çıkmaz). NFC'siz telefonlarda da uygulama kurulabilir. -->
     <uses-permission android:name="android.permission.NFC" />
+    <!-- Video ekranlarında ekran kaydını fark etmek (Android 15+; olağan izin). -->
+    <uses-permission android:name="android.permission.DETECT_SCREEN_RECORDING" />
     <uses-feature android:name="android.hardware.nfc" android:required="false" />
     <!-- Kimliğin arka yüzü canlı kamerayla okunur (camera eklentisi). Ses
          kaydı yapılmaz: eklentinin mikrofon izni çıkarılır. Kamerasız
