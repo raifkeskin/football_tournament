@@ -14,6 +14,8 @@ import '../../identity/identity_access.dart';
 import '../../identity/identity_service.dart';
 import '../../identity/identity_verify_screen.dart';
 import '../models/match.dart';
+import '../screens/provisional_players_screen.dart' show ProvisionalTag;
+import '../services/provisional_players.dart';
 
 /// Kağıttan okunup onaylanan esame satırı.
 class EsamePick {
@@ -74,6 +76,7 @@ Future<List<EsamePick>?> scanEsameFromPhoto(
   required String teamId,
   required String teamName,
   required List<PlayerModel> players,
+  bool canProvisional = false,
 }) async {
   if (!await _aiConsent(context) || !context.mounted) return null;
   final source = await showAdminOptionPicker<ImageSource>(
@@ -183,6 +186,7 @@ Future<List<EsamePick>?> scanEsameFromPhoto(
       matchId: matchId,
       teamId: teamId,
       teamName: teamName,
+      canProvisional: canProvisional,
       teamWarning: readTeam.isNotEmpty && _similarity(readTeam, teamName) < 0.4
           ? readTeam
           : null,
@@ -238,6 +242,9 @@ class _Row {
 
   /// Kimlikle eklendi, kadro talebi onay bekliyor (esameye onayla yazılır).
   String? pendingName;
+
+  /// Kurucu / bölge sorumlusu onayıyla geçici oyuncu olarak eklendi.
+  bool provisional = false;
 }
 
 /// Türkçe büyük/küçük harf ve aksan farkını yok sayan sadeleştirme.
@@ -286,8 +293,12 @@ class _ReviewDialog extends StatefulWidget {
     required this.matchId,
     required this.teamId,
     required this.teamName,
+    this.canProvisional = false,
     this.teamWarning,
   });
+
+  /// Kurucu başkan / bölge sorumlusu: kadroda olmayanı geçici ekleyebilir.
+  final bool canProvisional;
 
   final List<_Row> rows;
   final List<PlayerModel> players;
@@ -333,6 +344,55 @@ class _ReviewDialogState extends State<_ReviewDialog> {
         r.player = p;
       }
     });
+  }
+
+  /// Kadroda olmayan kişi: kimlik okut ya da geçici ekle.
+  Future<void> _add(_Row r) async {
+    if (!widget.canProvisional) return _addById(r);
+    final choice = await showAdminOptionPicker<String>(
+      context: context,
+      title: '${r.jersey ?? '-'} · ${r.readName}',
+      items: [if (_canAddById) 'id', 'temp'],
+      labelBuilder: (k) =>
+          k == 'id' ? 'Kimlik Okut' : 'Geçici Oyuncu Olarak Ekle',
+    );
+    if (choice == null || !mounted) return;
+    if (choice == 'id') return _addById(r);
+    final ok = await showAdminConfirmDialog(
+      context: context,
+      title: 'Geçici oyuncu eklensin mi?',
+      message:
+          '"${r.readName}" ${widget.teamName} kadrosuna geçici olarak eklenir '
+          've bu maçta oynayabilir. Maçtan sonra Yönetim Paneli ⚠ sekmesinde '
+          'kimliği okutulmalı ya da kaydı tamamlanmalıdır.',
+      confirmLabel: 'EKLE',
+      destructive: false,
+      icon: Icons.person_add_alt_1_rounded,
+    );
+    if (!ok || !mounted) return;
+    try {
+      final id = await ProvisionalPlayers.add(
+        matchId: widget.matchId,
+        teamId: widget.teamId,
+        name: r.readName,
+        jersey: r.jersey,
+        birthYear: r.readYear,
+      );
+      if (!mounted) return;
+      setState(() {
+        final p = PlayerModel(id: id, name: r.readName);
+        _added.add(p);
+        r.player = p;
+        r.provisional = true;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      await showAdminInfoDialog(
+        context: context,
+        title: 'Eklenemedi',
+        message: ProvisionalPlayers.errorText(e),
+      );
+    }
   }
 
   Future<void> _pick(_Row r) async {
@@ -406,7 +466,13 @@ class _ReviewDialogState extends State<_ReviewDialog> {
                 _legend(_green, '${counts[2]} eşleşti'),
                 if (counts[1] > 0) _legend(_amber, '${counts[1]} kontrol edin'),
                 if (counts[0] > 0) _legend(_red, '${counts[0]} kadroda yok'),
-                if (_canAddById && counts[0] > 0)
+                if (widget.canProvisional && counts[0] > 0)
+                  const Text(
+                    'Kadroda olmayan oyuncuyu Ekle ile kimliğini okutarak ya da '
+                    'geçici oyuncu olarak ekleyin.',
+                    style: TextStyle(color: Colors.white54, fontSize: 12),
+                  )
+                else if (_canAddById && counts[0] > 0)
                   const Text(
                     'Kadroda olmayan oyuncuyu kimliğini okutarak ekleyin.',
                     style: TextStyle(color: Colors.white54, fontSize: 12),
@@ -568,11 +634,22 @@ class _ReviewDialogState extends State<_ReviewDialog> {
                   ],
                 ),
               ),
-              if (p == null && r.pendingName == null && _canAddById) ...[
+              if (r.provisional) ...[
+                const ProvisionalTag(),
+                const SizedBox(width: 6),
+              ],
+              if (p == null &&
+                  r.pendingName == null &&
+                  (_canAddById || widget.canProvisional)) ...[
                 OutlinedButton.icon(
-                  onPressed: () => _addById(r),
-                  icon: const Icon(Icons.badge_outlined, size: 16),
-                  label: const Text('Kimlik okut'),
+                  onPressed: () => _add(r),
+                  icon: Icon(
+                    widget.canProvisional
+                        ? Icons.person_add_alt_1_rounded
+                        : Icons.badge_outlined,
+                    size: 16,
+                  ),
+                  label: Text(widget.canProvisional ? 'Ekle' : 'Kimlik okut'),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: _red,
                     side: BorderSide(color: _red.withValues(alpha: 0.6)),
