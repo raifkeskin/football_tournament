@@ -8,9 +8,12 @@
 // drive_media_seen: alınan dosya bir daha alınmaz, uygulamada silinen geri
 // gelmez.
 //
-// Önce drive_folder_seasons'taki sezonların eksik klasörleri açılır:
-// <kök> / <Turnuva Yıl> / <N. Hafta> / <Ev - Dep | #LM…> / <Takım> Takım
-// Fotosu (her iki takım için; drive_folders). Takım klasöründeki fotoğraf o
+// Önce izlenen sezonların klasör ağacı fikstürle eşitlenir (syncFolders):
+// <kök> / <Turnuva Yıl [Alt Başlık]> / <N. Hafta> / <Ev - Dep | #LM…> /
+// <Takım> Takım Fotosu (her iki takım için; drive_folders). İzlenen sezonlar:
+// drive_folder_seasons + drive_folder_leagues ({lig: kendi kök klasörü|null},
+// ligin aktif sezonları otomatik). Değişen ya da silinen maçın klasörü boşsa
+// silinip güncel haliyle yeniden açılır. Takım klasöründeki fotoğraf o
 // takımın "Takım Fotosu" olur, maç klasöründeki diğerleri "Önemli An".
 //
 // Gizli ayar: GOOGLE_DRIVE_SA_JSON (servis hesabı anahtarı).
@@ -101,7 +104,7 @@ async function children(token: string, parent: string): Promise<DriveFile[]> {
     u.searchParams.set("supportsAllDrives", "true");
     u.searchParams.set("includeItemsFromAllDrives", "true");
     if (page) u.searchParams.set("pageToken", page);
-    const res = await fetch(u, { headers: { Authorization: `Bearer ${token}` } });
+    const res = await driveFetch(u, { headers: { Authorization: `Bearer ${token}` } });
     const body = await res.json();
     if (!res.ok) throw new Error(`Drive listesi okunamadı: ${JSON.stringify(body)}`);
     out.push(...(body.files ?? []));
@@ -123,35 +126,138 @@ async function createFolder(token: string, parent: string, name: string): Promis
 
 const clean = (s: string) => s.replace(/[\/]/g, "-").replace(/\s+/g, " ").trim();
 
-/// Sezonların eksik turnuva / hafta / maç klasörlerini açar; açılan sayısı.
-async function ensureFolders(token: string, root: string, seasonIds: string[]): Promise<number> {
-  if (!seasonIds.length) return 0;
-  const { data: known } = await admin.from("drive_folders").select("key, folder_id");
-  const folders = new Map((known ?? []).map((r) => [r.key as string, r.folder_id as string]));
-  let created = 0;
-  async function ensure(key: string, parent: string, name: string): Promise<string> {
-    const have = folders.get(key);
-    if (have) return have;
+/// Drive'da silinmiş (elle) klasör işareti: yeniden açılmaz.
+const GONE = "(silinmiş)";
+
+type FolderRow = { key: string; folder_id: string; name: string | null; parent_id: string | null };
+
+/// Drive'ın geçici 5xx / 429 hatalarında kısa beklemeyle en çok 3 deneme.
+async function driveFetch(url: string | URL, init: RequestInit): Promise<Response> {
+  let res = await fetch(url, init);
+  for (let i = 1; i < 3 && (res.status >= 500 || res.status === 429); i++) {
+    await res.body?.cancel();
+    await new Promise((r) => setTimeout(r, 800 * i));
+    res = await fetch(url, init);
+  }
+  return res;
+}
+
+async function driveMeta(token: string, id: string): Promise<{ name: string; parent: string } | null> {
+  const res = await driveFetch(`${DRIVE}/${id}?fields=name,parents,trashed&supportsAllDrives=true`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (res.status === 404) return null;
+  const body = await res.json();
+  if (!res.ok) throw new Error(`Klasör okunamadı (${id}): ${JSON.stringify(body)}`);
+  if (body.trashed) return null;
+  return { name: String(body.name ?? ""), parent: String(body.parents?.[0] ?? "") };
+}
+
+async function deleteFolder(token: string, id: string): Promise<void> {
+  const res = await driveFetch(`${DRIVE}/${id}?supportsAllDrives=true`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok && res.status !== 404) {
+    throw new Error(`Klasör silinemedi (${id}): ${res.status} ${await res.text()}`);
+  }
+}
+
+async function renameFolder(token: string, id: string, name: string): Promise<void> {
+  const res = await fetch(`${DRIVE}/${id}?supportsAllDrives=true&fields=id`, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
+  if (!res.ok) throw new Error(`Klasör adı değişmedi (${id}): ${res.status} ${await res.text()}`);
+}
+
+/// Klasörün (alt klasörler dahil) içinde dosya var mı; boş alt klasörler sayılmaz.
+async function hasFiles(token: string, id: string, depth = 0): Promise<boolean> {
+  const items = await children(token, id);
+  if (items.some((f) => f.mimeType !== FOLDER)) return true;
+  if (depth >= 3) return items.length > 0;
+  for (const f of items) {
+    if (await hasFiles(token, f.id, depth + 1)) return true;
+  }
+  return false;
+}
+
+type SyncReport = { created: number; removed: number; renamed: number; kept: string[] };
+
+/// İzlenen sezonların klasör ağacını fikstürle eşitler:
+/// <kök> / <Turnuva Yıl [Alt Başlık]> / <N. Hafta> / <Ev - Dep | #LM…> / <Takım> Takım Fotosu.
+/// Eksikler açılır. Maçın takımı ya da haftası değiştiyse veya maç silindiyse
+/// klasörü BOŞSA silinir ve güncel haliyle yeniden açılır; içinde dosya varsa
+/// dokunulmaz. Maçı kalmayan boş hafta klasörü silinir.
+async function syncFolders(token: string, tracked: Map<string, string>): Promise<SyncReport> {
+  const rep: SyncReport = { created: 0, removed: 0, renamed: 0, kept: [] };
+  if (!tracked.size) return rep;
+  const { data: known } = await admin.from("drive_folders").select("key, folder_id, name, parent_id");
+  const rows = new Map((known ?? []).map((r) => [r.key as string, r as FolderRow]));
+
+  async function save(row: FolderRow) {
+    const { error } = await admin.from("drive_folders").upsert(row);
+    if (error) throw error;
+    rows.set(row.key, row);
+  }
+  async function forget(keys: string[]) {
+    if (!keys.length) return;
+    const { error } = await admin.from("drive_folders").delete().in("key", keys);
+    if (error) throw error;
+    for (const k of keys) rows.delete(k);
+  }
+  /// Eski kayıtlarda ad / üst klasör yok: bir kez Drive'dan okunur.
+  async function backfill(row: FolderRow): Promise<FolderRow> {
+    if (row.name != null) return row;
+    const meta = await driveMeta(token, row.folder_id);
+    const next = { ...row, name: meta?.name ?? GONE, parent_id: meta?.parent ?? "" };
+    await save(next);
+    return next;
+  }
+  /// Sezon / hafta klasörü: yoksa açılır, adı değiştiyse yeniden adlandırılır.
+  async function ensure(key: string, parent: string, name: string, rename = false): Promise<string> {
+    let row = rows.get(key);
+    if (row) {
+      row = await backfill(row);
+      if (rename && row.name !== GONE && row.name !== name) {
+        await renameFolder(token, row.folder_id, name);
+        await save({ ...row, name });
+        rep.renamed++;
+      }
+      return row.folder_id;
+    }
     const id = await createFolder(token, parent, name);
-    await admin.from("drive_folders").insert({ key, folder_id: id });
-    folders.set(key, id);
-    created++;
+    await save({ key, folder_id: id, name, parent_id: parent });
+    rep.created++;
     return id;
   }
-  for (const seasonId of seasonIds) {
+  const teamKeysOf = (matchId: string) => [...rows.keys()].filter((k) => k.startsWith(`team:${matchId}:`));
+  /// Maç klasörünü (ve takım alt klasörlerini) boşsa siler; silindiyse true.
+  async function dropIfEmpty(row: FolderRow, label: string): Promise<boolean> {
+    if (await hasFiles(token, row.folder_id)) {
+      rep.kept.push(label);
+      return false;
+    }
+    await deleteFolder(token, row.folder_id);
+    await forget([row.key, ...teamKeysOf(row.key.slice("match:".length))]);
+    rep.removed++;
+    return true;
+  }
+
+  for (const [seasonId, root] of tracked) {
     const { data: season } = await admin
       .from("seasons")
-      .select("id, season_year, leagues(name)")
+      .select("id, season_year, subtitle, leagues(name)")
       .eq("id", seasonId)
       .maybeSingle();
     if (!season) continue;
     // deno-lint-ignore no-explicit-any
     const league = clean(String((season as any).leagues?.name ?? "Turnuva"));
-    const seasonDir = await ensure(
-      `season:${seasonId}`,
-      root,
-      [league, season.season_year].filter(Boolean).join(" "),
+    const seasonName = clean(
+      [league, season.season_year, season.subtitle].filter((x) => x != null && String(x).trim()).join(" "),
     );
+    const seasonDir = await ensure(`season:${seasonId}`, root, seasonName, true);
     const { data: matches } = await admin
       .from("matches")
       .select("id, week, home_team_id, away_team_id")
@@ -160,16 +266,15 @@ async function ensureFolders(token: string, root: string, seasonIds: string[]): 
       .order("week")
       .order("match_date");
     const list = matches ?? [];
-    const missing = list.filter((m) =>
-      !folders.has(`match:${m.id}`) ||
-      !folders.has(`team:${m.id}:${m.home_team_id}`) ||
-      !folders.has(`team:${m.id}:${m.away_team_id}`)
-    );
-    if (!missing.length) continue;
-    const teamIds = [...new Set(missing.flatMap((m) => [m.home_team_id, m.away_team_id]))];
-    const { data: teams } = await admin.from("teams").select("id, name").in("id", teamIds);
+    const teamIds = [...new Set(list.flatMap((m) => [m.home_team_id, m.away_team_id]).filter(Boolean))];
+    const { data: teams } = teamIds.length
+      ? await admin.from("teams").select("id, name").in("id", teamIds)
+      : { data: [] as { id: string; name: string }[] };
     const teamName = new Map((teams ?? []).map((t) => [t.id, clean(String(t.name ?? ""))]));
-    for (const m of missing) {
+    const weeks = new Set<number>();
+
+    for (const m of list) {
+      if (m.week != null) weeks.add(m.week);
       const parent = m.week == null
         ? seasonDir
         : await ensure(`week:${seasonId}:${m.week}`, seasonDir, `${m.week}. Hafta`);
@@ -177,13 +282,50 @@ async function ensureFolders(token: string, root: string, seasonIds: string[]): 
       const name = `${teamName.get(m.home_team_id) ?? "Ev Sahibi"} - ${
         teamName.get(m.away_team_id) ?? "Deplasman"
       } | #LM${code}`;
-      const matchDir = await ensure(`match:${m.id}`, parent, name);
-      for (const t of [m.home_team_id, m.away_team_id]) {
-        await ensure(`team:${m.id}:${t}`, matchDir, `${teamName.get(t) ?? "Takım"} Takım Fotosu`);
+      const sides = [m.home_team_id, m.away_team_id].filter(Boolean) as string[];
+      const key = `match:${m.id}`;
+      let row = rows.get(key);
+      if (row) {
+        row = await backfill(row);
+        if (row.name === GONE) continue;
+        const stale = teamKeysOf(m.id).some((k) => !sides.includes(k.split(":")[2]));
+        const changed = row.name !== name || row.parent_id !== parent || stale;
+        if (changed && !(await dropIfEmpty(row, name))) continue;
+      }
+      const dir = await ensure(key, parent, name);
+      for (const t of sides) {
+        await ensure(`team:${m.id}:${t}`, dir, `${teamName.get(t) ?? "Takım"} Takım Fotosu`);
       }
     }
+
+    // Maçı kalmayan hafta klasörü: tamamen boşsa silinir.
+    for (const key of [...rows.keys()].filter((k) => k.startsWith(`week:${seasonId}:`))) {
+      const n = Number(key.split(":")[2]);
+      if (weeks.has(n)) continue;
+      const row = rows.get(key)!;
+      if ((await children(token, row.folder_id)).length) continue;
+      await deleteFolder(token, row.folder_id);
+      await forget([key]);
+      rep.removed++;
+    }
   }
-  return created;
+
+  // Silinen maçların klasörleri: boşsa silinir.
+  const matchKeys = [...rows.keys()].filter((k) => k.startsWith("match:"));
+  const alive = new Set<string>();
+  for (let i = 0; i < matchKeys.length; i += 100) {
+    const ids = matchKeys.slice(i, i + 100).map((k) => k.slice("match:".length));
+    const { data } = await admin.from("matches").select("id").in("id", ids).is("deleted_at", null);
+    for (const r of data ?? []) alive.add(r.id as string);
+  }
+  for (const key of matchKeys) {
+    if (alive.has(key.slice("match:".length))) continue;
+    let row = rows.get(key)!;
+    row = await backfill(row);
+    if (row.name === GONE) continue;
+    await dropIfEmpty(row, `${row.name} (silinen maç)`);
+  }
+  return rep;
 }
 
 function codeOf(name: string): string | undefined {
@@ -239,25 +381,56 @@ Deno.serve(async (req) => {
   const { data: settings } = await admin
     .from("app_private_settings")
     .select("key, value")
-    .in("key", ["drive_sync_secret", "drive_root_folder_id", "drive_folder_seasons"]);
+    .in("key", ["drive_sync_secret", "drive_root_folder_id", "drive_folder_seasons", "drive_folder_leagues"]);
   const s = Object.fromEntries((settings ?? []).map((r) => [r.key, r.value]));
   const given = req.headers.get("x-sync-secret") ?? "";
   if (!s.drive_sync_secret || given !== s.drive_sync_secret) return json({ error: "Yetkisiz." }, 401);
   if (!s.drive_root_folder_id) return json({ error: "Kök klasör yok." }, 400);
 
-  const report = { created: 0, folders: 0, added: 0, skipped: [] as string[], errors: [] as string[] };
+  const report = {
+    created: 0,
+    removed: 0,
+    renamed: 0,
+    kept: [] as string[],
+    folders: 0,
+    added: 0,
+    skipped: [] as string[],
+    errors: [] as string[],
+  };
+  const root = s.drive_root_folder_id as string;
+  const roots = new Set<string>([root]);
   try {
     const token = await accessToken();
     try {
+      // İzlenen sezon → kök klasör: drive_folder_seasons (genel kök) +
+      // drive_folder_leagues'teki liglerin silinmemiş aktif sezonları.
+      const tracked = new Map<string, string>();
       const seasons = JSON.parse(s.drive_folder_seasons ?? "[]");
-      report.created = await ensureFolders(token, s.drive_root_folder_id, Array.isArray(seasons) ? seasons : []);
+      for (const id of Array.isArray(seasons) ? seasons : []) tracked.set(String(id), root);
+      const leagues = JSON.parse(s.drive_folder_leagues ?? "{}") as Record<string, string | null>;
+      const leagueIds = Object.keys(leagues ?? {});
+      if (leagueIds.length) {
+        const { data: rows } = await admin
+          .from("seasons")
+          .select("id, league_id")
+          .in("league_id", leagueIds)
+          .eq("is_active", true)
+          .is("deleted_at", null);
+        for (const r of rows ?? []) {
+          const own = leagues[r.league_id as string];
+          if (own) roots.add(own);
+          tracked.set(r.id as string, own || root);
+        }
+      }
+      const sync = await syncFolders(token, tracked);
+      Object.assign(report, sync);
     } catch (e) {
       report.errors.push(e instanceof Error ? e.message : String(e));
     }
 
-    // Kodlu maç klasörlerini bul.
+    // Kodlu maç klasörlerini bul (genel kök + turnuvaların kendi kökleri).
     const matchFolders: { id: string; name: string; code: string }[] = [];
-    let level = [s.drive_root_folder_id as string];
+    let level = [...roots];
     for (let depth = 0; depth < MAX_DEPTH && level.length; depth++) {
       const next: string[] = [];
       for (const parent of level) {
@@ -355,6 +528,6 @@ Deno.serve(async (req) => {
   } catch (e) {
     report.errors.push(e instanceof Error ? e.message : String(e));
   }
-  if (report.created || report.added || report.errors.length) console.log(JSON.stringify(report));
+  if (report.created || report.removed || report.renamed || report.added || report.errors.length) console.log(JSON.stringify(report));
   return json(report);
 });
