@@ -927,11 +927,10 @@ class _MenuDrawer extends StatelessWidget {
                             _rosterAddTile(context),
                           // Turnuva Teması: vurgu rengi seçili turnuvadan
                           // (admin her zaman; diğerleri ayar açıksa).
-                          if (t != null &&
-                              (session.isAdmin ||
-                                  AppSettings.tournamentThemeEnabled.value))
-                            _themeTile(t),
-                          if (ProStandings.visibleFor(session))
+                          // Tema ve profesyonel ligler: yalnız admin seçer,
+                          // seçim herkese uygulanır.
+                          if (t != null && session.isAdmin) _themeTile(t),
+                          if (ProStandings.switchFor(session))
                             _proStandingsTile(),
                           _textSizeTile(),
                         ],
@@ -1205,13 +1204,10 @@ class _MenuDrawer extends StatelessWidget {
                               icon: Icons.tune_rounded,
                               label: 'Görünüm Ayarları',
                               children: [
-                                if (theme != null &&
-                                    (session.isAdmin ||
-                                        AppSettings
-                                            .tournamentThemeEnabled
-                                            .value))
+                                // Yalnız admin; seçim herkese uygulanır.
+                                if (theme != null && session.isAdmin)
                                   _themeTile(theme),
-                                if (ProStandings.visibleFor(session))
+                                if (ProStandings.switchFor(session))
                                   _proStandingsTile(),
                                 _textSizeTile(divider: false),
                               ],
@@ -2397,7 +2393,8 @@ class _MenuDrawer extends StatelessWidget {
                       settings: const RouteSettings(
                         name: 'NotificationSettingsScreen',
                       ),
-                      builder: (_) => StyleScope(child: const NotificationSettingsScreen()),
+                      builder: (_) =>
+                          StyleScope(child: const NotificationSettingsScreen()),
                     ),
                   ),
                 ),

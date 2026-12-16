@@ -162,8 +162,8 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
     // YouTube canlı yayın: kanaldaki yayınlar maçlara otomatik eklenir.
     var youtubeLive = league?.youtubeLive ?? false;
     final isAdmin = AppSession.of(context).value.isAdmin;
-    // Tasarım seçimi: kapı açılana dek yalnız admin.
-    final stylePick = isAdmin || AppSettings.styleFamiliesEnabled.value;
+    // Tasarım seçimi yalnız admin (seçilen tasarımı herkes görür).
+    final stylePick = isAdmin;
     // Spor: yalnız oluştururken seçilir (admin + basketbol kapısı); sonra
     // değişmez (maç / istatistik verisi spora özgü).
     var sport = league?.sport ?? Sport.football;
@@ -614,8 +614,8 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
                                     child: Text(
                                       'Futbolcu, taraftar ve misafir ekranları '
                                       'bu tasarımla görünür (yönetim ekranları '
-                                      'değişmez). Kişi menüden Turnuva '
-                                      'Teması\'nı kapatırsa Klasik görür.',
+                                      'değişmez). Değişiklik açık '
+                                      'uygulamalara anında yansır.',
                                       style: TextStyle(
                                         color: Colors.white60,
                                         fontSize: 12.5,
