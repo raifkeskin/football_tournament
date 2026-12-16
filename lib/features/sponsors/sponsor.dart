@@ -35,6 +35,7 @@ class Sponsor {
     this.logoAspect,
     this.nameStyle = SponsorNameStyle.sade,
     this.nameSize = 0,
+    this.logoDarkBg = false,
   });
 
   final String id;
@@ -56,6 +57,9 @@ class Sponsor {
   /// Adın yazı boyutu adımı: -5 … +5 (0 = standart, her adım ≈ %6).
   final int nameSize;
 
+  /// Açık renkli logo: şeritte arkasına koyu kutu konur (`logo_dark_bg`).
+  final bool logoDarkBg;
+
   /// [nameSize]'ın yazı boyutu çarpanı.
   double get nameScale => 1 + 0.06 * nameSize.clamp(-5, 5);
 
@@ -75,6 +79,7 @@ class Sponsor {
     logoAspect: (m['logo_aspect'] as num?)?.toDouble(),
     nameStyle: SponsorNameStyle.parse(m['name_style']),
     nameSize: ((m['name_size'] as num?)?.toInt() ?? 0).clamp(-5, 5),
+    logoDarkBg: m['logo_dark_bg'] == true,
   );
 
   Map<String, dynamic> toMap() => {
@@ -89,6 +94,7 @@ class Sponsor {
     'logo_aspect': logoAspect,
     'name_style': nameStyle.name,
     'name_size': nameSize,
+    'logo_dark_bg': logoDarkBg,
   };
 
   /// Önce ana sponsorlar, sonra alt sponsorlar; kendi içlerinde sıraya göre.

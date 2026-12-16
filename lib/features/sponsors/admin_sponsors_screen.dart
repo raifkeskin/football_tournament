@@ -336,7 +336,9 @@ class _SponsorRow extends StatelessWidget {
                 height: 44,
                 padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: sponsor.logoDarkBg
+                      ? kSponsorLogoDarkBox
+                      : Colors.white,
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: sponsor.logoUrl.isEmpty
@@ -416,6 +418,7 @@ class _SponsorFormState extends State<_SponsorForm> {
   late int _size = widget.sponsor?.nameSize ?? 0;
   XFile? _newLogo;
   double? _newLogoAspect;
+  bool _newLogoDarkBg = false;
   bool _saving = false;
 
   @override
@@ -439,8 +442,9 @@ class _SponsorFormState extends State<_SponsorForm> {
     final picked = await ImagePicker().pickImage(source: ImageSource.gallery);
     if (picked == null) return;
     if (!mounted) return;
-    final logo = await preparePickedLogo(context, picked);
+    final logo = await preparePickedLogo(context, picked, onWhite: true);
     if (logo == null) return;
+    final darkBg = pickedLogoDarkBg(logo);
     // Şeritteki 96×36 kutuya göre standart: kenar boşlukları kırpılır, logo
     // kutuyu en büyük hâliyle doldurur.
     var fitted = logo;
@@ -458,6 +462,7 @@ class _SponsorFormState extends State<_SponsorForm> {
       setState(() {
         _newLogo = fitted;
         _newLogoAspect = aspect;
+        _newLogoDarkBg = darkBg;
       });
     }
   }
@@ -497,6 +502,7 @@ class _SponsorFormState extends State<_SponsorForm> {
         'name_size': _size,
         'logo_url': ?logoUrl,
         if (logoUrl != null) 'logo_aspect': _newLogoAspect,
+        if (logoUrl != null) 'logo_dark_bg': _newLogoDarkBg,
         // Tür değişince yeni türün sonuna eklenir.
         if (old == null || old.tier != _tier)
           'sort_order': widget.nextOrder(_tier),
@@ -524,6 +530,9 @@ class _SponsorFormState extends State<_SponsorForm> {
   Widget build(BuildContext context) {
     final isEdit = widget.sponsor != null;
     final existing = widget.sponsor?.logoUrl ?? '';
+    final darkBg = _newLogo != null
+        ? _newLogoDarkBg
+        : widget.sponsor?.logoDarkBg ?? false;
     final Widget logo;
     if (_newLogo != null) {
       logo = Image(image: pickedImageProvider(_newLogo!), fit: BoxFit.contain);
@@ -627,7 +636,7 @@ class _SponsorFormState extends State<_SponsorForm> {
                         height: 100,
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: darkBg ? kSponsorLogoDarkBox : Colors.white,
                           borderRadius: BorderRadius.circular(16),
                         ),
                         child: logo,
@@ -727,6 +736,7 @@ class _SponsorFormState extends State<_SponsorForm> {
                             : _name.text.trim(),
                         logoUrl: existing,
                         logoAspect: widget.sponsor?.logoAspect,
+                        logoDarkBg: darkBg,
                         nameStyle: _style,
                         nameSize: _size,
                       ),
