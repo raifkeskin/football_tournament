@@ -32,3 +32,11 @@ drop trigger if exists season_regions_active_admin_only on public.season_regions
 create trigger season_regions_active_admin_only
   before update of is_active on public.season_regions
   for each row execute function public.season_regions_active_admin_only();
+
+-- Cihaz önbellekleri (VersionedCache) yeni görünürlüğü alsın.
+insert into public.data_versions (scope)
+select s from unnest(array['groups', 'season_regions', 'season_teams', 'matches']
+  || array(select 'season:' || id from public.seasons
+           where id in (select season_id from public.season_regions where not is_active))) s
+on conflict (scope) do update
+  set version = public.data_versions.version + 1, updated_at = now();
