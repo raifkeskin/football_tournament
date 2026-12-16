@@ -318,11 +318,8 @@ class PhotoBandPoster extends _PhotoPoster {
                     _AppMark(size: 18, fontSize: 11),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Text(
-                        data.pitchText.trUpper,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        textAlign: TextAlign.right,
+                      child: PosterPitchText(
+                        data.pitchText,
                         style: _rubik(8.5, pal.sub, FontWeight.w700, ls: 1.2),
                       ),
                     ),

@@ -477,6 +477,8 @@ class _FixtureViewState extends State<FixtureView> {
           ],
           leagueId: league.id,
           kind: results ? PosterKind.results : PosterKind.fixture,
+          backgroundWatch: pick,
+          backgroundActive: () => pick.value.design == StandingsDesign.classic,
           formats: const [PosterFormat.post, PosterFormat.story],
           controls: StandingsPosterControls(
             pick: pick,
