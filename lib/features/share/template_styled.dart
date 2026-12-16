@@ -184,6 +184,12 @@ class _StyledCtx {
 
   bool get isMatch => kind == 'match' || kind == 'result';
 
+  /// Genel türler (krallık, kadro, oyuncu…): [_StyledMore] çizer.
+  bool get isMore => kStyledMoreKinds.contains(kind);
+
+  /// Başlıkta gün bandı gösterilen maç (tek maç ve kadro).
+  MatchCrossData? get bandMatch => isMatch || kind == 'lineup' ? d.match : null;
+
   /// Hikâyede listeler ve tablo en çok bu kadar büyür.
   double get grow => st.format == PosterFormat.story ? 1.25 : 1.0;
   bool get isResult => kind == 'result';
@@ -624,8 +630,10 @@ class _DalgaBody extends StatelessWidget {
     final titlePx = switch (s.kind) {
       'match' || 'result' => 66.0,
       'standings' => 56.0,
+      _ when s.isMore => 50.0,
       _ => 42.0,
     };
+    final season = s.isMore && s.kind != 'poll' ? s.sub.season : '';
     final head = Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -641,6 +649,10 @@ class _DalgaBody extends StatelessWidget {
                   textScaler: TextScaler.noScaling,
                   style: s.body(18 * u, p.accent, ls: 2.5 * u),
                 ),
+              ],
+              if (season.isNotEmpty) ...[
+                SizedBox(height: 6 * u),
+                s.fit(season, s.body(14 * u, p.soft, ls: 1.2 * u)),
               ],
             ],
           ),
@@ -662,6 +674,7 @@ class _DalgaBody extends StatelessWidget {
                 child: switch (s.kind) {
                   'match' || 'result' => _match(),
                   'standings' => _table(),
+                  _ when s.isMore => _StyledMore(s: s),
                   _ => _list(),
                 },
               ),
@@ -1007,7 +1020,7 @@ class _FormaBody extends StatelessWidget {
                           s.disp(24 * u, Colors.white, ls: 0.5 * u, h: 0.95),
                           lines: 2,
                         ),
-                        if (s.sub.season.isNotEmpty) ...[
+                        if (s.sub.season.isNotEmpty && s.kind != 'poll') ...[
                           SizedBox(height: 3 * u),
                           s.fit(
                             s.sub.season,
@@ -1028,6 +1041,10 @@ class _FormaBody extends StatelessWidget {
                 child: switch (s.kind) {
                   'match' || 'result' => _match(),
                   'standings' => _table(),
+                  _ when s.isMore => Padding(
+                    padding: EdgeInsets.only(top: 22 * u),
+                    child: _StyledMore(s: s),
+                  ),
                   _ => _list(),
                 },
               ),
@@ -1305,14 +1322,16 @@ class _BolmeBody extends StatelessWidget {
     final titlePx = switch (s.kind) {
       'match' || 'result' => 60.0,
       'standings' => 44.0,
+      _ when s.isMore => 44.0,
       _ => 34.0,
     };
+    final bandH = match ? 262.0 : (s.bandMatch != null ? 238.0 : 196.0);
     return Stack(
       children: [
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _band(match ? 262 : 196, match ? 300 : 230, titlePx),
+            _band(bandH, match ? 300 : 230, titlePx),
             Expanded(
               child: Padding(
                 padding: EdgeInsets.fromLTRB(
@@ -1324,6 +1343,7 @@ class _BolmeBody extends StatelessWidget {
                 child: switch (s.kind) {
                   'match' || 'result' => _match(),
                   'standings' => _table(),
+                  _ when s.isMore => _StyledMore(s: s),
                   _ => _list(),
                 },
               ),
@@ -1337,7 +1357,7 @@ class _BolmeBody extends StatelessWidget {
 
   Widget _band(double height, double numPx, double titlePx) {
     final u = s.u, p = s.pal;
-    final m = s.d.match;
+    final m = s.bandMatch;
     TextStyle outline() {
       final paint = Paint()
         ..style = PaintingStyle.stroke
@@ -1398,7 +1418,7 @@ class _BolmeBody extends StatelessWidget {
                             s.disp(15 * u, p.navy),
                             lines: 2,
                           ),
-                          if (s.sub.season.isNotEmpty) ...[
+                          if (s.sub.season.isNotEmpty && s.kind != 'poll') ...[
                             SizedBox(height: 3 * u),
                             s.fit(
                               s.sub.season,
