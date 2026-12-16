@@ -1,4 +1,5 @@
 import 'package:football_tournament/core/theme/app_fonts.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -6,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/utils/app_activity.dart';
 import '../../core/utils/string_utils.dart';
+import '../../core/widgets/picked_image.dart' show kSponsorLogoDarkBox;
 import '../../core/widgets/web_safe_image.dart';
 import 'sponsor.dart';
 
@@ -346,6 +348,14 @@ class _SponsorMark extends StatelessWidget {
         ? logoMaxWidth
         : (logoHeight * aspect).clamp(logoHeight * 0.5, logoMaxWidth);
     final hasLogo = logo != null || sponsor.logoUrl.isNotEmpty;
+    final logoImage =
+        logo ??
+        WebSafeImage(
+          url: sponsor.logoUrl,
+          width: boxWidth,
+          height: logoHeight,
+          fit: BoxFit.contain,
+        );
     final mark = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -353,14 +363,21 @@ class _SponsorMark extends StatelessWidget {
           SizedBox(
             width: boxWidth,
             height: logoHeight,
-            child:
-                logo ??
-                WebSafeImage(
-                  url: sponsor.logoUrl,
-                  width: boxWidth,
-                  height: logoHeight,
-                  fit: BoxFit.contain,
-                ),
+            child: sponsor.logoDarkBg
+                ? DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: kSponsorLogoDarkBox,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 3,
+                      ),
+                      child: logoImage,
+                    ),
+                  )
+                : logoImage,
           ),
           const SizedBox(width: 10),
         ],

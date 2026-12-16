@@ -269,6 +269,53 @@ img.Image _trimEdgeStripes(img.Image src) {
   );
 }
 
+/// Logo beyaz zeminde kaybolacak kadar açık renkli mi? Renksiz (beyaz/gri/
+/// siyah) bir logonun görünen piksellerinin en az %40'ı beyazsa evet. İçte
+/// kalan siyah boşluklar (ör. kutulu harflerin içi) temizlemede silinmez;
+/// onlar beyaz sayılmaz ama engel de olmaz. Saydam alanı olmayan (opak
+/// kutulu) resimde `false`.
+bool isLightLogo(Uint8List bytes) {
+  final decoded = img.decodeImage(bytes);
+  if (decoded == null) return false;
+  final src = decoded.convert(numChannels: 4);
+  var visible = 0, light = 0, gray = 0, clear = 0;
+  for (final p in src) {
+    if (p.a < 128) {
+      clear++;
+      continue;
+    }
+    visible++;
+    final lo = math.min(p.r, math.min(p.g, p.b));
+    final hi = math.max(p.r, math.max(p.g, p.b));
+    if (hi - lo <= 40) gray++;
+    if (lo >= 200) light++;
+  }
+  final total = src.width * src.height;
+  if (visible == 0 || clear < total * 0.1) return false;
+  return gray >= visible * 0.9 && light >= visible * 0.4;
+}
+
+/// Açık renkli logonun negatifi: renksiz pikseller ters çevrilir (beyaz →
+/// siyah, içteki siyah boşluklar → beyaz); saydamlık ve renkli pikseller
+/// olduğu gibi kalır. PNG döner.
+Uint8List? darkenLightLogo(Uint8List bytes) {
+  final decoded = img.decodeImage(bytes);
+  if (decoded == null) return null;
+  final src = decoded.convert(numChannels: 4);
+  for (final p in src) {
+    if (p.a == 0) continue;
+    final lo = math.min(p.r, math.min(p.g, p.b));
+    final hi = math.max(p.r, math.max(p.g, p.b));
+    if (hi - lo > 40) continue;
+    final v = 255 - ((p.r + p.g + p.b) / 3).round();
+    p
+      ..r = v
+      ..g = v
+      ..b = v;
+  }
+  return img.encodePng(src, level: 6);
+}
+
 /// Sponsor logoları bu yükseklikte saklanır (şeritte 32 px; 6× yoğunluk),
 /// genişlik logonun kendi oranıyla (en fazla [_sponsorMaxWidth]).
 const sponsorLogoHeight = 192;
