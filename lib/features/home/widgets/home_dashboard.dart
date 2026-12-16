@@ -1053,8 +1053,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
   /// Maç başlangıcı (Türkiye saati, UTC+3) UTC olarak.
   static DateTime? _kickoff(MatchModel m) {
     final d = DateTime.tryParse((m.matchDate ?? '').trim());
-    final t = RegExp(r'^(\d{1,2}):(\d{2})')
-        .firstMatch((m.matchTime ?? '').trim());
+    final t = RegExp(
+      r'^(\d{1,2}):(\d{2})',
+    ).firstMatch((m.matchTime ?? '').trim());
     if (d == null) return null;
     final h = t == null ? 0 : int.parse(t.group(1)!);
     final min = t == null ? 0 : int.parse(t.group(2)!);
@@ -1218,7 +1219,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
               option(
                 icon: Icons.document_scanner_outlined,
                 title: 'Kağıttan okut',
-                sub: 'Esame kağıdının fotoğrafını çek, liste kendiliğinden dolsun',
+                sub:
+                    'Esame kağıdının fotoğrafını çek, liste kendiliğinden dolsun',
                 scan: true,
                 ctx: ctx,
               ),
@@ -1374,7 +1376,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
     return Column(
       children: [
         SizedBox(height: top),
-        // Çok sezonlu turnuva: bandın hemen altında sezon + bölge şeridi.
+        // Çok bölgeli sezon: bandın hemen altında bölge şeridi (sezon
+        // seçimi bantta turnuva adının altında).
         _seasonStrip(data),
         // Bandın hemen altında dönen sponsor şeridi (sponsor yoksa boş).
         SponsorStrip(leagueId: widget.league.id),
@@ -1563,7 +1566,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     // şerit görünüyorsa grup seçimi de şeritte. Satırda başka bir şey
     // kalmazsa satır hiç çizilmez (Bu hafta sen bandın altından başlar).
     final stripGate = SeasonStrip.gateOn(session);
-    final stripShown = SeasonStrip.shows(session, widget.league.id);
+    final stripShown = SeasonStrip.shows(session, data?.groups.length ?? 0);
     final groupHere = multi && group != null && !stripShown;
     if (stripGate) {
       return ListenableBuilder(
@@ -1682,7 +1685,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
     // Sezon şeridi görünüyorsa bölge seçimi orada: burada tekrar edilmez.
     final multi = data != null && data.groups.length > 1;
     final groupHere =
-        multi && group != null && !SeasonStrip.shows(session, widget.league.id);
+        multi &&
+        group != null &&
+        !SeasonStrip.shows(session, data.groups.length);
     final sub = !loggedIn
         ? ''
         : [
@@ -2613,8 +2618,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
       if ((m.pitchName ?? '').isNotEmpty) m.pitchName!,
     ].join(' · ');
 
-    final hasTime = RegExp(r'^\d{1,2}:\d{2}')
-        .hasMatch((m.matchTime ?? '').trim());
+    final hasTime = RegExp(
+      r'^\d{1,2}:\d{2}',
+    ).hasMatch((m.matchTime ?? '').trim());
     // Canlı: üstte CANLI çipi, skorun altında dakika (1C düzeni).
     final Widget center = live
         ? _LiveScore(
@@ -3109,8 +3115,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
     required bool Function(String teamId) mine,
   }) {
     final kickoff = _kickoff(m);
-    final hasTime = RegExp(r'^\d{1,2}:\d{2}')
-        .hasMatch((m.matchTime ?? '').trim());
+    final hasTime = RegExp(
+      r'^\d{1,2}:\d{2}',
+    ).hasMatch((m.matchTime ?? '').trim());
     // Esame maç günü 00:00'dan (TR) açık; turnuva süresi daha erkense o.
     DateTime? openAt;
     if (kickoff != null && hasTime) {
@@ -3167,8 +3174,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
     final away = d.teams[m.awayTeamId];
     final kickoff = _kickoff(m);
     final live = _isLive(m);
-    final hasTime = RegExp(r'^\d{1,2}:\d{2}')
-        .hasMatch((m.matchTime ?? '').trim());
+    final hasTime = RegExp(
+      r'^\d{1,2}:\d{2}',
+    ).hasMatch((m.matchTime ?? '').trim());
     final info = _esameInfo(session, d, m);
     final esame = info.esame;
     final esameOpen = info.esameOpen;
@@ -3673,8 +3681,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
   Widget _todayCard(_DashData d, MatchModel m) {
     final live = _isLive(m);
     final finished = m.status == MatchStatus.finished;
-    final hasTime = RegExp(r'^\d{1,2}:\d{2}')
-        .hasMatch((m.matchTime ?? '').trim());
+    final hasTime = RegExp(
+      r'^\d{1,2}:\d{2}',
+    ).hasMatch((m.matchTime ?? '').trim());
     Widget liveStatus(MatchModel lm, String? minute) => Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -3976,8 +3985,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
       );
     } else {
       final t = kickoff == null ? null : _tr(kickoff);
-      final hasTime = RegExp(r'^\d{1,2}:\d{2}')
-          .hasMatch((m.matchTime ?? '').trim());
+      final hasTime = RegExp(
+        r'^\d{1,2}:\d{2}',
+      ).hasMatch((m.matchTime ?? '').trim());
       center = Column(
         mainAxisSize: MainAxisSize.min,
         children: [

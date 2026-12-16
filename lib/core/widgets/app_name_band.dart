@@ -1903,18 +1903,15 @@ class _TournamentBand extends StatelessWidget {
                     Flexible(
                       child: (subtitle ?? '').trim().isEmpty
                           // Birden çok aktif sezon (yaş kategorisi): adın
-                          // altında seçilebilir kategori satırı.
+                          // altında, yönetim bandı alt başlığı stilinde
+                          // seçilebilir sezon satırı (herkese).
                           ? ValueListenableBuilder<int>(
                               valueListenable: SeasonCategory.changes,
-                              // Sezon şeridi açıksa seçim ana sayfadaki
-                              // şeritte; bantta yalnız turnuva adı.
                               builder: (context, _, _) =>
                                   SeasonCategory.activeCached(
-                                            theme.leagueId,
-                                          ).length <
-                                          2 ||
-                                      AppSession.of(context).value.isAdmin ||
-                                      AppSettings.seasonStripEnabled.value
+                                        theme.leagueId,
+                                      ).length <
+                                      2
                                   ? _BandTitle(
                                       _trUpper(theme.name),
                                       styled: styled,
