@@ -174,20 +174,27 @@ class CategorySeason {
       subtitle.isNotEmpty ? subtitle : SeasonCategory.labelOf(name);
 }
 
-/// Bantta turnuva adının altındaki kategori satırı ("+47 ▾"); dokununca
-/// kategoriler açılır. Turnuvada tek aktif sezon varsa hiç çizilmez.
+/// Bantta turnuva adının altındaki sezon satırı ("+47 ▾"), yönetim
+/// ekranlarındaki bant alt başlığı stilinde; dokununca sezon listesi
+/// (sezon şeridi listesinin tasarımıyla) açılır. Tek aktif sezonda
+/// hiç çizilmez.
 class SeasonCategoryBandLine extends StatelessWidget {
-  const SeasonCategoryBandLine({super.key, required this.leagueId});
+  const SeasonCategoryBandLine({
+    super.key,
+    required this.leagueId,
+    this.accent = const Color(0xFF0F766E),
+  });
 
   final String leagueId;
+  final Color accent;
 
   Future<void> _pick(
     BuildContext context,
     List<CategorySeason> list,
     String sel,
   ) async {
-    // Bant gezginin (Navigator) üstünde çizilir: menü uygulamanın gezgini
-    // üzerinden açılır, konum gezginin katmanına göre hesaplanır.
+    // Bant gezginin (Navigator) üstünde çizilir: pencere uygulamanın
+    // gezgini üzerinden açılır, konum gezginin katmanına göre hesaplanır.
     final nav = appNavigatorKey.currentState;
     final box = context.findRenderObject() as RenderBox?;
     final overlay = nav?.overlay;
@@ -195,42 +202,24 @@ class SeasonCategoryBandLine extends StatelessWidget {
     if (nav == null || overlay == null || box == null || overlayBox == null) {
       return;
     }
+    // Bandın alt kenarı: satırın altı + bandın kalan iç boşluğu.
     final at =
         box.localToGlobal(Offset(0, box.size.height)) -
         overlayBox.localToGlobal(Offset.zero);
-    final picked = await showMenu<String>(
+    final picked = await showGeneralDialog<String>(
       context: overlay.context,
-      color: const Color(0xFF1E293B),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      position: RelativeRect.fromRect(
-        Rect.fromLTWH(at.dx, at.dy + 4, box.size.width, 0),
-        Offset.zero & overlayBox.size,
+      barrierDismissible: true,
+      barrierLabel: 'Kapat',
+      barrierColor: Colors.black54,
+      transitionDuration: const Duration(milliseconds: 150),
+      pageBuilder: (ctx, _, _) => SeasonListPopover(
+        top: at.dy + 12,
+        seasons: list,
+        selected: sel,
+        accent: accent,
       ),
-      items: [
-        for (final s in list)
-          PopupMenuItem<String>(
-            value: s.id,
-            child: Row(
-              children: [
-                Icon(
-                  s.id == sel
-                      ? Icons.radio_button_checked_rounded
-                      : Icons.radio_button_off_rounded,
-                  size: 18,
-                  color: s.id == sel ? Colors.white : Colors.white38,
-                ),
-                const SizedBox(width: 10),
-                Text(
-                  s.label,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-          ),
-      ],
+      transitionBuilder: (_, a, _, child) =>
+          FadeTransition(opacity: a, child: child),
     );
     if (picked != null) await SeasonCategory.choose(leagueId, picked);
   }
@@ -242,36 +231,135 @@ class SeasonCategoryBandLine extends StatelessWidget {
     final sel =
         SeasonCategory.of(leagueId, list.map((s) => s.id)) ?? list.first.id;
     final cur = list.firstWhere((s) => s.id == sel, orElse: () => list.first);
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => _pick(context, list, sel),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(
-              child: Text(
-                cur.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  height: 1.1,
-                  decoration: TextDecoration.none,
+    return Semantics(
+      button: true,
+      label: 'Sezon seç: ${cur.label}',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _pick(context, list, sel),
+        child: Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Flexible(
+                child: Text(
+                  cur.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    height: 1.1,
+                    decoration: TextDecoration.none,
+                  ),
+                ),
+              ),
+              const Icon(
+                Icons.expand_more_rounded,
+                size: 15,
+                color: Colors.white70,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Sezon listesi penceresi (sezon şeridi listesinin tasarım dili): koyu
+/// kart, kısa adlar yan yana, uzunlar alt alta; seçili sezon vurguda.
+class SeasonListPopover extends StatelessWidget {
+  const SeasonListPopover({
+    super.key,
+    required this.top,
+    required this.seasons,
+    required this.selected,
+    required this.accent,
+  });
+
+  final double top;
+  final List<CategorySeason> seasons;
+  final String selected;
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final short = seasons.every((s) => s.label.characters.length <= 10);
+    final w = (size.width * 0.82).clamp(260.0, 380.0);
+    Widget season(CategorySeason s) {
+      final on = s.id == selected;
+      return Material(
+        color: on ? accent : Colors.transparent,
+        borderRadius: BorderRadius.circular(8),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () => Navigator.pop(context, s.id),
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: short ? 6 : 12,
+              vertical: 8,
+            ),
+            child: Text(
+              s.label,
+              textAlign: short ? TextAlign.center : TextAlign.start,
+              maxLines: 2,
+              style: TextStyle(
+                fontFamily: 'BarlowCondensed',
+                fontWeight: FontWeight.w800,
+                fontSize: 15,
+                color: on ? Colors.white : Colors.white60,
+                decoration: TextDecoration.none,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Stack(
+      children: [
+        Positioned(
+          top: top,
+          left: 0,
+          right: 0,
+          child: Center(
+            child: Material(
+              color: const Color(0xFF1E2739),
+              elevation: 12,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: const BorderSide(color: Color(0xFF2C3446)),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: SizedBox(
+                width: w,
+                child: Container(
+                  margin: const EdgeInsets.all(10),
+                  padding: const EdgeInsets.all(3),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.3),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: short
+                      ? Row(
+                          children: [
+                            for (final s in seasons) Expanded(child: season(s)),
+                          ],
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [for (final s in seasons) season(s)],
+                        ),
                 ),
               ),
             ),
-            const Icon(
-              Icons.expand_more_rounded,
-              size: 16,
-              color: Colors.white,
-            ),
-          ],
+          ),
         ),
-      ),
+      ],
     );
   }
 }
