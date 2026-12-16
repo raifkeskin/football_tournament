@@ -431,12 +431,8 @@ class AppStyle {
 
   static void _recompute() {
     final th = ActiveTournament.theme.value;
-    final allowed = AppSettings.styleFamiliesEnabled.value || isAdmin.value;
-    final f =
-        !allowed ||
-            AppAccent.standard.value ||
-            !AppAccent.enabled.value ||
-            th == null
+    // Tasarımı admin seçer; seçilen tasarım herkese uygulanır.
+    final f = AppAccent.standard.value || !AppAccent.enabled.value || th == null
         ? StyleFamily.klasik
         : StyleFamily.parse(th.styleFamily).orKlasik;
     final next = StyleTokens.of(

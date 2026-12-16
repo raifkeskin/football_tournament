@@ -956,6 +956,18 @@ class AppSettings {
     tournamentThemeEnabled.value = enabled;
   }
 
+  /// Yalnızca admin. Profesyonel ligler (ana sayfa skor şeridi + Puan
+  /// Durumu bölümü) herkeste açık / kapalı; kullanıcılar seçemez.
+  static Future<void> setProShown(bool on) async {
+    final now = DateTime.now().toUtc().toIso8601String();
+    await _sb.from('app_settings').upsert([
+      {'key': _kProScores, 'value': on, 'updated_at': now},
+      {'key': _kProStandings, 'value': on, 'updated_at': now},
+    ]);
+    proScoresEnabled.value = on;
+    proStandingsEnabled.value = on;
+  }
+
   /// Yalnızca admin.
   static Future<void> setTournamentThemeDefaultOn(bool enabled) async {
     await _sb.from('app_settings').upsert({

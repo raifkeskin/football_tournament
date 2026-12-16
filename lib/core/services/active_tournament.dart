@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import '../utils/realtime_signal.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -176,8 +177,37 @@ class ActiveTournament {
   /// Saklanan son temayı yükler (main'de, runApp'ten önce). Giriş yapılmamış
   /// ve misafir seçimi de yapılmamışsa (açılışta giriş kapısı çıkacak) uygulama
   /// TVL kimliğiyle açılır; eski tema temizlenir.
+  /// Seçili turnuvanın görünümü (tasarım, renk, logo) değişince sunucu
+  /// `league:<id>` konusuna yayın yapar; tema anında yeniden okunur.
+  static StreamSubscription<RowChange>? _themeSub;
+  static String? _themeSubId;
+
+  static void _watchTheme() {
+    final id = currentLeagueId.value;
+    if (id == _themeSubId) return;
+    _themeSub?.cancel();
+    _themeSub = null;
+    _themeSubId = id;
+    if (id == null || id.isEmpty) return;
+    _themeSub =
+        realtimeRowChanges(
+          _sb,
+          table: 'leagues',
+          column: 'id',
+          value: id,
+          broadcastTopics: ['league:$id'],
+        ).listen(
+          (_) => _reloadTheme(id),
+          onError: (Object _) {
+            // Kanal düşerse bir sonraki turnuva değişiminde yeniden kurulur.
+            _themeSubId = null;
+          },
+        );
+  }
+
   static Future<void> init({required bool guestChosen}) async {
     AppActivity.foreground.addListener(_onForeground);
+    currentLeagueId.addListener(_watchTheme);
     // Basketbol kapısı açılıp kapanınca seçici listesi yeniden süzülür.
     AppSettings.basketballEnabled.addListener(_refilter);
     AppSettings.basketballUsers.addListener(_refilter);
