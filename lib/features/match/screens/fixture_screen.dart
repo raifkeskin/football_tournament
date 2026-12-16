@@ -1318,30 +1318,49 @@ class _MatchCard extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.only(bottom: 6),
               // Cam kart: yarı saydam, üstte turnuva renginde ince ışık.
+              // Keskin: sağ üst köşe çapraz kesik, düz zemin, solda vurgu şeridi.
               child: Material(
                 color: Colors.transparent,
-                shape: RoundedRectangleBorder(
-                  borderRadius: AppStyle.r(14),
-                  side: BorderSide(
-                    color: isLive
-                        ? live.withValues(alpha: 0.45)
-                        : Colors.white.withValues(alpha: 0.12),
-                  ),
-                ),
+                shape: KeskinBox.on
+                    ? BeveledRectangleBorder(
+                        borderRadius: const BorderRadius.only(
+                          topRight: Radius.circular(14),
+                        ),
+                        side: BorderSide(
+                          color: isLive
+                              ? live.withValues(alpha: 0.45)
+                              : Colors.white.withValues(alpha: 0.08),
+                        ),
+                      )
+                    : RoundedRectangleBorder(
+                        borderRadius: AppStyle.r(14),
+                        side: BorderSide(
+                          color: isLive
+                              ? live.withValues(alpha: 0.45)
+                              : Colors.white.withValues(alpha: 0.12),
+                        ),
+                      ),
                 clipBehavior: Clip.antiAlias,
                 child: Ink(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [
-                        accent.withValues(alpha: 0.30),
-                        accent.withValues(alpha: 0.12),
-                        Colors.white.withValues(alpha: 0.04),
-                      ],
-                      stops: const [0, 0.06, 0.5],
-                    ),
-                  ),
+                  decoration: KeskinBox.on
+                      ? BoxDecoration(
+                          color: AppStyle.t.surface,
+                          border: Border(
+                            left: BorderSide(color: accent, width: 4),
+                          ),
+                        )
+                      : BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              accent.withValues(alpha: 0.30),
+                              accent.withValues(alpha: 0.12),
+                              Colors.white.withValues(alpha: 0.04),
+                            ],
+                            stops: const [0, 0.06, 0.5],
+                          ),
+                        ),
                   child: InkWell(
                     onTap: onTap,
                     onLongPress: () => _onLongPress(context),
@@ -1566,7 +1585,7 @@ class _MatchCard extends StatelessWidget {
         ],
       );
     }
-    return Container(
+    final box = Container(
       width: 54,
       margin: const EdgeInsets.only(left: 10),
       decoration: BoxDecoration(
@@ -1575,6 +1594,13 @@ class _MatchCard extends StatelessWidget {
         border: Border.all(color: border),
       ),
       child: body,
+    );
+    // Keskin: skor paneli eğik (yazılar da eğik, ailenin skor yazısı gibi).
+    if (!KeskinBox.on) return box;
+    return Transform(
+      alignment: Alignment.center,
+      transform: Matrix4.skewX(-0.12),
+      child: box,
     );
   }
 
@@ -1689,6 +1715,14 @@ class _WeekHeader extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    // Keskin: başlığın önünde eğik vurgu çizgisi.
+                    if (KeskinBox.on) ...[
+                      StyleSkew(
+                        skew: -0.6,
+                        child: Container(width: 18, height: 6, color: accent),
+                      ),
+                      const SizedBox(width: 10),
+                    ],
                     Text(
                       '$week. HAFTA',
                       style: const TextStyle(
