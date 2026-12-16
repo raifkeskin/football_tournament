@@ -5,6 +5,8 @@ import '../../../core/services/active_tournament.dart';
 import '../../../core/services/app_session.dart';
 import '../../../core/services/app_settings.dart';
 import '../../../core/services/season_category.dart';
+import '../../../core/widgets/style_kit.dart';
+import '../../../core/services/app_style.dart';
 
 /// Bölge/grup seçeneği (sezon şeridinin açılır listesinde).
 class SeasonStripGroup {
@@ -93,6 +95,10 @@ class _SeasonStripState extends State<SeasonStrip> {
         final pd = t?.primaryDark ?? const Color(0xFF064E3B);
         final line = t?.secondary ?? Colors.white;
         final groups = widget.groups;
+        // Keskin: düz koyu şerit, vurgu alt çizgi, eğik büyük harf sezon adı,
+        // bölge turnuva renginde eğik blokta.
+        final keskin = KeskinBox.on;
+        final k = AppStyle.t;
         final g = groups.length > 1
             ? groups.where((x) => x.id == widget.currentGroup).firstOrNull
             : null;
@@ -105,15 +111,22 @@ class _SeasonStripState extends State<SeasonStrip> {
             child: Container(
               width: double.infinity,
               padding: const EdgeInsets.fromLTRB(14, 8, 12, 8),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    Color.lerp(pd, Colors.black, 0.25)!,
-                    Color.lerp(p, Colors.black, 0.2)!,
-                  ],
-                ),
-                border: Border(bottom: BorderSide(color: line, width: 2)),
-              ),
+              decoration: keskin
+                  ? BoxDecoration(
+                      color: k.surfaceSolid,
+                      border: Border(
+                        bottom: BorderSide(color: k.accent, width: 2),
+                      ),
+                    )
+                  : BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          Color.lerp(pd, Colors.black, 0.25)!,
+                          Color.lerp(p, Colors.black, 0.2)!,
+                        ],
+                      ),
+                      border: Border(bottom: BorderSide(color: line, width: 2)),
+                    ),
               // Sezon adı ortada; bölge (varsa) sağda.
               child: Stack(
                 alignment: Alignment.center,
@@ -128,27 +141,51 @@ class _SeasonStripState extends State<SeasonStrip> {
                       children: [
                         Flexible(
                           child: Text(
-                            cur.label,
+                            keskin ? trUpper(cur.label) : cur.label,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontFamily: 'BarlowCondensed',
                               fontWeight: FontWeight.w800,
-                              fontSize: 16,
+                              fontStyle: keskin ? FontStyle.italic : null,
+                              fontSize: keskin ? 17 : 16,
                               letterSpacing: 0.3,
                               color: Colors.white,
                             ),
                           ),
                         ),
-                        const Icon(
+                        Icon(
                           Icons.keyboard_arrow_down_rounded,
-                          color: Color(0xFFF5B83D),
+                          color: keskin ? k.accent : const Color(0xFFF5B83D),
                           size: 20,
                         ),
                       ],
                     ),
                   ),
-                  if (g != null)
+                  if (g != null && keskin)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 160),
+                        child: KeskinBlock(
+                          color: k.accent,
+                          padding: const EdgeInsets.fromLTRB(10, 3, 10, 3),
+                          child: Text(
+                            trUpper(g.label),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: 'BarlowCondensed',
+                              fontWeight: FontWeight.w800,
+                              fontStyle: FontStyle.italic,
+                              fontSize: 14,
+                              color: k.onAccent,
+                            ),
+                          ),
+                        ),
+                      ),
+                    )
+                  else if (g != null)
                     Align(
                       alignment: Alignment.centerRight,
                       child: Container(
@@ -333,9 +370,9 @@ class _PopoverState extends State<_Popover> {
       final on = s.id == selected;
       return Material(
         color: on ? accent : Colors.transparent,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: AppStyle.r(8),
         child: InkWell(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: AppStyle.r(8),
           onTap: () => _pickSeason(s.id),
           child: Padding(
             padding: EdgeInsets.symmetric(
@@ -369,7 +406,7 @@ class _PopoverState extends State<_Popover> {
               color: const Color(0xFF1E2739),
               elevation: 12,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: AppStyle.r(14),
                 side: const BorderSide(color: Color(0xFF2C3446)),
               ),
               clipBehavior: Clip.antiAlias,
@@ -389,7 +426,7 @@ class _PopoverState extends State<_Popover> {
                         padding: const EdgeInsets.all(3),
                         decoration: BoxDecoration(
                           color: Colors.black.withValues(alpha: 0.3),
-                          borderRadius: BorderRadius.circular(10),
+                          borderRadius: AppStyle.r(10),
                         ),
                         child: short
                             ? Row(

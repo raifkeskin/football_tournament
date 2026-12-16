@@ -1881,11 +1881,17 @@ class _PlayerCardState extends State<PlayerCard> {
     );
   }
 
-  BoxDecoration _panel() => BoxDecoration(
-    color: Colors.white.withValues(alpha: 0.04),
-    borderRadius: AppStyle.r(16),
-    border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
-  );
+  BoxDecoration _panel() => KeskinBox.on
+      // Keskin: köşesiz düz yüzey, solda vurgu şeridi.
+      ? BoxDecoration(
+          color: AppStyle.t.surface,
+          border: Border(left: BorderSide(color: AppStyle.t.accent, width: 3)),
+        )
+      : BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.04),
+          borderRadius: AppStyle.r(16),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
+        );
 
   /// Üst bölüm: ortada vesikalık fotoğraf (sağ üst köşesinde kimlik onayı),
   /// solda bu sezon oynadığı takımların armaları; altında ad soyad.
@@ -2219,18 +2225,46 @@ class _PlayerCardState extends State<PlayerCard> {
       ),
     );
 
-    Widget heading(String t) => Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Text(
-        t,
-        style: const TextStyle(
-          color: _mid,
-          fontSize: 12,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 1.2,
-        ),
-      ),
-    );
+    Widget heading(String t) => KeskinBox.on
+        // Keskin: eğik vurgu çizgisi + eğik büyük başlık.
+        ? Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              children: [
+                Transform(
+                  transform: Matrix4.skewX(-0.24),
+                  child: ColoredBox(
+                    color: AppStyle.t.accent,
+                    child: const SizedBox(width: 14, height: 5),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  t,
+                  style: const TextStyle(
+                    fontFamily: 'BarlowCondensed',
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontStyle: FontStyle.italic,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.8,
+                  ),
+                ),
+              ],
+            ),
+          )
+        : Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              t,
+              style: const TextStyle(
+                color: _mid,
+                fontSize: 12,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 1.2,
+              ),
+            ),
+          );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2312,7 +2346,9 @@ class _PlayerCardState extends State<PlayerCard> {
     // Gösterilen sezon(lar)dan birinde maçın adamı tutulmuyorsa kutu yok.
     final shown = entries.isEmpty
         ? const <_CurrentEntry>[]
-        : (!multi || sel >= 0) ? [entries[multi ? sel : 0]] : entries;
+        : (!multi || sel >= 0)
+        ? [entries[multi ? sel : 0]]
+        : entries;
     final motmOn = shown.every((e) => _motmOn(e.seasonId));
 
     Widget tab(int index, Widget child, String label) {
@@ -2360,13 +2396,23 @@ class _PlayerCardState extends State<PlayerCard> {
         children: [
           Text(
             value,
-            style: TextStyle(
-              color: color,
-              fontSize: 26,
-              fontWeight: FontWeight.w800,
-              height: 1,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
+            style: KeskinBox.on
+                // Keskin: dar eğik rakam.
+                ? TextStyle(
+                    fontFamily: 'BarlowCondensed',
+                    color: color,
+                    fontSize: 30,
+                    fontStyle: FontStyle.italic,
+                    fontWeight: FontWeight.w900,
+                    height: 1,
+                  )
+                : TextStyle(
+                    color: color,
+                    fontSize: 26,
+                    fontWeight: FontWeight.w800,
+                    height: 1,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
           ),
           const SizedBox(height: 4),
           Text(
@@ -2386,11 +2432,19 @@ class _PlayerCardState extends State<PlayerCard> {
 
     return Container(
       clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: Color.lerp(_bgDark, _tone, 0.08),
-        borderRadius: AppStyle.r(14),
-        border: Border.all(color: _tone.withValues(alpha: 0.3)),
-      ),
+      decoration: KeskinBox.on
+          // Keskin: düz yüzey, üstte kalın vurgu çizgisi.
+          ? BoxDecoration(
+              color: AppStyle.t.surface,
+              border: Border(
+                top: BorderSide(color: AppStyle.t.accent, width: 3),
+              ),
+            )
+          : BoxDecoration(
+              color: Color.lerp(_bgDark, _tone, 0.08),
+              borderRadius: AppStyle.r(14),
+              border: Border.all(color: _tone.withValues(alpha: 0.3)),
+            ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -2559,10 +2613,12 @@ class _PlayerCardState extends State<PlayerCard> {
       await nav.push(
         MaterialPageRoute<void>(
           settings: const RouteSettings(name: 'MatchDetailsScreen'),
-          builder: (_) => StyleScope(child: MatchDetailsScreen(
-            match: MatchModel.fromMap(row, id),
-            isAdmin: isAdmin,
-          )),
+          builder: (_) => StyleScope(
+            child: MatchDetailsScreen(
+              match: MatchModel.fromMap(row, id),
+              isAdmin: isAdmin,
+            ),
+          ),
         ),
       );
     } catch (e) {
@@ -2800,15 +2856,19 @@ class _PlayerCardState extends State<PlayerCard> {
                 width: 24,
                 height: 24,
                 alignment: Alignment.center,
+                // Keskin: sonuç kutusu eğik.
+                transform: KeskinBox.on ? Matrix4.skewX(-0.24) : null,
+                transformAlignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: resColor,
                   borderRadius: AppStyle.r(7),
                 ),
                 child: Text(
                   res ?? '-',
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: Colors.white,
                     fontSize: 13,
+                    fontStyle: KeskinBox.on ? FontStyle.italic : null,
                     fontWeight: FontWeight.w800,
                   ),
                 ),

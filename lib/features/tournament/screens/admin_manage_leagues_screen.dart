@@ -126,7 +126,7 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
     String? themePrimary = league?.themePrimary;
     String? themeSecondary = league?.themeSecondary;
     // Turnuva Kimliği: kullanıcı ekranlarının görünümü (null = Klasik).
-    var styleFamily = StyleFamily.parse(league?.styleFamily);
+    var styleFamily = StyleFamily.parse(league?.styleFamily).orKlasik;
     var styleWatermark = league?.styleWatermark ?? true;
     // Esame: takım sorumlusu kadroyu maçtan kaç saat önce girebilir.
     var rosterOpenHours = league?.rosterOpenHours ?? 1;

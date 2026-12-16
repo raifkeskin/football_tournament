@@ -27,8 +27,9 @@ enum StyleFamily {
     _ => klasik,
   };
 
-  /// Uygulamada kullanıma hazır mı (Renk Blok ve Açık: yakında).
-  bool get ready => this != blok && this != acik;
+  /// Uygulamada kullanıma hazır mı: yalnız Klasik ve Keskin (Gece, Renk
+  /// Blok ve Açık seçilemez; kayıtlı olan turnuva Klasik görünür).
+  bool get ready => this == klasik || this == keskin;
 
   /// Hazır değilse Klasik.
   StyleFamily get orKlasik => ready ? this : klasik;

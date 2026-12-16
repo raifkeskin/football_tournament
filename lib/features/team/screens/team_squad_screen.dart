@@ -81,6 +81,7 @@ import '../../../core/services/app_accent.dart';
 
 import 'package:football_tournament/core/utils/db_error_text.dart';
 import '../../../core/services/app_style.dart';
+import '../../../core/widgets/style_kit.dart';
 
 class TeamSquadScreen extends StatefulWidget {
   final String teamId;
@@ -1622,9 +1623,7 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
             style: FilledButton.styleFrom(
               backgroundColor: kAdminAccent,
               foregroundColor: kAdminOnAccent,
-              shape: RoundedRectangleBorder(
-                borderRadius: AppStyle.r(10),
-              ),
+              shape: RoundedRectangleBorder(borderRadius: AppStyle.r(10)),
             ),
             onPressed: _assigningJerseys
                 ? null
@@ -4257,10 +4256,7 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
                   decoration: BoxDecoration(
                     color: kAdminAccent,
                     shape: BoxShape.circle,
-                    border: Border.all(
-                      color: AppStyle.c(0xFF1E293B),
-                      width: 3,
-                    ),
+                    border: Border.all(color: AppStyle.c(0xFF1E293B), width: 3),
                   ),
                   child: const Icon(
                     Icons.photo_camera_outlined,
@@ -5732,18 +5728,39 @@ class _SquadSection extends StatelessWidget {
                     ),
                     const SizedBox(width: 4),
                   ],
+                  // Keskin: eğik vurgu çizgisi + büyük eğik dar başlık.
+                  if (KeskinBox.on) ...[
+                    StyleSkew(
+                      skew: -0.6,
+                      child: Container(
+                        width: 16,
+                        height: 5,
+                        color: _squadAccent,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                  ],
                   Expanded(
                     child: Text(
                       title
                           .replaceAll('i', 'İ')
                           .replaceAll('ı', 'I')
                           .toUpperCase(),
-                      style: TextStyle(
-                        color: _squadAccent,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1,
-                      ),
+                      style: KeskinBox.on
+                          ? const TextStyle(
+                              fontFamily: 'BarlowCondensed',
+                              fontStyle: FontStyle.italic,
+                              color: Colors.white,
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.6,
+                            )
+                          : TextStyle(
+                              color: _squadAccent,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1,
+                            ),
                     ),
                   ),
                   trailing ??
@@ -6678,9 +6695,7 @@ class _SeasonPlayerPickerState extends State<_SeasonPlayerPicker> {
                   foregroundColor: kAdminOnAccent,
                   disabledBackgroundColor: Colors.white.withValues(alpha: 0.08),
                   disabledForegroundColor: Colors.white38,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: AppStyle.r(12),
-                  ),
+                  shape: RoundedRectangleBorder(borderRadius: AppStyle.r(12)),
                 ),
                 onPressed: _busy || _selected.isEmpty ? null : _addSelected,
                 child: _busy
