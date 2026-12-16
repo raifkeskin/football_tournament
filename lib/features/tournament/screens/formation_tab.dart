@@ -1,5 +1,7 @@
 import 'dart:async';
+
 import '../../../core/utils/friendly_error.dart';
+
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
@@ -7,6 +9,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../../core/utils/orientation_lock.dart';
 import '../../../core/services/photo_cutouts.dart';
 
@@ -14,8 +17,10 @@ import '../../../core/widgets/app_name_band.dart';
 import '../../../core/widgets/match_event_icons.dart';
 import '../../match/insights/insight_widgets.dart';
 import '../../match/insights/match_insights.dart';
+
 import 'package:football_tournament/features/tournament/utils/pitch_layout.dart';
 import 'package:football_tournament/core/widgets/pitch_token_style.dart';
+import 'package:football_tournament/core/utils/team_kits.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../match/models/match.dart';
@@ -661,6 +666,7 @@ class _FormationTabState extends State<FormationTab>
   @override
   void initState() {
     super.initState();
+    TeamKits.ensure([widget.match.homeTeamId, widget.match.awayTeamId]);
     _loadSavedFormations();
     _StartingSlots.notifier.addListener(_slotsLoaded);
     PitchTokenStylePref.load();
@@ -1102,6 +1108,9 @@ class _FormationTabState extends State<FormationTab>
                                         ? cutouts
                                         : const {},
                                     teamColor: teamColor,
+                                    teamId: _selected == 0
+                                        ? widget.match.homeTeamId
+                                        : widget.match.awayTeamId,
                                     style: style,
                                     insights: insights,
                                     onSwap: _canEdit
@@ -1565,6 +1574,7 @@ class _Pitch extends StatelessWidget {
   const _Pitch({
     required this.lines,
     required this.teamColor,
+    this.teamId,
     this.style = PitchTokenStyle.circle,
     this.onSwap,
     this.picked,
@@ -1584,6 +1594,7 @@ class _Pitch extends StatelessWidget {
   /// lines[0]: kaleci, sonrakiler defanstan hücuma dizilişin hatları.
   final List<List<_PitchPlayer>> lines;
   final Color teamColor;
+  final String? teamId;
   final PitchTokenStyle style;
 
   /// Verilirse işaretlerin köşelerinde gol/asist/çıkış/kart ikonları.
@@ -1681,6 +1692,7 @@ class _Pitch extends StatelessWidget {
     final selected = picked == p.id;
     final token = _PlayerToken(
       player: p,
+      teamId: teamId,
       color: selected ? const Color(0xFFFACC15) : color,
       style: style,
       marks: insights?.of(p.id),
@@ -1742,9 +1754,13 @@ class _PlayerToken extends StatelessWidget {
     this.cutoutH = 52,
     this.compact = false,
     this.nameSize,
+    this.teamId,
   });
 
   final _PitchPlayer player;
+
+  /// Formanın deseni / ikinci rengi bu takımın kaydından (bkz. [TeamKits]).
+  final String? teamId;
 
   /// Tam ekran sahada ayarlanan ad boyu (soyad bundan küçük); verilmezse
   /// [compact]'a göre varsayılan.
@@ -2132,18 +2148,37 @@ class _PlayerToken extends StatelessWidget {
               else if (style == PitchTokenStyle.photo && _hasPhoto)
                 _photo()
               else if (style != PitchTokenStyle.circle)
-                JerseyShape(
-                  width: 38,
-                  color: color,
-                  borderColor: _light ? const Color(0x99111827) : Colors.white,
-                  child: Text(
-                    player.number.isEmpty ? '-' : player.number,
-                    style: TextStyle(
-                      color: _onColor,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 13,
-                    ),
-                  ),
+                ValueListenableBuilder<int>(
+                  valueListenable: TeamKits.version,
+                  builder: (context, _, _) {
+                    final kit = TeamKits.kitFor(teamId, color);
+                    return JerseyShape(
+                      width: 38,
+                      color: color,
+                      kit: kit,
+                      borderColor: _light
+                          ? const Color(0x99111827)
+                          : Colors.white,
+                      child: Text(
+                        player.number.isEmpty ? '-' : player.number,
+                        style: TextStyle(
+                          color: _onColor,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13,
+                          shadows: kit == null
+                              ? null
+                              : [
+                                  Shadow(
+                                    color: _light
+                                        ? Colors.white
+                                        : Colors.black87,
+                                    blurRadius: 3,
+                                  ),
+                                ],
+                        ),
+                      ),
+                    );
+                  },
                 )
               else
                 Container(
@@ -2337,6 +2372,7 @@ class VsFormationPitch extends StatelessWidget {
   Widget build(BuildContext context) {
     PitchTokenStylePref.load();
     PhotoCutouts.ensureLoaded();
+    TeamKits.ensure([match.homeTeamId, match.awayTeamId]);
     return ValueListenableBuilder<Map<String, int>>(
       valueListenable: _StartingSlots.notifier,
       builder: (context, _, _) => _vs(context),
@@ -2446,6 +2482,7 @@ class VsFormationPitch extends StatelessWidget {
                 final pos = slot(li, i);
                 final token = _PlayerToken(
                   player: p,
+                  teamId: teamId,
                   color: li == 0 ? const Color(0xFFF59E0B) : color,
                   style: style,
                   marks: insights?.of(p.id),

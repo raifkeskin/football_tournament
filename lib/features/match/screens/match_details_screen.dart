@@ -67,6 +67,7 @@ import '../../share/poster_share.dart';
 import '../../share/pre_match_video.dart';
 import '../../share/squad_poster.dart';
 import '../../../core/utils/team_colors.dart';
+import '../../../core/utils/team_kits.dart';
 import '../../../core/widgets/pitch_token_style.dart';
 
 import 'package:football_tournament/core/widgets/picked_image.dart';
@@ -881,9 +882,8 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
   static DateTime? _scheduledStart(MatchModel m) {
     final d = DateTime.tryParse((m.matchDate ?? '').trim());
     if (d == null) return null;
-    final t = RegExp(
-      r'^(\d{1,2}):(\d{2})',
-    ).firstMatch((m.matchTime ?? '').trim());
+    final t = RegExp(r'^(\d{1,2}):(\d{2})')
+        .firstMatch((m.matchTime ?? '').trim());
     if (t == null) return null;
     return DateTime(
       d.year,
@@ -1046,9 +1046,8 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
     final uri = Uri.tryParse(rawLocation);
     if (uri == null || uri.scheme.isEmpty) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Konum linki geçersiz.')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Konum linki geçersiz.')));
       return;
     }
 
@@ -1056,9 +1055,8 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
       final can = await canLaunchUrl(uri);
       if (!can) {
         if (!context.mounted) return;
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Link açılamadı.')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Link açılamadı.')));
         return;
       }
       final ok = await launchUrl(
@@ -1073,9 +1071,8 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
         await launchUrl(uri, mode: LaunchMode.externalApplication);
       } catch (_) {
         if (!context.mounted) return;
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Link açılamadı.')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Link açılamadı.')));
       }
     }
   }
@@ -2451,10 +2448,9 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
       try {
         pv = Map<String, dynamic>.from(
           await Supabase.instance.client.rpc(
-                'match_undo_preview',
-                params: {'p_match_id': m.id},
-              )
-              as Map,
+            'match_undo_preview',
+            params: {'p_match_id': m.id},
+          ) as Map,
         );
       } catch (_) {}
       if (!mounted || !context.mounted) return;
@@ -3248,9 +3244,8 @@ class _MediaAdderDialogState extends State<_MediaAdderDialog> {
     final desc = _descCtrl.text.trim().isEmpty ? null : _descCtrl.text.trim();
     if (_selectedType == 'Takım Fotosu' &&
         (_isHomeTeam == null || !_freeSides.contains(_isHomeTeam))) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Takımı seçin.')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Takımı seçin.')));
       return;
     }
     final teamId = _selectedType == 'Takım Fotosu'
@@ -3269,9 +3264,8 @@ class _MediaAdderDialogState extends State<_MediaAdderDialog> {
     );
     void snack(String text, {Color? color}) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(text), backgroundColor: color));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(text), backgroundColor: color));
     }
 
     if (_isUrlType) {
@@ -4217,9 +4211,8 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
       widget.onDataChanged();
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Kaldırılamadı: $e')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Kaldırılamadı: $e')));
       }
     }
   }
@@ -4599,9 +4592,8 @@ Future<void> _openYoutubeExternally(BuildContext context, String url) async {
   final ok =
       uri != null && await launchUrl(uri, mode: LaunchMode.externalApplication);
   if (!ok && context.mounted) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Video linki açılamadı.')));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('Video linki açılamadı.')));
   }
 }
 
@@ -5171,9 +5163,8 @@ int _jerseyValue(String? n) => int.tryParse((n ?? '').trim()) ?? 999;
 /// önce. Maç tarih/saati Türkiye saatidir (UTC+3). Tarih/saat yoksa null.
 DateTime? _rosterOpenAt(MatchModel m, int hours) {
   final d = DateTime.tryParse((m.matchDate ?? '').trim());
-  final t = RegExp(
-    r'^(\d{1,2}):(\d{2})',
-  ).firstMatch((m.matchTime ?? '').trim());
+  final t = RegExp(r'^(\d{1,2}):(\d{2})')
+      .firstMatch((m.matchTime ?? '').trim());
   if (d == null || t == null) return null;
   final kickoff = DateTime.utc(
     d.year,
@@ -6349,9 +6340,8 @@ class _AutoMotmTeamState extends State<_AutoMotmTeam> {
                           ),
                           const SizedBox(width: 8),
                           RatingBadge(value: rating, best: true),
-                          if (AppSession.of(
-                            context,
-                          ).value.canManageLeague(widget.match.leagueId)) ...[
+                          if (AppSession.of(context).value
+                              .canManageLeague(widget.match.leagueId)) ...[
                             const SizedBox(width: 6),
                             SizedBox(
                               height: 28,
@@ -6530,9 +6520,8 @@ class _TeamLineupColumnState extends State<_TeamLineupColumn> {
             int order(MatchRosterModel a, MatchRosterModel b) {
               final c = lineOf(a).compareTo(lineOf(b));
               if (c != 0) return c;
-              return _jerseyValue(
-                jerseyOf(a),
-              ).compareTo(_jerseyValue(jerseyOf(b)));
+              return _jerseyValue(jerseyOf(a))
+                  .compareTo(_jerseyValue(jerseyOf(b)));
             }
 
             // İlk 11: oyuncunun kayıtlı mevkisi değil, o maçın diziliş
@@ -7026,9 +7015,9 @@ class _DetailTabState extends State<_DetailTab>
     MatchHighlightService.changes.addListener(_onClipsChanged);
     KeyMomentService.changes.addListener(_onMomentsChanged);
     if (widget.match.status == MatchStatus.finished) {
-      MatchHighlightService.fetch(
-        widget.match.id,
-      ).then((_) => _onClipsChanged()).catchError((_) {});
+      MatchHighlightService.fetch(widget.match.id)
+          .then((_) => _onClipsChanged())
+          .catchError((_) {});
       KeyMomentService.fetch(widget.match.id).catchError((_) => <KeyMoment>[]);
     }
   }
@@ -9285,7 +9274,7 @@ Future<void> shareLineupPoster(
       ServiceLocator.matchService.watchMatchRosters(m.id, teamId).first,
       db
           .from('teams')
-          .select('id, name, logo_url, first_color, second_color')
+          .select('id, name, logo_url, first_color, second_color, jersey_style')
           .inFilter('id', [teamId, opponentId]),
       db.from('leagues').select('name, logo_url').eq('id', m.leagueId),
       db.from('seasons').select('starting_player_count').eq('id', m.seasonId),
@@ -9365,6 +9354,7 @@ Future<void> shareLineupPoster(
       ],
       subs: [for (final r in subs) toPoster(r)],
       tokenStyle: PitchTokenStylePref.notifier.value,
+      jerseyPattern: jerseyPatternOf(team?['jersey_style']?.toString()),
     );
   } catch (e) {
     messenger.showSnackBar(
