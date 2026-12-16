@@ -192,10 +192,10 @@ class AdminPanelWidget extends StatelessWidget {
             );
           },
         ),
-      // Afiş arka planı: admin ve kurucu başkan (kendi turnuvası).
+      // Afiş Yönetimi: admin ve kurucu başkan (kendi turnuvası).
       if (isAdmin || session.isLeagueOwner)
         _AdminMenuData(
-          baslik: 'Afiş Arka Planı',
+          baslik: 'Afiş Yönetimi',
           renkler: const [Color(0xFFC4B5FD), Color(0xFF7C3AED)],
           ikon: Icons.wallpaper_rounded,
           onPressed: () {
@@ -572,7 +572,7 @@ class AdminPanelWidget extends StatelessWidget {
     'Haber Yönetimi' ||
     'Sponsor Yönetimi' ||
     'Medya Künyesi' ||
-    'Afiş Arka Planı' => 'İÇERİK',
+    'Afiş Yönetimi' => 'İÇERİK',
     'Yapay Zekâ Yönetimi' || 'Üyelik Yönetimi' => 'SİSTEM',
     _ => 'TURNUVA',
   };

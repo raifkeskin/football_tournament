@@ -1507,7 +1507,7 @@ Future<void> showMatchPosterShare({
   /// Bölünme: tekli fotoğraflar).
   MatchDuoChoices? duo,
 
-  /// Turnuvanın seçtiği afiş tasarımı (Yönetim Paneli › Afiş Arka Planı);
+  /// Turnuvanın seçtiği afiş tasarımı (Yönetim Paneli › Afiş Yönetimi);
   /// verilirse listede ilk ve seçili gelir.
   Widget Function(List<Sponsor> sponsors)? template,
   String templateName = '',
@@ -1585,6 +1585,7 @@ Future<void> showMatchPosterShare({
         imageUrls: common.urls,
         leagueId: leagueId,
         kind: PosterKind.match,
+        backgroundActive: () => d == MatchPosterDesign.classic,
         formats: const [PosterFormat.post, PosterFormat.story],
         controls: d == MatchPosterDesign.managers ? null : sponsorRow(),
         poster: d == MatchPosterDesign.managers
@@ -1623,6 +1624,7 @@ Future<void> showMatchPosterShare({
         imageUrls: common.urls,
         leagueId: leagueId,
         kind: PosterKind.match,
+        backgroundActive: () => false,
         formats: const [PosterFormat.post, PosterFormat.story],
         controls: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2264,6 +2266,8 @@ Future<void> _showMatchDayDialog({
       leagueId: leagueId,
       seasonId: duo.seasonId,
       kind: PosterKind.match,
+      backgroundWatch: design,
+      backgroundActive: () => design.value == _DayDesign.classic,
       formats: const [PosterFormat.post, PosterFormat.story],
       controls: PosterDesignDropdown<_DayDesign>(
         value: design,

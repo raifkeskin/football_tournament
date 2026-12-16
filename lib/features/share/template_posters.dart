@@ -95,7 +95,7 @@ class PosterTemplate {
   /// true: turnuva renkleri seçiliyse zemin ve vurgu onlardan.
   final bool useTheme;
 
-  /// Zeminde turnuvanın afiş fotoğrafı (Afiş Arka Planı; yoksa stadyum).
+  /// Zeminde turnuvanın afiş fotoğrafı (Afiş Yönetimi; yoksa stadyum).
   final bool photo;
 
   /// Fotoğrafın üstündeki zemin rengi örtüsü (0: yok, 1: fotoğraf görünmez).

@@ -9298,7 +9298,7 @@ class _MatchHeaderPainter extends CustomPainter {
 
 /// Esame veya diziliş afişini hazırlayıp önizleme/paylaşım popup'ını açar.
 /// [kind] verilmezse ('Esame' / 'Diziliş') kullanıcıya sorulur.
-/// Kadro / Diziliş afiş tasarımları (Yönetim Paneli › Afiş Arka Planı ›
+/// Kadro / Diziliş afiş tasarımları (Yönetim Paneli › Afiş Yönetimi ›
 /// Kadro / Diziliş kategorisi; anahtarlar enum adları).
 enum LineupPosterDesign {
   duoList('İki Takım · Liste', 'İki takımın ilk 11\'i karşılıklı'),

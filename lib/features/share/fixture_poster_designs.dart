@@ -231,11 +231,8 @@ class _FixtureBody extends StatelessWidget {
     );
     final pitch = day.pitchText.trim().isEmpty
         ? null
-        : Text(
-            day.pitchText.trUpper,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.right,
+        : PosterPitchText(
+            day.pitchText,
             style: _rubik(
               s.daySize - 1.5,
               pill ? Colors.white.withValues(alpha: 0.8) : pal!.sub,
@@ -748,11 +745,8 @@ class _MatchCrossBody extends StatelessWidget {
             ),
           const SizedBox(width: 8),
           Expanded(
-            child: Text(
-              data.pitchText.trUpper,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.right,
+            child: PosterPitchText(
+              data.pitchText,
               style: _rubik(size - 1.5, pal.sub, FontWeight.w700, ls: 0.4),
             ),
           ),

@@ -98,7 +98,7 @@ enum PosterKind {
 /// Turnuvanın afiş arka planları: ortak görsel (`leagues.poster_bg_url`) ve
 /// afiş türüne özel görseller (`leagues.poster_bgs`). Türün görseli yoksa
 /// ortak görsel kullanılır; maç sonuçları önce fikstürünkine bakar. Admin ve
-/// kurucu başkan değiştirir (Yönetim Paneli › Afiş Arka Planı).
+/// kurucu başkan değiştirir (Yönetim Paneli › Afiş Yönetimi).
 class PosterBackgrounds {
   PosterBackgrounds._();
 

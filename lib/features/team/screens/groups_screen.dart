@@ -250,6 +250,8 @@ Future<void> shareGroupStandings(
         fileName: fileName,
         leagueId: leagueId,
         kind: PosterKind.standings,
+        backgroundWatch: pick,
+        backgroundActive: () => pick.value.design == StandingsDesign.classic,
         formats: const [PosterFormat.story, PosterFormat.post],
         rememberFormat: false,
         imageUrls: [

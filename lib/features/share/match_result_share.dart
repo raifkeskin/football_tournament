@@ -153,6 +153,8 @@ Future<void> showMatchResultShare({
       ],
       leagueId: leagueId,
       kind: PosterKind.match,
+      backgroundWatch: design,
+      backgroundActive: () => design.value == MatchResultDesign.classic,
       formats: const [PosterFormat.post, PosterFormat.story],
       scorersOption: true,
       controls: PosterDesignDropdown<MatchResultDesign>(
