@@ -8,9 +8,21 @@ import '../../core/services/image_upload_service.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
 import '../../core/widgets/picked_image.dart';
+import '../../core/utils/string_utils.dart';
 import '../team/utils/standings.dart';
 import 'fixture_poster.dart';
 import 'duo_lineup_poster.dart';
+import 'kapisma/kapisma_posters.dart';
+import 'kapisma/kapisma_service.dart';
+import 'match_duo_posters.dart';
+import 'match_player_poster.dart' as mp;
+import 'match_poster_designs.dart';
+import 'match_result_poster.dart';
+import 'player_season_poster.dart';
+import 'suspended_poster.dart';
+import 'team_result_poster.dart';
+import '../news/polls/poll.dart';
+import '../news/polls/poll_poster.dart';
 import 'king_poster.dart';
 import 'lineup_poster.dart';
 import 'match_poster.dart';
@@ -193,34 +205,6 @@ class _AdminPosterBackgroundScreenState
       });
     } catch (e) {
       if (mounted) _snack('Afiş arka planı okunamadı: $e');
-    }
-  }
-
-  /// Turnuvanın afiş tasarımını kaydeder (null: tasarım yok).
-  Future<void> _selectTemplate(String? key) async {
-    final leagueId = _leagueId;
-    if (leagueId == null || key == _templateKey) return;
-    final old = _templateKey;
-    setState(() {
-      _templateKey = key;
-      _busy = true;
-    });
-    try {
-      await PosterTemplates.select(leagueId, key);
-      if (mounted) {
-        _snack(
-          key == null
-              ? 'Turnuva tasarımı kaldırıldı.'
-              : 'Afişler artık bu tasarımla açılacak.',
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() => _templateKey = old);
-        _snack('Kaydedilemedi: $e');
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -506,196 +490,6 @@ class _AdminPosterBackgroundScreenState
     );
   }
 
-  /// Gönderi boyutunda küçük afiş.
-  Widget _thumb(Widget poster, double width) {
-    final size = PosterFormat.post.size;
-    return SizedBox(
-      width: width,
-      height: width * size.height / size.width,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(8),
-        child: FittedBox(
-          child: SizedBox.fromSize(
-            size: size,
-            child: PosterOptions(
-              style: const PosterStyle(format: PosterFormat.post),
-              child: poster,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _templateTile({
-    required String label,
-    required bool selected,
-    required Widget thumb,
-    required VoidCallback? onTap,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 10),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(12),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.all(4),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: selected
-                  ? kAdminAccent
-                  : Colors.white.withValues(alpha: 0.12),
-              width: selected ? 2 : 1,
-            ),
-          ),
-          child: Column(
-            children: [
-              thumb,
-              const SizedBox(height: 6),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (selected) ...[
-                    Icon(
-                      Icons.check_circle_rounded,
-                      size: 15,
-                      color: kAdminAccent,
-                    ),
-                    const SizedBox(width: 4),
-                  ],
-                  Text(
-                    label,
-                    style: TextStyle(
-                      color: selected ? Colors.white : kAdminMuted,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 2),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _templateSection(LeagueChoice? league) {
-    final match = _sampleMatch(league, result: false);
-    final selected = _templates.where((t) => t.key == _templateKey).firstOrNull;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Text(
-          'AFİŞ TASARIMI',
-          style: TextStyle(
-            color: kAdminMuted,
-            fontSize: 11.5,
-            fontWeight: FontWeight.w800,
-            letterSpacing: 1.2,
-          ),
-        ),
-        const SizedBox(height: 4),
-        const Text(
-          'Turnuvanın genel tasarımı: aşağıda kategoride ayrı tasarım '
-          'seçilmediyse o kategorinin afişlerinde kullanılır. Turnuva '
-          'renkleri girilmişse tasarım o renklerle hazırlanır.',
-          style: TextStyle(color: kAdminMuted, fontSize: 12, height: 1.35),
-        ),
-        const SizedBox(height: 10),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _templateTile(
-                label: 'Tasarım Yok',
-                selected: _templateKey == null,
-                onTap: _busy ? null : () => _selectTemplate(null),
-                thumb: _thumb(MatchCrossPoster(data: match), 110),
-              ),
-              for (final t in _templates)
-                _templateTile(
-                  label: t.name,
-                  selected: _templateKey == t.key,
-                  onTap: _busy ? null : () => _selectTemplate(t.key),
-                  thumb: _thumb(
-                    TemplateMatchPoster(template: t, data: match),
-                    110,
-                  ),
-                ),
-            ],
-          ),
-        ),
-        if (selected != null) ...[
-          const SizedBox(height: 14),
-          Text(
-            '${selected.name} · dört afiş',
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          const SizedBox(height: 8),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final (label, poster) in [
-                  (
-                    'Maç Öncesi',
-                    TemplateMatchPoster(template: selected, data: match),
-                  ),
-                  (
-                    'Maç Sonucu',
-                    TemplateMatchPoster(
-                      template: selected,
-                      data: _sampleMatch(league, result: true),
-                    ),
-                  ),
-                  (
-                    'Haftanın Maçları',
-                    TemplateListPoster(
-                      template: selected,
-                      data: _sampleList(league, results: false),
-                    ),
-                  ),
-                  (
-                    'Haftanın Sonuçları',
-                    TemplateListPoster(
-                      template: selected,
-                      data: _sampleList(league, results: true),
-                    ),
-                  ),
-                ])
-                  Padding(
-                    padding: const EdgeInsets.only(right: 10),
-                    child: Column(
-                      children: [
-                        _thumb(poster, 170),
-                        const SizedBox(height: 4),
-                        Text(
-                          label,
-                          style: const TextStyle(
-                            color: kAdminMuted,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
-        const SizedBox(height: 18),
-      ],
-    );
-  }
-
   // ---------------------------------------------------------------------------
   // Kategori bazlı tasarım seçimi: her kategoride pencerede görünecek
   // tasarımlar (onay), varsayılan (yıldız) ve kategorinin turnuva tasarımı.
@@ -739,9 +533,12 @@ class _AdminPosterBackgroundScreenState
       ('list', 'Esame (Tek Takım)'),
       ('pitch', 'Diziliş (Tek Takım)'),
     ],
-    PosterCategory.motm => const [('classic', 'Maçın Oyuncusu')],
-    PosterCategory.playerSeason => const [('classic', 'Bireysel Sezon')],
-    PosterCategory.suspended => const [('classic', 'Cezalılar')],
+    PosterCategory.motm => const [('classic', 'Klasik')],
+    PosterCategory.playerSeason => const [('classic', 'Klasik')],
+    PosterCategory.suspended => const [
+      ('photo', 'Fotoğraflı'),
+      ('plain', 'Fotoğrafsız'),
+    ],
     PosterCategory.poll => const [
       ('winner', 'Kazanan'),
       ('podium', 'Podyum'),
@@ -836,17 +633,275 @@ class _AdminPosterBackgroundScreenState
     ],
   );
 
-  /// Karo önizlemesi; çizilemeyen tasarımda (fotoğraf / takım verisi ister)
-  /// null.
+  // Örnek veriler: önizleme karoları turnuvanın kendi takımlarıyla.
+
+  /// Fotoğraflı tasarımların boş fotoğraf seçimi ve Dev Randevu örneği
+  /// (karolar her çizimde yeniden kurmasın diye bir kez).
+  late final DuoPhotos _noPhotos = DuoPhotos(
+    homeChoices: const [],
+    awayChoices: const [],
+  );
+  late final KapismaPick _kapPick = KapismaPick(
+    const KapismaData(matchId: '', canMake: false, home: [], away: []),
+  );
+
+  @override
+  void dispose() {
+    _noPhotos.dispose();
+    _kapPick.dispose();
+    super.dispose();
+  }
+
+  MatchPosterInfo _sampleInfo(LeagueChoice? league) {
+    PosterSide side(int i) => PosterSide.of(
+      id: '$i',
+      name: _team(i).name,
+      logo: _team(i).logo,
+      firstHex: i.isEven ? '#0B5D1E' : '#B91C1C',
+      secondHex: '#FFFFFF',
+    );
+    return MatchPosterInfo(
+      leagueName: league?.name ?? '',
+      leagueLogo: league?.logoUrl ?? '',
+      week: 1,
+      home: side(0),
+      away: side(1),
+      pitchName: 'Saha',
+      dayName: 'Cumartesi',
+      dateText: '17.10.2026',
+      timeText: '21:45',
+      longDateText: '17 Ekim Cumartesi',
+      homeManager: const PosterManager(name: 'Takım Sorumlusu', photo: ''),
+      awayManager: const PosterManager(name: 'Takım Sorumlusu', photo: ''),
+    );
+  }
+
+  TeamResultPosterData _sampleTeamResult(LeagueChoice? league) =>
+      TeamResultPosterData(
+        leagueName: league?.name ?? '',
+        leagueLogo: league?.logoUrl ?? '',
+        week: 4,
+        teamName: _team(0).name,
+        teamLogo: _team(0).logo,
+        teamColor: _primary ?? const Color(0xFF0B5D1E),
+        homeName: _team(0).name,
+        homeLogo: _team(0).logo,
+        awayName: _team(1).name,
+        awayLogo: _team(1).logo,
+        homeScore: 3,
+        awayScore: 1,
+        mineHome: true,
+        scorers: "Oyuncu A 12' 40' · Oyuncu B 33'",
+        motm: 'Oyuncu A',
+        rank: 2,
+        played: 4,
+        won: 3,
+        drawn: 0,
+        lost: 1,
+        goalDiff: 5,
+        points: 9,
+        goalsFor: 10,
+        form: const ['G', 'G', 'M', 'G'],
+        next: '',
+      );
+
+  mp.MatchPosterData _sampleMotm(LeagueChoice? league) => mp.MatchPosterData(
+    firstName: 'OYUNCU',
+    lastName: 'ÖRNEK',
+    number: '10',
+    leagueName: league?.name ?? '',
+    leagueLogo: league?.logoUrl ?? '',
+    week: 4,
+    home: mp.PosterTeam(
+      name: _team(0).name.trUpper,
+      logo: _team(0).logo,
+      score: 3,
+      own: true,
+    ),
+    away: mp.PosterTeam(
+      name: _team(1).name.trUpper,
+      logo: _team(1).logo,
+      score: 1,
+      own: false,
+    ),
+    teamName: _team(0).name.trUpper,
+    teamLogo: _team(0).logo,
+    pitch: 'SAHA',
+    contributions: const [
+      mp.PosterContribution(count: 2, assist: false, minutes: "12' 40'"),
+      mp.PosterContribution(count: 1, assist: true, minutes: "33'"),
+    ],
+    season: const [('5', 'GOL'), ('3', 'ASİST')],
+  );
+
+  PlayerPosterData _sampleSeason(LeagueChoice? league) => PlayerPosterData(
+    name: 'Oyuncu Örnek',
+    number: '10',
+    teamName: _team(0).name,
+    teamLogo: _team(0).logo,
+    teamColor: _primary ?? const Color(0xFF0B5D1E),
+    leagueName: league?.name ?? '',
+    leagueLogo: league?.logoUrl ?? '',
+    matches: 9,
+    goals: 7,
+    assists: 4,
+    motm: 2,
+    awards: const [],
+  );
+
+  SuspendedPosterData _sampleSuspended(LeagueChoice? league, bool photo) =>
+      SuspendedPosterData(
+        leagueName: league?.name ?? '',
+        leagueLogo: league?.logoUrl ?? '',
+        withPhoto: photo,
+        subtitle: _seasonName,
+        rows: [
+          for (var i = 0; i < 3; i++)
+            SuspendedPosterRow(
+              name: 'Oyuncu ${String.fromCharCode(65 + i)}',
+              team: _team(i).name,
+              teamLogo: _team(i).logo,
+              reason: i == 0 ? 'Kırmızı kart' : 'Sarı kart cezası',
+              remaining: i == 0 ? 2 : 1,
+              total: i == 0 ? 2 : 1,
+              photoUrl: '',
+            ),
+        ],
+      );
+
+  (PollData, PollTally) _samplePoll(LeagueChoice? league) {
+    final data = PollData(
+      type: PollType.team,
+      season: false,
+      week: 4,
+      question: 'Haftanın takımı hangisi?',
+      closesAt: null,
+      leagueName: league?.name ?? '',
+      leagueLogo: league?.logoUrl ?? '',
+      options: [
+        for (var i = 0; i < 4; i++)
+          PollOption(key: '$i', label: _team(i).name, logo: _team(i).logo),
+      ],
+    );
+    return (
+      data,
+      PollTally({'0': 48, '1': 27, '2': 15, '3': 10}, data.options),
+    );
+  }
+
+  /// Genel türlerin turnuva tasarımı örneği.
+  TemplateData? _sampleTemplateData(LeagueChoice? league) {
+    final name = league?.name ?? '';
+    final logo = league?.logoUrl ?? '';
+    switch (_cat) {
+      case PosterCategory.teamResult:
+        return teamResultTemplateData(_sampleTeamResult(league));
+      case PosterCategory.motm:
+        return mp.matchPlayerTemplateData(_sampleMotm(league));
+      case PosterCategory.playerSeason:
+        return TemplateData(
+          leagueName: name,
+          leagueLogo: logo,
+          title: 'SEZON KARNESİ',
+          player: TplPlayer(
+            name: 'Oyuncu Örnek',
+            number: '10',
+            team: _team(0).name,
+            teamLogo: _team(0).logo,
+          ),
+          stats: const [('9', 'Maç'), ('7', 'Gol'), ('4', 'Asist')],
+        );
+      case PosterCategory.suspended:
+        return TemplateData(
+          leagueName: name,
+          leagueLogo: logo,
+          title: 'CEZALILAR',
+          subtitle: _seasonName,
+          rows: [
+            for (var i = 0; i < 3; i++)
+              TplRow(
+                title: 'Oyuncu ${String.fromCharCode(65 + i)}',
+                sub: '${_team(i).name} · Kırmızı kart',
+                value: '${i == 0 ? 2 : 1} MAÇ',
+                image: _team(i).logo,
+              ),
+          ],
+        );
+      case PosterCategory.poll:
+        const pct = [48, 27, 15, 10];
+        return TemplateData(
+          leagueName: name,
+          leagueLogo: logo,
+          title: 'HAFTANIN TAKIMI',
+          subtitle: '4. HAFTA · Haftanın takımı hangisi?',
+          rows: [
+            for (var i = 0; i < 4; i++)
+              TplRow(
+                mark: '${i + 1}',
+                title: _team(i).name,
+                value: '%${pct[i]}',
+                image: _team(i).logo,
+                share: pct[i] / 100,
+              ),
+          ],
+        );
+      case PosterCategory.lineup:
+        List<TplRow> rows(int seed) => [
+          for (var i = 0; i < 7; i++)
+            TplRow(mark: '${i + 1 + seed}', title: 'Oyuncu ${i + 1}'),
+        ];
+        return TemplateData(
+          leagueName: name,
+          leagueLogo: logo,
+          title: 'MAÇ KADROLARI',
+          subtitle: [
+            _seasonName,
+            '1. Hafta',
+          ].where((e) => e.isNotEmpty).join(' · '),
+          match: _sampleMatch(league, result: false),
+          rows: rows(0),
+          rowsAway: rows(10),
+        );
+      default:
+        return null;
+    }
+  }
+
+  /// Karo önizlemesi; çizilemeyen tasarımda null.
   Widget? _codedThumb(LeagueChoice? league, String key) {
     final result = _cat == PosterCategory.matchResult;
     switch (_cat) {
       case PosterCategory.matchDay:
       case PosterCategory.matchResult:
         final m = _sampleMatch(league, result: result);
+        final info = _sampleInfo(league);
         return switch (key) {
           'classic' when !result => _samplePoster(league, PosterKind.match),
+          'classic' => MatchResultPoster(
+            leagueName: m.leagueName,
+            leagueLogo: m.leagueLogo,
+            subtitle: _subtitle,
+            week: 1,
+            homeName: _team(0).name,
+            homeLogo: _team(0).logo,
+            awayName: _team(1).name,
+            awayLogo: _team(1).logo,
+            homeScore: 3,
+            awayScore: 2,
+            homeScorers: m.homeScorers,
+            awayScorers: m.awayScorers,
+          ),
           'cross' => MatchCrossPoster(data: m),
+          'jerseys' => JerseysPoster(info: info),
+          'team' => TeamDayPoster(
+            info: info,
+            homeSide: true,
+            slogan: 'SAHADAYIZ',
+          ),
+          'managers' => ManagersPoster(info: info),
+          'stack' => DuoStackPoster(info: info, photos: _noPhotos),
+          'split' => DuoSplitPoster(info: info, photos: _noPhotos),
+          'devRandevu' => DevRandevuPoster(info: info, pick: _kapPick),
           'band' => PhotoBandPoster(
             data: m,
             photo: null,
@@ -886,15 +941,32 @@ class _AdminPosterBackgroundScreenState
           _ => null,
         };
       case PosterCategory.king:
+        final d = _sampleKing(league);
         return key == 'strips'
-            ? KingStripPoster(data: _sampleKing(league))
-            : null;
+            ? KingStripPoster(data: d)
+            : KingPhotoPoster(data: d);
       case PosterCategory.teamResult:
+        return TeamResultPoster(
+          data: _sampleTeamResult(league),
+          design:
+              TeamPosterDesign.values.where((e) => e.name == key).firstOrNull ??
+              TeamPosterDesign.band,
+        );
       case PosterCategory.motm:
+        return mp.MatchPlayerPoster(data: _sampleMotm(league));
       case PosterCategory.playerSeason:
+        return PlayerSeasonPoster(data: _sampleSeason(league));
       case PosterCategory.suspended:
+        return SuspendedPoster(data: _sampleSuspended(league, key != 'plain'));
       case PosterCategory.poll:
-        return null;
+        final (data, tally) = _samplePoll(league);
+        return PollPoster(
+          data: data,
+          tally: tally,
+          design:
+              PollPosterDesign.values.where((e) => e.name == key).firstOrNull ??
+              PollPosterDesign.table,
+        );
       case PosterCategory.lineup:
         final duo = sampleDuoLineup(
           leagueName: league?.name ?? '',
@@ -934,12 +1006,17 @@ class _AdminPosterBackgroundScreenState
       primary: _primary,
       secondary: _secondary,
     ),
-    PosterCategory.teamResult ||
-    PosterCategory.lineup ||
-    PosterCategory.motm ||
-    PosterCategory.playerSeason ||
-    PosterCategory.suspended ||
-    PosterCategory.poll => const SizedBox.shrink(),
+    _ => TemplatePoster(
+      template: t,
+      layout: _cat.layout ?? '',
+      data:
+          _sampleTemplateData(league) ??
+          TemplateData(
+            leagueName: league?.name ?? '',
+            leagueLogo: league?.logoUrl ?? '',
+            title: _cat.label.trUpper,
+          ),
+    ),
   };
 
   Widget _designTile({
@@ -1105,7 +1182,11 @@ class _AdminPosterBackgroundScreenState
           label: t.name,
           tag: 'TURNUVA',
           on: p.on.contains('template') && _catTpl == t.key,
-          dim: any && !(p.on.contains('template') && _catTpl == t.key),
+          // Hiçbiri seçili değilken pencerede yalnız turnuvanın genel
+          // tasarımı görünür; diğer sunucu tasarımları soluk.
+          dim: any
+              ? !(p.on.contains('template') && _catTpl == t.key)
+              : _catTpl != t.key,
           isDefault: p.def == 'template' && _catTpl == t.key,
           poster: _tplThumb(league, t),
           onToggle: () => _toggle('template', tpl: t.key),
@@ -1315,7 +1396,6 @@ class _AdminPosterBackgroundScreenState
             ],
           ),
           const SizedBox(height: 16),
-          _templateSection(league),
           _categorySection(league),
           const Text(
             'ARKA PLAN GÖRSELİ',

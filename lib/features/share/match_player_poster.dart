@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/widgets/app_logo.dart';
 import 'poster_background.dart';
+import 'standings_poster_designs.dart' show TemplateData, TplPlayer;
 import 'poster_share.dart';
 
 /// Futbolcunun maç afişi ("yayın grafiği"): fotoğraf tam kare; sol üstte
@@ -647,4 +648,34 @@ class _TabClipper extends CustomClipper<Path> {
 
   @override
   bool shouldReclip(_TabClipper old) => old.cut != cut;
+}
+
+/// Oyuncu maç afişinin turnuva tasarımı verisi: oyuncu, skor, gol / asist.
+TemplateData matchPlayerTemplateData(MatchPosterData d) {
+  final goals = d.contributions
+      .where((c) => !c.assist)
+      .fold(0, (a, c) => a + c.count);
+  final assists = d.contributions
+      .where((c) => c.assist)
+      .fold(0, (a, c) => a + c.count);
+  return TemplateData(
+    leagueName: d.leagueName,
+    leagueLogo: d.leagueLogo,
+    title: d.award.trim().isNotEmpty ? d.award.trim() : 'MAÇ AFİŞİ',
+    subtitle: [
+      if (d.week != null) '${d.week}. HAFTA',
+      '${d.home.name} ${d.home.score}-${d.away.score} ${d.away.name}',
+    ].join(' · '),
+    player: TplPlayer(
+      name: [d.firstName, d.lastName].where((e) => e.isNotEmpty).join(' '),
+      number: d.number,
+      team: d.teamName,
+      teamLogo: d.teamLogo,
+    ),
+    stats: [
+      ('${d.home.score}-${d.away.score}', 'Skor'),
+      if (goals > 0) ('$goals', 'Gol'),
+      if (assists > 0) ('$assists', 'Asist'),
+    ],
+  );
 }

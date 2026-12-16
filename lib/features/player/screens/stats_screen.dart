@@ -23,7 +23,13 @@ import '../services/penalty_service.dart';
 import '../../share/king_poster.dart';
 import '../../share/poster_design_prefs.dart';
 import '../../share/standings_poster_designs.dart'
-    show PosterTemplates, TemplateKingPoster;
+    show
+        PosterChoices,
+        PosterTemplates,
+        TemplateData,
+        TemplateKingPoster,
+        TemplatePoster,
+        TplRow;
 import '../../share/poster_background.dart';
 import '../../share/poster_share.dart';
 import '../../share/suspended_poster.dart';
@@ -327,7 +333,11 @@ Color get _accent => _viewAccent ?? kAdminAccent;
 /// Krallık / cezalı afişinde bu cihazda son seçilen tasarım sekmesi.
 const _kKingDesignPref = 'king_poster_design';
 const _kSuspendedDesignPref = 'suspended_poster_design';
-String _suspendedPrefName(bool withPhoto) => withPhoto ? 'foto' : 'sade';
+String _suspendedPrefName(String k) => switch (k) {
+  'photo' => 'foto',
+  'plain' => 'sade',
+  _ => k,
+};
 Color get _card => AppStyle.c(0xFF1E293B);
 const _muted = Color(0xFF94A3B8);
 const _gold = Color(0xFFFBBF24);
@@ -785,11 +795,18 @@ class _StatsTabsState extends State<_StatsTabs> {
                 .catchError((_) => <Map<String, dynamic>>[]),
       PosterDesignTabs.saved(
         _kSuspendedDesignPref,
-        const [true, false],
+        const ['photo', 'plain'],
         _suspendedPrefName,
-        true,
+        'photo',
       ),
     ).wait;
+    // Turnuvanın Cezalılar seçimi (turnuva tasarımı seçiliyse o da).
+    final opts = await PosterChoices.load(
+      widget.leagueId,
+      PosterCategory.suspended,
+      const ['photo', 'plain'],
+      saved: savedPhoto,
+    );
     if (!mounted) return;
     final groupName = groups.length < 2
         ? ''
@@ -822,9 +839,28 @@ class _StatsTabsState extends State<_StatsTabs> {
       ].where((e) => e.isNotEmpty).join(' · '),
       rows: posterRows,
     );
-    final withPhoto = ValueNotifier(savedPhoto);
+    final pick = ValueNotifier(opts.initial);
+    final tpl = opts.template;
     final photoData = dataOf(true);
     final plainData = dataOf(false);
+    final tplData = TemplateData(
+      leagueName: photoData.leagueName,
+      leagueLogo: photoData.leagueLogo,
+      title: 'CEZALILAR',
+      subtitle: photoData.subtitle,
+      rows: [
+        for (final r in posterRows)
+          TplRow(
+            title: r.name,
+            sub: [
+              r.team,
+              r.reason,
+            ].where((e) => e.trim().isNotEmpty).join(' · '),
+            value: r.remaining > 0 ? '${r.remaining} MAÇ' : '',
+            image: r.photoUrl.trim().isNotEmpty ? r.photoUrl : r.teamLogo,
+          ),
+      ],
+    );
     try {
       await showPosterPreview(
         context: context,
@@ -835,21 +871,31 @@ class _StatsTabsState extends State<_StatsTabs> {
           photoData.leagueLogo,
           for (final r in posterRows) ...[r.teamLogo, r.photoUrl],
         ].where((u) => u.trim().isNotEmpty).toList(),
-        controls: PosterDesignTabs<bool>(
-          value: withPhoto,
-          values: const [true, false],
-          label: (v) => v ? 'Fotoğraflı' : 'Fotoğrafsız',
-          prefKey: _kSuspendedDesignPref,
-          prefName: _suspendedPrefName,
-        ),
-        poster: ValueListenableBuilder<bool>(
-          valueListenable: withPhoto,
-          builder: (_, v, _) =>
-              SuspendedPoster(data: v ? photoData : plainData),
+        controls: opts.keys.length < 2
+            ? null
+            : PosterDesignTabs<String>(
+                value: pick,
+                values: opts.keys,
+                label: (k) => opts.labelOf(
+                  k,
+                  (k) => k == 'photo' ? 'Fotoğraflı' : 'Fotoğrafsız',
+                ),
+                prefKey: _kSuspendedDesignPref,
+                prefName: _suspendedPrefName,
+              ),
+        poster: ValueListenableBuilder<String>(
+          valueListenable: pick,
+          builder: (_, k, _) => k == PosterChoices.tplKey && tpl != null
+              ? TemplatePoster(
+                  template: tpl,
+                  layout: 'suspended',
+                  data: tplData,
+                )
+              : SuspendedPoster(data: k == 'plain' ? plainData : photoData),
         ),
       );
     } finally {
-      withPhoto.dispose();
+      pick.dispose();
     }
   }
 

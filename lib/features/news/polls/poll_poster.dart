@@ -3,10 +3,11 @@ import '../../../core/services/poster_consent.dart';
 
 import '../../../core/utils/string_utils.dart';
 import '../../../core/utils/team_colors.dart';
-import '../../../core/widgets/admin_page.dart';
 import '../../share/poster_background.dart';
 import '../../share/poster_design_prefs.dart';
 import '../../share/poster_share.dart';
+import '../../share/standings_poster_designs.dart'
+    show PosterChoices, TemplateData, TemplatePoster, TplRow;
 import '../../tournament/models/league_extras.dart';
 import 'poll.dart';
 
@@ -53,21 +54,41 @@ Future<void> showPollPoster(BuildContext context, NewsItem item) async {
   if (d == null) return;
   final tally = PollTally(item.poll, d.options);
   if (tally.total == 0) return;
-  // Turnuvanın Anket seçimi (açık tasarımlar, varsayılan).
-  final prefs = await PosterDesignPrefs.of(
+  // Turnuvanın Anket seçimi (açık tasarımlar, varsayılan; turnuva tasarımı
+  // seçiliyse o da).
+  final opts = await PosterChoices.load(
     item.tournamentId,
     PosterCategory.poll,
+    [for (final e in PollPosterDesign.values) e.name],
+    saved: d.type == PollType.match || d.type == PollType.other
+        ? PollPosterDesign.table.name
+        : PollPosterDesign.winner.name,
   );
   if (!context.mounted) return;
-  final shown = prefs.apply(PollPosterDesign.values, (e) => e.name);
-  final pick = ValueNotifier<PollPosterDesign>(
-    prefs.initial(
-      shown,
-      d.type == PollType.match || d.type == PollType.other
-          ? PollPosterDesign.table
-          : PollPosterDesign.winner,
-      (e) => e.name,
-    ),
+  final pick = ValueNotifier<String>(opts.initial);
+  final tpl = opts.template;
+  final pct = tally.percents;
+  final byKey = {for (final o in d.options) o.key: o};
+  final tplData = TemplateData(
+    leagueName: d.leagueName,
+    leagueLogo: d.leagueLogo,
+    title: d.awardTitle.trUpper,
+    subtitle: [
+      d.scopeLabel,
+      d.question,
+    ].where((e) => e.trim().isNotEmpty).join(' · '),
+    rows: [
+      for (final (i, k) in tally.ranking.indexed)
+        if (byKey[k] case final o?)
+          TplRow(
+            mark: '${i + 1}',
+            title: o.label,
+            sub: o.sub,
+            value: '%${pct[k] ?? 0}',
+            image: o.photo.isNotEmpty ? o.photo : o.logo,
+            share: (pct[k] ?? 0) / 100,
+          ),
+    ],
   );
   try {
     await showPosterPreview(
@@ -79,68 +100,29 @@ Future<void> showPollPoster(BuildContext context, NewsItem item) async {
         d.leagueLogo,
         for (final o in d.options) ...[o.photo, o.logo, o.homeLogo, o.awayLogo],
       ].where((u) => u.isNotEmpty).toList(),
-      controls: shown.length < 2
+      controls: opts.keys.length < 2
           ? null
-          : _DesignControls(pick: pick, designs: shown),
-      poster: ValueListenableBuilder<PollPosterDesign>(
+          : PosterDesignTabs<String>(
+              value: pick,
+              values: opts.keys,
+              label: (k) => opts.labelOf(
+                k,
+                (k) => PollPosterDesign.values.byName(k).label,
+              ),
+            ),
+      poster: ValueListenableBuilder<String>(
         valueListenable: pick,
-        builder: (_, v, _) => PollPoster(data: d, tally: tally, design: v),
+        builder: (_, k, _) => k == PosterChoices.tplKey && tpl != null
+            ? TemplatePoster(template: tpl, layout: 'poll', data: tplData)
+            : PollPoster(
+                data: d,
+                tally: tally,
+                design: PollPosterDesign.values.byName(k),
+              ),
       ),
     );
   } finally {
     pick.dispose();
-  }
-}
-
-class _DesignControls extends StatelessWidget {
-  const _DesignControls({required this.pick, required this.designs});
-
-  final ValueNotifier<PollPosterDesign> pick;
-  final List<PollPosterDesign> designs;
-
-  @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<PollPosterDesign>(
-      valueListenable: pick,
-      builder: (_, v, _) => Row(
-        children: [
-          for (final d in designs) ...[
-            if (d != designs.first) const SizedBox(width: 8),
-            Expanded(
-              child: Material(
-                color: d == v
-                    ? kAdminAccent.withValues(alpha: 0.16)
-                    : Colors.white.withValues(alpha: 0.04),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  side: BorderSide(
-                    color: d == v
-                        ? kAdminAccent
-                        : Colors.white.withValues(alpha: 0.12),
-                  ),
-                ),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: () => pick.value = d,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 9),
-                    child: Text(
-                      d.label,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: d == v ? Colors.white : Colors.white70,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
   }
 }
 

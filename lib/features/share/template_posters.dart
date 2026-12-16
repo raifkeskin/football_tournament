@@ -101,8 +101,7 @@ class PosterTemplate {
   /// Fotoğrafın üstündeki zemin rengi örtüsü (0: yok, 1: fotoğraf görünmez).
   final double photoDim;
 
-  /// `match` / `result` / `list` / `standings` / `king` → `post` / `story` →
-  /// alanlar.
+  /// Afiş türü ([kTemplateLayouts]) → `post` / `story` → alanlar.
   final Map<String, Map<String, List<PosterZone>>> layouts;
 
   List<PosterZone> zones(String kind, PosterFormat f) {
@@ -201,7 +200,19 @@ class PosterTemplate {
 }
 
 /// Şablonun bilinen afiş türleri.
-const kTemplateLayouts = ['match', 'result', 'list', 'standings', 'king'];
+const kTemplateLayouts = [
+  'match',
+  'result',
+  'list',
+  'standings',
+  'king',
+  'team_result',
+  'lineup',
+  'motm',
+  'player_season',
+  'suspended',
+  'poll',
+];
 
 /// Yerleşik Arena tasarımı (sunucuya ulaşılamazsa da çalışsın diye; aynı
 /// tanım `poster_templates` tablosunda da var).
@@ -418,6 +429,278 @@ const Map<String, Object> kArenaTemplateSpec = {
         {
           'type': 'list',
           'rect': [0.07, 0.215, 0.86, 0.66],
+        },
+        {
+          'type': 'brand',
+          'rect': [0.0, 0.89, 1.0, 0.035],
+        },
+      ],
+    },
+    'team_result': {
+      'post': [
+        {
+          'type': 'head',
+          'rect': [0.07, 0.04, 0.86, 0.18],
+        },
+        {
+          'type': 'team',
+          'rect': [0.05, 0.25, 0.3, 0.28],
+          'side': 'home',
+        },
+        {
+          'type': 'score',
+          'rect': [0.37, 0.3, 0.26, 0.13],
+        },
+        {
+          'type': 'team',
+          'rect': [0.65, 0.25, 0.3, 0.28],
+          'side': 'away',
+        },
+        {
+          'type': 'stats',
+          'rect': [0.08, 0.57, 0.84, 0.13],
+        },
+        {
+          'type': 'info',
+          'rect': [0.07, 0.74, 0.86, 0.065],
+        },
+        {
+          'type': 'brand',
+          'rect': [0.0, 0.89, 1.0, 0.05],
+        },
+      ],
+      'story': [
+        {
+          'type': 'head',
+          'rect': [0.07, 0.06, 0.86, 0.15],
+        },
+        {
+          'type': 'team',
+          'rect': [0.05, 0.26, 0.3, 0.26],
+          'side': 'home',
+        },
+        {
+          'type': 'score',
+          'rect': [0.37, 0.31, 0.26, 0.1],
+        },
+        {
+          'type': 'team',
+          'rect': [0.65, 0.26, 0.3, 0.26],
+          'side': 'away',
+        },
+        {
+          'type': 'stats',
+          'rect': [0.08, 0.58, 0.84, 0.1],
+        },
+        {
+          'type': 'info',
+          'rect': [0.07, 0.72, 0.86, 0.05],
+        },
+        {
+          'type': 'brand',
+          'rect': [0.0, 0.89, 1.0, 0.035],
+        },
+      ],
+    },
+    'lineup': {
+      'post': [
+        {
+          'type': 'head',
+          'rect': [0.07, 0.03, 0.86, 0.15],
+        },
+        {
+          'type': 'team',
+          'rect': [0.05, 0.19, 0.4, 0.13],
+          'side': 'home',
+        },
+        {
+          'type': 'vs',
+          'rect': [0.44, 0.215, 0.12, 0.07],
+        },
+        {
+          'type': 'team',
+          'rect': [0.55, 0.19, 0.4, 0.13],
+          'side': 'away',
+        },
+        {
+          'type': 'rows',
+          'rect': [0.05, 0.34, 0.43, 0.54],
+        },
+        {
+          'type': 'rows',
+          'rect': [0.52, 0.34, 0.43, 0.54],
+          'side': 'away',
+          'align': 'right',
+        },
+        {
+          'type': 'brand',
+          'rect': [0.0, 0.9, 1.0, 0.045],
+        },
+      ],
+      'story': [
+        {
+          'type': 'head',
+          'rect': [0.07, 0.05, 0.86, 0.12],
+        },
+        {
+          'type': 'team',
+          'rect': [0.05, 0.18, 0.4, 0.12],
+          'side': 'home',
+        },
+        {
+          'type': 'vs',
+          'rect': [0.44, 0.205, 0.12, 0.06],
+        },
+        {
+          'type': 'team',
+          'rect': [0.55, 0.18, 0.4, 0.12],
+          'side': 'away',
+        },
+        {
+          'type': 'rows',
+          'rect': [0.05, 0.32, 0.43, 0.55],
+        },
+        {
+          'type': 'rows',
+          'rect': [0.52, 0.32, 0.43, 0.55],
+          'side': 'away',
+          'align': 'right',
+        },
+        {
+          'type': 'brand',
+          'rect': [0.0, 0.89, 1.0, 0.035],
+        },
+      ],
+    },
+    'motm': {
+      'post': [
+        {
+          'type': 'head',
+          'rect': [0.07, 0.03, 0.86, 0.15],
+        },
+        {
+          'type': 'player',
+          'rect': [0.12, 0.19, 0.76, 0.53],
+        },
+        {
+          'type': 'stats',
+          'rect': [0.1, 0.74, 0.8, 0.11],
+        },
+        {
+          'type': 'brand',
+          'rect': [0.0, 0.89, 1.0, 0.05],
+        },
+      ],
+      'story': [
+        {
+          'type': 'head',
+          'rect': [0.07, 0.05, 0.86, 0.12],
+        },
+        {
+          'type': 'player',
+          'rect': [0.08, 0.18, 0.84, 0.55],
+        },
+        {
+          'type': 'stats',
+          'rect': [0.1, 0.75, 0.8, 0.09],
+        },
+        {
+          'type': 'brand',
+          'rect': [0.0, 0.89, 1.0, 0.035],
+        },
+      ],
+    },
+    'player_season': {
+      'post': [
+        {
+          'type': 'head',
+          'rect': [0.07, 0.03, 0.86, 0.15],
+        },
+        {
+          'type': 'player',
+          'rect': [0.12, 0.19, 0.76, 0.53],
+        },
+        {
+          'type': 'stats',
+          'rect': [0.1, 0.74, 0.8, 0.11],
+        },
+        {
+          'type': 'brand',
+          'rect': [0.0, 0.89, 1.0, 0.05],
+        },
+      ],
+      'story': [
+        {
+          'type': 'head',
+          'rect': [0.07, 0.05, 0.86, 0.12],
+        },
+        {
+          'type': 'player',
+          'rect': [0.08, 0.18, 0.84, 0.55],
+        },
+        {
+          'type': 'stats',
+          'rect': [0.1, 0.75, 0.8, 0.09],
+        },
+        {
+          'type': 'brand',
+          'rect': [0.0, 0.89, 1.0, 0.035],
+        },
+      ],
+    },
+    'suspended': {
+      'post': [
+        {
+          'type': 'head',
+          'rect': [0.07, 0.035, 0.86, 0.17],
+        },
+        {
+          'type': 'rows',
+          'rect': [0.07, 0.22, 0.86, 0.66],
+        },
+        {
+          'type': 'brand',
+          'rect': [0.0, 0.89, 1.0, 0.05],
+        },
+      ],
+      'story': [
+        {
+          'type': 'head',
+          'rect': [0.07, 0.05, 0.86, 0.14],
+        },
+        {
+          'type': 'rows',
+          'rect': [0.07, 0.21, 0.86, 0.67],
+        },
+        {
+          'type': 'brand',
+          'rect': [0.0, 0.89, 1.0, 0.035],
+        },
+      ],
+    },
+    'poll': {
+      'post': [
+        {
+          'type': 'head',
+          'rect': [0.07, 0.035, 0.86, 0.17],
+        },
+        {
+          'type': 'rows',
+          'rect': [0.07, 0.22, 0.86, 0.66],
+        },
+        {
+          'type': 'brand',
+          'rect': [0.0, 0.89, 1.0, 0.05],
+        },
+      ],
+      'story': [
+        {
+          'type': 'head',
+          'rect': [0.07, 0.05, 0.86, 0.14],
+        },
+        {
+          'type': 'rows',
+          'rect': [0.07, 0.21, 0.86, 0.67],
         },
         {
           'type': 'brand',
@@ -761,6 +1044,7 @@ class _TplData {
     this.list,
     this.table,
     this.king,
+    this.more,
   });
 
   final String leagueName;
@@ -774,6 +1058,9 @@ class _TplData {
   final FixturePosterData? list;
   final List<StandingEntry>? table;
   final KingPosterData? king;
+
+  /// Genel türlerin verisi (oyuncu, satırlar, sayılar, fotoğraf).
+  final TemplateData? more;
 }
 
 /// Tek maç afişi (maç öncesi / maç sonucu) seçili tasarımla.
@@ -970,6 +1257,37 @@ class _TplPoster extends StatelessWidget {
         return _TplKing(t: t, pal: pal, data: d.king!);
       case 'photo':
         return _TplPhoto(radius: z.radius);
+      case 'player':
+        final x = d.more;
+        if (x == null) return const SizedBox.shrink();
+        return _TplPlayerZone(t: t, pal: pal, d: x, radius: z.radius);
+      case 'player_photo':
+        final x = d.more;
+        if (x == null) return const SizedBox.shrink();
+        return _TplPicture(pal: pal, d: x, radius: z.radius);
+      case 'player_name':
+        final pl = d.more?.player;
+        if (pl == null) return const SizedBox.shrink();
+        return _TplPlayerName(
+          t: t,
+          pal: pal,
+          player: pl,
+          align: _align(z.align),
+        );
+      case 'rows':
+        final x = d.more;
+        if (x == null) return const SizedBox.shrink();
+        final away = z.side == 'away';
+        return _TplRows(
+          t: t,
+          pal: pal,
+          rows: away ? x.rowsAway : x.rows,
+          right: z.align == 'right',
+        );
+      case 'stats':
+        final x = d.more;
+        if (x == null) return const SizedBox.shrink();
+        return _TplStats(t: t, pal: pal, stats: x.stats);
       case 'image':
         if (z.url.isEmpty) return const SizedBox.shrink();
         return ClipRRect(
@@ -1543,6 +1861,7 @@ class _TplInfo extends StatelessWidget {
       if (!data.result) data.time.trim(),
       data.pitchText.trim().trUpper,
     ].where((e) => e.isNotEmpty && e != '--.--').join('  ·  ');
+    if (parts.isEmpty) return const SizedBox.shrink();
     return Container(
       decoration: BoxDecoration(
         border: Border.symmetric(

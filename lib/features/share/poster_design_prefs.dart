@@ -32,7 +32,12 @@ enum PosterCategory {
     fixture || results => 'list',
     standings => 'standings',
     king => 'king',
-    teamResult || lineup || motm || playerSeason || suspended || poll => null,
+    teamResult => 'team_result',
+    lineup => 'lineup',
+    motm => 'motm',
+    playerSeason => 'player_season',
+    suspended => 'suspended',
+    poll => 'poll',
   };
 }
 

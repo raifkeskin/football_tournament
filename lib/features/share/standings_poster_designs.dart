@@ -18,6 +18,7 @@ import 'poster_share.dart';
 
 part 'fixture_poster_designs.dart';
 part 'match_photo_posters.dart';
+part 'template_more.dart';
 part 'template_posters.dart';
 
 /// Puan durumu afişinin tasarımı. [classic] bugünkü afiş
