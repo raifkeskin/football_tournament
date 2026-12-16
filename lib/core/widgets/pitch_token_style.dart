@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'admin_page.dart';
+import '../utils/team_kits.dart';
 
 /// Diziliş sahasında oyuncunun gösterimi: yuvarlak veya forma.
 /// Diziliş işareti: yuvarlak, forma ya da profil fotoğrafı.
@@ -45,10 +47,14 @@ class JerseyShape extends StatelessWidget {
     required this.borderColor,
     this.width = 36,
     this.child,
+    this.kit,
   });
 
   final Color color;
   final Color borderColor;
+
+  /// Takımın forma deseni ve ikinci rengi; null ise düz forma.
+  final JerseyKit? kit;
   final double width;
   final Widget? child;
 
@@ -58,7 +64,7 @@ class JerseyShape extends StatelessWidget {
       width: width,
       height: width * 0.88,
       child: CustomPaint(
-        painter: _JerseyPainter(color, borderColor),
+        painter: _JerseyPainter(color, borderColor, kit),
         child: Padding(
           padding: EdgeInsets.only(top: width * 0.12),
           child: Center(child: child),
@@ -69,10 +75,11 @@ class JerseyShape extends StatelessWidget {
 }
 
 class _JerseyPainter extends CustomPainter {
-  _JerseyPainter(this.color, this.border);
+  _JerseyPainter(this.color, this.border, this.kit);
 
   final Color color;
   final Color border;
+  final JerseyKit? kit;
 
   @override
   void paint(Canvas canvas, Size s) {
@@ -94,6 +101,25 @@ class _JerseyPainter extends CustomPainter {
       ..close();
     canvas.drawShadow(path, Colors.black, 2, false);
     canvas.drawPath(path, Paint()..color = color);
+    final k = kit;
+    if (k != null) {
+      canvas.save();
+      canvas.clipPath(path);
+      final paint = Paint()..color = k.stripe;
+      if (k.pattern == JerseyPattern.half) {
+        canvas.drawRect(Rect.fromLTWH(w / 2, 0, w / 2, h), paint);
+      } else {
+        // Gövdede 5 eşit şerit: ortadaki ana renk, iki yanında ikinci renk
+        // (kollar da şeritlerin uzantısı).
+        final sw = w * 0.58 / 5;
+        for (final i in [1, 3]) {
+          canvas.drawRect(Rect.fromLTWH(w * 0.21 + sw * i, 0, sw, h), paint);
+        }
+        canvas.drawRect(Rect.fromLTWH(0, 0, w * 0.21, h), paint);
+        canvas.drawRect(Rect.fromLTWH(w * 0.79, 0, w * 0.21, h), paint);
+      }
+      canvas.restore();
+    }
     canvas.drawPath(
       path,
       Paint()
@@ -106,7 +132,7 @@ class _JerseyPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _JerseyPainter old) =>
-      old.color != color || old.border != border;
+      old.color != color || old.border != border || old.kit != kit;
 }
 
 /// Diziliş sekmesindeki "Yuvarlak / Forma" seçici.
