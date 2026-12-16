@@ -3734,8 +3734,8 @@ class _SeasonRegionsScreenState extends State<SeasonRegionsScreen> {
         title: 'Bölgeyi Pasife Al',
         message:
             '${r.name} pasife alınacak. Bölge, grupları, maçları, takımları, '
-            'istatistikleri ve haberleri kullanıcıların hiçbir ekranında '
-            'görünmez. Veri silinmez; aktif edince geri gelir.',
+            'istatistikleri ve haberleri admin dışında hiçbir ekranda '
+            'görünmez (turnuva sorumluları dahil). Veri silinmez; aktif edince geri gelir.',
         confirmLabel: 'PASİFE AL',
         icon: Icons.visibility_off_outlined,
       );
@@ -3912,13 +3912,16 @@ class _SeasonRegionsScreenState extends State<SeasonRegionsScreen> {
                           }
                         },
                         itemBuilder: (_) => [
-                          PopupMenuItem(
-                            value: 'active',
-                            child: Text(
-                              r.active ? 'Pasife Al' : 'Aktif Et',
-                              style: const TextStyle(color: Colors.white),
+                          // Pasif bölgeyi yalnız admin görür; aç/kapa da
+                          // yalnız admin'de (sorumlu gizleyip kaybetmesin).
+                          if (AppSession.of(context).value.isAdmin)
+                            PopupMenuItem(
+                              value: 'active',
+                              child: Text(
+                                r.active ? 'Pasife Al' : 'Aktif Et',
+                                style: const TextStyle(color: Colors.white),
+                              ),
                             ),
-                          ),
                           const PopupMenuItem(
                             value: 'owners',
                             child: Text(
@@ -4009,7 +4012,7 @@ class _Region {
   final String name;
 
   /// Pasif bölge: kendisi, grupları, maçları, takımları ve haberleri admin
-  /// ve turnuva sahibi dışında hiçbir ekranda görünmez (sunucu kuralı).
+  /// dışında hiçbir ekranda görünmez (sunucu kuralı).
   final bool active;
 }
 
