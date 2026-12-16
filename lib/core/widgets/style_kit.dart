@@ -85,7 +85,12 @@ class StyleScope extends StatelessWidget {
               color: t.bg,
               child: Stack(
                 fit: StackFit.expand,
-                children: [if (watermark) const StyleWatermark(), child],
+                children: [
+                  if (family == StyleFamily.keskin)
+                    const Positioned.fill(child: KeskinStripes()),
+                  if (watermark) const StyleWatermark(),
+                  child,
+                ],
               ),
             ),
           ),
@@ -555,3 +560,101 @@ class StyleButton extends StatelessWidget {
 /// Türkçe büyük harf (i → İ, ı → I).
 String trUpper(String s) =>
     s.replaceAll('i', 'İ').replaceAll('ı', 'I').toUpperCase();
+
+/// Keskin zemini: çok soluk çapraz çizgiler (bandın deseniyle aynı dil).
+class KeskinStripes extends StatelessWidget {
+  const KeskinStripes({super.key});
+
+  @override
+  Widget build(BuildContext context) =>
+      const IgnorePointer(child: CustomPaint(painter: _StripePainter()));
+}
+
+class _StripePainter extends CustomPainter {
+  const _StripePainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()
+      ..color = const Color(0x07FFFFFF)
+      ..strokeWidth = 2;
+    const gap = 14.0;
+    for (var x = -size.height; x < size.width; x += gap) {
+      canvas.drawLine(Offset(x, size.height), Offset(x + size.height, 0), p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_StripePainter old) => false;
+}
+
+/// Keskin kutusu: sağ üst köşesi çapraz kesik, solda vurgu şeridi.
+class KeskinBox extends StatelessWidget {
+  const KeskinBox({
+    super.key,
+    required this.child,
+    this.color,
+    this.stripe = true,
+    this.cut = 14,
+  });
+
+  final Widget child;
+  final Color? color;
+  final bool stripe;
+  final double cut;
+
+  static bool get on => AppStyle.family.value == StyleFamily.keskin;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = AppStyle.t;
+    return ClipPath(
+      clipper: CutCornerClipper(cut),
+      child: Material(
+        color: color ?? t.surface,
+        child: stripe
+            ? DecoratedBox(
+                decoration: BoxDecoration(
+                  border: Border(left: BorderSide(color: t.accent, width: 4)),
+                ),
+                child: child,
+              )
+            : child,
+      ),
+    );
+  }
+}
+
+/// Keskin: dolu eğik blok (skor, sıra numarası, seçici); yazı düz kalır.
+class KeskinBlock extends StatelessWidget {
+  const KeskinBlock({
+    super.key,
+    required this.child,
+    required this.color,
+    this.padding = const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+  });
+
+  final Widget child;
+  final Color color;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    const k = -0.24;
+    return Transform(
+      alignment: Alignment.center,
+      transform: Matrix4.skewX(k),
+      child: ColoredBox(
+        color: color,
+        child: Padding(
+          padding: padding,
+          child: Transform(
+            alignment: Alignment.center,
+            transform: Matrix4.skewX(-k),
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}

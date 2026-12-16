@@ -2,6 +2,8 @@ import 'package:football_tournament/core/theme/app_fonts.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/services/active_tournament.dart';
+import '../../../core/services/app_style.dart';
+import '../../../core/widgets/style_kit.dart';
 
 /// Yeni ana sayfa (home_v2) bölüm başlığı: turnuva renginde şerit (üst
 /// banttaki gibi koyu → ana renk geçişi, altta ikinci renkte çizgi); solda
@@ -30,6 +32,7 @@ class HomeSectionHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (KeskinBox.on) return _keskin();
     final t = ActiveTournament.theme.value;
     final p = t?.primary ?? const Color(0xFF0F766E);
     final pd = t?.primaryDark ?? const Color(0xFF064E3B);
@@ -108,6 +111,72 @@ class HomeSectionHeader extends StatelessWidget {
                   ],
                 ),
               ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Keskin: şerit yok; eğik vurgu çizgisi + büyük harf eğik başlık, sağda
+  /// eğik bağlantı, altta vurgu renginde çizgi.
+  Widget _keskin() {
+    final k = AppStyle.t;
+    final act = (action ?? '').trim();
+    return Padding(
+      padding: EdgeInsets.only(top: topGap, bottom: attached ? 0 : 8),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          height: 44,
+          padding: const EdgeInsets.fromLTRB(2, 0, 2, 0),
+          decoration: BoxDecoration(
+            border: Border(bottom: BorderSide(color: k.accent, width: 2)),
+          ),
+          child: Row(
+            children: [
+              StyleSkew(
+                skew: -0.6,
+                child: Container(width: 20, height: 6, color: k.accent),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  trUpper(title),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: 'BarlowCondensed',
+                    fontStyle: FontStyle.italic,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 20,
+                    letterSpacing: 0.6,
+                    color: k.ink,
+                  ),
+                ),
+              ),
+              if (act.isNotEmpty && onTap != null)
+                InkWell(
+                  onTap: onTap,
+                  child: KeskinBlock(
+                    color: Colors.white.withValues(alpha: 0.08),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    child: Text(
+                      '${trUpper(act)} ›',
+                      style: TextStyle(
+                        fontFamily: AppFonts.body,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.4,
+                        color: k.accent,
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
