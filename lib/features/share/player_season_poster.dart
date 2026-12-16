@@ -12,7 +12,10 @@ import '../../core/utils/team_colors.dart';
 import '../../core/utils/team_name.dart';
 import '../news/week_awards.dart';
 import 'poster_background.dart';
+import 'poster_design_prefs.dart';
 import 'poster_share.dart';
+import 'standings_poster_designs.dart'
+    show PosterChoices, TemplateData, TemplatePoster, TplPlayer;
 
 /// Bireysel sezon afişi ("Sezon vitrini"): oyuncunun fotoğrafı, sezonun
 /// sayıları (maç, gol, asist, maçın oyuncusu) ve Haftanın Enleri'nde
@@ -520,6 +523,7 @@ Future<void> showPlayerSeasonPoster(
   final messenger = ScaffoldMessenger.of(context);
   final sb = Supabase.instance.client;
   String? colorHex;
+  String? leagueId;
   final results = await Future.wait<Object?>([
     _loadAwards(playerId, seasonId),
     loadStarredPhotos(playerId),
@@ -533,6 +537,16 @@ Future<void> showPlayerSeasonPoster(
             .eq('id', teamId)
             .maybeSingle();
         colorHex = t?['first_color']?.toString();
+      } catch (_) {}
+    }(),
+    () async {
+      try {
+        final r = await sb
+            .from('seasons')
+            .select('league_id')
+            .eq('id', seasonId)
+            .maybeSingle();
+        leagueId = r?['league_id']?.toString();
       } catch (_) {}
     }(),
   ]);
@@ -565,6 +579,32 @@ Future<void> showPlayerSeasonPoster(
     if (start.isNotEmpty) start,
     ...starred.where((u) => u != start),
   ];
+  // Turnuvanın Bireysel Sezon seçimi (turnuva tasarımı seçiliyse o da).
+  final opts = await PosterChoices.load(
+    leagueId,
+    PosterCategory.playerSeason,
+    const ['classic'],
+  );
+  if (!context.mounted) return;
+  final pick = ValueNotifier(opts.initial);
+  final tpl = opts.template;
+  final tplData = TemplateData(
+    leagueName: leagueName,
+    leagueLogo: leagueLogo,
+    title: 'SEZON KARNESİ',
+    player: TplPlayer(
+      name: name,
+      number: number,
+      team: teamName,
+      teamLogo: teamLogo,
+    ),
+    stats: [
+      ('${stats.matches}', 'Maç'),
+      ('${stats.goals}', 'Gol'),
+      ('${stats.assists}', 'Asist'),
+      if (stats.motm > 0) ('${stats.motm}', 'Maçın Oyuncusu'),
+    ],
+  );
   try {
     await showPosterPreview(
       context: context,
@@ -572,12 +612,29 @@ Future<void> showPlayerSeasonPoster(
       fileName: 'sezon_${name.toLowerCase().replaceAll(RegExp(r'\s+'), '_')}',
       formats: const [PosterFormat.story, PosterFormat.post],
       imageUrls: [leagueLogo, teamLogo].where((u) => u.isNotEmpty).toList(),
-      photoPoster: (photo, frame) =>
-          PlayerSeasonPoster(data: data, photo: photo, frame: frame),
+      controls: opts.keys.length < 2
+          ? null
+          : PosterDesignTabs<String>(
+              value: pick,
+              values: opts.keys,
+              label: (k) => opts.labelOf(k, (_) => 'Klasik'),
+            ),
+      photoPoster: (photo, frame) => ValueListenableBuilder<String>(
+        valueListenable: pick,
+        builder: (_, k, _) => k == PosterChoices.tplKey && tpl != null
+            ? TemplatePoster(
+                template: tpl,
+                layout: 'player_season',
+                data: tplData.withPicture(photo),
+              )
+            : PlayerSeasonPoster(data: data, photo: photo, frame: frame),
+      ),
       photoUrl: start.isEmpty ? null : start,
       photoChoices: choices,
     );
   } catch (e) {
     messenger.showSnackBar(SnackBar(content: Text('Afiş açılamadı: $e')));
+  } finally {
+    pick.dispose();
   }
 }

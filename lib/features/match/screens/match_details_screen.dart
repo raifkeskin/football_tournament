@@ -9329,22 +9329,31 @@ Future<void> shareLineupPoster(
     'Esame' => const [LineupPosterDesign.duoList, LineupPosterDesign.list],
     _ => LineupPosterDesign.values,
   };
-  final prefs = await PosterDesignPrefs.of(
-    match.leagueId,
-    PosterCategory.lineup,
-  );
+  // Turnuva tasarımı (seçiliyse) iki takımlı afiş olarak listede.
+  final opts = await PosterChoices.load(match.leagueId, PosterCategory.lineup, [
+    for (final d in all) d.name,
+  ]);
   if (!context.mounted) return;
-  final shown = prefs.apply(all, (d) => d.name);
-  final LineupPosterDesign? design = shown.length == 1
-      ? shown.first
-      : await showAdminOptionPicker<LineupPosterDesign>(
+  final tpl = opts.template;
+  final String? key = opts.keys.length == 1
+      ? opts.keys.first
+      : await showAdminOptionPicker<String>(
           context: context,
           title: 'Kadroyu Paylaş',
-          items: shown,
-          labelBuilder: (d) => '${d.label} (${d.hint})',
+          items: opts.keys,
+          labelBuilder: (k) => k == PosterChoices.tplKey
+              ? '${tpl?.name ?? 'Turnuva'} (İki takım, turnuva tasarımı)'
+              : () {
+                  final d = LineupPosterDesign.values.byName(k);
+                  return '${d.label} (${d.hint})';
+                }(),
           emptyText: '',
         );
-  if (design == null || !context.mounted) return;
+  if (key == null || !context.mounted) return;
+  final useTpl = key == PosterChoices.tplKey && tpl != null;
+  final design = useTpl
+      ? LineupPosterDesign.duoList
+      : LineupPosterDesign.values.byName(key);
   await PitchTokenStylePref.load();
   if (!context.mounted) return;
   // Profil görünümünde dekupesi olan oyuncu afişte de dekupe çıkar.
@@ -9422,11 +9431,54 @@ Future<void> shareLineupPoster(
     ],
     leagueId: match.leagueId,
     poster: switch (design) {
+      _ when useTpl => TemplatePoster(
+        template: tpl,
+        layout: 'lineup',
+        data: _lineupTemplateData(pair!),
+      ),
       LineupPosterDesign.list => LineupListPoster(data: data),
       LineupPosterDesign.pitch => LineupPitchPoster(data: data),
       LineupPosterDesign.duoList => DuoMirrorPoster(data: pair!),
       LineupPosterDesign.duoPitch => DuoPitchPoster(data: pair!),
     },
+  );
+}
+
+/// İki takımlı kadro afişinin turnuva tasarımı verisi: takımlar, ilk 11'ler
+/// (numara + ad), maç bilgisi.
+TemplateData _lineupTemplateData(DuoLineupData duo) {
+  final h = duo.home, a = duo.away;
+  List<TplRow> rows(LineupPosterData t) => [
+    for (final p in t.starters)
+      TplRow(
+        mark: p.number ?? '',
+        title: [
+          p.firstName,
+          p.lastName,
+        ].where((e) => e.trim().isNotEmpty).join(' '),
+        value: p.isCaptain ? 'K' : '',
+      ),
+  ];
+  return TemplateData(
+    leagueName: h.leagueName,
+    leagueLogo: h.leagueLogo,
+    title: 'MAÇ KADROLARI',
+    subtitle: [
+      duo.seasonName,
+      if (h.week != null) '${h.week}. Hafta',
+    ].where((e) => e.trim().isNotEmpty).join(' · '),
+    match: MatchCrossData(
+      leagueName: h.leagueName,
+      leagueLogo: h.leagueLogo,
+      subtitle: '',
+      dateText: posterDate(h.matchDate),
+      pitchText: h.pitchName,
+      home: PosterTeam(name: h.teamName, logo: h.teamLogo),
+      away: PosterTeam(name: a.teamName, logo: a.teamLogo),
+      time: h.timeText,
+    ),
+    rows: rows(h),
+    rowsAway: rows(a),
   );
 }
 

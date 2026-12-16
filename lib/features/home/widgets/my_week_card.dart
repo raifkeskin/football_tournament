@@ -23,7 +23,10 @@ import '../../share/match_player_poster.dart';
 import '../../share/poster_background.dart';
 import '../../share/player_season_poster.dart';
 import '../../player/widgets/player_card.dart';
+import '../../share/poster_design_prefs.dart';
 import '../../share/poster_share.dart';
+import '../../share/standings_poster_designs.dart'
+    show PosterChoices, TemplatePoster;
 import '../../share/team_result_poster.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/services/app_accent.dart';
@@ -2669,45 +2672,44 @@ class _MyWeekCardState extends State<MyWeekCard> {
 
   /// Hangi afiş? (Kendi afişim / Takım afişi) — maç sonu ve maç günü.
   Future<String?> _askPosterKind(Widget meThumb, Widget teamThumb) async {
-    Widget option(
-      BuildContext ctx,
-      Widget thumb,
-      String label,
-      String value,
-    ) => Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Material(
-        color: Colors.white.withValues(alpha: 0.04),
-        shape: RoundedRectangleBorder(
-          borderRadius: AppStyle.r(14),
-          side: BorderSide(color: Colors.white.withValues(alpha: 0.12)),
-        ),
-        child: InkWell(
-          borderRadius: AppStyle.r(14),
-          onTap: () => Navigator.pop(ctx, value),
-          child: Padding(
-            padding: const EdgeInsets.all(10),
-            child: Row(
-              children: [
-                ClipRRect(borderRadius: AppStyle.r(5), child: thumb),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Text(
-                    label,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
+    Widget option(BuildContext ctx, Widget thumb, String label, String value) =>
+        Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Material(
+            color: Colors.white.withValues(alpha: 0.04),
+            shape: RoundedRectangleBorder(
+              borderRadius: AppStyle.r(14),
+              side: BorderSide(color: Colors.white.withValues(alpha: 0.12)),
+            ),
+            child: InkWell(
+              borderRadius: AppStyle.r(14),
+              onTap: () => Navigator.pop(ctx, value),
+              child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: Row(
+                  children: [
+                    ClipRRect(borderRadius: AppStyle.r(5), child: thumb),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Text(
+                        label,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
-                  ),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      color: Colors.white54,
+                    ),
+                  ],
                 ),
-                const Icon(Icons.chevron_right_rounded, color: Colors.white54),
-              ],
+              ),
             ),
           ),
-        ),
-      ),
-    );
+        );
     return showModalBottomSheet<String>(
       context: context,
       backgroundColor: AppStyle.c(0xFF1E293B),
@@ -2867,10 +2869,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
             ),
             if (team) ...[
               const SizedBox(width: 6),
-              ClipRRect(
-                borderRadius: AppStyle.r(4),
-                child: _teamThumb(d),
-              ),
+              ClipRRect(borderRadius: AppStyle.r(4), child: _teamThumb(d)),
             ],
             const SizedBox(width: 12),
             Expanded(
@@ -3308,24 +3307,53 @@ class _MyWeekCardState extends State<MyWeekCard> {
         last,
         if (d.week != null) '${d.week}_hafta',
       ].join('_').toLowerCase().replaceAll(RegExp(r'\s+'), '_');
+      // Turnuvanın Oyuncu Maç Afişi seçimi (turnuva tasarımı seçiliyse o da).
+      final opts = await PosterChoices.load(
+        _leagueOf(d),
+        PosterCategory.motm,
+        const ['classic'],
+      );
+      if (!mounted) return;
+      final pick = ValueNotifier(opts.initial);
+      final tpl = opts.template;
+      final tplData = matchPlayerTemplateData(data);
       // Pencere açıkken düğmede dönen gösterge kalmasın.
       setState(() => _posterBusy = false);
-      await showPosterPreview(
-        context: context,
-        title: 'Maç Afişi',
-        fileName: 'mac_afisi_$slug',
-        formats: const [PosterFormat.post, PosterFormat.story],
-        imageUrls: [
-          data.leagueLogo,
-          d.homeLogo,
-          d.awayLogo,
-        ].where((u) => u.isNotEmpty).toList(),
-        photoPoster: (photo, frame) =>
-            MatchPlayerPoster(data: data, photo: photo, frame: frame),
-        photoUrl: choices.isEmpty ? null : choices.first,
-        photoChoices: choices,
-        choicesTitle: 'MAÇ FOTOĞRAFLARI',
-      );
+      try {
+        await showPosterPreview(
+          context: context,
+          title: 'Maç Afişi',
+          fileName: 'mac_afisi_$slug',
+          formats: const [PosterFormat.post, PosterFormat.story],
+          imageUrls: [
+            data.leagueLogo,
+            d.homeLogo,
+            d.awayLogo,
+          ].where((u) => u.isNotEmpty).toList(),
+          controls: opts.keys.length < 2
+              ? null
+              : PosterDesignTabs<String>(
+                  value: pick,
+                  values: opts.keys,
+                  label: (k) => opts.labelOf(k, (_) => 'Klasik'),
+                ),
+          photoPoster: (photo, frame) => ValueListenableBuilder<String>(
+            valueListenable: pick,
+            builder: (_, k, _) => k == PosterChoices.tplKey && tpl != null
+                ? TemplatePoster(
+                    template: tpl,
+                    layout: 'motm',
+                    data: tplData.withPicture(photo),
+                  )
+                : MatchPlayerPoster(data: data, photo: photo, frame: frame),
+          ),
+          photoUrl: choices.isEmpty ? null : choices.first,
+          photoChoices: choices,
+          choicesTitle: 'MAÇ FOTOĞRAFLARI',
+        );
+      } finally {
+        pick.dispose();
+      }
     } catch (e) {
       messenger.showSnackBar(
         const SnackBar(content: Text('Afiş açılamadı, tekrar dene.')),
@@ -3355,10 +3383,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
         : ('MAĞLUBİYET', const Color(0xFFEF6A5B));
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: AppStyle.r(6),
-      ),
+      decoration: BoxDecoration(color: color, borderRadius: AppStyle.r(6)),
       child: Text(
         text,
         style: const TextStyle(
@@ -3815,10 +3840,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
 
   Widget _tag(String text, Color color) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-    decoration: BoxDecoration(
-      color: color,
-      borderRadius: AppStyle.r(5),
-    ),
+    decoration: BoxDecoration(color: color, borderRadius: AppStyle.r(5)),
     child: Text(
       text,
       style: const TextStyle(
