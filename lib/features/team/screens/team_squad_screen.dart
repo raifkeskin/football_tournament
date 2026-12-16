@@ -1,3 +1,4 @@
+import '../widgets/team_settings_dialog.dart';
 import '../../../core/app_navigator.dart';
 import '../../invite/team_invite.dart';
 import '../../basketball/services/basketball_service.dart';
@@ -2266,12 +2267,21 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                         leagueId: effectiveTournamentId,
                         teamId: widget.teamId,
                       );
+                    case _TeamAction.settings:
+                      // Takım sorumlusu yalnız renk / forma / Instagram;
+                      // admin, kurucu ve bölge sorumlusu ad da değiştirir.
+                      showTeamSettingsDialog(
+                        context,
+                        teamId: widget.teamId,
+                        canEditName: isAdmin || _directRoster,
+                      );
                   }
                 },
                 actions: [
                   if (GuidedPhoto.on(isAdmin: isAdmin)) _TeamAction.photo,
                   _TeamAction.invite,
                   _TeamAction.add,
+                  _TeamAction.settings,
                 ],
               ),
         child: Scaffold(
@@ -6165,7 +6175,7 @@ class _SquadSummaryCard extends StatelessWidget {
   }
 }
 
-enum _TeamAction { photo, invite, add }
+enum _TeamAction { photo, invite, add, settings }
 
 /// Bantta "İşlemler" düğmesi: dokununca altında kısa adlı işlem listesi.
 class _TeamActionsButton extends StatelessWidget {
@@ -6178,6 +6188,7 @@ class _TeamActionsButton extends StatelessWidget {
     _TeamAction.photo => (Icons.photo_camera_rounded, 'Kadro Fotoğrafı'),
     _TeamAction.invite => (Icons.group_add_rounded, 'Oyuncu Davet Et'),
     _TeamAction.add => (Icons.person_add_alt_1_rounded, 'Futbolcu Ekle'),
+    _TeamAction.settings => (Icons.tune_rounded, 'Ayarlar'),
   };
 
   Future<void> _open(BuildContext context) async {
