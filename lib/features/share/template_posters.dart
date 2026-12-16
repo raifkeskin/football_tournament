@@ -76,6 +76,7 @@ class PosterTemplate {
     this.useTheme = true,
     this.photo = false,
     this.photoDim = 0.55,
+    this.look = '',
   });
 
   final String key;
@@ -100,6 +101,12 @@ class PosterTemplate {
 
   /// Fotoğrafın üstündeki zemin rengi örtüsü (0: yok, 1: fotoğraf görünmez).
   final double photoDim;
+
+  /// Biçimli tasarım ([kStyledTemplateStyles]: dalga, forma, bolme); boşsa
+  /// alanlarla çizilir.
+  final String look;
+
+  bool get styled => kStyledTemplateStyles.contains(look);
 
   /// Afiş türü ([kTemplateLayouts]) → `post` / `story` → alanlar.
   final Map<String, Map<String, List<PosterZone>>> layouts;
@@ -134,7 +141,8 @@ class PosterTemplate {
         ? spec['background'] as Map
         : const {};
     final layouts = <String, Map<String, List<PosterZone>>>{};
-    final raw = spec['layouts'];
+    // Biçimli tasarımlar `layouts_v2`'de: eski sürümler okumaz, görmez.
+    final raw = spec['layouts_v2'] ?? spec['layouts'];
     if (raw is Map) {
       for (final k in raw.entries) {
         if (k.value is! Map) continue;
@@ -164,13 +172,14 @@ class PosterTemplate {
           ? (bgSpec['photo_dim'] as num).toDouble().clamp(0.0, 1.0)
           : 0.55,
       layouts: layouts,
+      look: (spec['style'] ?? '').toString().trim(),
     );
     return t.isValid ? t : null;
   }
 
   /// Yazı tipini indirmeye başlatır (afiş penceresi bekler).
   void warm() {
-    for (final w in const [FontWeight.w500, FontWeight.w700]) {
+    for (final w in const [FontWeight.w400, FontWeight.w500, FontWeight.w700]) {
       try {
         GoogleFonts.getFont(font, fontWeight: w);
       } catch (_) {
@@ -1188,6 +1197,7 @@ class _TplPoster extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (t.styled) return _StyledPoster(t: t, kind: kind, d: d);
     final st = PosterOptions.of(context);
     final size = st.format.size;
     final pal = _TplPalette.of(t, d.primary, d.secondary);
