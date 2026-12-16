@@ -72,6 +72,12 @@ TextStyle _cond(double size, {Color color = Colors.white}) => TextStyle(
   fontWeight: FontWeight.w800,
 );
 
+/// Liste başlıkları: Keskin'de eğik (paylaşım görselleri değişmez).
+TextStyle _listHead(double size, {Color color = Colors.white}) => _cond(
+  size,
+  color: color,
+).copyWith(fontStyle: KeskinBox.on ? FontStyle.italic : FontStyle.normal);
+
 /// "4 gün önce" gibi kısa zaman.
 String newsAgo(DateTime? t) {
   if (t == null) return '';
@@ -118,11 +124,13 @@ void openNewsList(
   Navigator.of(context).push(
     MaterialPageRoute<void>(
       settings: const RouteSettings(name: 'NewsListScreen'),
-      builder: (_) => StyleScope(child: NewsListScreen(
-        leagueId: leagueId,
-        regionId: regionId,
-        pending: pending,
-      )),
+      builder: (_) => StyleScope(
+        child: NewsListScreen(
+          leagueId: leagueId,
+          regionId: regionId,
+          pending: pending,
+        ),
+      ),
     ),
   );
 }
@@ -137,21 +145,30 @@ class NewsTag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = _accent();
+    final label = Text(
+      text,
+      style: _listHead(
+        small ? 10 : 11.5,
+        color: accent.computeLuminance() > 0.35
+            ? const Color(0xFF04241A)
+            : Colors.white,
+      ).copyWith(letterSpacing: 1),
+    );
+    // Keskin: eğik dolu blok.
+    if (KeskinBox.on) {
+      return Padding(
+        padding: const EdgeInsets.only(left: 3),
+        child: KeskinBlock(
+          color: accent,
+          padding: EdgeInsets.fromLTRB(small ? 7 : 8, 3, small ? 7 : 8, 2),
+          child: label,
+        ),
+      );
+    }
     return Container(
       padding: EdgeInsets.fromLTRB(small ? 6 : 7, 3, small ? 6 : 7, 2),
-      decoration: BoxDecoration(
-        color: accent,
-        borderRadius: AppStyle.r(5),
-      ),
-      child: Text(
-        text,
-        style: _cond(
-          small ? 10 : 11.5,
-          color: accent.computeLuminance() > 0.35
-              ? const Color(0xFF04241A)
-              : Colors.white,
-        ).copyWith(letterSpacing: 1),
-      ),
+      decoration: BoxDecoration(color: accent, borderRadius: AppStyle.r(5)),
+      child: label,
     );
   }
 }
@@ -439,6 +456,8 @@ class _WeekLine extends StatelessWidget {
             width: 46,
             margin: const EdgeInsets.symmetric(horizontal: 6),
             padding: const EdgeInsets.symmetric(vertical: 3),
+            transform: KeskinBox.on ? Matrix4.skewX(-0.2) : null,
+            transformAlignment: Alignment.center,
             decoration: BoxDecoration(
               color: const Color(0xD905080F),
               borderRadius: AppStyle.r(6),
@@ -652,17 +671,24 @@ class _Featured extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
       child: Material(
-        color: _card,
+        color: KeskinBox.on ? AppStyle.t.surface : _card,
         clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(
-          borderRadius: AppStyle.r(16),
-          side: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
-        ),
+        // Keskin: sağ üst köşe kesik, çerçevesiz; altta vurgu çizgisi.
+        shape: KeskinBox.on
+            ? const BeveledRectangleBorder(
+                borderRadius: BorderRadius.only(topRight: Radius.circular(18)),
+              )
+            : RoundedRectangleBorder(
+                borderRadius: AppStyle.r(16),
+                side: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+              ),
         child: InkWell(
           onTap: () => openNewsDetail(context, item),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (KeskinBox.on)
+                ColoredBox(color: _accent(), child: const SizedBox(height: 3)),
               SizedBox(
                 height: 170,
                 child: weekPagesOn(context, item)
@@ -684,7 +710,7 @@ class _Featured extends StatelessWidget {
                       NewsArticle.headlineOf(item).trUpper,
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
-                      style: _cond(22).copyWith(letterSpacing: 0.3),
+                      style: _listHead(22).copyWith(letterSpacing: 0.3),
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -714,16 +740,23 @@ class _Row extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final keskin = KeskinBox.on;
+    Widget frame(Widget child) => keskin
+        // Keskin: kesik köşe + solda vurgu şeridi.
+        ? KeskinBox(cut: 12, child: child)
+        : Material(
+            color: _card2,
+            shape: RoundedRectangleBorder(
+              borderRadius: AppStyle.r(12),
+              side: BorderSide(color: Colors.white.withValues(alpha: 0.07)),
+            ),
+            child: child,
+          );
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 5, 12, 5),
-      child: Material(
-        color: _card2,
-        shape: RoundedRectangleBorder(
-          borderRadius: AppStyle.r(12),
-          side: BorderSide(color: Colors.white.withValues(alpha: 0.07)),
-        ),
-        child: InkWell(
-          borderRadius: AppStyle.r(12),
+      child: frame(
+        InkWell(
+          borderRadius: keskin ? null : AppStyle.r(12),
           onTap: () => openNewsDetail(context, item),
           child: Padding(
             padding: const EdgeInsets.all(8),
@@ -748,7 +781,7 @@ class _Row extends StatelessWidget {
                         NewsArticle.headlineOf(item).trUpper,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: _cond(16.5).copyWith(letterSpacing: 0.2),
+                        style: _listHead(16.5).copyWith(letterSpacing: 0.2),
                       ),
                       const SizedBox(height: 3),
                       Text(
@@ -1325,10 +1358,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
     // Instagram gönderisi: fotoğraf ve metin.
     return Container(
       clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        color: _card,
-        borderRadius: AppStyle.r(16),
-      ),
+      decoration: BoxDecoration(color: _card, borderRadius: AppStyle.r(16)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1396,9 +1426,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
                   foregroundColor: accent.computeLuminance() > 0.35
                       ? const Color(0xFF04241A)
                       : Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: AppStyle.r(12),
-                  ),
+                  shape: RoundedRectangleBorder(borderRadius: AppStyle.r(12)),
                 ),
                 onPressed: () => openNewsMatch(context, matchId),
                 child: Text(
@@ -1421,9 +1449,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
                 style: FilledButton.styleFrom(
                   backgroundColor: _amber,
                   foregroundColor: const Color(0xFF2A1D00),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: AppStyle.r(12),
-                  ),
+                  shape: RoundedRectangleBorder(borderRadius: AppStyle.r(12)),
                 ),
                 onPressed: _publishing ? null : _publish,
                 child: const Text(
@@ -2586,10 +2612,8 @@ class _NewsStoryScreenState extends State<_NewsStoryScreen> {
 
   /// Üstteki fotoğraf: takım fotoğrafı kırpılmaz (kenardaki oyuncular da
   /// görünür); boşluğu aynı fotoğrafın bulanık hâli doldurur.
-  Widget _photoHeader(
-    NewsItem n, {
-    Alignment align = Alignment.topCenter,
-  }) => n.imageUrls.isEmpty
+  Widget _photoHeader(NewsItem n, {Alignment align = Alignment.topCenter}) =>
+      n.imageUrls.isEmpty
       ? NewsVisual(item: n)
       : Stack(
           fit: StackFit.expand,

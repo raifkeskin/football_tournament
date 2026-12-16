@@ -4,7 +4,8 @@ import '../../../core/services/app_style.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/style_kit.dart';
 
-/// Turnuva formundaki Tasarım seçimi: beş ailenin küçük önizlemesi
+/// Turnuva formundaki Tasarım seçimi: hazır ailelerin (Klasik, Keskin)
+/// küçük önizlemesi
 /// (turnuvanın girilen renkleriyle). Seçilen aile futbolcu, taraftar ve
 /// misafir ekranlarında uygulanır.
 class StyleFamilyPicker extends StatelessWidget {
@@ -39,21 +40,21 @@ class StyleFamilyPicker extends StatelessWidget {
       builder: (context, c) {
         const gap = 8.0;
         final w = ((c.maxWidth - gap * 2) / 3).floorToDouble();
+        final families = [
+          for (final f in StyleFamily.values)
+            if (f.ready) f,
+        ];
         return Wrap(
           spacing: gap,
           runSpacing: gap,
           children: [
-            for (final f in StyleFamily.values)
+            for (final f in families)
               SizedBox(
                 width: w,
-                child: Opacity(
-                  // Renk Blok ve Açık henüz yok: seçilemez, "Yakında".
-                  opacity: f.ready ? 1 : 0.45,
-                  child: _Tile(
-                    tokens: StyleTokens.of(f, primary: p, secondary: s),
-                    selected: f == value,
-                    onTap: enabled && f.ready ? () => onChanged(f) : null,
-                  ),
+                child: _Tile(
+                  tokens: StyleTokens.of(f, primary: p, secondary: s),
+                  selected: f == value,
+                  onTap: enabled ? () => onChanged(f) : null,
                 ),
               ),
           ],
@@ -194,7 +195,7 @@ class _Tile extends StatelessWidget {
             ),
             const SizedBox(height: 5),
             Text(
-              f.ready ? f.label : '${f.label} · Yakında',
+              f.label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
