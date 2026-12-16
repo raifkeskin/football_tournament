@@ -1,10 +1,12 @@
 import '../../basketball/screens/basket_rules_screen.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
 
 import '../../match/insights/rating_settings_screen.dart';
 import '../../match/insights/match_insights.dart';
+
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -37,7 +39,9 @@ import 'age_rules_dialog.dart';
 import 'league_format_screen.dart';
 import '../../match/utils/season_match_settings.dart';
 import '../../../core/utils/reveal_search.dart';
+
 import 'package:football_tournament/core/utils/db_error_text.dart';
+
 import '../../billing/iap_gate.dart';
 import '../../billing/season_fee_screen.dart';
 import '../../../core/widgets/style_kit.dart';
@@ -107,7 +111,9 @@ class SeasonManagementScreen extends StatelessWidget {
       if (sheetContext.mounted) Navigator.of(sheetContext).pop();
       messenger.showSnackBar(const SnackBar(content: Text('Sezon silindi.')));
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
+      messenger.showSnackBar(
+        SnackBar(content: Text('Hata: ${dbErrorText(e)}')),
+      );
     }
   }
 
@@ -460,12 +466,16 @@ class SeasonManagementScreen extends StatelessWidget {
                 SnackBar(content: Text('$n maça saha yazıldı.')),
               );
             } catch (e) {
-              messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
+              messenger.showSnackBar(
+                SnackBar(content: Text('Hata: ${dbErrorText(e)}')),
+              );
             }
           }
         }
       } catch (e) {
-        messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
+        messenger.showSnackBar(
+          SnackBar(content: Text('Hata: ${dbErrorText(e)}')),
+        );
         if (sheetContext.mounted) setSheetState(() => saving = false);
       }
     }
@@ -1382,21 +1392,20 @@ class _SeasonGroupsScreenState extends State<SeasonGroupsScreen> {
     // Stream'ler build içinde değil burada bir kez dinlenir; aksi halde her
     // rebuild'de yeni realtime aboneliği açılıyordu.
     _groupsSub =
-        resilientStream(
-          () => _leagueService.watchGroups(widget.seasonId),
-        ).listen(
-          (groups) {
-            if (!mounted) return;
-            setState(() {
-              _groups = groups;
-              _groupsError = null;
-            });
-          },
-          onError: (Object e) {
-            if (!mounted) return;
-            setState(() => _groupsError = e);
-          },
-        );
+        resilientStream(() => _leagueService.watchGroups(widget.seasonId))
+            .listen(
+              (groups) {
+                if (!mounted) return;
+                setState(() {
+                  _groups = groups;
+                  _groupsError = null;
+                });
+              },
+              onError: (Object e) {
+                if (!mounted) return;
+                setState(() => _groupsError = e);
+              },
+            );
     _refreshTeamCounts();
     _loadRegions();
   }
@@ -1457,12 +1466,10 @@ class _SeasonGroupsScreenState extends State<SeasonGroupsScreen> {
   Future<List<_TeamOption>?> _loadTeamOptions() async {
     setState(() => _busy = true);
     try {
-      final teamsRes =
-          await _sb.rpc(
-                'list_linkable_teams',
-                params: {'p_season_id': widget.seasonId.trim()},
-              )
-              as List;
+      final teamsRes = await _sb.rpc(
+        'list_linkable_teams',
+        params: {'p_season_id': widget.seasonId.trim()},
+      ) as List;
       final linksRes = await _sb
           .from('season_teams')
           .select('team_id, group_id')
@@ -1505,9 +1512,8 @@ class _SeasonGroupsScreenState extends State<SeasonGroupsScreen> {
       return options;
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Takımlar yüklenemedi: $e')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Takımlar yüklenemedi: $e')));
       }
       return null;
     } finally {
@@ -1782,7 +1788,9 @@ class _SeasonGroupsScreenState extends State<SeasonGroupsScreen> {
         messenger.showSnackBar(const SnackBar(content: Text('Grup eklendi.')));
         await _refreshTeamCounts();
       } catch (e) {
-        messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
+        messenger.showSnackBar(
+          SnackBar(content: Text('Hata: ${dbErrorText(e)}')),
+        );
         if (sheetContext.mounted) setSheetState(() => saving = false);
       }
     }
@@ -1842,9 +1850,8 @@ class _SeasonGroupsScreenState extends State<SeasonGroupsScreen> {
           fontSize: 15,
           fontWeight: FontWeight.w700,
         ),
-        decoration: adminInlineInputDecoration(
-          hint: 'Örn. Avrupa Yakası',
-        ).copyWith(counterText: ''),
+        decoration: adminInlineInputDecoration(hint: 'Örn. Avrupa Yakası')
+            .copyWith(counterText: ''),
       ),
     );
   }
@@ -1880,7 +1887,9 @@ class _SeasonGroupsScreenState extends State<SeasonGroupsScreen> {
         if (sheetContext.mounted) Navigator.of(sheetContext).pop();
         messenger.showSnackBar(const SnackBar(content: Text('Güncellendi.')));
       } catch (e) {
-        messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
+        messenger.showSnackBar(
+          SnackBar(content: Text('Hata: ${dbErrorText(e)}')),
+        );
         if (sheetContext.mounted) setSheetState(() => saving = false);
       }
     }
@@ -1903,9 +1912,8 @@ class _SeasonGroupsScreenState extends State<SeasonGroupsScreen> {
                 children: [
                   _groupNameRow(controller, enabled: !saving && isAdmin),
                   if (_regions.isNotEmpty &&
-                      AppSession.of(
-                        context,
-                      ).value.canManageLeague(widget.leagueId))
+                      AppSession.of(context).value
+                          .canManageLeague(widget.leagueId))
                     AdminSelectRow(
                       icon: Icons.map_outlined,
                       label: 'Bölge',
@@ -1967,7 +1975,9 @@ class _SeasonGroupsScreenState extends State<SeasonGroupsScreen> {
       messenger.showSnackBar(const SnackBar(content: Text('Grup silindi.')));
       await _refreshTeamCounts();
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
+      messenger.showSnackBar(
+        SnackBar(content: Text('Hata: ${dbErrorText(e)}')),
+      );
     }
   }
 
@@ -1997,7 +2007,9 @@ class _SeasonGroupsScreenState extends State<SeasonGroupsScreen> {
       );
       messenger.showSnackBar(const SnackBar(content: Text('Kaydedildi.')));
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
+      messenger.showSnackBar(
+        SnackBar(content: Text('Hata: ${dbErrorText(e)}')),
+      );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -2201,12 +2213,14 @@ class _TeamListScreenState extends State<TeamListScreen> {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 'TeamSquadScreen'),
-        builder: (_) => StyleScope(child: TeamSquadScreen(
-          teamId: t.id,
-          tournamentId: widget.seasonId,
-          teamName: t.name,
-          teamLogoUrl: t.logoUrl,
-        )),
+        builder: (_) => StyleScope(
+          child: TeamSquadScreen(
+            teamId: t.id,
+            tournamentId: widget.seasonId,
+            teamName: t.name,
+            teamLogoUrl: t.logoUrl,
+          ),
+        ),
       ),
     );
     // Kadro değişmiş olabilir.
@@ -2964,7 +2978,7 @@ Future<_SeasonOverview> _loadSeasonOverview(String seasonId) async {
         .eq('season_id', sid),
     sb
         .from('season_regions')
-        .select('id, name')
+        .select('id, name, is_active')
         .eq('season_id', sid)
         .order('sort_order', ascending: true)
         .order('name', ascending: true),
@@ -3068,7 +3082,11 @@ Future<_SeasonOverview> _loadSeasonOverview(String seasonId) async {
     matchesPlayed: played,
     regions: [
       for (final any in results[4])
-        _Region(id: s((any as Map)['id']), name: s(any['name'])),
+        _Region(
+          id: s((any as Map)['id']),
+          name: s(any['name']),
+          active: any['is_active'] != false,
+        ),
     ],
   );
 }
@@ -3701,7 +3719,38 @@ class _SeasonRegionsScreenState extends State<SeasonRegionsScreen> {
           .eq('id', r.id);
       _reload();
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
+      messenger.showSnackBar(
+        SnackBar(content: Text('Hata: ${dbErrorText(e)}')),
+      );
+    }
+  }
+
+  /// Bölgeyi pasife alır / yeniden aktif eder.
+  Future<void> _setActive(_Region r, bool active) async {
+    final messenger = ScaffoldMessenger.of(context);
+    if (!active) {
+      final ok = await showAdminConfirmDialog(
+        context: context,
+        title: 'Bölgeyi Pasife Al',
+        message:
+            '${r.name} pasife alınacak. Bölge, grupları, maçları, takımları, '
+            'istatistikleri ve haberleri kullanıcıların hiçbir ekranında '
+            'görünmez. Veri silinmez; aktif edince geri gelir.',
+        confirmLabel: 'PASİFE AL',
+        icon: Icons.visibility_off_outlined,
+      );
+      if (!ok || !mounted) return;
+    }
+    try {
+      await Supabase.instance.client
+          .from('season_regions')
+          .update({'is_active': active})
+          .eq('id', r.id);
+      _reload();
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(content: Text('Hata: ${dbErrorText(e)}')),
+      );
     }
   }
 
@@ -3826,6 +3875,25 @@ class _SeasonRegionsScreenState extends State<SeasonRegionsScreen> {
                         ),
                       ),
                     ),
+                    if (!r.active)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _amber.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Text(
+                          'Pasif',
+                          style: TextStyle(
+                            color: _amber,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
                     if (isReal && full)
                       PopupMenuButton<String>(
                         icon: const Icon(
@@ -3839,17 +3907,26 @@ class _SeasonRegionsScreenState extends State<SeasonRegionsScreen> {
                             _loadOwners();
                           } else if (v == 'delete') {
                             await _delete(r, groups.length);
+                          } else if (v == 'active') {
+                            await _setActive(r, !r.active);
                           }
                         },
-                        itemBuilder: (_) => const [
+                        itemBuilder: (_) => [
                           PopupMenuItem(
+                            value: 'active',
+                            child: Text(
+                              r.active ? 'Pasife Al' : 'Aktif Et',
+                              style: const TextStyle(color: Colors.white),
+                            ),
+                          ),
+                          const PopupMenuItem(
                             value: 'owners',
                             child: Text(
                               'Bölge Sorumluları',
                               style: TextStyle(color: Colors.white),
                             ),
                           ),
-                          PopupMenuItem(
+                          const PopupMenuItem(
                             value: 'delete',
                             child: Text(
                               'Bölgeyi Kaldır',
@@ -3926,10 +4003,14 @@ class _SeasonRegionsScreenState extends State<SeasonRegionsScreen> {
 
 /// Sezon bölgesi (ör. İstanbul (Avrupa)).
 class _Region {
-  const _Region({required this.id, required this.name});
+  const _Region({required this.id, required this.name, this.active = true});
 
   final String id;
   final String name;
+
+  /// Pasif bölge: kendisi, grupları, maçları, takımları ve haberleri admin
+  /// ve turnuva sahibi dışında hiçbir ekranda görünmez (sunucu kuralı).
+  final bool active;
 }
 
 /// Bölge seçenekleri: 81 il; İstanbul Avrupa ve Anadolu yakası olarak ikiye
