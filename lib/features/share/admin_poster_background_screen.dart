@@ -10,7 +10,9 @@ import '../../core/widgets/admin_page.dart';
 import '../../core/widgets/picked_image.dart';
 import '../team/utils/standings.dart';
 import 'fixture_poster.dart';
+import 'duo_lineup_poster.dart';
 import 'king_poster.dart';
+import 'lineup_poster.dart';
 import 'match_poster.dart';
 import 'poster_background.dart';
 import 'poster_design_prefs.dart';
@@ -731,6 +733,12 @@ class _AdminPosterBackgroundScreenState
       ('band', 'Yayın Bandı'),
       ('colors', 'Takım Renkleri'),
     ],
+    PosterCategory.lineup => const [
+      ('duoList', 'İki Takım · Liste'),
+      ('duoPitch', 'İki Takım · Saha'),
+      ('list', 'Esame (Tek Takım)'),
+      ('pitch', 'Diziliş (Tek Takım)'),
+    ],
   };
 
   PosterCategoryPrefs get _prefs =>
@@ -875,6 +883,19 @@ class _AdminPosterBackgroundScreenState
             : null;
       case PosterCategory.teamResult:
         return null;
+      case PosterCategory.lineup:
+        final duo = sampleDuoLineup(
+          leagueName: league?.name ?? '',
+          leagueLogo: league?.logoUrl ?? '',
+          seasonName: _seasonName,
+        );
+        return switch (key) {
+          'duoList' => DuoMirrorPoster(data: duo),
+          'duoPitch' => DuoPitchPoster(data: duo),
+          'list' => LineupListPoster(data: duo.home),
+          'pitch' => LineupPitchPoster(data: duo.home),
+          _ => null,
+        };
     }
   }
 
@@ -901,7 +922,8 @@ class _AdminPosterBackgroundScreenState
       primary: _primary,
       secondary: _secondary,
     ),
-    PosterCategory.teamResult => const SizedBox.shrink(),
+    PosterCategory.teamResult ||
+    PosterCategory.lineup => const SizedBox.shrink(),
   };
 
   Widget _designTile({

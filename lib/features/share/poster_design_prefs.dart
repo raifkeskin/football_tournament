@@ -11,7 +11,8 @@ enum PosterCategory {
   results('results', 'Haftanın Sonuçları'),
   standings('standings', 'Puan Durumu'),
   king('king', 'Krallık'),
-  teamResult('team_result', 'Takım Sonucu');
+  teamResult('team_result', 'Takım Sonucu'),
+  lineup('lineup', 'Kadro / Diziliş');
 
   const PosterCategory(this.key, this.label);
 
@@ -27,7 +28,7 @@ enum PosterCategory {
     fixture || results => 'list',
     standings => 'standings',
     king => 'king',
-    teamResult => null,
+    teamResult || lineup => null,
   };
 }
 
