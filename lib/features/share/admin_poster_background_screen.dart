@@ -10,7 +10,9 @@ import '../../core/widgets/admin_page.dart';
 import '../../core/widgets/picked_image.dart';
 import '../team/utils/standings.dart';
 import 'fixture_poster.dart';
+import 'duo_lineup_poster.dart';
 import 'king_poster.dart';
+import 'lineup_poster.dart';
 import 'match_poster.dart';
 import 'poster_background.dart';
 import 'poster_design_prefs.dart';
@@ -731,6 +733,20 @@ class _AdminPosterBackgroundScreenState
       ('band', 'Yayın Bandı'),
       ('colors', 'Takım Renkleri'),
     ],
+    PosterCategory.lineup => const [
+      ('duoList', 'İki Takım · Liste'),
+      ('duoPitch', 'İki Takım · Saha'),
+      ('list', 'Esame (Tek Takım)'),
+      ('pitch', 'Diziliş (Tek Takım)'),
+    ],
+    PosterCategory.motm => const [('classic', 'Maçın Oyuncusu')],
+    PosterCategory.playerSeason => const [('classic', 'Bireysel Sezon')],
+    PosterCategory.suspended => const [('classic', 'Cezalılar')],
+    PosterCategory.poll => const [
+      ('winner', 'Kazanan'),
+      ('podium', 'Podyum'),
+      ('table', 'Tablo'),
+    ],
   };
 
   PosterCategoryPrefs get _prefs =>
@@ -874,7 +890,24 @@ class _AdminPosterBackgroundScreenState
             ? KingStripPoster(data: _sampleKing(league))
             : null;
       case PosterCategory.teamResult:
+      case PosterCategory.motm:
+      case PosterCategory.playerSeason:
+      case PosterCategory.suspended:
+      case PosterCategory.poll:
         return null;
+      case PosterCategory.lineup:
+        final duo = sampleDuoLineup(
+          leagueName: league?.name ?? '',
+          leagueLogo: league?.logoUrl ?? '',
+          seasonName: _seasonName,
+        );
+        return switch (key) {
+          'duoList' => DuoMirrorPoster(data: duo),
+          'duoPitch' => DuoPitchPoster(data: duo),
+          'list' => LineupListPoster(data: duo.home),
+          'pitch' => LineupPitchPoster(data: duo.home),
+          _ => null,
+        };
     }
   }
 
@@ -901,7 +934,12 @@ class _AdminPosterBackgroundScreenState
       primary: _primary,
       secondary: _secondary,
     ),
-    PosterCategory.teamResult => const SizedBox.shrink(),
+    PosterCategory.teamResult ||
+    PosterCategory.lineup ||
+    PosterCategory.motm ||
+    PosterCategory.playerSeason ||
+    PosterCategory.suspended ||
+    PosterCategory.poll => const SizedBox.shrink(),
   };
 
   Widget _designTile({

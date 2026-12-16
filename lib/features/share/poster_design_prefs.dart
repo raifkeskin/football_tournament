@@ -11,7 +11,12 @@ enum PosterCategory {
   results('results', 'Haftanın Sonuçları'),
   standings('standings', 'Puan Durumu'),
   king('king', 'Krallık'),
-  teamResult('team_result', 'Takım Sonucu');
+  teamResult('team_result', 'Takım Sonucu'),
+  lineup('lineup', 'Kadro / Diziliş'),
+  motm('motm', 'Maçın Oyuncusu'),
+  playerSeason('player_season', 'Bireysel Sezon'),
+  suspended('suspended', 'Cezalılar'),
+  poll('poll', 'Anket');
 
   const PosterCategory(this.key, this.label);
 
@@ -27,7 +32,7 @@ enum PosterCategory {
     fixture || results => 'list',
     standings => 'standings',
     king => 'king',
-    teamResult => null,
+    teamResult || lineup || motm || playerSeason || suspended || poll => null,
   };
 }
 

@@ -52,6 +52,7 @@ import '../../tournament/screens/formation_tab.dart';
 import '../../share/poster_background.dart';
 import '../../sponsors/sponsor.dart';
 import '../../share/player_season_poster.dart';
+import '../../share/duo_lineup_poster.dart';
 import '../../share/lineup_poster.dart';
 import '../../share/match_poster.dart';
 import '../../share/kapisma/kapisma_service.dart';
@@ -9297,6 +9298,22 @@ class _MatchHeaderPainter extends CustomPainter {
 
 /// Esame veya diziliş afişini hazırlayıp önizleme/paylaşım popup'ını açar.
 /// [kind] verilmezse ('Esame' / 'Diziliş') kullanıcıya sorulur.
+/// Kadro / Diziliş afiş tasarımları (Yönetim Paneli › Afiş Arka Planı ›
+/// Kadro / Diziliş kategorisi; anahtarlar enum adları).
+enum LineupPosterDesign {
+  duoList('İki Takım · Liste', 'İki takımın ilk 11\'i karşılıklı'),
+  duoPitch('İki Takım · Saha', 'İki takım aynı sahada'),
+  list('Esame', 'Takımın ilk 11\'i ve yedekleri'),
+  pitch('Diziliş', 'Takımın ilk 11\'i sahada');
+
+  const LineupPosterDesign(this.label, this.hint);
+
+  final String label;
+  final String hint;
+
+  bool get duo => this == duoList || this == duoPitch;
+}
+
 Future<void> shareLineupPoster(
   BuildContext context, {
   required MatchModel match,
@@ -9305,19 +9322,34 @@ Future<void> shareLineupPoster(
   required String teamId,
   String? kind,
 }) async {
-  kind ??= await showAdminOptionPicker<String>(
-    context: context,
-    title: 'Kadroyu Paylaş',
-    items: const ['Esame', 'Diziliş'],
-    labelBuilder: (k) =>
-        k == 'Esame' ? 'Esame (ilk 11 ve yedekler)' : 'Diziliş (sahada ilk 11)',
-    emptyText: '',
+  // Diziliş sekmesinden saha, Esame'den liste tasarımları; turnuvanın
+  // kategori seçimi (açık tasarımlar, varsayılan) uygulanır.
+  final all = switch (kind) {
+    'Diziliş' => const [LineupPosterDesign.duoPitch, LineupPosterDesign.pitch],
+    'Esame' => const [LineupPosterDesign.duoList, LineupPosterDesign.list],
+    _ => LineupPosterDesign.values,
+  };
+  final prefs = await PosterDesignPrefs.of(
+    match.leagueId,
+    PosterCategory.lineup,
   );
-  if (kind == null || !context.mounted) return;
+  if (!context.mounted) return;
+  final shown = prefs.apply(all, (d) => d.name);
+  final LineupPosterDesign? design = shown.length == 1
+      ? shown.first
+      : await showAdminOptionPicker<LineupPosterDesign>(
+          context: context,
+          title: 'Kadroyu Paylaş',
+          items: shown,
+          labelBuilder: (d) => '${d.label} (${d.hint})',
+          emptyText: '',
+        );
+  if (design == null || !context.mounted) return;
   await PitchTokenStylePref.load();
   if (!context.mounted) return;
   // Profil görünümünde dekupesi olan oyuncu afişte de dekupe çıkar.
   final useCutouts =
+      !design.duo &&
       PitchTokenStylePref.notifier.value == PitchTokenStyle.photo &&
       PhotoCutouts.visible(context);
   if (useCutouts) await PhotoCutouts.ensureLoaded();
@@ -9325,12 +9357,95 @@ Future<void> shareLineupPoster(
   final cutouts = useCutouts
       ? PhotoCutouts.map.value
       : const <String, String>{};
-  final m = match;
-  final isHome = teamId == m.homeTeamId;
-  final opponentId = isHome ? m.awayTeamId : m.homeTeamId;
   final messenger = ScaffoldMessenger.of(context);
 
   final LineupPosterData data;
+  DuoLineupData? duo;
+  if (design.duo) {
+    final home = await _lineupPosterData(
+      match: match,
+      homeName: homeName,
+      awayName: awayName,
+      teamId: match.homeTeamId,
+      cutouts: cutouts,
+      messenger: messenger,
+    );
+    if (home == null) return;
+    final away = await _lineupPosterData(
+      match: match,
+      homeName: homeName,
+      awayName: awayName,
+      teamId: match.awayTeamId,
+      cutouts: cutouts,
+      messenger: messenger,
+    );
+    if (away == null) return;
+    data = home.$1;
+    duo = DuoLineupData(home: home.$1, away: away.$1, seasonName: home.$2);
+  } else {
+    final one = await _lineupPosterData(
+      match: match,
+      homeName: homeName,
+      awayName: awayName,
+      teamId: teamId,
+      cutouts: cutouts,
+      messenger: messenger,
+    );
+    if (one == null) return;
+    data = one.$1;
+  }
+  if (!context.mounted) return;
+  final slug = duo == null
+      ? data.teamName.replaceAll(RegExp(r'\s+'), '_')
+      : '${duo.home.teamName}_${duo.away.teamName}'.replaceAll(
+          RegExp(r'\s+'),
+          '_',
+        );
+  final pair = duo;
+  await showPosterPreview(
+    context: context,
+    fileName: switch (design) {
+      LineupPosterDesign.list => 'esame_$slug',
+      LineupPosterDesign.pitch => 'dizilis_$slug',
+      _ => 'kadrolar_$slug',
+    },
+    formats: pair == null
+        ? const [PosterFormat.story]
+        : const [PosterFormat.post, PosterFormat.story],
+    imageUrls: [
+      data.teamLogo,
+      data.opponentLogo,
+      data.leagueLogo,
+      if (design == LineupPosterDesign.pitch)
+        for (final pl in data.starters)
+          if ((pl.cutoutUrl ?? '').isNotEmpty) pl.cutoutUrl!,
+    ],
+    leagueId: match.leagueId,
+    poster: switch (design) {
+      LineupPosterDesign.list => LineupListPoster(data: data),
+      LineupPosterDesign.pitch => LineupPitchPoster(data: data),
+      LineupPosterDesign.duoList => DuoMirrorPoster(data: pair!),
+      LineupPosterDesign.duoPitch => DuoPitchPoster(data: pair!),
+    },
+  );
+}
+
+/// Bir takımın maç kadrosu afiş verisi ve sezon adı; kadro eksikse ya da
+/// okunamazsa uyarı gösterip null.
+Future<(LineupPosterData, String)?> _lineupPosterData({
+  required MatchModel match,
+  required String homeName,
+  required String awayName,
+  required String teamId,
+  required Map<String, String> cutouts,
+  required ScaffoldMessengerState messenger,
+}) async {
+  final m = match;
+  final isHome = teamId == m.homeTeamId;
+  final opponentId = isHome ? m.awayTeamId : m.homeTeamId;
+
+  final LineupPosterData data;
+  var seasonName = '';
   try {
     final db = Supabase.instance.client;
     final results = await Future.wait([
@@ -9343,7 +9458,10 @@ Future<void> shareLineupPoster(
           .select('id, name, logo_url, first_color, second_color, jersey_style')
           .inFilter('id', [teamId, opponentId]),
       db.from('leagues').select('name, logo_url').eq('id', m.leagueId),
-      db.from('seasons').select('starting_player_count').eq('id', m.seasonId),
+      db
+          .from('seasons')
+          .select('name, starting_player_count')
+          .eq('id', m.seasonId),
     ]);
     final players = {for (final p in results[0] as List<PlayerModel>) p.id: p};
     final rosters = results[1] as List<MatchRosterModel>;
@@ -9354,6 +9472,9 @@ Future<void> shareLineupPoster(
     final league = leagueRows.isEmpty ? null : leagueRows.first as Map;
 
     final seasonRows = results[4] as List;
+    if (seasonRows.isNotEmpty) {
+      seasonName = ((seasonRows.first as Map)['name'] ?? '').toString().trim();
+    }
     final need = seasonRows.isEmpty
         ? 11
         : ((seasonRows.first as Map)['starting_player_count'] as num?)
@@ -9371,7 +9492,7 @@ Future<void> shareLineupPoster(
           ),
         ),
       );
-      return;
+      return null;
     }
     String jersey(MatchRosterModel r) =>
         (r.jerseyNumber ?? players[r.playerId]?.number ?? '').trim();
@@ -9426,26 +9547,9 @@ Future<void> shareLineupPoster(
     messenger.showSnackBar(
       SnackBar(content: Text('Kadro bilgisi okunamadı: $e')),
     );
-    return;
+    return null;
   }
-  if (!context.mounted) return;
-  final slug = data.teamName.replaceAll(RegExp(r'\s+'), '_');
-  await showPosterPreview(
-    context: context,
-    fileName: kind == 'Esame' ? 'esame_$slug' : 'dizilis_$slug',
-    imageUrls: [
-      data.teamLogo,
-      data.opponentLogo,
-      data.leagueLogo,
-      if (kind != 'Esame')
-        for (final pl in data.starters)
-          if ((pl.cutoutUrl ?? '').isNotEmpty) pl.cutoutUrl!,
-    ],
-    leagueId: match.leagueId,
-    poster: kind == 'Esame'
-        ? LineupListPoster(data: data)
-        : LineupPitchPoster(data: data),
-  );
+  return (data, seasonName);
 }
 
 /// Sekme: üstte ikon, altında kısa ad; [live] ise ikonun köşesinde yanıp
