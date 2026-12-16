@@ -739,6 +739,14 @@ class _AdminPosterBackgroundScreenState
       ('list', 'Esame (Tek Takım)'),
       ('pitch', 'Diziliş (Tek Takım)'),
     ],
+    PosterCategory.motm => const [('classic', 'Maçın Oyuncusu')],
+    PosterCategory.playerSeason => const [('classic', 'Bireysel Sezon')],
+    PosterCategory.suspended => const [('classic', 'Cezalılar')],
+    PosterCategory.poll => const [
+      ('winner', 'Kazanan'),
+      ('podium', 'Podyum'),
+      ('table', 'Tablo'),
+    ],
   };
 
   PosterCategoryPrefs get _prefs =>
@@ -882,6 +890,10 @@ class _AdminPosterBackgroundScreenState
             ? KingStripPoster(data: _sampleKing(league))
             : null;
       case PosterCategory.teamResult:
+      case PosterCategory.motm:
+      case PosterCategory.playerSeason:
+      case PosterCategory.suspended:
+      case PosterCategory.poll:
         return null;
       case PosterCategory.lineup:
         final duo = sampleDuoLineup(
@@ -923,7 +935,11 @@ class _AdminPosterBackgroundScreenState
       secondary: _secondary,
     ),
     PosterCategory.teamResult ||
-    PosterCategory.lineup => const SizedBox.shrink(),
+    PosterCategory.lineup ||
+    PosterCategory.motm ||
+    PosterCategory.playerSeason ||
+    PosterCategory.suspended ||
+    PosterCategory.poll => const SizedBox.shrink(),
   };
 
   Widget _designTile({

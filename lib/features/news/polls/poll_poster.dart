@@ -5,6 +5,7 @@ import '../../../core/utils/string_utils.dart';
 import '../../../core/utils/team_colors.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../share/poster_background.dart';
+import '../../share/poster_design_prefs.dart';
 import '../../share/poster_share.dart';
 import '../../tournament/models/league_extras.dart';
 import 'poll.dart';
@@ -52,10 +53,21 @@ Future<void> showPollPoster(BuildContext context, NewsItem item) async {
   if (d == null) return;
   final tally = PollTally(item.poll, d.options);
   if (tally.total == 0) return;
+  // Turnuvanın Anket seçimi (açık tasarımlar, varsayılan).
+  final prefs = await PosterDesignPrefs.of(
+    item.tournamentId,
+    PosterCategory.poll,
+  );
+  if (!context.mounted) return;
+  final shown = prefs.apply(PollPosterDesign.values, (e) => e.name);
   final pick = ValueNotifier<PollPosterDesign>(
-    d.type == PollType.match || d.type == PollType.other
-        ? PollPosterDesign.table
-        : PollPosterDesign.winner,
+    prefs.initial(
+      shown,
+      d.type == PollType.match || d.type == PollType.other
+          ? PollPosterDesign.table
+          : PollPosterDesign.winner,
+      (e) => e.name,
+    ),
   );
   try {
     await showPosterPreview(
@@ -67,7 +79,9 @@ Future<void> showPollPoster(BuildContext context, NewsItem item) async {
         d.leagueLogo,
         for (final o in d.options) ...[o.photo, o.logo, o.homeLogo, o.awayLogo],
       ].where((u) => u.isNotEmpty).toList(),
-      controls: _DesignControls(pick: pick),
+      controls: shown.length < 2
+          ? null
+          : _DesignControls(pick: pick, designs: shown),
       poster: ValueListenableBuilder<PollPosterDesign>(
         valueListenable: pick,
         builder: (_, v, _) => PollPoster(data: d, tally: tally, design: v),
@@ -79,9 +93,10 @@ Future<void> showPollPoster(BuildContext context, NewsItem item) async {
 }
 
 class _DesignControls extends StatelessWidget {
-  const _DesignControls({required this.pick});
+  const _DesignControls({required this.pick, required this.designs});
 
   final ValueNotifier<PollPosterDesign> pick;
+  final List<PollPosterDesign> designs;
 
   @override
   Widget build(BuildContext context) {
@@ -89,8 +104,8 @@ class _DesignControls extends StatelessWidget {
       valueListenable: pick,
       builder: (_, v, _) => Row(
         children: [
-          for (final d in PollPosterDesign.values) ...[
-            if (d != PollPosterDesign.values.first) const SizedBox(width: 8),
+          for (final d in designs) ...[
+            if (d != designs.first) const SizedBox(width: 8),
             Expanded(
               child: Material(
                 color: d == v
