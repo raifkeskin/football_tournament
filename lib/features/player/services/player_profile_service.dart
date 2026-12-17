@@ -450,8 +450,8 @@ class PlayerProfileService {
     }).toList();
   }
 
-  /// Sezondaki kişisel istatistik: oynadığı maçlar (esamede ya da olayı
-  /// olan biten maçlar; oyuncu kartıyla aynı kural) ve maç olayları.
+  /// Sezondaki kişisel istatistik: maç kadrosunda (esamede) olduğu biten
+  /// maçlar (oyuncu kartıyla aynı kural) ve maç olayları.
   /// Galibiyet / beraberlik / mağlubiyet [teamId] verilince takımın sezondaki
   /// biten maçlarından (esamesiz maçlar dahil); verilmezse oynadığı maçlardan.
   Future<MySeasonStats> loadStats(
@@ -484,14 +484,6 @@ class PlayerProfileService {
       for (final r in results[0])
         if (finished.containsKey(r['match_id'].toString()))
           r['match_id'].toString(): (r['team_id'] ?? '').toString(),
-    };
-    // Oynadığı maçlar: esamede olduğu ya da kendi olayı olan biten maçlar.
-    final played = <String>{
-      ...matchTeam.keys,
-      for (final e in results[1])
-        if (e['player_id']?.toString() == playerId &&
-            finished.containsKey(e['match_id']?.toString()))
-          e['match_id'].toString(),
     };
     var wins = 0, draws = 0, losses = 0;
     void tally(Map m, String team) {
@@ -539,7 +531,7 @@ class PlayerProfileService {
       }
     }
     return MySeasonStats(
-      matches: played.length,
+      matches: matchTeam.length,
       goals: goals,
       assists: assists,
       yellow: yellow,
