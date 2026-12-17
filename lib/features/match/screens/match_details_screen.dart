@@ -1581,13 +1581,16 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
             ? () => askMatchTakeover(context, m.id)
             : null;
         // Diziliş: maç başlamadan yetkililer ve takım sorumlusu; başladıktan
-        // sonra yalnız admin ve kurucu başkan (diğerleri yalnız bakar).
+        // sonra admin, kurucu başkan ve maçı yöneten (diğerleri yalnız bakar).
+        // Maçı yöneten (olay giren) yetkili de "Dizilişi Düzenle" ile
+        // dizilişi değiştirir (sunucu: can_manage_match).
+        final liveControl = isSuperAdmin && canControl;
         final bool canEditHome = _beforeKickoff(m)
             ? isSuperAdmin || managesHome
-            : canManageLeague;
+            : canManageLeague || liveControl;
         final bool canEditAway = _beforeKickoff(m)
             ? isSuperAdmin || managesAway
-            : canManageLeague;
+            : canManageLeague || liveControl;
 
         return StreamBuilder<List<Team>>(
           stream: _teamsStream,
