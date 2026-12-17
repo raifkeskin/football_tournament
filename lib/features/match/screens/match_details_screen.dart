@@ -1878,7 +1878,9 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                                     SizedBox(
                                       width: 118,
                                       child: Padding(
-                                        padding: const EdgeInsets.only(top: 24),
+                                        padding: EdgeInsets.only(
+                                          top: showKickoff ? 24 : 0,
+                                        ),
                                         child: showKickoff
                                             // Başlamamış maçta da sıradaki adım
                                             // (Başlama Düdüğü) görünür.
@@ -1912,70 +1914,41 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                                             // kapsülü skorun altında.
                                             : Column(
                                                 children: [
-                                                  Stack(
-                                                    clipBehavior: Clip.none,
-                                                    alignment: Alignment.center,
-                                                    children: [
-                                                      // Keskin: skor turnuva
-                                                      // renginde eğik blokta.
-                                                      if (KeskinBox.on)
-                                                        KeskinBlock(
-                                                          color: kAdminAccent,
-                                                          padding:
-                                                              const EdgeInsets.symmetric(
-                                                                horizontal: 12,
-                                                                vertical: 0,
-                                                              ),
-                                                          child: Text(
-                                                            "${m.homeScore} - ${m.awayScore}",
-                                                            style: TextStyle(
-                                                              fontFamily:
-                                                                  'BarlowCondensed',
-                                                              fontStyle:
-                                                                  FontStyle
-                                                                      .italic,
-                                                              color: AppStyle
-                                                                  .t
-                                                                  .onAccent,
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .w900,
-                                                              fontSize: 30,
-                                                            ),
-                                                          ),
-                                                        )
-                                                      else
-                                                        Text(
-                                                          "${m.homeScore} - ${m.awayScore}",
-                                                          style:
-                                                              const TextStyle(
-                                                                color: Colors
-                                                                    .white,
-                                                                fontWeight:
-                                                                    FontWeight
-                                                                        .w800,
-                                                                fontSize: 27,
-                                                                shadows:
-                                                                    _hdrShadow,
+                                                  // Dakika / durum kapsülü
+                                                  // skorun üstünde ayrı satır:
+                                                  // hiçbir yazı boyutunda skorla
+                                                  // üst üste binmez. Kapsül
+                                                  // sütundan geniş olabilir
+                                                  // ("MS · UZATMADA"), ortalanır.
+                                                  ConstrainedBox(
+                                                    constraints:
+                                                        const BoxConstraints(
+                                                          minHeight: 20,
+                                                        ),
+                                                    // Görünmez kopya satırın
+                                                    // yüksekliğini verir; asıl
+                                                    // kapsül üstte, sütundan
+                                                    // taşabilir.
+                                                    child: Stack(
+                                                      clipBehavior: Clip.none,
+                                                      alignment: Alignment
+                                                          .bottomCenter,
+                                                      children: [
+                                                        Visibility(
+                                                          visible: false,
+                                                          maintainSize: true,
+                                                          maintainAnimation:
+                                                              true,
+                                                          maintainState: true,
+                                                          child:
+                                                              _MatchPhaseLabel(
+                                                                match: m,
                                                               ),
                                                         ),
-                                                      // Dakika / durum skorun
-                                                      // hemen üstünde; skor
-                                                      // yerinde kalır.
-                                                      // Kapsül genişliği skora
-                                                      // bağlı değil: yazısı kadar
-                                                      // genişler, ortalanır (büyük
-                                                      // yazı boyutunda "MS" kaybolmaz).
-                                                      Positioned(
-                                                        top: 2,
-                                                        left: -48,
-                                                        right: -48,
-                                                        child: FractionalTranslation(
-                                                          translation:
-                                                              const Offset(
-                                                                0,
-                                                                -1,
-                                                              ),
+                                                        Positioned(
+                                                          left: -48,
+                                                          right: -48,
+                                                          bottom: 0,
                                                           child: Center(
                                                             child:
                                                                 _MatchPhaseLabel(
@@ -1983,9 +1956,45 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                                                                 ),
                                                           ),
                                                         ),
-                                                      ),
-                                                    ],
+                                                      ],
+                                                    ),
                                                   ),
+                                                  const SizedBox(height: 5),
+                                                  if (KeskinBox.on)
+                                                    KeskinBlock(
+                                                      color: kAdminAccent,
+                                                      padding:
+                                                          const EdgeInsets.symmetric(
+                                                            horizontal: 12,
+                                                            vertical: 0,
+                                                          ),
+                                                      child: Text(
+                                                        "${m.homeScore} - ${m.awayScore}",
+                                                        style: TextStyle(
+                                                          fontFamily:
+                                                              'BarlowCondensed',
+                                                          fontStyle:
+                                                              FontStyle.italic,
+                                                          color: AppStyle
+                                                              .t
+                                                              .onAccent,
+                                                          fontWeight:
+                                                              FontWeight.w900,
+                                                          fontSize: 30,
+                                                        ),
+                                                      ),
+                                                    )
+                                                  else
+                                                    Text(
+                                                      "${m.homeScore} - ${m.awayScore}",
+                                                      style: const TextStyle(
+                                                        color: Colors.white,
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                        fontSize: 27,
+                                                        shadows: _hdrShadow,
+                                                      ),
+                                                    ),
                                                   if (m.hasPens)
                                                     Padding(
                                                       padding:
@@ -9289,41 +9298,8 @@ class _MatchHeaderPainter extends CustomPainter {
         ).createShader(rect),
     );
 
-    // Saha çizgileri: orta çizgi, orta yuvarlak, iki ceza sahası ve yayları.
-    final line = Paint()
-      ..color = Colors.white.withValues(alpha: 0.09)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2;
-    final cy = h * 0.55;
-    final r = h * 0.22;
-    canvas.drawLine(Offset(w / 2, 0), Offset(w / 2, h), line);
-    canvas.drawCircle(Offset(w / 2, cy), r, line);
-    canvas.drawCircle(
-      Offset(w / 2, cy),
-      3,
-      Paint()..color = Colors.white.withValues(alpha: 0.12),
-    );
-    final boxW = w * 0.17, boxH = h * 0.56;
-    canvas.drawRect(Rect.fromLTWH(-2, cy - boxH / 2, boxW, boxH), line);
-    canvas.drawRect(
-      Rect.fromLTWH(w - boxW + 2, cy - boxH / 2, boxW, boxH),
-      line,
-    );
-    final arc = r * 0.65;
-    canvas.drawArc(
-      Rect.fromCircle(center: Offset(boxW - arc * 0.6, cy), radius: arc),
-      -1.0,
-      2.0,
-      false,
-      line,
-    );
-    canvas.drawArc(
-      Rect.fromCircle(center: Offset(w - boxW + arc * 0.6, cy), radius: arc),
-      2.14,
-      2.0,
-      false,
-      line,
-    );
+    // Saha çizgileri kaldırıldı: bantta yazı ve logoların arkasından
+    // geçiyordu.
 
     canvas.drawRect(
       Rect.fromLTWH(0, h, w / 2, _stripe),
