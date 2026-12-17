@@ -429,7 +429,9 @@ class _PollNewsCardState extends State<PollNewsCard> {
                 style: FilledButton.styleFrom(
                   backgroundColor: _gold,
                   foregroundColor: _goldInk,
-                  shape: RoundedRectangleBorder(borderRadius: AppStyle.r(12)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: AppStyle.r(12),
+                  ),
                 ),
                 child: Text(
                   'OY VERMEK İÇİN KAYIT OL',
@@ -482,7 +484,9 @@ class _PollNewsCardState extends State<PollNewsCard> {
                 style: FilledButton.styleFrom(
                   backgroundColor: _gold,
                   foregroundColor: _goldInk,
-                  shape: RoundedRectangleBorder(borderRadius: AppStyle.r(12)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: AppStyle.r(12),
+                  ),
                 ),
                 icon: const Icon(Icons.ios_share_rounded, size: 20),
                 label: Text(
@@ -725,7 +729,9 @@ class _Winner extends StatelessWidget {
                 style: OutlinedButton.styleFrom(
                   foregroundColor: _gold,
                   side: BorderSide(color: _gold.withValues(alpha: 0.6)),
-                  shape: RoundedRectangleBorder(borderRadius: AppStyle.r(10)),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: AppStyle.r(10),
+                  ),
                 ),
                 icon: const Icon(Icons.play_arrow_rounded),
                 label: const Text(
