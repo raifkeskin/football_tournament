@@ -17,14 +17,80 @@ import 'verified_badge.dart';
 /// kimlikle gözle karşılaştırır; yanlışsa düzeltir, sonra onaylar ya da
 /// reddeder. Onaylanan profil turuncu tikli olur.
 class IbrazPendingScreen extends StatefulWidget {
-  const IbrazPendingScreen({super.key});
+  const IbrazPendingScreen({super.key, this.leagueId, this.regionId});
 
-  static Future<void> open(BuildContext context) => Navigator.of(context).push(
+  /// Yönetim Panelinden açılınca turnuva ve bölge kapsamı; null: hepsi.
+  final String? leagueId;
+  final String? regionId;
+
+  static Future<void> open(
+    BuildContext context, {
+    String? leagueId,
+    String? regionId,
+  }) => Navigator.of(context).push(
     MaterialPageRoute<void>(
       settings: const RouteSettings(name: 'IbrazPendingScreen'),
-      builder: (_) => const IbrazPendingScreen(),
+      builder: (_) =>
+          IbrazPendingScreen(leagueId: leagueId, regionId: regionId),
     ),
   );
+
+  /// Bekleyen ibrazları turnuva / bölgeye süzer. Turnuvada (Tümü): o
+  /// turnuvanın aktif sezon kadrolarındakiler + hiçbir kadroda olmayanlar
+  /// (yeni kayıt). Bölge seçiliyse yalnız o bölgedeki takımların kadroları.
+  static Future<List<Map<String, dynamic>>> scoped(
+    List<Map<String, dynamic>> rows, {
+    String? leagueId,
+    String? regionId,
+  }) async {
+    if (leagueId == null || rows.isEmpty) return rows;
+    final sb = Supabase.instance.client;
+    final ids = [for (final r in rows) '${r['id']}'];
+    final seasons = await sb
+        .from('seasons')
+        .select('id')
+        .eq('league_id', leagueId)
+        .eq('is_active', true)
+        .isFilter('deleted_at', null);
+    final sids = [for (final r in seasons) '${r['id']}'];
+    final rostered = await sb
+        .from('season_team_players')
+        .select('player_id, season_id, team_id')
+        .inFilter('player_id', ids)
+        .eq('is_active', true);
+    final anyRoster = {for (final r in rostered) '${r['player_id']}'};
+    Set<String> keep;
+    if (regionId == null) {
+      keep = {
+        for (final r in rostered)
+          if (sids.contains('${r['season_id']}')) '${r['player_id']}',
+      };
+      return [
+        for (final r in rows)
+          if (keep.contains('${r['id']}') || !anyRoster.contains('${r['id']}'))
+            r,
+      ];
+    }
+    if (sids.isEmpty) return const [];
+    final teams = await sb
+        .from('season_teams')
+        .select('season_id, team_id, groups(region_id)')
+        .inFilter('season_id', sids);
+    final inRegion = {
+      for (final t in teams)
+        if ('${(t['groups'] as Map?)?['region_id'] ?? ''}' == regionId)
+          '${t['season_id']}|${t['team_id']}',
+    };
+    keep = {
+      for (final r in rostered)
+        if (inRegion.contains('${r['season_id']}|${r['team_id']}'))
+          '${r['player_id']}',
+    };
+    return [
+      for (final r in rows)
+        if (keep.contains('${r['id']}')) r,
+    ];
+  }
 
   /// Panel şeridi ve sayaç yenilensin diye onay/ret sonrası artar.
   static final changed = ValueNotifier<int>(0);
@@ -49,12 +115,17 @@ class _IbrazPendingScreenState extends State<IbrazPendingScreen> {
   Future<void> _load() async {
     try {
       final r = await _sb.rpc('ibraz_pending_list');
-      if (!mounted) return;
-      setState(() {
-        _items = [
+      final items = await IbrazPendingScreen.scoped(
+        [
           for (final e in (r as List? ?? const []))
             Map<String, dynamic>.from(e as Map),
-        ];
+        ],
+        leagueId: widget.leagueId,
+        regionId: widget.regionId,
+      );
+      if (!mounted) return;
+      setState(() {
+        _items = items;
         _loading = false;
         _error = null;
       });
