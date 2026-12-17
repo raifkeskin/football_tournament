@@ -128,26 +128,28 @@ class StandingsPosterControls extends StatelessWidget {
       builder: (context, v, _) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          PosterControlRow(
-            label: 'Tasarım',
-            child: Row(
-              children: [
-                for (final d in designs) ...[
-                  if (d != designs.first) const SizedBox(width: 8),
-                  _segment(
-                    d == StandingsDesign.template && templateLabel.isNotEmpty
-                        ? templateLabel
-                        : d.label,
-                    v.design == d,
-                    () {
-                      pick.value = v.copyWith(design: d);
-                      StandingsPick.saveDesign(d, prefKey);
-                    },
-                  ),
+          // Tek tasarım (turnuvanın afiş ailesi): seçici gösterilmez.
+          if (designs.length > 1)
+            PosterControlRow(
+              label: 'Tasarım',
+              child: Row(
+                children: [
+                  for (final d in designs) ...[
+                    if (d != designs.first) const SizedBox(width: 8),
+                    _segment(
+                      d == StandingsDesign.template && templateLabel.isNotEmpty
+                          ? templateLabel
+                          : d.label,
+                      v.design == d,
+                      () {
+                        pick.value = v.copyWith(design: d);
+                        StandingsPick.saveDesign(d, prefKey);
+                      },
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
-          ),
           if (sponsors.isNotEmpty) ...[
             const SizedBox(height: 8),
             PosterControlRow(
