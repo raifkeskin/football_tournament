@@ -3249,6 +3249,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
               ? 'Maç sonucu haberi yayında'
               : news == 'pending'
               ? 'Maç sonucu haberi onay bekliyor'
+              : news == 'off'
+              ? 'Otomatik maç sonucu haberi kapalı'
               : 'Maç sonucu haberi yok',
           trailing: news == 'pending'
               ? _link('Gör', () => _openResultNews(id))
