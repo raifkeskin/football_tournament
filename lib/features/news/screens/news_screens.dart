@@ -23,6 +23,7 @@ import '../../../core/widgets/app_name_band.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../tournament/models/league_extras.dart';
 import '../news_article.dart';
+import '../widgets/interview_phase_badge.dart';
 import '../widgets/news_talk_widgets.dart';
 import '../widgets/sponsored_news.dart';
 import '../widgets/transfer_news.dart';
@@ -704,7 +705,13 @@ class _Featured extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    NewsTag(item.tag),
+                    Row(
+                      children: [
+                        NewsTag(item.tag),
+                        const Spacer(),
+                        InterviewPhaseBadge(item),
+                      ],
+                    ),
                     const SizedBox(height: 6),
                     Text(
                       NewsArticle.headlineOf(item).trUpper,
@@ -775,7 +782,13 @@ class _Row extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      NewsTag(item.tag, small: true),
+                      Row(
+                        children: [
+                          NewsTag(item.tag, small: true),
+                          const Spacer(),
+                          InterviewPhaseBadge(item, small: true),
+                        ],
+                      ),
                       const SizedBox(height: 4),
                       Text(
                         NewsArticle.headlineOf(item).trUpper,

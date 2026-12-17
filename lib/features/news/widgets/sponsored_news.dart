@@ -46,10 +46,7 @@ final Set<String> _viewed = {};
 void _track(String newsId, {required bool click}) {
   if (!click && !_viewed.add(newsId)) return;
   Supabase.instance.client
-      .rpc(
-        'news_sponsor_track',
-        params: {'p_news': newsId, 'p_click': click},
-      )
+      .rpc('news_sponsor_track', params: {'p_news': newsId, 'p_click': click})
       .then((_) {}, onError: (_) {});
 }
 
@@ -157,17 +154,12 @@ class _CtaButton extends StatelessWidget {
         style: FilledButton.styleFrom(
           backgroundColor: dark ? AppStyle.c(0xFF0F172A) : kAdminAccent,
           foregroundColor: dark ? Colors.white : kAdminOnAccent,
-          shape: RoundedRectangleBorder(
-            borderRadius: AppStyle.r(12),
-          ),
+          shape: RoundedRectangleBorder(borderRadius: AppStyle.r(12)),
         ),
         icon: Icon(sponsorCtaIcon(c), size: 18),
         label: Text(
           sponsorCtaLabel(c).toUpperCase(),
-          style: const TextStyle(
-            fontWeight: FontWeight.w900,
-            letterSpacing: 1,
-          ),
+          style: const TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1),
         ),
       ),
     );
