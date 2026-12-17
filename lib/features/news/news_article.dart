@@ -41,15 +41,8 @@ extension NewsItemKind on NewsItem {
     if (autoKind == 'team_of_week') return 'HAFTANIN TAKIMI';
     if (autoKind == 'week_awards') return 'HAFTANIN ENLERİ';
     if (autoKind == 'poll') return 'ANKET';
-    // Röportajda maç öncesi / sonrası etikette (başlık yalnız takımlar).
-    if (autoKind == 'interviews') {
-      return switch (autoData?['kind']) {
-        'pre' => 'MAÇ ÖNCESİ RÖPORTAJ',
-        'live' => 'MAÇ ANI RÖPORTAJ',
-        'post' => 'MAÇ SONRASI RÖPORTAJ',
-        _ => 'RÖPORTAJ',
-      };
-    }
+    // Maç öncesi / sonrası köşe rozetinde (InterviewPhaseBadge).
+    if (autoKind == 'interviews') return 'RÖPORTAJ';
     if (autoKind == 'video') return 'VİDEO';
     if (isInstagram) return 'INSTAGRAM';
     return (kicker ?? '').isNotEmpty ? kicker! : 'DUYURU';
@@ -659,9 +652,9 @@ class NewsArticle {
       standing(am, away.name),
     ].where((s) => s.isNotEmpty).join(', ');
     if (st.isNotEmpty) paras.add('$st.');
-    String form(Map m) =>
-        [for (final f in (m['form'] as List? ?? const [])) f.toString()]
-            .join(' ');
+    String form(Map m) => [
+      for (final f in (m['form'] as List? ?? const [])) f.toString(),
+    ].join(' ');
     final hf = form(hm), af = form(am);
     if (hf.isNotEmpty || af.isNotEmpty) {
       paras.add(

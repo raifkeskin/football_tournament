@@ -8,6 +8,7 @@ import '../../../core/services/service_locator.dart';
 import '../../match/screens/live_draw_screen.dart';
 import '../../news/news_article.dart';
 import '../../news/screens/news_screens.dart';
+import '../../news/widgets/interview_phase_badge.dart';
 import '../../share/week_results_carousel.dart';
 import '../../tournament/models/league_extras.dart';
 import '../home_warmup.dart';
@@ -263,6 +264,8 @@ class _StripCard extends StatelessWidget {
               ),
               Positioned(left: 12, right: 12, bottom: 12, child: text),
             ],
+            // Röportaj: maç öncesi / sonrası sağ üst köşede.
+            Positioned(top: 10, right: 10, child: InterviewPhaseBadge(item)),
           ],
         ),
       ),

@@ -133,10 +133,12 @@ Future<void> _openMatch(BuildContext context, String matchId) async {
     await nav.push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 'MatchDetailsScreen'),
-        builder: (_) => StyleScope(child: MatchDetailsScreen(
-          match: MatchModel.fromMap(row, matchId),
-          isAdmin: isAdmin,
-        )),
+        builder: (_) => StyleScope(
+          child: MatchDetailsScreen(
+            match: MatchModel.fromMap(row, matchId),
+            isAdmin: isAdmin,
+          ),
+        ),
       ),
     );
   } catch (e) {

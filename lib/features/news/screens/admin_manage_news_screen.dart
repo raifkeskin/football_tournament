@@ -1247,12 +1247,14 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
                         settings: const RouteSettings(name: 'WeekAwardsScreen'),
-                        builder: (_) => StyleScope(child: WeekAwardsScreen(
-                          tournaments: _tournaments,
-                          initialLeagueId: doc.tournamentId,
-                          initialRegionId: doc.regionId,
-                          initialWeek: doc.week,
-                        )),
+                        builder: (_) => StyleScope(
+                          child: WeekAwardsScreen(
+                            tournaments: _tournaments,
+                            initialLeagueId: doc.tournamentId,
+                            initialRegionId: doc.regionId,
+                            initialWeek: doc.week,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -1321,7 +1323,9 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 settings: const RouteSettings(name: 'WeekAwardsScreen'),
-                builder: (_) => StyleScope(child: WeekAwardsScreen(tournaments: _tournaments)),
+                builder: (_) => StyleScope(
+                  child: WeekAwardsScreen(tournaments: _tournaments),
+                ),
               ),
             ),
           ),
