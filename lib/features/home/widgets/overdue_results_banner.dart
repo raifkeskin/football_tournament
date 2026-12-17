@@ -15,9 +15,13 @@ class _Overdue {
       home = (r['home_name'] ?? 'Ev Sahibi').toString(),
       away = (r['away_name'] ?? 'Deplasman').toString(),
       date = DateTime.tryParse((r['match_date'] ?? '').toString()),
-      time = (r['match_time'] ?? '').toString();
+      time = (r['match_time'] ?? '').toString(),
+      regionId = r['region_id']?.toString();
 
   final String id;
+
+  /// Maçın bölgesi (grubu bölgesizse null).
+  final String? regionId;
   final String home;
   final String away;
   final DateTime? date;
@@ -38,9 +42,17 @@ class _Overdue {
 /// Sonuçlar girilince kendiliğinden kaybolur. Diğer kullanıcılar için hiç
 /// istek atılmaz.
 class OverdueResultsBanner extends StatefulWidget {
-  const OverdueResultsBanner({super.key, required this.leagueId, this.onCount});
+  const OverdueResultsBanner({
+    super.key,
+    required this.leagueId,
+    this.regionId,
+    this.onCount,
+  });
 
   final String leagueId;
+
+  /// Yönetim Panelinde seçili bölge: yalnız o bölgenin (ve bölgesiz) kayıtları.
+  final String? regionId;
 
   /// Görünen kayıt sayısı değişince (gizliyse 0); panel uyarı sekmesi.
   final ValueChanged<int>? onCount;
@@ -90,7 +102,7 @@ class _OverdueResultsBannerState extends State<OverdueResultsBanner> {
   @override
   void initState() {
     super.initState();
-    _items = _cache[widget.leagueId] ?? const [];
+    _items = _inRegion(_cache[widget.leagueId] ?? const []);
     OverdueResultsBanner.refresh.addListener(_load);
     // Maç saati geçtikçe yeni maçlar listeye girer.
     _timer = Timer.periodic(const Duration(minutes: 5), (_) => _load());
@@ -108,11 +120,24 @@ class _OverdueResultsBannerState extends State<OverdueResultsBanner> {
     }
   }
 
+  List<_Overdue> _inRegion(List<_Overdue> list) {
+    final r = widget.regionId;
+    if (r == null) return list;
+    return [
+      for (final x in list)
+        if (x.regionId == null || x.regionId == r) x,
+    ];
+  }
+
   @override
   void didUpdateWidget(covariant OverdueResultsBanner oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.regionId != widget.regionId &&
+        oldWidget.leagueId == widget.leagueId) {
+      setState(() => _items = _inRegion(_cache[widget.leagueId] ?? const []));
+    }
     if (oldWidget.leagueId != widget.leagueId) {
-      _items = _cache[widget.leagueId] ?? const [];
+      _items = _inRegion(_cache[widget.leagueId] ?? const []);
       _load();
     }
   }
@@ -132,7 +157,9 @@ class _OverdueResultsBannerState extends State<OverdueResultsBanner> {
     final league = widget.leagueId;
     try {
       final list = await _fetch(league);
-      if (mounted && league == widget.leagueId) setState(() => _items = list);
+      if (mounted && league == widget.leagueId) {
+        setState(() => _items = _inRegion(list));
+      }
     } catch (_) {
       // Uyarı gösterilemezse ana sayfa etkilenmez.
     }
@@ -151,10 +178,12 @@ class _OverdueResultsBannerState extends State<OverdueResultsBanner> {
       await nav.push(
         MaterialPageRoute<void>(
           settings: const RouteSettings(name: 'MatchDetailsScreen'),
-          builder: (_) => StyleScope(child: MatchDetailsScreen(
-            match: MatchModel.fromMap(row, o.id),
-            isAdmin: AppSession.of(context).value.isAdmin,
-          )),
+          builder: (_) => StyleScope(
+            child: MatchDetailsScreen(
+              match: MatchModel.fromMap(row, o.id),
+              isAdmin: AppSession.of(context).value.isAdmin,
+            ),
+          ),
         ),
       );
     } catch (e) {
