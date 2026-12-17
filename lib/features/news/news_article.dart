@@ -41,7 +41,15 @@ extension NewsItemKind on NewsItem {
     if (autoKind == 'team_of_week') return 'HAFTANIN TAKIMI';
     if (autoKind == 'week_awards') return 'HAFTANIN ENLERİ';
     if (autoKind == 'poll') return 'ANKET';
-    if (autoKind == 'interviews') return 'RÖPORTAJ';
+    // Röportajda maç öncesi / sonrası etikette (başlık yalnız takımlar).
+    if (autoKind == 'interviews') {
+      return switch (autoData?['kind']) {
+        'pre' => 'MAÇ ÖNCESİ RÖPORTAJ',
+        'live' => 'MAÇ ANI RÖPORTAJ',
+        'post' => 'MAÇ SONRASI RÖPORTAJ',
+        _ => 'RÖPORTAJ',
+      };
+    }
     if (autoKind == 'video') return 'VİDEO';
     if (isInstagram) return 'INSTAGRAM';
     return (kicker ?? '').isNotEmpty ? kicker! : 'DUYURU';
