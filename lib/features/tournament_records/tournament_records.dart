@@ -84,10 +84,14 @@ class TournamentInfoCard extends StatefulWidget {
     super.key,
     required this.seasonId,
     required this.leagueName,
+    this.regionId,
   });
 
   final String? seasonId;
   final String leagueName;
+
+  /// Ana sayfada seçili bölge: kart ve ekran yalnız o bölgenin bilgileri.
+  final String? regionId;
 
   @override
   State<TournamentInfoCard> createState() => _TournamentInfoCardState();
@@ -101,7 +105,7 @@ class _TournamentInfoCardState extends State<TournamentInfoCard> {
     super.initState();
     _d = widget.seasonId == null
         ? null
-        : TournamentRecords.cached(widget.seasonId!);
+        : TournamentRecords.cached(widget.seasonId!, widget.regionId);
     AppSettings.weekGoalsEnabled.addListener(_load);
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
@@ -109,10 +113,10 @@ class _TournamentInfoCardState extends State<TournamentInfoCard> {
   @override
   void didUpdateWidget(TournamentInfoCard old) {
     super.didUpdateWidget(old);
-    if (old.seasonId != widget.seasonId) {
+    if (old.seasonId != widget.seasonId || old.regionId != widget.regionId) {
       _d = widget.seasonId == null
           ? null
-          : TournamentRecords.cached(widget.seasonId!);
+          : TournamentRecords.cached(widget.seasonId!, widget.regionId);
       _load();
     }
   }
@@ -125,11 +129,14 @@ class _TournamentInfoCardState extends State<TournamentInfoCard> {
 
   Future<void> _load() async {
     final sid = widget.seasonId;
+    final rid = widget.regionId;
     if (!mounted || sid == null) return;
     if (!TournamentRecords.on(AppSession.of(context).value)) return;
     try {
-      final d = await TournamentRecords.fetch(sid);
-      if (mounted && sid == widget.seasonId) setState(() => _d = d);
+      final d = await TournamentRecords.fetch(sid, rid);
+      if (mounted && sid == widget.seasonId && rid == widget.regionId) {
+        setState(() => _d = d);
+      }
     } catch (_) {}
   }
 
@@ -140,6 +147,7 @@ class _TournamentInfoCardState extends State<TournamentInfoCard> {
         seasonId: widget.seasonId!,
         leagueName: widget.leagueName,
         initial: _d,
+        regionId: widget.regionId,
       ),
     ),
   );
@@ -479,11 +487,15 @@ class TournamentRecordsScreen extends StatefulWidget {
     required this.seasonId,
     required this.leagueName,
     this.initial,
+    this.regionId,
   });
 
   final String seasonId;
   final String leagueName;
   final Map<String, dynamic>? initial;
+
+  /// Ana sayfada seçili bölge: bölge sekmeleri yok, yalnız bu bölge.
+  final String? regionId;
 
   @override
   State<TournamentRecordsScreen> createState() =>
@@ -492,12 +504,13 @@ class TournamentRecordsScreen extends StatefulWidget {
 
 class _TournamentRecordsScreenState extends State<TournamentRecordsScreen> {
   late Map<String, dynamic>? _d =
-      widget.initial ?? TournamentRecords.cached(widget.seasonId);
+      widget.initial ??
+      TournamentRecords.cached(widget.seasonId, widget.regionId);
   int _tab = 0;
 
   /// Bölgeli sezonda bölgeler (pasif bölge sunucudan gelmez); null = Tümü.
   List<(String, String)> _regions = const [];
-  String? _region;
+  late String? _region = widget.regionId;
 
   Future<void> _loadRegions() async {
     try {
@@ -528,6 +541,31 @@ class _TournamentRecordsScreenState extends State<TournamentRecordsScreen> {
           if (mounted && d != null && _region == id) setState(() => _d = d);
         })
         .catchError((Object _) {});
+  }
+
+  Widget _regionLabel() {
+    final name = [
+      for (final (id, n) in _regions)
+        if (id == widget.regionId) n,
+    ].firstOrNull;
+    if (name == null || name.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+      child: Row(
+        children: [
+          const Icon(Icons.place_rounded, size: 15, color: Colors.white54),
+          const SizedBox(width: 5),
+          Text(
+            name,
+            style: const TextStyle(
+              color: Colors.white70,
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _regionChips() => SizedBox(
@@ -574,9 +612,10 @@ class _TournamentRecordsScreenState extends State<TournamentRecordsScreen> {
     SeasonMotm.tracked(widget.seasonId).then((v) {
       if (mounted && v != _motm) setState(() => _motm = v);
     });
-    TournamentRecords.fetch(widget.seasonId)
+    final rid = widget.regionId;
+    TournamentRecords.fetch(widget.seasonId, rid)
         .then((d) {
-          if (mounted && d != null && _region == null) setState(() => _d = d);
+          if (mounted && d != null && _region == rid) setState(() => _d = d);
         })
         .catchError((Object _) {});
     _loadRegions();
@@ -621,7 +660,11 @@ class _TournamentRecordsScreenState extends State<TournamentRecordsScreen> {
           : Column(
               children: [
                 // Birden çok (aktif) bölgede: Tümü + bölgeler.
-                if (_regions.length > 1) _regionChips(),
+                // Ana sayfadan bölgeyle açıldı: sekme yok, bölge adı.
+                if (widget.regionId != null)
+                  _regionLabel()
+                else if (_regions.length > 1)
+                  _regionChips(),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
                   child: Row(

@@ -16,9 +16,13 @@ import 'week_goals_service.dart';
 /// hikâye akışı o golden açılır; izlenmemiş golde üstteki takım şeridi kalın
 /// ve parlak (tasarım B). Gol yoksa hiç çizilmez.
 class WeekGoalsStrip extends StatefulWidget {
-  const WeekGoalsStrip({super.key, required this.leagueId});
+  const WeekGoalsStrip({super.key, required this.leagueId, this.groupIds});
 
   final String leagueId;
+
+  /// Ana sayfada seçili bölgenin grupları: yalnız onların golleri (grupsuz
+  /// maçınki de). null: süzme yok.
+  final Set<String>? groupIds;
 
   @override
   State<WeekGoalsStrip> createState() => _WeekGoalsStripState();
@@ -81,7 +85,12 @@ class _WeekGoalsStripState extends State<WeekGoalsStrip> {
   @override
   Widget build(BuildContext context) {
     final session = AppSession.of(context).value;
-    final goals = _goals;
+    final only = widget.groupIds;
+    final goals = only == null
+        ? _goals
+        : _goals
+              ?.where((g) => g.groupId.isEmpty || only.contains(g.groupId))
+              .toList();
     if (!WeekGoalsService.on(session) || goals == null || goals.isEmpty) {
       return const SizedBox.shrink();
     }
