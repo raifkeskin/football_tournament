@@ -22,6 +22,7 @@ import '../../player/screens/admin_awards_screen.dart';
 import 'season_management_screen.dart';
 import '../widgets/league_instagram_section.dart';
 import '../widgets/league_owners_section.dart';
+import '../widgets/clip_band_picker.dart';
 import '../widgets/style_family_picker.dart';
 import '../../../core/services/app_style.dart';
 import 'package:football_tournament/core/widgets/picked_image.dart';
@@ -128,6 +129,8 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
     // Turnuva Kimliği: kullanıcı ekranlarının görünümü (null = Klasik).
     var styleFamily = StyleFamily.parse(league?.styleFamily).orKlasik;
     var styleWatermark = league?.styleWatermark ?? true;
+    // Gol / önemli an MP4 bandı (B tasarımı sezonlarında).
+    var clipBand = ClipBand.parse(league?.clipBand);
     // Esame: takım sorumlusu kadroyu maçtan kaç saat önce girebilir.
     var rosterOpenHours = league?.rosterOpenHours ?? 1;
     var sponsorMainSeconds = league?.sponsorMainSeconds ?? 8;
@@ -211,6 +214,7 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
           'theme_secondary': themePrimary == null ? null : themeSecondary,
           if (stylePick) 'style_family': styleFamily.dbValue,
           if (stylePick) 'style_watermark': styleWatermark,
+          if (stylePick) 'clip_band': clipBand.db,
           'short_name': shortNameController.text.trim().isEmpty
               ? null
               : shortNameController.text.trim(),
@@ -681,6 +685,47 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
                                         ),
                                       ),
                                     ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            AdminFormSection(
+                              title: 'Video Bandı',
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  const Padding(
+                                    padding: EdgeInsets.only(bottom: 10),
+                                    child: Text(
+                                      'Gol ve önemli an videolarındaki bant. '
+                                      'Yeni bantlar turnuvanın ana ve vurgu '
+                                      'rengini kullanır (örneklerde mavi-sarı). '
+                                      'Bundan sonra hazırlanan videolara '
+                                      'uygulanır.',
+                                      style: TextStyle(
+                                        color: Colors.white60,
+                                        fontSize: 12.5,
+                                        height: 1.35,
+                                      ),
+                                    ),
+                                  ),
+                                  ClipBandPicker(
+                                    value: clipBand,
+                                    enabled: !saving,
+                                    onChanged: (b) =>
+                                        setPopupState(() => clipBand = b),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 8),
+                                    child: Text(
+                                      clipBand.description,
+                                      style: const TextStyle(
+                                        color: Colors.white70,
+                                        fontSize: 12.5,
+                                        height: 1.35,
+                                      ),
+                                    ),
                                   ),
                                 ],
                               ),
