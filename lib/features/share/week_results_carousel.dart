@@ -17,7 +17,8 @@ import '../sponsors/sponsor.dart';
 import '../tournament/models/league_extras.dart';
 import '../../core/services/share_log.dart';
 import 'fixture_poster.dart';
-import 'match_result_poster.dart' show PosterScorer;
+import 'match_result_poster.dart' show MatchResultPoster, PosterScorer;
+import 'poster_design_prefs.dart';
 import 'poster_background.dart';
 import 'poster_share.dart' show PosterControlRow;
 import 'standings_poster_designs.dart';
@@ -49,9 +50,73 @@ class _Data {
     required this.matches,
     required this.sponsors,
     required this.images,
+    required this.weekNo,
+    required this.classicSubtitle,
+    this.listDesign = 'cross',
+    this.listTpl,
+    this.matchDesign = 'cross',
+    this.matchTpl,
   });
 
   final FixturePosterData week;
+  final int weekNo;
+
+  /// Klasik sonuç afişinin alt başlığı (sezon · bölge).
+  final String classicSubtitle;
+
+  /// Turnuvanın Haftanın Sonuçları / Maç Sonucu tasarımı (Afiş Yönetimi):
+  /// 'template' (sunucu tasarımı, [listTpl] / [matchTpl]), 'classic',
+  /// 'cross', 'pill'.
+  final String listDesign;
+  final PosterTemplate? listTpl;
+  final String matchDesign;
+  final PosterTemplate? matchTpl;
+
+  /// Çapraz dışındaki tasarımlar gönderi oranında (4:5) çizilir.
+  bool get crossOnly => listDesign == 'cross' && matchDesign == 'cross';
+
+  /// Sonuç sayfası (haftanın sonuçları).
+  Widget weekPoster(FixturePosterData w) => switch (listDesign) {
+    'template' when listTpl != null => TemplateListPoster(
+      template: listTpl!,
+      data: w,
+    ),
+    'pill' => FixturePillPoster(data: w),
+    'classic' => FixturePoster(
+      leagueName: w.leagueName,
+      leagueLogo: w.leagueLogo,
+      subtitle: classicSubtitle,
+      weekText: '$weekNo. Hafta Maç Sonuçları',
+      days: w.days,
+      byes: w.byes,
+      sponsors: w.sponsors,
+    ),
+    _ => FixtureCrossPoster(data: w),
+  };
+
+  /// Maçın sonuç afişi.
+  Widget matchPoster(MatchCrossData m) => switch (matchDesign) {
+    'template' when matchTpl != null => TemplateMatchPoster(
+      template: matchTpl!,
+      data: m,
+    ),
+    'classic' => MatchResultPoster(
+      leagueName: m.leagueName,
+      leagueLogo: m.leagueLogo,
+      subtitle: classicSubtitle,
+      week: m.week,
+      homeName: m.home.name,
+      homeLogo: m.home.logo,
+      awayName: m.away.name,
+      awayLogo: m.away.logo,
+      homeScore: m.homeScore ?? 0,
+      awayScore: m.awayScore ?? 0,
+      homeScorers: m.homeScorers,
+      awayScorers: m.awayScorers,
+      sponsors: m.sponsors,
+    ),
+    _ => MatchCrossPoster(data: m),
+  };
 
   /// Biten maçlar (sayfa sırası), maç kimliğiyle.
   final List<(String, MatchCrossData)> matches;
@@ -85,6 +150,7 @@ Future<_Data> _load(NewsItem n) async {
   if (week == null || n.seasonId.isEmpty) {
     throw Exception('Haftanın bilgisi yok.');
   }
+  final designF = _designs(n.tournamentId);
   final (league, season, groups, rows, sponsors) = await (
     db
         .from('leagues')
@@ -277,8 +343,18 @@ Future<_Data> _load(NewsItem n) async {
     ));
   }
 
+  final (listDesign, listTpl, matchDesign, matchTpl) = await designF;
   return _Data(
     week: weekData,
+    weekNo: week,
+    classicSubtitle: [
+      seasonName,
+      weekScope,
+    ].where((e) => e.trim().isNotEmpty).join(' · '),
+    listDesign: listDesign,
+    listTpl: listTpl,
+    matchDesign: matchDesign,
+    matchTpl: matchTpl,
     matches: pages,
     sponsors: sponsors,
     images: {
@@ -287,6 +363,37 @@ Future<_Data> _load(NewsItem n) async {
       for (final s in sponsors) s.logoUrl.trim(),
     }.where((u) => u.isNotEmpty).toList(),
   );
+}
+
+/// Turnuvanın Afiş Yönetimi seçimi: sunucu tasarımı varsa o; yoksa
+/// kategorinin varsayılanı (Klasik / Çapraz / Hap); seçim yoksa Çapraz.
+Future<(String, PosterTemplate?, String, PosterTemplate?)> _designs(
+  String leagueId,
+) async {
+  Future<(String, PosterTemplate?)> one(
+    PosterCategory cat,
+    Set<String> coded,
+  ) async {
+    try {
+      final (prefs, tpl) = await (
+        PosterDesignPrefs.of(leagueId, cat),
+        PosterTemplates.forCategory(leagueId, cat),
+      ).wait;
+      if (tpl != null) return ('template', tpl);
+      final d = prefs.def;
+      if (d != null && coded.contains(d)) return (d, null);
+      for (final k in prefs.on) {
+        if (coded.contains(k)) return (k, null);
+      }
+    } catch (_) {}
+    return ('cross', null);
+  }
+
+  final (l, m) = await (
+    one(PosterCategory.results, const {'classic', 'cross', 'pill'}),
+    one(PosterCategory.matchResult, const {'classic', 'cross'}),
+  ).wait;
+  return (l.$1, l.$2, m.$1, m.$2);
 }
 
 class _WeekCarouselDialog extends StatefulWidget {
@@ -479,10 +586,8 @@ class _WeekCarouselDialogState extends State<_WeekCarouselDialog> {
 
   Widget _pageView(_Data d, int page, double width) {
     final poster = page == 0
-        ? FixtureCrossPoster(data: d.week.withSponsors(_visible(d)))
-        : MatchCrossPoster(
-            data: d.matches[page - 1].$2.withSponsors(_visible(d)),
-          );
+        ? d.weekPoster(d.week.withSponsors(_visible(d)))
+        : d.matchPoster(d.matches[page - 1].$2.withSponsors(_visible(d)));
     final order = _order(d, page);
     final size = _style.format.size;
     return SizedBox(
@@ -923,12 +1028,11 @@ class _WeekResultsPagesState extends State<WeekResultsPages> {
         .withSponsors(d.sponsors)
         .pages(WeekResultsPages._perPage);
     final posters = <Widget>[
-      for (final w in weekPages) FixtureCrossPoster(data: w),
-      for (final m in d.matches)
-        MatchCrossPoster(data: m.$2.withSponsors(d.sponsors)),
+      for (final w in weekPages) d.weekPoster(w),
+      for (final m in d.matches) d.matchPoster(m.$2.withSponsors(d.sponsors)),
     ];
     final count = posters.length;
-    const size = WeekResultsPages._size;
+    final size = d.crossOnly ? WeekResultsPages._size : PosterFormat.post.size;
     return ColoredBox(
       color: const Color(0xFF0B1220),
       child: Column(
@@ -1038,17 +1142,16 @@ class _WeekResultsCoverState extends State<WeekResultsCover> {
   Widget build(BuildContext context) {
     final d = _d;
     if (d == null) return widget.fallback;
-    const size = WeekResultsPages._size;
+    final size = d.listDesign == 'cross'
+        ? WeekResultsPages._size
+        : PosterFormat.post.size;
     final first = d.week
         .withSponsors(d.sponsors)
         .pages(WeekResultsPages._perPage)
         .first;
     Widget poster() => SizedBox.fromSize(
       size: size,
-      child: PosterOptions(
-        style: _style,
-        child: FixtureCrossPoster(data: first),
-      ),
+      child: PosterOptions(style: _style, child: d.weekPoster(first)),
     );
     return Stack(
       fit: StackFit.expand,
