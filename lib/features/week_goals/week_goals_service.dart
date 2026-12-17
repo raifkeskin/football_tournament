@@ -41,7 +41,11 @@ class WeekGoal {
     required this.liked,
     this.momentLabel = '',
     this.momentColor = '',
+    this.groupId = '',
   });
+
+  /// Maçın grubu (bölgeli turnuvada ana sayfa bölgesine göre süzme).
+  final String groupId;
 
   factory WeekGoal.fromMap(Map<String, dynamic> m) {
     int? i(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}');
@@ -78,6 +82,7 @@ class WeekGoal {
       liked: m['liked'] == true,
       momentLabel: s(m['moment_label']),
       momentColor: s(m['moment_color']),
+      groupId: s(m['group_id']),
     );
   }
 

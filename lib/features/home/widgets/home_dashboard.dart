@@ -1470,12 +1470,16 @@ class _HomeDashboardState extends State<HomeDashboard> {
                         _nextActions(session, data, id, homeId, awayId),
                   ),
                 // Futbolcuda "Bu hafta sen"in altında; diğerlerinde en üstte.
-                WeekGoalsStrip(leagueId: widget.league.id),
+                WeekGoalsStrip(
+                  leagueId: widget.league.id,
+                  groupIds: data == null ? null : _regionGroups(data),
+                ),
                 content,
-                // Turnuvanın Enleri en altta.
+                // Turnuvanın Enleri en altta (seçili bölgenin).
                 TournamentInfoCard(
                   seasonId: data?.seasonId,
                   leagueName: widget.league.name,
+                  regionId: data == null ? null : _selectedRegion(data),
                 ),
               ],
             ),
@@ -1959,6 +1963,22 @@ class _HomeDashboardState extends State<HomeDashboard> {
   /// Özetin grubu: seçilen grup, yoksa sorumlu olduğu bölgenin grubu, yoksa
   /// kişinin grubu, o da yoksa ilk grup (gruplar karışmasın; her grubun
   /// haftası farklı olabilir).
+  /// Ana sayfada seçili bölge (bölgesiz turnuvada null).
+  String? _selectedRegion(_DashData d) {
+    final g = _groupId(d);
+    return g == null ? null : d.groupRegionId[g];
+  }
+
+  /// Seçili bölgenin grupları (Haftanın Golleri süzmesi); bölge yoksa null.
+  Set<String>? _regionGroups(_DashData d) {
+    final r = _selectedRegion(d);
+    if (r == null) return null;
+    return {
+      for (final e in d.groupRegionId.entries)
+        if (e.value == r) e.key,
+    };
+  }
+
   String? _groupId(_DashData d) {
     final picked = _pickedGroupId;
     if (picked != null && d.groups.containsKey(picked)) return picked;
