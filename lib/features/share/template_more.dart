@@ -591,7 +591,7 @@ class PosterChoices {
       PosterDesignPrefs.of(leagueId, cat),
     ).wait;
     final keys = prefs.apply([if (tpl != null) tplKey, ...coded], (k) => k);
-    final fallback = tpl != null
+    final fallback = tpl != null && keys.contains(tplKey)
         ? tplKey
         : (saved != null && keys.contains(saved) ? saved : keys.first);
     return PosterChoices._(keys, tpl, prefs.initial(keys, fallback, (k) => k));

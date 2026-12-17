@@ -1193,7 +1193,138 @@ class _AdminPosterBackgroundScreenState
     );
   }
 
+  /// Aile seçiliyken: yalnız ailenin afişleri, her tür bir karo. Karoya
+  /// dokununca altta büyük önizleme. Ailede olmayan tür bugünkü tasarımıyla
+  /// kalır (karoda "Bu ailede yok").
+  Widget _familyTypesSection(LeagueChoice? league, PosterFamily f) {
+    final t = _templateOf(f);
+    Widget tile(PosterCategory c) {
+      final key = _familyKey(f, c);
+      final on = c == _cat;
+      final Widget? poster = key == null
+          ? null
+          : (key == 'template' && t != null
+                ? _tplThumb(league, t, c)
+                : _codedThumb(league, key, c));
+      final size = PosterFormat.post.size;
+      return LayoutBuilder(
+        builder: (context, box) {
+          final w = box.maxWidth;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: _busy
+                    ? null
+                    : () => setState(() {
+                        _cat = c;
+                        _pending = null;
+                        _commonBg = false;
+                      }),
+                child: Container(
+                  height: w * size.height / size.width,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: on
+                          ? kAdminAccent
+                          : Colors.white.withValues(alpha: 0.12),
+                      width: on ? 2.5 : 1,
+                    ),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: poster != null
+                        ? FittedBox(
+                            child: SizedBox.fromSize(
+                              size: size,
+                              child: PosterOptions(
+                                style: const PosterStyle(
+                                  format: PosterFormat.post,
+                                ),
+                                child: poster,
+                              ),
+                            ),
+                          )
+                        : ColoredBox(
+                            color: Colors.white.withValues(alpha: 0.05),
+                            child: const Center(
+                              child: Padding(
+                                padding: EdgeInsets.all(6),
+                                child: Text(
+                                  'Bu ailede yok',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: kAdminMuted,
+                                    fontSize: 11,
+                                    height: 1.25,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                c.label,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: on ? Colors.white : Colors.white70,
+                  fontSize: 11.5,
+                  height: 1.2,
+                  fontWeight: on ? FontWeight.w800 : FontWeight.w600,
+                ),
+              ),
+            ],
+          );
+        },
+      );
+    }
+
+    final missing = [
+      for (final c in PosterCategory.values)
+        if (_familyKey(f, c) == null) c.label,
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _label('${f.label.trUpper} AİLESİNİN AFİŞLERİ'),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(2, 0, 2, 10),
+          child: Text(
+            'Bütün afiş türleri ${f.label} tasarımıyla açılır; paylaşım '
+            'penceresinde başka ailenin tasarımı çıkmaz. Bir türe dokunun, '
+            'büyük önizlemesi altta.'
+            '${missing.isEmpty ? '' : ' ${f.label} ailesinde olmayan türler '
+                      'bugünkü tasarımıyla kalır: ${missing.join(', ')}.'}',
+            style: const TextStyle(
+              color: kAdminMuted,
+              fontSize: 12,
+              height: 1.35,
+            ),
+          ),
+        ),
+        GridView.count(
+          crossAxisCount: 4,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 8,
+          crossAxisSpacing: 8,
+          childAspectRatio: 0.56,
+          children: [for (final c in PosterCategory.values) tile(c)],
+        ),
+        const SizedBox(height: 18),
+      ],
+    );
+  }
+
   Widget _categorySection(LeagueChoice? league) {
+    final f = _family;
+    if (f != null && _familyReady(f)) return _familyTypesSection(league, f);
     final p = _prefs;
     final any = p.on.isNotEmpty;
     final layout = _cat.layout;
@@ -1311,8 +1442,10 @@ class _AdminPosterBackgroundScreenState
   // Afiş ailesi: bütün türlerde aynı görünüm.
   // ---------------------------------------------------------------------------
 
+  /// Ailenin sunucu tasarımı: sunucu ailesinin kendisi, kodlu ailede
+  /// olmayan türlerin tasarımı (Çapraz / Hap).
   PosterTemplate? _templateOf(PosterFamily f) {
-    final k = f.templateKey;
+    final k = f.templateKey ?? f.moreTemplateKey;
     return k == null ? null : _templates.where((t) => t.key == k).firstOrNull;
   }
 
@@ -1321,10 +1454,14 @@ class _AdminPosterBackgroundScreenState
       f.templateKey == null || _templateOf(f) != null;
 
   /// Ailenin [c] türündeki tasarım anahtarı (çizmiyorsa null).
-  String? _familyKey(PosterFamily f, PosterCategory c) {
+  String? _familyKey(PosterFamily f, PosterCategory c) =>
+      _familyKeys(f, c).firstOrNull;
+
+  /// Ailenin [c] türündeki bütün tasarımları (pencerede yalnız bunlar).
+  List<String> _familyKeys(PosterFamily f, PosterCategory c) {
     final layout = c.layout;
     final t = _templateOf(f);
-    return f.designFor(
+    return f.designsFor(
       c,
       hasLayout: t != null && layout != null && t.has(layout),
     );
@@ -1354,8 +1491,8 @@ class _AdminPosterBackgroundScreenState
       context: context,
       title: '${f.label} Ailesini Seç',
       message:
-          'Bütün afiş türlerinde ${f.label} tasarımı varsayılan olur ve '
-          'paylaşım penceresi onunla açılır.'
+          'Bütün afiş türleri ${f.label} tasarımıyla açılır; paylaşım '
+          'penceresinde başka tasarım seçeneği çıkmaz.'
           '${missing.isEmpty ? '' : '\n\n${f.label} tasarımı olmayan türler '
                     'bugünkü seçimiyle kalır: ${missing.join(', ')}.'}',
       confirmLabel: 'Seç',
@@ -1363,14 +1500,16 @@ class _AdminPosterBackgroundScreenState
     if (!ok || !mounted) return;
     final next = {..._cats};
     for (final c in PosterCategory.values) {
-      final key = _familyKey(f, c);
-      if (key == null) continue;
+      final keys = _familyKeys(f, c);
+      if (keys.isEmpty) continue;
       final p = next[c.key] ?? PosterCategoryPrefs.empty;
+      // Pencerede yalnız ailenin tasarımları (başka aile çıkmaz).
       next[c.key] = PosterCategoryPrefs(
-        // Seçim varsa aile tasarımı da açık olur; yoksa hepsi görünür.
-        on: p.on.isEmpty || p.on.contains(key) ? p.on : [...p.on, key],
-        def: key,
-        tpl: f.templateKey ?? p.tpl,
+        on: keys,
+        def: f.defaultFor(c, keys),
+        tpl: keys.contains('template')
+            ? (f.templateKey ?? f.moreTemplateKey)
+            : p.tpl,
       );
     }
     final oldCats = _cats;
@@ -1569,6 +1708,7 @@ class _AdminPosterBackgroundScreenState
         Padding(
           padding: const EdgeInsets.fromLTRB(2, 0, 2, 10),
           child: Text(
+            '${_family != null && _familyKey(_family!, _cat) == null ? '${_family!.label} ailesinde bu tür yok; bugünkü ' : ''}'
             '${_selLabel(key)} tasarımı bu türde ilk açılır.'
             '${classic ? '' : ' Arka plan görseli yalnız Klasik tasarımda seçilir.'}',
             style: const TextStyle(

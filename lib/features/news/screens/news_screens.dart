@@ -23,6 +23,8 @@ import '../../../core/widgets/app_name_band.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../tournament/models/league_extras.dart';
 import '../news_article.dart';
+import '../widgets/interview_phase_badge.dart';
+import '../widgets/interview_visual.dart';
 import '../widgets/news_talk_widgets.dart';
 import '../widgets/sponsored_news.dart';
 import '../widgets/transfer_news.dart';
@@ -213,6 +215,10 @@ class NewsVisual extends StatelessWidget {
     // fotoğrafı görür).
     if (item.isTransfer) {
       return TransferNewsVisual(item: item, compact: compact);
+    }
+    // Röportaj: konuşan 1–2 kişinin dekupesi ya da takım logoları + mikrofon.
+    if (InterviewNewsVisual.handles(item) && item.imageUrls.isEmpty) {
+      return InterviewNewsVisual(item: item, compact: compact);
     }
     if (item.imageUrls.isNotEmpty) {
       // Enler / seçim kartları 4:5: geniş kapakta kırpılmasın, ortada tam
@@ -704,7 +710,13 @@ class _Featured extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    NewsTag(item.tag),
+                    Row(
+                      children: [
+                        NewsTag(item.tag),
+                        const Spacer(),
+                        InterviewPhaseBadge(item),
+                      ],
+                    ),
                     const SizedBox(height: 6),
                     Text(
                       NewsArticle.headlineOf(item).trUpper,
@@ -775,7 +787,13 @@ class _Row extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      NewsTag(item.tag, small: true),
+                      Row(
+                        children: [
+                          NewsTag(item.tag, small: true),
+                          const Spacer(),
+                          InterviewPhaseBadge(item, small: true),
+                        ],
+                      ),
                       const SizedBox(height: 4),
                       Text(
                         NewsArticle.headlineOf(item).trUpper,
@@ -1193,11 +1211,23 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _Clipping(
-                          item: n,
-                          article: article,
-                          onEdit: canEdit ? () => _editHeadline(article) : null,
-                        ),
+                        // Keskin tasarımlı turnuvada küpür yerine manşet bloğu.
+                        if (KeskinBox.on)
+                          _KeskinArticle(
+                            item: n,
+                            article: article,
+                            onEdit: canEdit
+                                ? () => _editHeadline(article)
+                                : null,
+                          )
+                        else
+                          _Clipping(
+                            item: n,
+                            article: article,
+                            onEdit: canEdit
+                                ? () => _editHeadline(article)
+                                : null,
+                          ),
                         // Tribün (tepkiler) ve kapalı duran yorumlar.
                         if (talk) ...[
                           const SizedBox(height: 14),
@@ -1232,7 +1262,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
         ),
       );
     }
-    return SizedBox(
+    final hero = SizedBox(
       height: 300 + top,
       child: Stack(
         fit: StackFit.expand,
@@ -1289,6 +1319,36 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
                 ),
               ),
             ),
+        ],
+      ),
+    );
+    // Keskin: fotoğrafın sağ alt köşesi kesik, altı koyulaşır.
+    if (!KeskinBox.on) return hero;
+    return ClipPath(
+      clipper: _HeroCutClipper(),
+      child: Stack(
+        children: [
+          hero,
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: 90,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.transparent,
+                      AppStyle.c(0xFF0B1220).withValues(alpha: 0.85),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -1604,6 +1664,205 @@ TextSpan _plusSpans(String text, TextStyle style) {
   }
   if (last < text.length) spans.add(TextSpan(text: text.substring(last)));
   return TextSpan(style: style, children: spans);
+}
+
+/// Keskin haber fotoğrafı: sağ alt köşe eğik kesik.
+class _HeroCutClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size s) => Path()
+    ..moveTo(0, 0)
+    ..lineTo(s.width, 0)
+    ..lineTo(s.width, s.height - 56)
+    ..lineTo(s.width - 48, s.height)
+    ..lineTo(0, s.height)
+    ..close();
+
+  @override
+  bool shouldReclip(covariant CustomClipper<Path> oldClipper) => false;
+}
+
+/// Keskin tasarımlı turnuvada haber detayı (küpür yerine): eğik etiket,
+/// büyük eğik manşet, iki takım şeridi ortasında eğik skor bloğu, sol
+/// şeritli özet ve metin. Renkler turnuvanın 1. ve 2. rengi.
+class _KeskinArticle extends StatelessWidget {
+  const _KeskinArticle({
+    required this.item,
+    required this.article,
+    this.onEdit,
+  });
+
+  final NewsItem item;
+  final NewsArticle article;
+  final VoidCallback? onEdit;
+
+  static const _k = -0.24;
+
+  Widget _skew(Color bg, Widget child, {EdgeInsets? pad}) => Transform(
+    alignment: Alignment.center,
+    transform: Matrix4.skewX(_k),
+    child: ColoredBox(
+      color: bg,
+      child: Padding(
+        padding:
+            pad ?? const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        child: Transform(
+          alignment: Alignment.center,
+          transform: Matrix4.skewX(-_k),
+          child: child,
+        ),
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final a = article;
+    final theme = ActiveTournament.theme.value;
+    final primary = theme?.primary ?? AppAccent.color.value;
+    final secondary = theme?.secondary ?? const Color(0xFFFFD200);
+    Color inkOn(Color c) =>
+        c.computeLuminance() > 0.45 ? const Color(0xFF0B1220) : Colors.white;
+    final t = item.createdAt?.toLocal();
+    final date = t == null
+        ? ''
+        : '${t.day.toString().padLeft(2, '0')}.${t.month.toString().padLeft(2, '0')}.${t.year}';
+    final byline = [
+      if (item.leagueName.isNotEmpty) item.leagueName.trUpper,
+      if (date.isNotEmpty) date,
+    ].join(' · ');
+    const body = TextStyle(
+      color: Color(0xFFB6C0D2),
+      fontSize: 15,
+      height: 1.55,
+    );
+    final home = a.home, away = a.away;
+    final center = a.hs != null
+        ? '${a.hs}–${a.as ?? 0}'
+        : (item.autoData?['time'] ?? '').toString().trim();
+    Widget teamCell(String name, Color bg, Color ink, bool right) => Container(
+      color: bg,
+      alignment: right ? Alignment.centerRight : Alignment.centerLeft,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      child: Text(
+        name.trUpper,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        textAlign: right ? TextAlign.right : TextAlign.left,
+        style: _cond(15, color: ink).copyWith(height: 1.0),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(left: 6),
+            child: _skew(
+              secondary,
+              Text(
+                a.kicker,
+                style: _cond(
+                  13,
+                  color: inkOn(secondary),
+                ).copyWith(letterSpacing: 1.4),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  a.headline.trUpper,
+                  style: _cond(
+                    36,
+                  ).copyWith(fontStyle: FontStyle.italic, height: 0.98),
+                ),
+              ),
+              if (onEdit != null)
+                IconButton(
+                  tooltip: 'Haberi Düzenle',
+                  onPressed: onEdit,
+                  visualDensity: VisualDensity.compact,
+                  icon: const Icon(Icons.edit_outlined, color: Colors.white70),
+                ),
+            ],
+          ),
+          if (home != null && away != null) ...[
+            const SizedBox(height: 14),
+            SizedBox(
+              height: 46,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: teamCell(home.name, primary, inkOn(primary), false),
+                  ),
+                  if (center.isNotEmpty)
+                    _skew(
+                      secondary,
+                      Center(
+                        child: Text(
+                          center,
+                          style: _cond(
+                            26,
+                            color: inkOn(secondary),
+                          ).copyWith(fontStyle: FontStyle.italic),
+                        ),
+                      ),
+                      pad: const EdgeInsets.symmetric(horizontal: 14),
+                    ),
+                  Expanded(
+                    child: teamCell(
+                      away.name,
+                      AppStyle.c(0xFF1E293B),
+                      const Color(0xFFCBD5E1),
+                      true,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          if (a.deck.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            Container(
+              padding: const EdgeInsets.only(left: 12),
+              decoration: BoxDecoration(
+                border: Border(left: BorderSide(color: secondary, width: 4)),
+              ),
+              child: Text(
+                a.deck,
+                style: const TextStyle(
+                  color: Color(0xFFE5E9F2),
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w600,
+                  height: 1.4,
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 14),
+          for (final p in a.paragraphs)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: SelectableText.rich(_plusSpans(p, body)),
+            ),
+          const SizedBox(height: 4),
+          Text(
+            byline,
+            style: _cond(
+              12.5,
+              color: const Color(0xFF7C8BA8),
+            ).copyWith(letterSpacing: 1),
+          ),
+          const SizedBox(height: 8),
+        ],
+      ),
+    );
+  }
 }
 
 class _Clipping extends StatelessWidget {

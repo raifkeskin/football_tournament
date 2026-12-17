@@ -238,6 +238,74 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
   bool _rolling = false;
   bool _tracksMinutes = true;
 
+  /// "Dizilişi Düzenle": dokunuş olay yerine aynı takımda yer değiştirir.
+  /// [_arrOrder] takımın ilk 11 saha sırası (kayıt arkada; akış gelene
+  /// dek ekranda bu sıra). [_arrPick]: ilk dokunulan yer (takım, sıra).
+  bool _arrange = false;
+  ({String team, int k})? _arrPick;
+  final Map<String, List<String>> _arrOrder = {};
+  Future<void> _arrSaving = Future<void>.value();
+
+  void _toggleArrange() {
+    _clear();
+    final on = !_arrange;
+    setState(() {
+      _arrange = on;
+      _arrPick = null;
+    });
+    if (!on) {
+      // Kayıtlar bitince akıştaki sıra esas olur.
+      _arrSaving.whenComplete(() {
+        if (mounted && !_arrange) setState(_arrOrder.clear);
+      });
+    }
+  }
+
+  void _arrTap(_LiveSide side, int k) {
+    final first = _arrPick;
+    final ids = side.layout?.ids;
+    if (ids == null || k >= ids.length) return;
+    if (first == null || first.team != side.teamId) {
+      if (_isEmptySlotId(ids[k])) return;
+      setState(() => _arrPick = (team: side.teamId, k: k));
+      return;
+    }
+    setState(() => _arrPick = null);
+    if (first.k == k) return;
+    final next = [...ids];
+    final a = next[first.k];
+    next[first.k] = next[k];
+    next[k] = a;
+    setState(() => _arrOrder[side.teamId] = next);
+    final team = side.teamId;
+    _arrSaving = _arrSaving.then((_) => _arrPersist(team, next));
+  }
+
+  /// Saha sırası (match_rosters.pos_x); kadro sekmesindeki kayıtla aynı.
+  Future<void> _arrPersist(String teamId, List<String> ids) async {
+    try {
+      final sb = Supabase.instance.client;
+      for (var i = 0; i < ids.length; i++) {
+        if (_isEmptySlotId(ids[i])) continue;
+        final r = await sb
+            .from('match_rosters')
+            .update({'pos_x': i})
+            .eq('match_id', widget.match.id)
+            .eq('team_id', teamId)
+            .eq('player_id', ids[i])
+            .select('id');
+        if (r.isEmpty) throw Exception('yetki');
+      }
+      SupabaseMatchService.notifyLocalChange(widget.match.id);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Diziliş kaydedilemedi. Tekrar deneyin.')),
+      );
+      setState(() => _arrOrder.remove(teamId));
+    }
+  }
+
   /// Seçili oyuncu (sahada ya da yedekte) ve adım.
   String? _team;
   String? _player;
@@ -542,6 +610,7 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
               formation: teamId == _m.homeTeamId
                   ? _m.homeFormation
                   : _m.awayFormation,
+              order: _arrOrder[teamId],
             ),
             ins,
             rosters,
@@ -583,6 +652,24 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
     );
   }
 
+  /// Sahanın hemen üstünde, ortada ince "Dizilişi Düzenle" düğmesi.
+  Widget _arrangeBar() => Padding(
+    padding: const EdgeInsets.only(top: 2, bottom: 4),
+    child: Center(
+      child: ArrangeToggle(on: _arrange, onTap: _toggleArrange),
+    ),
+  );
+
+  /// Düzenleme modunda yedekler soluk ve dokunulmaz (yanlışlıkla olay yok).
+  Widget _arrDim(Widget child) => IgnorePointer(
+    ignoring: _arrange,
+    child: AnimatedOpacity(
+      duration: const Duration(milliseconds: 150),
+      opacity: _arrange ? 0.35 : 1,
+      child: child,
+    ),
+  );
+
   bool _sentOff(PlayerMarks k) => k.reds.isNotEmpty || k.yellows.length >= 2;
 
   /// Yedek oyuna girebilir mi (atılmadı; çıktıysa sezonda tekrar giriş açık).
@@ -606,23 +693,28 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
             widget.toolbar!,
           ],
           const SizedBox(height: 8),
+          if (widget.editable) _arrangeBar(),
           Expanded(child: _pitchArea(ins, home, away)),
-          if (_kbSeen || _mouseSeen) _commandBar(ins),
+          if ((_kbSeen || _mouseSeen) && !_arrange) _commandBar(ins),
           const SizedBox(height: 6),
-          _benchRow(
-            ins,
-            home,
-            widget.homeColor,
-            widget.homeLogo,
-            widget.homeName,
+          _arrDim(
+            _benchRow(
+              ins,
+              home,
+              widget.homeColor,
+              widget.homeLogo,
+              widget.homeName,
+            ),
           ),
           const SizedBox(height: 6),
-          _benchRow(
-            ins,
-            away,
-            widget.awayColor,
-            widget.awayLogo,
-            widget.awayName,
+          _arrDim(
+            _benchRow(
+              ins,
+              away,
+              widget.awayColor,
+              widget.awayLogo,
+              widget.awayName,
+            ),
           ),
         ],
       );
@@ -635,9 +727,17 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _benchColumn(ins, home, widget.homeColor),
-                Expanded(child: _pitchArea(ins, home, away)),
-                _benchColumn(ins, away, widget.awayColor),
+                _arrDim(_benchColumn(ins, home, widget.homeColor)),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (widget.editable) _arrangeBar(),
+                      Expanded(child: _pitchArea(ins, home, away)),
+                    ],
+                  ),
+                ),
+                _arrDim(_benchColumn(ins, away, widget.awayColor)),
               ],
             ),
           ),
@@ -1574,9 +1674,15 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
               final lines = layout.lines;
               final n = lines.length - 1;
               final color = left ? widget.homeColor : widget.awayColor;
+              var flat = 0;
               for (var li = 0; li < lines.length; li++) {
                 for (var i = 0; i < lines[li].length; i++) {
                   final p = lines[li][i];
+                  final k0 = flat++;
+                  final arrPicked =
+                      _arrange &&
+                      _arrPick?.team == side.teamId &&
+                      _arrPick?.k == k0;
                   final o = pitchSlot(
                     li: li,
                     i: i,
@@ -1603,13 +1709,17 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
                     hoverAt = pos;
                     hoverP = p;
                   }
-                  final dim = switch (_step) {
-                    null => off || (_cmd != null && side.teamId != _kbTeam),
-                    _LiveStep.menu => !chosen,
-                    _LiveStep.assist => side.teamId != _team || chosen || off,
-                    _LiveStep.subOut => side.teamId != _team || off,
-                    _LiveStep.subIn => !chosen,
-                  };
+                  final dim = _arrange
+                      ? (_arrPick != null && _arrPick!.team != side.teamId)
+                      : switch (_step) {
+                          null =>
+                            off || (_cmd != null && side.teamId != _kbTeam),
+                          _LiveStep.menu => !chosen,
+                          _LiveStep.assist =>
+                            side.teamId != _team || chosen || off,
+                          _LiveStep.subOut => side.teamId != _team || off,
+                          _LiveStep.subIn => !chosen,
+                        };
                   Widget token = _PlayerToken(
                     player: p,
                     color: li == 0 ? const Color(0xFFF59E0B) : color,
@@ -1632,6 +1742,19 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
                       child: token,
                     );
                   }
+                  if (arrPicked) {
+                    token = DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: const Color(0xFFFACC15),
+                          width: 2.5,
+                        ),
+                        color: const Color(0x33FACC15),
+                      ),
+                      child: token,
+                    );
+                  }
                   token = AnimatedOpacity(
                     duration: const Duration(milliseconds: 150),
                     opacity: dim ? 0.32 : 1,
@@ -1640,6 +1763,7 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
                   final target = DragTarget<(String, String)>(
                     onWillAcceptWithDetails: (d) =>
                         widget.editable &&
+                        !_arrange &&
                         !off &&
                         d.data.$1 == side.teamId &&
                         _canEnter(ins, d.data.$2),
@@ -1682,11 +1806,13 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
                         onExit: off ? null : (_) => _hoverExit(),
                         child: GestureDetector(
                           behavior: HitTestBehavior.opaque,
-                          onTap: off
+                          onTap: _arrange
+                              ? () => _arrTap(side, k0)
+                              : off
                               ? null
                               : () => _tapPitch(ins, side.teamId, p),
                           // Sağ tık: tüm olaylar (dokunuşla aynı menü).
-                          onSecondaryTap: off
+                          onSecondaryTap: off || _arrange
                               ? null
                               : () => _tapPitch(ins, side.teamId, p),
                           child: target,
@@ -1747,12 +1873,28 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
                 hov != null &&
                 _step == null &&
                 _cmd == null &&
+                !_arrange &&
                 widget.editable &&
                 !_saving) {
               children.add(_quickBar(ha, w, h, scale, hov.team, hp));
             }
-            final hint = _hintBar();
-            if (hint != null) {
+            final hint = _arrange ? null : _hintBar();
+            if (_arrange) {
+              children.add(
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 8,
+                  child: Center(
+                    child: _lockedPill(
+                      _arrPick == null
+                          ? 'Yer değiştirmek için oyuncuya dokunun'
+                          : 'Şimdi yerine geçeceği oyuncuya dokunun',
+                    ),
+                  ),
+                ),
+              );
+            } else if (hint != null) {
               children.add(Positioned(left: 8, right: 8, top: 8, child: hint));
             } else if (widget.embedded &&
                 !widget.editable &&

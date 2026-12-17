@@ -186,58 +186,60 @@ class _PosterDesignDropdownState<T> extends State<PosterDesignDropdown<T>> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            PosterControlRow(
-              label: 'Tasarım',
-              child: Material(
-                color: Colors.transparent,
-                child: Ink(
-                  decoration: BoxDecoration(
-                    color: _open
-                        ? kAdminAccent.withValues(alpha: 0.16)
-                        : Colors.white.withValues(alpha: 0.04),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
+            // Tek tasarım (turnuvanın afiş ailesi): seçici gösterilmez.
+            if (widget.items.length > 1)
+              PosterControlRow(
+                label: 'Tasarım',
+                child: Material(
+                  color: Colors.transparent,
+                  child: Ink(
+                    decoration: BoxDecoration(
                       color: _open
-                          ? kAdminAccent
-                          : Colors.white.withValues(alpha: 0.12),
+                          ? kAdminAccent.withValues(alpha: 0.16)
+                          : Colors.white.withValues(alpha: 0.04),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: _open
+                            ? kAdminAccent
+                            : Colors.white.withValues(alpha: 0.12),
+                      ),
                     ),
-                  ),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () => setState(() => _open = !_open),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-                      child: Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              it.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 14,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => setState(() => _open = !_open),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+                        child: Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                it.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 14,
+                                ),
                               ),
                             ),
-                          ),
-                          if (it.photo) _photoTag(),
-                          const Spacer(),
-                          AnimatedRotation(
-                            turns: _open ? 0.5 : 0,
-                            duration: const Duration(milliseconds: 180),
-                            child: const Icon(
-                              Icons.keyboard_arrow_down_rounded,
-                              color: Colors.white70,
+                            if (it.photo) _photoTag(),
+                            const Spacer(),
+                            AnimatedRotation(
+                              turns: _open ? 0.5 : 0,
+                              duration: const Duration(milliseconds: 180),
+                              child: const Icon(
+                                Icons.keyboard_arrow_down_rounded,
+                                color: Colors.white70,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
             AnimatedSize(
               duration: const Duration(milliseconds: 180),
               alignment: Alignment.topCenter,

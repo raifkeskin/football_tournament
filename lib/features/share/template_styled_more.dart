@@ -24,8 +24,13 @@ class _StyledMore extends StatelessWidget {
 
   final _StyledCtx s;
 
-  bool get _dalga => s.t.look != 'forma' && s.t.look != 'bolme';
+  /// Beyaz kartlı görünüm (Dalga, Çapraz).
+  bool get _dalga =>
+      s.t.look != 'forma' && s.t.look != 'bolme' && s.t.look != 'hap';
   bool get _bolme => s.t.look == 'bolme';
+
+  /// Hap: yuvarlak uçlu satırlar, mercan vurgu.
+  bool get _hap => s.t.look == 'hap';
   double get u => s.u;
   _SPal get p => s.pal;
 
@@ -41,8 +46,69 @@ class _StyledMore extends StatelessWidget {
   /// Sıra numarası rengi.
   Color get _markInk => _dalga ? p.base : p.accent;
 
+  /// Tek maç (Hap ailesinin maç öncesi / maç sonucu): gün bandı, iki takım
+  /// + saat / skor, goller.
+  Widget _single() {
+    final m = s.d.match;
+    if (m == null) return const SizedBox.shrink();
+    Widget side(PosterTeam t) => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        s.logo(t.logo, t.name, 104 * u),
+        SizedBox(height: 10 * u),
+        SizedBox(
+          height: 44 * u,
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: s.fit(
+              s.team(t.name),
+              s.body(18 * u, _ink, h: 1.05),
+              lines: 2,
+              align: TextAlign.center,
+            ),
+          ),
+        ),
+      ],
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Spacer(),
+        _dayBand(m.dateText, m.pitchText),
+        SizedBox(height: 18 * u),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: side(m.home)),
+            Padding(
+              padding: EdgeInsets.only(top: 30 * u),
+              child: Column(
+                children: [
+                  Text(
+                    s.midLabel,
+                    textScaler: TextScaler.noScaling,
+                    style: s.body(12 * u, p.soft, ls: 2.5 * u),
+                  ),
+                  SizedBox(height: 6 * u),
+                  _chip(s.mid, 36 * u, padX: 14),
+                ],
+              ),
+            ),
+            Expanded(child: side(m.away)),
+          ],
+        ),
+        if (s.isResult) ...[
+          SizedBox(height: 14 * u),
+          Flexible(child: s.scorers(Colors.white, p.accent)),
+        ],
+        const Spacer(flex: 2),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) => switch (s.kind) {
+    'match' || 'result' => _single(),
     'king' => _king(),
     'team_result' => _teamResult(),
     'lineup' => _lineup(),
@@ -79,14 +145,14 @@ class _StyledMore extends StatelessWidget {
     padding: EdgeInsets.fromLTRB(padX * u, size * 0.2, padX * u, size * 0.14),
     decoration: BoxDecoration(
       color: p.accent,
-      borderRadius: BorderRadius.circular(_dalga ? 8 * u : 0),
+      borderRadius: BorderRadius.circular(_hap ? 999 : (_dalga ? 8 * u : 0)),
     ),
     child: Text(
       text,
       maxLines: 1,
       softWrap: false,
       textScaler: TextScaler.noScaling,
-      style: s.disp(size, p.navy),
+      style: s.disp(size, _hap ? Colors.white : p.navy),
     ),
   );
 
@@ -99,7 +165,7 @@ class _StyledMore extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(12 * u, 8 * u, 12 * u, 7 * u),
       decoration: BoxDecoration(
         color: p.navy,
-        borderRadius: BorderRadius.circular(_dalga ? 9 * u : 0),
+        borderRadius: BorderRadius.circular(_hap ? 999 : (_dalga ? 9 * u : 0)),
         border: s.t.look == 'forma'
             ? Border(
                 left: BorderSide(color: p.accent, width: 5 * u),
@@ -145,8 +211,12 @@ class _StyledMore extends StatelessWidget {
       height: h,
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(_dalga ? 16 * u : 0),
-        border: _dalga
+        borderRadius: BorderRadius.circular(
+          _hap ? 22 * u : (_dalga ? 16 * u : 0),
+        ),
+        border: _hap
+            ? null
+            : _dalga
             ? Border.all(color: Colors.white, width: 4 * u)
             : Border(
                 bottom: BorderSide(color: p.accent, width: 6 * u),
@@ -224,7 +294,9 @@ class _StyledMore extends StatelessWidget {
     if (stats.isEmpty) return const SizedBox.shrink();
     Widget box((String, String) x) {
       final (v, unit) = x;
-      final valueInk = _dalga ? p.base : (_bolme ? p.navy : p.accent);
+      final valueInk = _hap
+          ? p.accent
+          : (_dalga ? p.base : (_bolme ? p.navy : p.accent));
       final unitInk = _dalga
           ? p.card.withValues(alpha: 0.7)
           : (_bolme ? p.navy : Colors.white.withValues(alpha: 0.8));
@@ -232,8 +304,12 @@ class _StyledMore extends StatelessWidget {
         height: h * u,
         padding: EdgeInsets.symmetric(horizontal: 6 * u),
         decoration: BoxDecoration(
-          color: _dalga ? Colors.white : (_bolme ? p.accent : p.navy),
-          borderRadius: BorderRadius.circular(_dalga ? 12 * u : 0),
+          color: _hap
+              ? Colors.white.withValues(alpha: 0.08)
+              : (_dalga ? Colors.white : (_bolme ? p.accent : p.navy)),
+          borderRadius: BorderRadius.circular(
+            _hap ? 22 * u : (_dalga ? 12 * u : 0),
+          ),
           border: s.t.look == 'forma'
               ? Border(
                   top: BorderSide(color: p.accent, width: 4 * u),
@@ -330,12 +406,17 @@ class _StyledMore extends StatelessWidget {
           );
           return Container(
             height: rowH,
-            padding: EdgeInsets.symmetric(horizontal: (_dalga ? 14 : 2) * u),
+            padding: EdgeInsets.symmetric(
+              horizontal: (_dalga || _hap ? 14 : 2) * u,
+            ),
             decoration: BoxDecoration(
-              color: _dalga && i.isOdd
-                  ? Color.lerp(Colors.white, p.base, 0.06)
-                  : null,
-              border: _dalga
+              color: _hap
+                  ? Colors.white.withValues(alpha: i.isEven ? 0.09 : 0.05)
+                  : (_dalga && i.isOdd
+                        ? Color.lerp(Colors.white, p.base, 0.06)
+                        : null),
+              borderRadius: _hap ? BorderRadius.circular(rowH / 2) : null,
+              border: _dalga || _hap
                   ? null
                   : Border(
                       bottom: BorderSide(color: _line, width: 1 * u),
@@ -346,12 +427,19 @@ class _StyledMore extends StatelessWidget {
                 if (anyMark)
                   SizedBox(
                     width: 30 * u,
-                    child: Text(
-                      r.mark,
-                      textScaler: TextScaler.noScaling,
-                      style: s.disp(22 * u * k, _markInk),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        r.mark,
+                        maxLines: 1,
+                        softWrap: false,
+                        textScaler: TextScaler.noScaling,
+                        style: s.disp(22 * u * k, _markInk),
+                      ),
                     ),
                   ),
+                if (anyMark) SizedBox(width: 6 * u),
                 if (anyImage) ...[
                   ClipOval(
                     child: SizedBox.square(
@@ -584,13 +672,20 @@ class _StyledMore extends StatelessWidget {
                   Container(
                     height: rowH,
                     padding: EdgeInsets.symmetric(
-                      horizontal: (_dalga ? 8 : 0) * u,
+                      horizontal: (_dalga || _hap ? 8 : 0) * u,
                     ),
                     decoration: BoxDecoration(
-                      color: _dalga && i.isOdd
-                          ? Color.lerp(Colors.white, p.base, 0.06)
+                      color: _hap
+                          ? Colors.white.withValues(
+                              alpha: i.isEven ? 0.09 : 0.05,
+                            )
+                          : (_dalga && i.isOdd
+                                ? Color.lerp(Colors.white, p.base, 0.06)
+                                : null),
+                      borderRadius: _hap
+                          ? BorderRadius.circular(rowH / 2)
                           : null,
-                      border: _dalga
+                      border: _dalga || _hap
                           ? null
                           : Border(
                               bottom: BorderSide(color: _line, width: 1 * u),
@@ -600,11 +695,15 @@ class _StyledMore extends StatelessWidget {
                       children: [
                         SizedBox(
                           width: 28 * u,
-                          child: Text(
-                            r.mark,
-                            textAlign: TextAlign.center,
-                            textScaler: TextScaler.noScaling,
-                            style: s.disp(17 * u * k, _markInk),
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              r.mark,
+                              maxLines: 1,
+                              softWrap: false,
+                              textScaler: TextScaler.noScaling,
+                              style: s.disp(17 * u * k, _markInk),
+                            ),
                           ),
                         ),
                         SizedBox(width: 6 * u),

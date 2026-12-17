@@ -12,6 +12,7 @@ import 'videos.dart';
 import '../../core/utils/string_utils.dart';
 import '../../core/services/app_style.dart';
 import '../../core/widgets/style_kit.dart';
+import '../news/widgets/interview_phase_badge.dart';
 
 /// Maç detayı › Medya › Röportajlar: maç öncesi / maç anı / maç sonrası
 /// grupları. Yetkili her grubun sonunda "Video ekle" görür; diğerleri izler.
@@ -260,8 +261,7 @@ class _NewsVideosCardState extends State<NewsVideosCard> {
         : '${d['home']} – ${d['away']}';
     final kicker = item.autoKind == 'video'
         ? 'TURNUVA VİDEOSU'
-        : '${kind.label.trUpper} RÖPORTAJLARI'
-              '${item.week != null ? ' · ${item.week}. HAFTA' : ''}';
+        : 'RÖPORTAJ${item.week != null ? ' · ${item.week}. HAFTA' : ''}';
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
@@ -302,6 +302,12 @@ class _NewsVideosCardState extends State<NewsVideosCard> {
                         ),
                       ),
                     ),
+                    // Maç öncesi / sonrası sağ üst köşede (turnuvanın 2. rengi).
+                    if (InterviewPhaseBadge.labelOf(item) != null) ...[
+                      const SizedBox(width: 8),
+                      InterviewPhaseBadge(item, small: true),
+                      const SizedBox(width: 8),
+                    ],
                     Text(
                       widget.meta,
                       style: const TextStyle(
@@ -427,8 +433,9 @@ class TournamentVideosScreen extends StatelessWidget {
   }) => Navigator.of(context).push(
     MaterialPageRoute<void>(
       settings: const RouteSettings(name: 'TournamentVideosScreen'),
-      builder: (_) =>
-          StyleScope(child: TournamentVideosScreen(leagueId: leagueId, seasonId: seasonId)),
+      builder: (_) => StyleScope(
+        child: TournamentVideosScreen(leagueId: leagueId, seasonId: seasonId),
+      ),
     ),
   );
 
