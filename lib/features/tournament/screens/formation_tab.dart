@@ -784,6 +784,13 @@ class _FormationTabState extends State<FormationTab>
   /// Dokunarak yer değiştirmede ilk seçilen oyuncu.
   String? _picked;
 
+  /// Canlı maçta "Dizilişi Düzenle" açık: dokunuş olay yerine yer değiştirir.
+  bool _arrange = false;
+
+  /// Yer değiştirme ve diziliş seçimi şu an açık mı (maç öncesi hep;
+  /// oyuncuya dokunmanın başka işi varsa yalnız düzenleme modunda).
+  bool get _arranging => _canEdit && (widget.onPlayerTap == null || _arrange);
+
   void _pick(List<String> current, String id) {
     final first = _picked;
     if (first == null) {
@@ -1091,6 +1098,19 @@ class _FormationTabState extends State<FormationTab>
                       },
                     ),
                     const SizedBox(height: 8),
+                    if (_canEdit && widget.onPlayerTap != null)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Center(
+                          child: ArrangeToggle(
+                            on: _arrange,
+                            onTap: () => setState(() {
+                              _arrange = !_arrange;
+                              _picked = null;
+                            }),
+                          ),
+                        ),
+                      ),
                     AspectRatio(
                       // Kaleciye kadar tüm saha telefon ekranına sığar.
                       aspectRatio: 0.8,
@@ -1113,15 +1133,16 @@ class _FormationTabState extends State<FormationTab>
                                         : widget.match.awayTeamId,
                                     style: style,
                                     insights: insights,
-                                    onSwap: _canEdit
+                                    onSwap: _arranging
                                         ? (from, to) =>
                                               _swap(currentIds, from, to)
                                         : null,
                                     picked: _picked,
-                                    onPick: _canEdit
+                                    onPick: _arranging
                                         ? (id) => _pick(currentIds, id)
                                         : null,
-                                    onTapPlayer: widget.onPlayerTap == null
+                                    onTapPlayer:
+                                        widget.onPlayerTap == null || _arrange
                                         ? null
                                         : (p) => widget.onPlayerTap!(
                                             _teamId,
@@ -1139,7 +1160,7 @@ class _FormationTabState extends State<FormationTab>
                             child: _FormationPicker(
                               value: formation,
                               options: options,
-                              enabled: _canEdit && options.length > 1,
+                              enabled: _arranging && options.length > 1,
                               onChanged: _changeFormation,
                               onPitch: true,
                             ),
@@ -1147,16 +1168,13 @@ class _FormationTabState extends State<FormationTab>
                         ],
                       ),
                     ),
-                    if (_canEdit)
+                    if (_arranging)
                       Padding(
                         padding: const EdgeInsets.only(top: 8),
                         child: Text(
-                          widget.onPlayerTap != null
-                              ? 'Yer değiştirmek için oyuncuyu basılı tutup '
-                                    'diğerinin üzerine bırakın.'
-                              : 'Yer değiştirmek için iki oyuncuya sırayla '
-                                    'dokunun (ya da basılı tutup diğerinin '
-                                    'üzerine bırakın).',
+                          'Yer değiştirmek için iki oyuncuya sırayla '
+                          'dokunun (ya da basılı tutup diğerinin '
+                          'üzerine bırakın).',
                           textAlign: TextAlign.center,
                           style: TextStyle(color: _midText, fontSize: 11),
                         ),
@@ -1187,6 +1205,50 @@ class _FormationTabState extends State<FormationTab>
       // Üst sekmelere yakın başlar; takım seçimi + gösterim seçimi bir arada.
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
       children: children,
+    );
+  }
+}
+
+/// Sahanın üstünde ince "Dizilişi Düzenle / Düzenlemeyi Bitir" düğmesi
+/// (canlı maçta; kadro sekmesi ve tam ekran saha).
+class ArrangeToggle extends StatelessWidget {
+  const ArrangeToggle({super.key, required this.on, required this.onTap});
+
+  final bool on;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    const gold = Color(0xFFFACC15);
+    return Material(
+      color: on ? gold : Colors.white.withValues(alpha: 0.08),
+      shape: StadiumBorder(side: BorderSide(color: on ? gold : Colors.white24)),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                on ? Icons.check_rounded : Icons.swap_vert_rounded,
+                size: 14,
+                color: on ? const Color(0xFF1C1300) : Colors.white70,
+              ),
+              const SizedBox(width: 5),
+              Text(
+                on ? 'Düzenlemeyi Bitir' : 'Dizilişi Düzenle',
+                style: TextStyle(
+                  color: on ? const Color(0xFF1C1300) : Colors.white70,
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
