@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -234,13 +235,14 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
       final ch = Supabase.instance.client.channel(
         'esame-edit-${widget.match.id}-${widget.teamId}',
       );
-      ch
-          .onPresenceSync((_) => _onPresence(ch, payload))
-          .subscribe((status, _) async {
-            if (status == RealtimeSubscribeStatus.subscribed) {
-              await ch.track({...payload, 'editing': _editing});
-            }
-          });
+      ch.onPresenceSync((_) => _onPresence(ch, payload)).subscribe((
+        status,
+        _,
+      ) async {
+        if (status == RealtimeSubscribeStatus.subscribed) {
+          await ch.track({...payload, 'editing': _editing});
+        }
+      });
       _presence = ch;
     } catch (_) {}
   }
@@ -282,7 +284,9 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
       }
       if (winner == null) {
         _editing = true;
-        ch.track({...me, 'editing': true}).catchError((_) => ChannelResponse.ok);
+        ch
+            .track({...me, 'editing': true})
+            .catchError((_) => ChannelResponse.ok);
       }
     }
     final blockedBy = winner == null ? null : '${winner['name'] ?? ''}';
@@ -1501,12 +1505,37 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
 
   /// İlk 11 / Yedekler kutuları açık mı. Kapalıyken tek satır sayaç
   /// kutuları (sürükle-bırak hedefi); seçim bu cihazda hatırlanır.
-  bool _boxesOpen = true;
+  bool _boxesOpen = false;
+
+  /// Kadrodan dokununca oyuncunun ekleneceği liste (açılışta İlk 11).
+  _Box _target = _Box.starters;
+
+  /// Dokunarak ekleme: seçili listeye; İlk 11 dolunca hedef Yedek'e geçer.
+  void _tapAdd(String id) {
+    final box = _target;
+    final list = box == _Box.starters ? _starters : _subs;
+    final limit = box == _Box.starters ? _startingLimit : _subLimit;
+    if (list.length >= limit &&
+        box == _Box.starters &&
+        _subs.length < _subLimit) {
+      setState(() => _target = _Box.subs);
+      _toast('İlk 11 dolu. Dokunulanlar artık Yedek listesine eklenir.');
+      return;
+    }
+    _place(id, box);
+    if (box == _Box.starters &&
+        _starters.contains(id) &&
+        _starters.length >= _startingLimit &&
+        _subs.length < _subLimit) {
+      setState(() => _target = _Box.subs);
+      _toast('İlk 11 tamam. Dokunulanlar artık Yedek listesine eklenir.');
+    }
+  }
 
   Future<void> _loadBoxesOpen() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final open = prefs.getBool(_boxesOpenKey) ?? true;
+      final open = prefs.getBool(_boxesOpenKey) ?? false;
       final full = prefs.getBool(_fullListKey) ?? false;
       if (mounted && (open != _boxesOpen || full != _fullList)) {
         setState(() {
@@ -1883,18 +1912,25 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
           onAcceptWithDetails: (d) => _place(d.data, box),
           builder: (context, cand, _) {
             final hover = cand.isNotEmpty;
+            final sel = box == _target;
             return GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: () => _setBoxesOpen(true),
+              onTap: box == _Box.list
+                  ? () => _setBoxesOpen(true)
+                  : () => setState(() => _target = box),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 120),
                 padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 4),
                 decoration: BoxDecoration(
-                  color: color.withValues(alpha: hover ? 0.3 : 0.1),
+                  color: color.withValues(
+                    alpha: hover ? 0.3 : (sel ? 0.2 : 0.06),
+                  ),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: color.withValues(alpha: hover ? 1 : 0.5),
-                    width: hover ? 2 : 1,
+                    color: hover
+                        ? _gold
+                        : color.withValues(alpha: sel ? 1 : 0.35),
+                    width: hover || sel ? 2 : 1,
                   ),
                 ),
                 child: Column(
@@ -1919,6 +1955,16 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
+                    if (box != _Box.list)
+                      Text(
+                        sel ? '● buraya eklenir' : 'seçmek için dokun',
+                        maxLines: 1,
+                        style: TextStyle(
+                          color: sel ? color : Colors.white38,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -2043,34 +2089,50 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
       decoration: BoxDecoration(
         color: color.withValues(alpha: 0.07),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: color.withValues(alpha: 0.4)),
+        border: Border.all(
+          color: color.withValues(alpha: box == _target ? 1 : 0.4),
+          width: box == _target ? 2 : 1,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(3, 0, 3, 3),
-            child: Row(
-              children: [
-                Text(
-                  starters ? 'İLK 11' : 'YEDEKLER',
-                  style: TextStyle(
-                    color: color,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: 0.5,
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() => _target = box),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(3, 0, 3, 3),
+              child: Row(
+                children: [
+                  Text(
+                    starters ? 'İLK 11' : 'YEDEKLER',
+                    style: TextStyle(
+                      color: color,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 0.5,
+                    ),
                   ),
-                ),
-                const Spacer(),
-                Text(
-                  '${list.length}/$limit',
-                  style: TextStyle(
-                    color: full && starters ? _green : Colors.white60,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
+                  if (box == _target)
+                    Text(
+                      '  ● eklenir',
+                      style: TextStyle(
+                        color: color,
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  const Spacer(),
+                  Text(
+                    '${list.length}/$limit',
+                    style: TextStyle(
+                      color: full && starters ? _green : Colors.white60,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
           for (var i = 0; i < rows; i++)
@@ -2230,7 +2292,8 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
           if (isGk) _tag('KL', _gold),
           if (isCap) _tag('C', _green),
           if (_ageRules.hasMatchLimits && _isQuota(p)) _tag('KONT.', _gold),
-          if (_provisional.contains(p.id)) _tag('GEÇİCİ', const Color(0xFFF87171)),
+          if (_provisional.contains(p.id))
+            _tag('GEÇİCİ', const Color(0xFFF87171)),
         ],
       ),
     );
@@ -2404,10 +2467,10 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
             ),
           ),
         );
-        children.addAll(group.map(_squadRow));
+        children.addAll(_pairs(group));
       }
     } else {
-      children.addAll(shown.map(_squadRow));
+      children.addAll(_pairs(shown));
     }
     return DragTarget<String>(
       onWillAcceptWithDetails: (d) => _selected(d.data),
@@ -2427,132 +2490,174 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
     );
   }
 
+  /// Kadro iki sütunda: satır başına iki oyuncu, aynı yükseklikte.
+  List<Widget> _pairs(List<PlayerModel> ps) => [
+    for (var i = 0; i < ps.length; i += 2)
+      Padding(
+        padding: const EdgeInsets.only(bottom: 5),
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: _squadRow(ps[i])),
+              const SizedBox(width: 5),
+              Expanded(
+                child: i + 1 < ps.length
+                    ? _squadRow(ps[i + 1])
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ),
+        ),
+      ),
+  ];
+
+  /// Kadro hücresi: dokununca seçili listeye (İlk 11 / Yedek) eklenir;
+  /// basılı tutup sürüklenince kart parmağın altında görünür, yeri flu kalır.
+  /// Forma numarası kutusu kendi penceresini açar (dokunuş ona gider).
   Widget _squadRow(PlayerModel p) {
     final pen = _penalized[p.id];
     final noId = pen == null && _unverified(p.id);
     final editing = p.id == _editingId;
-    final row = Container(
-      constraints: const BoxConstraints(minHeight: 40),
-      margin: const EdgeInsets.only(bottom: 3),
-      padding: const EdgeInsets.only(right: 6),
-      decoration: BoxDecoration(
-        color: editing
-            ? _gold.withValues(alpha: 0.16)
-            : Colors.white.withValues(alpha: 0.04),
-        borderRadius: BorderRadius.circular(9),
-        border: Border.all(
-          color: editing ? _gold : Colors.transparent,
-          width: 1.5,
+    final blocked = pen != null || noId;
+    final isAdmin = AppSession.of(context).value.isAdmin;
+    final tags = <Widget>[
+      if (_ageRules.hasMatchLimits && _isQuota(p))
+        _tag('KONTENJAN ${AgeRules.birthYearOf(p.birthDate)}', _gold),
+      if (_provisional.contains(p.id))
+        const ProvisionalTag()
+      else if (_exempt.contains(p.id) && isAdmin)
+        _tag('İSTİSNA', _gold),
+      if (noId && isAdmin) _addButton('İstisna', _gold, () => _grantExempt(p)),
+      if (noId)
+        kIsWeb
+            ? _tag('KİMLİK ONAYSIZ', _mid)
+            : _addButton('Kimliği okut', kVerifiedBlue, () => _verifyPlayer(p))
+      else if (pen != null)
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+          decoration: BoxDecoration(
+            color: const Color(0xFFDC2626).withValues(alpha: 0.18),
+            borderRadius: BorderRadius.circular(6),
+          ),
+          child: Text(
+            'CEZALI · ${pen.remainingMatches ?? pen.matchCount} maç',
+            style: const TextStyle(
+              color: _red,
+              fontSize: 10,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
         ),
+    ];
+    Widget cell({bool lifted = false}) => Container(
+      constraints: const BoxConstraints(minHeight: 48),
+      padding: const EdgeInsets.fromLTRB(5, 5, 6, 5),
+      decoration: BoxDecoration(
+        color: lifted
+            ? const Color(0xFF1E293B)
+            : editing
+            ? _gold.withValues(alpha: 0.16)
+            : Colors.white.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: lifted || editing
+              ? _gold
+              : Colors.white.withValues(alpha: 0.07),
+          width: lifted ? 2 : 1.5,
+        ),
+        boxShadow: lifted
+            ? const [
+                BoxShadow(
+                  color: Colors.black87,
+                  blurRadius: 18,
+                  offset: Offset(0, 8),
+                ),
+              ]
+            : null,
       ),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          pen != null || noId
-              ? const SizedBox(width: 26)
-              : Draggable<String>(
-                  data: p.id,
-                  feedback: _dragChip(p.name),
-                  child: const SizedBox(
-                    width: 26,
-                    height: 38,
-                    child: Icon(
-                      Icons.drag_indicator_rounded,
-                      size: 18,
-                      color: Colors.white38,
-                    ),
+          Row(
+            children: [
+              _JerseyBox(
+                controller: _jersey[p.id]!,
+                bad: false,
+                small: false,
+                active: editing,
+                onTap: () => _editJersey(p.id),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  p.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: editing
+                        ? _gold
+                        : blocked
+                        ? Colors.white38
+                        : _provisional.contains(p.id)
+                        ? const Color(0xFFF87171)
+                        : Colors.white,
+                    fontSize: 13,
+                    height: 1.15,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
-          _JerseyBox(
-            controller: _jersey[p.id]!,
-            bad: false,
-            small: false,
-            active: editing,
-            onTap: () => _editJersey(p.id),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            // Mevki gruplarda / sekmelerde; ada tüm alan kalsın.
-            child: Text(
-              p.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: editing
-                    ? _gold
-                    : pen != null || noId
-                    ? Colors.white38
-                    : _provisional.contains(p.id)
-                    ? const Color(0xFFF87171)
-                    : Colors.white,
-                fontSize: 13,
-                fontWeight: FontWeight.w700,
               ),
-            ),
-          ),
-          if (_verified.contains(p.id))
-            Padding(
-              padding: const EdgeInsets.only(right: 4),
-              child: VerifiedBadge(
-                size: 15,
-                ibraz: IdentityService.isIbraz(p.id),
-              ),
-            ),
-          if (_ageRules.hasMatchLimits && _isQuota(p))
-            _tag('KONTENJAN ${AgeRules.birthYearOf(p.birthDate)}', _gold),
-          const SizedBox(width: 6),
-          if (noId && AppSession.of(context).value.isAdmin) ...[
-            _addButton('İstisna', _gold, () => _grantExempt(p)),
-            const SizedBox(width: 4),
-          ],
-          if (_provisional.contains(p.id))
-            const Padding(
-              padding: EdgeInsets.only(right: 4),
-              child: ProvisionalTag(),
-            )
-          else if (_exempt.contains(p.id) &&
-              AppSession.of(context).value.isAdmin)
-            _tag('İSTİSNA', _gold),
-          if (noId)
-            kIsWeb
-                ? _tag('KİMLİK ONAYSIZ', _mid)
-                : _addButton(
-                    'Kimliği okut',
-                    kVerifiedBlue,
-                    () => _verifyPlayer(p),
-                  )
-          else if (pen != null)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-              decoration: BoxDecoration(
-                color: const Color(0xFFDC2626).withValues(alpha: 0.18),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                'CEZALI · ${pen.remainingMatches ?? pen.matchCount} maç',
-                style: const TextStyle(
-                  color: _red,
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w800,
+              if (_verified.contains(p.id))
+                Padding(
+                  padding: const EdgeInsets.only(left: 3),
+                  child: VerifiedBadge(
+                    size: 14,
+                    ibraz: IdentityService.isIbraz(p.id),
+                  ),
                 ),
-              ),
-            )
-          else ...[
-            if (_starters.length < _startingLimit)
-              _addButton('11', _green, () => _place(p.id, _Box.starters)),
-            if (_subs.length < _subLimit) ...[
-              const SizedBox(width: 5),
-              _addButton('Ydk', _blue, () => _place(p.id, _Box.subs)),
             ],
-          ],
+          ),
+          if (tags.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Wrap(spacing: 4, runSpacing: 4, children: tags),
+            ),
         ],
       ),
     );
-    if (pen != null || noId) return row;
+    final tappable = GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: blocked ? null : () => _tapAdd(p.id),
+      child: cell(),
+    );
+    if (blocked) return tappable;
+    // Sürüklenen kartın genişliği = hücre genişliği (iki sütun).
+    final w = (math.min(600.0, MediaQuery.sizeOf(context).width) - 20 - 5) / 2;
     return LongPressDraggable<String>(
       data: p.id,
-      feedback: _dragChip(p.name),
-      childWhenDragging: Opacity(opacity: 0.35, child: row),
-      child: row,
+      delay: const Duration(milliseconds: 250),
+      hapticFeedbackOnStart: true,
+      feedback: Material(
+        color: Colors.transparent,
+        child: Transform.rotate(
+          angle: -0.05,
+          child: Transform.scale(
+            scale: 1.06,
+            child: Opacity(
+              opacity: 0.88,
+              child: SizedBox(width: w, child: cell(lifted: true)),
+            ),
+          ),
+        ),
+      ),
+      childWhenDragging: ImageFiltered(
+        imageFilter: ImageFilter.blur(sigmaX: 2.5, sigmaY: 2.5),
+        child: Opacity(opacity: 0.35, child: cell()),
+      ),
+      child: tappable,
     );
   }
 
