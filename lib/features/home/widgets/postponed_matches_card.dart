@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/app_fonts.dart';
+import '../../../core/widgets/style_kit.dart';
 import 'home_dashboard.dart' show DashColors;
 
 /// Bir haftanın ertelenen maç satırları; [week] 0 ise maçın haftası yok.
@@ -48,20 +49,24 @@ class _PostponedMatchesCardState extends State<PostponedMatchesCard> {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
+    final keskin = KeskinBox.on;
+    final Widget card = Material(
       color: DashColors.surface,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      // Keskin: köşesiz; sağ üst köşe aşağıda çapraz kesilir.
+      shape: keskin
+          ? const RoundedRectangleBorder()
+          : RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       clipBehavior: Clip.antiAlias,
       child: Stack(
         children: [
           // Sol kenarda kart boyunca ertelenen sarısı; takımının maç satırı
           // kendi işaretini bunun üstüne çizer.
-          const Positioned(
+          Positioned(
             left: 0,
             top: 0,
             bottom: 0,
-            width: _barWidth,
-            child: ColoredBox(color: DashColors.yellow),
+            width: keskin ? 4 : _barWidth,
+            child: const ColoredBox(color: DashColors.yellow),
           ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -89,6 +94,9 @@ class _PostponedMatchesCardState extends State<PostponedMatchesCard> {
         ],
       ),
     );
+    return keskin
+        ? ClipPath(clipper: const CutCornerClipper(14), child: card)
+        : card;
   }
 }
 
@@ -122,7 +130,8 @@ class _Header extends StatelessWidget {
                 width: 34,
                 height: 34,
                 decoration: BoxDecoration(
-                  shape: BoxShape.circle,
+                  // Keskin: yuvarlak yerine kare ikon kutusu.
+                  shape: KeskinBox.on ? BoxShape.rectangle : BoxShape.circle,
                   color: DashColors.yellow.withValues(alpha: 0.14),
                 ),
                 child: const Icon(

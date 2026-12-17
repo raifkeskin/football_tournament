@@ -10,11 +10,13 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.WindowManager
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.util.function.Consumer
 
 class MainActivity : FlutterFragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -59,8 +61,56 @@ class MainActivity : FlutterFragmentActivity() {
         }
     }
 
+    // Video ekranlarında ekran kaydı engeli (Dart: CaptureGuard). Android
+    // 15+: kayıt fark edilir, Dart videoyu durdurup örter (ekran görüntüsü
+    // serbest). Android 14 ve altı: kayıt fark edilemez; video ekranı
+    // açıkken FLAG_SECURE (kayıt ve ekran görüntüsü siyah).
+    private var captureChannel: MethodChannel? = null
+    private var recordingCallback: Consumer<Int>? = null
+
+    private fun setCaptureGuard(on: Boolean): Boolean {
+        if (Build.VERSION.SDK_INT >= 35) {
+            val wm = windowManager
+            recordingCallback?.let { wm.removeScreenRecordingCallback(it) }
+            recordingCallback = null
+            if (!on) return false
+            val cb = Consumer<Int> { state ->
+                runOnUiThread {
+                    captureChannel?.invokeMethod(
+                        "captured",
+                        state == WindowManager.SCREEN_RECORDING_STATE_VISIBLE,
+                    )
+                }
+            }
+            recordingCallback = cb
+            return wm.addScreenRecordingCallback(mainExecutor, cb) ==
+                WindowManager.SCREEN_RECORDING_STATE_VISIBLE
+        }
+        if (on) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+        return false
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        captureChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger, "ligmasasi/capture"
+        ).also { ch ->
+            ch.setMethodCallHandler { call, result ->
+                if (call.method == "guard") {
+                    try {
+                        result.success(setCaptureGuard(call.arguments == true))
+                    } catch (e: Exception) {
+                        result.success(false)
+                    }
+                } else {
+                    result.notImplemented()
+                }
+            }
+        }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "ligmasasi/instagram")
             .setMethodCallHandler { call, result ->
                 when (call.method) {

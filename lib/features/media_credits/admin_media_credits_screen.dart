@@ -15,6 +15,7 @@ import '../../core/widgets/picked_image.dart';
 import '../../core/widgets/web_safe_image.dart';
 import '../auth/widgets/phone_input.dart';
 import 'media_credit.dart';
+import 'drive_folder_section.dart';
 import 'media_credit_card.dart';
 
 /// Medya Künyesi: turnuvanın fotoğrafçısı ve yayıncısı. Maç detayı Medya
@@ -298,6 +299,8 @@ class _AdminMediaCreditsScreenState extends State<AdminMediaCreditsScreen> {
             ),
             section(MediaCreditKind.photo),
             section(MediaCreditKind.broadcast),
+            if (_leagueId != null)
+              DriveFolderSection(leagueId: _leagueId!, isAdmin: s.isAdmin),
           ],
         ),
       );

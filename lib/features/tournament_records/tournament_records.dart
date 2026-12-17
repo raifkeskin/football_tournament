@@ -1,7 +1,9 @@
 import '../match/utils/season_match_settings.dart';
+
 import 'package:flutter/material.dart';
 
 import '../home/widgets/home_section_header.dart';
+
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -30,19 +32,24 @@ class TournamentRecords {
   static bool on(AppSessionState s) =>
       s.isAdmin || AppSettings.weekGoalsEnabled.value;
 
-  static Map<String, dynamic>? cached(String seasonId) => _cache[seasonId];
+  static Map<String, dynamic>? cached(String seasonId, [String? regionId]) =>
+      _cache[regionId == null ? seasonId : '$seasonId|$regionId'];
 
   /// Yeni veri gelince artar (önbellekten okuyan kartlar yeniden çizilir).
   static final version = ValueNotifier<int>(0);
 
-  static Future<Map<String, dynamic>?> fetch(String seasonId) async {
+  /// [regionId] verilirse yalnız o bölgenin maç ve takımları.
+  static Future<Map<String, dynamic>?> fetch(
+    String seasonId, [
+    String? regionId,
+  ]) async {
     final r = await Supabase.instance.client.rpc(
       'tournament_records',
-      params: {'p_season_id': seasonId},
+      params: {'p_season_id': seasonId, 'p_region_id': ?regionId},
     );
     if (r is! Map) return null;
     final m = Map<String, dynamic>.from(r);
-    _cache[seasonId] = m;
+    _cache[regionId == null ? seasonId : '$seasonId|$regionId'] = m;
     version.value++;
     return m;
   }
@@ -488,6 +495,76 @@ class _TournamentRecordsScreenState extends State<TournamentRecordsScreen> {
       widget.initial ?? TournamentRecords.cached(widget.seasonId);
   int _tab = 0;
 
+  /// Bölgeli sezonda bölgeler (pasif bölge sunucudan gelmez); null = Tümü.
+  List<(String, String)> _regions = const [];
+  String? _region;
+
+  Future<void> _loadRegions() async {
+    try {
+      final rows = await Supabase.instance.client
+          .from('season_regions')
+          .select('id, name')
+          .eq('season_id', widget.seasonId)
+          .order('sort_order', ascending: true)
+          .order('name', ascending: true);
+      if (!mounted) return;
+      setState(
+        () => _regions = [
+          for (final r in rows as List)
+            ('${(r as Map)['id']}', '${r['name'] ?? ''}'.trim()),
+        ],
+      );
+    } catch (_) {}
+  }
+
+  void _pickRegion(String? id) {
+    if (id == _region) return;
+    setState(() {
+      _region = id;
+      _d = TournamentRecords.cached(widget.seasonId, id);
+    });
+    TournamentRecords.fetch(widget.seasonId, id)
+        .then((d) {
+          if (mounted && d != null && _region == id) setState(() => _d = d);
+        })
+        .catchError((Object _) {});
+  }
+
+  Widget _regionChips() => SizedBox(
+    height: 44,
+    child: ListView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      children: [
+        for (final (id, name) in [(null, 'Tümü'), ..._regions])
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: GestureDetector(
+              onTap: () => _pickRegion(id),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: _region == id ? Colors.white : _card,
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Text(
+                  name,
+                  style: TextStyle(
+                    color: _region == id
+                        ? const Color(0xFF111111)
+                        : kAdminMuted,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12.5,
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
+
   /// Sezonda maçın adamı tutulmuyorsa MAÇIN OYUNCUSU listesi yok.
   late bool _motm = SeasonMotm.cached(widget.seasonId) ?? true;
 
@@ -499,9 +576,10 @@ class _TournamentRecordsScreenState extends State<TournamentRecordsScreen> {
     });
     TournamentRecords.fetch(widget.seasonId)
         .then((d) {
-          if (mounted && d != null) setState(() => _d = d);
+          if (mounted && d != null && _region == null) setState(() => _d = d);
         })
         .catchError((Object _) {});
+    _loadRegions();
   }
 
   Future<void> _openMatch(String id) async {
@@ -518,10 +596,12 @@ class _TournamentRecordsScreenState extends State<TournamentRecordsScreen> {
       await nav.push(
         MaterialPageRoute<void>(
           settings: const RouteSettings(name: 'MatchDetailsScreen'),
-          builder: (_) => StyleScope(child: MatchDetailsScreen(
-            match: MatchModel.fromMap(row, id),
-            isAdmin: isAdmin,
-          )),
+          builder: (_) => StyleScope(
+            child: MatchDetailsScreen(
+              match: MatchModel.fromMap(row, id),
+              isAdmin: isAdmin,
+            ),
+          ),
         ),
       );
     } catch (_) {}
@@ -540,6 +620,8 @@ class _TournamentRecordsScreenState extends State<TournamentRecordsScreen> {
           ? Center(child: CircularProgressIndicator(color: kAdminAccent))
           : Column(
               children: [
+                // Birden çok (aktif) bölgede: Tümü + bölgeler.
+                if (_regions.length > 1) _regionChips(),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
                   child: Row(

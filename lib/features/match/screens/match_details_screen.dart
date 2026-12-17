@@ -52,6 +52,7 @@ import '../../tournament/screens/formation_tab.dart';
 import '../../share/poster_background.dart';
 import '../../sponsors/sponsor.dart';
 import '../../share/player_season_poster.dart';
+import '../../share/duo_lineup_poster.dart';
 import '../../share/lineup_poster.dart';
 import '../../share/match_poster.dart';
 import '../../share/kapisma/kapisma_service.dart';
@@ -67,6 +68,7 @@ import '../../share/poster_share.dart';
 import '../../share/pre_match_video.dart';
 import '../../share/squad_poster.dart';
 import '../../../core/utils/team_colors.dart';
+import '../../../core/utils/team_kits.dart';
 import '../../../core/widgets/pitch_token_style.dart';
 
 import 'package:football_tournament/core/widgets/picked_image.dart';
@@ -1876,7 +1878,9 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                                     SizedBox(
                                       width: 118,
                                       child: Padding(
-                                        padding: const EdgeInsets.only(top: 24),
+                                        padding: EdgeInsets.only(
+                                          top: showKickoff ? 24 : 0,
+                                        ),
                                         child: showKickoff
                                             // Başlamamış maçta da sıradaki adım
                                             // (Başlama Düdüğü) görünür.
@@ -1910,37 +1914,41 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                                             // kapsülü skorun altında.
                                             : Column(
                                                 children: [
-                                                  Stack(
-                                                    clipBehavior: Clip.none,
-                                                    alignment: Alignment.center,
-                                                    children: [
-                                                      Text(
-                                                        "${m.homeScore} - ${m.awayScore}",
-                                                        style: const TextStyle(
-                                                          color: Colors.white,
-                                                          fontWeight:
-                                                              FontWeight.w800,
-                                                          fontSize: 27,
-                                                          shadows: _hdrShadow,
+                                                  // Dakika / durum kapsülü
+                                                  // skorun üstünde ayrı satır:
+                                                  // hiçbir yazı boyutunda skorla
+                                                  // üst üste binmez. Kapsül
+                                                  // sütundan geniş olabilir
+                                                  // ("MS · UZATMADA"), ortalanır.
+                                                  ConstrainedBox(
+                                                    constraints:
+                                                        const BoxConstraints(
+                                                          minHeight: 20,
                                                         ),
-                                                      ),
-                                                      // Dakika / durum skorun
-                                                      // hemen üstünde; skor
-                                                      // yerinde kalır.
-                                                      // Kapsül genişliği skora
-                                                      // bağlı değil: yazısı kadar
-                                                      // genişler, ortalanır (büyük
-                                                      // yazı boyutunda "MS" kaybolmaz).
-                                                      Positioned(
-                                                        top: 2,
-                                                        left: -48,
-                                                        right: -48,
-                                                        child: FractionalTranslation(
-                                                          translation:
-                                                              const Offset(
-                                                                0,
-                                                                -1,
+                                                    // Görünmez kopya satırın
+                                                    // yüksekliğini verir; asıl
+                                                    // kapsül üstte, sütundan
+                                                    // taşabilir.
+                                                    child: Stack(
+                                                      clipBehavior: Clip.none,
+                                                      alignment: Alignment
+                                                          .bottomCenter,
+                                                      children: [
+                                                        Visibility(
+                                                          visible: false,
+                                                          maintainSize: true,
+                                                          maintainAnimation:
+                                                              true,
+                                                          maintainState: true,
+                                                          child:
+                                                              _MatchPhaseLabel(
+                                                                match: m,
                                                               ),
+                                                        ),
+                                                        Positioned(
+                                                          left: -48,
+                                                          right: -48,
+                                                          bottom: 0,
                                                           child: Center(
                                                             child:
                                                                 _MatchPhaseLabel(
@@ -1948,9 +1956,45 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                                                                 ),
                                                           ),
                                                         ),
-                                                      ),
-                                                    ],
+                                                      ],
+                                                    ),
                                                   ),
+                                                  const SizedBox(height: 5),
+                                                  if (KeskinBox.on)
+                                                    KeskinBlock(
+                                                      color: kAdminAccent,
+                                                      padding:
+                                                          const EdgeInsets.symmetric(
+                                                            horizontal: 12,
+                                                            vertical: 0,
+                                                          ),
+                                                      child: Text(
+                                                        "${m.homeScore} - ${m.awayScore}",
+                                                        style: TextStyle(
+                                                          fontFamily:
+                                                              'BarlowCondensed',
+                                                          fontStyle:
+                                                              FontStyle.italic,
+                                                          color: AppStyle
+                                                              .t
+                                                              .onAccent,
+                                                          fontWeight:
+                                                              FontWeight.w900,
+                                                          fontSize: 30,
+                                                        ),
+                                                      ),
+                                                    )
+                                                  else
+                                                    Text(
+                                                      "${m.homeScore} - ${m.awayScore}",
+                                                      style: const TextStyle(
+                                                        color: Colors.white,
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                        fontSize: 27,
+                                                        shadows: _hdrShadow,
+                                                      ),
+                                                    ),
                                                   if (m.hasPens)
                                                     Padding(
                                                       padding:
@@ -2125,7 +2169,28 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                                     indicatorSize: TabBarIndicatorSize.tab,
                                     indicatorColor: kAdminAccent,
                                     indicatorWeight: 3,
-                                    labelColor: Colors.white,
+                                    // Keskin: seçili sekme turnuva renginde
+                                    // dolu paralelkenar.
+                                    indicator: KeskinBox.on
+                                        ? ShapeDecoration(
+                                            color: kAdminAccent,
+                                            shape: const BeveledRectangleBorder(
+                                              borderRadius: BorderRadius.only(
+                                                topRight: Radius.circular(9),
+                                                bottomLeft: Radius.circular(9),
+                                              ),
+                                            ),
+                                          )
+                                        : null,
+                                    indicatorPadding: KeskinBox.on
+                                        ? const EdgeInsets.symmetric(
+                                            horizontal: 3,
+                                            vertical: 6,
+                                          )
+                                        : EdgeInsets.zero,
+                                    labelColor: KeskinBox.on
+                                        ? AppStyle.t.onAccent
+                                        : Colors.white,
                                     unselectedLabelColor: Colors.white60,
                                     overlayColor: WidgetStateProperty.all(
                                       Colors.transparent,
@@ -3371,7 +3436,6 @@ class _SpeedDialFabState extends State<_SpeedDialFab> {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final actions = widget.actions;
 
     return Stack(
@@ -3391,58 +3455,102 @@ class _SpeedDialFabState extends State<_SpeedDialFab> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              ...List.generate(actions.length, (i) {
-                final a = actions[i];
-                return AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 160),
-                  switchInCurve: Curves.easeOut,
-                  switchOutCurve: Curves.easeIn,
-                  child: !_open
-                      ? const SizedBox.shrink()
-                      : Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 8,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: cs.surface.withValues(alpha: 0.95),
-                                  borderRadius: AppStyle.r(12),
-                                  border: Border.all(color: cs.outlineVariant),
-                                ),
-                                child: Text(
-                                  a.label,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 12,
+              // Takım ekranındaki "İşlemler" listesi gibi: ikon ve yazı tek
+              // satır, satırın tamamı dokunulabilir.
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 160),
+                switchInCurve: Curves.easeOut,
+                switchOutCurve: Curves.easeIn,
+                transitionBuilder: (c, a) => FadeTransition(
+                  opacity: a,
+                  child: ScaleTransition(
+                    scale: Tween(begin: 0.92, end: 1.0).animate(a),
+                    alignment: Alignment.bottomRight,
+                    child: c,
+                  ),
+                ),
+                child: !_open
+                    ? const SizedBox.shrink()
+                    : Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Material(
+                          color: AppStyle.c(0xFF1E293B),
+                          elevation: 10,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: AppStyle.r(14),
+                            side: BorderSide(
+                              color: Colors.white.withValues(alpha: 0.10),
+                            ),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              minWidth: 220,
+                              maxWidth: 280,
+                            ),
+                            child: IntrinsicWidth(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  const Padding(
+                                    padding: EdgeInsets.fromLTRB(16, 10, 16, 4),
+                                    child: Text(
+                                      'İŞLEMLER',
+                                      style: TextStyle(
+                                        color: Color(0xFF94A3B8),
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: 1,
+                                      ),
+                                    ),
                                   ),
-                                ),
+                                  for (final a in actions)
+                                    InkWell(
+                                      onTap: () {
+                                        _close();
+                                        a.onTap();
+                                      },
+                                      child: SizedBox(
+                                        height: 48,
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 16,
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              Icon(
+                                                a.icon,
+                                                size: 20,
+                                                color: kAdminAccent,
+                                              ),
+                                              const SizedBox(width: 12),
+                                              Flexible(
+                                                child: Text(
+                                                  a.label,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 15,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  const SizedBox(height: 6),
+                                ],
                               ),
-                              const SizedBox(width: 10),
-                              SizedBox(
-                                width: 36,
-                                height: 36,
-                                child: FittedBox(
-                                  child: FloatingActionButton(
-                                    heroTag: 'speed_${a.label}_$i',
-                                    mini: true,
-                                    onPressed: () {
-                                      _close();
-                                      a.onTap();
-                                    },
-                                    child: Icon(a.icon),
-                                  ),
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
                         ),
-                );
-              }),
+                      ),
+              ),
               SizedBox(
                 width: 46,
                 height: 46,
@@ -7408,9 +7516,13 @@ class _DetailTabView extends StatelessWidget {
           final am = _readMinute(a['minute']);
           final bm = _readMinute(b['minute']);
           if (am != bm) return am.compareTo(bm);
-          // Aynı dakikada uzatma (30+2') sonra gelir.
-          final aa = readAddedMinute(a) ?? 0;
-          final ba = readAddedMinute(b) ?? 0;
+          // Aynı dakikada uzatma (30+2') sonra gelir. Devre sonu satırı
+          // ("İlk Yarı Bitti") o dakikanın olaylarından ve uzatmasından
+          // sonra: 30'da görülen kart ilk yarıda kalır.
+          int added(Map<String, dynamic> e) =>
+              isSystem(e) && am > 0 ? 1000 : (readAddedMinute(e) ?? 0);
+          final aa = added(a);
+          final ba = added(b);
           if (aa != ba) return aa.compareTo(ba);
           final at = pickType(a);
           final bt = pickType(b);
@@ -9190,41 +9302,8 @@ class _MatchHeaderPainter extends CustomPainter {
         ).createShader(rect),
     );
 
-    // Saha çizgileri: orta çizgi, orta yuvarlak, iki ceza sahası ve yayları.
-    final line = Paint()
-      ..color = Colors.white.withValues(alpha: 0.09)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2;
-    final cy = h * 0.55;
-    final r = h * 0.22;
-    canvas.drawLine(Offset(w / 2, 0), Offset(w / 2, h), line);
-    canvas.drawCircle(Offset(w / 2, cy), r, line);
-    canvas.drawCircle(
-      Offset(w / 2, cy),
-      3,
-      Paint()..color = Colors.white.withValues(alpha: 0.12),
-    );
-    final boxW = w * 0.17, boxH = h * 0.56;
-    canvas.drawRect(Rect.fromLTWH(-2, cy - boxH / 2, boxW, boxH), line);
-    canvas.drawRect(
-      Rect.fromLTWH(w - boxW + 2, cy - boxH / 2, boxW, boxH),
-      line,
-    );
-    final arc = r * 0.65;
-    canvas.drawArc(
-      Rect.fromCircle(center: Offset(boxW - arc * 0.6, cy), radius: arc),
-      -1.0,
-      2.0,
-      false,
-      line,
-    );
-    canvas.drawArc(
-      Rect.fromCircle(center: Offset(w - boxW + arc * 0.6, cy), radius: arc),
-      2.14,
-      2.0,
-      false,
-      line,
-    );
+    // Saha çizgileri kaldırıldı: bantta yazı ve logoların arkasından
+    // geçiyordu.
 
     canvas.drawRect(
       Rect.fromLTWH(0, h, w / 2, _stripe),
@@ -9242,6 +9321,22 @@ class _MatchHeaderPainter extends CustomPainter {
 
 /// Esame veya diziliş afişini hazırlayıp önizleme/paylaşım popup'ını açar.
 /// [kind] verilmezse ('Esame' / 'Diziliş') kullanıcıya sorulur.
+/// Kadro / Diziliş afiş tasarımları (Yönetim Paneli › Afiş Yönetimi ›
+/// Kadro / Diziliş kategorisi; anahtarlar enum adları).
+enum LineupPosterDesign {
+  duoList('İki Takım · Liste', 'İki takımın ilk 11\'i karşılıklı'),
+  duoPitch('İki Takım · Saha', 'İki takım aynı sahada'),
+  list('Esame', 'Takımın ilk 11\'i ve yedekleri'),
+  pitch('Diziliş', 'Takımın ilk 11\'i sahada');
+
+  const LineupPosterDesign(this.label, this.hint);
+
+  final String label;
+  final String hint;
+
+  bool get duo => this == duoList || this == duoPitch;
+}
+
 Future<void> shareLineupPoster(
   BuildContext context, {
   required MatchModel match,
@@ -9250,19 +9345,43 @@ Future<void> shareLineupPoster(
   required String teamId,
   String? kind,
 }) async {
-  kind ??= await showAdminOptionPicker<String>(
-    context: context,
-    title: 'Kadroyu Paylaş',
-    items: const ['Esame', 'Diziliş'],
-    labelBuilder: (k) =>
-        k == 'Esame' ? 'Esame (ilk 11 ve yedekler)' : 'Diziliş (sahada ilk 11)',
-    emptyText: '',
-  );
-  if (kind == null || !context.mounted) return;
+  // Diziliş sekmesinden saha, Esame'den liste tasarımları; turnuvanın
+  // kategori seçimi (açık tasarımlar, varsayılan) uygulanır.
+  final all = switch (kind) {
+    'Diziliş' => const [LineupPosterDesign.duoPitch, LineupPosterDesign.pitch],
+    'Esame' => const [LineupPosterDesign.duoList, LineupPosterDesign.list],
+    _ => LineupPosterDesign.values,
+  };
+  // Turnuva tasarımı (seçiliyse) iki takımlı afiş olarak listede.
+  final opts = await PosterChoices.load(match.leagueId, PosterCategory.lineup, [
+    for (final d in all) d.name,
+  ]);
+  if (!context.mounted) return;
+  final tpl = opts.template;
+  final String? key = opts.keys.length == 1
+      ? opts.keys.first
+      : await showAdminOptionPicker<String>(
+          context: context,
+          title: 'Kadroyu Paylaş',
+          items: opts.keys,
+          labelBuilder: (k) => k == PosterChoices.tplKey
+              ? '${tpl?.name ?? 'Turnuva'} (İki takım, turnuva tasarımı)'
+              : () {
+                  final d = LineupPosterDesign.values.byName(k);
+                  return '${d.label} (${d.hint})';
+                }(),
+          emptyText: '',
+        );
+  if (key == null || !context.mounted) return;
+  final useTpl = key == PosterChoices.tplKey && tpl != null;
+  final design = useTpl
+      ? LineupPosterDesign.duoList
+      : LineupPosterDesign.values.byName(key);
   await PitchTokenStylePref.load();
   if (!context.mounted) return;
   // Profil görünümünde dekupesi olan oyuncu afişte de dekupe çıkar.
   final useCutouts =
+      !design.duo &&
       PitchTokenStylePref.notifier.value == PitchTokenStyle.photo &&
       PhotoCutouts.visible(context);
   if (useCutouts) await PhotoCutouts.ensureLoaded();
@@ -9270,12 +9389,138 @@ Future<void> shareLineupPoster(
   final cutouts = useCutouts
       ? PhotoCutouts.map.value
       : const <String, String>{};
-  final m = match;
-  final isHome = teamId == m.homeTeamId;
-  final opponentId = isHome ? m.awayTeamId : m.homeTeamId;
   final messenger = ScaffoldMessenger.of(context);
 
   final LineupPosterData data;
+  DuoLineupData? duo;
+  if (design.duo) {
+    final home = await _lineupPosterData(
+      match: match,
+      homeName: homeName,
+      awayName: awayName,
+      teamId: match.homeTeamId,
+      cutouts: cutouts,
+      messenger: messenger,
+    );
+    if (home == null) return;
+    final away = await _lineupPosterData(
+      match: match,
+      homeName: homeName,
+      awayName: awayName,
+      teamId: match.awayTeamId,
+      cutouts: cutouts,
+      messenger: messenger,
+    );
+    if (away == null) return;
+    data = home.$1;
+    duo = DuoLineupData(home: home.$1, away: away.$1, seasonName: home.$2);
+  } else {
+    final one = await _lineupPosterData(
+      match: match,
+      homeName: homeName,
+      awayName: awayName,
+      teamId: teamId,
+      cutouts: cutouts,
+      messenger: messenger,
+    );
+    if (one == null) return;
+    data = one.$1;
+  }
+  if (!context.mounted) return;
+  final slug = duo == null
+      ? data.teamName.replaceAll(RegExp(r'\s+'), '_')
+      : '${duo.home.teamName}_${duo.away.teamName}'.replaceAll(
+          RegExp(r'\s+'),
+          '_',
+        );
+  final pair = duo;
+  await showPosterPreview(
+    context: context,
+    fileName: switch (design) {
+      LineupPosterDesign.list => 'esame_$slug',
+      LineupPosterDesign.pitch => 'dizilis_$slug',
+      _ => 'kadrolar_$slug',
+    },
+    formats: pair == null
+        ? const [PosterFormat.story]
+        : const [PosterFormat.post, PosterFormat.story],
+    imageUrls: [
+      data.teamLogo,
+      data.opponentLogo,
+      data.leagueLogo,
+      if (design == LineupPosterDesign.pitch)
+        for (final pl in data.starters)
+          if ((pl.cutoutUrl ?? '').isNotEmpty) pl.cutoutUrl!,
+    ],
+    leagueId: match.leagueId,
+    poster: switch (design) {
+      _ when useTpl => TemplatePoster(
+        template: tpl,
+        layout: 'lineup',
+        data: _lineupTemplateData(pair!),
+      ),
+      LineupPosterDesign.list => LineupListPoster(data: data),
+      LineupPosterDesign.pitch => LineupPitchPoster(data: data),
+      LineupPosterDesign.duoList => DuoMirrorPoster(data: pair!),
+      LineupPosterDesign.duoPitch => DuoPitchPoster(data: pair!),
+    },
+  );
+}
+
+/// İki takımlı kadro afişinin turnuva tasarımı verisi: takımlar, ilk 11'ler
+/// (numara + ad), maç bilgisi.
+TemplateData _lineupTemplateData(DuoLineupData duo) {
+  final h = duo.home, a = duo.away;
+  List<TplRow> rows(LineupPosterData t) => [
+    for (final p in t.starters)
+      TplRow(
+        mark: p.number ?? '',
+        title: [
+          p.firstName,
+          p.lastName,
+        ].where((e) => e.trim().isNotEmpty).join(' '),
+        value: p.isCaptain ? 'K' : '',
+      ),
+  ];
+  return TemplateData(
+    leagueName: h.leagueName,
+    leagueLogo: h.leagueLogo,
+    title: 'MAÇ KADROLARI',
+    subtitle: [
+      duo.seasonName,
+      if (h.week != null) '${h.week}. Hafta',
+    ].where((e) => e.trim().isNotEmpty).join(' · '),
+    match: MatchCrossData(
+      leagueName: h.leagueName,
+      leagueLogo: h.leagueLogo,
+      subtitle: '',
+      dateText: posterDate(h.matchDate),
+      pitchText: h.pitchName,
+      home: PosterTeam(name: h.teamName, logo: h.teamLogo),
+      away: PosterTeam(name: a.teamName, logo: a.teamLogo),
+      time: h.timeText,
+    ),
+    rows: rows(h),
+    rowsAway: rows(a),
+  );
+}
+
+/// Bir takımın maç kadrosu afiş verisi ve sezon adı; kadro eksikse ya da
+/// okunamazsa uyarı gösterip null.
+Future<(LineupPosterData, String)?> _lineupPosterData({
+  required MatchModel match,
+  required String homeName,
+  required String awayName,
+  required String teamId,
+  required Map<String, String> cutouts,
+  required ScaffoldMessengerState messenger,
+}) async {
+  final m = match;
+  final isHome = teamId == m.homeTeamId;
+  final opponentId = isHome ? m.awayTeamId : m.homeTeamId;
+
+  final LineupPosterData data;
+  var seasonName = '';
   try {
     final db = Supabase.instance.client;
     final results = await Future.wait([
@@ -9285,10 +9530,13 @@ Future<void> shareLineupPoster(
       ServiceLocator.matchService.watchMatchRosters(m.id, teamId).first,
       db
           .from('teams')
-          .select('id, name, logo_url, first_color, second_color')
+          .select('id, name, logo_url, first_color, second_color, jersey_style')
           .inFilter('id', [teamId, opponentId]),
       db.from('leagues').select('name, logo_url').eq('id', m.leagueId),
-      db.from('seasons').select('starting_player_count').eq('id', m.seasonId),
+      db
+          .from('seasons')
+          .select('name, starting_player_count')
+          .eq('id', m.seasonId),
     ]);
     final players = {for (final p in results[0] as List<PlayerModel>) p.id: p};
     final rosters = results[1] as List<MatchRosterModel>;
@@ -9299,6 +9547,9 @@ Future<void> shareLineupPoster(
     final league = leagueRows.isEmpty ? null : leagueRows.first as Map;
 
     final seasonRows = results[4] as List;
+    if (seasonRows.isNotEmpty) {
+      seasonName = ((seasonRows.first as Map)['name'] ?? '').toString().trim();
+    }
     final need = seasonRows.isEmpty
         ? 11
         : ((seasonRows.first as Map)['starting_player_count'] as num?)
@@ -9316,7 +9567,7 @@ Future<void> shareLineupPoster(
           ),
         ),
       );
-      return;
+      return null;
     }
     String jersey(MatchRosterModel r) =>
         (r.jerseyNumber ?? players[r.playerId]?.number ?? '').trim();
@@ -9365,31 +9616,15 @@ Future<void> shareLineupPoster(
       ],
       subs: [for (final r in subs) toPoster(r)],
       tokenStyle: PitchTokenStylePref.notifier.value,
+      jerseyPattern: jerseyPatternOf(team?['jersey_style']?.toString()),
     );
   } catch (e) {
     messenger.showSnackBar(
       SnackBar(content: Text('Kadro bilgisi okunamadı: $e')),
     );
-    return;
+    return null;
   }
-  if (!context.mounted) return;
-  final slug = data.teamName.replaceAll(RegExp(r'\s+'), '_');
-  await showPosterPreview(
-    context: context,
-    fileName: kind == 'Esame' ? 'esame_$slug' : 'dizilis_$slug',
-    imageUrls: [
-      data.teamLogo,
-      data.opponentLogo,
-      data.leagueLogo,
-      if (kind != 'Esame')
-        for (final pl in data.starters)
-          if ((pl.cutoutUrl ?? '').isNotEmpty) pl.cutoutUrl!,
-    ],
-    leagueId: match.leagueId,
-    poster: kind == 'Esame'
-        ? LineupListPoster(data: data)
-        : LineupPitchPoster(data: data),
-  );
+  return (data, seasonName);
 }
 
 /// Sekme: üstte ikon, altında kısa ad; [live] ise ikonun köşesinde yanıp

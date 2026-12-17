@@ -20,20 +20,16 @@ class AppAccent {
   static const _bg = Color(0xFF0F172A);
   static const _kPref = 'tournament_theme_on';
 
-  /// Menüdeki "Turnuva Teması" anahtarı (bu cihazda saklanır).
+  /// Turnuva teması uygulanıyor mu: herkeste sunucu ayarı
+  /// (tournament_theme_default_on); yalnız admin menüden değiştirir. Eski
+  /// sürümlerin cihazda sakladığı seçim artık dikkate alınmaz.
   static final enabled = ValueNotifier<bool>(false);
-
-  /// Kullanıcının menüden yaptığı seçim; hiç dokunmadıysa null (sunucudaki
-  /// varsayılan geçerli).
-  static bool? _choice;
 
   static bool get _defaultOn =>
       AppSettings.tournamentThemeEnabled.value &&
       AppSettings.tournamentThemeDefaultOn.value;
 
-  static void _syncDefault() {
-    if (_choice == null) enabled.value = _defaultOn;
-  }
+  static void _syncDefault() => enabled.value = _defaultOn;
 
   /// Etkin vurgu rengi.
   static final color = ValueNotifier<Color>(defaultColor);
@@ -92,11 +88,12 @@ class AppAccent {
   static Future<void> init() async {
     if (_started) return;
     _started = true;
+    // Eski sürümün cihaz seçimi temizlenir (artık kullanılmıyor).
     try {
       final p = await SharedPreferences.getInstance();
-      _choice = p.getBool(_kPref);
+      await p.remove(_kPref);
     } catch (_) {}
-    enabled.value = _choice ?? _defaultOn;
+    enabled.value = _defaultOn;
     AppSettings.tournamentThemeEnabled.addListener(_syncDefault);
     AppSettings.tournamentThemeDefaultOn.addListener(_syncDefault);
     ActiveTournament.theme.addListener(_recompute);
@@ -109,13 +106,14 @@ class AppAccent {
     _recompute();
   }
 
+  /// Yalnızca admin: tüm kullanıcılar için açar / kapatır.
   static Future<void> setEnabled(bool on) async {
-    _choice = on;
     enabled.value = on;
     try {
-      final p = await SharedPreferences.getInstance();
-      await p.setBool(_kPref, on);
-    } catch (_) {}
+      await AppSettings.setTournamentThemeDefaultOn(on);
+    } catch (_) {
+      _syncDefault();
+    }
   }
 
   static void _recompute() {

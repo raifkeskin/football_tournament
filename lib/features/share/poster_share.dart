@@ -75,6 +75,12 @@ const _kPrefScorers = 'poster_scorers';
 /// değeri true iken kullanılır; false iken [poster] çizilir (ör. pencerede
 /// fotoğraflı / fotoğrafsız tasarım sekmesi). [fileNameOf] verilirse dosya
 /// adı paylaşım anında ondan okunur (seçili tasarımın adı).
+///
+/// [kind] verilen (arka plan görselli) afişte pencerede "Arka Plan ·
+/// Telefondan Seç" çıkar: seçilen fotoğraf yalnız bu paylaşımda zemin olur,
+/// hiçbir yere kaydedilmez. [backgroundActive] verilirse düğme yalnız true
+/// döndürdüğü sürece görünür (ör. yalnız Klasik tasarım seçiliyken);
+/// [backgroundWatch] değişince yeniden sorulur.
 Future<bool?> showPosterPreview({
   required BuildContext context,
   String? backTitle,
@@ -98,6 +104,8 @@ Future<bool?> showPosterPreview({
   String Function()? fileNameOf,
   Future<void> Function(BuildContext context, Uint8List png)? instagramPost,
   double minZoom = 1,
+  bool Function()? backgroundActive,
+  Listenable? backgroundWatch,
 }) async {
   // Premium kilidi (iap_products.premium_features 'posters'); kapalıyken
   // hiç etkisi yok.
@@ -135,6 +143,8 @@ Future<bool?> showPosterPreview({
       fileNameOf: fileNameOf,
       instagramPost: instagramPost,
       minZoom: minZoom,
+      backgroundActive: backgroundActive,
+      backgroundWatch: backgroundWatch,
     ),
   );
 }
@@ -181,7 +191,14 @@ class _PosterPreviewDialog extends StatefulWidget {
     this.instagramPost,
     this.minZoom = 1,
     this.fileNameOf,
+    this.backgroundActive,
+    this.backgroundWatch,
   });
+
+  /// Arka planı telefondan seçme düğmesi ne zaman görünür (yoksa [kind]
+  /// verildiyse hep).
+  final bool Function()? backgroundActive;
+  final Listenable? backgroundWatch;
 
   /// false iken fotoğraf düğmeleri gizlenir ve [poster] çizilir.
   final ValueListenable<bool>? photoActive;
@@ -471,6 +488,61 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
   /// stadyum fotoğrafı) çizer. Fotoğraf / Sade seçimi kaldırıldı
   /// (2026-11-17): afişler her zaman fotoğraflı.
   ImageProvider? _background;
+
+  /// Bu paylaşım için telefondan seçilen zemin (kaydedilmez).
+  ImageProvider? _bgPicked;
+
+  bool get _bgOn =>
+      widget.kind != null && (widget.backgroundActive?.call() ?? true);
+
+  Future<void> _pickBackground() async {
+    try {
+      final f = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 2000,
+        maxHeight: 2000,
+        imageQuality: 90,
+      );
+      if (f == null || !mounted) return;
+      final image = MemoryImage(await f.readAsBytes());
+      if (!mounted) return;
+      await precacheImage(image, context);
+      if (mounted) setState(() => _bgPicked = image);
+    } catch (e) {
+      _say('Fotoğraf açılamadı: $e', error: true);
+    }
+  }
+
+  /// "ARKA PLAN" satırı: telefondan seç / turnuva görseline dön.
+  Widget _backgroundRow() => Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: PosterControlRow(
+      label: 'Arka Plan',
+      child: Row(
+        children: [
+          Expanded(
+            child: _photoSourceButton(
+              icon: Icons.photo_library_outlined,
+              label: _bgPicked == null ? 'TELEFONDAN SEÇ' : 'DEĞİŞTİR',
+              onPressed: _busy ? null : _pickBackground,
+            ),
+          ),
+          if (_bgPicked != null) ...[
+            const SizedBox(width: 8),
+            Expanded(
+              child: _photoSourceButton(
+                icon: Icons.undo_rounded,
+                label: 'TURNUVA GÖRSELİ',
+                onPressed: _busy
+                    ? null
+                    : () => setState(() => _bgPicked = null),
+              ),
+            ),
+          ],
+        ],
+      ),
+    ),
+  );
 
   Future<void> _prepare() async {
     final (_, bgUrl, _) = await (
@@ -852,6 +924,13 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                 widget.controls!,
                 const SizedBox(height: 4),
               ],
+              if (widget.kind != null)
+                ListenableBuilder(
+                  listenable:
+                      widget.backgroundWatch ?? const AlwaysStoppedAnimation(0),
+                  builder: (_, _) =>
+                      _bgOn ? _backgroundRow() : const SizedBox.shrink(),
+                ),
               if (widget.scorersOption)
                 SwitchListTile.adaptive(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 2),
@@ -1035,7 +1114,7 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                                               showScorers: _scorers,
                                             ),
                                             child: PosterBackground(
-                                              image: _background,
+                                              image: _bgPicked ?? _background,
                                               child:
                                                   (_photoOn
                                                       ? widget.photoPoster!(

@@ -79,7 +79,10 @@ class TeamPageTabBar extends StatelessWidget {
                   decoration: BoxDecoration(
                     border: Border(
                       bottom: BorderSide(
-                        color: i == index ? indicatorColor : Colors.transparent,
+                        // Keskin: alt çizgi yerine eğik dolu blok.
+                        color: i == index && !KeskinBox.on
+                            ? indicatorColor
+                            : Colors.transparent,
                         width: 3,
                       ),
                     ),
@@ -88,13 +91,21 @@ class TeamPageTabBar extends StatelessWidget {
                   // Dar ekranda dört sekme sığsın diye yazı küçülür.
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: Text(
-                      labels[i],
-                      maxLines: 1,
-                      style: TextStyle(
-                        color: i == index ? Colors.white : _muted,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
+                    child: _keskinLabel(
+                      i == index,
+                      Text(
+                        labels[i],
+                        maxLines: 1,
+                        style: TextStyle(
+                          color: i == index
+                              ? (KeskinBox.on
+                                    ? AppStyle.t.onAccent
+                                    : Colors.white)
+                              : _muted,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          fontStyle: KeskinBox.on ? FontStyle.italic : null,
+                        ),
                       ),
                     ),
                   ),
@@ -108,6 +119,16 @@ class TeamPageTabBar extends StatelessWidget {
 }
 
 extension on TeamPageTabBar {
+  /// Keskin: seçili sekmenin adı turnuva renginde eğik blokta.
+  Widget _keskinLabel(bool selected, Widget text) {
+    if (!KeskinBox.on || !selected) return text;
+    return KeskinBlock(
+      color: indicatorColor,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+      child: text,
+    );
+  }
+
   Widget _buildRows() {
     final n = labels.length;
     final split = n > 4 ? (n + 1) ~/ 2 : n;

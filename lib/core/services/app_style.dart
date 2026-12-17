@@ -27,8 +27,9 @@ enum StyleFamily {
     _ => klasik,
   };
 
-  /// Uygulamada kullanıma hazır mı (Renk Blok ve Açık: yakında).
-  bool get ready => this != blok && this != acik;
+  /// Uygulamada kullanıma hazır mı: yalnız Klasik ve Keskin (Gece, Renk
+  /// Blok ve Açık seçilemez; kayıtlı olan turnuva Klasik görünür).
+  bool get ready => this == klasik || this == keskin;
 
   /// Hazır değilse Klasik.
   StyleFamily get orKlasik => ready ? this : klasik;
@@ -430,12 +431,8 @@ class AppStyle {
 
   static void _recompute() {
     final th = ActiveTournament.theme.value;
-    final allowed = AppSettings.styleFamiliesEnabled.value || isAdmin.value;
-    final f =
-        !allowed ||
-            AppAccent.standard.value ||
-            !AppAccent.enabled.value ||
-            th == null
+    // Tasarımı admin seçer; seçilen tasarım herkese uygulanır.
+    final f = AppAccent.standard.value || !AppAccent.enabled.value || th == null
         ? StyleFamily.klasik
         : StyleFamily.parse(th.styleFamily).orKlasik;
     final next = StyleTokens.of(

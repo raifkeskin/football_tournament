@@ -23,7 +23,13 @@ import '../services/penalty_service.dart';
 import '../../share/king_poster.dart';
 import '../../share/poster_design_prefs.dart';
 import '../../share/standings_poster_designs.dart'
-    show PosterTemplates, TemplateKingPoster;
+    show
+        PosterChoices,
+        PosterTemplates,
+        TemplateData,
+        TemplateKingPoster,
+        TemplatePoster,
+        TplRow;
 import '../../share/poster_background.dart';
 import '../../share/poster_share.dart';
 import '../../share/suspended_poster.dart';
@@ -33,6 +39,7 @@ import '../../../core/services/photo_cutouts.dart';
 import '../../../core/widgets/app_underline_tabs.dart';
 import '../../../core/widgets/icons_3d.dart';
 import '../../../core/services/app_style.dart';
+import '../../../core/widgets/style_kit.dart';
 
 /// Bir sezonun oyuncu istatistikleri (gol, asist, maçın oyuncusu, kartlar).
 /// Başlık çubuğu yok; Turnuva Sayfası'nın İstatistik sekmesinde gösterilir.
@@ -326,7 +333,11 @@ Color get _accent => _viewAccent ?? kAdminAccent;
 /// Krallık / cezalı afişinde bu cihazda son seçilen tasarım sekmesi.
 const _kKingDesignPref = 'king_poster_design';
 const _kSuspendedDesignPref = 'suspended_poster_design';
-String _suspendedPrefName(bool withPhoto) => withPhoto ? 'foto' : 'sade';
+String _suspendedPrefName(String k) => switch (k) {
+  'photo' => 'foto',
+  'plain' => 'sade',
+  _ => k,
+};
 Color get _card => AppStyle.c(0xFF1E293B);
 const _muted = Color(0xFF94A3B8);
 const _gold = Color(0xFFFBBF24);
@@ -784,11 +795,18 @@ class _StatsTabsState extends State<_StatsTabs> {
                 .catchError((_) => <Map<String, dynamic>>[]),
       PosterDesignTabs.saved(
         _kSuspendedDesignPref,
-        const [true, false],
+        const ['photo', 'plain'],
         _suspendedPrefName,
-        true,
+        'photo',
       ),
     ).wait;
+    // Turnuvanın Cezalılar seçimi (turnuva tasarımı seçiliyse o da).
+    final opts = await PosterChoices.load(
+      widget.leagueId,
+      PosterCategory.suspended,
+      const ['photo', 'plain'],
+      saved: savedPhoto,
+    );
     if (!mounted) return;
     final groupName = groups.length < 2
         ? ''
@@ -821,9 +839,28 @@ class _StatsTabsState extends State<_StatsTabs> {
       ].where((e) => e.isNotEmpty).join(' · '),
       rows: posterRows,
     );
-    final withPhoto = ValueNotifier(savedPhoto);
+    final pick = ValueNotifier(opts.initial);
+    final tpl = opts.template;
     final photoData = dataOf(true);
     final plainData = dataOf(false);
+    final tplData = TemplateData(
+      leagueName: photoData.leagueName,
+      leagueLogo: photoData.leagueLogo,
+      title: 'CEZALILAR',
+      subtitle: photoData.subtitle,
+      rows: [
+        for (final r in posterRows)
+          TplRow(
+            title: r.name,
+            sub: [
+              r.team,
+              r.reason,
+            ].where((e) => e.trim().isNotEmpty).join(' · '),
+            value: r.remaining > 0 ? '${r.remaining} MAÇ' : '',
+            image: r.photoUrl.trim().isNotEmpty ? r.photoUrl : r.teamLogo,
+          ),
+      ],
+    );
     try {
       await showPosterPreview(
         context: context,
@@ -834,21 +871,31 @@ class _StatsTabsState extends State<_StatsTabs> {
           photoData.leagueLogo,
           for (final r in posterRows) ...[r.teamLogo, r.photoUrl],
         ].where((u) => u.trim().isNotEmpty).toList(),
-        controls: PosterDesignTabs<bool>(
-          value: withPhoto,
-          values: const [true, false],
-          label: (v) => v ? 'Fotoğraflı' : 'Fotoğrafsız',
-          prefKey: _kSuspendedDesignPref,
-          prefName: _suspendedPrefName,
-        ),
-        poster: ValueListenableBuilder<bool>(
-          valueListenable: withPhoto,
-          builder: (_, v, _) =>
-              SuspendedPoster(data: v ? photoData : plainData),
+        controls: opts.keys.length < 2
+            ? null
+            : PosterDesignTabs<String>(
+                value: pick,
+                values: opts.keys,
+                label: (k) => opts.labelOf(
+                  k,
+                  (k) => k == 'photo' ? 'Fotoğraflı' : 'Fotoğrafsız',
+                ),
+                prefKey: _kSuspendedDesignPref,
+                prefName: _suspendedPrefName,
+              ),
+        poster: ValueListenableBuilder<String>(
+          valueListenable: pick,
+          builder: (_, k, _) => k == PosterChoices.tplKey && tpl != null
+              ? TemplatePoster(
+                  template: tpl,
+                  layout: 'suspended',
+                  data: tplData,
+                )
+              : SuspendedPoster(data: k == 'plain' ? plainData : photoData),
         ),
       );
     } finally {
-      withPhoto.dispose();
+      pick.dispose();
     }
   }
 
@@ -1459,6 +1506,8 @@ TextStyle _kCond(
   color: color,
   fontWeight: w,
   height: 1,
+  // Keskin: dar rakam ve adlar eğik.
+  fontStyle: KeskinBox.on ? FontStyle.italic : FontStyle.normal,
 );
 
 /// Ad ince, soyad kalın büyük harf: "Ali Cansun BEGEÇARSLAN".
@@ -1669,185 +1718,194 @@ class _KingTopCard extends StatelessWidget {
     final played = row.stats.matchesPlayed;
     final accent = _accent;
     // Koyu kart; liderde fotoğrafın arkasında turnuva renginde ışıma.
-    return Container(
-      height: h,
-      clipBehavior: Clip.antiAlias,
-      decoration: BoxDecoration(
-        borderRadius: AppStyle.r(14),
-        gradient: leader
-            ? RadialGradient(
-                center: const Alignment(-0.64, 0.4),
-                radius: 2.9,
-                colors: [
-                  accent.withValues(alpha: 0.55),
-                  accent.withValues(alpha: 0.12),
-                  _ink,
-                ],
-                stops: const [0, 0.38, 0.70],
-              )
-            : null,
-        color: leader ? null : AppStyle.c(0xFF0F172A),
-        border: Border.all(
-          color: leader || isMe
-              ? accent.withValues(alpha: leader ? 0.45 : 1)
-              : accent.withValues(alpha: 0.30),
-          width: isMe && !leader ? 1.5 : 1,
-        ),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          SizedBox(
-            width: leader ? 92 : 96,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                if (!leader)
-                  Padding(
-                    padding: EdgeInsets.only(right: 4, bottom: h * 0.36),
-                    child: Text(
-                      '${row.rank}',
-                      style: _kCond(18, color: _muted, w: FontWeight.w800),
-                    ),
-                  ),
-                if (cut != null)
-                  SizedBox(width: leader ? 74 : 60)
-                else
-                  Column(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      if (leader)
-                        Icon(
-                          Icons.workspace_premium_rounded,
-                          color: accent,
-                          size: 22,
-                        ),
-                      _KingPhoto(
-                        name: name,
-                        photoUrl: photoUrl,
-                        width: leader ? 74 : 60,
-                        height: leader ? 76 : 70,
-                        fill: leader
-                            ? Colors.white.withValues(alpha: 0.10)
-                            : AppStyle.c(0xFF334155),
-                        textColor: Colors.white70,
-                      ),
-                    ],
-                  ),
-              ],
-            ),
+    // Keskin: sağ üst köşe kesik.
+    final keskin = KeskinBox.on;
+    Widget frame(Widget c) =>
+        keskin ? ClipPath(clipper: const CutCornerClipper(16), child: c) : c;
+    return frame(
+      Container(
+        height: h,
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          borderRadius: AppStyle.r(14),
+          gradient: leader
+              ? RadialGradient(
+                  center: const Alignment(-0.64, 0.4),
+                  radius: 2.9,
+                  colors: [
+                    accent.withValues(alpha: 0.55),
+                    accent.withValues(alpha: 0.12),
+                    _ink,
+                  ],
+                  stops: const [0, 0.38, 0.70],
+                )
+              : null,
+          color: leader ? null : AppStyle.c(0xFF0F172A),
+          border: Border.all(
+            color: leader || isMe
+                ? accent.withValues(alpha: leader ? 0.45 : 1)
+                : accent.withValues(alpha: 0.30),
+            width: isMe && !leader ? 1.5 : 1,
           ),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (leader)
-                  Text(
-                    category.crown,
-                    style: _kCond(12, color: accent, w: FontWeight.w800),
-                  ),
-                if (leader) const SizedBox(height: 3),
-                _kName(
-                  name,
-                  leader ? 22 : 20,
-                  first: const Color(0xFFCBD5E1),
-                  last: ink,
-                ),
-                const SizedBox(height: 4),
-                if (team != null)
-                  Row(
-                    children: [
-                      _MiniTeamLogo(
-                        logoUrl: team!.logoUrl,
-                        fallbackText: team!.name,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              width: leader ? 92 : 96,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  if (!leader)
+                    Padding(
+                      padding: EdgeInsets.only(right: 4, bottom: h * 0.36),
+                      child: Text(
+                        '${row.rank}',
+                        style: _kCond(18, color: _muted, w: FontWeight.w800),
                       ),
-                      const SizedBox(width: 5),
-                      Flexible(
-                        child: Text(
-                          team!.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: _muted,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
+                    ),
+                  if (cut != null)
+                    SizedBox(width: leader ? 74 : 60)
+                  else
+                    Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        if (leader)
+                          Icon(
+                            Icons.workspace_premium_rounded,
+                            color: accent,
+                            size: 22,
+                          ),
+                        _KingPhoto(
+                          name: name,
+                          photoUrl: photoUrl,
+                          width: leader ? 74 : 60,
+                          height: leader ? 76 : 70,
+                          fill: leader
+                              ? Colors.white.withValues(alpha: 0.10)
+                              : AppStyle.c(0xFF334155),
+                          textColor: Colors.white70,
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (leader)
+                    Text(
+                      category.crown,
+                      style: _kCond(12, color: accent, w: FontWeight.w800),
+                    ),
+                  if (leader) const SizedBox(height: 3),
+                  _kName(
+                    name,
+                    leader ? 22 : 20,
+                    first: const Color(0xFFCBD5E1),
+                    last: ink,
+                  ),
+                  const SizedBox(height: 4),
+                  if (team != null)
+                    Row(
+                      children: [
+                        _MiniTeamLogo(
+                          logoUrl: team!.logoUrl,
+                          fallbackText: team!.name,
+                        ),
+                        const SizedBox(width: 5),
+                        Flexible(
+                          child: Text(
+                            team!.name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: _muted,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+            if (leader)
+              Container(
+                width: 80,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  border: Border(
+                    left: BorderSide(color: accent.withValues(alpha: 0.35)),
+                  ),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      '${row.value}',
+                      style: _kCond(44, color: accent, w: FontWeight.w900),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      category.unit.trUpper,
+                      style: _kCond(11, color: accent, w: FontWeight.w700),
+                    ),
+                    if (played > 0) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        '$played maçta',
+                        style: const TextStyle(
+                          color: Color(0xFFCBD5E1),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ],
-                  ),
-              ],
-            ),
-          ),
-          if (leader)
-            Container(
-              width: 80,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                border: Border(
-                  left: BorderSide(color: accent.withValues(alpha: 0.35)),
+                  ],
+                ),
+              )
+            else
+              Container(
+                width: 64,
+                margin: const EdgeInsets.fromLTRB(4, 8, 10, 8),
+                alignment: Alignment.center,
+                // Keskin: değer kutusu eğik.
+                transform: keskin ? Matrix4.skewX(-0.2) : null,
+                transformAlignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.14),
+                  borderRadius: AppStyle.r(10),
+                  border: Border.all(color: accent.withValues(alpha: 0.45)),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      '${row.value}',
+                      style: _kCond(30, color: accent, w: FontWeight.w900),
+                    ),
+                    if (played > 0) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        '$played maçta',
+                        style: TextStyle(
+                          color: accent,
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    '${row.value}',
-                    style: _kCond(44, color: accent, w: FontWeight.w900),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    category.unit.trUpper,
-                    style: _kCond(11, color: accent, w: FontWeight.w700),
-                  ),
-                  if (played > 0) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      '$played maçta',
-                      style: const TextStyle(
-                        color: Color(0xFFCBD5E1),
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            )
-          else
-            Container(
-              width: 64,
-              margin: const EdgeInsets.fromLTRB(4, 8, 10, 8),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: accent.withValues(alpha: 0.14),
-                borderRadius: AppStyle.r(10),
-                border: Border.all(color: accent.withValues(alpha: 0.45)),
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(
-                    '${row.value}',
-                    style: _kCond(30, color: accent, w: FontWeight.w900),
-                  ),
-                  if (played > 0) ...[
-                    const SizedBox(height: 3),
-                    Text(
-                      '$played maçta',
-                      style: TextStyle(
-                        color: accent,
-                        fontSize: 10.5,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -1951,6 +2009,9 @@ class _KingListRow extends StatelessWidget {
           Container(
             width: 56,
             alignment: Alignment.center,
+            // Keskin: değer kutusu eğik.
+            transform: KeskinBox.on ? Matrix4.skewX(-0.2) : null,
+            transformAlignment: Alignment.center,
             decoration: BoxDecoration(
               color: _card,
               borderRadius: AppStyle.r(8),

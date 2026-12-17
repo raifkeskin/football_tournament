@@ -1,4 +1,5 @@
 import 'dart:ui' show ImageFilter;
+
 import '../../core/services/poster_consent.dart';
 
 import 'package:flutter/material.dart';
@@ -6,6 +7,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/utils/string_utils.dart';
 import '../../core/utils/team_colors.dart';
+import '../../core/utils/team_kits.dart';
 import '../../core/widgets/pitch_token_style.dart';
 import '../tournament/utils/pitch_layout.dart';
 import 'poster_share.dart';
@@ -31,7 +33,11 @@ class LineupPosterData {
     required this.lines,
     required this.subs,
     this.tokenStyle = PitchTokenStyle.circle,
+    this.jerseyPattern = JerseyPattern.plain,
   });
+
+  /// Takımın forma deseni (Düz / Çizgili / Parçalı); ikinci renk paletten.
+  final JerseyPattern jerseyPattern;
 
   final String teamName;
   final String teamLogo;
@@ -629,13 +635,25 @@ class LineupPitchPoster extends StatelessWidget {
     final p = data.palette;
     final number = Text(
       (pl.number ?? '').isEmpty ? '–' : pl.number!,
-      style: _cond(
-        color: p.primary.computeLuminance() > 0.5
-            ? const Color(0xFF0B1220)
-            : Colors.white,
-        fontSize: 15,
-        fontWeight: FontWeight.w800,
-      ),
+      style:
+          _cond(
+            color: p.primary.computeLuminance() > 0.5
+                ? const Color(0xFF0B1220)
+                : Colors.white,
+            fontSize: 15,
+            fontWeight: FontWeight.w800,
+          ).copyWith(
+            shadows: data.jerseyPattern == JerseyPattern.plain
+                ? null
+                : [
+                    Shadow(
+                      color: p.primary.computeLuminance() > 0.5
+                          ? Colors.white
+                          : Colors.black87,
+                      blurRadius: 3,
+                    ),
+                  ],
+          ),
     );
     final mark = _hasCutout(pl)
         ? _cutout(pl.cutoutUrl!, p, cutH)
@@ -645,6 +663,11 @@ class LineupPitchPoster extends StatelessWidget {
             width: 36,
             color: p.primary,
             borderColor: p.secondary,
+            kit:
+                data.jerseyPattern == JerseyPattern.plain ||
+                    p.secondary.toARGB32() == p.primary.toARGB32()
+                ? null
+                : (stripe: p.secondary, pattern: data.jerseyPattern),
             child: number,
           )
         : Container(

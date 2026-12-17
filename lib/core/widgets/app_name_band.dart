@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter/scheduler.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../app_navigator.dart';
 import '../services/active_tournament.dart';
@@ -14,7 +15,6 @@ import 'admin_page.dart';
 import 'app_logo.dart';
 import 'notification_bell.dart';
 import '../services/notification_center.dart';
-import 'season_region_picker.dart';
 import 'web_safe_image.dart';
 import '../services/app_accent.dart';
 import '../services/app_style.dart';
@@ -929,12 +929,12 @@ class LeagueSwitchButton extends StatelessWidget {
       listenable: Listenable.merge([
         ActiveTournament.myLeagues,
         LeagueSwitchScope.enabled,
+        SeasonCategory.changes,
       ]),
       builder: (context, _) {
         // Yalnız Ana Sayfa'da (enabled) ve 2+ turnuvada. Yeni menüde de
         // açık (2026-12-01): seçim hem menüden hem banttan, aynı liste.
-        if (ActiveTournament.myLeagues.value.length < 2 ||
-            !LeagueSwitchScope.enabled.value) {
+        if (!_switcherUseful() || !LeagueSwitchScope.enabled.value) {
           return const SizedBox.shrink();
         }
         return GestureDetector(
@@ -1036,9 +1036,172 @@ const kAllLeagues = '__all_leagues__';
   return (items: items, extra: mine.where((l) => !shown.contains(l.id)).length);
 }
 
-/// Satırdaki seçim: çok sezonlu turnuvada önce sezon/bölge penceresi.
-Future<bool> _confirmLeague(BuildContext context, LeagueChoice l) =>
-    pickSeasonRegion(context, l);
+/// Turnuva satırına dokunuş (2026-12-16): çok sezonlu turnuvada pencere
+/// açılmaz; kayıtlı seçim, yoksa futbolcunun sezonu, yoksa ilk sezon.
+/// Sezon, satırın altındaki dallardan da seçilebilir ([_SeasonBranches]).
+Future<bool> _confirmLeague(BuildContext context, LeagueChoice l) async {
+  if (l.seasonCount > 1) {
+    await SeasonCategory.ensureDefault(
+      l.id,
+      AppSession.of(context).value.playerId,
+    );
+  }
+  return true;
+}
+
+/// Turnuva listesi bant/menüden açılabilir mi: 2+ turnuva ya da açık
+/// turnuvada 2+ aktif sezon (sezon bu listede seçilir).
+bool _switcherUseful() {
+  final cur = ActiveTournament.currentLeagueId.value;
+  return ActiveTournament.myLeagues.value.length > 1 ||
+      (cur != null && SeasonCategory.activeCached(cur).length > 1);
+}
+
+/// Çok sezonlu turnuvanın satırı altında ağaç dalları (├ +40, └ +47):
+/// sezona dokunmak turnuvayı ve sezonu birlikte seçer. Futbolcunun
+/// oynadığı sezonda "SENİN", açık turnuvanın seçili sezonunda ✓.
+class _SeasonBranches extends StatefulWidget {
+  const _SeasonBranches({
+    required this.league,
+    required this.current,
+    required this.accent,
+    required this.onPick,
+  });
+
+  final LeagueChoice league;
+  final bool current;
+  final Color accent;
+  final VoidCallback onPick;
+
+  @override
+  State<_SeasonBranches> createState() => _SeasonBranchesState();
+}
+
+class _SeasonBranchesState extends State<_SeasonBranches> {
+  static final Map<String, Set<String>> _mine = {};
+  List<CategorySeason> _list = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    _list = SeasonCategory.activeCached(widget.league.id);
+    _load();
+  }
+
+  Future<void> _load() async {
+    final id = widget.league.id;
+    final list = await SeasonCategory.activeOf(id);
+    if (!mounted) return;
+    setState(() => _list = list);
+    final pid = (AppSession.of(context).value.playerId ?? '').trim();
+    if (pid.isEmpty || list.length < 2 || _mine.containsKey(id)) return;
+    try {
+      final rows = await Supabase.instance.client
+          .from('season_team_players')
+          .select('season_id')
+          .eq('player_id', pid)
+          .eq('is_active', true)
+          .inFilter('season_id', [for (final s in list) s.id]);
+      _mine[id] = {for (final r in rows) '${r['season_id']}'};
+      if (mounted) setState(() {});
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final list = _list;
+    if (list.length < 2) return const SizedBox.shrink();
+    final mine = _mine[widget.league.id] ?? const <String>{};
+    return ValueListenableBuilder<Map<String, String>>(
+      valueListenable: SeasonCategory.chosen,
+      builder: (context, _, _) {
+        final sel = widget.current
+            ? (SeasonCategory.of(widget.league.id, list.map((s) => s.id)) ??
+                  list.first.id)
+            : null;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (i, s) in list.indexed)
+              _branch(
+                s,
+                i == list.length - 1,
+                s.id == sel,
+                mine.contains(s.id),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _branch(CategorySeason s, bool last, bool on, bool mine) {
+    return InkWell(
+      onTap: () async {
+        await SeasonCategory.choose(widget.league.id, s.id);
+        widget.onPick();
+      },
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(6, 0, 6, 2),
+        padding: const EdgeInsets.fromLTRB(22, 4, 10, 4),
+        constraints: const BoxConstraints(minHeight: 40),
+        decoration: BoxDecoration(
+          color: on ? widget.accent.withValues(alpha: 0.14) : null,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 22,
+              child: Text(
+                last ? '└' : '├',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                  color: Color(0xFF64748B),
+                  fontSize: 16,
+                  height: 1,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                s.label,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: 'BarlowCondensed',
+                  fontWeight: FontWeight.w800,
+                  fontSize: 15,
+                  color: on
+                      ? Colors.white
+                      : Colors.white.withValues(alpha: 0.75),
+                ),
+              ),
+            ),
+            if (mine) ...[
+              const SizedBox(width: 6),
+              const Text(
+                'SENİN',
+                style: TextStyle(
+                  color: Color(0xFFF5B83D),
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.6,
+                ),
+              ),
+            ],
+            if (on) ...[
+              const SizedBox(width: 6),
+              Icon(Icons.check_rounded, color: widget.accent, size: 18),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 /// Bandın altında açılan turnuva listesi, verilen [items] ile (ör. Yönetim
 /// Paneli: yalnız yönetilen turnuvalar). Uygulamanın aktif turnuvasını
@@ -1140,7 +1303,7 @@ class _LeagueDropdownRoute extends PopupRoute<String> {
                   shrinkWrap: true,
                   padding: const EdgeInsets.symmetric(vertical: 6),
                   children: [
-                    for (final l in leagues)
+                    for (final l in leagues) ...[
                       _LeagueRow(
                         league: l,
                         selected: l.id == current,
@@ -1155,6 +1318,14 @@ class _LeagueDropdownRoute extends PopupRoute<String> {
                           }
                         },
                       ),
+                      if (!custom && l.seasonCount > 1)
+                        _SeasonBranches(
+                          league: l,
+                          current: l.id == current,
+                          accent: accent,
+                          onPick: () => Navigator.pop(context, l.id),
+                        ),
+                    ],
                     if (quick != null)
                       _AllLeaguesRow(
                         extra: quick.extra,
@@ -1208,7 +1379,7 @@ class _LeagueChoiceListState extends State<LeagueChoiceList> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final l in quick.items)
+            for (final l in quick.items) ...[
               _LeagueRow(
                 league: l,
                 selected: l.id == current,
@@ -1219,6 +1390,14 @@ class _LeagueChoiceListState extends State<LeagueChoiceList> {
                   if (await _confirmLeague(context, l)) widget.onPick(l.id);
                 },
               ),
+              if (l.seasonCount > 1)
+                _SeasonBranches(
+                  league: l,
+                  current: l.id == current,
+                  accent: accent,
+                  onPick: () => widget.onPick(l.id),
+                ),
+            ],
             _AllLeaguesRow(
               extra: quick.extra,
               total: ActiveTournament.myLeagues.value.length,
@@ -1484,6 +1663,13 @@ class _LeagueChoiceScreenState extends State<LeagueChoiceScreen> {
                             }
                           },
                         ),
+                        if (l.seasonCount > 1)
+                          _SeasonBranches(
+                            league: l,
+                            current: l.id == current,
+                            accent: accent,
+                            onPick: () => Navigator.of(context).pop(l.id),
+                          ),
                       ],
                     ],
                   ),
@@ -1883,7 +2069,7 @@ class _TournamentBand extends StatelessWidget {
                 behavior: HitTestBehavior.opaque,
                 onTap: () {
                   if (leading == null &&
-                      ActiveTournament.myLeagues.value.length > 1 &&
+                      _switcherUseful() &&
                       LeagueSwitchScope.enabled.value) {
                     showLeagueSwitcher();
                   }
@@ -1903,18 +2089,16 @@ class _TournamentBand extends StatelessWidget {
                     Flexible(
                       child: (subtitle ?? '').trim().isEmpty
                           // Birden çok aktif sezon (yaş kategorisi): adın
-                          // altında seçilebilir kategori satırı.
+                          // altında, yönetim bandı alt başlığı stilinde
+                          // sezon (bilgi; seçim banda dokununca açılan
+                          // turnuva listesinde ağaç dalı).
                           ? ValueListenableBuilder<int>(
                               valueListenable: SeasonCategory.changes,
-                              // Sezon şeridi açıksa seçim ana sayfadaki
-                              // şeritte; bantta yalnız turnuva adı.
                               builder: (context, _, _) =>
                                   SeasonCategory.activeCached(
-                                            theme.leagueId,
-                                          ).length <
-                                          2 ||
-                                      AppSession.of(context).value.isAdmin ||
-                                      AppSettings.seasonStripEnabled.value
+                                        theme.leagueId,
+                                      ).length <
+                                      2
                                   ? _BandTitle(
                                       _trUpper(theme.name),
                                       styled: styled,
@@ -1929,7 +2113,7 @@ class _TournamentBand extends StatelessWidget {
                                             maxLines: 1,
                                             style: _BandTitle.styleFor(styled)
                                                 .copyWith(
-                                                  fontSize: 15,
+                                                  fontSize: 14,
                                                   letterSpacing: 0.8,
                                                   height: 1.1,
                                                 ),

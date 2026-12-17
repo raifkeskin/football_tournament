@@ -12,7 +12,10 @@ import '../team/utils/standings.dart';
 import 'poster_background.dart';
 import 'poster_share.dart';
 import '../../core/utils/string_utils.dart';
+import 'fixture_poster.dart' show PosterTeam;
 import 'poster_design_prefs.dart';
+import 'standings_poster_designs.dart'
+    show MatchCrossData, PosterChoices, TemplateData, TemplatePoster;
 
 /// Takımın maç sonucu afişi (takım sorumlusu "Bu hafta sen" kartından
 /// paylaşır). İki tasarım:
@@ -1434,14 +1437,16 @@ Future<bool> openTeamResultPoster(
     add((p['url'] ?? '').toString());
   }
 
-  // Turnuvanın Takım Sonucu seçimi (açık tasarımlar, varsayılan).
-  final prefs = await PosterDesignPrefs.of(leagueId, PosterCategory.teamResult);
-  final shown = prefs.apply(TeamPosterDesign.values, (d) => d.name);
+  // Turnuvanın Takım Sonucu seçimi (açık tasarımlar, varsayılan; turnuva
+  // tasarımı seçiliyse o da).
+  final opts = await PosterChoices.load(leagueId, PosterCategory.teamResult, [
+    for (final d in TeamPosterDesign.values) d.name,
+  ], saved: TeamPosterDesign.band.name);
   if (!context.mounted) return false;
   onLoaded?.call();
-  final pick = ValueNotifier(
-    prefs.initial(shown, TeamPosterDesign.band, (d) => d.name),
-  );
+  final pick = ValueNotifier(opts.initial);
+  final tpl = opts.template;
+  final tplData = teamResultTemplateData(data);
   final slug = [
     shortTeamName(data.teamName),
     if (week != null) '${week}_hafta',
@@ -1457,13 +1462,30 @@ Future<bool> openTeamResultPoster(
         homeLogo,
         awayLogo,
       ].where((u) => u.isNotEmpty).toList(),
-      controls: shown.length < 2
+      controls: opts.keys.length < 2
           ? null
-          : TeamPosterDesignControls(pick: pick, designs: shown),
-      photoPoster: (photo, frame) => ValueListenableBuilder<TeamPosterDesign>(
+          : PosterDesignTabs<String>(
+              value: pick,
+              values: opts.keys,
+              label: (k) => opts.labelOf(
+                k,
+                (k) => TeamPosterDesign.values.byName(k).label,
+              ),
+            ),
+      photoPoster: (photo, frame) => ValueListenableBuilder<String>(
         valueListenable: pick,
-        builder: (_, d, _) =>
-            TeamResultPoster(data: data, design: d, photo: photo, frame: frame),
+        builder: (_, k, _) => k == PosterChoices.tplKey && tpl != null
+            ? TemplatePoster(
+                template: tpl,
+                layout: 'team_result',
+                data: tplData.withPicture(photo),
+              )
+            : TeamResultPoster(
+                data: data,
+                design: TeamPosterDesign.values.byName(k),
+                photo: photo,
+                frame: frame,
+              ),
       ),
       photoUrl: choices.isEmpty ? null : choices.first,
       photoChoices: choices,
@@ -1473,3 +1495,34 @@ Future<bool> openTeamResultPoster(
   }
   return true;
 }
+
+/// Takım sonucu afişinin turnuva tasarımı verisi: skor, sıra ve puan
+/// kutuları, maçın oyuncusu.
+TemplateData teamResultTemplateData(TeamResultPosterData d) => TemplateData(
+  leagueName: d.leagueName,
+  leagueLogo: d.leagueLogo,
+  title: 'MAÇ SONUCU',
+  subtitle: d.week == null ? '' : '${d.week}. HAFTA',
+  match: MatchCrossData(
+    leagueName: d.leagueName,
+    leagueLogo: d.leagueLogo,
+    subtitle: '',
+    dateText: d.motm.trim().isEmpty ? '' : 'MAÇIN OYUNCUSU: ${d.motm.trim()}',
+    pitchText: '',
+    home: PosterTeam(name: d.homeName, logo: d.homeLogo),
+    away: PosterTeam(name: d.awayName, logo: d.awayLogo),
+    time: '',
+    score: '${d.homeScore} - ${d.awayScore}',
+    homeScore: d.homeScore,
+    awayScore: d.awayScore,
+    week: d.week,
+  ),
+  stats: [
+    if (d.rank != null) ('${d.rank}.', 'Sıra'),
+    if (d.played > 0) ...[
+      ('${d.points}', 'Puan'),
+      ('${d.won}-${d.drawn}-${d.lost}', 'G-B-M'),
+      ('${d.goalDiff > 0 ? '+' : ''}${d.goalDiff}', 'Averaj'),
+    ],
+  ],
+);

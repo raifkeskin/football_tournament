@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/services/poster_consent.dart';
 import '../../core/utils/string_utils.dart';
 import '../../core/utils/team_name.dart';
 import '../../core/widgets/app_logo.dart';
@@ -14,11 +15,15 @@ import 'king_poster.dart' show KingPosterData, KingRow;
 import 'match_result_poster.dart' show PosterScorer;
 import 'poster_background.dart';
 import 'poster_design_prefs.dart';
+import 'poster_pitch_text.dart';
 import 'poster_share.dart';
 
 part 'fixture_poster_designs.dart';
 part 'match_photo_posters.dart';
+part 'template_more.dart';
 part 'template_posters.dart';
+part 'template_styled.dart';
+part 'template_styled_more.dart';
 
 /// Puan durumu afişinin tasarımı. [classic] bugünkü afiş
 /// ([StandingsPoster]); [cross] ve [pill] sponsorlu yeni tasarımlar.

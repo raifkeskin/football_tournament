@@ -127,19 +127,29 @@ class ProStandings {
   static bool visibleFor(AppSessionState s) =>
       s.isAdmin || AppSettings.proStandingsEnabled.value;
 
+  /// Menüdeki anahtar: yalnız admin (seçim herkese uygulanır).
+  static bool switchFor(AppSessionState s) => s.isAdmin;
+
+  /// Herkeste sunucu ayarı (pro_standings_enabled); yalnız admin menüden
+  /// değiştirir. Eski sürümün cihaz seçimi temizlenir.
   static Future<void> init() async {
+    void sync() => shown.value = AppSettings.proStandingsEnabled.value;
+    AppSettings.proStandingsEnabled.addListener(sync);
+    sync();
     try {
       final p = await SharedPreferences.getInstance();
-      shown.value = p.getBool(_kPref) ?? true;
+      await p.remove(_kPref);
     } catch (_) {}
   }
 
+  /// Yalnızca admin: tüm kullanıcılar için açar / kapatır.
   static Future<void> setShown(bool on) async {
     shown.value = on;
     try {
-      final p = await SharedPreferences.getInstance();
-      await p.setBool(_kPref, on);
-    } catch (_) {}
+      await AppSettings.setProShown(on);
+    } catch (_) {
+      shown.value = AppSettings.proStandingsEnabled.value;
+    }
   }
 
   /// Tüm liglerin tablosu tek istekte (~100 satır); [force] değilse
@@ -264,7 +274,8 @@ class ProStandingsScreen extends StatefulWidget {
       Navigator.of(context).push(
         MaterialPageRoute(
           settings: const RouteSettings(name: 'ProStandingsScreen'),
-          builder: (_) => StyleScope(child: ProStandingsScreen(leagueId: leagueId)),
+          builder: (_) =>
+              StyleScope(child: ProStandingsScreen(leagueId: leagueId)),
         ),
       );
 

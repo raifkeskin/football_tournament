@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-/// Afiş kategorileri (Yönetim Paneli › Afiş Arka Planı › Afiş Tasarımları).
+/// Afiş kategorileri (Yönetim Paneli › Afiş Yönetimi › Afiş Türleri).
 /// Turnuva her kategoride hangi tasarımların pencerede görüneceğini, hangisinin
 /// varsayılan olduğunu ve kategorinin turnuva tasarımını (şablon) seçer.
 enum PosterCategory {
@@ -11,7 +11,12 @@ enum PosterCategory {
   results('results', 'Haftanın Sonuçları'),
   standings('standings', 'Puan Durumu'),
   king('king', 'Krallık'),
-  teamResult('team_result', 'Takım Sonucu');
+  teamResult('team_result', 'Takım Sonucu'),
+  lineup('lineup', 'Kadro / Diziliş'),
+  motm('motm', 'Maçın Oyuncusu'),
+  playerSeason('player_season', 'Bireysel Sezon'),
+  suspended('suspended', 'Cezalılar'),
+  poll('poll', 'Anket');
 
   const PosterCategory(this.key, this.label);
 
@@ -27,8 +32,81 @@ enum PosterCategory {
     fixture || results => 'list',
     standings => 'standings',
     king => 'king',
-    teamResult => null,
+    teamResult => 'team_result',
+    lineup => 'lineup',
+    motm => 'motm',
+    playerSeason => 'player_season',
+    suspended => 'suspended',
+    poll => 'poll',
   };
+}
+
+/// Afiş ailesi: bütün afiş türlerinde aynı görünüm. Aile seçilince her
+/// türde ailenin tasarımı varsayılan olur (`def`); pencereler ve eski
+/// sürümler bu varsayılanı zaten okur. Ailesi olmayan türde seçim
+/// değişmez. Sunucu tasarımı olan aileler (Dalga, Forma, Bölme, Arena)
+/// `poster_templates` satırı varsa seçilebilir.
+enum PosterFamily {
+  classic('classic', 'Klasik'),
+  pill('pill', 'Hap'),
+  cross('cross', 'Çapraz'),
+  dalga('dalga', 'Dalga'),
+  forma('forma', 'Forma'),
+  bolme('bolme', 'Bölme'),
+  arena('arena', 'Arena');
+
+  const PosterFamily(this.key, this.label);
+
+  final String key;
+  final String label;
+
+  /// Sunucu tasarımı (`poster_templates.key`); kodla çizilen ailelerde null.
+  String? get templateKey => switch (this) {
+    dalga || forma || bolme || arena => key,
+    _ => null,
+  };
+
+  /// Kategorideki tasarım anahtarı; aile bu türü çizmiyorsa null.
+  /// Sunucu ailelerinde [hasLayout] tasarımın bu türün yerleşimini taşıyıp
+  /// taşımadığıdır.
+  String? designFor(PosterCategory c, {bool hasLayout = false}) {
+    if (templateKey != null) return hasLayout ? 'template' : null;
+    return switch (this) {
+      classic => switch (c) {
+        PosterCategory.matchDay ||
+        PosterCategory.matchResult ||
+        PosterCategory.fixture ||
+        PosterCategory.results ||
+        PosterCategory.standings ||
+        PosterCategory.motm ||
+        PosterCategory.playerSeason => 'classic',
+        _ => null,
+      },
+      pill => switch (c) {
+        PosterCategory.fixture ||
+        PosterCategory.results ||
+        PosterCategory.standings => 'pill',
+        _ => null,
+      },
+      cross => switch (c) {
+        PosterCategory.matchDay ||
+        PosterCategory.matchResult ||
+        PosterCategory.fixture ||
+        PosterCategory.results ||
+        PosterCategory.standings => 'cross',
+        _ => null,
+      },
+      _ => null,
+    };
+  }
+
+  static PosterFamily? of(Object? key) {
+    final k = (key ?? '').toString().trim();
+    for (final f in values) {
+      if (f.key == k) return f;
+    }
+    return null;
+  }
 }
 
 /// Bir kategorinin seçimi. [on] boşsa bütün tasarımlar görünür (bugünkü
@@ -121,11 +199,20 @@ class PosterDesignPrefs {
 
   static final Map<String, Map<String, PosterCategoryPrefs>> _cache = {};
 
+  /// Ailenin saklandığı anahtar (kategori değil; `_` ile başlayanlar
+  /// kategori olarak okunmaz).
+  static const familyKey = '_family';
+
   static Map<String, PosterCategoryPrefs> parseAll(Object? raw) => {
     if (raw is Map)
       for (final e in raw.entries)
-        '${e.key}': PosterCategoryPrefs.parse(e.value),
+        if (!'${e.key}'.startsWith('_'))
+          '${e.key}': PosterCategoryPrefs.parse(e.value),
   };
+
+  /// Turnuvanın seçtiği afiş ailesi (yoksa null).
+  static PosterFamily? familyOf(Object? raw) =>
+      raw is Map ? PosterFamily.of(raw[familyKey]) : null;
 
   /// Turnuvanın bütün kategorileri; okunamazsa son bilinen (yoksa boş).
   static Future<Map<String, PosterCategoryPrefs>> forLeague(
@@ -153,14 +240,16 @@ class PosterDesignPrefs {
     PosterCategory cat,
   ) async => (await forLeague(leagueId))[cat.key] ?? PosterCategoryPrefs.empty;
 
-  /// Bütün kategorileri kaydeder (boş kategoriler yazılmaz).
+  /// Bütün kategorileri ve aileyi kaydeder (boş kategoriler yazılmaz).
   static Future<void> save(
     String leagueId,
-    Map<String, PosterCategoryPrefs> all,
-  ) async {
-    final json = {
+    Map<String, PosterCategoryPrefs> all, {
+    PosterFamily? family,
+  }) async {
+    final json = <String, Object>{
       for (final e in all.entries)
         if (!e.value.isEmpty) e.key: e.value.toJson(),
+      familyKey: ?family?.key,
     };
     await Supabase.instance.client
         .from('leagues')

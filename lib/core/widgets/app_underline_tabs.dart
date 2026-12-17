@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../services/app_accent.dart';
+import '../services/app_style.dart';
 
 /// Sade sekme şeridi (futbol uygulaması düzeni): koyu nötr zeminde sekme
 /// adları, seçili sekme beyaz + turnuva renginde alt çizgi. Adlar her zaman
@@ -118,6 +119,8 @@ class _AppUnderlineTabsState extends State<AppUnderlineTabs> {
   Widget _tab(int i, double width, double height, Color line) {
     final sel = i == widget.selected;
     final lead = widget.leading;
+    // Keskin: seçili sekme turnuva renginde dolu eğik blok, yazı eğik.
+    final keskin = AppStyle.family.value == StyleFamily.keskin;
     return SizedBox(
       width: width,
       height: height,
@@ -128,6 +131,22 @@ class _AppUnderlineTabsState extends State<AppUnderlineTabs> {
           onTap: () => widget.onSelect(i),
           child: Stack(
             children: [
+              if (keskin)
+                Positioned(
+                  left: widget.tabPadding - 6,
+                  right: widget.tabPadding - 6,
+                  top: 9,
+                  bottom: 9,
+                  child: AnimatedOpacity(
+                    duration: const Duration(milliseconds: 180),
+                    opacity: sel ? 1 : 0,
+                    child: Transform(
+                      alignment: Alignment.center,
+                      transform: Matrix4.skewX(-0.24),
+                      child: ColoredBox(color: line),
+                    ),
+                  ),
+                ),
               Center(
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -144,33 +163,37 @@ class _AppUnderlineTabsState extends State<AppUnderlineTabs> {
                       style: TextStyle(
                         fontSize: widget.fontSize,
                         fontWeight: sel ? FontWeight.w700 : FontWeight.w500,
+                        fontStyle: keskin ? FontStyle.italic : null,
                         letterSpacing: .1,
                         color: sel
-                            ? Colors.white
+                            ? (keskin
+                                  ? AppAccent.onColorFor(line)
+                                  : Colors.white)
                             : AppUnderlineTabs._unselected,
                       ),
                     ),
                   ],
                 ),
               ),
-              Positioned(
-                left: widget.tabPadding,
-                right: widget.tabPadding,
-                bottom: 0,
-                height: widget.indicatorHeight,
-                child: AnimatedOpacity(
-                  duration: const Duration(milliseconds: 180),
-                  opacity: sel ? 1 : 0,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: line,
-                      borderRadius: BorderRadius.vertical(
-                        top: Radius.circular(widget.indicatorHeight),
+              if (!keskin)
+                Positioned(
+                  left: widget.tabPadding,
+                  right: widget.tabPadding,
+                  bottom: 0,
+                  height: widget.indicatorHeight,
+                  child: AnimatedOpacity(
+                    duration: const Duration(milliseconds: 180),
+                    opacity: sel ? 1 : 0,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: line,
+                        borderRadius: BorderRadius.vertical(
+                          top: Radius.circular(widget.indicatorHeight),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
             ],
           ),
         ),
@@ -190,7 +213,8 @@ class _AppUnderlineTabsState extends State<AppUnderlineTabs> {
       scaler.scale(widget.fontSize) * 1.35 + 18,
     );
     return Material(
-      color: AppUnderlineTabs.background,
+      // Klasik'te aynı renk; ailelerde ailenin koyu zemini.
+      color: AppStyle.c(0xFF0B1220),
       shape: const Border(bottom: BorderSide(color: Color(0x14FFFFFF))),
       child: LayoutBuilder(
         builder: (context, box) {

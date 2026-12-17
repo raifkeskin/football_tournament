@@ -1117,12 +1117,14 @@ class _HomeDashboardState extends State<HomeDashboard> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 'TeamSquadScreen'),
-        builder: (_) => StyleScope(child: TeamSquadScreen(
-          teamId: id,
-          tournamentId: seasonId,
-          teamName: name,
-          teamLogoUrl: logo,
-        )),
+        builder: (_) => StyleScope(
+          child: TeamSquadScreen(
+            teamId: id,
+            tournamentId: seasonId,
+            teamName: name,
+            teamLogoUrl: logo,
+          ),
+        ),
       ),
     );
   }
@@ -1132,11 +1134,13 @@ class _HomeDashboardState extends State<HomeDashboard> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 'MatchDetailsScreen'),
-        builder: (_) => StyleScope(child: MatchDetailsScreen(
-          match: m,
-          isAdmin: isAdmin,
-          initialTabIndex: tab,
-        )),
+        builder: (_) => StyleScope(
+          child: MatchDetailsScreen(
+            match: m,
+            isAdmin: isAdmin,
+            initialTabIndex: tab,
+          ),
+        ),
       ),
     );
   }
@@ -1372,7 +1376,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
     return Column(
       children: [
         SizedBox(height: top),
-        // Çok sezonlu turnuva: bandın hemen altında sezon + bölge şeridi.
+        // Çok bölgeli sezon: bandın hemen altında bölge şeridi (sezon
+        // seçimi bantta turnuva adının altında).
         _seasonStrip(data),
         // Bandın hemen altında dönen sponsor şeridi (sponsor yoksa boş).
         SponsorStrip(leagueId: widget.league.id),
@@ -1561,7 +1566,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     // şerit görünüyorsa grup seçimi de şeritte. Satırda başka bir şey
     // kalmazsa satır hiç çizilmez (Bu hafta sen bandın altından başlar).
     final stripGate = SeasonStrip.gateOn(session);
-    final stripShown = SeasonStrip.shows(session, widget.league.id);
+    final stripShown = SeasonStrip.shows(session, data?.groups.length ?? 0);
     final groupHere = multi && group != null && !stripShown;
     if (stripGate) {
       return ListenableBuilder(
@@ -1680,7 +1685,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
     // Sezon şeridi görünüyorsa bölge seçimi orada: burada tekrar edilmez.
     final multi = data != null && data.groups.length > 1;
     final groupHere =
-        multi && group != null && !SeasonStrip.shows(session, widget.league.id);
+        multi &&
+        group != null &&
+        !SeasonStrip.shows(session, data.groups.length);
     final sub = !loggedIn
         ? ''
         : [
@@ -1861,9 +1868,13 @@ class _HomeDashboardState extends State<HomeDashboard> {
         (a, b) =>
             d.groups[a]!.toLowerCase().compareTo(d.groups[b]!.toLowerCase()),
       );
+    final keskin = KeskinBox.on;
     return Builder(
       builder: (ctx) => Material(
-        color: Colors.white.withValues(alpha: 0.12),
+        // Keskin: seçici turnuva renginde eğik blok gibi dolu.
+        color: keskin
+            ? DashColors.accent()
+            : Colors.white.withValues(alpha: 0.12),
         borderRadius: AppStyle.r(16),
         child: InkWell(
           borderRadius: AppStyle.r(16),
@@ -1880,9 +1891,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
             final picked = await showMenu<String>(
               context: ctx,
               color: DashColors.surface,
-              shape: RoundedRectangleBorder(
-                borderRadius: AppStyle.r(14),
-              ),
+              shape: RoundedRectangleBorder(borderRadius: AppStyle.r(14)),
               position: RelativeRect.fromRect(
                 Rect.fromLTWH(at.dx, at.dy + 4, 0, 0),
                 Offset.zero & overlay.size,
@@ -1922,15 +1931,21 @@ class _HomeDashboardState extends State<HomeDashboard> {
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 140),
                   child: Text(
-                    d.groups[current] ?? '',
+                    keskin
+                        ? trUpper(d.groups[current] ?? '')
+                        : d.groups[current] ?? '',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: _barlow(size: 13, weight: FontWeight.w800),
+                    style: _barlow(
+                      size: 13,
+                      weight: FontWeight.w800,
+                      color: keskin ? AppStyle.t.onAccent : DashColors.text,
+                    ),
                   ),
                 ),
-                const Icon(
+                Icon(
                   Icons.keyboard_arrow_down_rounded,
-                  color: Colors.white,
+                  color: keskin ? AppStyle.t.onAccent : Colors.white,
                   size: 20,
                 ),
               ],
@@ -2459,7 +2474,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
       child: ClipRRect(
         borderRadius: AppStyle.r(14),
         child: ColoredBox(
-          color: DashColors.surface,
+          // Keskin: kutu yok, satırlar zeminde (başlığın altında vurgu çizgisi).
+          color: KeskinBox.on ? Colors.transparent : DashColors.surface,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -2475,7 +2491,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
                   Divider(
                     height: 1,
                     thickness: 1,
-                    color: Colors.white.withValues(alpha: 0.06),
+                    color: Colors.white.withValues(
+                      alpha: KeskinBox.on ? 0.09 : 0.06,
+                    ),
                   ),
                 body[i],
               ],
@@ -2854,11 +2872,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     if (onTap == null) return box;
     return Material(
       type: MaterialType.transparency,
-      child: InkWell(
-        borderRadius: AppStyle.r(14),
-        onTap: onTap,
-        child: box,
-      ),
+      child: InkWell(borderRadius: AppStyle.r(14), onTap: onTap, child: box),
     );
   }
 
@@ -2945,9 +2959,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                 style: FilledButton.styleFrom(
                   backgroundColor: DashColors.accent(),
                   foregroundColor: DashColors.onAccent(),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: AppStyle.r(12),
-                  ),
+                  shape: RoundedRectangleBorder(borderRadius: AppStyle.r(12)),
                 ),
                 onPressed: () => _pickFollowedTeam(d),
                 child: Text(
@@ -3560,10 +3572,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     height: 24,
     padding: const EdgeInsets.symmetric(horizontal: 9),
     alignment: Alignment.center,
-    decoration: BoxDecoration(
-      color: bg,
-      borderRadius: AppStyle.r(12),
-    ),
+    decoration: BoxDecoration(color: bg, borderRadius: AppStyle.r(12)),
     child: Text(
       text,
       style: _barlow(size: 11, weight: FontWeight.w800, color: Colors.white),
@@ -3709,6 +3718,12 @@ class _HomeDashboardState extends State<HomeDashboard> {
           : '–',
       style: finished
           ? _barlow(size: 11, weight: FontWeight.w800, color: DashColors.muted)
+          : KeskinBox.on
+          // Keskin: saat turnuva renginde, eğik ve büyük.
+          ? _condensed(
+              size: 18,
+              color: DashColors.accent(),
+            ).copyWith(fontStyle: FontStyle.italic, height: 1)
           : _condensed(size: 15),
     );
     Widget line(String? teamId, String score) {
@@ -3758,14 +3773,20 @@ class _HomeDashboardState extends State<HomeDashboard> {
       ],
     );
 
-    return Material(
-      color: DashColors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: AppStyle.r(14),
-        side: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
+    final keskin = KeskinBox.on;
+    Widget frame(Widget child) => keskin
+        ? KeskinBox(color: DashColors.surface, child: child)
+        : Material(
+            color: DashColors.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: AppStyle.r(14),
+              side: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: child,
+          );
+    return frame(
+      InkWell(
         onTap: () => _openMatch(m),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
@@ -3931,10 +3952,27 @@ class _HomeDashboardState extends State<HomeDashboard> {
         ),
       );
     } else if (finished) {
+      final score = '${m.homeScore} – ${m.awayScore}';
       center = Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text('${m.homeScore} – ${m.awayScore}', style: _condensed(size: 20)),
+          if (KeskinBox.on)
+            // Keskin: skor turnuva renginde dolu eğik blokta.
+            Padding(
+              padding: const EdgeInsets.only(bottom: 3),
+              child: KeskinBlock(
+                color: DashColors.accent(),
+                child: Text(
+                  score,
+                  style: _condensed(
+                    size: 21,
+                    color: AppStyle.t.onAccent,
+                  ).copyWith(fontStyle: FontStyle.italic),
+                ),
+              ),
+            )
+          else
+            Text(score, style: _condensed(size: 20)),
           Text(
             'BİTTİ',
             style: _barlow(
@@ -4151,6 +4189,10 @@ class _HomeDashboardState extends State<HomeDashboard> {
               child: Container(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 decoration: BoxDecoration(
+                  // Keskin: lider satırı hafif turnuva renginde.
+                  color: KeskinBox.on && i == 0
+                      ? DashColors.accent().withValues(alpha: 0.07)
+                      : null,
                   border: Border(
                     top: BorderSide(
                       color: Colors.white.withValues(alpha: 0.06),
@@ -4159,18 +4201,45 @@ class _HomeDashboardState extends State<HomeDashboard> {
                 ),
                 child: Row(
                   children: [
-                    SizedBox(
-                      width: 20,
-                      child: Text(
-                        '${i + 1}',
-                        style: _condensed(
-                          size: 15,
-                          color: i == 0
-                              ? DashColors.accent()
-                              : DashColors.muted,
+                    if (KeskinBox.on)
+                      // Keskin: sıra eğik blokta; lider turnuva renginde.
+                      SizedBox(
+                        width: 30,
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: KeskinBlock(
+                            color: i == 0
+                                ? DashColors.accent()
+                                : Colors.white.withValues(alpha: 0.08),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 1,
+                            ),
+                            child: Text(
+                              '${i + 1}',
+                              style: _condensed(
+                                size: 15,
+                                color: i == 0
+                                    ? AppStyle.t.onAccent
+                                    : DashColors.text,
+                              ).copyWith(fontStyle: FontStyle.italic),
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      SizedBox(
+                        width: 20,
+                        child: Text(
+                          '${i + 1}',
+                          style: _condensed(
+                            size: 15,
+                            color: i == 0
+                                ? DashColors.accent()
+                                : DashColors.muted,
+                          ),
                         ),
                       ),
-                    ),
                     TeamBadge(
                       name: rows[i].name,
                       logoUrl: rows[i].logo,
@@ -4205,7 +4274,17 @@ class _HomeDashboardState extends State<HomeDashboard> {
                       _barlow(size: 13, color: DashColors.muted),
                       w: 36,
                     ),
-                    cell('${rows[i].points}', _condensed(size: 16)),
+                    cell(
+                      '${rows[i].points}',
+                      KeskinBox.on
+                          ? _condensed(
+                              size: 18,
+                              color: i == 0
+                                  ? DashColors.accent()
+                                  : DashColors.text,
+                            ).copyWith(fontStyle: FontStyle.italic)
+                          : _condensed(size: 16),
+                    ),
                   ],
                 ),
               ),

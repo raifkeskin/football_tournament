@@ -9,7 +9,7 @@ import 'poster_share.dart';
 
 /// Krallık afişinin tasarımı (paylaşım penceresinde sekme).
 enum KingDesign {
-  /// Turnuvanın afiş tasarımı (Yönetim Paneli › Afiş Arka Planı); yalnız
+  /// Turnuvanın afiş tasarımı (Yönetim Paneli › Afiş Yönetimi); yalnız
   /// turnuvanın Krallık tasarımı varsa listede.
   template('Turnuva', 'turnuva'),
 

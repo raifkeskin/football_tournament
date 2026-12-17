@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../app_navigator.dart';
 import 'global_filter.dart';
 
 /// Turnuvada aynı anda birden çok aktif sezon (yaş kategorisi: "2026
@@ -174,66 +173,14 @@ class CategorySeason {
       subtitle.isNotEmpty ? subtitle : SeasonCategory.labelOf(name);
 }
 
-/// Bantta turnuva adının altındaki kategori satırı ("+47 ▾"); dokununca
-/// kategoriler açılır. Turnuvada tek aktif sezon varsa hiç çizilmez.
+/// Bantta turnuva adının altındaki sezon satırı ("+47"), yönetim
+/// ekranlarındaki bant alt başlığı stilinde; yalnız bilgi (2026-12-16):
+/// sezon, banda dokununca açılan turnuva listesinde ağaç dalı olarak
+/// seçilir. Tek aktif sezonda hiç çizilmez.
 class SeasonCategoryBandLine extends StatelessWidget {
   const SeasonCategoryBandLine({super.key, required this.leagueId});
 
   final String leagueId;
-
-  Future<void> _pick(
-    BuildContext context,
-    List<CategorySeason> list,
-    String sel,
-  ) async {
-    // Bant gezginin (Navigator) üstünde çizilir: menü uygulamanın gezgini
-    // üzerinden açılır, konum gezginin katmanına göre hesaplanır.
-    final nav = appNavigatorKey.currentState;
-    final box = context.findRenderObject() as RenderBox?;
-    final overlay = nav?.overlay;
-    final overlayBox = overlay?.context.findRenderObject() as RenderBox?;
-    if (nav == null || overlay == null || box == null || overlayBox == null) {
-      return;
-    }
-    final at =
-        box.localToGlobal(Offset(0, box.size.height)) -
-        overlayBox.localToGlobal(Offset.zero);
-    final picked = await showMenu<String>(
-      context: overlay.context,
-      color: const Color(0xFF1E293B),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-      position: RelativeRect.fromRect(
-        Rect.fromLTWH(at.dx, at.dy + 4, box.size.width, 0),
-        Offset.zero & overlayBox.size,
-      ),
-      items: [
-        for (final s in list)
-          PopupMenuItem<String>(
-            value: s.id,
-            child: Row(
-              children: [
-                Icon(
-                  s.id == sel
-                      ? Icons.radio_button_checked_rounded
-                      : Icons.radio_button_off_rounded,
-                  size: 18,
-                  color: s.id == sel ? Colors.white : Colors.white38,
-                ),
-                const SizedBox(width: 10),
-                Text(
-                  s.label,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-          ),
-      ],
-    );
-    if (picked != null) await SeasonCategory.choose(leagueId, picked);
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -242,34 +189,18 @@ class SeasonCategoryBandLine extends StatelessWidget {
     final sel =
         SeasonCategory.of(leagueId, list.map((s) => s.id)) ?? list.first.id;
     final cur = list.firstWhere((s) => s.id == sel, orElse: () => list.first);
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => _pick(context, list, sel),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(
-              child: Text(
-                cur.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
-                  height: 1.1,
-                  decoration: TextDecoration.none,
-                ),
-              ),
-            ),
-            const Icon(
-              Icons.expand_more_rounded,
-              size: 16,
-              color: Colors.white,
-            ),
-          ],
+    return Padding(
+      padding: const EdgeInsets.only(top: 2),
+      child: Text(
+        cur.label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          color: Colors.white70,
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          height: 1.1,
+          decoration: TextDecoration.none,
         ),
       ),
     );

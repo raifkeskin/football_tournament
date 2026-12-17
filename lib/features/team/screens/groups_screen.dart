@@ -250,6 +250,8 @@ Future<void> shareGroupStandings(
         fileName: fileName,
         leagueId: leagueId,
         kind: PosterKind.standings,
+        backgroundWatch: pick,
+        backgroundActive: () => pick.value.design == StandingsDesign.classic,
         formats: const [PosterFormat.story, PosterFormat.post],
         rememberFormat: false,
         imageUrls: [
@@ -607,7 +609,15 @@ class _GroupStandingsTableState extends State<_GroupStandingsTable> {
                   children: [
                     // Sütun başlıkları
                     Container(
-                      color: Colors.white.withValues(alpha: 0.04),
+                      // Keskin: başlık satırının altında vurgu çizgisi.
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.04),
+                        border: KeskinBox.on
+                            ? Border(
+                                bottom: BorderSide(color: _kAccent, width: 2),
+                              )
+                            : null,
+                      ),
                       padding: EdgeInsets.fromLTRB(
                         3 + (hasBands ? _kZoneBand : 0),
                         7,
@@ -1093,6 +1103,8 @@ class _StandingsRow extends StatelessWidget {
     }
 
     final isLeader = index == 0 && entry.played > 0;
+    // Keskin: sıra eğik blokta, form kareleri, puan eğik dar yazı.
+    final keskin = KeskinBox.on;
 
     final z = zone;
 
@@ -1127,32 +1139,37 @@ class _StandingsRow extends StatelessWidget {
               SizedBox(
                 width: c.rank,
                 child: Center(
-                  child: Container(
-                    width: 22,
-                    height: 22,
+                  child: Transform(
                     alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: z == null
-                          ? AppStyle.c(0xFF334155)
-                          : z.filled
-                          ? z.color
-                          : z.color.withValues(alpha: 0.18),
-                      border: z != null && !z.filled
-                          ? Border.all(color: z.color, width: 1.5)
-                          : null,
-                    ),
-                    child: Text(
-                      '${index + 1}',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
+                    transform: Matrix4.skewX(keskin ? -0.24 : 0),
+                    child: Container(
+                      width: keskin ? 24 : 22,
+                      height: 22,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        shape: keskin ? BoxShape.rectangle : BoxShape.circle,
                         color: z == null
-                            ? teamText
+                            ? AppStyle.c(0xFF334155)
                             : z.filled
-                            ? const Color(0xFF052E20)
-                            : z.color,
-                        fontSize: 11.5,
-                        fontFeatures: _tabular,
+                            ? z.color
+                            : z.color.withValues(alpha: 0.18),
+                        border: z != null && !z.filled
+                            ? Border.all(color: z.color, width: 1.5)
+                            : null,
+                      ),
+                      child: Text(
+                        '${index + 1}',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontStyle: keskin ? FontStyle.italic : null,
+                          color: z == null
+                              ? teamText
+                              : z.filled
+                              ? const Color(0xFF052E20)
+                              : z.color,
+                          fontSize: 11.5,
+                          fontFeatures: _tabular,
+                        ),
                       ),
                     ),
                   ),
@@ -1217,7 +1234,9 @@ class _StandingsRow extends StatelessWidget {
                               height: 7,
                               margin: const EdgeInsets.only(right: 3),
                               decoration: BoxDecoration(
-                                shape: BoxShape.circle,
+                                shape: keskin
+                                    ? BoxShape.rectangle
+                                    : BoxShape.circle,
                                 color: r == 'G'
                                     ? _kAccent
                                     : r == 'B'
@@ -1247,12 +1266,22 @@ class _StandingsRow extends StatelessWidget {
                 child: Text(
                   '${entry.points}',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    color: _kAccent,
-                    fontSize: 15,
-                    fontFeatures: _tabular,
-                  ),
+                  style: keskin
+                      ? TextStyle(
+                          fontFamily: 'BarlowCondensed',
+                          fontStyle: FontStyle.italic,
+                          fontWeight: FontWeight.w900,
+                          color: _kAccent,
+                          fontSize: 19,
+                          height: 1,
+                          fontFeatures: _tabular,
+                        )
+                      : TextStyle(
+                          fontWeight: FontWeight.w800,
+                          color: _kAccent,
+                          fontSize: 15,
+                          fontFeatures: _tabular,
+                        ),
                 ),
               ),
             ],
