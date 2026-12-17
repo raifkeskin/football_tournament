@@ -3427,7 +3427,6 @@ class _SpeedDialFabState extends State<_SpeedDialFab> {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final actions = widget.actions;
 
     return Stack(
@@ -3447,58 +3446,102 @@ class _SpeedDialFabState extends State<_SpeedDialFab> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              ...List.generate(actions.length, (i) {
-                final a = actions[i];
-                return AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 160),
-                  switchInCurve: Curves.easeOut,
-                  switchOutCurve: Curves.easeIn,
-                  child: !_open
-                      ? const SizedBox.shrink()
-                      : Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 8,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: cs.surface.withValues(alpha: 0.95),
-                                  borderRadius: AppStyle.r(12),
-                                  border: Border.all(color: cs.outlineVariant),
-                                ),
-                                child: Text(
-                                  a.label,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 12,
+              // Takım ekranındaki "İşlemler" listesi gibi: ikon ve yazı tek
+              // satır, satırın tamamı dokunulabilir.
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 160),
+                switchInCurve: Curves.easeOut,
+                switchOutCurve: Curves.easeIn,
+                transitionBuilder: (c, a) => FadeTransition(
+                  opacity: a,
+                  child: ScaleTransition(
+                    scale: Tween(begin: 0.92, end: 1.0).animate(a),
+                    alignment: Alignment.bottomRight,
+                    child: c,
+                  ),
+                ),
+                child: !_open
+                    ? const SizedBox.shrink()
+                    : Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Material(
+                          color: AppStyle.c(0xFF1E293B),
+                          elevation: 10,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: AppStyle.r(14),
+                            side: BorderSide(
+                              color: Colors.white.withValues(alpha: 0.10),
+                            ),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              minWidth: 220,
+                              maxWidth: 280,
+                            ),
+                            child: IntrinsicWidth(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  const Padding(
+                                    padding: EdgeInsets.fromLTRB(16, 10, 16, 4),
+                                    child: Text(
+                                      'İŞLEMLER',
+                                      style: TextStyle(
+                                        color: Color(0xFF94A3B8),
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: 1,
+                                      ),
+                                    ),
                                   ),
-                                ),
+                                  for (final a in actions)
+                                    InkWell(
+                                      onTap: () {
+                                        _close();
+                                        a.onTap();
+                                      },
+                                      child: SizedBox(
+                                        height: 48,
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 16,
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              Icon(
+                                                a.icon,
+                                                size: 20,
+                                                color: kAdminAccent,
+                                              ),
+                                              const SizedBox(width: 12),
+                                              Flexible(
+                                                child: Text(
+                                                  a.label,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 15,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  const SizedBox(height: 6),
+                                ],
                               ),
-                              const SizedBox(width: 10),
-                              SizedBox(
-                                width: 36,
-                                height: 36,
-                                child: FittedBox(
-                                  child: FloatingActionButton(
-                                    heroTag: 'speed_${a.label}_$i',
-                                    mini: true,
-                                    onPressed: () {
-                                      _close();
-                                      a.onTap();
-                                    },
-                                    child: Icon(a.icon),
-                                  ),
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
                         ),
-                );
-              }),
+                      ),
+              ),
               SizedBox(
                 width: 46,
                 height: 46,

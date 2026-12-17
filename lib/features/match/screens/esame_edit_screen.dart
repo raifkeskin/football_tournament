@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/services/service_locator.dart';
 import '../../../core/utils/team_colors.dart';
 import '../../../core/services/app_session.dart';
+import '../../../core/services/view_as.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/app_name_band.dart';
@@ -23,6 +24,7 @@ import '../models/match.dart';
 import '../utils/season_match_settings.dart';
 import '../widgets/esame_scan.dart';
 import '../services/provisional_players.dart';
+import '../services/supabase/supabase_match_service.dart';
 import 'provisional_players_screen.dart' show ProvisionalTag;
 import '../../../core/utils/string_utils.dart';
 import 'package:football_tournament/core/utils/db_error_text.dart';
@@ -148,6 +150,9 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
   void initState() {
     super.initState();
     _loadData();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _joinPresence();
+    });
     Supabase.instance.client
         .from('teams')
         .select('first_color, second_color')
@@ -188,12 +193,158 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
   @override
   void dispose() {
     LeagueSwitchScope.setBandHidden(_bandRoute, false);
+    final ch = _presence;
+    if (ch != null) Supabase.instance.client.removeChannel(ch);
+    // Kaydetmeden çıkılsa da maç detayı esameyi sunucudan yeniden okur
+    // (bu sırada başka biri kaydetmiş olabilir).
+    SupabaseMatchService.notifyLocalChange(widget.match.id);
     _justAddedTimer?.cancel();
     for (final c in _jersey.values) {
       c.dispose();
     }
     super.dispose();
   }
+
+  // ---------------------------------------------------------------------------
+  // Aynı anda tek kişi: esame ekranını ilk açan düzenler; sonra gelen
+  // "şu an X var" bilgisini görür, kaydedemez. Düzenleyen çıkınca ekran
+  // güncel esameyle kendiliğinden açılır. Canlı bağlantı kurulamazsa
+  // engel yok (eskisi gibi).
+  // ---------------------------------------------------------------------------
+
+  RealtimeChannel? _presence;
+  final String _presenceKey =
+      '${Me.id ?? 'x'}-${DateTime.now().microsecondsSinceEpoch}-'
+      '${math.Random().nextInt(1 << 30)}';
+  final int _joinedAt = DateTime.now().millisecondsSinceEpoch;
+  bool _editing = false;
+
+  /// Ekranda düzenleyen başka kişi (varsa adı).
+  String? _blockedBy;
+
+  void _joinPresence() {
+    if (ViewAs.isOn) return;
+    final name = (AppSession.of(context).value.displayName ?? '').trim();
+    final payload = <String, dynamic>{
+      'k': _presenceKey,
+      'at': _joinedAt,
+      'name': name.isEmpty ? 'Başka bir yetkili' : name,
+    };
+    try {
+      final ch = Supabase.instance.client.channel(
+        'esame-edit-${widget.match.id}-${widget.teamId}',
+      );
+      ch
+          .onPresenceSync((_) => _onPresence(ch, payload))
+          .subscribe((status, _) async {
+            if (status == RealtimeSubscribeStatus.subscribed) {
+              await ch.track({...payload, 'editing': _editing});
+            }
+          });
+      _presence = ch;
+    } catch (_) {}
+  }
+
+  /// (at, k) sırası: önce açan önde.
+  static bool _before(Map a, Map b) {
+    final x = (a['at'] as num?) ?? 0, y = (b['at'] as num?) ?? 0;
+    if (x != y) return x < y;
+    return '${a['k']}'.compareTo('${b['k']}') < 0;
+  }
+
+  void _onPresence(RealtimeChannel ch, Map<String, dynamic> me) {
+    final others = <Map>[];
+    for (final s in ch.presenceState()) {
+      for (final p in s.presences) {
+        final m = p.payload;
+        if (m['k'] != null && m['k'] != _presenceKey) others.add(m);
+      }
+    }
+    final mine = {...me, 'editing': _editing};
+    Map? winner;
+    final editors = others.where((o) => o['editing'] == true).toList();
+    if (_editing) {
+      // İki kişi aynı anda düzenleyici olduysa önce açan kalır.
+      for (final o in editors) {
+        if (_before(o, mine) && (winner == null || _before(o, winner))) {
+          winner = o;
+        }
+      }
+      if (winner != null) _editing = false;
+    } else if (editors.isNotEmpty) {
+      winner = editors.reduce((a, b) => _before(a, b) ? a : b);
+    } else {
+      // Düzenleyen yok: ekranı ilk açan düzenler.
+      for (final o in others) {
+        if (_before(o, mine) && (winner == null || _before(o, winner))) {
+          winner = o;
+        }
+      }
+      if (winner == null) {
+        _editing = true;
+        ch.track({...me, 'editing': true}).catchError((_) => ChannelResponse.ok);
+      }
+    }
+    final blockedBy = winner == null ? null : '${winner['name'] ?? ''}';
+    if (!mounted || blockedBy == _blockedBy) return;
+    final wasBlocked = _blockedBy != null;
+    setState(() => _blockedBy = blockedBy);
+    if (wasBlocked && blockedBy == null) {
+      // Diğer kişi çıktı: o arada kaydetmiş olabilir, güncel esame yüklenir.
+      _reload();
+      _toast('Esame düzenlemeye açıldı; güncel kayıt yüklendi.');
+    }
+  }
+
+  Widget _blockedView() => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(28),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.lock_person_rounded, size: 52, color: kAdminAccent),
+          const SizedBox(height: 16),
+          Text(
+            'Esame ekranında şu an\n$_blockedBy var.',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              height: 1.35,
+            ),
+          ),
+          const SizedBox(height: 12),
+          const Text(
+            'Aynı anda yalnız bir kişi esame girebilir. O çıkınca bu ekran '
+            'güncel esameyle kendiliğinden açılır. Kaydedilen esameyi maç '
+            'detayında görebilirsiniz.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: _mid, fontSize: 13.5, height: 1.45),
+          ),
+          const SizedBox(height: 22),
+          SizedBox(
+            width: 200,
+            height: 46,
+            child: OutlinedButton(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: Colors.white,
+                side: const BorderSide(color: Colors.white24),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              onPressed: () => Navigator.pop(context),
+              child: const Text(
+                'Geri Dön',
+                style: TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
 
   static String _sigOf(Iterable<(String, bool, String?, bool)> rows) {
     final parts = [
@@ -817,6 +968,10 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
   /// Esameyi kaydeder; [close] ise ekranı kapatır. Başarılıysa true.
   Future<bool> _save({bool close = true}) async {
     FocusScope.of(context).unfocus();
+    if (_blockedBy != null) {
+      _toast('Esame ekranında şu an $_blockedBy var; kayıt yapılamaz.');
+      return false;
+    }
     final issues = _quotaIssues;
     if (issues.isNotEmpty) {
       await _showQuotaDialog(issues);
@@ -1230,7 +1385,7 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
   Widget build(BuildContext context) {
     final keyboard = MediaQuery.of(context).viewInsets.bottom;
     return PopScope(
-      canPop: !_dirty || _isSaving,
+      canPop: !_dirty || _isSaving || _blockedBy != null,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _confirmLeave();
       },
@@ -1262,7 +1417,22 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
             ],
           ),
           actions: [
-            if (_aiEsame && !_isLoading && _players.isNotEmpty)
+            if (_blockedBy == null && !_isLoading && _players.isNotEmpty)
+              IconButton(
+                tooltip: _fullList ? 'Normal Görünüm' : 'Tam Ekran',
+                onPressed: () => _setFullList(!_fullList),
+                icon: Icon(
+                  _fullList
+                      ? Icons.fullscreen_exit_rounded
+                      : Icons.fullscreen_rounded,
+                  color: Colors.white,
+                ),
+              ),
+            if (_blockedBy == null &&
+                !_fullList &&
+                _aiEsame &&
+                !_isLoading &&
+                _players.isNotEmpty)
               TextButton.icon(
                 style: TextButton.styleFrom(foregroundColor: _green),
                 onPressed: _isSaving ? null : _readFromPaper,
@@ -1278,7 +1448,9 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
         body: Stack(
           children: [
             Positioned.fill(
-              child: _isLoading
+              child: _blockedBy != null
+                  ? _blockedView()
+                  : _isLoading
                   ? const Center(child: CircularProgressIndicator())
                   : _players.isEmpty
                   ? const Center(
@@ -1296,8 +1468,10 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
                         constraints: const BoxConstraints(maxWidth: 600),
                         child: Column(
                           children: [
-                            _topLine(),
-                            _boxesOpen ? _boxes() : _boxSummary(),
+                            if (!_fullList) ...[
+                              _topLine(),
+                              _boxesOpen ? _boxes() : _boxSummary(),
+                            ],
                             _tabs(),
                             Expanded(child: _squadList(keyboard)),
                             if (keyboard == 0) _footer(),
@@ -1333,7 +1507,27 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
     try {
       final prefs = await SharedPreferences.getInstance();
       final open = prefs.getBool(_boxesOpenKey) ?? true;
-      if (mounted && open != _boxesOpen) setState(() => _boxesOpen = open);
+      final full = prefs.getBool(_fullListKey) ?? false;
+      if (mounted && (open != _boxesOpen || full != _fullList)) {
+        setState(() {
+          _boxesOpen = open;
+          _fullList = full;
+        });
+      }
+    } catch (_) {}
+  }
+
+  static const _fullListKey = 'esame_full_list';
+
+  /// Tam ekran liste: üstteki sayaç ve İlk 11 / Yedekler kutuları gizlenir,
+  /// kadro listesi bütün ekranı kullanır (seçim bu cihazda hatırlanır).
+  bool _fullList = false;
+
+  Future<void> _setFullList(bool full) async {
+    setState(() => _fullList = full);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_fullListKey, full);
     } catch (_) {}
   }
 
