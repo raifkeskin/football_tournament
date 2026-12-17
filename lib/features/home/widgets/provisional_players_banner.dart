@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/services/app_session.dart';
+import '../../../core/widgets/match_pick_sheet.dart';
 import '../../match/screens/provisional_players_screen.dart';
 import '../../match/services/provisional_players.dart';
 
@@ -12,6 +13,7 @@ class ProvisionalPlayersBanner extends StatefulWidget {
     required this.leagueId,
     this.regionId,
     this.onCount,
+    this.compact = false,
   });
 
   final String leagueId;
@@ -21,6 +23,9 @@ class ProvisionalPlayersBanner extends StatefulWidget {
 
   /// Görünen kayıt sayısı değişince (gizliyse 0); panel uyarı sekmesi.
   final ValueChanged<int>? onCount;
+
+  /// Yönetim Paneli › Bekleyen Onaylar içinde tek satır olarak çizilir.
+  final bool compact;
 
   @override
   State<ProvisionalPlayersBanner> createState() =>
@@ -91,7 +96,11 @@ class _ProvisionalPlayersBannerState extends State<ProvisionalPlayersBanner> {
   }
 
   Future<void> _open() async {
-    await ProvisionalPlayersScreen.open(context, leagueId: widget.leagueId);
+    await ProvisionalPlayersScreen.open(
+      context,
+      leagueId: widget.leagueId,
+      regionId: widget.regionId,
+    );
     await _load();
   }
 
@@ -106,6 +115,15 @@ class _ProvisionalPlayersBannerState extends State<ProvisionalPlayersBanner> {
       }
     }
     if (shown == 0) return const SizedBox.shrink();
+    if (widget.compact) {
+      return PanelAlertRow(
+        icon: Icons.person_add_alt_1_rounded,
+        color: const Color(0xFFF43F5E),
+        title: 'Geçici Oyuncu Kayıt',
+        count: shown,
+        onTap: _open,
+      );
+    }
     final first = _items.first;
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),

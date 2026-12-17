@@ -19,17 +19,24 @@ const _muted = Color(0xFF94A3B8);
 /// eklenen kişiler. Her biri için: Kimlik Okut (kalıcı kayıt + eşleme),
 /// Mevcut Kişiyle Eşle, Bilgileri Tamamla, Sil (olayı yoksa).
 class ProvisionalPlayersScreen extends StatefulWidget {
-  const ProvisionalPlayersScreen({super.key, this.leagueId});
+  const ProvisionalPlayersScreen({super.key, this.leagueId, this.regionId});
 
   final String? leagueId;
 
-  static Future<void> open(BuildContext context, {String? leagueId}) =>
-      Navigator.of(context).push(
-        MaterialPageRoute(
-          settings: const RouteSettings(name: 'ProvisionalPlayersScreen'),
-          builder: (_) => ProvisionalPlayersScreen(leagueId: leagueId),
-        ),
-      );
+  /// Seçili bölge (Yönetim Paneli); null: tüm bölgeler.
+  final String? regionId;
+
+  static Future<void> open(
+    BuildContext context, {
+    String? leagueId,
+    String? regionId,
+  }) => Navigator.of(context).push(
+    MaterialPageRoute(
+      settings: const RouteSettings(name: 'ProvisionalPlayersScreen'),
+      builder: (_) =>
+          ProvisionalPlayersScreen(leagueId: leagueId, regionId: regionId),
+    ),
+  );
 
   @override
   State<ProvisionalPlayersScreen> createState() =>
@@ -49,7 +56,14 @@ class _ProvisionalPlayersScreenState extends State<ProvisionalPlayersScreen> {
 
   Future<void> _load() async {
     try {
-      final rows = await ProvisionalPlayers.list(widget.leagueId);
+      final region = widget.regionId;
+      final rows = [
+        for (final r in await ProvisionalPlayers.list(widget.leagueId))
+          if (region == null ||
+              r['region_id'] == null ||
+              r['region_id'].toString() == region)
+            r,
+      ];
       if (mounted) {
         setState(() {
           _rows = rows;
@@ -67,9 +81,7 @@ class _ProvisionalPlayersScreenState extends State<ProvisionalPlayersScreen> {
     try {
       await job();
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(done)));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(done)));
       await _load();
     } catch (e) {
       if (!mounted) return;
@@ -270,7 +282,8 @@ class _ProvisionalPlayersScreenState extends State<ProvisionalPlayersScreen> {
     final read = (r['read_name'] ?? '').toString();
     final sub = [
       '${r['team_name'] ?? ''}',
-      if (match.isNotEmpty) '$match ${_date(r['match_date']?.toString())}'.trim(),
+      if (match.isNotEmpty)
+        '$match ${_date(r['match_date']?.toString())}'.trim(),
     ].join(' · ');
     return InkWell(
       onTap: _busy ? null : () => _actions(r),
@@ -335,7 +348,10 @@ class _ProvisionalPlayersScreenState extends State<ProvisionalPlayersScreen> {
                     ].join(' · '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white38, fontSize: 11.5),
+                    style: const TextStyle(
+                      color: Colors.white38,
+                      fontSize: 11.5,
+                    ),
                   ),
                 ],
               ),
@@ -560,7 +576,9 @@ class _CompleteDialogState extends State<_CompleteDialog> {
     super.initState();
     final full = '${widget.row['name'] ?? ''}'.trim().split(RegExp(r'\s+'));
     _name = TextEditingController(
-      text: full.length > 1 ? full.sublist(0, full.length - 1).join(' ') : full.join(),
+      text: full.length > 1
+          ? full.sublist(0, full.length - 1).join(' ')
+          : full.join(),
     );
     _surname = TextEditingController(text: full.length > 1 ? full.last : '');
   }
@@ -688,7 +706,11 @@ class _CompleteDialogState extends State<_CompleteDialog> {
                     ),
                     child: Row(
                       children: [
-                        const Icon(Icons.cake_outlined, color: _muted, size: 20),
+                        const Icon(
+                          Icons.cake_outlined,
+                          color: _muted,
+                          size: 20,
+                        ),
                         const SizedBox(width: 10),
                         Text(
                           b == null
