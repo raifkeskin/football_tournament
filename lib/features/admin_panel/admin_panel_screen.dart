@@ -984,6 +984,31 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     }
   }
 
+  /// Maçın onay bekleyen sonuç haberi: haber detayı (onayla / düzenle).
+  Future<void> _openResultNews(String matchId) async {
+    try {
+      final row = await _sb
+          .from('news')
+          .select('id')
+          .eq('match_id', matchId)
+          .eq('auto_kind', 'match_result')
+          .limit(1)
+          .maybeSingle();
+      final id = row?['id']?.toString();
+      if (id == null) return;
+      final item = await ServiceLocator.leagueService.getNewsById(id);
+      if (item == null || !mounted) return;
+      await openNewsDetail(context, item);
+      if (mounted) _loadMatches();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Haber açılamadı.')));
+      }
+    }
+  }
+
   Future<void> _openMatch(String id, {int tab = 0}) async {
     final m = await _model(id);
     if (m == null || !mounted) return;
@@ -3226,7 +3251,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
               ? 'Maç sonucu haberi onay bekliyor'
               : 'Maç sonucu haberi yok',
           trailing: news == 'pending'
-              ? _link('Gör', () => _openMatch(id))
+              ? _link('Gör', () => _openResultNews(id))
               : null,
         ),
         if (motmTracked)
