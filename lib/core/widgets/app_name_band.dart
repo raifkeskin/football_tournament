@@ -1516,6 +1516,9 @@ class _LeagueChoiceScreenState extends State<LeagueChoiceScreen> {
   /// false Tümü (bölümlü), true Popüler (son 7 gün aktif kullanıcıya göre).
   bool _popular = false;
 
+  /// Sezonları açık turnuvalar (çok sezonluda dokununca açılır/kapanır).
+  final _open = <String>{};
+
   @override
   void initState() {
     super.initState();
@@ -1656,14 +1659,23 @@ class _LeagueChoiceScreenState extends State<LeagueChoiceScreen> {
                           // Kendi turnuvasında yıldız yok (zaten üstte).
                           showStar: l.rank > 2,
                           subtitle: sub(l),
+                          expanded: l.seasonCount > 1
+                              ? _open.contains(l.id)
+                              : null,
                           onTap: () async {
+                            if (l.seasonCount > 1) {
+                              setState(() {
+                                if (!_open.remove(l.id)) _open.add(l.id);
+                              });
+                              return;
+                            }
                             if (await _confirmLeague(context, l) &&
                                 context.mounted) {
                               Navigator.of(context).pop(l.id);
                             }
                           },
                         ),
-                        if (l.seasonCount > 1)
+                        if (l.seasonCount > 1 && _open.contains(l.id))
                           _SeasonBranches(
                             league: l,
                             current: l.id == current,
@@ -1732,9 +1744,13 @@ class _LeagueRow extends StatelessWidget {
     required this.onTap,
     this.showStar = true,
     this.subtitle,
+    this.expanded,
   });
 
   final bool showStar;
+
+  /// Çok sezonluda sezon dalı açık mı (null: ok gösterilmez).
+  final bool? expanded;
 
   /// Adın altında küçük bilgi (takım / "N kategori").
   final String? subtitle;
@@ -1818,6 +1834,16 @@ class _LeagueRow extends StatelessWidget {
               ),
             ),
             if (selected) Icon(Icons.check_rounded, color: accent, size: 20),
+            if (expanded != null)
+              AnimatedRotation(
+                turns: expanded! ? 0.5 : 0,
+                duration: const Duration(milliseconds: 180),
+                child: const Icon(
+                  Icons.expand_more_rounded,
+                  color: Color(0xFF94A3B8),
+                  size: 22,
+                ),
+              ),
             if (showStar)
               FollowStar(
                 kind: FollowKind.league,
