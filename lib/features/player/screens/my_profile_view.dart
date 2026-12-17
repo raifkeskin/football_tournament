@@ -1057,15 +1057,31 @@ class _MyProfileViewState extends State<MyProfileView> {
                       fontWeight: FontWeight.w700,
                     ),
                   ),
-                  Text(
-                    t.leagueName.isEmpty ? t.seasonName : t.leagueName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: kAdminMuted,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  // Turnuva: logosu ve adı.
+                  Row(
+                    children: [
+                      if ((t.leagueLogoUrl ?? '').trim().isNotEmpty) ...[
+                        WebSafeImage(
+                          url: t.leagueLogoUrl!.trim(),
+                          width: 16,
+                          height: 16,
+                          fit: BoxFit.contain,
+                        ),
+                        const SizedBox(width: 5),
+                      ],
+                      Expanded(
+                        child: Text(
+                          t.leagueName.isEmpty ? t.seasonName : t.leagueName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: kAdminMuted,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),

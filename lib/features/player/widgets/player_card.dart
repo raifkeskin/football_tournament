@@ -980,13 +980,9 @@ class _PlayerCardState extends State<PlayerCard> {
       byMatch[matchId!] = (byMatch[matchId] ?? const _StatTotals()) + t;
     }
 
-    // Oynanan maç: esamede olduğu ya da olayı olan bitmiş maçlar (tekil).
-    final played = {
-      ...rosterMatchIds,
-      for (final e in events)
-        if ((e['player_id'] ?? '').toString() == pid)
-          (e['match_id'] ?? '').toString(),
-    }.where(finished.contains).toSet();
+    // Maç: maç kadrosunda (esamede) olduğu bitmiş maçlar (tekil). Olayı
+    // olup esamede olmayan maç sayılmaz (gol/kart yine sayılır).
+    final played = rosterMatchIds.where(finished.contains).toSet();
     for (final mid in played) {
       add(mid, const _StatTotals(matches: 1));
     }
