@@ -24,6 +24,7 @@ import '../../../core/widgets/web_safe_image.dart';
 import '../../tournament/models/league_extras.dart';
 import '../news_article.dart';
 import '../widgets/interview_phase_badge.dart';
+import '../widgets/interview_visual.dart';
 import '../widgets/news_talk_widgets.dart';
 import '../widgets/sponsored_news.dart';
 import '../widgets/transfer_news.dart';
@@ -214,6 +215,10 @@ class NewsVisual extends StatelessWidget {
     // fotoğrafı görür).
     if (item.isTransfer) {
       return TransferNewsVisual(item: item, compact: compact);
+    }
+    // Röportaj: konuşan 1–2 kişinin dekupesi ya da takım logoları + mikrofon.
+    if (InterviewNewsVisual.handles(item) && item.imageUrls.isEmpty) {
+      return InterviewNewsVisual(item: item, compact: compact);
     }
     if (item.imageUrls.isNotEmpty) {
       // Enler / seçim kartları 4:5: geniş kapakta kırpılmasın, ortada tam
