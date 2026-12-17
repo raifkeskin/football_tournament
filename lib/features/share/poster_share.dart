@@ -1380,6 +1380,8 @@ class PosterDesignTabs<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Tek tasarım (turnuvanın afiş ailesi): sekmeler gösterilmez.
+    if (values.length < 2) return const SizedBox.shrink();
     return ValueListenableBuilder<T>(
       valueListenable: value,
       builder: (context, current, _) => Padding(
