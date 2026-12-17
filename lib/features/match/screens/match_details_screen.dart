@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../../basketball/basketball_redirect.dart';
 import '../../basketball/screens/basket_match_screen.dart';
 import '../widgets/quick_event_entry.dart';
@@ -3484,27 +3486,20 @@ class _SpeedDialFabState extends State<_SpeedDialFab> {
                           ),
                           clipBehavior: Clip.antiAlias,
                           child: ConstrainedBox(
-                            constraints: const BoxConstraints(
+                            // Takım adı + işlem tek satıra sığsın.
+                            constraints: BoxConstraints(
                               minWidth: 220,
-                              maxWidth: 280,
+                              maxWidth: math.min(
+                                360,
+                                MediaQuery.sizeOf(context).width - 40,
+                              ),
                             ),
                             child: IntrinsicWidth(
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  const Padding(
-                                    padding: EdgeInsets.fromLTRB(16, 10, 16, 4),
-                                    child: Text(
-                                      'İŞLEMLER',
-                                      style: TextStyle(
-                                        color: Color(0xFF94A3B8),
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: 1,
-                                      ),
-                                    ),
-                                  ),
+                                  const SizedBox(height: 6),
                                   for (final a in actions)
                                     InkWell(
                                       onTap: () {
@@ -5876,7 +5871,7 @@ class _LineupTabState extends State<_LineupTab>
           bool has(AsyncSnapshot<List<MatchRosterModel>> s) =>
               (s.data ?? const []).isNotEmpty;
           String label(String name, bool exists) =>
-              '$name · ${exists ? 'Esameyi Düzenle' : 'Esame Girişi'}';
+              '${shortTeamName(name)} · ${exists ? 'Esameyi Düzenle' : 'Esame Girişi'}';
           final actions = <_SpeedDialAction>[
             ?_momentsAction(m),
             if (canEsame) ...[
