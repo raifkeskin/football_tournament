@@ -15,7 +15,11 @@ part of 'standings_poster_designs.dart';
 // ---------------------------------------------------------------------------
 
 /// Biçimli tasarım anahtarları (`spec.style`).
-const kStyledTemplateStyles = {'dalga', 'forma', 'bolme'};
+const kStyledTemplateStyles = {'dalga', 'forma', 'bolme', 'capraz', 'hap'};
+
+/// Kodlu ailelerin (Çapraz, Hap) eksik türleri: ailenin çerçevesi + genel
+/// tür içeriği ([_StyledMore]).
+const kShellTemplateStyles = {'capraz', 'hap'};
 
 /// Biçimli tasarımın renkleri.
 class _SPal {
@@ -49,6 +53,33 @@ class _SPal {
   final Color soft;
 
   static _SPal of(PosterTemplate t, Color? primary, Color? secondary) {
+    if (t.look == 'capraz') {
+      final c = _CrossPalette.of(primary, secondary);
+      return _SPal(
+        base: c.g2,
+        l1: c.g1,
+        l2: c.s1,
+        l3: c.s2,
+        navy: c.head,
+        deep: c.g4,
+        accent: c.lead,
+        card: c.ink,
+        soft: c.sub,
+      );
+    }
+    if (t.look == 'hap') {
+      return const _SPal(
+        base: _kNavy,
+        l1: Color(0xFF16214F),
+        l2: Color(0xFF1C2A60),
+        l3: Color(0xFF26356F),
+        navy: Color(0xFF080E2C),
+        deep: Color(0xFF050920),
+        accent: _kCoral,
+        card: _kNavy,
+        soft: Color(0xFFC9CFE3),
+      );
+    }
     final theme = t.useTheme && primary != null;
     final b0 = theme ? primary : t.bg;
     // Çok açık ana renk beyaz yazıyı okutmaz: koyulaşır.
@@ -127,6 +158,7 @@ class _StyledPoster extends StatelessWidget {
         : PosterSponsorBand.heightOf(st, d.sponsors) + st.pick(26, 18);
     final area = Size(size.width, size.height - spH);
     final s = _StyledCtx(t: t, pal: pal, u: u, d: d, kind: kind, st: st);
+    if (kShellTemplateStyles.contains(t.look)) return _shell(context, s);
     final Widget body = switch (t.look) {
       'forma' => _FormaBody(s: s),
       'bolme' => _BolmeBody(s: s),
@@ -159,6 +191,85 @@ class _StyledPoster extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+extension on _StyledPoster {
+  /// Çapraz / Hap çerçevesi: ailenin kodlu afişlerindeki zemin ve başlık,
+  /// ortada genel tür içeriği.
+  Widget _shell(BuildContext context, _StyledCtx s) {
+    final st = s.st;
+    // Başlık iki satır: en uzun satır sığmazsa küçülür.
+    final words = s.title.trim().split(RegExp(r'\s+'));
+    final lines = words.length < 2
+        ? [s.title.trim()]
+        : [
+            words.sublist(0, (words.length / 2).ceil()).join(' '),
+            words.sublist((words.length / 2).ceil()).join(' '),
+          ];
+    final longest = lines.fold<int>(0, (a, l) => math.max(a, l.length));
+    final title = lines.join('\n');
+    // Ankette soru içerikte; başlığın altında tekrar edilmez.
+    final subtitle = kind == 'poll' ? '' : d.subtitle;
+    Widget body(BoxConstraints box) => SizedBox(
+      width: box.maxWidth,
+      height: box.maxHeight,
+      child: _StyledMore(s: s),
+    );
+    if (t.look == 'hap') {
+      return _pillShell(
+        context,
+        st: st,
+        title: title,
+        subtitle: subtitle,
+        leagueLogo: d.leagueLogo,
+        leagueName: d.leagueName,
+        sp: _SponsorMetrics(st, d.sponsors, pill: true),
+        titleSize: 38 * math.min(1.0, 8 / math.max(1, longest)),
+        // Büyük harf noktaları (Ü, Ö, İ) üst satıra taşmasın.
+        titleHeight: 1.18,
+        body: body,
+      );
+    }
+    final pal = _CrossPalette.of(d.primary, d.secondary);
+    final lv = st.format == PosterFormat.story ? 0 : 1;
+    // Orbitron'da Ğ, İ, Ş yok: başlıkta varsa Audiowide.
+    final orbitron = !RegExp('[ĞİŞğış]').hasMatch(title);
+    final titleStyle = orbitron
+        ? GoogleFonts.orbitron(
+            color: Colors.white,
+            fontWeight: FontWeight.w900,
+            letterSpacing: 2,
+            height: 0.98,
+          )
+        : GoogleFonts.audiowide(
+            color: Colors.white,
+            letterSpacing: 1.5,
+            height: 0.98,
+          );
+    return _crossShell(
+      st: st,
+      pal: pal,
+      lv: lv,
+      sp: _SponsorMetrics(st, d.sponsors, pill: false),
+      header: _crossHeader(
+        st,
+        pal,
+        lv,
+        title: title,
+        titleStyle: titleStyle,
+        // En uzun satır başlık sütununa sığsın (harf ~0.9 em).
+        titleScale: math.min(
+          1.0,
+          (st.format.size.width - 38 - _xl(st, _X.logoCol, lv)) /
+              (math.max(1, longest) * 0.9 * _xl(st, _X.title, lv)),
+        ),
+        subtitle: subtitle,
+        leagueLogo: d.leagueLogo,
+        leagueName: d.leagueName,
+      ),
+      body: body,
     );
   }
 }

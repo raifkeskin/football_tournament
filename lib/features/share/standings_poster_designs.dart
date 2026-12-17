@@ -1141,6 +1141,7 @@ Widget _pillShell(
   required Widget Function(BoxConstraints box) body,
   required _SponsorMetrics sp,
   double titleSize = 38,
+  double titleHeight = 0.98,
 }) {
   final logo = st.pick(84, 62);
   Widget chevron(bool left) => Positioned(
@@ -1246,7 +1247,7 @@ Widget _pillShell(
                                   ),
                                   color: Colors.white,
                                   letterSpacing: 1,
-                                  height: 0.98,
+                                  height: titleHeight,
                                 ),
                               ),
                               SizedBox(height: st.pick(7, 5)),
