@@ -351,7 +351,9 @@ Future<void> shareNews(NewsItem n) async {
   final title = n.leagueName.isEmpty ? '' : '${n.leagueName}\n\n';
   ShareLog.about('news', ref: n.id);
   final link = n.externalLink ?? newsLink(n);
-  await ShareLog.sheet(ShareParams(text: '$title${n.content}\n\n$link'));
+  await ShareLog.sheet(
+    ShareParams(text: '$title${n.content}\n\n$link'),
+  );
 }
 
 class _Message extends StatelessWidget {
