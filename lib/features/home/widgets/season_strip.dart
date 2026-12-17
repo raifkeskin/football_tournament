@@ -70,7 +70,7 @@ class SeasonStrip extends StatelessWidget {
             groups.first;
         return Container(
           width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(12, 7, 12, 7),
+          padding: const EdgeInsets.fromLTRB(10, 3, 10, 3),
           decoration: keskin
               ? BoxDecoration(
                   color: k.surfaceSolid,
@@ -93,7 +93,7 @@ class SeasonStrip extends StatelessWidget {
     );
   }
 
-  /// C: eşit bölmeler; uzun ad iki satıra kırılır.
+  /// C: eşit bölmeler; tek satır, uzun ad sığmazsa küçülür (şerit ince).
   Widget _segments(
     SeasonStripGroup cur,
     Color accent,
@@ -109,21 +109,23 @@ class SeasonStrip extends StatelessWidget {
           borderRadius: AppStyle.r(8),
           onTap: on ? null : () => onGroup?.call(g.id),
           child: Container(
-            constraints: const BoxConstraints(minHeight: 34),
+            constraints: const BoxConstraints(minHeight: 24),
             alignment: Alignment.center,
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
-            child: Text(
-              keskin ? trUpper(g.label) : g.label,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: 'BarlowCondensed',
-                fontWeight: FontWeight.w800,
-                fontStyle: keskin ? FontStyle.italic : null,
-                fontSize: 14,
-                height: 1.1,
-                color: on ? onAccent : Colors.white60,
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                keskin ? trUpper(g.label) : g.label,
+                textAlign: TextAlign.center,
+                maxLines: 1,
+                style: TextStyle(
+                  fontFamily: 'BarlowCondensed',
+                  fontWeight: FontWeight.w800,
+                  fontStyle: keskin ? FontStyle.italic : null,
+                  fontSize: 13.5,
+                  height: 1.1,
+                  color: on ? onAccent : Colors.white60,
+                ),
               ),
             ),
           ),
@@ -134,7 +136,7 @@ class SeasonStrip extends StatelessWidget {
     return Semantics(
       label: 'Bölge seç',
       child: Container(
-        padding: const EdgeInsets.all(3),
+        padding: const EdgeInsets.all(2),
         decoration: BoxDecoration(
           color: Colors.black.withValues(alpha: 0.3),
           borderRadius: AppStyle.r(10),
@@ -169,7 +171,7 @@ class SeasonStrip extends StatelessWidget {
           behavior: HitTestBehavior.opaque,
           onTap: () => _open(context, accent),
           child: Container(
-            padding: const EdgeInsets.fromLTRB(10, 7, 6, 7),
+            padding: const EdgeInsets.fromLTRB(10, 3, 6, 3),
             decoration: BoxDecoration(
               color: Colors.black.withValues(alpha: 0.3),
               borderRadius: AppStyle.r(10),
@@ -199,7 +201,7 @@ class SeasonStrip extends StatelessWidget {
                       fontFamily: 'BarlowCondensed',
                       fontWeight: FontWeight.w800,
                       fontStyle: keskin ? FontStyle.italic : null,
-                      fontSize: 15,
+                      fontSize: 14,
                       color: Colors.white,
                     ),
                   ),

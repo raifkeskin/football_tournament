@@ -1878,7 +1878,9 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                                     SizedBox(
                                       width: 118,
                                       child: Padding(
-                                        padding: const EdgeInsets.only(top: 24),
+                                        padding: EdgeInsets.only(
+                                          top: showKickoff ? 24 : 0,
+                                        ),
                                         child: showKickoff
                                             // Başlamamış maçta da sıradaki adım
                                             // (Başlama Düdüğü) görünür.
@@ -1912,70 +1914,41 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                                             // kapsülü skorun altında.
                                             : Column(
                                                 children: [
-                                                  Stack(
-                                                    clipBehavior: Clip.none,
-                                                    alignment: Alignment.center,
-                                                    children: [
-                                                      // Keskin: skor turnuva
-                                                      // renginde eğik blokta.
-                                                      if (KeskinBox.on)
-                                                        KeskinBlock(
-                                                          color: kAdminAccent,
-                                                          padding:
-                                                              const EdgeInsets.symmetric(
-                                                                horizontal: 12,
-                                                                vertical: 0,
-                                                              ),
-                                                          child: Text(
-                                                            "${m.homeScore} - ${m.awayScore}",
-                                                            style: TextStyle(
-                                                              fontFamily:
-                                                                  'BarlowCondensed',
-                                                              fontStyle:
-                                                                  FontStyle
-                                                                      .italic,
-                                                              color: AppStyle
-                                                                  .t
-                                                                  .onAccent,
-                                                              fontWeight:
-                                                                  FontWeight
-                                                                      .w900,
-                                                              fontSize: 30,
-                                                            ),
-                                                          ),
-                                                        )
-                                                      else
-                                                        Text(
-                                                          "${m.homeScore} - ${m.awayScore}",
-                                                          style:
-                                                              const TextStyle(
-                                                                color: Colors
-                                                                    .white,
-                                                                fontWeight:
-                                                                    FontWeight
-                                                                        .w800,
-                                                                fontSize: 27,
-                                                                shadows:
-                                                                    _hdrShadow,
+                                                  // Dakika / durum kapsülü
+                                                  // skorun üstünde ayrı satır:
+                                                  // hiçbir yazı boyutunda skorla
+                                                  // üst üste binmez. Kapsül
+                                                  // sütundan geniş olabilir
+                                                  // ("MS · UZATMADA"), ortalanır.
+                                                  ConstrainedBox(
+                                                    constraints:
+                                                        const BoxConstraints(
+                                                          minHeight: 20,
+                                                        ),
+                                                    // Görünmez kopya satırın
+                                                    // yüksekliğini verir; asıl
+                                                    // kapsül üstte, sütundan
+                                                    // taşabilir.
+                                                    child: Stack(
+                                                      clipBehavior: Clip.none,
+                                                      alignment: Alignment
+                                                          .bottomCenter,
+                                                      children: [
+                                                        Visibility(
+                                                          visible: false,
+                                                          maintainSize: true,
+                                                          maintainAnimation:
+                                                              true,
+                                                          maintainState: true,
+                                                          child:
+                                                              _MatchPhaseLabel(
+                                                                match: m,
                                                               ),
                                                         ),
-                                                      // Dakika / durum skorun
-                                                      // hemen üstünde; skor
-                                                      // yerinde kalır.
-                                                      // Kapsül genişliği skora
-                                                      // bağlı değil: yazısı kadar
-                                                      // genişler, ortalanır (büyük
-                                                      // yazı boyutunda "MS" kaybolmaz).
-                                                      Positioned(
-                                                        top: 2,
-                                                        left: -48,
-                                                        right: -48,
-                                                        child: FractionalTranslation(
-                                                          translation:
-                                                              const Offset(
-                                                                0,
-                                                                -1,
-                                                              ),
+                                                        Positioned(
+                                                          left: -48,
+                                                          right: -48,
+                                                          bottom: 0,
                                                           child: Center(
                                                             child:
                                                                 _MatchPhaseLabel(
@@ -1983,9 +1956,45 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                                                                 ),
                                                           ),
                                                         ),
-                                                      ),
-                                                    ],
+                                                      ],
+                                                    ),
                                                   ),
+                                                  const SizedBox(height: 5),
+                                                  if (KeskinBox.on)
+                                                    KeskinBlock(
+                                                      color: kAdminAccent,
+                                                      padding:
+                                                          const EdgeInsets.symmetric(
+                                                            horizontal: 12,
+                                                            vertical: 0,
+                                                          ),
+                                                      child: Text(
+                                                        "${m.homeScore} - ${m.awayScore}",
+                                                        style: TextStyle(
+                                                          fontFamily:
+                                                              'BarlowCondensed',
+                                                          fontStyle:
+                                                              FontStyle.italic,
+                                                          color: AppStyle
+                                                              .t
+                                                              .onAccent,
+                                                          fontWeight:
+                                                              FontWeight.w900,
+                                                          fontSize: 30,
+                                                        ),
+                                                      ),
+                                                    )
+                                                  else
+                                                    Text(
+                                                      "${m.homeScore} - ${m.awayScore}",
+                                                      style: const TextStyle(
+                                                        color: Colors.white,
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                        fontSize: 27,
+                                                        shadows: _hdrShadow,
+                                                      ),
+                                                    ),
                                                   if (m.hasPens)
                                                     Padding(
                                                       padding:
@@ -3427,7 +3436,6 @@ class _SpeedDialFabState extends State<_SpeedDialFab> {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final actions = widget.actions;
 
     return Stack(
@@ -3447,58 +3455,102 @@ class _SpeedDialFabState extends State<_SpeedDialFab> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              ...List.generate(actions.length, (i) {
-                final a = actions[i];
-                return AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 160),
-                  switchInCurve: Curves.easeOut,
-                  switchOutCurve: Curves.easeIn,
-                  child: !_open
-                      ? const SizedBox.shrink()
-                      : Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 8,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: cs.surface.withValues(alpha: 0.95),
-                                  borderRadius: AppStyle.r(12),
-                                  border: Border.all(color: cs.outlineVariant),
-                                ),
-                                child: Text(
-                                  a.label,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 12,
+              // Takım ekranındaki "İşlemler" listesi gibi: ikon ve yazı tek
+              // satır, satırın tamamı dokunulabilir.
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 160),
+                switchInCurve: Curves.easeOut,
+                switchOutCurve: Curves.easeIn,
+                transitionBuilder: (c, a) => FadeTransition(
+                  opacity: a,
+                  child: ScaleTransition(
+                    scale: Tween(begin: 0.92, end: 1.0).animate(a),
+                    alignment: Alignment.bottomRight,
+                    child: c,
+                  ),
+                ),
+                child: !_open
+                    ? const SizedBox.shrink()
+                    : Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Material(
+                          color: AppStyle.c(0xFF1E293B),
+                          elevation: 10,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: AppStyle.r(14),
+                            side: BorderSide(
+                              color: Colors.white.withValues(alpha: 0.10),
+                            ),
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(
+                              minWidth: 220,
+                              maxWidth: 280,
+                            ),
+                            child: IntrinsicWidth(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  const Padding(
+                                    padding: EdgeInsets.fromLTRB(16, 10, 16, 4),
+                                    child: Text(
+                                      'İŞLEMLER',
+                                      style: TextStyle(
+                                        color: Color(0xFF94A3B8),
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        letterSpacing: 1,
+                                      ),
+                                    ),
                                   ),
-                                ),
+                                  for (final a in actions)
+                                    InkWell(
+                                      onTap: () {
+                                        _close();
+                                        a.onTap();
+                                      },
+                                      child: SizedBox(
+                                        height: 48,
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 16,
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              Icon(
+                                                a.icon,
+                                                size: 20,
+                                                color: kAdminAccent,
+                                              ),
+                                              const SizedBox(width: 12),
+                                              Flexible(
+                                                child: Text(
+                                                  a.label,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    color: Colors.white,
+                                                    fontSize: 15,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  const SizedBox(height: 6),
+                                ],
                               ),
-                              const SizedBox(width: 10),
-                              SizedBox(
-                                width: 36,
-                                height: 36,
-                                child: FittedBox(
-                                  child: FloatingActionButton(
-                                    heroTag: 'speed_${a.label}_$i',
-                                    mini: true,
-                                    onPressed: () {
-                                      _close();
-                                      a.onTap();
-                                    },
-                                    child: Icon(a.icon),
-                                  ),
-                                ),
-                              ),
-                            ],
+                            ),
                           ),
                         ),
-                );
-              }),
+                      ),
+              ),
               SizedBox(
                 width: 46,
                 height: 46,
@@ -9246,41 +9298,8 @@ class _MatchHeaderPainter extends CustomPainter {
         ).createShader(rect),
     );
 
-    // Saha çizgileri: orta çizgi, orta yuvarlak, iki ceza sahası ve yayları.
-    final line = Paint()
-      ..color = Colors.white.withValues(alpha: 0.09)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2;
-    final cy = h * 0.55;
-    final r = h * 0.22;
-    canvas.drawLine(Offset(w / 2, 0), Offset(w / 2, h), line);
-    canvas.drawCircle(Offset(w / 2, cy), r, line);
-    canvas.drawCircle(
-      Offset(w / 2, cy),
-      3,
-      Paint()..color = Colors.white.withValues(alpha: 0.12),
-    );
-    final boxW = w * 0.17, boxH = h * 0.56;
-    canvas.drawRect(Rect.fromLTWH(-2, cy - boxH / 2, boxW, boxH), line);
-    canvas.drawRect(
-      Rect.fromLTWH(w - boxW + 2, cy - boxH / 2, boxW, boxH),
-      line,
-    );
-    final arc = r * 0.65;
-    canvas.drawArc(
-      Rect.fromCircle(center: Offset(boxW - arc * 0.6, cy), radius: arc),
-      -1.0,
-      2.0,
-      false,
-      line,
-    );
-    canvas.drawArc(
-      Rect.fromCircle(center: Offset(w - boxW + arc * 0.6, cy), radius: arc),
-      2.14,
-      2.0,
-      false,
-      line,
-    );
+    // Saha çizgileri kaldırıldı: bantta yazı ve logoların arkasından
+    // geçiyordu.
 
     canvas.drawRect(
       Rect.fromLTWH(0, h, w / 2, _stripe),
