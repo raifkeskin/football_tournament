@@ -143,7 +143,13 @@ class PosterTemplate {
     final layouts = <String, Map<String, List<PosterZone>>>{};
     // Biçimli tasarımlar `layouts_v3`'te (bütün türler; 2. aşamadaki test
     // sürümleri `layouts_v2`'deki 4 türü okur): eski sürümler okumaz, görmez.
-    final raw = spec['layouts_v3'] ?? spec['layouts_v2'] ?? spec['layouts'];
+    // Çapraz / Hap ailelerinin eksik türleri `layouts_v4`'te (APK 465 ve
+    // öncesi bu görünümleri bilmez, okumaz).
+    final raw =
+        spec['layouts_v4'] ??
+        spec['layouts_v3'] ??
+        spec['layouts_v2'] ??
+        spec['layouts'];
     if (raw is Map) {
       for (final k in raw.entries) {
         if (k.value is! Map) continue;

@@ -66,12 +66,22 @@ enum PosterFamily {
     _ => null,
   };
 
-  /// Kategorideki tasarım anahtarı; aile bu türü çizmiyorsa null.
-  /// Sunucu ailelerinde [hasLayout] tasarımın bu türün yerleşimini taşıyıp
-  /// taşımadığıdır.
-  String? designFor(PosterCategory c, {bool hasLayout = false}) {
-    if (templateKey != null) return hasLayout ? 'template' : null;
-    return switch (this) {
+  /// Kodlu ailenin (Çapraz, Hap) olmayan türleri için sunucu tasarımı
+  /// (`poster_templates.key`): ailenin çerçevesiyle çizilir.
+  String? get moreTemplateKey => switch (this) {
+    cross => 'capraz',
+    pill => 'hap',
+    _ => null,
+  };
+
+  /// Kategoride ailenin tasarımları (pencerede yalnız bunlar); ilki
+  /// varsayılan. Boş: aile bu türü çizmiyor. [hasLayout]: ailenin sunucu
+  /// tasarımı ([templateKey] ya da [moreTemplateKey]) bu türü taşıyor mu.
+  List<String> designsFor(PosterCategory c, {bool hasLayout = false}) {
+    const tpl = 'template';
+    if (templateKey != null) return hasLayout ? const [tpl] : const [];
+    final coded = switch (this) {
+      // Klasik: uygulamanın ilk tasarımları; türün bütün klasik seçenekleri.
       classic => switch (c) {
         PosterCategory.matchDay ||
         PosterCategory.matchResult ||
@@ -79,26 +89,44 @@ enum PosterFamily {
         PosterCategory.results ||
         PosterCategory.standings ||
         PosterCategory.motm ||
-        PosterCategory.playerSeason => 'classic',
-        _ => null,
+        PosterCategory.playerSeason => const ['classic'],
+        PosterCategory.king => const ['leader', 'strips'],
+        PosterCategory.teamResult => const ['band', 'colors'],
+        PosterCategory.lineup => const ['duoList', 'duoPitch', 'list', 'pitch'],
+        PosterCategory.suspended => const ['photo', 'plain'],
+        PosterCategory.poll => const ['winner', 'podium', 'table'],
       },
       pill => switch (c) {
         PosterCategory.fixture ||
         PosterCategory.results ||
-        PosterCategory.standings => 'pill',
-        _ => null,
+        PosterCategory.standings => const ['pill'],
+        _ => const <String>[],
       },
       cross => switch (c) {
         PosterCategory.matchDay ||
         PosterCategory.matchResult ||
         PosterCategory.fixture ||
         PosterCategory.results ||
-        PosterCategory.standings => 'cross',
-        _ => null,
+        PosterCategory.standings => const ['cross'],
+        _ => const <String>[],
       },
-      _ => null,
+      _ => const <String>[],
     };
+    if (coded.isNotEmpty) return coded;
+    return moreTemplateKey != null && hasLayout ? const [tpl] : const [];
   }
+
+  /// Kategorinin varsayılan tasarımı; null: türün kendi seçimi (ankette
+  /// sorunun türüne göre Kazanan / Tablo).
+  String? defaultFor(PosterCategory c, List<String> keys) {
+    if (keys.isEmpty) return null;
+    if (this == classic && c == PosterCategory.poll) return null;
+    return keys.first;
+  }
+
+  /// Kategorideki ilk tasarım anahtarı; aile bu türü çizmiyorsa null.
+  String? designFor(PosterCategory c, {bool hasLayout = false}) =>
+      designsFor(c, hasLayout: hasLayout).firstOrNull;
 
   static PosterFamily? of(Object? key) {
     final k = (key ?? '').toString().trim();

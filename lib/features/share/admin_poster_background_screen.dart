@@ -1442,8 +1442,10 @@ class _AdminPosterBackgroundScreenState
   // Afiş ailesi: bütün türlerde aynı görünüm.
   // ---------------------------------------------------------------------------
 
+  /// Ailenin sunucu tasarımı: sunucu ailesinin kendisi, kodlu ailede
+  /// olmayan türlerin tasarımı (Çapraz / Hap).
   PosterTemplate? _templateOf(PosterFamily f) {
-    final k = f.templateKey;
+    final k = f.templateKey ?? f.moreTemplateKey;
     return k == null ? null : _templates.where((t) => t.key == k).firstOrNull;
   }
 
@@ -1452,10 +1454,14 @@ class _AdminPosterBackgroundScreenState
       f.templateKey == null || _templateOf(f) != null;
 
   /// Ailenin [c] türündeki tasarım anahtarı (çizmiyorsa null).
-  String? _familyKey(PosterFamily f, PosterCategory c) {
+  String? _familyKey(PosterFamily f, PosterCategory c) =>
+      _familyKeys(f, c).firstOrNull;
+
+  /// Ailenin [c] türündeki bütün tasarımları (pencerede yalnız bunlar).
+  List<String> _familyKeys(PosterFamily f, PosterCategory c) {
     final layout = c.layout;
     final t = _templateOf(f);
-    return f.designFor(
+    return f.designsFor(
       c,
       hasLayout: t != null && layout != null && t.has(layout),
     );
@@ -1494,14 +1500,16 @@ class _AdminPosterBackgroundScreenState
     if (!ok || !mounted) return;
     final next = {..._cats};
     for (final c in PosterCategory.values) {
-      final key = _familyKey(f, c);
-      if (key == null) continue;
+      final keys = _familyKeys(f, c);
+      if (keys.isEmpty) continue;
       final p = next[c.key] ?? PosterCategoryPrefs.empty;
-      // Pencerede yalnız ailenin tasarımı (başka aile çıkmaz).
+      // Pencerede yalnız ailenin tasarımları (başka aile çıkmaz).
       next[c.key] = PosterCategoryPrefs(
-        on: [key],
-        def: key,
-        tpl: f.templateKey ?? p.tpl,
+        on: keys,
+        def: f.defaultFor(c, keys),
+        tpl: keys.contains('template')
+            ? (f.templateKey ?? f.moreTemplateKey)
+            : p.tpl,
       );
     }
     final oldCats = _cats;
