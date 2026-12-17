@@ -7516,9 +7516,13 @@ class _DetailTabView extends StatelessWidget {
           final am = _readMinute(a['minute']);
           final bm = _readMinute(b['minute']);
           if (am != bm) return am.compareTo(bm);
-          // Aynı dakikada uzatma (30+2') sonra gelir.
-          final aa = readAddedMinute(a) ?? 0;
-          final ba = readAddedMinute(b) ?? 0;
+          // Aynı dakikada uzatma (30+2') sonra gelir. Devre sonu satırı
+          // ("İlk Yarı Bitti") o dakikanın olaylarından ve uzatmasından
+          // sonra: 30'da görülen kart ilk yarıda kalır.
+          int added(Map<String, dynamic> e) =>
+              isSystem(e) && am > 0 ? 1000 : (readAddedMinute(e) ?? 0);
+          final aa = added(a);
+          final ba = added(b);
           if (aa != ba) return aa.compareTo(ba);
           final at = pickType(a);
           final bt = pickType(b);
