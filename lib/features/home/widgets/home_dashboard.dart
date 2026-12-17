@@ -1446,9 +1446,18 @@ class _HomeDashboardState extends State<HomeDashboard> {
                 ),
                 // Yönetim Paneli açık olanlarda bu uyarılar panelde gösterilir.
                 if (!AdminPanelAccess.visible(session)) ...[
-                  OverdueResultsBanner(leagueId: widget.league.id),
-                  UnassignedRefereesBanner(leagueId: widget.league.id),
-                  UnscheduledMatchesBanner(leagueId: widget.league.id),
+                  OverdueResultsBanner(
+                    leagueId: widget.league.id,
+                    regionId: data == null ? null : _selectedRegion(data),
+                  ),
+                  UnassignedRefereesBanner(
+                    leagueId: widget.league.id,
+                    regionId: data == null ? null : _selectedRegion(data),
+                  ),
+                  UnscheduledMatchesBanner(
+                    leagueId: widget.league.id,
+                    regionId: data == null ? null : _selectedRegion(data),
+                  ),
                 ],
                 // Sana Özel "!" sekmesi açıksa kimlik ve sağlık beyanı orada.
                 if (session.playerId != null && !MyTodo.on(session))
