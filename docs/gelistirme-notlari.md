@@ -197,3 +197,10 @@ Uygulamada yapılan ve panele de dokunan değişiklikler buraya yazılır. Kulla
 - **Ekran görüntüleri:** emülatörler silindi → web uygulamasından demo hesapla telefon görünümünde (önerilen) ya da kullanıcının telefonundan.
 - **Maliyet:** metin orta (bir oturum), ekran görüntüleri orta-yüksek, her yeni özellikte küçük güncelleme. Ek para yok.
 - **Sıra önerisi:** önce Takım Sorumlusu + Futbolcu, sonra Kurucu + Bölge Sorumlusu. Mevcut tanıtım belgeleri: docs/tanitim.
+
+## 48. Kadro katılım ve çift onay akışı — HAFTA SONU YAPILACAK (2026-12-17)
+- **İstek:** Kayıtta isteğe bağlı turnuva/sezon/takım seçimi → takım sorumlusunun onayına düşer → onayda aktif sezon kadrosuna. Sezon başında sorumlu "Kadro Hazırla": eski sezonların oyuncuları + listede olmayanlar (tam telefon / tam ad araması); seçilene davet gider, futbolcu kabul edince (aynı SEZONDA başka kadroda değilse) kadroya girer; öncesinde "Onay bekliyor".
+- **Önizleme:** https://claude.ai/artifact/T3DTHCPpXEs9sojLiz38re
+- **Kurallar (öneri):** kontrol kabul anında sunucuda, ilk kabul kazanır, diğer davetler kapanır; sezon başladıysa transfer dönemi kuralı + transfer akışı; ceza/yaş-kota/kadro sınırı kabulde; hesabı olmayan → telefonla davet (feat/takim-davet akışı); kişi başı tek açık talep, davet 7 gün, red sonrası 7 gün tekrar yok; takımın sorumlusu yoksa bölge sorumlusuna.
+- **Açık kararlar:** çift onay yeterli mi / bölge sorumlusu onayı mı bilgi mi? Takım Daveti bu akışa katılsın mı?
+- **Maliyet:** 2 faz, haftalık limitin ~%15–20'si (1: davet + kabul + sunucu kontrolleri; 2: kayıt adımı + Kadro Hazırla ekranı).
