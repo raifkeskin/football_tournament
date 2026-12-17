@@ -76,6 +76,7 @@ select json_build_object(
            and ((ev.team_id = m.away_team_id) <> coalesce(ev.is_own_goal, false))),
   'm_label', coalesce(tt.t->>'display', tt.t->>'label', 'Önemli An'),
   'm_color', coalesce(tt.t->>'color', '#38BDF8'), 'm_icon', coalesce(tt.t->>'icon', 'star'),
+  'band', l.clip_band, 'theme_primary', l.theme_primary, 'theme_secondary', l.theme_secondary,
   'style', s.clip_style, 'cut_goals', s.clip_cutout_goals,
   'cut_moments', s.clip_cutout_moments, 'zoom', s.clip_story_zoom)
 from x
@@ -395,7 +396,11 @@ def _face(im, cut, team_logo, col, box, circle_center, circle_r, crest_size):
 
 
 def story(c, out, logos, cut, zoom=1.0):
-    """Dikey (9:16) B katmanı."""
+    """Dikey (9:16) B katmanı; turnuva bant seçtiyse clip_bands."""
+    if c.get('band'):
+        import clip_bands
+        if c['band'] in clip_bands.BANDS:
+            return clip_bands.story(c, out, logos, cut, zoom)
     im = Image.new('RGBA', (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     _story_top(im, d, c, logos)
@@ -519,6 +524,10 @@ def _score_pill(im, d, c, logos, right, top):
 
 def wide(c, base_out, full_out, logos, cut):
     """Yatay (16:9) Y2: taban katman (hep) + tam katman (ilk saniyeler)."""
+    if c.get('band'):
+        import clip_bands
+        if c['band'] in clip_bands.BANDS:
+            return clip_bands.wide(c, base_out, full_out, logos, cut)
     # Taban: skor (sağ üst) + Lig Masası (sağ alt, klasikle aynı yer).
     base = Image.new('RGBA', (WW, WH), (0, 0, 0, 0))
     bd = ImageDraw.Draw(base)

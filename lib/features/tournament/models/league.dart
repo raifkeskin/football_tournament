@@ -35,6 +35,7 @@ class League {
     this.themeSecondary,
     this.styleFamily,
     this.styleWatermark = true,
+    this.clipBand,
     this.shortName,
     this.rosterOpenHours = 1,
     this.sponsorMainSeconds = 8,
@@ -92,6 +93,9 @@ class League {
 
   /// Bandın altında soluk turnuva logosu (Klasik dışında).
   final bool styleWatermark;
+
+  /// Gol / önemli an MP4 bandı (leagues.clip_band): null = mevcut B.
+  final String? clipBand;
   final String? shortName;
 
   /// Takım sorumlusunun esameyi maçtan kaç saat önce girebileceği.
@@ -221,6 +225,7 @@ class League {
         v('styleWatermark', 'style_watermark'),
         fallback: true,
       ),
+      clipBand: nullableTrimmed(v('clipBand', 'clip_band')),
       shortName: nullableTrimmed(v('shortName', 'short_name')),
       facebookUrl: nullableTrimmed(v('facebookUrl', 'facebook_url')),
       websiteUrl: nullableTrimmed(v('websiteUrl', 'website_url')),
