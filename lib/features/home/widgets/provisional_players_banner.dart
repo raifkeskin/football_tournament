@@ -10,10 +10,14 @@ class ProvisionalPlayersBanner extends StatefulWidget {
   const ProvisionalPlayersBanner({
     super.key,
     required this.leagueId,
+    this.regionId,
     this.onCount,
   });
 
   final String leagueId;
+
+  /// Yönetim Panelinde seçili bölge: yalnız o bölgenin (ve bölgesiz) kayıtları.
+  final String? regionId;
 
   /// Görünen kayıt sayısı değişince (gizliyse 0); panel uyarı sekmesi.
   final ValueChanged<int>? onCount;
@@ -34,7 +38,7 @@ class _ProvisionalPlayersBannerState extends State<ProvisionalPlayersBanner> {
   @override
   void initState() {
     super.initState();
-    _items = _cache[widget.leagueId] ?? const [];
+    _items = _inRegion(_cache[widget.leagueId] ?? const []);
   }
 
   @override
@@ -47,11 +51,24 @@ class _ProvisionalPlayersBannerState extends State<ProvisionalPlayersBanner> {
     }
   }
 
+  List<Map<String, dynamic>> _inRegion(List<Map<String, dynamic>> list) {
+    final r = widget.regionId;
+    if (r == null) return list;
+    return [
+      for (final x in list)
+        if (x['region_id'] == null || x['region_id'].toString() == r) x,
+    ];
+  }
+
   @override
   void didUpdateWidget(covariant ProvisionalPlayersBanner oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.regionId != widget.regionId &&
+        oldWidget.leagueId == widget.leagueId) {
+      setState(() => _items = _inRegion(_cache[widget.leagueId] ?? const []));
+    }
     if (oldWidget.leagueId != widget.leagueId) {
-      _items = _cache[widget.leagueId] ?? const [];
+      _items = _inRegion(_cache[widget.leagueId] ?? const []);
       _load();
     }
   }
@@ -65,7 +82,9 @@ class _ProvisionalPlayersBannerState extends State<ProvisionalPlayersBanner> {
     try {
       final list = await ProvisionalPlayers.list(league);
       _cache[league] = list;
-      if (mounted && league == widget.leagueId) setState(() => _items = list);
+      if (mounted && league == widget.leagueId) {
+        setState(() => _items = _inRegion(list));
+      }
     } catch (_) {
       // Uyarı gösterilemezse panel etkilenmez.
     }

@@ -1318,21 +1318,25 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                                 OverdueResultsBanner(
                                   key: ValueKey('od|${_scope!.leagueId}'),
                                   leagueId: _scope!.leagueId,
+                                  regionId: _regionId,
                                   onCount: (n) => _setAlert('overdue', n),
                                 ),
                                 UnassignedRefereesBanner(
                                   key: ValueKey('ur|${_scope!.leagueId}'),
                                   leagueId: _scope!.leagueId,
+                                  regionId: _regionId,
                                   onCount: (n) => _setAlert('referee', n),
                                 ),
                                 UnscheduledMatchesBanner(
                                   key: ValueKey('us|${_scope!.leagueId}'),
                                   leagueId: _scope!.leagueId,
+                                  regionId: _regionId,
                                   onCount: (n) => _setAlert('schedule', n),
                                 ),
                                 ProvisionalPlayersBanner(
                                   key: ValueKey('pp|${_scope!.leagueId}'),
                                   leagueId: _scope!.leagueId,
+                                  regionId: _regionId,
                                   onCount: (n) => _setAlert('provisional', n),
                                 ),
                               ],
