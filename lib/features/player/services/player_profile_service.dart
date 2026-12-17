@@ -450,8 +450,15 @@ class PlayerProfileService {
     }).toList();
   }
 
-  /// Sezondaki kişisel istatistik: kadroda olduğu maçlar ve maç olayları.
-  Future<MySeasonStats> loadStats(String playerId, String seasonId) async {
+  /// Sezondaki kişisel istatistik: oynadığı maçlar (esamede ya da olayı
+  /// olan biten maçlar; oyuncu kartıyla aynı kural) ve maç olayları.
+  /// Galibiyet / beraberlik / mağlubiyet [teamId] verilince takımın sezondaki
+  /// biten maçlarından (esamesiz maçlar dahil); verilmezse oynadığı maçlardan.
+  Future<MySeasonStats> loadStats(
+    String playerId,
+    String seasonId, {
+    String? teamId,
+  }) async {
     final results = await Future.wait([
       _client
           .from('match_rosters')
@@ -468,7 +475,7 @@ class PlayerProfileService {
       // Yalnız biten maçlar sayılır (başlamamış, ertelenen, iptal değil).
       _client
           .from('matches')
-          .select('id, home_team_id, home_score, away_score')
+          .select('id, home_team_id, away_team_id, home_score, away_score')
           .eq('season_id', seasonId)
           .eq('status', 'finished'),
     ]);
@@ -478,9 +485,16 @@ class PlayerProfileService {
         if (finished.containsKey(r['match_id'].toString()))
           r['match_id'].toString(): (r['team_id'] ?? '').toString(),
     };
+    // Oynadığı maçlar: esamede olduğu ya da kendi olayı olan biten maçlar.
+    final played = <String>{
+      ...matchTeam.keys,
+      for (final e in results[1])
+        if (e['player_id']?.toString() == playerId &&
+            finished.containsKey(e['match_id']?.toString()))
+          e['match_id'].toString(),
+    };
     var wins = 0, draws = 0, losses = 0;
-    matchTeam.forEach((id, team) {
-      final m = finished[id]!;
+    void tally(Map m, String team) {
       final hs = (m['home_score'] as num?)?.toInt() ?? 0;
       final as = (m['away_score'] as num?)?.toInt() ?? 0;
       final mine = m['home_team_id']?.toString() == team ? hs - as : as - hs;
@@ -491,7 +505,18 @@ class PlayerProfileService {
       } else {
         losses++;
       }
-    });
+    }
+
+    if (teamId != null && teamId.isNotEmpty) {
+      for (final m in finished.values) {
+        if (m['home_team_id']?.toString() == teamId ||
+            m['away_team_id']?.toString() == teamId) {
+          tally(m, teamId);
+        }
+      }
+    } else {
+      matchTeam.forEach((id, team) => tally(finished[id]!, team));
+    }
     var goals = 0, assists = 0, yellow = 0, red = 0;
     final yellowMatches = <String>{};
     for (final e in results[1]) {
@@ -514,7 +539,7 @@ class PlayerProfileService {
       }
     }
     return MySeasonStats(
-      matches: matchTeam.length,
+      matches: played.length,
       goals: goals,
       assists: assists,
       yellow: yellow,

@@ -268,7 +268,11 @@ class _MyProfileViewState extends State<MyProfileView> {
 
   Future<MySeasonStats> _statsOf(MyTeam t) => _stats.putIfAbsent(
     t.key,
-    () => _service.loadStats(widget.playerId!, t.seasonId),
+    () => _service.loadStats(
+      widget.playerId!,
+      t.seasonId,
+      teamId: t.teamId,
+    ),
   );
 
   /// Seçili sezondaki tüm takımların maçları; her maç hangi takımla.
@@ -1071,9 +1075,11 @@ class _MyProfileViewState extends State<MyProfileView> {
               builder: (context, snap) {
                 final s = snap.data;
                 if (s == null) return const SizedBox.shrink();
-                if (s.matches == 0) return const SizedBox.shrink();
-                // Takımın bu oyuncuyla sonuçları: galibiyet · beraberlik ·
-                // mağlubiyet.
+                if (s.wins + s.draws + s.losses == 0) {
+                  return const SizedBox.shrink();
+                }
+                // Takımın sezondaki sonuçları (esamesiz maçlar dahil):
+                // galibiyet · beraberlik · mağlubiyet.
                 const bold = TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.w800,
