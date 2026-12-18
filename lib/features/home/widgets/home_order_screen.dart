@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/services/app_session.dart';
+import '../../../core/services/app_settings.dart';
 import '../../../core/services/home_order.dart';
 import '../../../core/services/view_as.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
+import 'my_week_card.dart';
 
 /// Ana sayfa kart sırası düzenleme ekranı.
 /// * Kişi: kendi sırası (hesabında saklanır).
@@ -25,17 +28,70 @@ class HomeOrderScreen extends StatefulWidget {
   State<HomeOrderScreen> createState() => _HomeOrderScreenState();
 }
 
+/// Kişinin rolü gereği hiç göremeyeceği kartlar düzenleme listesinde
+/// çıkmaz (ana sayfadaki koşullarla aynı). İçeriğe bağlı kartlar
+/// (ertelenen, cezalılar…) ileride çıkabileceği için listede kalır.
+const _roleCards = {'sana_ozel', 'siradaki'};
+
+bool homeCardVisibleFor(String key, AppSessionState s) {
+  final followCard = s.isAdmin || AppSettings.followCardEnabled.value;
+  switch (key) {
+    case 'sana_ozel':
+      return s.playerId != null && MyWeekCard.enabledFor(s);
+    case 'siradaki':
+      // Takip kartı açıkken yalnız futbolcu olmayan takım sorumlusuna.
+      return !followCard || (s.playerId == null && s.managedTeams.isNotEmpty);
+    case 'takip':
+      return followCard && s.user != null;
+  }
+  return true;
+}
+
 class _HomeOrderScreenState extends State<HomeOrderScreen> {
+  /// Tam sıra (görünmeyen kartlar dahil); kayıtta bu yazılır.
+  late List<String> _full;
+
+  /// Ekranda düzenlenen kartlar (kişinin görebildikleri).
   late List<String> _order;
+  late final Set<String> _hidden;
   bool _saving = false;
 
-  List<String> get _reset =>
+  List<String> get _resetFull =>
       widget.asDefault ? List.of(HomeOrder.appDefault) : HomeOrder.defaults;
+  List<String> get _reset => [
+    for (final k in _resetFull)
+      if (!_hidden.contains(k)) k,
+  ];
+
+  /// Görünen kartların yeni sırası, gizli kartlar yerinde kalarak.
+  List<String> _merged() {
+    final it = _order.iterator;
+    return [
+      for (final k in _full)
+        if (_hidden.contains(k)) k else if (it.moveNext()) it.current,
+    ];
+  }
+
+  bool _inited = false;
 
   @override
-  void initState() {
-    super.initState();
-    _order = widget.asDefault ? HomeOrder.defaults : HomeOrder.effective;
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_inited) return;
+    _inited = true;
+    _full = widget.asDefault ? HomeOrder.defaults : HomeOrder.effective;
+    // Admin varsayılan sırası herkes için: bütün kartlar listelenir.
+    final session = AppSession.of(context).value;
+    _hidden = widget.asDefault
+        ? const <String>{}
+        : {
+            for (final k in _full)
+              if (!homeCardVisibleFor(k, session)) k,
+          };
+    _order = [
+      for (final k in _full)
+        if (!_hidden.contains(k)) k,
+    ];
   }
 
   Future<void> _save() async {
@@ -47,9 +103,9 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
     setState(() => _saving = true);
     try {
       if (widget.asDefault) {
-        await HomeOrder.saveDefault(_order);
+        await HomeOrder.saveDefault(_merged());
       } else {
-        await HomeOrder.saveMine(_order);
+        await HomeOrder.saveMine(_merged());
       }
       if (!mounted) return;
       Navigator.of(context).pop();
@@ -73,7 +129,10 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
 
   Widget _row(int i) {
     final k = _order[i];
-    final note = HomeOrder.notes[k];
+    // Kişinin listesinde rol notu gereksiz (görmediği kart zaten yok).
+    final note = !widget.asDefault && _roleCards.contains(k)
+        ? null
+        : HomeOrder.notes[k];
     return ReorderableDelayedDragStartListener(
       key: ValueKey(k),
       index: i,
@@ -170,7 +229,10 @@ class _HomeOrderScreenState extends State<HomeOrderScreen> {
                     ),
                   ),
                   onPressed: changedFromReset && !_saving
-                      ? () => setState(() => _order = _reset)
+                      ? () => setState(() {
+                          _full = _resetFull;
+                          _order = _reset;
+                        })
                       : null,
                   child: const Text(
                     'Varsayılana Dön',
