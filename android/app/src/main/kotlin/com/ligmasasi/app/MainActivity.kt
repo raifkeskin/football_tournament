@@ -139,7 +139,8 @@ class MainActivity : FlutterFragmentActivity() {
                         if (bytes == null) {
                             result.error("args", "Video yok", null)
                         } else {
-                            result.success(shareVideoToWhatsApp(bytes))
+                            val asVideo = call.argument<Boolean>("asVideo") ?: false
+                            result.success(shareVideoToWhatsApp(bytes, asVideo))
                         }
                     }
                     else -> result.notImplemented()
@@ -264,7 +265,9 @@ class MainActivity : FlutterFragmentActivity() {
     // Gol videosunu WhatsApp'ta BELGE olarak açar: video türüyle gönderilince
     // WhatsApp yeniden sıkıştırıp kaliteyi düşürüyor; belge olarak dosya
     // olduğu gibi gider. WhatsApp yoksa WhatsApp Business; ikisi de yoksa false.
-    private fun shareVideoToWhatsApp(bytes: ByteArray): Boolean {
+    // asVideo: yatay kesit VİDEO olarak gider (WhatsApp önizlemesi açılır,
+    // kullanıcı HD seçebilir).
+    private fun shareVideoToWhatsApp(bytes: ByteArray, asVideo: Boolean = false): Boolean {
         val dir = File(cacheDir, "ig_share").apply { mkdirs() }
         dir.listFiles()?.forEach { it.delete() }
         val file = File(dir, "gol_${System.currentTimeMillis()}.mp4")
@@ -272,7 +275,7 @@ class MainActivity : FlutterFragmentActivity() {
         val uri = FileProvider.getUriForFile(this, "$packageName.igshare", file)
         for (pkg in listOf("com.whatsapp", "com.whatsapp.w4b")) {
             val intent = Intent(Intent.ACTION_SEND).apply {
-                type = "application/octet-stream"
+                type = if (asVideo) "video/mp4" else "application/octet-stream"
                 putExtra(Intent.EXTRA_STREAM, uri)
                 setPackage(pkg)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
