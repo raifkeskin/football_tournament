@@ -43,6 +43,9 @@ import '../../news/widgets/news_talk_widgets.dart';
 import '../../tournament/models/league_extras.dart';
 import '../../../core/services/service_locator.dart';
 import '../../../core/services/app_settings.dart';
+import '../../../core/services/home_order.dart';
+import '../../../core/services/view_as.dart';
+import 'home_order_screen.dart';
 import '../../follows/follow_teams_sheet.dart';
 import '../../../core/services/follows.dart';
 import '../../tournament_records/tournament_records.dart';
@@ -418,6 +421,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
     HomeDashboard.scrollTop.addListener(_toTop);
     SeasonCategory.chosen.addListener(_onCategory);
     Follows.teams.addListener(_onFollowsChanged);
+    HomeOrder.changes.addListener(_onOrder);
+    HomeOrder.defaultOrder.addListener(_onOrder);
     Follows.load();
     _readFollowCardHidden();
     // Turnuva seçicinin sezon/bölge penceresinde seçilen bölge.
@@ -494,11 +499,17 @@ class _HomeDashboardState extends State<HomeDashboard> {
     GlobalFilter.groupId.removeListener(_onGlobalGroup);
     HomeDashboard.scrollTop.removeListener(_toTop);
     Follows.teams.removeListener(_onFollowsChanged);
+    HomeOrder.changes.removeListener(_onOrder);
+    HomeOrder.defaultOrder.removeListener(_onOrder);
     _scroll.dispose();
     _tick?.cancel();
     _localSub?.cancel();
     _localDebounce?.cancel();
     super.dispose();
+  }
+
+  void _onOrder() {
+    if (mounted) setState(() {});
   }
 
   String get _followKey => 'followed_team_${widget.league.id}';
@@ -1053,9 +1064,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
   /// Maç başlangıcı (Türkiye saati, UTC+3) UTC olarak.
   static DateTime? _kickoff(MatchModel m) {
     final d = DateTime.tryParse((m.matchDate ?? '').trim());
-    final t = RegExp(
-      r'^(\d{1,2}):(\d{2})',
-    ).firstMatch((m.matchTime ?? '').trim());
+    final t = RegExp(r'^(\d{1,2}):(\d{2})')
+        .firstMatch((m.matchTime ?? '').trim());
     if (d == null) return null;
     final h = t == null ? 0 : int.parse(t.group(1)!);
     final min = t == null ? 0 : int.parse(t.group(2)!);
@@ -1219,8 +1229,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
               option(
                 icon: Icons.document_scanner_outlined,
                 title: 'Kağıttan okut',
-                sub:
-                    'Esame kağıdının fotoğrafını çek, liste kendiliğinden dolsun',
+                sub: 'Esame kağıdının fotoğrafını çek, liste kendiliğinden dolsun',
                 scan: true,
                 ctx: ctx,
               ),
@@ -1358,12 +1367,13 @@ class _HomeDashboardState extends State<HomeDashboard> {
     _ensureLoaded(session);
     final data = _data;
     final top = MediaQuery.paddingOf(context).top;
+    HomeOrder.ensureFor(Me.id);
+    final parts = data == null ? null : _body(session, data);
+    Widget pad(Widget w) =>
+        Padding(padding: const EdgeInsets.fromLTRB(14, 0, 14, 0), child: w);
     final Widget content;
     if (data != null) {
-      content = Padding(
-        padding: const EdgeInsets.fromLTRB(14, 0, 14, 0),
-        child: _body(session, data),
-      );
+      content = const SizedBox.shrink();
     } else if (!_loadedOnce) {
       // İlk yükleme: yazı yerine iskelet (sonradan değişen metin yok).
       content = _skeleton();
@@ -1472,30 +1482,73 @@ class _HomeDashboardState extends State<HomeDashboard> {
                   leagueName: widget.league.name,
                 ),
                 AttendanceHomeCard(leagueId: widget.league.id),
-                if (session.playerId != null && MyWeekCard.enabledFor(session))
-                  MyWeekCard(
-                    leagueId: widget.league.id,
-                    nextActions: (id, homeId, awayId) =>
-                        _nextActions(session, data, id, homeId, awayId),
+                // Uyarılar (ceza, onay bekleyenler) sabit: kartların üstünde.
+                if (parts != null && parts.fixed.isNotEmpty)
+                  pad(
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: parts.fixed,
+                    ),
                   ),
-                // Futbolcuda "Bu hafta sen"in altında; diğerlerinde en üstte.
-                WeekGoalsStrip(
-                  leagueId: widget.league.id,
-                  groupIds: data == null ? null : _regionGroups(data),
-                ),
-                content,
-                // Turnuvanın Enleri en altta (seçili bölgenin).
-                TournamentInfoCard(
-                  seasonId: data?.seasonId,
-                  leagueName: widget.league.name,
-                  regionId: data == null ? null : _selectedRegion(data),
-                ),
+                if (data != null) const HomeOrderTip(),
+                // Kartlar kişinin sırasıyla (düzenlemediyse varsayılan sıra).
+                ..._orderedCards(session, data, parts, content, pad),
+                if (data != null) const HomeOrderEditLink(),
               ],
             ),
           ),
         ),
       ],
     );
+  }
+
+  /// Ana sayfa kartları [HomeOrder.effective] sırasıyla. Veri gelmeden
+  /// iskelet ilk veri kartının yerinde durur.
+  List<Widget> _orderedCards(
+    AppSessionState session,
+    _DashData? data,
+    ({List<Widget> fixed, Map<String, Widget> cards})? parts,
+    Widget content,
+    Widget Function(Widget) pad,
+  ) {
+    final outer = <String, Widget>{
+      if (session.playerId != null && MyWeekCard.enabledFor(session))
+        'sana_ozel': MyWeekCard(
+          leagueId: widget.league.id,
+          nextActions: (id, homeId, awayId) =>
+              _nextActions(session, data, id, homeId, awayId),
+        ),
+      'gol_videolari': WeekGoalsStrip(
+        leagueId: widget.league.id,
+        groupIds: data == null ? null : _regionGroups(data),
+      ),
+      'enler': TournamentInfoCard(
+        seasonId: data?.seasonId,
+        leagueName: widget.league.name,
+        regionId: data == null ? null : _selectedRegion(data),
+      ),
+    };
+    const outerKeys = {'sana_ozel', 'gol_videolari', 'enler'};
+    final out = <Widget>[];
+    var placed = false;
+    for (final k in HomeOrder.effective) {
+      if (outerKeys.contains(k)) {
+        final w = outer[k];
+        if (w != null) out.add(KeyedSubtree(key: ValueKey('hc_$k'), child: w));
+        continue;
+      }
+      if (parts != null) {
+        final w = parts.cards[k];
+        if (w != null) {
+          out.add(KeyedSubtree(key: ValueKey('hc_$k'), child: pad(w)));
+        }
+      } else if (!placed) {
+        out.add(content);
+        placed = true;
+      }
+    }
+    if (parts == null && !placed) out.add(content);
+    return out;
   }
 
   Widget _skeleton() {
@@ -2032,7 +2085,10 @@ class _HomeDashboardState extends State<HomeDashboard> {
     return null;
   }
 
-  Widget _body(AppSessionState session, _DashData d) {
+  ({List<Widget> fixed, Map<String, Widget> cards}) _body(
+    AppSessionState session,
+    _DashData d,
+  ) {
     final focusTeams = d.myTeamIds.isNotEmpty ? d.myTeamIds : _followedHere(d);
     final groupFilter = _groupId(d);
     // Bölüm bağlantıları: Turnuva Sayfası, kişinin grubu (yoksa ilk grup).
@@ -2203,30 +2259,29 @@ class _HomeDashboardState extends State<HomeDashboard> {
     ));
     final menuV2 = MenuV2.on(isAdmin: session.isAdmin);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (!hasOwnTeam && !menuV2) ...[
-          _summaryCard(d, thisWeek, showFollow: true),
-          const SizedBox(height: 12),
-        ],
-        if (mgrNext != null) ...[
-          _nextMatchCard(session, d, mgrNext, title: 'TAKIMININ MAÇI'),
-          const SizedBox(height: 12),
-        ],
-        if (followMatches.isNotEmpty) ...[
-          _followingCard(d, followMatches, followedTeams, openHub),
-          const SizedBox(height: 12),
-        ],
-        // Futbolcu sıradaki maçlarını Bu hafta sen › BU HAFTA'da görür.
-        if (!followCard &&
-            next != null &&
-            !(session.playerId != null &&
-                MyWeekCard.enabledFor(session) &&
-                MyWeekCard.upcomingFor(session))) ...[
-          _nextMatchCard(session, d, next),
-          const SizedBox(height: 12),
-        ],
+    // Sabit uyarılar (ceza, onay bekleyenler) kartların üstünde; kartlar
+    // kişinin / varsayılan sırasıyla (HomeOrder).
+    final siradaki = <Widget>[
+      if (!hasOwnTeam && !menuV2) ...[
+        _summaryCard(d, thisWeek, showFollow: true),
+        const SizedBox(height: 12),
+      ],
+      if (mgrNext != null) ...[
+        _nextMatchCard(session, d, mgrNext, title: 'TAKIMININ MAÇI'),
+        const SizedBox(height: 12),
+      ],
+      // Futbolcu sıradaki maçlarını Bu hafta sen › BU HAFTA'da görür.
+      if (!followCard &&
+          next != null &&
+          !(session.playerId != null &&
+              MyWeekCard.enabledFor(session) &&
+              MyWeekCard.upcomingFor(session))) ...[
+        _nextMatchCard(session, d, next),
+        const SizedBox(height: 12),
+      ],
+    ];
+    return (
+      fixed: <Widget>[
         if (d.activePenaltyMatches > 0) ...[
           _alert('Cezalısın: ${d.activePenaltyMatches} maç daha oynayamazsın.'),
           const SizedBox(height: 12),
@@ -2341,141 +2396,218 @@ class _HomeDashboardState extends State<HomeDashboard> {
               );
             },
           ),
-        // Son dakika haber kartı (mevcut bileşen).
-        // Yalnız bu turnuvanın ve kişinin bölgesinin haberleri.
-        // Yeni haberler (Kart Akışı) açılana dek yalnız admin görür.
-        if (session.isAdmin || AppSettings.newsScreenEnabled.value)
-          HomeNewsStrip(
-            leagueId: widget.league.id,
-            regionId: groupFilter == null ? null : d.groupRegionId[groupFilter],
-          )
-        else
-          HomeNewsCard(
-            // Panelin kendi kenar boşluğu var; kart diğerleriyle aynı genişlikte.
-            inset: 0,
-            leagueId: widget.league.id,
-            regionId: groupFilter == null ? null : d.groupRegionId[groupFilter],
-          ),
-        if (thisWeekMatches.isNotEmpty)
-          _section(
-            'BU HAFTA · $thisWeek. HAFTA',
-            'Fikstür',
-            // Fikstür kartın haftasıyla açılır (geçmiş haftada ertelenen
-            // maç olsa da).
-            () => openHub(TournamentHubTab.fixture, week: thisWeek),
-            [for (final m in thisWeekMatches) _matchRow(d, m, focusTeams)],
-          ),
-        // Önceki haftalarda ertelenen maçlar tek kartta: kapalı başlar,
-        // dokununca haftalarına göre açılır.
-        if (_v2 && postponedWeeks.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 14),
-            child: PostponedMatchesCard(
-              key: ValueKey('postponed|${d.seasonId}|$groupFilter'),
-              weeks: [
-                for (final w in postponedWeeks)
-                  PostponedWeek(
-                    week: w,
-                    rows: [
-                      for (final m in postponedByWeek[w]!)
-                        _matchRow(d, m, focusTeams),
-                    ],
-                  ),
-              ],
-              // Fikstür ertelenen maçın ilk haftasıyla açılır.
-              onOpenFixture: () {
-                final week = postponedWeeks.firstWhere(
-                  (w) => w > 0,
-                  orElse: () => 0,
-                );
-                openHub(TournamentHubTab.fixture, week: week > 0 ? week : null);
-              },
-            ),
-          )
-        else
-          for (final w in postponedWeeks)
-            _section(
-              [
-                postponedByWeek[w]!.length > 1
-                    ? 'ERTELENEN MAÇLAR'
-                    : 'ERTELENEN MAÇ',
-                if (w > 0) '$w. HAFTA',
-              ].join(' · '),
-              'Fikstür',
-              () => openHub(TournamentHubTab.fixture, week: w > 0 ? w : null),
-              [
-                for (final m in postponedByWeek[w]!)
-                  _matchRow(d, m, focusTeams),
-              ],
-            ),
-        if ((groupFilter != null || d.groups.isNotEmpty) && !_basket)
-          _section(
-            'PUAN DURUMU',
-            'Tamamı',
-            () => openHub(TournamentHubTab.standings),
-            [_miniStandings(d, groupFilter ?? d.groups.keys.first, focusTeams)],
-          ),
-        if ((groupFilter != null || d.groups.isNotEmpty) && _basket) ...[
-          _sectionHeader(
-            'PUAN DURUMU',
-            'Tamamı',
-            () => openHub(TournamentHubTab.standings),
-          ),
-          if (_basket)
-            BasketHomeStandings(
-              key: ValueKey(
-                'bhs|${d.seasonId}|${groupFilter ?? d.groups.keys.first}',
-              ),
-              seasonId: d.seasonId,
-              groupId: groupFilter ?? d.groups.keys.first,
-              focusTeams: focusTeams,
-            )
-          else
-            _miniStandings(d, groupFilter ?? d.groups.keys.first, focusTeams),
-        ],
-        if (_basket)
-          BasketHomeLeaders(
-            key: ValueKey('bhl|${d.seasonId}|$groupFilter'),
-            seasonId: d.seasonId,
-            groupId: groupFilter,
-            header: _sectionHeader(
-              'SAYI KRALLIĞI',
-              'İstatistik',
-              () => openHub(TournamentHubTab.stats),
-            ),
-          ),
-        if (scorers.isNotEmpty)
-          _section(
-            'GOL KRALLIĞI',
-            'İstatistik',
-            () => openHub(TournamentHubTab.stats, stats: 'gol'),
-            [_leaders(d, scorers, 'gol')],
-          ),
-        if (assisters.isNotEmpty)
-          _section(
-            'ASİST KRALLIĞI',
-            'İstatistik',
-            () => openHub(TournamentHubTab.stats, stats: 'asist'),
-            [_leaders(d, assisters, 'asist')],
-          ),
-        if (suspendedHere.isNotEmpty)
-          _section(
-            'CEZALILAR',
-            'İstatistik',
-            () => openHub(TournamentHubTab.stats, stats: 'disiplin'),
-            [_leaders(d, suspendedHere, 'maç', limit: 5, penalty: true)],
-          ),
-        if (lastWeekMatches.isNotEmpty)
-          _section(
-            'GEÇEN HAFTA · $lastWeek. HAFTA',
-            'Sonuçlar',
-            () => openHub(TournamentHubTab.fixture, week: lastWeek),
-            [
-              for (final m in lastWeekMatches.take(4))
-                _matchRow(d, m, focusTeams),
-            ],
-          ),
       ],
+      cards: <String, Widget>{
+        if (siradaki.isNotEmpty)
+          'siradaki': Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: siradaki,
+            ),
+          ),
+        'takip': Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (followMatches.isNotEmpty) ...[
+              _followingCard(d, followMatches, followedTeams, openHub),
+              const SizedBox(height: 12),
+            ],
+          ],
+        ),
+        'haberler': Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Son dakika haber kartı (mevcut bileşen).
+            // Yalnız bu turnuvanın ve kişinin bölgesinin haberleri.
+            // Yeni haberler (Kart Akışı) açılana dek yalnız admin görür.
+            if (session.isAdmin || AppSettings.newsScreenEnabled.value)
+              HomeNewsStrip(
+                leagueId: widget.league.id,
+                regionId: groupFilter == null
+                    ? null
+                    : d.groupRegionId[groupFilter],
+              )
+            else
+              HomeNewsCard(
+                // Panelin kendi kenar boşluğu var; kart diğerleriyle aynı genişlikte.
+                inset: 0,
+                leagueId: widget.league.id,
+                regionId: groupFilter == null
+                    ? null
+                    : d.groupRegionId[groupFilter],
+              ),
+          ],
+        ),
+        'bu_hafta': Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (thisWeekMatches.isNotEmpty)
+              _section(
+                'BU HAFTA · $thisWeek. HAFTA',
+                'Fikstür',
+                // Fikstür kartın haftasıyla açılır (geçmiş haftada ertelenen
+                // maç olsa da).
+                () => openHub(TournamentHubTab.fixture, week: thisWeek),
+                [for (final m in thisWeekMatches) _matchRow(d, m, focusTeams)],
+              ),
+          ],
+        ),
+        'ertelenen': Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Önceki haftalarda ertelenen maçlar tek kartta: kapalı başlar,
+            // dokununca haftalarına göre açılır.
+            if (_v2 && postponedWeeks.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: PostponedMatchesCard(
+                  key: ValueKey('postponed|${d.seasonId}|$groupFilter'),
+                  weeks: [
+                    for (final w in postponedWeeks)
+                      PostponedWeek(
+                        week: w,
+                        rows: [
+                          for (final m in postponedByWeek[w]!)
+                            _matchRow(d, m, focusTeams),
+                        ],
+                      ),
+                  ],
+                  // Fikstür ertelenen maçın ilk haftasıyla açılır.
+                  onOpenFixture: () {
+                    final week = postponedWeeks.firstWhere(
+                      (w) => w > 0,
+                      orElse: () => 0,
+                    );
+                    openHub(
+                      TournamentHubTab.fixture,
+                      week: week > 0 ? week : null,
+                    );
+                  },
+                ),
+              )
+            else
+              for (final w in postponedWeeks)
+                _section(
+                  [
+                    postponedByWeek[w]!.length > 1
+                        ? 'ERTELENEN MAÇLAR'
+                        : 'ERTELENEN MAÇ',
+                    if (w > 0) '$w. HAFTA',
+                  ].join(' · '),
+                  'Fikstür',
+                  () =>
+                      openHub(TournamentHubTab.fixture, week: w > 0 ? w : null),
+                  [
+                    for (final m in postponedByWeek[w]!)
+                      _matchRow(d, m, focusTeams),
+                  ],
+                ),
+          ],
+        ),
+        'puan': Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if ((groupFilter != null || d.groups.isNotEmpty) && !_basket)
+              _section(
+                'PUAN DURUMU',
+                'Tamamı',
+                () => openHub(TournamentHubTab.standings),
+                [
+                  _miniStandings(
+                    d,
+                    groupFilter ?? d.groups.keys.first,
+                    focusTeams,
+                  ),
+                ],
+              ),
+            if ((groupFilter != null || d.groups.isNotEmpty) && _basket) ...[
+              _sectionHeader(
+                'PUAN DURUMU',
+                'Tamamı',
+                () => openHub(TournamentHubTab.standings),
+              ),
+              if (_basket)
+                BasketHomeStandings(
+                  key: ValueKey(
+                    'bhs|${d.seasonId}|${groupFilter ?? d.groups.keys.first}',
+                  ),
+                  seasonId: d.seasonId,
+                  groupId: groupFilter ?? d.groups.keys.first,
+                  focusTeams: focusTeams,
+                )
+              else
+                _miniStandings(
+                  d,
+                  groupFilter ?? d.groups.keys.first,
+                  focusTeams,
+                ),
+            ],
+          ],
+        ),
+        'krallik': Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (_basket)
+              BasketHomeLeaders(
+                key: ValueKey('bhl|${d.seasonId}|$groupFilter'),
+                seasonId: d.seasonId,
+                groupId: groupFilter,
+                header: _sectionHeader(
+                  'SAYI KRALLIĞI',
+                  'İstatistik',
+                  () => openHub(TournamentHubTab.stats),
+                ),
+              ),
+            if (scorers.isNotEmpty)
+              _section(
+                'GOL KRALLIĞI',
+                'İstatistik',
+                () => openHub(TournamentHubTab.stats, stats: 'gol'),
+                [_leaders(d, scorers, 'gol')],
+              ),
+          ],
+        ),
+        'asist': Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (assisters.isNotEmpty)
+              _section(
+                'ASİST KRALLIĞI',
+                'İstatistik',
+                () => openHub(TournamentHubTab.stats, stats: 'asist'),
+                [_leaders(d, assisters, 'asist')],
+              ),
+          ],
+        ),
+        'cezalilar': Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (suspendedHere.isNotEmpty)
+              _section(
+                'CEZALILAR',
+                'İstatistik',
+                () => openHub(TournamentHubTab.stats, stats: 'disiplin'),
+                [_leaders(d, suspendedHere, 'maç', limit: 5, penalty: true)],
+              ),
+          ],
+        ),
+        'gecen_hafta': Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (lastWeekMatches.isNotEmpty)
+              _section(
+                'GEÇEN HAFTA · $lastWeek. HAFTA',
+                'Sonuçlar',
+                () => openHub(TournamentHubTab.fixture, week: lastWeek),
+                [
+                  for (final m in lastWeekMatches.take(4))
+                    _matchRow(d, m, focusTeams),
+                ],
+              ),
+          ],
+        ),
+      },
     );
   }
 
@@ -2647,9 +2779,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
       if ((m.pitchName ?? '').isNotEmpty) m.pitchName!,
     ].join(' · ');
 
-    final hasTime = RegExp(
-      r'^\d{1,2}:\d{2}',
-    ).hasMatch((m.matchTime ?? '').trim());
+    final hasTime = RegExp(r'^\d{1,2}:\d{2}')
+        .hasMatch((m.matchTime ?? '').trim());
     // Canlı: üstte CANLI çipi, skorun altında dakika (1C düzeni).
     final Widget center = live
         ? _LiveScore(
@@ -3144,9 +3275,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
     required bool Function(String teamId) mine,
   }) {
     final kickoff = _kickoff(m);
-    final hasTime = RegExp(
-      r'^\d{1,2}:\d{2}',
-    ).hasMatch((m.matchTime ?? '').trim());
+    final hasTime = RegExp(r'^\d{1,2}:\d{2}')
+        .hasMatch((m.matchTime ?? '').trim());
     // Esame maç günü 00:00'dan (TR) açık; turnuva süresi daha erkense o.
     DateTime? openAt;
     if (kickoff != null && hasTime) {
@@ -3203,9 +3333,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
     final away = d.teams[m.awayTeamId];
     final kickoff = _kickoff(m);
     final live = _isLive(m);
-    final hasTime = RegExp(
-      r'^\d{1,2}:\d{2}',
-    ).hasMatch((m.matchTime ?? '').trim());
+    final hasTime = RegExp(r'^\d{1,2}:\d{2}')
+        .hasMatch((m.matchTime ?? '').trim());
     final info = _esameInfo(session, d, m);
     final esame = info.esame;
     final esameOpen = info.esameOpen;
@@ -3710,9 +3839,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
   Widget _todayCard(_DashData d, MatchModel m) {
     final live = _isLive(m);
     final finished = m.status == MatchStatus.finished;
-    final hasTime = RegExp(
-      r'^\d{1,2}:\d{2}',
-    ).hasMatch((m.matchTime ?? '').trim());
+    final hasTime = RegExp(r'^\d{1,2}:\d{2}')
+        .hasMatch((m.matchTime ?? '').trim());
     Widget liveStatus(MatchModel lm, String? minute) => Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -4014,9 +4142,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
       );
     } else {
       final t = kickoff == null ? null : _tr(kickoff);
-      final hasTime = RegExp(
-        r'^\d{1,2}:\d{2}',
-      ).hasMatch((m.matchTime ?? '').trim());
+      final hasTime = RegExp(r'^\d{1,2}:\d{2}')
+          .hasMatch((m.matchTime ?? '').trim());
       center = Column(
         mainAxisSize: MainAxisSize.min,
         children: [

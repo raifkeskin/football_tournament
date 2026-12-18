@@ -5,6 +5,8 @@ import 'package:http/http.dart' as http;
 import 'package:share_plus/share_plus.dart';
 import 'package:video_player/video_player.dart';
 
+import 'zoomable_video.dart';
+
 import '../services/instagram_share.dart';
 import '../services/whatsapp_share.dart';
 import 'app_name_band.dart';
@@ -231,7 +233,7 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
         Center(
           child: AspectRatio(
             aspectRatio: _c.value.aspectRatio,
-            child: GestureDetector(
+            child: ZoomableVideo(
               onTap: () => _c.value.isPlaying
                   ? _c.pause()
                   : _ended
@@ -369,7 +371,7 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        GestureDetector(
+                        ZoomableVideo(
                           onTap: () => _c.value.isPlaying
                               ? _c.pause()
                               : _ended

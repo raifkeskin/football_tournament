@@ -11,6 +11,7 @@ import 'core/services/keyboard_dismiss_observer.dart';
 import 'core/app_navigator.dart';
 import 'core/utils/orientation_lock.dart';
 import 'features/pro_scores/pro_standings.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -28,6 +29,7 @@ import 'core/widgets/admin_page.dart';
 import 'core/services/app_client.dart';
 import 'core/services/app_update.dart';
 import 'core/services/app_settings.dart';
+import 'core/services/home_order.dart';
 import 'core/widgets/app_name_band.dart';
 import 'core/widgets/app_logo.dart';
 import 'core/widgets/web_safe_image.dart';
@@ -76,6 +78,7 @@ void main() async {
   // ekranıyla açılır.
   await AppSessionController.enforceRememberMe();
   await AppFonts.init();
+  await HomeOrder.init();
   await AppSettings.load();
   // Kurulumun sürümü (admin İstatistikler); beklenmez.
   AppClient.start();

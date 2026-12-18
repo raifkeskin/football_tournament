@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../theme/app_fonts.dart';
+import 'home_order.dart';
 import 'league_access.dart';
 import 'standings_rules.dart';
 
@@ -496,8 +497,13 @@ class AppSettings {
     final rules = StandingsRules.load();
     try {
       final rows = await _sb.from('app_settings').select('key, value');
+      if (!rows.any((r) => r['key'] == HomeOrder.settingKey)) {
+        HomeOrder.applyDefault(null);
+      }
       for (final r in rows) {
-        if (r['key'] == _kBodyFontSaira) {
+        if (r['key'] == HomeOrder.settingKey) {
+          HomeOrder.applyDefault(r['value']);
+        } else if (r['key'] == _kBodyFontSaira) {
           await AppFonts.apply(r['value'] == true);
         } else if (r['key'] == _kPrivateLeagues) {
           privateLeaguesEnabled.value = r['value'] == true;
