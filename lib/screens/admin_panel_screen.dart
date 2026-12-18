@@ -8,6 +8,7 @@ import 'package:football_tournament/features/team/screens/admin_manage_teams_scr
 import 'package:football_tournament/features/team/screens/team_squad_screen.dart';
 import 'package:football_tournament/features/tournament/screens/admin_manage_leagues_screen.dart';
 import 'package:football_tournament/features/tournament/screens/admin_pitch_management_screen.dart';
+
 import '../features/fan_link/admin_fan_links_screen.dart';
 import '../features/match/screens/admin_fixture_entry_screen.dart';
 import '../features/news/screens/admin_manage_news_screen.dart';
@@ -15,6 +16,7 @@ import '../features/share/admin_poster_background_screen.dart';
 import '../features/sponsors/admin_sponsors_screen.dart';
 import '../features/media_credits/admin_media_credits_screen.dart';
 import '../features/tournament/screens/admin_penalty_management_screen.dart';
+import '../features/home/widgets/home_order_screen.dart';
 import '../features/home/widgets/profile_extra_links.dart';
 import 'admin_pending_actions_screen.dart';
 import '../features/stats/admin_stats_screen.dart';
@@ -530,6 +532,34 @@ class AdminPanelWidget extends StatelessWidget {
                         ),
                         onTap: () => ProLeaguesAdminScreen.open(context),
                       ),
+                      ListTile(
+                        leading: const Icon(
+                          Icons.swap_vert_rounded,
+                          color: Colors.white70,
+                        ),
+                        title: const Text(
+                          'Ana Sayfa Varsayılan Sırası',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                          ),
+                        ),
+                        subtitle: const Text(
+                          'Kendi sırasını kurmamış herkesin kart sırası',
+                          style: TextStyle(color: Colors.white54, fontSize: 12),
+                        ),
+                        trailing: const Icon(
+                          Icons.chevron_right_rounded,
+                          color: Colors.white54,
+                        ),
+                        tileColor: Colors.white.withValues(alpha: 0.05),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        onTap: () =>
+                            HomeOrderScreen.open(context, asDefault: true),
+                      ),
                       const _PhotoLimitSetting(),
                       const _QuietHoursSetting(),
                       _SettingSwitch(
@@ -541,8 +571,7 @@ class AdminPanelWidget extends StatelessWidget {
                         onText:
                             'Açık · Kayıt ve şifre sıfırlama SMS koduyla, '
                             'onaysız',
-                        offText:
-                            'Kapalı · talep Telegram\'a düşer, şifre WhatsApp\'tan',
+                        offText: 'Kapalı · talep Telegram\'a düşer, şifre WhatsApp\'tan',
                       ),
                     ],
                   ),
@@ -712,9 +741,8 @@ class _SettingSwitchState extends State<_SettingSwitch> {
       await widget.save(v);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Ayar kaydedilemedi: $e')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Ayar kaydedilemedi: $e')));
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -829,9 +857,8 @@ class _QuietHoursSettingState extends State<_QuietHoursSetting> {
       }
     } catch (err) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Ayar kaydedilemedi: $err')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Ayar kaydedilemedi: $err')));
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -896,9 +923,8 @@ class _PhotoLimitSettingState extends State<_PhotoLimitSetting> {
       await AppSettings.setMatchPhotoLimit(v);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Ayar kaydedilemedi: $e')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Ayar kaydedilemedi: $e')));
       }
     } finally {
       if (mounted) setState(() => _saving = false);

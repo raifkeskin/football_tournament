@@ -1,11 +1,15 @@
+import '../widgets/home_order_screen.dart';
 import '../widgets/my_todo.dart';
 import '../widgets/season_health_card.dart';
 import '../../../core/services/app_text_size.dart';
 import '../../basketball/widgets/sport_switch.dart';
 import '../../pro_scores/pro_standings.dart';
 import '../../../core/services/screen_trail.dart';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
+
 import '../../../core/services/season_category.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show SystemNavigator;
 
@@ -13,7 +17,9 @@ import '../../../core/services/app_session.dart';
 import '../../../core/services/store_review.dart';
 import '../../auth/screens/login_screen.dart';
 import '../../../core/services/active_tournament.dart';
+
 import 'package:url_launcher/url_launcher.dart';
+
 import '../../../core/widgets/web_safe_image.dart';
 import '../../../core/widgets/pitch_divider.dart';
 import '../widgets/menu_items.dart';
@@ -1209,6 +1215,14 @@ class _MenuDrawer extends StatelessWidget {
                                   _themeTile(theme),
                                 if (ProStandings.switchFor(session))
                                   _proStandingsTile(),
+                                MenuRow(
+                                  icon: Icons.swap_vert_rounded,
+                                  label: 'Ana Sayfa Düzeni',
+                                  onTap: _closeThen(
+                                    context,
+                                    (c) => HomeOrderScreen.open(c),
+                                  ),
+                                ),
                                 _textSizeTile(divider: false),
                               ],
                             ),
@@ -1933,9 +1947,8 @@ class _MenuDrawer extends StatelessWidget {
               const SizedBox(height: 14),
               // Düğmeler ölçekten etkilenmez: seçici her boyutta sığar.
               MediaQuery(
-                data: MediaQuery.of(
-                  ctx,
-                ).copyWith(textScaler: TextScaler.noScaling),
+                data: MediaQuery.of(ctx)
+                    .copyWith(textScaler: TextScaler.noScaling),
                 child: Row(
                   children: [
                     for (final s in AppTextSize.steps) ...[

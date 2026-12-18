@@ -7,6 +7,7 @@ import '../../admin_panel/bulk_assign_screen.dart';
 import '../../match/models/match.dart';
 import '../../match/screens/match_details_screen.dart';
 import '../../referees/referee_service.dart';
+import '../../../core/widgets/match_pick_sheet.dart';
 import '../../../core/widgets/style_kit.dart';
 
 /// 5 gün içinde oynanacak, hakemi atanmamış maç.
@@ -46,6 +47,7 @@ class UnassignedRefereesBanner extends StatefulWidget {
     required this.leagueId,
     this.regionId,
     this.onCount,
+    this.compact = false,
   });
 
   final String leagueId;
@@ -55,6 +57,9 @@ class UnassignedRefereesBanner extends StatefulWidget {
 
   /// Görünen kayıt sayısı değişince (gizliyse 0); panel uyarı sekmesi.
   final ValueChanged<int>? onCount;
+
+  /// Yönetim Paneli › Bekleyen Onaylar içinde tek satır olarak çizilir.
+  final bool compact;
 
   static final refresh = ValueNotifier<int>(0);
 
@@ -182,86 +187,20 @@ class _UnassignedRefereesBannerState extends State<UnassignedRefereesBanner> {
   }
 
   Future<void> _openList() async {
-    final picked = await showModalBottomSheet<_Unassigned>(
+    final picked = await showMatchPickSheet<_Unassigned>(
       context: context,
-      backgroundColor: const Color(0xFF1E293B),
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-      ),
-      builder: (c) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            maxHeight: MediaQuery.sizeOf(c).height * 0.7,
+      title: 'Hakem Ataması',
+      items: [
+        for (final u in _items)
+          MatchPickItem(
+            value: u,
+            home: u.home,
+            away: u.away,
+            date: u.date,
+            time: u.time,
+            tag: 'Ata',
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(20, 18, 20, 10),
-                child: Text(
-                  'Hakemi atanmamış maçlar',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              Flexible(
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                  itemCount: _items.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 6),
-                  itemBuilder: (_, i) {
-                    final u = _items[i];
-                    return Material(
-                      color: Colors.white.withValues(alpha: 0.05),
-                      borderRadius: BorderRadius.circular(12),
-                      child: ListTile(
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        onTap: () => Navigator.pop(c, u),
-                        leading: const Icon(
-                          Icons.sports_rounded,
-                          color: _yellow,
-                        ),
-                        title: Text(
-                          '${u.home} – ${u.away}',
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 14,
-                          ),
-                        ),
-                        subtitle: Text(
-                          u.when,
-                          style: const TextStyle(
-                            color: Color(0xFF94A3B8),
-                            fontSize: 12,
-                          ),
-                        ),
-                        trailing: const Text(
-                          'Ata ›',
-                          style: TextStyle(
-                            color: _yellow,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+      ],
     );
     if (picked != null && mounted) await _openMatch(picked);
   }
@@ -280,6 +219,19 @@ class _UnassignedRefereesBannerState extends State<UnassignedRefereesBanner> {
     }
     if (!_canSee || _items.isEmpty) return const SizedBox.shrink();
     final n = _items.length;
+    if (widget.compact) {
+      return PanelAlertRow(
+        icon: Icons.sports_rounded,
+        color: const Color(0xFFEAB308),
+        title: 'Hakem Ataması',
+        count: n,
+        onTap:
+            AppSession.of(context).value.isAdmin ||
+                AppSettings.bulkAssignEnabled.value
+            ? _openBulk
+            : (n == 1 ? () => _openMatch(_items.first) : _openList),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
       child: Material(

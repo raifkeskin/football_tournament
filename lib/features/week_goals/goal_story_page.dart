@@ -10,6 +10,7 @@ import '../../core/services/store_review.dart';
 import '../../core/services/whatsapp_share.dart';
 import '../../core/widgets/admin_page.dart';
 import '../../core/widgets/web_safe_image.dart';
+import '../../core/widgets/zoomable_video.dart';
 import '../auth/signup_gate.dart';
 import '../billing/premium_gate.dart';
 import '../../core/services/share_log.dart';
@@ -80,6 +81,11 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
   bool _held = false;
   bool _sheetOpen = false;
   double _drag = 0;
+
+  /// İki parmakla büyütülmüşken sayfa kaydırma, aşağı çekip kapatma ve
+  /// dokunma alanları kapalı (tek parmak videoyu kaydırır).
+  bool _zoomed = false;
+  int _zoomEpoch = 0;
   String? _sharing;
 
   List<WeekGoal> get _g => widget.goals;
@@ -316,24 +322,34 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
     return Scaffold(
       backgroundColor: Colors.black,
       body: GestureDetector(
-        onVerticalDragUpdate: (d) => setState(() => _drag += d.delta.dy),
-        onVerticalDragEnd: (d) {
-          if (_drag > 110 || (d.primaryVelocity ?? 0) > 700) {
-            Navigator.of(context).maybePop();
-          } else {
-            setState(() => _drag = 0);
-          }
-        },
+        onVerticalDragUpdate: _zoomed
+            ? null
+            : (d) => setState(() => _drag += d.delta.dy),
+        onVerticalDragEnd: _zoomed
+            ? null
+            : (d) {
+                if (_drag > 110 || (d.primaryVelocity ?? 0) > 700) {
+                  Navigator.of(context).maybePop();
+                } else {
+                  setState(() => _drag = 0);
+                }
+              },
         child: Transform.translate(
           offset: Offset(0, _drag.clamp(0, 400)),
           child: Stack(
             children: [
               PageView.builder(
                 controller: _pages,
+                physics: _zoomed ? const NeverScrollableScrollPhysics() : null,
                 itemCount: _g.length,
                 onPageChanged: (i) {
                   _players[_index]?.removeListener(_tick);
-                  setState(() => _index = i);
+                  setState(() {
+                    _index = i;
+                    // Yeni golde büyütme sıfırdan başlar.
+                    if (_zoomed) _zoomEpoch++;
+                    _zoomed = false;
+                  });
                   _activate(i);
                 },
                 itemBuilder: (_, i) => _story(i, pad),
@@ -455,34 +471,40 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
           Center(
             child: AspectRatio(
               aspectRatio: c.value.aspectRatio,
-              child: VideoPlayer(c),
+              child: ZoomableVideo(
+                key: ValueKey('zv$i-$_zoomEpoch'),
+                onZoomChanged: (z) => setState(() => _zoomed = z),
+                child: VideoPlayer(c),
+              ),
             ),
           )
         else
           Center(child: CircularProgressIndicator(color: kAdminAccent)),
         // Dokunma alanları: sol üçte bir önceki, sağ sonraki; basılı tut dur.
-        Row(
-          children: [
-            Expanded(
-              flex: 1,
-              child: GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onTap: _prev,
-                onLongPressStart: (_) => _hold(true),
-                onLongPressEnd: (_) => _hold(false),
+        // Büyütülmüşken kapalı (video kaydırılır, çift dokunuş küçültür).
+        if (!_zoomed)
+          Row(
+            children: [
+              Expanded(
+                flex: 1,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onTap: _prev,
+                  onLongPressStart: (_) => _hold(true),
+                  onLongPressEnd: (_) => _hold(false),
+                ),
               ),
-            ),
-            Expanded(
-              flex: 2,
-              child: GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onTap: _next,
-                onLongPressStart: (_) => _hold(true),
-                onLongPressEnd: (_) => _hold(false),
+              Expanded(
+                flex: 2,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.translucent,
+                  onTap: _next,
+                  onLongPressStart: (_) => _hold(true),
+                  onLongPressEnd: (_) => _hold(false),
+                ),
               ),
-            ),
-          ],
-        ),
+            ],
+          ),
         // Alt bilgi: dakika, oyuncu ve skor videonun kendi bandında yazılı
         // (tekrar olmasın); burada yalnız yorum sayısı.
         if (g.comments > 0)

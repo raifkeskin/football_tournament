@@ -403,13 +403,64 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     } catch (_) {}
   }
 
+  /// Seçili turnuva ve bölgedeki bekleyen kimlik ibrazları.
   Future<void> _loadIbraz() async {
+    final league = _scope?.leagueId;
+    final region = _regionId;
     try {
-      final n = await _sb.rpc('ibraz_pending_count');
-      if (mounted && n is int && n != _ibrazPending) {
+      final r = await _sb.rpc('ibraz_pending_list');
+      final list = await IbrazPendingScreen.scoped(
+        [
+          for (final e in (r as List? ?? const []))
+            Map<String, dynamic>.from(e as Map),
+        ],
+        leagueId: league,
+        regionId: region,
+      );
+      final n = list.length;
+      if (mounted &&
+          league == _scope?.leagueId &&
+          region == _regionId &&
+          n != _ibrazPending) {
         setState(() => _ibrazPending = n);
       }
     } catch (_) {}
+  }
+
+  /// Kart cezası ekranı seçili bölgeyle açılsın diye bölgenin aktif
+  /// sezondaki tek grubu (birden çok grup varsa yalnız sezon).
+  Future<({String? season, String? group})> _regionGroup() async {
+    final s = _scope;
+    final region = _regionId;
+    if (s == null || region == null) return (season: null, group: null);
+    try {
+      final seasons = await _sb
+          .from('seasons')
+          .select('id')
+          .eq('league_id', s.leagueId)
+          .eq('is_active', true)
+          .isFilter('deleted_at', null);
+      final sids = [for (final r in seasons) '${r['id']}'];
+      if (sids.isEmpty) return (season: null, group: null);
+      final gs = await _sb
+          .from('groups')
+          .select('id, season_id')
+          .eq('region_id', region)
+          .inFilter('season_id', sids)
+          .isFilter('deleted_at', null);
+      if (gs.isEmpty) return (season: null, group: null);
+      final season = '${gs.first['season_id']}';
+      final inSeason = [
+        for (final g in gs)
+          if ('${g['season_id']}' == season) '${g['id']}',
+      ];
+      return (
+        season: season,
+        group: inSeason.length == 1 ? inSeason.first : null,
+      );
+    } catch (_) {
+      return (season: null, group: null);
+    }
   }
 
   /// Turnuvada maç önü haberi otomatik mi (kapalıysa panelde "kapalı" yazar).
@@ -820,12 +871,14 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       await Navigator.of(context).push(
         MaterialPageRoute<void>(
           settings: const RouteSettings(name: 'WeekAwardsScreen'),
-          builder: (_) => StyleScope(child: WeekAwardsScreen(
-            tournaments: [League.fromMap(Map<String, dynamic>.from(row))],
-            initialLeagueId: s.leagueId,
-            initialRegionId: e.regionId.isEmpty ? null : e.regionId,
-            initialWeek: e.week,
-          )),
+          builder: (_) => StyleScope(
+            child: WeekAwardsScreen(
+              tournaments: [League.fromMap(Map<String, dynamic>.from(row))],
+              initialLeagueId: s.leagueId,
+              initialRegionId: e.regionId.isEmpty ? null : e.regionId,
+              initialWeek: e.week,
+            ),
+          ),
         ),
       );
       _loadEnler(force: true);
@@ -1015,11 +1068,13 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 'MatchDetailsScreen'),
-        builder: (_) => StyleScope(child: MatchDetailsScreen(
-          match: m,
-          isAdmin: AppSession.of(context).value.isAdmin,
-          initialTabIndex: tab,
-        )),
+        builder: (_) => StyleScope(
+          child: MatchDetailsScreen(
+            match: m,
+            isAdmin: AppSession.of(context).value.isAdmin,
+            initialTabIndex: tab,
+          ),
+        ),
       ),
     );
     _loadMatches();
@@ -1345,24 +1400,6 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                                   leagueId: _scope!.leagueId,
                                   regionId: _regionId,
                                   onCount: (n) => _setAlert('overdue', n),
-                                ),
-                                UnassignedRefereesBanner(
-                                  key: ValueKey('ur|${_scope!.leagueId}'),
-                                  leagueId: _scope!.leagueId,
-                                  regionId: _regionId,
-                                  onCount: (n) => _setAlert('referee', n),
-                                ),
-                                UnscheduledMatchesBanner(
-                                  key: ValueKey('us|${_scope!.leagueId}'),
-                                  leagueId: _scope!.leagueId,
-                                  regionId: _regionId,
-                                  onCount: (n) => _setAlert('schedule', n),
-                                ),
-                                ProvisionalPlayersBanner(
-                                  key: ValueKey('pp|${_scope!.leagueId}'),
-                                  leagueId: _scope!.leagueId,
-                                  regionId: _regionId,
-                                  onCount: (n) => _setAlert('provisional', n),
                                 ),
                               ],
                             ],
@@ -1934,8 +1971,15 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
   /// Bekleyen onaylar: kapanır/açılır kart; satırlar ilgili ekrana götürür.
   Widget _approvalsCard() {
     final s = _scope;
-    final total = _penPending + _newsPending + _commentPending + _ibrazPending;
-    if (s == null || total == 0) return const SizedBox.shrink();
+    final total =
+        _penPending +
+        _newsPending +
+        _commentPending +
+        _ibrazPending +
+        (_alerts['referee'] ?? 0) +
+        (_alerts['schedule'] ?? 0) +
+        (_alerts['provisional'] ?? 0);
+    if (s == null) return const SizedBox.shrink();
     Widget row(
       IconData icon,
       Color color,
@@ -2005,102 +2049,151 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       );
     }
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      decoration: BoxDecoration(
-        color: _card,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: _line),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          InkWell(
-            onTap: _toggleApprovals,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-              child: Row(
+    // Satır kartları sayılarını bildirebilsin diye hep kurulu; sayı yoksa
+    // kart gizli.
+    return Offstage(
+      offstage: total == 0,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        decoration: BoxDecoration(
+          color: _card,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: _line),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: [
+            InkWell(
+              onTap: _toggleApprovals,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 12,
+                ),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'BEKLEYEN ONAYLAR',
+                        style: TextStyle(
+                          color: _mid,
+                          fontSize: 12,
+                          letterSpacing: 1.2,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    Container(
+                      constraints: const BoxConstraints(minWidth: 24),
+                      height: 24,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEF4444),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        '$total',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Icon(
+                      _apOpen
+                          ? Icons.expand_less_rounded
+                          : Icons.expand_more_rounded,
+                      color: _mid,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Offstage(
+              offstage: !_apOpen,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Expanded(
-                    child: Text(
-                      'BEKLEYEN ONAYLAR',
-                      style: TextStyle(
-                        color: _mid,
-                        fontSize: 12,
-                        letterSpacing: 1.2,
-                        fontWeight: FontWeight.w800,
-                      ),
+                  row(
+                    Icons.gavel_rounded,
+                    const Color(0xFFEF4444),
+                    'Kart cezası onayı',
+                    _penPending,
+                    () async {
+                      final g = await _regionGroup();
+                      if (!mounted) return;
+                      await Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          settings: const RouteSettings(
+                            name: 'AdminPenaltyManagementScreen',
+                          ),
+                          builder: (_) => AdminPenaltyManagementScreen(
+                            initialLeagueId: s.leagueId,
+                            initialSeasonId: g.season,
+                            initialGroupId: g.group,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  row(
+                    Icons.article_outlined,
+                    const Color(0xFF3B82F6),
+                    'Haber onayı',
+                    _newsPending,
+                    () async => openNewsList(
+                      context,
+                      leagueId: s.leagueId,
+                      pending: true,
                     ),
                   ),
-                  Container(
-                    constraints: const BoxConstraints(minWidth: 24),
-                    height: 24,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEF4444),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      '$total',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w900,
-                      ),
+                  row(
+                    Icons.chat_bubble_outline_rounded,
+                    const Color(0xFF8B5CF6),
+                    'Yorum onayı',
+                    _commentPending,
+                    () => NewsCommentReviewScreen.open(context, s.leagueId),
+                  ),
+                  row(
+                    Icons.badge_outlined,
+                    const Color(0xFFF97316),
+                    'Kimlik ibraz onayı',
+                    _ibrazPending,
+                    () => IbrazPendingScreen.open(
+                      context,
+                      leagueId: s.leagueId,
+                      regionId: _regionId,
                     ),
                   ),
-                  const SizedBox(width: 6),
-                  Icon(
-                    _apOpen
-                        ? Icons.expand_less_rounded
-                        : Icons.expand_more_rounded,
-                    color: _mid,
+                  UnassignedRefereesBanner(
+                    key: ValueKey('ur|${s.leagueId}'),
+                    leagueId: s.leagueId,
+                    regionId: _regionId,
+                    compact: true,
+                    onCount: (n) => _setAlert('referee', n),
+                  ),
+                  UnscheduledMatchesBanner(
+                    key: ValueKey('us|${s.leagueId}'),
+                    leagueId: s.leagueId,
+                    regionId: _regionId,
+                    compact: true,
+                    onCount: (n) => _setAlert('schedule', n),
+                  ),
+                  ProvisionalPlayersBanner(
+                    key: ValueKey('pp|${s.leagueId}'),
+                    leagueId: s.leagueId,
+                    regionId: _regionId,
+                    compact: true,
+                    onCount: (n) => _setAlert('provisional', n),
                   ),
                 ],
               ),
             ),
-          ),
-          if (_apOpen) ...[
-            row(
-              Icons.gavel_rounded,
-              const Color(0xFFEF4444),
-              'Kart cezası onayı',
-              _penPending,
-              () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  settings: const RouteSettings(
-                    name: 'AdminPenaltyManagementScreen',
-                  ),
-                  builder: (_) =>
-                      AdminPenaltyManagementScreen(initialLeagueId: s.leagueId),
-                ),
-              ),
-            ),
-            row(
-              Icons.article_outlined,
-              const Color(0xFF3B82F6),
-              'Haber onayı',
-              _newsPending,
-              () async =>
-                  openNewsList(context, leagueId: s.leagueId, pending: true),
-            ),
-            row(
-              Icons.chat_bubble_outline_rounded,
-              const Color(0xFF8B5CF6),
-              'Yorum onayı',
-              _commentPending,
-              () => NewsCommentReviewScreen.open(context, s.leagueId),
-            ),
-            row(
-              Icons.badge_outlined,
-              const Color(0xFFF97316),
-              'Kimlik ibraz onayı',
-              _ibrazPending,
-              () => IbrazPendingScreen.open(context),
-            ),
           ],
-        ],
+        ),
       ),
     );
   }

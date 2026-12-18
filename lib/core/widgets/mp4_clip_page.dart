@@ -2,8 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
-import 'package:share_plus/share_plus.dart';
 import 'package:video_player/video_player.dart';
+
+import 'zoomable_video.dart';
 
 import '../services/instagram_share.dart';
 import '../services/whatsapp_share.dart';
@@ -88,17 +89,23 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
     });
   }
 
-  /// Paylaşım sürerken hangi düğme ('ig' / 'wa' / 'wide').
+  /// Paylaşım sürerken hangi düğme ('ig' / 'wa'; yatayda 'ig_w' / 'wa_w').
   String? _sharing;
   late final Future<bool> _igAvailable = (widget.storyUrl ?? '').isEmpty
       ? Future.value(false)
       : InstagramShare.isAvailable();
 
-  /// Hikâye MP4'ü (bir kez indirilir; iki düğme de aynı dosyayı paylaşır).
-  Uint8List? _story;
+  /// Normal ekranda paylaşım biçimi: false = dikey hikâye, true = yatay.
+  bool _wide = false;
 
-  /// Hikâye MP4'ünü indirip Instagram hikâyesinde ya da WhatsApp'ta açar.
-  Future<void> _share(String target) async {
+  /// İndirilen MP4'ler (bir kez indirilir; düğmeler aynı dosyayı paylaşır).
+  Uint8List? _story;
+  Uint8List? _wideBytes;
+
+  /// Dikey hikâye ya da yatay MP4'ü indirip Instagram'da ya da WhatsApp'ta
+  /// açar. Dikey: Instagram hikâyesi, WhatsApp'a belge (kalite korunur).
+  /// Yatay: Instagram gönderisi, WhatsApp'a video (önizleme; HD seçilebilir).
+  Future<void> _share(String target, {bool wide = false}) async {
     // Misafir: paylaşım kayıt ister.
     if (_c.value.isPlaying && isGuest(context)) await _c.pause();
     if (!mounted || await signupGate(context)) return;
@@ -108,59 +115,34 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
     final messenger = ScaffoldMessenger.of(context);
     ShareLog.about('goal_video');
     final origin = WhatsAppShare.originOf(context);
-    setState(() => _sharing = target);
+    setState(() => _sharing = wide ? '${target}_w' : target);
     if (_c.value.isPlaying) await _c.pause();
     try {
-      var bytes = _story;
+      var bytes = wide ? _wideBytes : _story;
       if (bytes == null) {
-        final r = await http.get(Uri.parse(widget.storyUrl!));
+        final r = await http.get(
+          Uri.parse(wide ? widget.url : widget.storyUrl!),
+        );
         if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
-        bytes = _story = r.bodyBytes;
+        bytes = r.bodyBytes;
+        if (wide) {
+          _wideBytes = bytes;
+        } else {
+          _story = bytes;
+        }
       }
       if (target == 'wa') {
-        await WhatsAppShare.shareVideo(bytes, origin: origin);
-      } else if (!await InstagramShare.shareVideo(bytes, story: true)) {
+        await WhatsAppShare.shareVideo(
+          bytes,
+          origin: origin,
+          asVideo: wide,
+          name: wide ? 'lig-masasi.mp4' : 'gol.mp4',
+        );
+      } else if (!await InstagramShare.shareVideo(bytes, story: !wide)) {
         messenger.showSnackBar(
           const SnackBar(content: Text('Instagram açılamadı.')),
         );
       }
-    } catch (_) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Video indirilemedi. Tekrar deneyin.')),
-      );
-    } finally {
-      if (mounted) setState(() => _sharing = null);
-    }
-  }
-
-  /// Yatay MP4'ü (oynayan dosya) indirip telefonun paylaş menüsünü açar.
-  Future<void> _shareWide(BuildContext ctx) async {
-    if (_c.value.isPlaying) await _c.pause();
-    if (!mounted || await signupGate(context)) return;
-    if (!mounted || !ctx.mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    final box = ctx.findRenderObject() as RenderBox?;
-    final origin = box == null
-        ? null
-        : box.localToGlobal(Offset.zero) & box.size;
-    setState(() => _sharing = 'wide');
-    try {
-      ShareLog.about('goal_video');
-      final r = await http.get(Uri.parse(widget.url));
-      if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
-      await ShareLog.sheet(
-        ShareParams(
-          files: [
-            XFile.fromData(
-              r.bodyBytes,
-              mimeType: 'video/mp4',
-              name: 'lig-masasi.mp4',
-            ),
-          ],
-          fileNameOverrides: const ['lig-masasi.mp4'],
-          sharePositionOrigin: origin,
-        ),
-      );
     } catch (_) {
       messenger.showSnackBar(
         const SnackBar(content: Text('Video indirilemedi. Tekrar deneyin.')),
@@ -231,7 +213,7 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
         Center(
           child: AspectRatio(
             aspectRatio: _c.value.aspectRatio,
-            child: GestureDetector(
+            child: ZoomableVideo(
               onTap: () => _c.value.isPlaying
                   ? _c.pause()
                   : _ended
@@ -272,37 +254,37 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // Yatay paylaşım: oynayan yatay MP4 telefonun paylaş menüsüne.
+              // Tam ekranda paylaşım yatay: Instagram gönderisi, WhatsApp video.
               if ((widget.storyUrl ?? '').isNotEmpty) ...[
-                Builder(
-                  builder: (ctx) => FilledButton.icon(
-                    onPressed: _sharing == null ? () => _shareWide(ctx) : null,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: Colors.black54,
-                      foregroundColor: Colors.white,
-                      disabledBackgroundColor: Colors.black38,
-                      disabledForegroundColor: Colors.white70,
-                    ),
-                    icon: _sharing == 'wide'
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : Icon(
-                            isGuest(context)
+                FutureBuilder<bool>(
+                  future: _igAvailable,
+                  builder: (context, snap) => snap.data == true
+                      ? Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: _FullShareButton(
+                            label: 'Instagram',
+                            icon: isGuest(context)
                                 ? Icons.lock_rounded
-                                : Icons.ios_share_rounded,
-                            size: 20,
+                                : Icons.camera_alt_outlined,
+                            color: const Color(0xFFD62976),
+                            busy: _sharing == 'ig_w',
+                            onPressed: _sharing == null
+                                ? () => _share('ig', wide: true)
+                                : null,
                           ),
-                    label: const Text(
-                      'Paylaş',
-                      style: TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                  ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+                _FullShareButton(
+                  label: 'WhatsApp',
+                  icon: isGuest(context)
+                      ? Icons.lock_rounded
+                      : Icons.chat_rounded,
+                  color: const Color(0xFF1DA851),
+                  busy: _sharing == 'wa_w',
+                  onPressed: _sharing == null
+                      ? () => _share('wa', wide: true)
+                      : null,
                 ),
                 const SizedBox(width: 8),
               ],
@@ -369,7 +351,7 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        GestureDetector(
+                        ZoomableVideo(
                           onTap: () => _c.value.isPlaying
                               ? _c.pause()
                               : _ended
@@ -431,6 +413,16 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
                     ),
                   ),
                   if ((widget.storyUrl ?? '').isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                      child: _FormatPicker(
+                        wide: _wide,
+                        onChanged: _sharing == null
+                            ? (v) => setState(() => _wide = v)
+                            : null,
+                      ),
+                    ),
+                  if ((widget.storyUrl ?? '').isNotEmpty)
                     FutureBuilder<bool>(
                       future: _igAvailable,
                       builder: (context, snap) => Padding(
@@ -445,9 +437,9 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
                                       ? Icons.lock_rounded
                                       : Icons.camera_alt_outlined,
                                   color: const Color(0xFFD62976),
-                                  busy: _sharing == 'ig',
+                                  busy: _sharing == (_wide ? 'ig_w' : 'ig'),
                                   onPressed: _sharing == null
-                                      ? () => _share('ig')
+                                      ? () => _share('ig', wide: _wide)
                                       : null,
                                 ),
                               ),
@@ -460,9 +452,9 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
                                     ? Icons.lock_rounded
                                     : Icons.chat_rounded,
                                 color: const Color(0xFF1DA851),
-                                busy: _sharing == 'wa',
+                                busy: _sharing == (_wide ? 'wa_w' : 'wa'),
                                 onPressed: _sharing == null
-                                    ? () => _share('wa')
+                                    ? () => _share('wa', wide: _wide)
                                     : null,
                               ),
                             ),
@@ -470,7 +462,7 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
                         ),
                       ),
                     ),
-                  // Tam ekran (yatay paylaşım tam ekrandaki Paylaş'tan).
+                  // Tam ekran (tam ekranda paylaşım yatay).
                   Padding(
                     padding: const EdgeInsets.only(top: 10),
                     child: OutlinedButton.icon(
@@ -533,6 +525,98 @@ class _ShareButton extends StatelessWidget {
             ),
           )
         : Icon(icon),
+    label: Text(label, style: const TextStyle(fontWeight: FontWeight.w800)),
+  );
+}
+
+/// Normal ekranda paylaşım biçimi: Dikey (hikâye) / Yatay.
+class _FormatPicker extends StatelessWidget {
+  const _FormatPicker({required this.wide, required this.onChanged});
+
+  final bool wide;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget seg(String label, IconData icon, bool value) {
+      final on = wide == value;
+      return Expanded(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: onChanged == null || on ? null : () => onChanged!(value),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            height: 38,
+            decoration: BoxDecoration(
+              color: on ? kAdminAccent.withValues(alpha: 0.18) : null,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: on ? kAdminAccent : Colors.white24),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 18, color: on ? kAdminAccent : Colors.white70),
+                const SizedBox(width: 6),
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: on ? Colors.white : Colors.white70,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Row(
+      children: [
+        seg('Dikey (Hikâye)', Icons.stay_current_portrait_rounded, false),
+        const SizedBox(width: 8),
+        seg('Yatay', Icons.stay_current_landscape_rounded, true),
+      ],
+    );
+  }
+}
+
+/// Tam ekranın sağ üstündeki küçük paylaşım düğmesi (yatay paylaşım).
+class _FullShareButton extends StatelessWidget {
+  const _FullShareButton({
+    required this.label,
+    required this.icon,
+    required this.color,
+    required this.busy,
+    required this.onPressed,
+  });
+
+  final String label;
+  final IconData icon;
+  final Color color;
+  final bool busy;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => FilledButton.icon(
+    onPressed: onPressed,
+    style: FilledButton.styleFrom(
+      backgroundColor: color.withValues(alpha: 0.9),
+      foregroundColor: Colors.white,
+      disabledBackgroundColor: color.withValues(alpha: 0.45),
+      disabledForegroundColor: Colors.white70,
+    ),
+    icon: busy
+        ? const SizedBox(
+            width: 16,
+            height: 16,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: Colors.white,
+            ),
+          )
+        : Icon(icon, size: 20),
     label: Text(label, style: const TextStyle(fontWeight: FontWeight.w800)),
   );
 }

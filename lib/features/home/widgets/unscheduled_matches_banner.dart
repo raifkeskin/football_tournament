@@ -3,7 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/services/app_session.dart';
 import '../../match/models/match.dart';
-import '../../../core/widgets/admin_form.dart';
+import '../../../core/widgets/match_pick_sheet.dart';
 import '../../match/widgets/match_schedule_dialog.dart';
 
 /// Oynanacak haftada tarihi ya da stadı girilmemiş maç.
@@ -56,6 +56,7 @@ class UnscheduledMatchesBanner extends StatefulWidget {
     required this.leagueId,
     this.regionId,
     this.onCount,
+    this.compact = false,
   });
 
   final String leagueId;
@@ -65,6 +66,9 @@ class UnscheduledMatchesBanner extends StatefulWidget {
 
   /// Görünen kayıt sayısı değişince (gizliyse 0); panel uyarı sekmesi.
   final ValueChanged<int>? onCount;
+
+  /// Yönetim Paneli › Bekleyen Onaylar içinde tek satır olarak çizilir.
+  final bool compact;
 
   static final refresh = ValueNotifier<int>(0);
 
@@ -173,11 +177,24 @@ class _UnscheduledMatchesBannerState extends State<UnscheduledMatchesBanner> {
   }
 
   Future<void> _openList() async {
-    final picked = await showAdminOptionPicker<_Unscheduled>(
+    final picked = await showMatchPickSheet<_Unscheduled>(
       context: context,
-      title: 'Tarihi ya da stadı eksik maçlar',
-      items: _items,
-      labelBuilder: (u) => '${u.home} – ${u.away} · ${u.when}',
+      title: 'Tarih / Stad Ataması',
+      items: [
+        for (final u in _items)
+          MatchPickItem(
+            value: u,
+            home: u.home,
+            away: u.away,
+            date: u.date,
+            time: u.time,
+            tag: u.noDate && u.noPitch
+                ? 'Tarih + Stad'
+                : u.noPitch
+                ? 'Stad yok'
+                : 'Tarih yok',
+          ),
+      ],
     );
     if (picked != null && mounted) await _openMatch(picked);
   }
@@ -196,6 +213,15 @@ class _UnscheduledMatchesBannerState extends State<UnscheduledMatchesBanner> {
     }
     if (!_canSee || _items.isEmpty) return const SizedBox.shrink();
     final n = _items.length;
+    if (widget.compact) {
+      return PanelAlertRow(
+        icon: Icons.edit_calendar_rounded,
+        color: const Color(0xFFF97316),
+        title: 'Tarih / Stad Ataması',
+        count: n,
+        onTap: n == 1 ? () => _openMatch(_items.first) : _openList,
+      );
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
       child: Material(
