@@ -95,9 +95,6 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
       ? Future.value(false)
       : InstagramShare.isAvailable();
 
-  /// Normal ekranda paylaşım biçimi: false = dikey hikâye, true = yatay.
-  bool _wide = false;
-
   /// İndirilen MP4'ler (bir kez indirilir; düğmeler aynı dosyayı paylaşır).
   Uint8List? _story;
   Uint8List? _wideBytes;
@@ -413,16 +410,6 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
                     ),
                   ),
                   if ((widget.storyUrl ?? '').isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-                      child: _FormatPicker(
-                        wide: _wide,
-                        onChanged: _sharing == null
-                            ? (v) => setState(() => _wide = v)
-                            : null,
-                      ),
-                    ),
-                  if ((widget.storyUrl ?? '').isNotEmpty)
                     FutureBuilder<bool>(
                       future: _igAvailable,
                       builder: (context, snap) => Padding(
@@ -437,9 +424,9 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
                                       ? Icons.lock_rounded
                                       : Icons.camera_alt_outlined,
                                   color: const Color(0xFFD62976),
-                                  busy: _sharing == (_wide ? 'ig_w' : 'ig'),
+                                  busy: _sharing == 'ig',
                                   onPressed: _sharing == null
-                                      ? () => _share('ig', wide: _wide)
+                                      ? () => _share('ig')
                                       : null,
                                 ),
                               ),
@@ -452,9 +439,9 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
                                     ? Icons.lock_rounded
                                     : Icons.chat_rounded,
                                 color: const Color(0xFF1DA851),
-                                busy: _sharing == (_wide ? 'wa_w' : 'wa'),
+                                busy: _sharing == 'wa',
                                 onPressed: _sharing == null
-                                    ? () => _share('wa', wide: _wide)
+                                    ? () => _share('wa')
                                     : null,
                               ),
                             ),
@@ -527,59 +514,6 @@ class _ShareButton extends StatelessWidget {
         : Icon(icon),
     label: Text(label, style: const TextStyle(fontWeight: FontWeight.w800)),
   );
-}
-
-/// Normal ekranda paylaşım biçimi: Dikey (hikâye) / Yatay.
-class _FormatPicker extends StatelessWidget {
-  const _FormatPicker({required this.wide, required this.onChanged});
-
-  final bool wide;
-  final ValueChanged<bool>? onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    Widget seg(String label, IconData icon, bool value) {
-      final on = wide == value;
-      return Expanded(
-        child: InkWell(
-          borderRadius: BorderRadius.circular(10),
-          onTap: onChanged == null || on ? null : () => onChanged!(value),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 150),
-            height: 38,
-            decoration: BoxDecoration(
-              color: on ? kAdminAccent.withValues(alpha: 0.18) : null,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: on ? kAdminAccent : Colors.white24),
-            ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(icon, size: 18, color: on ? kAdminAccent : Colors.white70),
-                const SizedBox(width: 6),
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: on ? Colors.white : Colors.white70,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Row(
-      children: [
-        seg('Dikey (Hikâye)', Icons.stay_current_portrait_rounded, false),
-        const SizedBox(width: 8),
-        seg('Yatay', Icons.stay_current_landscape_rounded, true),
-      ],
-    );
-  }
 }
 
 /// Tam ekranın sağ üstündeki küçük paylaşım düğmesi (yatay paylaşım).
