@@ -5,7 +5,7 @@ import 'package:share_plus/share_plus.dart';
 
 import 'share_log.dart';
 
-/// Videoyu WhatsApp'ta BELGE olarak paylaşır ([asVideo] ile video olarak) (video olarak gidince WhatsApp
+/// Videoyu WhatsApp'ta BELGE olarak paylaşır (video olarak gidince WhatsApp
 /// kaliteyi düşürüyor; belge olarak dosya olduğu gibi gider). Sohbet
 /// WhatsApp'ın kendi ekranında seçilir. Android'de WhatsApp doğrudan açılır
 /// (MainActivity.kt); iOS ve web'de sistemin paylaş menüsü açılır.
@@ -25,11 +25,10 @@ class WhatsAppShare {
     Uint8List mp4, {
     Rect? origin,
     String name = 'gol.mp4',
-    bool asVideo = false,
   }) async {
     if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       final ok = await _channel
-          .invokeMethod<bool>('whatsapp', {'bytes': mp4, 'asVideo': asVideo})
+          .invokeMethod<bool>('whatsapp', {'bytes': mp4})
           .catchError((_) => false);
       if (ok == true) {
         ShareLog.hit('whatsapp');
@@ -39,13 +38,8 @@ class WhatsAppShare {
     await ShareLog.sheet(
       ShareParams(
         // Video türü yerine genel dosya türü: WhatsApp belge olarak alır.
-        // asVideo (yatay kesit): video türü; WhatsApp önizlemeyle açar.
         files: [
-          XFile.fromData(
-            mp4,
-            mimeType: asVideo ? 'video/mp4' : 'application/octet-stream',
-            name: name,
-          ),
+          XFile.fromData(mp4, mimeType: 'application/octet-stream', name: name),
         ],
         // iOS'ta XFile.fromData adı yok sayılır; ad verilmezse dosya rastgele
         // ad + türden gelen uzantıyla gider (octet-stream → .bin, açılmaz).

@@ -146,8 +146,6 @@ enum InstagramShare {
         if args["video"] as? Bool ?? false {
           if story && !appId.isEmpty && shareStory(bytes.data, appId: appId, video: true) {
             result(true)
-          } else if !story {
-            sharePostVideo(bytes.data, result: result)
           } else {
             result(shareVideoSheet(bytes.data))
           }
@@ -262,39 +260,6 @@ enum InstagramShare {
             result(true)
           } else {
             result(shareSheet(image))
-          }
-        }
-      }
-    }
-  }
-
-  /// Yatay kesit Instagram gönderisi: video Fotoğraflar'a kaydedilir,
-  /// Instagram o videoyla açılır. İzin yoksa / açılamazsa paylaşım menüsü.
-  private static func sharePostVideo(_ data: Data, result: @escaping FlutterResult) {
-    let file = FileManager.default.temporaryDirectory
-      .appendingPathComponent("lig-masasi_\(Int(Date().timeIntervalSince1970)).mp4")
-    guard (try? data.write(to: file)) != nil else {
-      result(false)
-      return
-    }
-    PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
-      guard status == .authorized || status == .limited else {
-        DispatchQueue.main.async { result(shareVideoSheet(data)) }
-        return
-      }
-      var localId: String?
-      PHPhotoLibrary.shared().performChanges({
-        localId = PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: file)?
-          .placeholderForCreatedAsset?.localIdentifier
-      }) { ok, _ in
-        DispatchQueue.main.async {
-          if ok, let id = localId,
-             let url = URL(string: "instagram://library?LocalIdentifier=\(id)"),
-             UIApplication.shared.canOpenURL(url) {
-            UIApplication.shared.open(url)
-            result(true)
-          } else {
-            result(shareVideoSheet(data))
           }
         }
       }
