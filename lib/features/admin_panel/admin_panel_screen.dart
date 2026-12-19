@@ -1,4 +1,5 @@
 import 'package:football_tournament/core/services/season_category.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -29,6 +30,7 @@ import 'bulk_assign_screen.dart';
 import 'match_desk_screen.dart';
 import '../home/widgets/unscheduled_matches_banner.dart';
 import '../home/widgets/provisional_players_banner.dart';
+import '../fan_link/fan_link_approvals_screen.dart';
 import '../identity/ibraz_pending_screen.dart';
 import '../news/screens/week_awards_screen.dart';
 import '../news/week_awards.dart';
@@ -184,6 +186,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
 
   /// Kimlik ibrazı onayı bekleyen kayıt sayısı (yetki alanına göre).
   int _ibrazPending = 0;
+
+  /// Profil bağlama onayı bekleyen talep sayısı (Futbolcu Ol).
+  int _fanLinkPending = 0;
 
   /// Bekleyen onaylar kartı: kapanır/açılır (son durum cihazda hatırlanır).
   bool _apOpen = false;
@@ -427,6 +432,17 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     } catch (_) {}
   }
 
+  /// Seçili turnuvada onaylanabilecek profil bağlama talepleri.
+  Future<void> _loadFanLinks() async {
+    final league = _scope?.leagueId;
+    try {
+      final n = (await FanLinkApprovalsScreen.load(league)).length;
+      if (mounted && league == _scope?.leagueId && n != _fanLinkPending) {
+        setState(() => _fanLinkPending = n);
+      }
+    } catch (_) {}
+  }
+
   /// Kart cezası ekranı seçili bölgeyle açılsın diye bölgenin aktif
   /// sezondaki tek grubu (birden çok grup varsa yalnız sezon).
   Future<({String? season, String? group})> _regionGroup() async {
@@ -516,6 +532,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
 
   Future<void> _loadMatches() async {
     _loadIbraz();
+    _loadFanLinks();
     _loadApprovals();
     // Uyarı sekmesindeki kartlar da maç listesiyle birlikte yenilenir.
     OverdueResultsBanner.refresh.value++;
@@ -984,9 +1001,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     if (saved != null) {
       _loadEnler(force: true);
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(saved)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(saved)));
       }
     }
   }
@@ -1055,9 +1071,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       if (mounted) _loadMatches();
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Haber açılamadı.')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Haber açılamadı.')));
       }
     }
   }
@@ -1303,7 +1318,11 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       _alerts.values.fold(0, (a, b) => a + b) +
       (_scope == null
           ? 0
-          : _penPending + _newsPending + _commentPending + _ibrazPending);
+          : _penPending +
+                _newsPending +
+                _commentPending +
+                _ibrazPending +
+                _fanLinkPending);
 
   @override
   Widget build(BuildContext context) {
@@ -1976,6 +1995,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
         _newsPending +
         _commentPending +
         _ibrazPending +
+        _fanLinkPending +
         (_alerts['referee'] ?? 0) +
         (_alerts['schedule'] ?? 0) +
         (_alerts['provisional'] ?? 0);
@@ -1994,6 +2014,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
           if (mounted) {
             _loadApprovals(force: true);
             _loadIbraz();
+            _loadFanLinks();
           }
         },
         child: Container(
@@ -2166,6 +2187,16 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                       context,
                       leagueId: s.leagueId,
                       regionId: _regionId,
+                    ),
+                  ),
+                  row(
+                    Icons.link_rounded,
+                    const Color(0xFF38BDF8),
+                    'Profil bağlama onayı',
+                    _fanLinkPending,
+                    () => FanLinkApprovalsScreen.open(
+                      context,
+                      leagueId: s.leagueId,
                     ),
                   ),
                   UnassignedRefereesBanner(

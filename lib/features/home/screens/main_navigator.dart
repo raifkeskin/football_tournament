@@ -2223,9 +2223,8 @@ class _MenuDrawer extends StatelessWidget {
     );
   }
 
-  /// Taraftar hesabı: "Futbolcu Profilimi Bağla". Kapı kapalıysa, hesap
-  /// zaten bağlıysa ya da durum okunamazsa görünmez; talep bekliyorsa
-  /// "Onay Bekliyor" yazar.
+  /// Taraftar hesabı: "Futbolcu Ol". Hesap zaten futbolcuysa ya da durum
+  /// okunamazsa görünmez; bağlama talebi bekliyorsa "Onay Bekliyor" yazar.
   Widget _fanLinkTile(BuildContext context, Color accent) {
     return ValueListenableBuilder<int>(
       valueListenable: FanLinkService.changes,
@@ -2238,17 +2237,20 @@ class _MenuDrawer extends StatelessWidget {
             padding: EdgeInsets.only(bottom: v2 ? 0 : 8),
             child: _tile(
               icon: Icons.link_rounded,
-              label: st.pending
-                  ? 'Profil Bağlama · Onay Bekliyor'
-                  : 'Futbolcu Profilimi Bağla',
+              label: st.pending ? 'Futbolcu Ol · Onay Bekliyor' : 'Futbolcu Ol',
               colors: const [Color(0xFF38BDF8), kVerifiedBlue],
               accent: accent,
               selected: false,
               onTap: () {
                 final nav = Navigator.of(context);
                 final ctx = nav.context;
+                final session = AppSession.of(context);
                 nav.pop(); // çekmeceyi kapat
-                FanLinkService.start(ctx);
+                // Futbolcu olunca rol ve profil yeniden okunur.
+                FanLinkService.start(
+                  ctx,
+                  onBecamePlayer: session.refreshAccess,
+                );
               },
             ),
           );
