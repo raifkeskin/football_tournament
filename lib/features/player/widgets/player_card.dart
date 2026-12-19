@@ -150,7 +150,7 @@ Future<void> _showFootballPlayerCard(
         .from('players')
         .select(
           'id, name, surname, photo_url, birth_year, height, weight, '
-          'main_position, sub_position',
+          'main_position, sub_position, is_provisional',
         )
         .eq('id', key)
         .limit(1);
@@ -211,6 +211,7 @@ Future<void> _showFootballPlayerCard(
                 mainPosition: str('main_position'),
                 subPosition: _subPositionLabel(str('sub_position')),
                 birthDate: str('birth_date'),
+                provisional: r['is_provisional'] == true,
                 height: (r['height'] as num?)?.toInt(),
                 weight: (r['weight'] as num?)?.toInt(),
                 seasons: const [],
@@ -273,6 +274,7 @@ class PlayerCard extends StatefulWidget {
     required this.initialSeasonId,
     this.playerId = '',
     this.initialTab = 0,
+    this.provisional = false,
   });
 
   /// İstatistik sekmesinin sırası (menüdeki İstatistiklerim buraya açar).
@@ -296,6 +298,10 @@ class PlayerCard extends StatefulWidget {
   final String mainPosition;
   final String subPosition;
   final String birthDate;
+
+  /// Esamede kağıttan eklenen, henüz kalıcı kayda dönmemiş profil: doğum
+  /// tarihi yer tutucu olduğundan gösterilmez.
+  final bool provisional;
   final int? height;
   final int? weight;
   final List<League> seasons;
@@ -2270,14 +2276,17 @@ class _PlayerCardState extends State<PlayerCard> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              info(
-                // Yalnız yıl geldiyse (admin ve oyuncunun kendisi dışında).
-                RegExp(r'^\d{4}$').hasMatch(widget.birthDate.trim())
-                    ? 'Doğum yılı'
-                    : 'Doğum tarihi',
-                _birthDateText(),
-                age == null ? '' : '$age yaş',
-              ),
+              if (widget.provisional)
+                info('Profil', 'Geçici', 'Esameden eklendi')
+              else
+                info(
+                  // Yalnız yıl geldiyse (admin ve oyuncunun kendisi dışında).
+                  RegExp(r'^\d{4}$').hasMatch(widget.birthDate.trim())
+                      ? 'Doğum yılı'
+                      : 'Doğum tarihi',
+                  _birthDateText(),
+                  age == null ? '' : '$age yaş',
+                ),
               const SizedBox(width: 8),
               info('Boy', widget.height == null ? '-' : '${widget.height} cm'),
               const SizedBox(width: 8),

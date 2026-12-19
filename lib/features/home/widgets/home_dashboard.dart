@@ -29,6 +29,7 @@ import '../../match/utils/match_clock.dart';
 import '../../match/services/supabase/supabase_match_service.dart';
 import '../../match/screens/match_details_screen.dart';
 import '../../player/widgets/player_card.dart';
+import '../../team/widgets/roster_offer_card.dart';
 import '../../team/models/team.dart';
 import '../../team/screens/team_squad_screen.dart';
 import '../../team/utils/standings.dart';
@@ -1064,8 +1065,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
   /// Maç başlangıcı (Türkiye saati, UTC+3) UTC olarak.
   static DateTime? _kickoff(MatchModel m) {
     final d = DateTime.tryParse((m.matchDate ?? '').trim());
-    final t = RegExp(r'^(\d{1,2}):(\d{2})')
-        .firstMatch((m.matchTime ?? '').trim());
+    final t = RegExp(
+      r'^(\d{1,2}):(\d{2})',
+    ).firstMatch((m.matchTime ?? '').trim());
     if (d == null) return null;
     final h = t == null ? 0 : int.parse(t.group(1)!);
     final min = t == null ? 0 : int.parse(t.group(2)!);
@@ -1229,7 +1231,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
               option(
                 icon: Icons.document_scanner_outlined,
                 title: 'Kağıttan okut',
-                sub: 'Esame kağıdının fotoğrafını çek, liste kendiliğinden dolsun',
+                sub:
+                    'Esame kağıdının fotoğrafını çek, liste kendiliğinden dolsun',
                 scan: true,
                 ctx: ctx,
               ),
@@ -1448,6 +1451,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
                           padding: const EdgeInsets.only(bottom: 12),
                           child: _followCard(data),
                         ),
+                      // Takım sorumlusunun kadro isteği (oyuncu onaylar).
+                      const RosterOfferCard(),
                       ClaimProfileCard(seasonId: data?.seasonId),
                       // Takım sorumlusuna: telefon / uygulama / kimlik özeti.
                       TeamSummaryHomeCard(seasonId: data?.seasonId),
@@ -2779,8 +2784,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
       if ((m.pitchName ?? '').isNotEmpty) m.pitchName!,
     ].join(' · ');
 
-    final hasTime = RegExp(r'^\d{1,2}:\d{2}')
-        .hasMatch((m.matchTime ?? '').trim());
+    final hasTime = RegExp(
+      r'^\d{1,2}:\d{2}',
+    ).hasMatch((m.matchTime ?? '').trim());
     // Canlı: üstte CANLI çipi, skorun altında dakika (1C düzeni).
     final Widget center = live
         ? _LiveScore(
@@ -3275,8 +3281,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
     required bool Function(String teamId) mine,
   }) {
     final kickoff = _kickoff(m);
-    final hasTime = RegExp(r'^\d{1,2}:\d{2}')
-        .hasMatch((m.matchTime ?? '').trim());
+    final hasTime = RegExp(
+      r'^\d{1,2}:\d{2}',
+    ).hasMatch((m.matchTime ?? '').trim());
     // Esame maç günü 00:00'dan (TR) açık; turnuva süresi daha erkense o.
     DateTime? openAt;
     if (kickoff != null && hasTime) {
@@ -3333,8 +3340,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
     final away = d.teams[m.awayTeamId];
     final kickoff = _kickoff(m);
     final live = _isLive(m);
-    final hasTime = RegExp(r'^\d{1,2}:\d{2}')
-        .hasMatch((m.matchTime ?? '').trim());
+    final hasTime = RegExp(
+      r'^\d{1,2}:\d{2}',
+    ).hasMatch((m.matchTime ?? '').trim());
     final info = _esameInfo(session, d, m);
     final esame = info.esame;
     final esameOpen = info.esameOpen;
@@ -3839,8 +3847,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
   Widget _todayCard(_DashData d, MatchModel m) {
     final live = _isLive(m);
     final finished = m.status == MatchStatus.finished;
-    final hasTime = RegExp(r'^\d{1,2}:\d{2}')
-        .hasMatch((m.matchTime ?? '').trim());
+    final hasTime = RegExp(
+      r'^\d{1,2}:\d{2}',
+    ).hasMatch((m.matchTime ?? '').trim());
     Widget liveStatus(MatchModel lm, String? minute) => Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -4142,8 +4151,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
       );
     } else {
       final t = kickoff == null ? null : _tr(kickoff);
-      final hasTime = RegExp(r'^\d{1,2}:\d{2}')
-          .hasMatch((m.matchTime ?? '').trim());
+      final hasTime = RegExp(
+        r'^\d{1,2}:\d{2}',
+      ).hasMatch((m.matchTime ?? '').trim());
       center = Column(
         mainAxisSize: MainAxisSize.min,
         children: [

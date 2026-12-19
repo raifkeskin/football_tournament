@@ -166,11 +166,14 @@ class _ProvisionalPlayersScreenState extends State<ProvisionalPlayersScreen> {
       );
       return;
     }
-    if (res.playerId == r['player_id']) return;
-    await _run(
-      () => ProvisionalPlayers.merge('${r['player_id']}', res.playerId),
-      'Kimlik okundu; maç kayıtları ${res.name} adına aktarıldı.',
-    );
+    if (res.playerId != r['player_id']) {
+      await _run(
+        () => ProvisionalPlayers.merge('${r['player_id']}', res.playerId),
+        'Kimlik okundu; maç kayıtları ${res.name} adına aktarıldı.',
+      );
+    }
+    // Numara yoksa hemen sorulur (kayıt olunca bu numarayla eşleşir).
+    if (mounted) await askIdentityPhone(context, res.playerId, res.name);
   }
 
   Future<void> _merge(Map<String, dynamic> r) async {
@@ -608,6 +611,21 @@ class _CompleteDialogState extends State<_CompleteDialog> {
       setState(() => _error = 'Ad, soyad ve doğum tarihi gerekli.');
       return;
     }
+    // Telefon zorunlu: kişi sonra kayıt olunca profil bu numarayla eşleşir.
+    // Uyarı pencerenin üstünde açılır (arkada kalmaz).
+    final rawPhone = normalizePhoneToRaw10(_phone.text);
+    if (!RegExp(r'^5\d{9}$').hasMatch(rawPhone)) {
+      await showAdminInfoDialog(
+        context: context,
+        title: 'Telefon bilgisi giriniz',
+        message: rawPhone.isEmpty
+            ? 'Bilgileri tamamlamak için futbolcunun cep telefonu numarası '
+                  'gerekli.'
+            : 'Geçerli bir cep telefonu numarası girin (5XX XXX XX XX).',
+      );
+      return;
+    }
+    if (!mounted) return;
     setState(() {
       _saving = true;
       _error = null;
@@ -728,7 +746,7 @@ class _CompleteDialogState extends State<_CompleteDialog> {
               ),
             ),
             _field(
-              'Telefon (isteğe bağlı)',
+              'Telefon *',
               _phone,
               type: TextInputType.phone,
               fmt: [PhoneMaskFormatter()],
