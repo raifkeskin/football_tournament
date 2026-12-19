@@ -46,6 +46,7 @@ import '../../match/models/match.dart';
 import '../../player/widgets/player_card.dart';
 import '../../../core/services/app_session.dart';
 import 'roster_add_screen.dart';
+import '../widgets/team_status_screen.dart';
 import '../../../core/widgets/list_filter.dart';
 import '../../../core/services/image_upload_service.dart';
 import '../photos/roster_photo_screen.dart';
@@ -2261,11 +2262,31 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                         teamId: widget.teamId,
                         teamName: titleTeam,
                       );
-                    case _TeamAction.add:
-                      _openExistingPlayerPicker(
-                        leagueId: effectiveTournamentId,
+                    case _TeamAction.status:
+                      // Telefon / davet / kimlik eksikleri (kendi kadrosu).
+                      TeamStatusScreen.open(
+                        context,
+                        seasonId: effectiveTournamentId,
                         teamId: widget.teamId,
+                        title: titleTeam,
+                        tab: TeamStatusTab.phone,
+                        showId: IdentityAccess.visibleIn(context),
                       );
+                    case _TeamAction.add:
+                      // Takım sorumlusu: kayıtlı oyuncuya kadro isteği
+                      // (oyuncu onaylar); yetkili doğrudan ekler.
+                      if (_needsApproval) {
+                        RosterAddFlow.start(
+                          context,
+                          seasonId: effectiveTournamentId,
+                          teamId: widget.teamId,
+                        );
+                      } else {
+                        _openExistingPlayerPicker(
+                          leagueId: effectiveTournamentId,
+                          teamId: widget.teamId,
+                        );
+                      }
                     case _TeamAction.settings:
                       // Takım sorumlusu yalnız renk / forma / Instagram;
                       // admin, kurucu ve bölge sorumlusu ad da değiştirir.
@@ -2278,6 +2299,7 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                 },
                 actions: [
                   if (GuidedPhoto.on(isAdmin: isAdmin)) _TeamAction.photo,
+                  _TeamAction.status,
                   _TeamAction.invite,
                   _TeamAction.add,
                   _TeamAction.settings,
@@ -6192,7 +6214,7 @@ class _SquadSummaryCard extends StatelessWidget {
   }
 }
 
-enum _TeamAction { photo, invite, add, settings }
+enum _TeamAction { photo, status, invite, add, settings }
 
 /// Bantta "İşlemler" düğmesi: dokununca altında kısa adlı işlem listesi.
 class _TeamActionsButton extends StatelessWidget {
@@ -6203,7 +6225,8 @@ class _TeamActionsButton extends StatelessWidget {
 
   static (IconData, String) _info(_TeamAction a) => switch (a) {
     _TeamAction.photo => (Icons.photo_camera_rounded, 'Kadro Fotoğrafı'),
-    _TeamAction.invite => (Icons.group_add_rounded, 'Oyuncu Davet Et'),
+    _TeamAction.status => (Icons.fact_check_rounded, 'Takım Durumu'),
+    _TeamAction.invite => (Icons.group_add_rounded, 'Takıma Davet Et'),
     _TeamAction.add => (Icons.person_add_alt_1_rounded, 'Futbolcu Ekle'),
     _TeamAction.settings => (Icons.tune_rounded, 'Ayarlar'),
   };

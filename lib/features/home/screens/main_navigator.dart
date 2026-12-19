@@ -1148,27 +1148,15 @@ class _MenuDrawer extends StatelessWidget {
                               _healthTile(context, accent),
                             if (loggedIn && !kIsWeb && session.role == 'fan')
                               _fanLinkTile(context, accent),
-                            // Kadroya Futbolcu Ekle: yalnız sorumlusu olunan
-                            // turnuva seçiliyken. Futbolcu Ekle görenlerde
-                            // yok (o ekran kadroya eklemeyi de yapar).
-                            if (loggedIn &&
-                                !playerAddMenuVisible(session) &&
-                                RosterAddAccess.visible(
-                                  session,
-                                  leagueId: theme?.leagueId,
-                                ))
-                              MenuRow(
-                                icon: Icons.person_add_alt_1_rounded,
-                                label: 'Kadroya Futbolcu Ekle',
-                                onTap: _closeThen(context, RosterAddFlow.start),
-                              ),
-                            // Futbolcu Ekle (tek ekran: ara, takıma ekle,
-                            // transfer, yeni futbolcu): admin, kurucu başkan
-                            // ve bölge sorumlusu.
+                            // Takım sorumlusu kadro işlerini Takımım › takım
+                            // ekranı › İşlemler'den yapar (menüde satır yok).
+                            // Futbolcu Kayıt (tek ekran: kimlik doğrula,
+                            // kimlikle yeni kayıt, ara, takıma ekle, transfer):
+                            // admin, kurucu başkan ve bölge sorumlusu.
                             if (loggedIn && playerAddMenuVisible(session))
                               MenuRow(
                                 icon: Icons.person_add_alt_1_rounded,
-                                label: 'Futbolcu Ekle',
+                                label: 'Futbolcu Kayıt',
                                 onTap: _closeThen(
                                   context,
                                   RosterAddFlow.startUnified,
@@ -1600,7 +1588,7 @@ class _MenuDrawer extends StatelessWidget {
       if (InviteFriend.visible(session))
         MenuShortcut(
           icon: Icons.person_add_alt_1_rounded,
-          label: 'Davet Et',
+          label: 'Uygulamaya Davet Et',
           onTap: _closeThen(context, InviteFriend.open),
         ),
     ];
@@ -1947,8 +1935,9 @@ class _MenuDrawer extends StatelessWidget {
               const SizedBox(height: 14),
               // Düğmeler ölçekten etkilenmez: seçici her boyutta sığar.
               MediaQuery(
-                data: MediaQuery.of(ctx)
-                    .copyWith(textScaler: TextScaler.noScaling),
+                data: MediaQuery.of(
+                  ctx,
+                ).copyWith(textScaler: TextScaler.noScaling),
                 child: Row(
                   children: [
                     for (final s in AppTextSize.steps) ...[
@@ -2181,6 +2170,10 @@ class _MenuDrawer extends StatelessWidget {
         },
       ),
     );
+    // Yetkililer başkalarının kimliğini Futbolcu Kayıt ekranından okutur.
+    if (verifiesOthers && playerAddMenuVisible(session)) {
+      return const SizedBox.shrink();
+    }
     if (verifiesOthers) return tile();
     final playerId = (session.playerId ?? '').trim();
     if (playerId.isEmpty) return const SizedBox.shrink();

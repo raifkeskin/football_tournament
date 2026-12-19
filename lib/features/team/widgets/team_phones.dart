@@ -171,6 +171,9 @@ class _PhonesDialogState extends State<_PhonesDialog> {
       } else {
         sub = 'Uygulamada · numarasını kendisi günceller';
       }
+    } else if (p.phoneEditable && p.verified) {
+      // Kimliği onaylı (mavi / turuncu tik): numara değişmez.
+      sub = 'Kimliği onaylı · numara değişmez';
     } else if (p.phoneEditable) {
       trailing = _changeButton(p);
       sub = 'Uygulamada değil';
@@ -476,6 +479,9 @@ class _PhoneEditDialogState extends State<_PhoneEditDialog> {
     'registered' =>
       'Futbolcu uygulamaya kayıtlı; numarasını yalnız kendisi değiştirebilir.',
     'phone_taken' => 'Bu numara başka bir futbolcuya kayıtlı.',
+    'verified' =>
+      'Kimliği onaylı futbolcunun numarası değiştirilemez; turnuva '
+          'sorumlusuyla görüşün.',
     'invalid' => 'Geçerli bir cep numarası yaz (5XX XXX XX XX).',
     'not_in_roster' => 'Futbolcu artık bu takımın kadrosunda değil.',
     'forbidden' => 'Bu takımın numaralarını değiştirme yetkin yok.',
