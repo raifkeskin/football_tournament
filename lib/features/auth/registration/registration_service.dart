@@ -118,6 +118,66 @@ class RegistrationService {
     return (r ?? '').toString();
   }
 
+  /// Kimlik çipiyle kayıt (yeni sürüm). Numarada taraftar hesabı varsa
+  /// kod doğrulanınca aynı hesap futbolcuya çevrilir, şifre yenilenir.
+  /// Dönüş: ok | link_pending (bağlama turnuva sorumlusu onayında) | hata.
+  static Future<String> registerPlayerV2({
+    required String raw10,
+    required String code,
+    required String password,
+    required String firstName,
+    required String lastName,
+    required DateTime birthDate,
+    required String tc,
+    required String mainPosition,
+    String? subPosition,
+    String? foot,
+    int? height,
+    int? weight,
+    bool chipless = false,
+    String? termsVersion,
+  }) async {
+    if (chipless) {
+      return registerPlayer(
+        raw10: raw10,
+        code: code,
+        password: password,
+        firstName: firstName,
+        lastName: lastName,
+        birthDate: birthDate,
+        tc: tc,
+        mainPosition: mainPosition,
+        subPosition: subPosition,
+        foot: foot,
+        height: height,
+        weight: weight,
+        chipless: true,
+        termsVersion: termsVersion,
+      );
+    }
+    String two(int v) => v.toString().padLeft(2, '0');
+    final r = await _sb.rpc(
+      'register_player_v2',
+      params: {
+        'p_phone': raw10,
+        'p_code': code,
+        'p_password': password,
+        'p_first': firstName,
+        'p_last': lastName,
+        'p_birth':
+            '${birthDate.year}-${two(birthDate.month)}-${two(birthDate.day)}',
+        'p_tc': tc,
+        'p_main': mainPosition,
+        'p_sub': subPosition,
+        'p_foot': foot,
+        'p_height': height,
+        'p_weight': weight,
+        'p_terms_version': ?termsVersion,
+      },
+    );
+    return (r ?? '').toString();
+  }
+
   /// Kimliğini okutmadan kayıt: profil onaysız açılır, ibrazla onaylanır.
   static Future<String> registerPlayerManual({
     required String raw10,
@@ -162,6 +222,10 @@ class RegistrationService {
   /// Sunucu sonuç kodunun kullanıcıya gösterilecek metni (ok için null).
   static String? message(String code) => switch (code) {
     'ok' || 'sent' => null,
+    'link_pending' =>
+      'Adına kayıtlı bir futbolcu profili var. Bağlama talebin turnuva '
+          'sorumlusuna iletildi; onaylanınca bildirim gelecek. O zamana kadar '
+          'taraftar olarak devam ediyorsun.',
     'disabled' => 'Kayıt şu an kapalı. Lütfen daha sonra tekrar deneyin.',
     'invalid_phone' => 'Geçerli bir cep telefonu numarası girin.',
     'has_account' =>
