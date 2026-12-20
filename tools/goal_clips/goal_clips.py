@@ -125,7 +125,9 @@ with h as (
    where h.kind = 'goal' and h.status = 'approved'
      and lg.status = 'active' and coalesce(lg.is_active, true)
      and h.video_id !~ '^http'
-     and h.story_url is null and h.staged_story_url is null
+     -- Düzeltilen gol ('yeniden…'): eski video yenisi hazır olana kadar kalır.
+     and ((h.story_url is null and h.staged_story_url is null)
+          or coalesce(h.clip_error, '') like 'yeniden%')
      and h.clip_tries < {tries}
      and m.status = 'finished'
      {extra}
@@ -142,6 +144,7 @@ with h as (
 select json_agg(json_build_object(
   'id', h.id, 'match_id', h.match_id, 'video_id', h.video_id, 'tries', h.clip_tries,
   'fresh', h.created_at > now() - interval '48 hours',
+  'err', h.clip_error,
   'start', h.start_sec, 'minute', h.minute, 'added', h.added_minute,
   'week', h.week, 'date', h.match_date,
   'league', l.name, 'league_logo', l.logo_url, 'league_id', h.league_id,
@@ -943,6 +946,8 @@ def main():
         name = f"{c['minute']}' {c.get('scorer') or ''} · {short(c['home'])}-{short(c['away'])}"
         t_start = time.time()
         apply_style(c)
+        # Düzeltme sonrası yeniden: doğrudan yayına yazılır (bekleme alanı yok).
+        again = (c.get('err') or '').startswith('yeniden')
         try:
             with tempfile.TemporaryDirectory() as tmp:
                 wide, story = make(c, tmp)
@@ -951,8 +956,14 @@ def main():
                 story_url = upload(story, f'{key}_story.mp4')
                 # Önce bekleme alanına; maçın bütün golleri hazır olunca
                 # release_goal_clips() hepsini birlikte açar.
-                psql(f"update public.match_highlights set staged_clip_url = {q(wide_url)}, "
-                     f"staged_story_url = {q(story_url)}, clip_error = null where id = {q(c['id'])}")
+                if again:
+                    v = int(time.time())
+                    psql(f"update public.match_highlights set clip_url = {q(f'{wide_url}?v={v}')}, "
+                         f"story_url = {q(f'{story_url}?v={v}')}, clip_error = null "
+                         f"where id = {q(c['id'])}")
+                else:
+                    psql(f"update public.match_highlights set staged_clip_url = {q(wide_url)}, "
+                         f"staged_story_url = {q(story_url)}, clip_error = null where id = {q(c['id'])}")
                 try:
                     archive(c, wide, story)
                 except Exception as e:
@@ -967,13 +978,13 @@ def main():
             msg = str(e)
             log('HATA:', name, msg)
             psql(f"update public.match_highlights set clip_tries = {MAX_TRIES}, "
-                 f"clip_error = {q(msg)} where id = {q(c['id'])}")
+                 f"clip_error = {q(('yeniden: ' if again else '') + msg)} where id = {q(c['id'])}")
             fail_alert(c, name, msg)
         except Exception as e:
             msg = str(e)[-300:]
             log('HATA:', name, msg)
             psql(f"update public.match_highlights set clip_tries = clip_tries + 1, "
-                 f"clip_error = {q(msg)} where id = {q(c['id'])}")
+                 f"clip_error = {q(('yeniden: ' if again else '') + msg)} where id = {q(c['id'])}")
             if int(c.get('tries') or 0) + 1 >= MAX_TRIES:
                 fail_alert(c, name, msg)
         release()

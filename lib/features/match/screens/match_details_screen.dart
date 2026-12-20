@@ -8318,7 +8318,7 @@ class _DetailEventTile extends StatelessWidget {
     );
   }
 
-  Widget _titleBlock(CrossAxisAlignment align) {
+  Widget _titleBlock(CrossAxisAlignment align, {String? state}) {
     if (type == 'substitution' && subInName.isNotEmpty) {
       return _substitutionBlock(align == CrossAxisAlignment.start);
     }
@@ -8371,6 +8371,21 @@ class _DetailEventTile extends StatelessWidget {
       crossAxisAlignment: align,
       children: [
         name,
+        // Yalnız admin / turnuva sorumlusu: gol videosunun durumu.
+        if (state != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: Text(
+              state,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 10,
+                height: 1.15,
+                color: Color(0xFFF59E0B),
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
         if (sub.isNotEmpty)
           Text(
             sub,
@@ -8574,6 +8589,19 @@ class _DetailEventTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool isHome = teamId == homeTeamId;
+    // Gol videosu durumu yalnız admin ve turnuva sorumlularına.
+    String? clipState;
+    if (type == 'goal' && eventId.isNotEmpty) {
+      final s = AppSession.of(context).value;
+      if (s.isAdmin || s.canManageLeague(match.leagueId) || regionOwner) {
+        clipState = goalClipStateLabel(
+          MatchHighlightService.cached(
+            match.id,
+          )?.where((h) => h.matchEventId == eventId).firstOrNull,
+          scorerKnown: playerId.isNotEmpty || isOwnGoal,
+        );
+      }
+    }
     // Maçın adamının dakikası yoktur.
     final String min = type == 'man_of_the_match'
         ? ''
@@ -8713,6 +8741,7 @@ class _DetailEventTile extends StatelessWidget {
                                       Flexible(
                                         child: _titleBlock(
                                           CrossAxisAlignment.end,
+                                          state: clipState,
                                         ),
                                       ),
                                       const SizedBox(width: 3),
@@ -8726,6 +8755,7 @@ class _DetailEventTile extends StatelessWidget {
                                     Flexible(
                                       child: _titleBlock(
                                         CrossAxisAlignment.end,
+                                        state: clipState,
                                       ),
                                     ),
                                     const SizedBox(width: 4),
@@ -8772,6 +8802,7 @@ class _DetailEventTile extends StatelessWidget {
                                       Flexible(
                                         child: _titleBlock(
                                           CrossAxisAlignment.start,
+                                          state: clipState,
                                         ),
                                       ),
                                     ],
@@ -8784,6 +8815,7 @@ class _DetailEventTile extends StatelessWidget {
                                     Flexible(
                                       child: _titleBlock(
                                         CrossAxisAlignment.start,
+                                        state: clipState,
                                       ),
                                     ),
                                   ],
