@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/services/service_locator.dart';
 import '../../../core/utils/team_name.dart';
+import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../models/match.dart';
 import '../widgets/minute_input_dialog.dart';
@@ -102,9 +103,12 @@ Future<bool> confirmStartWithRosters(
   try {
     missing = await teamsWithoutRoster(m);
   } catch (_) {
+    missing = const {};
+  }
+  if (missing.isEmpty) {
+    if (context.mounted) await _goalEntryReminder(context);
     return true;
   }
-  if (missing.isEmpty) return true;
   if (!context.mounted) return false;
   final names = [
     if (missing.contains(m.homeTeamId)) shortTeamName(homeName),
@@ -127,8 +131,22 @@ Future<bool> confirmStartWithRosters(
     icon: Icons.warning_amber_rounded,
   );
   if (r == false) onOpenRoster?.call();
+  if (r == true && context.mounted) await _goalEntryReminder(context);
   return r == true;
 }
+
+/// Başlama düdüğünde maçı yönetene: gol videoları doğru bantla ve
+/// kendiliğinden hazırlansın diye gol bilgileri eksiksiz girilmeli.
+Future<void> _goalEntryReminder(BuildContext context) => showAdminInfoDialog(
+  context: context,
+  title: 'Gol Bilgilerini Eksiksiz Girin',
+  message:
+      'Gol videolarının otomatik ve doğru hazırlanması için her golde '
+      'dakikayı, takımı ve atan oyuncuyu eksiksiz girin. Atanı girilmeyen '
+      'golün videosu onay bekler.',
+  icon: Icons.sports_soccer_rounded,
+  iconColor: kAdminAccent,
+);
 
 /// Esamesiz takıma oyuncusuz gol: dakika (sezon tutuyorsa) maç saatinden,
 /// saat çalışmıyorsa sorulur. Dönüş: eklenen olayın id'si (GERİ AL için).
