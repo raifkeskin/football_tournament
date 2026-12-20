@@ -87,6 +87,7 @@ class RosterAddTarget {
     required this.palette,
     required this.leagueName,
     required this.seasonYear,
+    this.seasonName = '',
     required this.rosterCount,
     required this.addOpen,
     this.colorHex,
@@ -103,6 +104,7 @@ class RosterAddTarget {
     ),
     leagueName: '${m['league_name'] ?? ''}',
     seasonYear: (m['season_year'] as num?)?.toInt() ?? 0,
+    seasonName: '${m['season_name'] ?? ''}'.trim(),
     rosterCount: (m['roster_count'] as num?)?.toInt() ?? 0,
     addOpen: m['add_open'] != false,
     colorHex: m['first_color'] as String?,
@@ -115,6 +117,9 @@ class RosterAddTarget {
   final TeamPalette palette;
   final String leagueName;
   final int seasonYear;
+
+  /// Aynı turnuvada birden çok sezon (yaş kategorisi) ayırt edilsin.
+  final String seasonName;
   final int rosterCount;
 
   /// Lig başladıysa ekleme yalnız transfer döneminde (roster_add_allowed).
@@ -123,7 +128,8 @@ class RosterAddTarget {
   /// Takımın birinci rengi (transfer penceresi).
   final String? colorHex;
 
-  String get tournamentLabel => '$leagueName · $seasonYear';
+  String get tournamentLabel =>
+      '$leagueName · ${seasonName.isNotEmpty ? seasonName : seasonYear}';
 }
 
 /// Menüden açılış: tek takım-turnuva varsa doğrudan liste, birden fazlaysa
