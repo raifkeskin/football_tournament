@@ -3773,9 +3773,29 @@ class _HomeDashboardState extends State<HomeDashboard> {
           d.groupRegionId[m.groupId] != region) {
         continue;
       }
+      // Biten maç, bitişinden 3 saat sonra şeritten kalkar.
+      if (m.status == MatchStatus.finished &&
+          DateTime.now().toUtc().difference(_estimatedEnd(m, k)) >
+              const Duration(hours: 3)) {
+        continue;
+      }
       list.add(m);
     }
     return list;
+  }
+
+  /// Maçın tahmini bitişi (UTC): kayıtta bitiş anı yok; 2. yarı başlangıcı
+  /// + devre süresi (uzatma oynandıysa + 2 × 15), yoksa başlama + iki devre
+  /// + 10 dk ara.
+  static DateTime _estimatedEnd(MatchModel m, DateTime kickoff) {
+    final period = Duration(minutes: MatchClock.periodOf(m.seasonId));
+    final et = m.extraTimeAt;
+    if (et != null) return et.toUtc().add(const Duration(minutes: 35));
+    final sh = m.secondHalfAt;
+    if (sh != null) return sh.toUtc().add(period);
+    return (m.kickoffAt ?? kickoff).toUtc().add(
+      period * 2 + const Duration(minutes: 10),
+    );
   }
 
   Widget _todayStrip(_DashData d) {
@@ -3795,7 +3815,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Ekranda hep iki kart (tek maçta satırı kaplar); kaydırınca
+          // Ekranda hep iki kart (tek maçta da yarım genişlik); kaydırınca
           // iki kart birden geçer. Uzun takım adı alt satıra iner, kartlar
           // en uzununa göre eşit boyda.
           LayoutBuilder(
@@ -3813,14 +3833,12 @@ class _HomeDashboardState extends State<HomeDashboard> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Expanded(child: _todayCard(d, ms[0])),
-                      if (list.length > 1) ...[
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: ms.length > 1
-                              ? _todayCard(d, ms[1])
-                              : const SizedBox.shrink(),
-                        ),
-                      ],
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: ms.length > 1
+                            ? _todayCard(d, ms[1])
+                            : const SizedBox.shrink(),
+                      ),
                     ],
                   ),
                 ),
