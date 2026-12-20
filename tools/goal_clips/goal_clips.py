@@ -498,6 +498,42 @@ RESERVE_DIR = os.path.expanduser('~/Library/Caches/LigMasasi/yedek')
 RESERVE_PAD = 10
 RESERVE_KEEP = 2 * 24 * 3600
 
+# Temiz kopya: her kesitin bantsız ham görüntüsü küçük boyutta (720p) saklanır.
+# Takım / oyuncu / dakika düzeltmesinde (kesit kaymadıysa) video bundan
+# yeniden hazırlanır; tam yayın silinmiş olsa da yalnız bant değişir.
+CLEAN_DIR = os.path.expanduser('~/Library/Caches/LigMasasi/temiz')
+CLEAN_KEEP = 14 * 24 * 3600
+
+
+def _clean_paths(clip_id):
+    base = os.path.join(CLEAN_DIR, str(clip_id))
+    return base + '.mp4', base + '.json'
+
+
+def _clean_info(c, s):
+    """Aynı yayın ve aynı başlangıçla saklanmış temiz kopya ({length}) ya da None."""
+    mp4, info = _clean_paths(c['id'])
+    try:
+        r = json.load(open(info))
+    except (OSError, ValueError):
+        return None
+    ok = r.get('video_id') == c.get('video_id') and r.get('start') == s and os.path.exists(mp4)
+    return r if ok else None
+
+
+def _save_clean(c, s, raw, length):
+    mp4, info = _clean_paths(c['id'])
+    try:
+        os.makedirs(CLEAN_DIR, exist_ok=True)
+        run([f'{BREW}/ffmpeg', '-v', 'error', '-y', '-i', raw, '-vf', 'scale=-2:720',
+             '-c:v', 'h264_videotoolbox', '-b:v', '2500k', '-c:a', 'aac', '-b:a', '128k',
+             '-movflags', '+faststart', mp4])
+        with open(info, 'w') as f:
+            json.dump({'video_id': c.get('video_id'), 'start': s, 'length': length,
+                       'created': time.time()}, f)
+    except Exception as e:
+        log('temiz kopya kaydedilemedi:', str(e)[-150:])
+
 
 def _reserve_paths(clip_id):
     base = os.path.join(RESERVE_DIR, str(clip_id))
@@ -540,6 +576,13 @@ def cut_source(c, s, out):
     yedek parçadan alınır. Hiçbiri yoksa source_for kuralı (Bekle /
     KaynakYok). Süre ve başlangıç smart_cut ile (tekrar / spiker sesi;
     20-30 sn); hesaplanamazsa sabit LENGTH."""
+    s0 = s
+    # Kesit kaymadıysa (yalnız bant düzeltmesi) temiz kopyadan.
+    cl = _clean_info(c, s0)
+    if cl:
+        run([f'{BREW}/ffmpeg', '-v', 'error', '-y', '-i', _clean_paths(c['id'])[0],
+             '-c', 'copy', out])
+        return cl['length']
     src, offset = None, s
     if not fast_scan.local_source(c.get('video_id')):
         r = _reserve_info(c)
@@ -570,11 +613,19 @@ def cut_source(c, s, out):
     run([f'{BREW}/ffmpeg', '-v', 'error', '-y', '-ss', str(offset), '-i', src,
          '-t', str(length), '-c:v', 'h264_videotoolbox', '-b:v', '25M',
          '-c:a', 'aac', '-b:a', '192k', out])
+    _save_clean(c, s0, out, length)
     return length
 
 
 def clean_reserves():
     """Süresi (RESERVE_KEEP) dolan yedek parçalar silinir."""
+    for path in glob.glob(os.path.join(CLEAN_DIR, '*.mp4')):
+        if os.path.getmtime(path) < time.time() - CLEAN_KEEP:
+            for p in (path, path[:-4] + '.json'):
+                try:
+                    os.remove(p)
+                except OSError:
+                    pass
     cutoff = time.time() - RESERVE_KEEP
     for path in glob.glob(os.path.join(RESERVE_DIR, '*.mp4')):
         info = path[:-4] + '.json'
@@ -978,8 +1029,10 @@ def main():
             msg = str(e)
             log('HATA:', name, msg)
             psql(f"update public.match_highlights set clip_tries = {MAX_TRIES}, "
-                 f"clip_error = {q(('yeniden: ' if again else '') + msg)} where id = {q(c['id'])}")
-            fail_alert(c, name, msg)
+                 f"clip_error = {q(('bant güncellenemedi: ' if again else '') + msg)} where id = {q(c['id'])}")
+            # Düzeltmede eski video yayında kalır; uyarı gönderilmez.
+            if not again:
+                fail_alert(c, name, msg)
         except Exception as e:
             msg = str(e)[-300:]
             log('HATA:', name, msg)
@@ -1141,9 +1194,6 @@ def moment_clips(limit=4):
             # Düzenlenmiş anda eski video kalır (yalnız bant güncellenemedi).
             psql(f"update public.key_moments set clip_tries = {MAX_TRIES}, clip_error = "
                  f"{q(('bant güncellenemedi: ' if again else '') + str(e))} where id = {q(c['id'])}")
-            if again:
-                notify_admins(f"⚠️ Önemli an ({name}) düzenlendi ama video yeniden hazırlanamadı "
-                              f"(yayın kaydı yok). Eski video yayında kaldı.")
         except Exception as e:
             msg = str(e)[-300:]
             log('önemli an HATA:', name, msg)

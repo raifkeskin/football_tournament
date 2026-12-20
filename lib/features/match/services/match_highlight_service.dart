@@ -116,6 +116,10 @@ String? goalClipStateLabel(MatchHighlight? h, {required bool scorerKnown}) {
       DateTime.now().difference(c).inDays > 21) {
     return null;
   }
+  // Düzeltmede kaynak bulunamadı: eski video (eski bantla) yayında kaldı.
+  if ((h.clipError ?? '').startsWith('bant güncellenemedi')) {
+    return 'Bant güncellenemedi (yayın kaydı yok)';
+  }
   if ((h.clipError ?? '').startsWith('yeniden') && h.clipTries < 3) {
     return 'Video yeniden hazırlanıyor';
   }
