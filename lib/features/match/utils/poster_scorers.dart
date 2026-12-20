@@ -15,13 +15,25 @@ Future<(List<PosterScorer>, List<PosterScorer>)> posterScorers({
   required String homeTeamId,
 }) async {
   final db = Supabase.instance.client;
-  final rows = await db
+  final raw = await db
       .from('match_events')
       .select(
         'team_id, minute, added_minute, player_id, is_own_goal, is_penalty',
       )
       .eq('match_id', matchId)
       .eq('event_type', 'goal');
+  // Dakikalar her oyuncuda sırayla yazılsın (62' 11' 44' değil 11' 44' 62'):
+  // sorgu sırası rastgele; dakika, sonra uzatma dakikası, dakikasızlar sonda.
+  int? num0(Object? v) => v is num ? v.toInt() : null;
+  final rows = [...raw]
+    ..sort((a, b) {
+      final ma = num0(a['minute']) ?? 1 << 20;
+      final mb = num0(b['minute']) ?? 1 << 20;
+      if (ma != mb) return ma.compareTo(mb);
+      return (num0(a['added_minute']) ?? 0).compareTo(
+        num0(b['added_minute']) ?? 0,
+      );
+    });
   // Maç süresini aşan dakika maç detayındaki gibi uzatma yazılır (70+1').
   await MatchClock.ensureLoaded();
   final fullTime = MatchClock.periodOf(seasonId) * 2;
