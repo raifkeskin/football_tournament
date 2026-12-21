@@ -1667,7 +1667,11 @@ class _MyProfileViewState extends State<MyProfileView> {
         ),
         child: Text(
           unplayed
-              ? (st == MatchStatus.cancelled ? 'İPT' : 'ERT')
+              ? (m.match.isAbandoned
+                    ? 'YK'
+                    : st == MatchStatus.cancelled
+                    ? 'İPT'
+                    : 'ERT')
               : '${m.match.homeScore} - ${m.match.awayScore}',
           style: TextStyle(
             color: live

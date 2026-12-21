@@ -469,6 +469,11 @@ class _TeamFixtureTabState extends State<TeamFixtureTab> {
 
     // Sağdaki sonuç kutusu: skor (G/B/M rengiyle), ERT, İPT ya da saat.
     final (String text, Color color) result = switch (m.displayStatus) {
+      // Yarıda kalan maç: skor sarı (sonuç sayılmaz).
+      MatchStatus.cancelled when m.isAbandoned => (
+        '${m.homeScore} - ${m.awayScore}',
+        const Color(0xFFFBBF24),
+      ),
       MatchStatus.cancelled => ('İPT', Colors.white54),
       MatchStatus.postponed => ('ERT', Colors.white54),
       MatchStatus.finished => () {

@@ -1205,12 +1205,17 @@ class SupabaseMatchService implements IMatchService {
     /// Erteleme nedeni (not 38); erteleme dışında durumlarda temizlenir.
     String? postponeReason,
     String? postponeNote,
+    int? abandonedMinute,
+    String? abandonReason,
   }) async {
+    final abandoned = status == MatchStatus.cancelled && abandonedMinute != null;
     final rows = await _client
         .from('matches')
         .update({
           'status': status.name,
           'is_completed': false,
+          'abandoned_minute': abandoned ? abandonedMinute : null,
+          'abandon_reason': abandoned ? abandonReason : null,
           if (clearDate) ...{
             'match_date': null,
             'match_time': null,

@@ -382,6 +382,10 @@ class _MatchPhaseLabel extends StatelessWidget {
             match.isRescheduled ? 'ERTELENEN MAÇ' : 'ERTELENDİ',
             Colors.white70,
           ),
+          MatchStatus.cancelled when match.isAbandoned => (
+            'YARIDA KALDI',
+            const Color(0xFFFBBF24),
+          ),
           MatchStatus.cancelled => ('İPTAL', Colors.white70),
           MatchStatus.notStarted => (null, Colors.transparent),
         };
@@ -398,8 +402,11 @@ class _MatchPhaseLabel extends StatelessWidget {
         // Kapsülsüz durum (ERTELENEN MAÇ…): dar sütunda harf ortasından
         // bölünmesin; kelimeler alt alta, sığmazsa yazı küçülür.
         // Ertelemede neden (not 38) etiketin altında küçük yazı.
+        // Yarıda kalan maçta durduğu dakika (sebep maç akışında).
         final why = match.status == MatchStatus.postponed
             ? postponeReasonLabel(match.postponeReason, match.postponeNote)
+            : match.isAbandoned
+            ? "${match.abandonedMinute}. dakika"
             : null;
         final Widget label = !pill
             ? FittedBox(
@@ -7284,6 +7291,24 @@ class _DetailTabView extends StatelessWidget {
             'title': match.isRescheduled
                 ? 'Ertelenen Maç · Henüz Başlamadı'
                 : 'Maç Ertelendi',
+          },
+        ];
+      case MatchStatus.cancelled when match.isAbandoned:
+        // Yarıda kalan maç: girilmiş olaylar + durduğu an ve sebebi (en
+        // sonda). Puan durumuna ve istatistiğe sayılmaz.
+        final at = match.abandonedMinute!;
+        final why = (match.abandonReason ?? '').trim();
+        return <Map<String, dynamic>>[
+          {'minute': 0, 'type': 'status', 'title': 'Maç Başladı'},
+          if (at > period)
+            {'minute': period, 'type': 'status', 'title': 'İlk Yarı Bitti'},
+          {
+            'minute': 100000,
+            'type': 'status',
+            'title': [
+              "Maç $at. dakikada yarıda kaldı",
+              if (why.isNotEmpty) why,
+            ].join(' · '),
           },
         ];
       case MatchStatus.cancelled:
