@@ -183,9 +183,10 @@ footer .wrap{padding-top:26px;padding-bottom:26px;display:flex;flex-wrap:wrap;ga
     var q = new URLSearchParams(location.search);
     seasonId = q.get('sezon') || '';
     if (PREVIEW) {
-      var h = location.hash.replace(/^#/, '').split('/');
-      slug = h[0] || Object.keys(PREVIEW)[0];
-      page = h[1] || '';
+      // #<slug>[-sayfa] (önizleme yalnız düz #ad taşır).
+      var h = location.hash.replace(/^#/, ''), m = /^(.*?)(?:-(fikstur|puan|istatistik))?$/.exec(h);
+      slug = m[1] || Object.keys(PREVIEW)[0];
+      page = m[2] || '';
       return;
     }
     var parts = location.pathname.replace(/\/+$/, '').split('/');
@@ -207,7 +208,7 @@ footer .wrap{padding-top:26px;padding-bottom:26px;display:flex;flex-wrap:wrap;ga
     });
   }
   function href(p) {
-    if (PREVIEW) return '#' + slug + (p ? '/' + p : '');
+    if (PREVIEW) return '#' + slug + (p ? '-' + p : '');
     var qs = seasonId ? '?sezon=' + encodeURIComponent(seasonId) : '';
     if (base) return base + (p ? '/' + p : '') + qs;
     return '?t=' + encodeURIComponent(slug) + (p ? '&p=' + p : '') + (seasonId ? '&sezon=' + encodeURIComponent(seasonId) : '');
@@ -660,7 +661,7 @@ footer .wrap{padding-top:26px;padding-bottom:26px;display:flex;flex-wrap:wrap;ga
   function previewBar() {
     if (!PREVIEW) return '';
     return '<div class="preview">Önizleme (yayın öncesi, gerçek veri anlık görüntüsü):' + Object.keys(PREVIEW).map(function (k) {
-      return '<a href="#' + k + (page ? '/' + page : '') + '"' + (k === slug ? ' class="on"' : '') + '>' + esc(PREVIEW[k].league.short_name || PREVIEW[k].league.name) + '</a>';
+      return '<a href="#' + k + (page ? '-' + page : '') + '"' + (k === slug ? ' class="on"' : '') + '>' + esc(PREVIEW[k].league.short_name || PREVIEW[k].league.name) + '</a>';
     }).join('') + '</div>';
   }
   function render(keepScroll) {
