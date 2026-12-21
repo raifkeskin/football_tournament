@@ -889,9 +889,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
               .eq('season_id', seasonId)
               .eq('is_active', true),
         ),
-        safe(
-          _sb.rpc('season_leader_matches', params: {'p_season': seasonId}),
-        ),
+        safe(_sb.rpc('season_leader_matches', params: {'p_season': seasonId})),
       ).wait;
     }
     return {
@@ -4794,8 +4792,17 @@ class _HomePollButton extends StatefulWidget {
   State<_HomePollButton> createState() => _HomePollButtonState();
 }
 
-class _HomePollButtonState extends State<_HomePollButton> {
+class _HomePollButtonState extends State<_HomePollButton>
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   final _sb = Supabase.instance.client;
+
+  /// Anket açıkken çerçeve yavaşça yanıp söner (yanıtlanabilir olduğu
+  /// belli olsun); sayaç 30 sn'de bir ve uygulama öne gelince tazelenir.
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+  );
+  Timer? _poll;
 
   /// null: yükleniyor; true: anket açık; false: başlatılabilir.
   bool? _active;
@@ -4810,15 +4817,36 @@ class _HomePollButtonState extends State<_HomePollButton> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
     // Ana sayfadaki katılım kartından yanıt verilince sayaç yenilenir.
     AttendanceHomeCard.answerSaved.addListener(_load);
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _active == true) _load();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     AttendanceHomeCard.answerSaved.removeListener(_load);
+    _poll?.cancel();
+    _pulse.dispose();
     super.dispose();
+  }
+
+  /// Anket açıkken nabız + periyodik tazeleme; kapalıyken durur.
+  void _syncLive() {
+    if (_active == true) {
+      if (!_pulse.isAnimating) _pulse.repeat(reverse: true);
+      _poll ??= Timer.periodic(const Duration(seconds: 30), (_) => _load());
+    } else {
+      _pulse.stop();
+      _poll?.cancel();
+      _poll = null;
+    }
   }
 
   Future<void> _load() async {
@@ -4839,8 +4867,10 @@ class _HomePollButtonState extends State<_HomePollButton> {
             if (p is Map && p['status'] == 'yes') p,
         ].length;
       });
+      _syncLive();
     } catch (_) {
-      if (mounted) setState(() => _active = false);
+      // Ağ hatasında açık anketi kapatmayalım; sonraki tazelemede düzelir.
+      if (mounted && _active == null) setState(() => _active = false);
     }
   }
 
@@ -4864,7 +4894,11 @@ class _HomePollButtonState extends State<_HomePollButton> {
         params: {'p_match_id': widget.matchId, 'p_team_id': widget.teamId},
       );
       if (!mounted) return;
-      setState(() => _active = true);
+      setState(() {
+        _active = true;
+        _yes = 0;
+      });
+      _syncLive();
       AttendanceHomeCard.refresh.value++;
       UnscheduledMatchesBanner.refresh.value++;
       messenger.showSnackBar(
@@ -4904,35 +4938,55 @@ class _HomePollButtonState extends State<_HomePollButton> {
     return Expanded(
       child: Padding(
         padding: const EdgeInsets.only(left: 4),
-        child: SizedBox(
-          height: widget.height,
-          child: FilledButton.icon(
-            style: style,
-            onPressed: active == null || _busy || _expired
-                ? null
-                : active || _closed
-                ? widget.onOpenRoster
-                : _start,
-            icon: Icon(
-              active == true
-                  ? Icons.how_to_reg_rounded
-                  : Icons.campaign_outlined,
-              size: 17,
-            ),
-            label: Text(
-              _closed
-                  ? 'Anket kapandı · $_yes evet'
-                  : _expired
-                  ? 'Anket kapalı'
-                  : active == true
-                  ? 'Anket · $_yes evet'
-                  : 'Anketi Başlat',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontFamily: AppFonts.body,
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
+        child: AnimatedBuilder(
+          animation: _pulse,
+          builder: (context, child) => active == true
+              ? DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: AppStyle.r(10),
+                    boxShadow: [
+                      BoxShadow(
+                        color: widget.accent.withValues(
+                          alpha: 0.15 + 0.45 * _pulse.value,
+                        ),
+                        blurRadius: 4 + 8 * _pulse.value,
+                        spreadRadius: 0.5 + 1.5 * _pulse.value,
+                      ),
+                    ],
+                  ),
+                  child: child,
+                )
+              : child!,
+          child: SizedBox(
+            height: widget.height,
+            child: FilledButton.icon(
+              style: style,
+              onPressed: active == null || _busy || _expired
+                  ? null
+                  : active || _closed
+                  ? widget.onOpenRoster
+                  : _start,
+              icon: Icon(
+                active == true
+                    ? Icons.how_to_reg_rounded
+                    : Icons.campaign_outlined,
+                size: 17,
+              ),
+              label: Text(
+                _closed
+                    ? 'Anket kapandı · $_yes evet'
+                    : _expired
+                    ? 'Anket kapalı'
+                    : active == true
+                    ? 'Anket · $_yes evet'
+                    : 'Anketi Başlat',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: AppFonts.body,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ),
           ),
