@@ -236,6 +236,9 @@ class _Scorer {
   final String photoUrl;
   int goals = 0;
 
+  /// Sezonda oynadığı maç (krallık eşitliğinde az olan önde).
+  int apps = 0;
+
   /// Cezalı listesinde: verilen toplam ceza maçı (goals = kalan).
   int total = 0;
 }
@@ -710,7 +713,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
   /// Saklanan ham verinin biçim sürümü; [_fetchRaw] neyi okuduğu değişince
   /// artırılır, telefondaki eski kopya bir kez yeniden indirilir.
   /// 2: gol/asist liderlerinin aktif takımı (susp_roster).
-  static const _rawVersion = 2;
+  /// 3: liderlerin oynadığı maç sayısı (leader_apps; krallık eşitliği).
+  static const _rawVersion = 3;
 
   /// Sunucuyla eşitler: sürüm saklanan veriyle aynıysa (açılışta tek küçük
   /// istek) null döner; değilse veriyi indirip saklar ve döndürür.
@@ -866,14 +870,29 @@ class _HomeDashboardState extends State<HomeDashboard> {
       ],
     }..remove('');
     var suspRoster = const <dynamic>[];
+    var leaderApps = const <dynamic>[];
     if (rosterIds.isNotEmpty) {
-      try {
-        suspRoster = await _sb
-            .from('season_team_players')
-            .select('player_id, team_id')
-            .eq('season_id', seasonId)
-            .eq('is_active', true);
-      } catch (_) {}
+      Future<List<dynamic>> safe(Future<dynamic> f) async {
+        try {
+          return ((await f) as List?) ?? const [];
+        } catch (_) {
+          return const [];
+        }
+      }
+
+      // Aktif takım + liderlerin oynadığı maç sayısı aynı turda.
+      (suspRoster, leaderApps) = await (
+        safe(
+          _sb
+              .from('season_team_players')
+              .select('player_id, team_id')
+              .eq('season_id', seasonId)
+              .eq('is_active', true),
+        ),
+        safe(
+          _sb.rpc('season_leader_matches', params: {'p_season': seasonId}),
+        ),
+      ).wait;
     }
     return {
       'raw_v': _rawVersion,
@@ -889,6 +908,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
       'pending_rows': r[7],
       'suspended': suspended,
       'susp_roster': suspRoster,
+      'leader_apps': leaderApps,
     };
   }
 
@@ -980,9 +1000,23 @@ class _HomeDashboardState extends State<HomeDashboard> {
         team,
       );
     }
+    // Krallık eşitliği (İstatistik ekranıyla aynı): az maç oynayan →
+    // takımı puan tablosunda üstte olan → ada göre. Tek 1. olur.
+    final apps = <String, int>{
+      for (final r in (raw['leader_apps'] as List? ?? const []))
+        (r['player_id'] ?? '').toString(): (r['matches'] as num?)?.toInt() ?? 0,
+    };
+    for (final s in [...scorerMap.values, ...assistMap.values]) {
+      s.apps = apps[s.playerId] ?? 0;
+    }
+    final teamPos = _teamPositions(matches, teams);
     List<_Scorer> ranked(Map<String, _Scorer> m) =>
         m.values.toList()..sort((a, b) {
-          final c = b.goals.compareTo(a.goals);
+          var c = b.goals.compareTo(a.goals);
+          if (c != 0) return c;
+          c = a.apps.compareTo(b.apps);
+          if (c != 0) return c;
+          c = (teamPos[a.teamId] ?? 999).compareTo(teamPos[b.teamId] ?? 999);
           return c != 0 ? c : a.name.compareTo(b.name);
         });
 
@@ -4306,33 +4340,70 @@ class _HomeDashboardState extends State<HomeDashboard> {
     );
   }
 
+  /// Puan tablosu girdisi (mini tablo ve krallık eşitliği aynı veriyle).
+  static List<Map<String, dynamic>> _standingMatches(List<MatchModel> ms) => [
+    for (final m in ms)
+      {
+        'group_id': m.groupId,
+        'home_team_id': m.homeTeamId,
+        'away_team_id': m.awayTeamId,
+        'home_score': m.homeScore,
+        'away_score': m.awayScore,
+        'status': m.status == MatchStatus.finished ? 'finished' : '',
+        'tiebreak': m.tiebreak,
+      },
+  ];
+
+  static List<Team> _standingTeams(
+    Map<String, _TeamInfo> teams,
+    String seasonId,
+  ) => [
+    for (final t in teams.values)
+      Team(
+        id: t.id,
+        name: t.name,
+        logoUrl: t.logoUrl,
+        seasonId: seasonId,
+        groupId: t.groupId,
+      ),
+  ];
+
+  /// Takımların grubundaki puan sırası (1 = lider).
+  static Map<String, int> _teamPositions(
+    List<MatchModel> ms,
+    Map<String, _TeamInfo> teams,
+  ) {
+    final rows = _standingMatches(ms);
+    final all = _standingTeams(teams, '');
+    final groups = <String>{
+      for (final m in ms) (m.groupId ?? '').trim(),
+      for (final t in teams.values) (t.groupId ?? '').trim(),
+    }..remove('');
+    final pos = <String, int>{};
+    try {
+      for (final g in groups) {
+        final table = computeGroupStandings(
+          leagueId: '',
+          groupId: g,
+          groupName: '',
+          seasonMatches: rows,
+          allTeams: all,
+        );
+        for (var i = 0; i < table.length; i++) {
+          pos.putIfAbsent(table[i].teamId, () => i + 1);
+        }
+      }
+    } catch (_) {}
+    return pos;
+  }
+
   Widget _miniStandings(_DashData d, String groupId, Set<String?> focus) {
     final rows = computeGroupStandings(
       leagueId: d.seasonId,
       groupId: groupId,
       groupName: d.groups[groupId] ?? '',
-      seasonMatches: [
-        for (final m in d.matches)
-          {
-            'group_id': m.groupId,
-            'home_team_id': m.homeTeamId,
-            'away_team_id': m.awayTeamId,
-            'home_score': m.homeScore,
-            'away_score': m.awayScore,
-            'status': m.status == MatchStatus.finished ? 'finished' : '',
-            'tiebreak': m.tiebreak,
-          },
-      ],
-      allTeams: [
-        for (final t in d.teams.values)
-          Team(
-            id: t.id,
-            name: t.name,
-            logoUrl: t.logoUrl,
-            seasonId: d.seasonId,
-            groupId: t.groupId,
-          ),
-      ],
+      seasonMatches: _standingMatches(d.matches),
+      allTeams: _standingTeams(d.teams, d.seasonId),
     );
     // Bölüm başlığı zaten PUAN DURUMU: kartta yalnız bölge / grup adı.
     final title =
