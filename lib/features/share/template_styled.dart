@@ -388,8 +388,16 @@ class _StyledCtx {
     if (m.homeScorers.isEmpty && m.awayScorers.isEmpty) {
       return const SizedBox.shrink();
     }
-    Widget col(List<PosterScorer> list, TextAlign align) => Text(
-      [for (final x in list) '${x.name} ${x.detail}'.trim()].join('\n'),
+    Widget col(List<PosterScorer> list, TextAlign align) => Text.rich(
+      TextSpan(
+        children: [
+          for (final (i, x) in list.indexed) ...[
+            if (i > 0) const TextSpan(text: '\n'),
+            TextSpan(text: x.name),
+            ...posterScorerTail(x, st, size: size * u, ballColor: ink),
+          ],
+        ],
+      ),
       textAlign: align,
       textScaler: TextScaler.noScaling,
       style: body(size * u, ink, w: FontWeight.w600, h: 1.35),

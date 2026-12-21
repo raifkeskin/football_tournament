@@ -36,6 +36,7 @@ const _kPixelRatio = 3.0;
 
 const _kPrefFormat = 'poster_format';
 const _kPrefScorers = 'poster_scorers';
+const _kPrefMinutes = 'poster_scorer_minutes';
 
 /// Afişi önizleme popup'ında gösterir. Pencerede boyut (hikâye / gönderi),
 /// zemin (fotoğraf / sade) ve maç sonucunda gol atanlar seçilir; "Paylaş"
@@ -421,6 +422,7 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
   }
 
   bool _scorers = true;
+  bool _minutes = true;
 
   /// Turnuvanın afiş arka planı; yoksa afiş kendi zeminini (varsayılan
   /// stadyum fotoğrafı) çizer. Fotoğraf / Sade seçimi kaldırıldı
@@ -523,6 +525,7 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
           .where((e) => e.name == p.getString(_kPrefFormat))
           .firstOrNull;
       _scorers = p.getBool(_kPrefScorers) ?? true;
+      _minutes = p.getBool(_kPrefMinutes) ?? true;
       if (widget.rememberFormat && f != null && widget.formats.contains(f)) {
         _format = f;
       }
@@ -537,7 +540,10 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
       if (widget.formats.length > 1) {
         await p.setString(_kPrefFormat, _format.name);
       }
-      if (widget.scorersOption) await p.setBool(_kPrefScorers, _scorers);
+      if (widget.scorersOption) {
+        await p.setBool(_kPrefScorers, _scorers);
+        await p.setBool(_kPrefMinutes, _minutes);
+      }
     } catch (_) {}
   }
 
@@ -885,6 +891,29 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                     ),
                   ),
                 ),
+              // Dakikalar ya da her gol için top simgesi (dakikasız turnuva).
+              if (widget.scorersOption && _scorers)
+                SwitchListTile.adaptive(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 2),
+                  dense: false,
+                  value: _minutes,
+                  activeTrackColor: kAdminAccent,
+                  onChanged: _busy ? null : (v) => _set(() => _minutes = v),
+                  title: const Text(
+                    'Gol dakikaları gösterilsin',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14.5,
+                    ),
+                  ),
+                  subtitle: Text(
+                    _minutes
+                        ? 'Kapalıysa her gol için top simgesi'
+                        : 'Her gol için top simgesi gösteriliyor',
+                    style: const TextStyle(color: Colors.white60, fontSize: 12),
+                  ),
+                ),
               if (_photoOn && widget.photoChoices.length > 1) ...[
                 SizedBox(
                   height: 56,
@@ -1050,6 +1079,7 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                                             style: PosterStyle(
                                               format: _format,
                                               showScorers: _scorers,
+                                              showMinutes: _minutes,
                                             ),
                                             child: PosterBackground(
                                               image: _bgPicked ?? _background,
