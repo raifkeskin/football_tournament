@@ -1117,8 +1117,6 @@ a:hover .sn{color:var(--tx)}
   }
 
   // ---- İstatistik ----
-  // "8 maçta 9 gol" (oynadığı maç sayısı biliniyorsa).
-  function inM(x, unit) { return x.m ? x.m + ' maçta ' + x.n + ' ' + unit : ''; }
   var BOARDS = [['goals', 'Gol Krallığı', 'Gol'], ['assists', 'Asist', 'Asist'], ['motm', 'Maçın Adamı', 'Ödül'], ['yellow', 'Sarı Kart', 'Sarı Kart'], ['red', 'Kırmızı Kart', 'Kırmızı Kart']];
   function statsPage() {
     var B = D.boards || {};
@@ -1137,14 +1135,14 @@ a:hover .sn{color:var(--tx)}
         '<div class="card lead"><div class="art" style="background:radial-gradient(420px 260px at 50% 60%,' + lc + '88,transparent 70%),var(--panel)">' +
           '<div class="badge" style="z-index:2">LİDER</div>' + (lead.cut || lead.photo ? art(lead, '', lt.logo ? '<img class="mini" src="' + esc(lg(lt.logo, 128)) + '" alt="">' : '').replace('<div class="art">', '<div style="position:absolute;inset:0">') : crest(lead.team, 360)) + '</div>' +
           '<div style="padding:22px 24px;display:flex;align-items:center;justify-content:space-between;gap:12px">' +
-            '<div style="min-width:0"><div style="font:800 italic 32px/1 \'Barlow Condensed\',sans-serif;color:var(--tx);text-transform:uppercase">' + esc(lead.name) + '</div><div style="margin-top:6px;color:var(--mu)">' + esc(tname(lead.team)) + '</div>' + (lead.m ? '<div style="margin-top:4px;font-weight:700;color:var(--mu2)">' + esc(inM(lead, trLow(cur[2]))) + '</div>' : '') + '</div>' +
-            '<div style="text-align:right"><div style="font:800 64px/1 \'Barlow Condensed\',sans-serif;color:var(--act)">' + lead.n + '</div><div class="lbl">' + cur[2] + '</div></div></div></div>' +
+            '<div style="min-width:0"><div style="font:800 italic 32px/1 \'Barlow Condensed\',sans-serif;color:var(--tx);text-transform:uppercase">' + esc(lead.name) + '</div><div style="margin-top:6px;color:var(--mu)">' + esc(tname(lead.team)) + '</div></div>' +
+            '<div style="text-align:right;white-space:nowrap"><div style="font:800 64px/1 \'Barlow Condensed\',sans-serif;color:var(--act)">' + lead.n + ' <span style="font-size:30px">' + cur[2] + '</span></div>' + (lead.m ? '<div style="margin-top:6px;font-weight:700;color:var(--mu2)">' + lead.m + ' maçta</div>' : '') + '</div></div></div>' +
         '<div class="card" style="flex:999 1 560px;min-width:0;padding:8px 24px">' +
           ranked(list).slice(1).map(function (o) {
             return '<div class="sc" style="border-top:0;border-bottom:1px solid var(--row);padding:12px 0"><div class="r">' + o.r + '</div>' + avatar(o.x) +
-              '<div style="flex:1;min-width:0"><div style="font-weight:600;color:var(--tx)">' + esc(o.x.name) + '</div><div style="font-size:13px;color:var(--mu)">' + esc([tname(o.x.team), inM(o.x, trLow(cur[2]))].filter(Boolean).join(' · ')) + '</div></div>' +
+              '<div style="flex:1;min-width:0"><div style="font-weight:600;color:var(--tx)">' + esc(o.x.name) + '</div><div style="font-size:13px;color:var(--mu)">' + esc(tname(o.x.team)) + '</div></div>' +
               '<div class="bar"><i style="width:' + Math.round(o.x.n / max * 100) + '%"></i></div>' +
-              '<div style="width:44px;text-align:right;font:800 26px \'Barlow Condensed\',sans-serif;color:var(--tx)">' + o.x.n + '</div></div>';
+              '<div style="min-width:52px;text-align:right"><div style="font:800 26px/1 \'Barlow Condensed\',sans-serif;color:var(--tx)">' + o.x.n + '</div>' + (o.x.m ? '<div style="margin-top:3px;font-size:12px;color:var(--mu);white-space:nowrap">' + o.x.m + ' maçta</div>' : '') + '</div></div>';
           }).join('') + (list.length < 2 ? '<div class="msg" style="padding:24px">Listede başka futbolcu yok.</div>' : '') + '</div></div>';
     } else board = '<div class="card msg">Henüz istatistik yok.</div>';
 
