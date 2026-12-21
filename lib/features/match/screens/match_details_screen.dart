@@ -372,6 +372,15 @@ class _MatchPhaseLabel extends StatelessWidget {
           ),
           MatchStatus.live => (liveMinute ?? 'CANLI', const Color(0xFFF87171)),
           MatchStatus.halftime => ('İY', const Color(0xFFFBBF24)),
+          // Yarıda kalan maçın kararı.
+          MatchStatus.finished when match.abandonDecision == 'hukmen' => (
+            'HÜKMEN',
+            const Color(0xFFFBBF24),
+          ),
+          MatchStatus.finished when match.abandonDecision == 'tescil' => (
+            'MS · TESCİL',
+            const Color(0xFF10B981),
+          ),
           // Uzatmada biten eleme maçı (penaltıya kalmadan).
           MatchStatus.finished
               when match.extraTimeAt != null && !match.hasPens =>
@@ -383,7 +392,11 @@ class _MatchPhaseLabel extends StatelessWidget {
             Colors.white70,
           ),
           MatchStatus.cancelled when match.isAbandoned => (
-            'YARIDA KALDI',
+            switch (match.abandonDecision) {
+              'cift_hukmen' => 'ÇİFT HÜKMEN',
+              'tekrar' => 'YENİDEN OYNANACAK',
+              _ => 'YARIDA KALDI',
+            },
             const Color(0xFFFBBF24),
           ),
           MatchStatus.cancelled => ('İPTAL', Colors.white70),
@@ -405,7 +418,7 @@ class _MatchPhaseLabel extends StatelessWidget {
         // Yarıda kalan maçta durduğu dakika (sebep maç akışında).
         final why = match.status == MatchStatus.postponed
             ? postponeReasonLabel(match.postponeReason, match.postponeNote)
-            : match.isAbandoned
+            : match.abandonPending
             ? "${match.abandonedMinute}. dakika"
             : null;
         final Widget label = !pill
@@ -7278,6 +7291,34 @@ class _DetailTabView extends StatelessWidget {
       (v is Map) ? Map<String, dynamic>.from(v) : const <String, dynamic>{};
 
   List<Map<String, dynamic>> _fallbackSystemStory(int period) {
+    // Yarıda kalan maç: girilmiş olaylar + durduğu an, sebebi ve kararı (en
+    // sonda), kararı ne olursa olsun.
+    if (match.isAbandoned) {
+      final at = match.abandonedMinute!;
+      final why = (match.abandonReason ?? '').trim();
+      final note = (match.abandonNote ?? '').trim();
+      return <Map<String, dynamic>>[
+        {'minute': 0, 'type': 'status', 'title': 'Maç Başladı'},
+        if (at > period)
+          {'minute': period, 'type': 'status', 'title': 'İlk Yarı Bitti'},
+        {
+          'minute': 100000,
+          'type': 'status',
+          'title': [
+            'Maç $at. dakikada yarıda kaldı',
+            if (why.isNotEmpty) why,
+          ].join(' · '),
+        },
+        {
+          'minute': 100001,
+          'type': 'status',
+          'title': [
+            match.abandonDecisionText('ev sahibi', 'deplasman'),
+            if (note.isNotEmpty) note,
+          ].join(' · '),
+        },
+      ];
+    }
     switch (match.status) {
       case MatchStatus.notStarted:
         return <Map<String, dynamic>>[
@@ -7291,24 +7332,6 @@ class _DetailTabView extends StatelessWidget {
             'title': match.isRescheduled
                 ? 'Ertelenen Maç · Henüz Başlamadı'
                 : 'Maç Ertelendi',
-          },
-        ];
-      case MatchStatus.cancelled when match.isAbandoned:
-        // Yarıda kalan maç: girilmiş olaylar + durduğu an ve sebebi (en
-        // sonda). Puan durumuna ve istatistiğe sayılmaz.
-        final at = match.abandonedMinute!;
-        final why = (match.abandonReason ?? '').trim();
-        return <Map<String, dynamic>>[
-          {'minute': 0, 'type': 'status', 'title': 'Maç Başladı'},
-          if (at > period)
-            {'minute': period, 'type': 'status', 'title': 'İlk Yarı Bitti'},
-          {
-            'minute': 100000,
-            'type': 'status',
-            'title': [
-              "Maç $at. dakikada yarıda kaldı",
-              if (why.isNotEmpty) why,
-            ].join(' · '),
           },
         ];
       case MatchStatus.cancelled:

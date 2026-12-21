@@ -155,6 +155,17 @@ abstract class IMatchService {
     String? abandonReason,
   });
 
+  /// Yarıda kalan maçın kararı (match_abandon_decide): [decision] null →
+  /// karar geri alınır; hükmende [winnerId], tekrarda [date]/[time].
+  Future<void> decideAbandonedMatch({
+    required String matchId,
+    required String? decision,
+    String? winnerId,
+    String? note,
+    String? date,
+    String? time,
+  });
+
   /// [detailsPending]: olaylar sonradan girilecek ("Maç detayları
   /// işleniyor...").
   Future<void> completeMatchWithScoreAndDefaultEvents({

@@ -268,11 +268,7 @@ class _MyProfileViewState extends State<MyProfileView> {
 
   Future<MySeasonStats> _statsOf(MyTeam t) => _stats.putIfAbsent(
     t.key,
-    () => _service.loadStats(
-      widget.playerId!,
-      t.seasonId,
-      teamId: t.teamId,
-    ),
+    () => _service.loadStats(widget.playerId!, t.seasonId, teamId: t.teamId),
   );
 
   /// Seçili sezondaki tüm takımların maçları; her maç hangi takımla.
@@ -511,9 +507,7 @@ class _MyProfileViewState extends State<MyProfileView> {
                 foregroundColor: kAdminDanger,
                 side: BorderSide(color: kAdminDanger.withValues(alpha: 0.6)),
                 padding: const EdgeInsets.symmetric(vertical: 14),
-                shape: RoundedRectangleBorder(
-                  borderRadius: AppStyle.r(12),
-                ),
+                shape: RoundedRectangleBorder(borderRadius: AppStyle.r(12)),
               ),
               icon: const Icon(Icons.logout_rounded, size: 18),
               label: const Text(
@@ -812,9 +806,7 @@ class _MyProfileViewState extends State<MyProfileView> {
                 style: FilledButton.styleFrom(
                   backgroundColor: kAdminAccent,
                   foregroundColor: kAdminOnAccent,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: AppStyle.r(14),
-                  ),
+                  shape: RoundedRectangleBorder(borderRadius: AppStyle.r(14)),
                 ),
                 onPressed: () => showPlayerCard(
                   context,
@@ -1028,13 +1020,15 @@ class _MyProfileViewState extends State<MyProfileView> {
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute<void>(
           settings: const RouteSettings(name: 'TeamSquadScreen'),
-          builder: (_) => StyleScope(child: TeamSquadScreen(
-            teamId: t.teamId,
-            tournamentId: t.seasonId,
-            teamName: t.teamName,
-            teamLogoUrl: t.logoUrl ?? '',
-            initialFirstColor: t.color,
-          )),
+          builder: (_) => StyleScope(
+            child: TeamSquadScreen(
+              teamId: t.teamId,
+              tournamentId: t.seasonId,
+              teamName: t.teamName,
+              teamLogoUrl: t.logoUrl ?? '',
+              initialFirstColor: t.color,
+            ),
+          ),
         ),
       ),
       child: Container(
@@ -1220,9 +1214,7 @@ class _MyProfileViewState extends State<MyProfileView> {
           foregroundColor: color,
           side: BorderSide(color: color.withValues(alpha: 0.4)),
           padding: const EdgeInsets.symmetric(horizontal: 6),
-          shape: RoundedRectangleBorder(
-            borderRadius: AppStyle.r(12),
-          ),
+          shape: RoundedRectangleBorder(borderRadius: AppStyle.r(12)),
         ),
         onPressed: onTap,
         icon: Icon(icon, size: 16),
@@ -1291,9 +1283,7 @@ class _MyProfileViewState extends State<MyProfileView> {
               style: OutlinedButton.styleFrom(
                 foregroundColor: kAdminDanger,
                 side: BorderSide(color: kAdminDanger.withValues(alpha: 0.55)),
-                shape: RoundedRectangleBorder(
-                  borderRadius: AppStyle.r(12),
-                ),
+                shape: RoundedRectangleBorder(borderRadius: AppStyle.r(12)),
               ),
               onPressed: () => _withdraw(r),
               icon: const Icon(Icons.undo_rounded, size: 18),
@@ -1439,10 +1429,7 @@ class _MyProfileViewState extends State<MyProfileView> {
     );
     return Container(
       padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: _surface,
-        borderRadius: AppStyle.r(14),
-      ),
+      decoration: BoxDecoration(color: _surface, borderRadius: AppStyle.r(14)),
       child: Row(
         children: [
           seg(
@@ -1668,7 +1655,7 @@ class _MyProfileViewState extends State<MyProfileView> {
         child: Text(
           unplayed
               ? (m.match.isAbandoned
-                    ? 'YK'
+                    ? (m.match.abandonTag ?? 'İPT')
                     : st == MatchStatus.cancelled
                     ? 'İPT'
                     : 'ERT')
@@ -1707,9 +1694,7 @@ class _MyProfileViewState extends State<MyProfileView> {
               onTap: () => _openMatch(m.match),
               child: Container(
                 padding: const EdgeInsets.fromLTRB(10, 10, 10, 10),
-                decoration: _card().copyWith(
-                  borderRadius: AppStyle.r(18),
-                ),
+                decoration: _card().copyWith(borderRadius: AppStyle.r(18)),
                 child: Column(
                   children: [
                     if (team != null) ...[
@@ -2185,9 +2170,7 @@ class _UnmatchedView extends StatelessWidget {
             style: OutlinedButton.styleFrom(
               foregroundColor: kAdminAccent,
               side: BorderSide(color: kAdminAccent.withValues(alpha: 0.6)),
-              shape: RoundedRectangleBorder(
-                borderRadius: AppStyle.r(14),
-              ),
+              shape: RoundedRectangleBorder(borderRadius: AppStyle.r(14)),
             ),
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute(

@@ -44,6 +44,7 @@ import '../news/news_talk.dart';
 import '../news/screens/news_screens.dart';
 import '../news/widgets/news_talk_widgets.dart';
 import '../match/models/match.dart';
+import '../match/utils/abandon_decision.dart';
 import '../match/screens/esame_edit_screen.dart';
 import '../match/screens/match_details_screen.dart';
 import '../../core/services/app_accent.dart';
@@ -183,6 +184,11 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
   /// Yayınlanan bültenlerdeki enler ve Instagram bağlantıları (haber id → enler).
   Map<String, List<({String kind, String title, String url})>> _awardsOf =
       const {};
+
+  /// Yarıda kalan, kararı bekleyen maçlar (panelin en üstünde, her sekmede)
+  /// ve takım adları.
+  List<MatchModel> _abandoned = const [];
+  Map<String, String> _abNames = const {};
 
   /// Kimlik ibrazı onayı bekleyen kayıt sayısı (yetki alanına göre).
   int _ibrazPending = 0;
@@ -530,8 +536,166 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     ),
   );
 
+  Future<void> _loadAbandoned() async {
+    final s = _scope;
+    if (s == null) return;
+    try {
+      final rows = await _sb
+          .from('matches')
+          .select(
+            '*, home:teams!matches_home_team_id_fkey(name), '
+            'away:teams!matches_away_team_id_fkey(name), '
+            'grp:groups(region_id)',
+          )
+          .eq('league_id', s.leagueId)
+          .not('abandoned_minute', 'is', null)
+          .isFilter('abandon_decision', null)
+          .isFilter('deleted_at', null)
+          .order('match_date');
+      final list = <MatchModel>[];
+      final names = <String, String>{};
+      for (final r in rows) {
+        final region = (r['grp'] as Map?)?['region_id']?.toString();
+        if (_regionId != null && region != _regionId) continue;
+        final m = MatchModel.fromMap(r, r['id'].toString());
+        list.add(m);
+        names[m.homeTeamId] = ((r['home'] as Map?)?['name'] ?? '').toString();
+        names[m.awayTeamId] = ((r['away'] as Map?)?['name'] ?? '').toString();
+      }
+      if (mounted) {
+        setState(() {
+          _abandoned = list;
+          _abNames = names;
+        });
+      }
+    } catch (_) {
+      // Kart gösterilemezse panelin geri kalanı etkilenmez.
+    }
+  }
+
+  /// Yarıda kalan maç: karar bekliyor kartı (Karar Ver → karar penceresi).
+  Widget _abandonCard(MatchModel m) {
+    final home = (_abNames[m.homeTeamId] ?? '').trim();
+    final away = (_abNames[m.awayTeamId] ?? '').trim();
+    final why = (m.abandonReason ?? '').trim();
+    Widget team(String name, int score) => Row(
+      children: [
+        Expanded(
+          child: Text(
+            name.isEmpty ? '—' : name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.w700,
+              fontSize: 15,
+            ),
+          ),
+        ),
+        Text(
+          '$score',
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.w900,
+            fontSize: 18,
+          ),
+        ),
+      ],
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        decoration: BoxDecoration(
+          color: _card,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: _amber.withValues(alpha: 0.5)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _amber.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(99),
+                  ),
+                  child: Text(
+                    "KARAR BEKLİYOR · YARIDA KALDI ${m.abandonedMinute}'",
+                    style: const TextStyle(
+                      color: _amber,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 11,
+                      letterSpacing: 0.6,
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                if (m.week != null)
+                  Text(
+                    '${m.week}. Hafta',
+                    style: const TextStyle(color: Colors.white54, fontSize: 12),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            team(home, m.homeScore),
+            const SizedBox(height: 4),
+            team(away, m.awayScore),
+            if (why.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Sebep: $why',
+                style: const TextStyle(color: Colors.white70, fontSize: 13),
+              ),
+            ],
+            const SizedBox(height: 4),
+            const Text(
+              'Karar verilene kadar puan durumuna ve istatistiğe sayılmaz.',
+              style: TextStyle(color: Colors.white54, fontSize: 12),
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 44,
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: _amber,
+                  foregroundColor: const Color(0xFF0F172A),
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                icon: const Icon(Icons.gavel_rounded, size: 18),
+                label: const Text(
+                  'Karar Ver',
+                  style: TextStyle(fontWeight: FontWeight.w800),
+                ),
+                onPressed: () async {
+                  final saved = await showAbandonDecisionDialog(
+                    context,
+                    match: m,
+                    homeName: home.isEmpty ? 'Ev Sahibi' : home,
+                    awayName: away.isEmpty ? 'Deplasman' : away,
+                  );
+                  if (saved) await _loadMatches();
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _loadMatches() async {
     _loadIbraz();
+    _loadAbandoned();
     _loadFanLinks();
     _loadApprovals();
     // Uyarı sekmesindeki kartlar da maç listesiyle birlikte yenilenir.
@@ -1001,8 +1165,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     if (saved != null) {
       _loadEnler(force: true);
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(saved)));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(saved)));
       }
     }
   }
@@ -1071,8 +1236,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       if (mounted) _loadMatches();
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Haber açılamadı.')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Haber açılamadı.')));
       }
     }
   }
@@ -1394,6 +1560,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                       padding: const EdgeInsets.fromLTRB(14, 10, 14, 32),
                       children: [
                         if (MatchDeskScreen.fits(context)) _deskStrip(),
+                        // Kararı bekleyen yarıda kalan maçlar her sekmede
+                        // en üstte (karar verilene kadar).
+                        for (final m in _abandoned) _abandonCard(m),
                         _tabs(
                           pre.length,
                           live.length,
