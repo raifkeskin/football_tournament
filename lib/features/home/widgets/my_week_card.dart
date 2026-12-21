@@ -2013,10 +2013,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
             center: center,
           ),
           if (selected && _tagToday && _posterDay(t)) _posterTag(),
-          if (selected && _pollFor(t)) ...[
-            const SizedBox(height: 8),
-            _pollStrip(t),
-          ],
+          if (_pollFor(t)) ...[const SizedBox(height: 8), _pollStrip(t)],
           // Seçili maçın esame / anket düğmeleri sarı çerçevenin içinde
           // (hangi maça ait olduğu belli olsun).
           if (actions != null) ...[const SizedBox(height: 10), actions],
@@ -2093,13 +2090,12 @@ class _MyWeekCardState extends State<MyWeekCard> {
               ),
             ),
           ),
-          if (d.mineHome != null || mine.isNotEmpty || d.cards.isNotEmpty) ...[
+          // Sonuç etiketi (Galibiyet/Beraberlik) yazılmaz: skor yeterli.
+          if (mine.isNotEmpty || d.cards.isNotEmpty) ...[
             const SizedBox(height: 8),
             Row(
               children: [
-                _resultTag(d),
                 if (mine.isNotEmpty) ...[
-                  const SizedBox(width: 8),
                   Text(
                     mine,
                     style: TextStyle(
@@ -3367,33 +3363,6 @@ class _MyWeekCardState extends State<MyWeekCard> {
         : WebSafeImage(url: url, fit: BoxFit.contain),
   );
 
-  /// Kendi takımına göre sonuç etiketi (takımı bilinmiyorsa çıkmaz).
-  Widget _resultTag(_Week d) {
-    final mine = d.mineHome;
-    if (mine == null) return const SizedBox.shrink();
-    final diff = mine ? d.hs - d.as : d.as - d.hs;
-    final (text, color) = diff > 0
-        ? ('GALİBİYET', _green)
-        : diff == 0
-        ? ('BERABERLİK', const Color(0xFF93A3B8))
-        : ('MAĞLUBİYET', const Color(0xFFEF6A5B));
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-      decoration: BoxDecoration(color: color, borderRadius: AppStyle.r(6)),
-      child: Text(
-        text,
-        style: const TextStyle(
-          fontFamily: 'BarlowCondensed',
-          fontWeight: FontWeight.w800,
-          fontSize: 12.5,
-          letterSpacing: 1.2,
-          height: 1.1,
-          color: Color(0xFF0A1020),
-        ),
-      ),
-    );
-  }
-
   /// Manşet: solda gol/asist sayısı, sağda sonuç etiketi ve iki takım.
   Widget _headline(_Week d) {
     Widget num(int n, String unit, Color color, double size) => Column(
@@ -3489,8 +3458,6 @@ class _MyWeekCardState extends State<MyWeekCard> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _resultTag(d),
-              const SizedBox(height: 7),
               teamRow(d.homeLogo, d.homeName, d.hs, d.hs < d.as),
               const SizedBox(height: 6),
               teamRow(d.awayLogo, d.awayName, d.as, d.as < d.hs),
@@ -3544,8 +3511,6 @@ class _MyWeekCardState extends State<MyWeekCard> {
                   color: Colors.white,
                 ),
               ),
-              const SizedBox(height: 7),
-              _resultTag(d),
             ],
           ),
           const SizedBox(width: 8),
