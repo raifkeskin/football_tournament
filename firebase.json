@@ -36,6 +36,10 @@
         {
           "source": "/davet/**",
           "destination": "/davet.html"
+        },
+        {
+          "source": "/t/**",
+          "destination": "/turnuva.html"
         }
       ],
       "headers": [
@@ -58,7 +62,16 @@
           ]
         },
         {
-          "source": "/@(index|404|katilim|haber|teklif|sozlesme|kosullar|indir|p|davet)?(.html)",
+          "source": "/t/**",
+          "headers": [
+            {
+              "key": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        },
+        {
+          "source": "/@(index|404|katilim|haber|teklif|sozlesme|kosullar|indir|p|davet|turnuva)?(.html)",
           "headers": [
             {
               "key": "Cache-Control",
