@@ -1686,7 +1686,11 @@ class _HomeDashboardState extends State<HomeDashboard> {
               pid.isNotEmpty &&
               IdentityAccess.visible(session) &&
               IdentityService.cached(pid) == false;
-          final answered = AttendanceHomeCard.answered.value;
+          // Katılım yanıtı Sana Özel kartında yazıyor; kısa yol ikonu
+          // yalnız o kart kapalıysa (sorumlu anketi maç kartında görür).
+          final answered = MyWeekCard.enabledFor(session)
+              ? null
+              : AttendanceHomeCard.answered.value;
           final region = group != null && !multi
               ? data!.groupRegion[group] ?? ''
               : '';
@@ -1768,7 +1772,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
           VerifyPromptChip(session: session),
           ValueListenableBuilder<String?>(
             valueListenable: AttendanceHomeCard.answered,
-            builder: (_, status, _) => status == null
+            builder: (_, status, _) =>
+                status == null || MyWeekCard.enabledFor(session)
                 ? const SizedBox.shrink()
                 : Padding(
                     padding: const EdgeInsets.only(left: 10),
@@ -1852,7 +1857,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
             VerifyPromptChip(session: session),
           ],
           // Katılım sorguları yanıtlandıysa kart yerine küçük ikon.
-          if (loggedIn)
+          if (loggedIn && !MyWeekCard.enabledFor(session))
             ValueListenableBuilder<String?>(
               valueListenable: AttendanceHomeCard.answered,
               builder: (_, status, _) => status == null

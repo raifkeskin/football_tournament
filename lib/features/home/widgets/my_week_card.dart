@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'attendance_home_card.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/services/service_locator.dart';
@@ -2460,25 +2461,31 @@ class _MyWeekCardState extends State<MyWeekCard> {
               ),
               const SizedBox(width: 8),
               // Katılım yalnız maça anket açıldıysa.
+              // Dokununca ana sayfadaki katılım kartı açılır (yanıt değişir).
               if (t.pollOpen)
-                Text.rich(
-                  TextSpan(
-                    text: 'Katılım: ',
-                    children: [
-                      TextSpan(
-                        text: answer,
-                        style: TextStyle(
-                          color: t.answer == 'yes'
-                              ? _green
-                              : t.answer == 'no'
-                              ? const Color(0xFFEF6A5B)
-                              : _gold,
-                          fontWeight: FontWeight.w700,
+                GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => AttendanceHomeCard.expanded.value =
+                      !AttendanceHomeCard.expanded.value,
+                  child: Text.rich(
+                    TextSpan(
+                      text: 'Katılım: ',
+                      children: [
+                        TextSpan(
+                          text: answer,
+                          style: TextStyle(
+                            color: t.answer == 'yes'
+                                ? _green
+                                : t.answer == 'no'
+                                ? const Color(0xFFEF6A5B)
+                                : _gold,
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
+                    style: const TextStyle(color: Colors.white60, fontSize: 12),
                   ),
-                  style: const TextStyle(color: Colors.white60, fontSize: 12),
                 )
               else if (t.week != null)
                 Text(
