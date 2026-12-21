@@ -157,17 +157,8 @@ footer .wrap{padding-top:26px;padding-bottom:26px;display:flex;flex-wrap:wrap;ga
 .teams a img,.teams a .crest{width:64px;height:64px;transition:transform .2s}
 .teams a:hover img,.teams a:hover .crest{transform:scale(1.3)}
 .teams a:hover{color:var(--tx)}
-.spon{position:fixed;top:120px;width:160px;display:none;flex-direction:column;gap:12px;z-index:1}
-.spon .sl{font:700 11px Barlow,sans-serif;letter-spacing:2px;color:var(--mu);text-align:center}
-.spon a,.spon div.t,.sstrip a,.sstrip div.t{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0}
-.sp-lb{display:flex;align-items:center;justify-content:center;width:100%;border-radius:14px;border:1px solid var(--bd);padding:12px}
-.spon .sp-lb{height:92px}
-.spon img,.sstrip img{max-width:100%;max-height:100%;object-fit:contain}
-.sstrip{display:flex;flex-wrap:wrap;gap:16px 12px;justify-content:center;align-items:flex-start}
-.sstrip a,.sstrip div.t{width:150px}.sstrip .sp-lb{height:72px}
 .sn{max-width:100%;font:600 13px/1.25 Barlow,sans-serif;color:var(--mu2);text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 a:hover .sn{color:var(--tx)}
-@media (min-width:1640px){.spon{display:flex}.spon.l{left:calc(50% - 640px - 190px)}.spon.r{right:calc(50% - 640px - 190px)}.sstrip.wide{display:none}}
 .modal{position:fixed;inset:0;z-index:50;background:rgba(2,6,23,.88);display:flex;align-items:center;justify-content:center;padding:20px}
 .modal iframe{width:min(92vw,440px);height:min(86vh,780px);border:0;border-radius:14px;background:#fff}
 .modal video{max-width:min(92vw,1100px);max-height:86vh;border-radius:14px;background:#000}
@@ -367,6 +358,28 @@ a:hover .sn{color:var(--tx)}
   .tk .cw{width:56px;height:64px}.tk .cw img{height:60px}
   .bk .pr{padding-right:26px}
 }
+
+/* Sponsorlar: üstte ana sponsor satırı, altta açık şerit (diğerleri) */
+.mline{border-bottom:1px solid var(--row);background:var(--panel)}
+.mline .wrap{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:12px 16px;padding-top:14px;padding-bottom:14px;font:700 11px Barlow,sans-serif;letter-spacing:2px;color:var(--mu)}
+.mline .lg2{background:#F3F1EC;border-radius:10px;padding:7px 14px;display:flex;align-items:center;gap:10px;transition:transform .15s}
+.mline .lg2.dk{background:#0B1324}
+.mline .lg2 img{height:40px;max-width:130px;object-fit:contain}
+.mline .lg2 b{font:700 15px Barlow,sans-serif;letter-spacing:0;color:#1D2433}
+.mline .lg2.dk b{color:#fff}
+.mline a{text-decoration:none}.mline a:hover .lg2{transform:scale(1.04)}
+.sband{background:#F3F1EC;color:#1D2433;border-top:1px solid var(--row)}
+.sband .wrap{padding-top:22px;padding-bottom:24px}
+.sband .k{font:700 11px Barlow,sans-serif;letter-spacing:2px;color:#6B7280;margin-bottom:14px}
+.sband .subs{display:flex;align-items:flex-start;gap:18px 30px;flex-wrap:wrap}
+.sband .it{display:flex;flex-direction:column;align-items:center;gap:8px;width:120px;text-decoration:none;color:#1D2433}
+.sband .it .im{height:52px;display:flex;align-items:center;justify-content:center;transition:transform .18s ease}
+.sband .it .im.dk{background:#0B1324;border-radius:10px;padding:6px 10px}
+.sband .it img{max-height:52px;max-width:120px;object-fit:contain}
+.sband .it span{font:600 12px Barlow,sans-serif;text-align:center;line-height:1.2;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.sband .it:hover .im{transform:scale(1.18)}
+.sband a.it{cursor:pointer}
+@media(max-width:640px){.sband .subs{gap:16px 18px;justify-content:center}.sband .it{width:96px}.mline .lg2 img{height:32px}.mline .lg2 b{font-size:13px}}
 </style>
 </head>
 <body>
@@ -670,7 +683,7 @@ a:hover .sn{color:var(--tx)}
       '<div class="tools">' + sel +
         '<button class="pill icon" id="theme" aria-label="' + (light ? 'Gece görünümü' : 'Gündüz görünümü') + '" title="' + (light ? 'Gece görünümü' : 'Gündüz görünümü') + '">' + (light ? MOON : SUN) + '</button>' +
         '<a class="btn" href="' + INDIR + '">Uygulamayı İndir</a></div>' +
-    '</header>';
+    '</header>' + mainLine();
   }
   function watermark() {
     var L = D.league;
@@ -679,7 +692,7 @@ a:hover .sn{color:var(--tx)}
   }
   function footer() {
     var L = D.league, S = D.season || {};
-    return '<footer><div class="wrap"><div>© ' + esc((S.name ? S.name + ' · ' : '') + L.name) + '</div>' +
+    return sponsorBand() + '<footer><div class="wrap"><div>© ' + esc((S.name ? S.name + ' · ' : '') + L.name) + '</div>' +
       '<div>Bu site <a href="' + ORIGIN + '" style="color:var(--act);font-weight:700">Lig Masası</a> ile hazırlanır · Veriler uygulamadan canlı gelir</div></div></footer>';
   }
   function pageHead(title, extra) {
@@ -770,30 +783,30 @@ a:hover .sn{color:var(--tx)}
         return '<a href="' + esc(teamHref(t.id)) + '">' + crest(t.id, 160) + '<span>' + esc(t.name) + '</span></a>';
       }).join('') + '</div></div></section>';
   }
-  function sponsorTile(x) {
-    // Zemin belli belirsiz: açık logoda hafif beyaz, koyu logoda hafif koyu.
-    var bg = 'background:' + (x.dark ? 'rgba(11,19,36,.55)' : 'rgba(255,255,255,.10)');
-    var inner = '<div class="sp-lb" style="' + bg + '"><img src="' + esc(x.logo) + '" alt="" loading="lazy"></div>' +
-      (x.name ? '<span class="sn" title="' + esc(x.name) + '">' + esc(x.name) + '</span>' : '');
-    return x.link ? '<a href="' + esc(x.link) + '" target="_blank" rel="noopener sponsored" aria-label="' + esc(x.name) + '">' + inner + '</a>'
-      : '<div class="t">' + inner + '</div>';
-  }
-  // Geniş ekranda iki yanda sabit kolon (sol ana, sağ diğer sponsorlar);
-  // dar ekranda sayfa sonunda şerit.
-  function sponsorRails() {
+  // Ana sponsor(lar) menünün altında; diğerleri sayfa sonunda açık şeritte.
+  function spSplit() {
     var S = D.sponsors || [];
-    if (!S.length) return '';
     var main = S.filter(function (x) { return x.tier === 'main'; }), sub = S.filter(function (x) { return x.tier !== 'main'; });
-    if (!main.length) { main = sub.slice(0, Math.ceil(sub.length / 2)); sub = sub.slice(main.length); }
-    var col = function (list, cls, label) {
-      return list.length ? '<aside class="spon ' + cls + '"><div class="sl">' + label + '</div>' + list.slice(0, 5).map(sponsorTile).join('') + '</aside>' : '';
-    };
-    return col(main, 'l', 'ANA SPONSOR') + col(sub, 'r', 'SPONSORLAR');
+    if (!main.length) { main = sub.slice(0, 1); sub = sub.slice(1); }
+    return [main, sub];
   }
-  function sponsorStrip() {
-    var S = D.sponsors || [];
-    if (!S.length) return '';
-    return '<section class="sec sstrip wide" style="gap:12px"><div class="lbl" style="width:100%;text-align:center">Sponsorlar</div>' + S.map(sponsorTile).join('') + '</section>';
+  function spLink(x, cls, inner) {
+    return x.link ? '<a class="' + cls + '" href="' + esc(x.link) + '" target="_blank" rel="noopener sponsored" title="' + esc(x.name || '') + '">' + inner + '</a>'
+      : '<div class="' + cls + '">' + inner + '</div>';
+  }
+  function mainLine() {
+    var m = spSplit()[0];
+    if (!m.length) return '';
+    return '<div class="mline"><div class="wrap">ANA SPONSOR' + m.map(function (x) {
+      return spLink(x, '', '<span class="lg2' + (x.dark ? ' dk' : '') + '"><img src="' + esc(x.logo) + '" alt="">' + (x.name ? '<b>' + esc(x.name) + '</b>' : '') + '</span>');
+    }).join('') + '</div></div>';
+  }
+  function sponsorBand() {
+    var sub = spSplit()[1];
+    if (!sub.length) return '';
+    return '<section class="sband"><div class="wrap"><div class="k">SPONSORLAR</div><div class="subs">' + sub.map(function (x) {
+      return spLink(x, 'it', '<div class="im' + (x.dark ? ' dk' : '') + '"><img src="' + esc(x.logo) + '" alt="" loading="lazy"></div>' + (x.name ? '<span>' + esc(x.name) + '</span>' : ''));
+    }).join('') + '</div></div></section>';
   }
   function home() {
     var L = D.league, S = D.season || {}, st = D.stats || {};
@@ -821,7 +834,7 @@ a:hover .sn{color:var(--tx)}
       weekAwards() +
       (news ? '<section class="sec"><div class="sechead"><h2 class="h2">Son Haberler</h2><a class="more" href="' + esc(href('haberler')) + '">Tüm Haberler →</a></div><div class="news">' + news + '</div></section>' : '') +
       interviews(D.interviews, '') +
-      teamsStrip() + sponsorStrip() +
+      teamsStrip() +
       '<section class="card dl"><div style="flex:1 1 420px"><div class="h2" style="font-size:36px">Maçları Canlı Takip Et</div>' +
         '<p style="margin:8px 0 0;font-size:17px;color:var(--mu)">Gol bildirimleri, kadrolar, istatistikler ve maç videoları Lig Masası uygulamasında.</p></div>' +
         '<div style="display:flex;gap:12px;flex-wrap:wrap"><a class="store" href="' + APPSTORE + '">App Store</a><a class="store" href="' + PLAYSTORE + '">Google Play</a></div></section>' +
@@ -1384,7 +1397,7 @@ a:hover .sn{color:var(--tx)}
   function render(keepScroll) {
     if (!D) return;
     var sy = window.scrollY;
-    app.innerHTML = previewBar() + (page === 'mac' ? matchPage() : page === 'takim' ? teamPage() : page === 'haberler' ? newsPage() : page === 'fikstur' ? fixture() : page === 'puan' ? standingsPage() : page === 'istatistik' ? statsPage() : home()) + sponsorRails();
+    app.innerHTML = previewBar() + (page === 'mac' ? matchPage() : page === 'takim' ? teamPage() : page === 'haberler' ? newsPage() : page === 'fikstur' ? fixture() : page === 'puan' ? standingsPage() : page === 'istatistik' ? statsPage() : home());
     seo();
     if (keepScroll) window.scrollTo(0, sy);
     var y = document.querySelector('.tab.on[data-week]');
