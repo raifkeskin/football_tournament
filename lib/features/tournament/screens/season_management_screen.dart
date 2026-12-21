@@ -536,7 +536,6 @@ class SeasonManagementScreen extends StatelessWidget {
         onTap: saving ? null : () => onChanged(!value),
         trailing: Switch(
           value: value,
-          activeThumbColor: _accent,
           onChanged: saving ? null : onChanged,
         ),
         child: Text(

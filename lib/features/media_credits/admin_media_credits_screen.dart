@@ -905,7 +905,6 @@ class _MediaCreditFormState extends State<MediaCreditForm> {
         children: [
           SwitchListTile(
             value: _active,
-            activeThumbColor: kAdminAccent,
             onChanged: _saving ? null : (v) => setState(() => _active = v),
             title: const Text(
               'Medya sekmesinde göster',

@@ -641,7 +641,6 @@ class _AdminAiScreenState extends State<AdminAiScreen> {
         onTap: _busy || !enabled ? null : () => onChanged(!value),
         trailing: Switch(
           value: value,
-          activeThumbColor: kAdminAccent,
           onChanged: _busy || !enabled ? null : onChanged,
         ),
         child: Text(
