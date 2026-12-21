@@ -135,6 +135,7 @@ class _Today {
     required this.myTeam,
     required this.teamColor,
     required this.pollOpen,
+    this.pollId = '',
     required this.answer,
     required this.form,
     required this.teamPlayed,
@@ -170,6 +171,9 @@ class _Today {
 
   /// Takımına katılım anketi açılmış mı; cevabı ('yes' / 'no' / null).
   final bool pollOpen;
+
+  /// Açık anketin kimliği (Sana Özel'den doğrudan yanıt için).
+  final String pollId;
   final String? answer;
   final List<String> form;
   final int teamPlayed;
@@ -223,6 +227,7 @@ class _Today {
       myTeam: (j['my_team'] ?? '').toString(),
       teamColor: _hex(j['my_team_color']),
       pollOpen: poll != null,
+      pollId: (poll?['id'] ?? '').toString(),
       answer: poll?['answer']?.toString(),
       form: [
         if (j['form'] is List)
@@ -2008,6 +2013,10 @@ class _MyWeekCardState extends State<MyWeekCard> {
             center: center,
           ),
           if (selected && _tagToday && _posterDay(t)) _posterTag(),
+          if (selected && _pollFor(t)) ...[
+            const SizedBox(height: 8),
+            _pollStrip(t),
+          ],
           // Seçili maçın esame / anket düğmeleri sarı çerçevenin içinde
           // (hangi maça ait olduğu belli olsun).
           if (actions != null) ...[const SizedBox(height: 10), actions],
@@ -2342,11 +2351,6 @@ class _MyWeekCardState extends State<MyWeekCard> {
     final k = t.kickoff;
     if (k != null && !DateTime.now().isBefore(k)) _ensureLive(t);
     final live = _live[t.id];
-    final answer = t.answer == 'yes'
-        ? 'Geliyorum ✓'
-        : t.answer == 'no'
-        ? 'Gelmiyorum'
-        : 'Cevap bekleniyor';
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: t.id.isEmpty ? null : () => openRefereeMatch(context, t.id),
@@ -2460,44 +2464,29 @@ class _MyWeekCardState extends State<MyWeekCard> {
                 ),
               ),
               const SizedBox(width: 8),
-              // Katılım yalnız maça anket açıldıysa.
-              // Dokununca ana sayfadaki katılım kartı açılır (yanıt değişir).
-              if (t.pollOpen)
-                GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => AttendanceHomeCard.expanded.value =
-                      !AttendanceHomeCard.expanded.value,
-                  child: Text.rich(
-                    TextSpan(
-                      text: 'Katılım: ',
-                      children: [
-                        TextSpan(
-                          text: answer,
-                          style: TextStyle(
-                            color: t.answer == 'yes'
-                                ? _green
-                                : t.answer == 'no'
-                                ? const Color(0xFFEF6A5B)
-                                : _gold,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                    style: const TextStyle(color: Colors.white60, fontSize: 12),
-                  ),
-                )
-              else if (t.week != null)
+              if (t.week != null)
                 Text(
                   '${t.week}. hafta',
                   style: const TextStyle(color: Colors.white60, fontSize: 12),
                 ),
             ],
           ),
+          // Anket hangi turnuvada olursa olsun burada yanıtlanır.
+          if (_pollFor(t)) ...[const SizedBox(height: 8), _pollStrip(t)],
         ],
       ),
     );
   }
+
+  bool _pollFor(_Today t) =>
+      t.pollOpen && t.pollId.isNotEmpty && (_pid ?? '').isNotEmpty;
+
+  Widget _pollStrip(_Today t) => _PollAnswerStrip(
+    key: ValueKey('poll-${t.pollId}'),
+    pollId: t.pollId,
+    playerId: _pid!,
+    initial: t.answer,
+  );
 
   /// BUGÜN sekmesinde sezon şeridi: o turnuvadaki maç, gol, asist; gol ve
   /// asist yoksa takımın puanı.
@@ -4365,6 +4354,173 @@ class _FitName extends StatelessWidget {
           style: _style(size),
         );
       },
+    );
+  }
+}
+
+/// Sana Özel: maçın altında katılım yanıtı. Yanıt yoksa iki düğme;
+/// varsa yanıt + "Değiştir". Anket başka turnuvada olsa da turnuva
+/// değiştirmeden yanıtlanır (attendance_set).
+class _PollAnswerStrip extends StatefulWidget {
+  const _PollAnswerStrip({
+    super.key,
+    required this.pollId,
+    required this.playerId,
+    required this.initial,
+  });
+
+  final String pollId;
+  final String playerId;
+  final String? initial;
+
+  @override
+  State<_PollAnswerStrip> createState() => _PollAnswerStripState();
+}
+
+class _PollAnswerStripState extends State<_PollAnswerStrip> {
+  static const _yesC = Color(0xFF10B981);
+  static const _noC = Color(0xFFEF6A5B);
+
+  // Oturum boyunca verilen yanıtlar (kart yeniden çizilince eski veriye
+  // dönmesin).
+  static final Map<String, String> _given = {};
+
+  late String? _answer = _given[widget.pollId] ?? widget.initial;
+  bool _editing = false;
+  bool _busy = false;
+
+  Future<void> _set(String status) async {
+    if (_busy) return;
+    if (status == _answer) {
+      setState(() => _editing = false);
+      return;
+    }
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _busy = true);
+    try {
+      await Supabase.instance.client.rpc(
+        'attendance_set',
+        params: {
+          'p_poll_id': widget.pollId,
+          'p_player_id': widget.playerId,
+          'p_status': status,
+        },
+      );
+      _given[widget.pollId] = status;
+      if (!mounted) return;
+      setState(() {
+        _answer = status;
+        _editing = false;
+      });
+      AttendanceHomeCard.answerSaved.value++;
+      AttendanceHomeCard.refresh.value++;
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            e is PostgrestException ? e.message : 'Yanıt kaydedilemedi.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Widget _btn(String label, String status, Color c) => Expanded(
+    child: SizedBox(
+      height: 34,
+      child: OutlinedButton(
+        onPressed: _busy ? null : () => _set(status),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: c,
+          backgroundColor: _answer == status
+              ? c.withValues(alpha: 0.18)
+              : Colors.transparent,
+          side: BorderSide(color: c.withValues(alpha: 0.8)),
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          shape: RoundedRectangleBorder(borderRadius: AppStyle.r(9)),
+        ),
+        child: Text(
+          label,
+          maxLines: 1,
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+        ),
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final a = _answer;
+    if (a != null && !_editing) {
+      final yes = a == 'yes';
+      return Row(
+        children: [
+          Icon(
+            yes ? Icons.check_circle_rounded : Icons.cancel_rounded,
+            size: 16,
+            color: yes ? _yesC : _noC,
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                text: 'Katılım: ',
+                children: [
+                  TextSpan(
+                    text: yes ? 'Geliyorum' : 'Gelemiyorum',
+                    style: TextStyle(
+                      color: yes ? _yesC : _noC,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+              style: const TextStyle(color: Colors.white70, fontSize: 12.5),
+            ),
+          ),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() => _editing = true),
+            child: const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+              child: Text(
+                'Değiştir',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                  decoration: TextDecoration.underline,
+                  decorationColor: Colors.white54,
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Text(
+          'Maça geliyor musun?',
+          style: TextStyle(
+            color: Colors.white70,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Row(
+          children: [
+            _btn('Geliyorum', 'yes', _yesC),
+            const SizedBox(width: 8),
+            _btn('Gelemiyorum', 'no', _noC),
+          ],
+        ),
+      ],
     );
   }
 }
