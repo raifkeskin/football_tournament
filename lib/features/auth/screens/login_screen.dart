@@ -179,10 +179,11 @@ class _LoginScreenState extends State<LoginScreen> {
     } catch (_) {}
     final label = await BiometricLogin.label();
     // Cevap zorunlu: dışarı dokunma / geri tuşu kapatmaz. Pencere başka bir
-    // nedenle cevapsız kapanırsa bir kez daha sorulur; cevapsız kapanma
-    // "Şimdi değil" sayılmaz.
+    // nedenle cevapsız kapanırsa yeniden sorulur; cevapsız kapanma
+    // "Şimdi değil" sayılmaz. Cevap gelmeden ana sayfaya geçilmez.
     bool? answer;
-    for (var i = 0; i < 2 && answer == null; i++) {
+    for (var i = 0; i < 5 && answer == null; i++) {
+      if (i > 0) await Future<void>.delayed(const Duration(milliseconds: 300));
       if (!context.mounted) return;
       answer = await showAdminDecisionDialog(
         context: context,
@@ -296,8 +297,9 @@ class _LoginScreenState extends State<LoginScreen> {
         // Saklanan şifre artık geçmiyorsa kayıt silinir.
         if (fromBio) await BiometricLogin.clearAdmin();
         if (!mounted) return;
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Şifre hatalı.')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Şifre hatalı.')));
         return;
       }
       if (!fromBio && bioAvailable && saved == null) {
@@ -316,8 +318,9 @@ class _LoginScreenState extends State<LoginScreen> {
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -420,6 +423,11 @@ class _LoginScreenState extends State<LoginScreen> {
       );
       // Parmak izi / Face ID girişi arka planda kapanmaya karşı korunur.
       await AppSessionController.setBiometricSession(biometric);
+      // Yüz tanıma / parmak izi sorusu giriş ekranı açıkken, ana sayfa
+      // hazırlanmadan ve yönlendirmeden önce sorulur; cevap beklenir.
+      if (!biometric && !session.mustChangePassword && rootNav.mounted) {
+        await _offerBiometric(rootNav.context, session, phone, password);
+      }
       if (session.mustChangePassword) {
         nav.push(
           MaterialPageRoute<void>(
@@ -438,9 +446,6 @@ class _LoginScreenState extends State<LoginScreen> {
       ]);
       // Girişten sonra ana sayfa (kişinin turnuvasıyla); Kulübe seçip
       // yönetim yetkisi olan doğrudan yönetim sayfasına (Profil) düşer.
-      if (!biometric && rootNav.mounted) {
-        await _offerBiometric(rootNav.context, session, phone, password);
-      }
       final toPanel = staff && session.value.hasManagementPanel;
       rootNav.pushAndRemoveUntil(
         LoginScreen.homeRoute?.call() ??
