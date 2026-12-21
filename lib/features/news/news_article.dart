@@ -537,18 +537,6 @@ class NewsArticle {
       for (final m in (d['matches'] as List? ?? const []))
         if (m is Map) m,
     ];
-    var goals = 0;
-    Map? biggest;
-    var gap = -1;
-    for (final m in matches) {
-      final hs = (m['hs'] as num?)?.toInt() ?? 0;
-      final as = (m['as'] as num?)?.toInt() ?? 0;
-      goals += hs + as;
-      if ((hs - as).abs() > gap) {
-        gap = (hs - as).abs();
-        biggest = m;
-      }
-    }
     String line(Map m) =>
         '${ArticleTeam(m['home'] as Map?).name} '
         '${_score((m['hs'] as num?)?.toInt() ?? 0, (m['as'] as num?)?.toInt() ?? 0)} '
@@ -574,11 +562,9 @@ class NewsArticle {
     return NewsArticle(
       kicker: ['HAFTA ÖZETİ', if (week != null) '$week. HAFTA'].join(' · '),
       headline: week == null
-          ? '${matches.length} maçta $goals gol'
-          : '$week. Hafta: ${matches.length} maçta $goals gol',
-      deck: biggest == null || gap <= 0
-          ? ''
-          : 'En farklı skor: ${line(biggest)}',
+          ? 'Haftanın Maç Sonuçları'
+          : '$week. Haftanın Maç Sonuçları',
+      deck: '',
       paragraphs: blocks.isNotEmpty
           ? blocks
           : [for (final m in matches) line(m)],

@@ -102,7 +102,9 @@ Future<void> openNewsDetail(BuildContext context, NewsItem item) async {
   if (item.isTransfer) return openTransferNews(context, item);
   // Hafta özeti: sayfalar hazır değilse en çok yarım saniye beklenir; detay
   // ilk sayfayla açılsın, yükleme görünmesin.
-  if (weekPagesOn(context, item) && !WeekResultsPages.isReady(item)) {
+  if (weekPagesOn(context, item) &&
+      WeekPosterStore.images(item).isEmpty &&
+      !WeekResultsPages.isReady(item)) {
     await WeekResultsPages.warm(
       context,
       item,
@@ -1178,6 +1180,15 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
     final session = AppSession.of(context).value;
     final base = NewsArticle.of(n);
     final article = base == null ? null : _current(n);
+    // Hafta sonuçları: afiş yeterli; maç maç gol yazan uzun metin gösterilmez
+    // (editör metni yazdıysa o görünür). Paylaşım metni değişmez.
+    final shown =
+        article != null &&
+            n.isWeekResults &&
+            (n.article ?? '').trim().isEmpty &&
+            _article == null
+        ? article.withBody('').withDeck('')
+        : article;
     final canEdit =
         base != null &&
         n.autoKind != null &&
@@ -1215,7 +1226,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
                         if (KeskinBox.on)
                           _KeskinArticle(
                             item: n,
-                            article: article,
+                            article: shown!,
                             onEdit: canEdit
                                 ? () => _editHeadline(article)
                                 : null,
@@ -1223,7 +1234,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
                         else
                           _Clipping(
                             item: n,
-                            article: article,
+                            article: shown!,
                             onEdit: canEdit
                                 ? () => _editHeadline(article)
                                 : null,
@@ -1703,8 +1714,7 @@ class _KeskinArticle extends StatelessWidget {
     child: ColoredBox(
       color: bg,
       child: Padding(
-        padding:
-            pad ?? const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        padding: pad ?? const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         child: Transform(
           alignment: Alignment.center,
           transform: Matrix4.skewX(-_k),
