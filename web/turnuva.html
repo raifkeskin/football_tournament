@@ -185,6 +185,8 @@ a:hover .sn{color:var(--tx)}
 .fgrid .crest{width:38px;height:38px}
 .fgrid .tr .n{font-size:19px;font-weight:700}
 .fgrid .tr .s{font-size:34px;line-height:1}
+.fgrid.f4{grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:16px}
+.fgrid.f4 .tr .n{font-size:17px}
 /* Puan Durumu */
 .big td{font-size:16px}
 .big .pt{font:800 24px 'Barlow Condensed',sans-serif;color:var(--tx)}
@@ -328,7 +330,7 @@ a:hover .sn{color:var(--tx)}
   .logo{width:88px;height:88px;border-radius:24px;font-size:38px}
   .stats>div{flex-basis:33%;padding:14px 14px}
   .stats b{font-size:36px}
-  .fgrid{grid-template-columns:1fr}
+  .fgrid,.fgrid.f4{grid-template-columns:1fr}
   .dl{padding:24px}
   .wm{width:300px;height:300px}
   .hide-sm{display:none}
@@ -562,7 +564,8 @@ a:hover .sn{color:var(--tx)}
     return '<div class="art' + (cls ? ' ' + cls : '') + '">' + inner + (extra || '') + '</div>';
   }
   function tname(id) { return (T[id] && T[id].name) || 'Belirlenecek'; }
-  function matchCard(m) {
+  // dateHead: başlıkta hafta yerine tarih (fikstür; hafta zaten ana başlıkta).
+  function matchCard(m, dateHead) {
     var show = (m.done || isLive(m) || abShow(m)) && m.hs != null && m.as != null;
     var hd = m.done && show && (m.hs < m.as || (m.hs === m.as && m.hp != null && m.hp < m.ap));
     var ad = m.done && show && (m.as < m.hs || (m.hs === m.as && m.ap != null && m.ap < m.hp));
@@ -573,7 +576,9 @@ a:hover .sn{color:var(--tx)}
     // Yarıda kalan maçın etiketi başlığı sıkıştırmasın: alt satırda.
     var st = (isLive(m) || (isOff(m) && !isAb(m))) ? chip(m) : '';
     return '<a class="card mc' + (isLive(m) ? ' live' : '') + '" href="' + esc(matchHref(m.id)) + '">' +
-      '<div class="mh"><b>' + esc(label) + '</b><span>' + esc(when) + '</span>' + st + '</div>' +
+      '<div class="mh">' + (dateHead
+        ? '<b>' + esc(m.d ? longDate(m.d) : 'Tarih belli değil') + '</b><span>' + esc(hm(m.t) || '') + '</span>'
+        : '<b>' + esc(label) + '</b><span>' + esc(when) + '</span>') + st + '</div>' +
       '<div class="mb">' +
       '<div class="tr' + (hd ? ' dim' : '') + '">' + crest(m.h) + '<div class="n">' + esc(tname(m.h)) + '</div><div class="s">' + (show ? m.hs : '') + '</div></div>' +
       '<div class="tr' + (ad ? ' dim' : '') + '">' + crest(m.a) + '<div class="n">' + esc(tname(m.a)) + '</div><div class="s">' + (show ? m.as : '') + '</div></div>' +
@@ -801,20 +806,15 @@ a:hover .sn{color:var(--tx)}
     var keys = weekKeys();
     if (state.week == null || keys.indexOf(state.week) < 0) state.week = currentWeek() || keys[0] || null;
     var list = D.matches.filter(function (m) { return wkey(m) === state.week; });
-    var days = [], byDay = {};
-    list.forEach(function (m) {
-      var k = m.d || '';
-      if (!byDay[k]) { byDay[k] = []; days.push(k); }
-      byDay[k].push(m);
-    });
+    var days = [];
+    list = list.slice().sort(function (x, y) { return (x.d || '9').localeCompare(y.d || '9') || (hm(x.t) || '99').localeCompare(hm(y.t) || '99'); });
+    list.forEach(function (m) { if (m.d && days.indexOf(m.d) < 0) days.push(m.d); });
     var body = '<div class="tabs" id="weeks">' + keys.map(function (k) {
           return '<button class="tab' + (k === state.week ? ' on' : '') + '" data-week="' + esc(k) + '">' + esc(wlabel(k)) + '</button>';
         }).join('') + '</div>' +
         (state.week ? '<div class="wk"><b>' + esc(wlabel(state.week)) + '</b><span>' + esc(dayRange(days)) + list.length + ' maç</span></div>' : '') +
-        (list.length ? days.map(function (d) {
-          return '<section class="sec" style="gap:14px"><div class="day">' + esc(longDate(d)) + '</div>' +
-            '<div class="fgrid">' + byDay[d].map(function (m) { return matchCard(m); }).join('') + '</div></section>';
-        }).join('') : '<div class="card msg">Bu seçimde maç yok.</div>');
+        (list.length ? '<div class="fgrid f4">' + list.map(function (m) { return matchCard(m, true); }).join('') + '</div>'
+          : '<div class="card msg">Bu seçimde maç yok.</div>');
     return '<section class="hero slim">' + header(true) + '</section>' +
       '<main class="wrap inner">' +
         '<section class="card fhero"><div><div class="lbl" style="letter-spacing:4px">' + esc((D.season || {}).name || '') + '</div>' +
