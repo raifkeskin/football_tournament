@@ -15,8 +15,10 @@ import '../../../core/services/instagram_share.dart';
 import '../../../core/services/photo_cutouts.dart';
 import '../../../core/utils/string_utils.dart';
 import '../../../core/utils/team_colors.dart';
+import '../../../core/utils/team_name.dart';
 import '../../../core/widgets/app_logo.dart';
 import '../../../core/widgets/youtube_player_page.dart';
+import '../../share/week_award_posters.dart';
 import '../../tournament/models/league_extras.dart';
 import '../../videos/instagram_embed.dart';
 import '../week_awards.dart';
@@ -583,6 +585,8 @@ class WeekAwardCard extends StatelessWidget {
     required this.leagueLogo,
     required this.week,
     required this.showRatings,
+    this.look,
+    this.cutoutImage,
   });
 
   final WeekAward award;
@@ -591,9 +595,17 @@ class WeekAwardCard extends StatelessWidget {
   final int week;
   final bool showRatings;
 
+  /// Turnuvanın Enler görünümü: afiş ailesi seçiliyse kişi enleri ailenin
+  /// afişiyle çizilir (maç ve takım enleri bugünkü kart).
+  final WeekAwardLook? look;
+
+  /// Henüz yüklenmemiş dekupe (sorumlunun önizlemesi).
+  final ImageProvider? cutoutImage;
+
   @override
   Widget build(BuildContext context) {
     final a = award;
+    if (a.kind.personal && (look?.poster ?? false)) return _poster();
     if (a.kind == AwardKind.team) return _fullBleed();
     if (a.kind != AwardKind.match) return _split();
     final accent = a.kind.color;
@@ -755,6 +767,54 @@ class WeekAwardCard extends StatelessWidget {
             ),
           );
         },
+      ),
+    );
+  }
+
+  /// Afiş ailesinin tasarımı: dekupe (büyük → kayıtlı küçük) yoksa
+  /// fotoğrafın kendisi.
+  Widget _poster() {
+    final a = award;
+    PhotoCutouts.ensureLoaded();
+    return AspectRatio(
+      aspectRatio: 4 / 5,
+      child: LayoutBuilder(
+        builder: (context, c) => ClipRRect(
+          borderRadius: BorderRadius.circular(2 * c.maxWidth / 100),
+          child: ValueListenableBuilder<Map<String, String>>(
+            valueListenable: PhotoCutouts.map,
+            builder: (context, cutouts, _) {
+              final url = a.photo.trim();
+              final small = cutouts[url] ?? '';
+              final (ImageProvider? photo, bool cut) = cutoutImage != null
+                  ? (cutoutImage, true)
+                  : a.cutout.isNotEmpty
+                  ? (NetworkImage(a.cutout), true)
+                  : small.isNotEmpty
+                  ? (NetworkImage(small), true)
+                  : url.isNotEmpty
+                  ? (NetworkImage(SupabaseImageUploadService.hdUrl(url)), false)
+                  : (null, false);
+              return WeekAwardPoster(
+                look: look!,
+                data: WeekAwardPosterData(
+                  title: a.kind.title.trUpper,
+                  name: a.person?.name ?? '',
+                  teamName: posterTeamName(a.team.name, maxLength: 30),
+                  teamLogo: a.team.logo,
+                  teamColor: a.team.color == null
+                      ? null
+                      : TeamPalette.of(a.team.color, null).primary,
+                  leagueName: league,
+                  leagueLogo: leagueLogo,
+                  week: week,
+                  photo: photo,
+                  cutout: cut,
+                ),
+              );
+            },
+          ),
+        ),
       ),
     );
   }
@@ -1368,6 +1428,48 @@ class _WeekAwardsNewsCardState extends State<WeekAwardsNewsCard> {
   int _page = 0;
   bool _busy = false;
 
+  /// Turnuvanın Enler görünümü (afiş ailesi); bilinene dek kişi kartları
+  /// boş zeminle bekler (önce tasarım değişip titremesin).
+  WeekAwardLook? _look;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadLook();
+  }
+
+  @override
+  void didUpdateWidget(covariant WeekAwardsNewsCard old) {
+    super.didUpdateWidget(old);
+    if (old.item.tournamentId != widget.item.tournamentId) _loadLook();
+  }
+
+  void _loadLook() {
+    final id = widget.item.tournamentId;
+    _look = WeekAwardLooks.cached(id);
+    if (_look == null) {
+      WeekAwardLooks.stored(id).then((l) {
+        if (mounted &&
+            _look == null &&
+            l != null &&
+            widget.item.tournamentId == id) {
+          setState(() => _look = l);
+        }
+      });
+    }
+    WeekAwardLooks.load(id).then((l) {
+      if (!mounted || widget.item.tournamentId != id) return;
+      final o = _look;
+      if (o == null ||
+          o.design != l.design ||
+          o.primary != l.primary ||
+          o.secondary != l.secondary ||
+          o.background != l.background) {
+        setState(() => _look = l);
+      }
+    });
+  }
+
   @override
   void dispose() {
     _pager.dispose();
@@ -1472,13 +1574,20 @@ class _WeekAwardsNewsCardState extends State<WeekAwardsNewsCard> {
               showRatings: ratings,
             ),
           for (final a in w.awards)
-            WeekAwardCard(
-              award: a,
-              league: league,
-              leagueLogo: logo,
-              week: week,
-              showRatings: ratings,
-            ),
+            if (a.kind.personal && _look == null)
+              const AspectRatio(
+                aspectRatio: 4 / 5,
+                child: ColoredBox(color: _night),
+              )
+            else
+              WeekAwardCard(
+                award: a,
+                league: league,
+                leagueLogo: logo,
+                week: week,
+                showRatings: ratings,
+                look: _look,
+              ),
         ];
         // Kartın ödülü (11 kartında yok).
         WeekAward? awardAt(int i) {
