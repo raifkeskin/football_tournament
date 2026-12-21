@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../widgets/match_weather.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -1027,6 +1028,14 @@ class _MatchCard extends StatelessWidget {
       ('postpone', 'Ertelendi (ERT)'),
       if (match.status != MatchStatus.cancelled)
         ('cancel', 'İptal Edildi (İPT)'),
+      if (match.status != MatchStatus.notStarted &&
+          match.status != MatchStatus.postponed)
+        (
+          'abandon',
+          match.isAbandoned
+              ? 'Yarıda Kaldı Bilgisini Düzenle'
+              : 'Yarıda Kaldı (YK)',
+        ),
       if (unplayed) ('restore', 'Oynanacak (Erteleme/İptali Kaldır)'),
     ];
     final picked = await showAdminOptionPicker<(String, String)>(
@@ -1050,9 +1059,53 @@ class _MatchCard extends StatelessWidget {
               'Maç iptal edilsin mi? Oynanmamış sayılır; puan durumuna ve '
               'istatistiğe yansımaz.',
         );
+      case 'abandon':
+        await _abandon(context);
       case 'restore':
         await _setStatus(context, MatchStatus.notStarted);
     }
+  }
+
+  /// Yarıda kalan maç: durduğu dakika + sebep. Maç iptal durumuna geçer
+  /// (puan durumuna ve istatistiğe sayılmaz); skor kayıtta kalır ve
+  /// "Yarıda kaldı" olarak görünür.
+  Future<void> _abandon(BuildContext context) async {
+    final minuteText = await showAdminTextInputDialog(
+      context: context,
+      title: 'Maç Yarıda Kaldı',
+      icon: Icons.front_hand_rounded,
+      label: 'Durduğu Dakika',
+      fieldIcon: Icons.timer_outlined,
+      initialValue: match.abandonedMinute?.toString() ?? '',
+      subtitle:
+          'Maç puan durumuna ve istatistiklere sayılmaz; skor "Yarıda kaldı" '
+          'olarak görünür.',
+      keyboardType: TextInputType.number,
+      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+      confirmLabel: 'DEVAM',
+      validator: (v) {
+        final n = int.tryParse(v.trim());
+        return n == null || n < 1 || n > 150 ? 'Dakika girin (1-150).' : null;
+      },
+    );
+    if (!context.mounted || minuteText == null) return;
+    final reason = await showAdminTextInputDialog(
+      context: context,
+      title: 'Yarıda Kalma Sebebi',
+      icon: Icons.front_hand_rounded,
+      label: 'Sebep',
+      fieldIcon: Icons.notes_rounded,
+      initialValue: match.abandonReason ?? '',
+      hint: 'Örn. Saha içinde iki takım arasında çıkan kavga',
+      validator: (v) => v.trim().isEmpty ? 'Sebep yazın.' : null,
+    );
+    if (!context.mounted || reason == null) return;
+    await _setStatus(
+      context,
+      MatchStatus.cancelled,
+      abandonedMinute: int.parse(minuteText.trim()),
+      abandonReason: reason.trim(),
+    );
   }
 
   /// Erteleme: yeni tarih (isteğe bağlı saat) sorulur. "Tarih belirlenmedi"
@@ -1111,6 +1164,8 @@ class _MatchCard extends StatelessWidget {
     bool clearDate = false,
     String? postponeReason,
     String? postponeNote,
+    int? abandonedMinute,
+    String? abandonReason,
   }) async {
     final messenger = ScaffoldMessenger.of(context);
     if (confirm != null) {
@@ -1134,6 +1189,8 @@ class _MatchCard extends StatelessWidget {
         clearDate: clearDate,
         postponeReason: postponeReason,
         postponeNote: postponeNote,
+        abandonedMinute: abandonedMinute,
+        abandonReason: abandonReason,
       );
       onDataChanged();
     } catch (e) {
@@ -1193,6 +1250,10 @@ class _MatchCard extends StatelessWidget {
             MatchStatus.finished => (text: 'MS', color: accent),
             MatchStatus.halftime => (text: 'İY', color: live),
             MatchStatus.live => (text: liveMinute ?? 'CANLI', color: live),
+            MatchStatus.cancelled when match.isAbandoned => (
+              text: "YK ${match.abandonedMinute}'",
+              color: const Color(0xFFFBBF24),
+            ),
             MatchStatus.cancelled => (text: 'İPT', color: Colors.white54),
             MatchStatus.postponed => (text: 'ERT', color: Colors.white54),
           };
@@ -1204,15 +1265,22 @@ class _MatchCard extends StatelessWidget {
     final as = match.awayScore;
     // Ertelenen / iptal maçta skor yerine ERT / İPT yazar (yeni güne
     // alınmış ertelenen maç oynanacak maç gibi görünür).
+    // Yarıda kalan maç iptal sayılır ama skoru görünür (etikette YK).
+    final abandoned = match.isAbandoned;
     final unplayed =
         match.displayStatus == MatchStatus.postponed ||
-        match.displayStatus == MatchStatus.cancelled;
-    final cancelled = match.displayStatus == MatchStatus.cancelled;
+        (match.displayStatus == MatchStatus.cancelled && !abandoned);
+    final cancelled =
+        match.displayStatus == MatchStatus.cancelled && !abandoned;
     // Kazanan (eleme maçında penaltılarla); berabere ise null.
-    final winner = match.homeWins;
+    final winner = abandoned ? null : match.homeWins;
     final showScore =
         !unplayed &&
-        (match.status == MatchStatus.finished || isLive || hs != 0 || as != 0);
+        (match.status == MatchStatus.finished ||
+            abandoned ||
+            isLive ||
+            hs != 0 ||
+            as != 0);
 
     return IntrinsicHeight(
       child: Row(

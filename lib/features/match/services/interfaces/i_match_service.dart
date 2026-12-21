@@ -148,6 +148,11 @@ abstract class IMatchService {
     /// Erteleme nedeni (not 38); erteleme dışında durumlarda temizlenir.
     String? postponeReason,
     String? postponeNote,
+
+    /// Yarıda kalan maç (yalnız iptalde): durduğu dakika ve sebebi; başka
+    /// durumlarda ve düz iptalde temizlenir.
+    int? abandonedMinute,
+    String? abandonReason,
   });
 
   /// [detailsPending]: olaylar sonradan girilecek ("Maç detayları

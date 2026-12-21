@@ -54,6 +54,7 @@ class MatchScoreLine extends StatelessWidget {
   static const _mid = Color(0xFF94A3B8);
   static const _accent = Color(0xFF10B981);
   static const _live = Color(0xFFF87171);
+  static const _abandoned = Color(0xFFFBBF24);
 
   ({String text, Color color})? _statusLabel(String? liveMinute) {
     switch (match.displayStatus) {
@@ -66,6 +67,10 @@ class MatchScoreLine extends StatelessWidget {
       case MatchStatus.live:
         return (text: liveMinute ?? 'CANLI', color: _live);
       case MatchStatus.cancelled:
+        // Yarıda kalan maç: skor görünür, etikette durduğu dakika.
+        if (match.isAbandoned) {
+          return (text: "YK ${match.abandonedMinute}'", color: _abandoned);
+        }
         return (text: 'İPT', color: Colors.white54);
       case MatchStatus.postponed:
         return (text: 'ERT', color: Colors.white54);
@@ -91,11 +96,15 @@ class MatchScoreLine extends StatelessWidget {
         match.status == MatchStatus.halftime;
     // İptal / ertelenen maçta skor kutusunda İPT / ERT yazar.
     final unplayed =
-        match.displayStatus == MatchStatus.cancelled ||
+        (match.displayStatus == MatchStatus.cancelled && !match.isAbandoned) ||
         match.displayStatus == MatchStatus.postponed;
     final showScore =
         !unplayed &&
-        (match.status == MatchStatus.finished || isLive || hs != 0 || as != 0);
+        (match.status == MatchStatus.finished ||
+            match.isAbandoned ||
+            isLive ||
+            hs != 0 ||
+            as != 0);
     // Ad, kendi alanında logoya yaslı durur; iki satıra inerse satırlar da
     // logo tarafına hizalanır. Sonucu belli maçta yenen kalın, yenilen ince.
     // Eleme maçında berabere skor penaltılarla belirlenir.
@@ -293,11 +302,15 @@ extension on MatchScoreLine {
         match.status == MatchStatus.live ||
         match.status == MatchStatus.halftime;
     final unplayed =
-        match.displayStatus == MatchStatus.cancelled ||
+        (match.displayStatus == MatchStatus.cancelled && !match.isAbandoned) ||
         match.displayStatus == MatchStatus.postponed;
     final showScore =
         !unplayed &&
-        (match.status == MatchStatus.finished || isLive || hs != 0 || as != 0);
+        (match.status == MatchStatus.finished ||
+            match.isAbandoned ||
+            isLive ||
+            hs != 0 ||
+            as != 0);
     final winner = match.homeWins;
     final decided = match.status == MatchStatus.finished && winner != null;
 
@@ -332,6 +345,15 @@ extension on MatchScoreLine {
 
     // Sol sütun: durum.
     final Widget status = switch (match.displayStatus) {
+      MatchStatus.cancelled when match.isAbandoned => Text(
+        "YK ${match.abandonedMinute}'",
+        maxLines: 1,
+        style: TextStyle(
+          color: MatchScoreLine._abandoned,
+          fontWeight: FontWeight.w800,
+          fontSize: 12 * k,
+        ),
+      ),
       MatchStatus.finished => Text(
         'MS',
         style: TextStyle(

@@ -4146,12 +4146,20 @@ class _HomeDashboardState extends State<HomeDashboard> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            postponed ? 'ERT' : 'İPT',
+            postponed
+                ? 'ERT'
+                : m.isAbandoned
+                ? '${m.homeScore}-${m.awayScore}'
+                : 'İPT',
             style: _condensed(size: 18, color: DashColors.yellow),
           ),
           if (!postponed || t != null)
             Text(
-              !postponed ? 'İPTAL' : '${two(t!.day)}.${two(t.month)}',
+              !postponed
+                  ? (m.isAbandoned
+                        ? "YK ${m.abandonedMinute}'"
+                        : 'İPTAL')
+                  : '${two(t!.day)}.${two(t.month)}',
               style: _barlow(
                 size: 10,
                 weight: FontWeight.w700,

@@ -148,6 +148,11 @@ class MatchModel {
   final String? postponeReason;
   final String? postponeNote;
 
+  /// Yarıda kalan maç: durum 'cancelled' (puan/istatistiğe sayılmaz, eski
+  /// sürümler "İptal" görür); durduğu dakika ve sebebi. Skor kayıtta kalır.
+  final int? abandonedMinute;
+  final String? abandonReason;
+
   /// Hakem listesinden seçilen orta hakem ve yardımcılar (`referees`).
   final String? refereeId;
   final String? assistantReferee1Id;
@@ -205,6 +210,8 @@ class MatchModel {
     this.refereeName,
     this.postponeReason,
     this.postponeNote,
+    this.abandonedMinute,
+    this.abandonReason,
     this.refereeId,
     this.assistantReferee1Id,
     this.assistantReferee2Id,
@@ -272,6 +279,10 @@ class MatchModel {
 
   /// Listelerde gösterilecek durum: yeni güne alınmış ertelenen maç,
   /// oynanacak maç (notStarted) gibi görünür.
+  /// Yarıda kalmış maç (iptal + durduğu dakika girilmiş).
+  bool get isAbandoned =>
+      status == MatchStatus.cancelled && abandonedMinute != null;
+
   MatchStatus get displayStatus =>
       isRescheduled ? MatchStatus.notStarted : status;
 
@@ -423,6 +434,11 @@ class MatchModel {
           (v('postponeNote', 'postpone_note') ?? '').toString().trim().isEmpty
           ? null
           : v('postponeNote', 'postpone_note').toString().trim(),
+      abandonedMinute: readScore(v('abandonedMinute', 'abandoned_minute')),
+      abandonReason:
+          (v('abandonReason', 'abandon_reason') ?? '').toString().trim().isEmpty
+          ? null
+          : v('abandonReason', 'abandon_reason').toString().trim(),
       refereeId: idOrNull(v('refereeId', 'referee_id')),
       assistantReferee1Id: idOrNull(
         v('assistantReferee1Id', 'assistant_referee1_id'),
