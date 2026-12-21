@@ -380,6 +380,33 @@ a:hover .sn{color:var(--tx)}
 .sband .it:hover .im{transform:scale(1.18)}
 .sband a.it{cursor:pointer}
 @media(max-width:640px){.sband .subs{gap:16px 18px;justify-content:center}.sband .it{width:96px}.mline .lg2 img{height:32px}.mline .lg2 b{font-size:13px}}
+
+/* Sol panel: yıl → sezon → bölge (telefonda menü altında satırlar) */
+.side{display:none}
+.selbar{display:flex;flex-direction:column;gap:10px;padding:12px 16px;border-bottom:1px solid var(--row);background:var(--panel)}
+.selbar .sg{display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none}
+.selbar .sg::-webkit-scrollbar{display:none}
+.selbar .k,.side .k{font:700 10px Barlow,sans-serif;letter-spacing:2px;color:var(--mu)}
+.selbar .k{min-width:52px}
+.sbtn{all:unset;box-sizing:border-box;cursor:pointer;white-space:nowrap;font:600 14px Barlow,sans-serif;color:var(--tx);padding:8px 14px;border-radius:999px;border:1px solid var(--bd)}
+.sbtn.on{background:var(--act);color:var(--bg);border-color:var(--act)}
+.ssel{font:600 14px Barlow,sans-serif;color:var(--tx);background:var(--bg);border:1px solid var(--bd);border-radius:12px;padding:9px 12px;max-width:100%}
+@media(min-width:1200px){
+ body.hasside{padding-left:250px}
+ .selbar{display:none}
+ .side{display:flex;flex-direction:column;gap:26px;position:fixed;left:0;top:0;bottom:0;width:250px;box-sizing:border-box;padding:24px 18px;background:var(--panel);border-right:1px solid var(--row);z-index:5;overflow-y:auto}
+ .side .app{display:flex;align-items:center;gap:10px;text-decoration:none;font:800 italic 20px/1 'Barlow Condensed',sans-serif;letter-spacing:.5px;color:var(--tx)}
+ .side .app img{width:40px;height:40px;object-fit:contain}
+ .side .k{display:block;margin-bottom:10px;font-size:11px}
+ .side .grp{display:flex;flex-direction:column;gap:6px}
+ .side .yrs{display:flex;gap:4px;background:#ffffff08;border:1px solid var(--bd);border-radius:12px;padding:4px}
+ .side .yrs .sbtn{flex:1;text-align:center;padding:9px 0;border:0;border-radius:9px;font:800 17px 'Barlow Condensed',sans-serif}
+ .side .grp .sbtn{display:flex;justify-content:space-between;align-items:center;border-radius:12px;padding:11px 14px;border-color:transparent;font-size:15px}
+ .side .grp .sbtn:not(.on):hover{background:#ffffff0d}
+ .side .grp small{font-size:12px;opacity:.7}
+ .side .ssel{width:100%}
+ body.hasside header .brand,body.hasside header .pill.hide-sm{display:none}
+}
 </style>
 </head>
 <body>
@@ -398,10 +425,11 @@ a:hover .sn{color:var(--tx)}
   // Adres: /t/<slug>[/sayfa]; yerelde ?t=<slug>&p=sayfa; önizlemede
   // (window.__SITE_DATA) #<slug>/<sayfa>.
   var PREVIEW = window.__SITE_DATA || null;
-  var slug = '', page = '', seasonId = '', base = '', matchId = '';
+  var slug = '', page = '', seasonId = '', regionId = '', base = '', matchId = '';
   function parse() {
     var q = new URLSearchParams(location.search);
     seasonId = q.get('sezon') || '';
+    regionId = q.get('bolge') || '';
     if (PREVIEW) {
       // #<slug>[-sayfa] (önizleme yalnız düz #ad taşır).
       var h = location.hash.replace(/^#/, ''), m = /^(.*?)(?:-(fikstur|puan|istatistik|haberler))?$/.exec(h);
@@ -431,11 +459,17 @@ a:hover .sn{color:var(--tx)}
       return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c];
     });
   }
+  // Seçili sezon ve bölge her bağlantıda taşınır.
+  function selQs(amp) {
+    var a = [];
+    if (seasonId) a.push('sezon=' + encodeURIComponent(seasonId));
+    if (regionId) a.push('bolge=' + encodeURIComponent(regionId));
+    return a.length ? (amp ? '&' : '?') + a.join('&') : '';
+  }
   function href(p) {
     if (PREVIEW) return '#' + slug + (p ? '-' + p : '');
-    var qs = seasonId ? '?sezon=' + encodeURIComponent(seasonId) : '';
-    if (base) return base + (p ? '/' + p : '') + qs;
-    return '?t=' + encodeURIComponent(slug) + (p ? '&p=' + p : '') + (seasonId ? '&sezon=' + encodeURIComponent(seasonId) : '');
+    if (base) return base + (p ? '/' + p : '') + selQs();
+    return '?t=' + encodeURIComponent(slug) + (p ? '&p=' + p : '') + selQs(true);
   }
   function matchHref(id) {
     if (PREVIEW) return '#' + slug + '-fikstur';
@@ -445,9 +479,8 @@ a:hover .sn{color:var(--tx)}
   // Takım sayfası: /t/<slug>/takim/<id>.
   function teamHref(id) {
     if (PREVIEW) return '#' + slug + '-fikstur';
-    var qs = seasonId ? '?sezon=' + encodeURIComponent(seasonId) : '';
-    if (base) return base + '/takim/' + id + qs;
-    return '?t=' + encodeURIComponent(slug) + '&p=takim&m=' + encodeURIComponent(id) + (seasonId ? '&sezon=' + encodeURIComponent(seasonId) : '');
+    if (base) return base + '/takim/' + id + selQs();
+    return '?t=' + encodeURIComponent(slug) + '&p=takim&m=' + encodeURIComponent(id) + selQs(true);
   }
   // Depodaki logo, gösterildiği boyutun iki katına sunucuda küçültülür
   // (tarayıcının 384 px'i 36 px'e indirirken bulanıklaştırması olmaz).
@@ -669,11 +702,7 @@ a:hover .sn{color:var(--tx)}
     var L = D.league, S = D.season || {};
     var seasons = D.seasons || [];
     var light = document.documentElement.getAttribute('data-theme') === 'light';
-    var sel = seasons.length > 1
-      ? '<select class="pill" aria-label="Sezon" id="season">' + seasons.map(function (s) {
-          return '<option value="' + esc(s.id) + '"' + (s.id === S.id ? ' selected' : '') + '>' + esc(s.name) + '</option>';
-        }).join('') + '</select>'
-      : (S.name ? '<span class="pill hide-sm">' + esc(S.name) + '</span>' : '');
+    var sel = S.name ? '<span class="pill hide-sm">' + esc(S.name) + '</span>' : '';
     var brand = slim ? '<a class="brand" href="' + esc(href('')) + '"><div class="lg">' +
       (L.logo_url ? '<img src="' + esc(L.logo_url) + '" alt="">' : esc(initials(L.short_name || L.name))) + '</div><b>' + esc(L.short_name || L.name) + '</b></a>' : '';
     return '<header class="wrap">' + brand +
@@ -683,12 +712,47 @@ a:hover .sn{color:var(--tx)}
       '<div class="tools">' + sel +
         '<button class="pill icon" id="theme" aria-label="' + (light ? 'Gece görünümü' : 'Gündüz görünümü') + '" title="' + (light ? 'Gece görünümü' : 'Gündüz görünümü') + '">' + (light ? MOON : SUN) + '</button>' +
         '<a class="btn" href="' + INDIR + '">Uygulamayı İndir</a></div>' +
-    '</header>' + mainLine();
+    '</header>' + mainLine() + selPanel(true);
   }
   function watermark() {
     var L = D.league;
     return L.logo_url ? '<img class="wm" src="' + esc(L.logo_url) + '" alt="" aria-hidden="true">'
       : '<div class="wm-text" aria-hidden="true">' + esc(initials(L.short_name || L.name)) + '</div>';
+  }
+  // Yıl → sezon → bölge seçimi. Tek seçenekli adım gösterilmez; hiç seçim
+  // yoksa panel de yok.
+  function selModel() {
+    var S = D.season || {}, all = D.seasons || [], R = D.regions || [];
+    var y = S.y, years = [];
+    all.forEach(function (x) { if (x.y != null && years.indexOf(x.y) < 0) years.push(x.y); });
+    years.sort(function (a, b) { return b - a; });
+    var inYear = all.filter(function (x) { return x.y === y; });
+    return {y: y, years: years.length > 1 ? years : [], seasons: inYear.length > 1 ? inYear : [], regions: R.length > 1 ? R : [], cur: S.id, reg: D.region || ''};
+  }
+  function selPanel(bar) {
+    if (!D || !D.season) return '';
+    var m = selModel();
+    if (!m.years.length && !m.seasons.length && !m.regions.length) return '';
+    var yb = function (x) { return '<button class="sbtn' + (x === m.y ? ' on' : '') + '" data-year="' + x + '">' + x + '</button>'; };
+    var ss = '<select class="ssel" id="season" aria-label="Sezon">' + m.seasons.map(function (x) {
+      return '<option value="' + esc(x.id) + '"' + (x.id === m.cur ? ' selected' : '') + '>' + esc(x.name) + '</option>';
+    }).join('') + '</select>';
+    var regs = [{id: '', name: 'Tümü', n: m.regions.reduce(function (a, r) { return a + (r.n || 0); }, 0)}].concat(m.regions);
+    var rb = function (r) {
+      return '<button class="sbtn' + ((r.id || '') === m.reg ? ' on' : '') + '" data-region="' + esc(r.id) + '">' + esc(r.name) +
+        (bar ? '' : '<small>' + (r.n || 0) + ' maç</small>') + '</button>';
+    };
+    if (bar) {
+      return '<div class="selbar">' +
+        (m.years.length ? '<div class="sg"><span class="k">YIL</span>' + m.years.map(yb).join('') + '</div>' : '') +
+        (m.seasons.length ? '<div class="sg"><span class="k">SEZON</span>' + ss + '</div>' : '') +
+        (m.regions.length ? '<div class="sg"><span class="k">BÖLGE</span>' + regs.map(rb).join('') + '</div>' : '') + '</div>';
+    }
+    return '<aside class="side"><a class="app" href="' + ORIGIN + '"><img src="/logo-lm.png" alt="">LİG MASASI</a>' +
+      (m.years.length ? '<div><span class="k">YIL</span><div class="yrs">' + m.years.map(yb).join('') + '</div></div>' : '') +
+      (m.seasons.length ? '<div><span class="k">SEZON</span>' + ss.replace('id="season"', 'id="season2"') + '</div>' : '') +
+      (m.regions.length ? '<div><span class="k">BÖLGE</span><div class="grp">' + regs.map(rb).join('') + '</div></div>' : '') +
+      '</aside>';
   }
   function footer() {
     var L = D.league, S = D.season || {};
@@ -1397,7 +1461,8 @@ a:hover .sn{color:var(--tx)}
   function render(keepScroll) {
     if (!D) return;
     var sy = window.scrollY;
-    app.innerHTML = previewBar() + (page === 'mac' ? matchPage() : page === 'takim' ? teamPage() : page === 'haberler' ? newsPage() : page === 'fikstur' ? fixture() : page === 'puan' ? standingsPage() : page === 'istatistik' ? statsPage() : home());
+    app.innerHTML = previewBar() + (page === 'mac' ? matchPage() : page === 'takim' ? teamPage() : page === 'haberler' ? newsPage() : page === 'fikstur' ? fixture() : page === 'puan' ? standingsPage() : page === 'istatistik' ? statsPage() : home()) + selPanel(false);
+    document.body.classList.toggle('hasside', !!(D && D.season && /class="side"/.test(app.innerHTML)));
     seo();
     if (keepScroll) window.scrollTo(0, sy);
     var y = document.querySelector('.tab.on[data-week]');
@@ -1427,6 +1492,22 @@ a:hover .sn{color:var(--tx)}
     if (e.target.closest('#morenews')) { loadNews(true); return; }
     var mt = e.target.closest('.mtabs a');
     if (mt) { [].forEach.call(document.querySelectorAll('.mtabs a'), function (a) { a.classList.toggle('on', a === mt); }); }
+    var sy = e.target.closest('[data-year],[data-region]');
+    if (sy) {
+      var dest = page === 'mac' || page === 'takim' ? '' : page;
+      if (sy.hasAttribute('data-year')) {
+        var yr = +sy.getAttribute('data-year');
+        if (yr === (D.season || {}).y) return;
+        var f = (D.seasons || []).filter(function (x) { return x.y === yr; })[0];
+        if (!f) return;
+        seasonId = f.id; regionId = '';
+      } else {
+        if (sy.getAttribute('data-region') === (D.region || '')) return;
+        seasonId = (D.season || {}).id || seasonId; regionId = sy.getAttribute('data-region');
+      }
+      location.href = href(dest);
+      return;
+    }
     var b = e.target.closest('[data-group],[data-week],[data-view],[data-board]');
     if (!b) return;
     if (b.hasAttribute('data-group')) state.group = +b.getAttribute('data-group');
@@ -1445,7 +1526,7 @@ a:hover .sn{color:var(--tx)}
     e.preventDefault();
   }, {passive: false});
   app.addEventListener('change', function (e) {
-    if (e.target.id === 'season') { seasonId = e.target.value; location.href = href(page); }
+    if (e.target.id === 'season' || e.target.id === 'season2') { seasonId = e.target.value; regionId = ''; location.href = href(page); }
   });
 
   // Instagram röportajı sitede açılır (gömülü oynatıcı).
@@ -1561,6 +1642,7 @@ a:hover .sn{color:var(--tx)}
     newsBusy = true;
     var body = {p_slug: slug};
     if (seasonId) body.p_season = seasonId;
+    if (regionId) body.p_region = regionId;
     if (more && NW && NW.length) body.p_before = NW[NW.length - 1].at;
     return rpc('public_news', body).then(function (d) {
       d = d || [];
@@ -1586,6 +1668,7 @@ a:hover .sn{color:var(--tx)}
   function load(first) {
     var body = {p_slug: slug};
     if (seasonId) body.p_season = seasonId;
+    if (regionId) body.p_region = regionId;
     return fetch(URL_ + 'rpc/public_site', {
       method: 'POST',
       headers: {'apikey': KEY, 'Authorization': 'Bearer ' + KEY, 'Content-Type': 'application/json'},
