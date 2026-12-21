@@ -61,6 +61,9 @@ class MatchScoreLine extends StatelessWidget {
       case MatchStatus.notStarted:
         return null;
       case MatchStatus.finished:
+        if (match.abandonDecision == 'hukmen') {
+          return (text: 'HÜK', color: _abandoned);
+        }
         return (text: 'MS', color: _accent);
       case MatchStatus.halftime:
         return (text: 'İY', color: _live);
@@ -69,7 +72,7 @@ class MatchScoreLine extends StatelessWidget {
       case MatchStatus.cancelled:
         // Yarıda kalan maç: skor görünür, etikette durduğu dakika.
         if (match.isAbandoned) {
-          return (text: "YK ${match.abandonedMinute}'", color: _abandoned);
+          return (text: match.abandonTag ?? 'İPT', color: _abandoned);
         }
         return (text: 'İPT', color: Colors.white54);
       case MatchStatus.postponed:
@@ -96,12 +99,13 @@ class MatchScoreLine extends StatelessWidget {
         match.status == MatchStatus.halftime;
     // İptal / ertelenen maçta skor kutusunda İPT / ERT yazar.
     final unplayed =
-        (match.displayStatus == MatchStatus.cancelled && !match.isAbandoned) ||
+        (match.displayStatus == MatchStatus.cancelled &&
+            !match.abandonScoreVisible) ||
         match.displayStatus == MatchStatus.postponed;
     final showScore =
         !unplayed &&
         (match.status == MatchStatus.finished ||
-            match.isAbandoned ||
+            match.abandonScoreVisible ||
             isLive ||
             hs != 0 ||
             as != 0);
@@ -302,12 +306,13 @@ extension on MatchScoreLine {
         match.status == MatchStatus.live ||
         match.status == MatchStatus.halftime;
     final unplayed =
-        (match.displayStatus == MatchStatus.cancelled && !match.isAbandoned) ||
+        (match.displayStatus == MatchStatus.cancelled &&
+            !match.abandonScoreVisible) ||
         match.displayStatus == MatchStatus.postponed;
     final showScore =
         !unplayed &&
         (match.status == MatchStatus.finished ||
-            match.isAbandoned ||
+            match.abandonScoreVisible ||
             isLive ||
             hs != 0 ||
             as != 0);
@@ -338,15 +343,13 @@ extension on MatchScoreLine {
         ),
       );
       final gap = SizedBox(width: 6 * k);
-      return Row(
-        children: home ? [label, gap, crest] : [crest, gap, label],
-      );
+      return Row(children: home ? [label, gap, crest] : [crest, gap, label]);
     }
 
     // Sol sütun: durum.
     final Widget status = switch (match.displayStatus) {
       MatchStatus.cancelled when match.isAbandoned => Text(
-        "YK ${match.abandonedMinute}'",
+        match.abandonTag ?? 'İPT',
         maxLines: 1,
         style: TextStyle(
           color: MatchScoreLine._abandoned,
@@ -355,9 +358,11 @@ extension on MatchScoreLine {
         ),
       ),
       MatchStatus.finished => Text(
-        'MS',
+        match.abandonDecision == 'hukmen' ? 'HÜK' : 'MS',
         style: TextStyle(
-          color: accent,
+          color: match.abandonDecision == 'hukmen'
+              ? MatchScoreLine._abandoned
+              : accent,
           fontWeight: FontWeight.w800,
           fontSize: 13 * k,
         ),

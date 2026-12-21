@@ -36,6 +36,7 @@ import '../../../core/utils/team_name.dart';
 import '../../../core/widgets/app_date_picker.dart';
 import '../../../core/utils/string_utils.dart';
 import 'package:football_tournament/core/utils/db_error_text.dart';
+import '../utils/abandon_decision.dart';
 import '../utils/postpone_reason.dart';
 import '../../../core/services/app_style.dart';
 import '../../../core/widgets/style_kit.dart';
@@ -1023,20 +1024,30 @@ class _MatchCard extends StatelessWidget {
     final unplayed =
         match.status == MatchStatus.postponed ||
         match.status == MatchStatus.cancelled;
+    // Yarıda kalan maç: karar verildiyse yalnız karar değiştirilir (skor
+    // ve durum kararla gelir); bekliyorsa karar + yarıda kalma bilgisi.
+    final decided = match.isAbandoned && match.abandonDecision != null;
     final actions = <(String, String)>[
-      ('score', 'Hızlı Skor Girişi'),
-      ('postpone', 'Ertelendi (ERT)'),
-      if (match.status != MatchStatus.cancelled)
-        ('cancel', 'İptal Edildi (İPT)'),
-      if (match.status != MatchStatus.notStarted &&
-          match.status != MatchStatus.postponed)
+      if (match.isAbandoned)
         (
-          'abandon',
-          match.isAbandoned
-              ? 'Yarıda Kaldı Bilgisini Düzenle'
-              : 'Yarıda Kaldı (YK)',
+          'decide',
+          decided ? 'Kararı Değiştir' : 'Karar Ver (Yarıda Kalan Maç)',
         ),
-      if (unplayed) ('restore', 'Oynanacak (Erteleme/İptali Kaldır)'),
+      if (!decided) ...[
+        ('score', 'Hızlı Skor Girişi'),
+        ('postpone', 'Ertelendi (ERT)'),
+        if (match.status != MatchStatus.cancelled)
+          ('cancel', 'İptal Edildi (İPT)'),
+        if (match.status != MatchStatus.notStarted &&
+            match.status != MatchStatus.postponed)
+          (
+            'abandon',
+            match.isAbandoned
+                ? 'Yarıda Kaldı Bilgisini Düzenle'
+                : 'Yarıda Kaldı (YK)',
+          ),
+        if (unplayed) ('restore', 'Oynanacak (Erteleme/İptali Kaldır)'),
+      ],
     ];
     final picked = await showAdminOptionPicker<(String, String)>(
       context: context,
@@ -1059,6 +1070,16 @@ class _MatchCard extends StatelessWidget {
               'Maç iptal edilsin mi? Oynanmamış sayılır; puan durumuna ve '
               'istatistiğe yansımaz.',
         );
+      case 'decide':
+        final home = (teamNameById[match.homeTeamId] ?? '').trim();
+        final away = (teamNameById[match.awayTeamId] ?? '').trim();
+        final saved = await showAbandonDecisionDialog(
+          context,
+          match: match,
+          homeName: home.isEmpty ? 'Ev Sahibi' : home,
+          awayName: away.isEmpty ? 'Deplasman' : away,
+        );
+        if (saved) onDataChanged();
       case 'abandon':
         await _abandon(context);
       case 'restore':
@@ -1247,11 +1268,15 @@ class _MatchCard extends StatelessWidget {
         ? (text: 'SKOR?', color: const Color(0xFFF59E0B))
         : switch (match.displayStatus) {
             MatchStatus.notStarted => null,
+            MatchStatus.finished when match.abandonDecision == 'hukmen' => (
+              text: 'HÜK',
+              color: const Color(0xFFFBBF24),
+            ),
             MatchStatus.finished => (text: 'MS', color: accent),
             MatchStatus.halftime => (text: 'İY', color: live),
             MatchStatus.live => (text: liveMinute ?? 'CANLI', color: live),
             MatchStatus.cancelled when match.isAbandoned => (
-              text: "YK ${match.abandonedMinute}'",
+              text: match.abandonTag ?? 'İPT',
               color: const Color(0xFFFBBF24),
             ),
             MatchStatus.cancelled => (text: 'İPT', color: Colors.white54),
@@ -1266,7 +1291,7 @@ class _MatchCard extends StatelessWidget {
     // Ertelenen / iptal maçta skor yerine ERT / İPT yazar (yeni güne
     // alınmış ertelenen maç oynanacak maç gibi görünür).
     // Yarıda kalan maç iptal sayılır ama skoru görünür (etikette YK).
-    final abandoned = match.isAbandoned;
+    final abandoned = match.abandonPending;
     final unplayed =
         match.displayStatus == MatchStatus.postponed ||
         (match.displayStatus == MatchStatus.cancelled && !abandoned);
@@ -1523,9 +1548,15 @@ class _MatchCard extends StatelessWidget {
                                     ).withValues(alpha: 0.4),
                                   ),
                                 ),
-                                child: const Text(
-                                  'İPTAL',
-                                  style: TextStyle(
+                                child: Text(
+                                  // Yarıda kalan maçın kararı (çift hükmen /
+                                  // yeniden oynanacak) yoksa İPTAL.
+                                  switch (match.abandonDecision) {
+                                    'cift_hukmen' => 'ÇİFT HÜKMEN',
+                                    'tekrar' => 'YENİDEN',
+                                    _ => 'İPTAL',
+                                  },
+                                  style: const TextStyle(
                                     color: Color(0xFFFCA5A5),
                                     fontWeight: FontWeight.w800,
                                     fontSize: 12,

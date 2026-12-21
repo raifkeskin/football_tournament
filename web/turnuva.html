@@ -457,7 +457,22 @@ footer .wrap{padding-top:26px;padding-bottom:26px;display:flex;flex-wrap:wrap;ga
   function isLive(m) { return m.s === 'live' || m.s === 'halftime'; }
   function isOff(m) { return m.s === 'cancelled' || m.s === 'postponed'; }
   // Yarıda kalan maç: iptal sayılır (puan/istatistik yok) ama skoru görünür.
-  function isAb(m) { return m.s === 'cancelled' && m.ab != null; }
+  // Yarıda kalan maç (ab: durduğu dakika) ve kararı (dec): bekliyor | tescil |
+  // hukmen | cift_hukmen | tekrar. Etiketli maç: bekleyen ya da tescil dışı karar.
+  function isAb(m) { return m.ab != null && m.dec !== 'tescil'; }
+  function abShow(m) { return m.ab != null && (!m.dec || m.dec === 'tescil' || m.dec === 'hukmen'); }
+  function abSt(m) {
+    if (!m.dec) return 'YARIDA KALDI ' + m.ab + '\'';
+    return {hukmen: 'HÜKMEN', cift_hukmen: 'ÇİFT HÜKMEN', tekrar: 'YENİDEN OYNANACAK'}[m.dec] || '';
+  }
+  function abDec(m) {
+    var t = !m.dec ? 'Karar bekleniyor'
+      : m.dec === 'tescil' ? 'Karar: skor tescil edildi (' + m.hs + '–' + m.as + ')'
+      : m.dec === 'hukmen' ? 'Karar: ' + tname(m.win) + ' hükmen galip (' + m.hs + '–' + m.as + ')' + (m.fh != null ? ' · sahada ' + m.fh + '–' + m.fa : '')
+      : m.dec === 'cift_hukmen' ? 'Karar: iki takım da hükmen mağlup (0–3)'
+      : 'Karar: maç yeniden oynanacak';
+    return t + (m.abn ? ' · ' + m.abn : '');
+  }
   function counted(m) { return m.done && !isOff(m) && m.hs != null && m.as != null; }
   function liveMin(m) {
     var per = (D.season && D.season.period) || 0;
@@ -472,7 +487,7 @@ footer .wrap{padding-top:26px;padding-bottom:26px;display:flex;flex-wrap:wrap;ga
     if (m.s === 'halftime') return '<span class="chip live">DEVRE ARASI</span>';
     if (isLive(m)) return '<span class="chip live">CANLI' + liveMin(m) + '</span>';
     if (m.s === 'postponed') return '<span class="chip off">ERTELENDİ</span>';
-    if (isAb(m)) return '<span class="chip ab">YARIDA KALDI ' + m.ab + '\'</span>';
+    if (isAb(m)) return '<span class="chip ab">' + esc(abSt(m)) + '</span>';
     if (m.s === 'cancelled') return '<span class="chip off">İPTAL</span>';
     if (m.done) return '<span class="chip done">MS</span>';
     return '<span class="chip up">' + esc(hm(m.t) || 'Saat belli değil') + '</span>';
@@ -501,7 +516,7 @@ footer .wrap{padding-top:26px;padding-bottom:26px;display:flex;flex-wrap:wrap;ga
   }
   function tname(id) { return (T[id] && T[id].name) || 'Belirlenecek'; }
   function matchCard(m) {
-    var show = (m.done || isLive(m) || isAb(m)) && m.hs != null && m.as != null;
+    var show = (m.done || isLive(m) || abShow(m)) && m.hs != null && m.as != null;
     var hd = m.done && show && (m.hs < m.as || (m.hs === m.as && m.hp != null && m.hp < m.ap));
     var ad = m.done && show && (m.as < m.hs || (m.hs === m.as && m.ap != null && m.ap < m.hp));
     var foot = [m.pitch, m.hp != null && m.ap != null ? 'Penaltılar ' + m.hp + '-' + m.ap : null].filter(Boolean).join(' · ');
@@ -997,7 +1012,7 @@ footer .wrap{padding-top:26px;padding-bottom:26px;display:flex;flex-wrap:wrap;ga
     var m = (D.matches || []).filter(function (x) { return x.id === matchId; })[0];
     if (!m) return '<section class="hero slim">' + header(true) + '</section><main class="wrap inner"><div class="card msg">Maç bulunamadı.</div></main>' + footer();
     var X = M || {events: [], rosters: [], stats: {}, clips: [], photos: []};
-    var show = (m.done || isLive(m) || isAb(m)) && m.hs != null && m.as != null;
+    var show = (m.done || isLive(m) || abShow(m)) && m.hs != null && m.as != null;
     var per = X.period || (D.season || {}).period || 0;
     var goals = X.events.filter(function (e) { return e.type === 'goal'; });
     var side = function (e) { return e.own ? (e.team === m.h ? m.a : m.h) : e.team; };
@@ -1006,7 +1021,7 @@ footer .wrap{padding-top:26px;padding-bottom:26px;display:flex;flex-wrap:wrap;ga
       ht = [0, 0];
       goals.forEach(function (e) { if (e.min <= per) ht[side(e) === m.h ? 0 : 1]++; });
     }
-    var status = m.s === 'halftime' ? 'DEVRE ARASI' : isLive(m) ? 'CANLI' + liveMin(m) : m.s === 'postponed' ? 'ERTELENDİ' : isAb(m) ? 'YARIDA KALDI' : m.s === 'cancelled' ? 'İPTAL' : m.done ? 'MAÇ SONU' : (hm(m.t) || 'SAAT BELLİ DEĞİL');
+    var status = m.s === 'halftime' ? 'DEVRE ARASI' : isLive(m) ? 'CANLI' + liveMin(m) : m.s === 'postponed' ? 'ERTELENDİ' : isAb(m) ? abSt(m).replace(/ \d+'$/, '') : m.s === 'cancelled' ? 'İPTAL' : m.dec === 'tescil' ? 'MAÇ SONU · TESCİL' : m.done ? 'MAÇ SONU' : (hm(m.t) || 'SAAT BELLİ DEĞİL');
     var label = m.cup ? m.cup + (m.round ? ' · ' + m.round : '') : (m.w != null ? m.w + '. Hafta' : '');
     var heroH = '<section class="card mhero"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center"><span style="font:800 italic 22px \'Barlow Condensed\',sans-serif;text-transform:uppercase;color:var(--tx)">' + esc(label) + '</span><span style="color:var(--dim)">|</span><span style="font:600 16px Barlow,sans-serif;color:var(--mu2)">' + esc((m.d ? longDate(m.d) + ' ' + pd(m.d).getFullYear() : 'Tarih belli değil') + (hm(m.t) ? ' · ' + hm(m.t) : '')) + '</span></div>' +
       '<div class="mteams"><div class="t">' + crest(m.h, 240) + esc(tname(m.h)) + '</div>' +
@@ -1014,7 +1029,7 @@ footer .wrap{padding-top:26px;padding-bottom:26px;display:flex;flex-wrap:wrap;ga
         '<b>' + (show ? m.hs + ' <span style="color:var(--dim)">–</span> ' + m.as : '<span style="color:var(--dim)">–</span>') + '</b>' +
         (m.hp != null && m.ap != null ? '<span style="font:600 14px Barlow,sans-serif;color:var(--mu)">Penaltılar ' + m.hp + '–' + m.ap + '</span>' : '') +
         (ht ? '<span style="font:600 14px Barlow,sans-serif;color:var(--mu);letter-spacing:1px">İlk yarı ' + ht[0] + '–' + ht[1] + '</span>' : '') +
-        (isAb(m) ? '<span class="abn">' + esc(m.ab + '. dakikada yarıda kaldı' + (m.abr ? ' · ' + m.abr : '')) + '</span>' : '') + '</div>' +
+        (m.ab != null ? '<span class="abn">' + esc(m.ab + '. dakikada yarıda kaldı' + (m.abr ? ' · ' + m.abr : '')) + '</span><span class="abn">' + esc(abDec(m)) + '</span>' : '') + '</div>' +
       '<div class="t">' + crest(m.a, 240) + esc(tname(m.a)) + '</div></div>' +
       (m.pitch ? '<div style="font-size:15px;color:var(--mu)">' + esc(m.pitch) + '</div>' : '') + '</section>';
 
@@ -1032,7 +1047,7 @@ footer .wrap{padding-top:26px;padding-bottom:26px;display:flex;flex-wrap:wrap;ga
       var home = (e.type === 'goal' ? side(e) : e.team) === m.h;
       flow += '<div class="ev"><div class="h">' + (home ? cell : '') + '</div><div class="c">' + (e.min != null ? e.min + (e.add ? '+' + e.add : '') + '\'' : '') + '<img src="' + ic + '" alt=""></div><div>' + (home ? '' : cell) + '</div></div>';
     });
-    if (isAb(m)) flow += '<div class="ht" style="color:#F59E0B">MAÇ ' + m.ab + '. DAKİKADA YARIDA KALDI</div>';
+    if (m.ab != null) flow += '<div class="ht" style="color:#F59E0B">MAÇ ' + m.ab + '. DAKİKADA YARIDA KALDI</div>';
     var scorers = {};
     goals.filter(function (e) { return !e.own; }).forEach(function (e) { scorers[e.p] = (scorers[e.p] || 0) + 1; });
     var sc = Object.keys(scorers).sort(function (a, b) { return scorers[b] - scorers[a]; });

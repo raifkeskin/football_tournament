@@ -471,7 +471,9 @@ class _TeamFixtureTabState extends State<TeamFixtureTab> {
     final (String text, Color color) result = switch (m.displayStatus) {
       // Yarıda kalan maç: skor sarı (sonuç sayılmaz).
       MatchStatus.cancelled when m.isAbandoned => (
-        '${m.homeScore} - ${m.awayScore}',
+        m.abandonScoreVisible
+            ? '${m.homeScore} - ${m.awayScore}'
+            : (m.abandonTag ?? 'İPT'),
         const Color(0xFFFBBF24),
       ),
       MatchStatus.cancelled => ('İPT', Colors.white54),

@@ -4148,16 +4148,18 @@ class _HomeDashboardState extends State<HomeDashboard> {
           Text(
             postponed
                 ? 'ERT'
-                : m.isAbandoned
+                : m.abandonScoreVisible
                 ? '${m.homeScore}-${m.awayScore}'
-                : 'İPT',
+                : (m.abandonTag ?? 'İPT'),
             style: _condensed(size: 18, color: DashColors.yellow),
           ),
           if (!postponed || t != null)
             Text(
               !postponed
-                  ? (m.isAbandoned
+                  ? (m.abandonPending
                         ? "YK ${m.abandonedMinute}'"
+                        : m.isAbandoned
+                        ? 'KARAR'
                         : 'İPTAL')
                   : '${two(t!.day)}.${two(t.month)}',
               style: _barlow(
@@ -4362,6 +4364,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
         'away_score': m.awayScore,
         'status': m.status == MatchStatus.finished ? 'finished' : '',
         'tiebreak': m.tiebreak,
+        'abandon_decision': m.abandonDecision,
       },
   ];
 

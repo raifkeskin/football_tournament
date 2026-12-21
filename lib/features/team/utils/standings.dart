@@ -116,6 +116,20 @@ List<StandingEntry> computeGroupStandings({
   for (final m in groupMatches) {
     final h = table[_homeId(m)];
     final a = table[_awayId(m)];
+    // Yarıda kalan maçta iki takım da hükmen mağlup: ikisine de 0–3
+    // mağlubiyet, puan yok (maç iptal durumunda; sunucu da aynı hesabı yapar).
+    if ((m['abandon_decision'] ?? m['abandonDecision']) == 'cift_hukmen') {
+      final key = playedKey(m);
+      for (final e in [h, a]) {
+        if (e == null) continue;
+        e
+          ..played += 1
+          ..lost += 1
+          ..goalsAgainst += 3;
+        formOf.putIfAbsent(e.teamId, () => []).add((key, 'M'));
+      }
+      continue;
+    }
     final counted = _isCompleted(m) || (includeLive && isLiveMatchRow(m));
     if (!counted || h == null || a == null) continue;
     final hs = _score(m, 'home');
