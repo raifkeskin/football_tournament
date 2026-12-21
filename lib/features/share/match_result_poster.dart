@@ -11,6 +11,61 @@ import 'standings_poster_designs.dart' show PosterSponsorBand;
 /// Afişte bir golcü: "Kaya" + "12' 58'" ya da "×3" (dakikasız sezon).
 typedef PosterScorer = ({String name, String detail});
 
+/// Golcünün gol sayısı: dakika sayısı, yoksa "×N", yoksa 1.
+int posterScorerGoals(PosterScorer s) {
+  final mins = RegExp(r"\d+(\+\d+)?'").allMatches(s.detail).length;
+  if (mins > 0) return mins;
+  final x = RegExp(r'×(\d+)').firstMatch(s.detail);
+  return int.tryParse(x?.group(1) ?? '') ?? 1;
+}
+
+/// Golcü adından sonraki parça: dakikalar ([PosterStyle.showMinutes]) ya
+/// da her gol için bir top simgesi (5'ten fazlasında "⚽ ×6").
+List<InlineSpan> posterScorerTail(
+  PosterScorer s,
+  PosterStyle st, {
+  required double size,
+  required Color ballColor,
+  TextStyle? minuteStyle,
+  String sep = ' ',
+}) {
+  if (st.showMinutes) {
+    if (s.detail.isEmpty) return const [];
+    return [
+      TextSpan(text: sep),
+      TextSpan(text: s.detail.replaceAll(' ', '\u00A0'), style: minuteStyle),
+    ];
+  }
+  final n = posterScorerGoals(s);
+  final ball = size * 0.82;
+  return [
+    TextSpan(text: sep),
+    WidgetSpan(
+      alignment: PlaceholderAlignment.middle,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < (n > 5 ? 1 : n); i++)
+            Padding(
+              padding: EdgeInsets.only(left: i == 0 ? 0 : ball * 0.12),
+              child: Icon(Icons.sports_soccer, size: ball, color: ballColor),
+            ),
+          if (n > 5)
+            Text(
+              ' ×$n',
+              textScaler: TextScaler.noScaling,
+              style: TextStyle(
+                fontSize: size * 0.9,
+                color: ballColor,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+        ],
+      ),
+    ),
+  ];
+}
+
 /// Biten tek maçın sonuç afişi: turnuva logosu ve adı, grup · sezon, hafta;
 /// "MAÇ SONUCU" ve skor; takım logoları, adları ve (seçiliyse) gol atanlar.
 /// Saha / tarih / saat yazmaz. Zemin ve boyut [PosterOptions]'tan gelir.
@@ -155,11 +210,14 @@ class MatchResultPoster extends StatelessWidget {
                     // gelirse ikisi birlikte alta iner.
                     if (i > 0) const TextSpan(text: '  ·  '),
                     TextSpan(text: _nb(scorers[i].name)),
-                    if (scorers[i].detail.isNotEmpty)
-                      TextSpan(
-                        text: '\u00A0${_nb(scorers[i].detail)}',
-                        style: const TextStyle(color: _gold),
-                      ),
+                    ...posterScorerTail(
+                      scorers[i],
+                      st,
+                      size: st.pick(13.5, 11),
+                      ballColor: _gold,
+                      sep: '\u00A0',
+                      minuteStyle: const TextStyle(color: _gold),
+                    ),
                   ],
                 ],
               ),
