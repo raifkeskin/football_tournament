@@ -14,7 +14,6 @@ import '../services/season_category.dart';
 import 'admin_page.dart';
 import 'app_logo.dart';
 import 'notification_bell.dart';
-import '../services/notification_center.dart';
 import 'web_safe_image.dart';
 import '../services/app_accent.dart';
 import '../services/app_style.dart';
@@ -2356,23 +2355,12 @@ class _BandMenuButtonState extends State<BandMenuButton>
     // ağaç yeniden çizilir (AppAccent).
     final ring = _themedBandRing();
     _controller.duration = Duration(milliseconds: ring != null ? 380 : 560);
-    final isAdmin = AppSession.of(context).value.isAdmin;
-    return ListenableBuilder(
-      listenable: NotificationBell.changes,
-      builder: (context, _) {
-        final n = NotificationCenter.unread.value;
-        final button = _button(isOpen, ring, n);
-        if (n <= 0 ||
-            !NotificationCenter.enabled.value ||
-            !NotificationBell.inMenu(isAdmin: isAdmin)) {
-          return button;
-        }
-        return _MenuBellCapsule(count: n, child: button);
-      },
-    );
+    // Okunmamış bildirim sayısı yalnız menüdeki zilde (menü düğmesinde
+    // kapsül yok).
+    return _button(isOpen, ring);
   }
 
-  Widget _button(bool isOpen, Color? ring, int unread) {
+  Widget _button(bool isOpen, Color? ring) {
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
@@ -2383,11 +2371,7 @@ class _BandMenuButtonState extends State<BandMenuButton>
           height: widget.size,
           child: Semantics(
             button: true,
-            label: isOpen
-                ? 'Menüyü kapat'
-                : unread > 0
-                ? 'Menüyü aç, $unread okunmamış bildirim'
-                : 'Menüyü aç',
+            label: isOpen ? 'Menüyü kapat' : 'Menüyü aç',
             child: AnimatedBuilder(
               animation: _controller,
               builder: (context, _) => CustomPaint(
@@ -2400,67 +2384,6 @@ class _BandMenuButtonState extends State<BandMenuButton>
               ),
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Okunmamış bildirim varken menü düğmesi: yarı saydam kapsülde düğme ve
-/// yanında altın zil + sayı (9+). Kapsülün tamamı menüyü açar; zil
-/// menüde, profilin yanında.
-class _MenuBellCapsule extends StatelessWidget {
-  const _MenuBellCapsule({required this.count, required this.child});
-
-  final int count;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: LeagueSwitchScope.toggleMenu,
-      child: Container(
-        padding: const EdgeInsets.only(right: 6),
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.12),
-          borderRadius: BorderRadius.circular(24),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            child,
-            const SizedBox(width: 2),
-            Container(
-              height: 20,
-              padding: const EdgeInsets.symmetric(horizontal: 6),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFBC02D),
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.notifications_rounded,
-                    size: 13,
-                    color: Color(0xFF3B2600),
-                  ),
-                  const SizedBox(width: 2),
-                  Text(
-                    count > 9 ? '9+' : '$count',
-                    style: const TextStyle(
-                      color: Color(0xFF3B2600),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w800,
-                      height: 1,
-                      decoration: TextDecoration.none,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
         ),
       ),
     );
