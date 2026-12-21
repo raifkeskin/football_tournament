@@ -22,7 +22,10 @@ import 'match_result_poster.dart';
 import 'player_season_poster.dart';
 import 'suspended_poster.dart';
 import 'team_result_poster.dart';
+import 'week_award_posters.dart';
 import '../news/polls/poll.dart';
+import '../news/week_awards.dart';
+import '../news/widgets/week_awards_cards.dart' show WeekAwardCard;
 import '../news/polls/poll_poster.dart';
 import 'king_poster.dart';
 import 'lineup_poster.dart';
@@ -564,6 +567,9 @@ class _AdminPosterBackgroundScreenState
       ('podium', 'Podyum'),
       ('table', 'Tablo'),
     ],
+    PosterCategory.weekAwards => [
+      for (final d in WeekAwardDesign.values) (d.name, d.label),
+    ],
   };
 
   PosterCategoryPrefs get _prefs =>
@@ -986,6 +992,38 @@ class _AdminPosterBackgroundScreenState
           design:
               PollPosterDesign.values.where((e) => e.name == key).firstOrNull ??
               PollPosterDesign.table,
+        );
+      case PosterCategory.weekAwards:
+        final design = WeekAwardDesign.of(key) ?? WeekAwardDesign.card;
+        if (design == WeekAwardDesign.card) {
+          return WeekAwardCard(
+            award: WeekAward(
+              kind: AwardKind.player,
+              team: AwardTeam(id: '', name: _team(0).name, logo: _team(0).logo),
+              person: const AwardPerson(id: '', name: 'Oyuncu Örnek'),
+            ),
+            league: league?.name ?? '',
+            leagueLogo: league?.logoUrl ?? '',
+            week: 4,
+            showRatings: false,
+          );
+        }
+        return WeekAwardPoster(
+          look: WeekAwardLook(
+            design: design,
+            primary: _primary,
+            secondary: _secondary,
+            background: _common ?? '',
+          ),
+          data: WeekAwardPosterData(
+            title: 'OYUNCUSU',
+            name: 'Oyuncu Örnek',
+            teamName: _team(0).name,
+            teamLogo: _team(0).logo,
+            leagueName: league?.name ?? '',
+            leagueLogo: league?.logoUrl ?? '',
+            week: 4,
+          ),
         );
       case PosterCategory.lineup:
         final duo = sampleDuoLineup(

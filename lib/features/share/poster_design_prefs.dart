@@ -16,7 +16,8 @@ enum PosterCategory {
   motm('motm', 'Maçın Oyuncusu'),
   playerSeason('player_season', 'Bireysel Sezon'),
   suspended('suspended', 'Cezalılar'),
-  poll('poll', 'Anket');
+  poll('poll', 'Anket'),
+  weekAwards('week_awards', 'Haftanın Enleri');
 
   const PosterCategory(this.key, this.label);
 
@@ -38,6 +39,8 @@ enum PosterCategory {
     playerSeason => 'player_season',
     suspended => 'suspended',
     poll => 'poll',
+    // Kodla çizilir (her ailenin kendi tasarımı); şablon yok.
+    weekAwards => null,
   };
 }
 
@@ -79,6 +82,9 @@ enum PosterFamily {
   /// tasarımı ([templateKey] ya da [moreTemplateKey]) bu türü taşıyor mu.
   List<String> designsFor(PosterCategory c, {bool hasLayout = false}) {
     const tpl = 'template';
+    // Haftanın Enleri: her ailenin kodla çizilen kendi tasarımı (anahtar =
+    // WeekAwardDesign adı).
+    if (c == PosterCategory.weekAwards) return [weekAwardsKey];
     if (templateKey != null) return hasLayout ? const [tpl] : const [];
     final coded = switch (this) {
       // Klasik: uygulamanın ilk tasarımları; türün bütün klasik seçenekleri.
@@ -95,6 +101,7 @@ enum PosterFamily {
         PosterCategory.lineup => const ['duoList', 'duoPitch', 'list', 'pitch'],
         PosterCategory.suspended => const ['photo', 'plain'],
         PosterCategory.poll => const ['winner', 'podium', 'table'],
+        PosterCategory.weekAwards => const ['classic'],
       },
       pill => switch (c) {
         PosterCategory.fixture ||
@@ -127,6 +134,17 @@ enum PosterFamily {
   /// Kategorideki ilk tasarım anahtarı; aile bu türü çizmiyorsa null.
   String? designFor(PosterCategory c, {bool hasLayout = false}) =>
       designsFor(c, hasLayout: hasLayout).firstOrNull;
+
+  /// Haftanın Enleri'nde ailenin tasarımı (`WeekAwardDesign` adı).
+  String get weekAwardsKey => switch (this) {
+    classic => 'classic',
+    pill => 'pill',
+    cross => 'cross',
+    dalga => 'dalga',
+    forma => 'forma',
+    bolme => 'bolme',
+    arena => 'arena',
+  };
 
   static PosterFamily? of(Object? key) {
     final k = (key ?? '').toString().trim();
