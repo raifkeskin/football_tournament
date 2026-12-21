@@ -7,4 +7,17 @@
   <url><loc>https://ligmasasi.com/cerez</loc></url>
   <url><loc>https://ligmasasi.com/destek</loc></url>
   <url><loc>https://ligmasasi.com/hesap-silme</loc></url>
+  <!-- Turnuva siteleri (leagues.site_enabled); yeni site açılınca eklenir -->
+  <url><loc>https://ligmasasi.com/t/champions</loc><changefreq>daily</changefreq></url>
+  <url><loc>https://ligmasasi.com/t/champions/fikstur</loc><changefreq>daily</changefreq></url>
+  <url><loc>https://ligmasasi.com/t/champions/puan</loc><changefreq>daily</changefreq></url>
+  <url><loc>https://ligmasasi.com/t/champions/istatistik</loc><changefreq>daily</changefreq></url>
+  <url><loc>https://ligmasasi.com/t/bosphorus</loc><changefreq>daily</changefreq></url>
+  <url><loc>https://ligmasasi.com/t/bosphorus/fikstur</loc><changefreq>daily</changefreq></url>
+  <url><loc>https://ligmasasi.com/t/bosphorus/puan</loc><changefreq>daily</changefreq></url>
+  <url><loc>https://ligmasasi.com/t/bosphorus/istatistik</loc><changefreq>daily</changefreq></url>
+  <url><loc>https://ligmasasi.com/t/hurriyet-genclik</loc><changefreq>daily</changefreq></url>
+  <url><loc>https://ligmasasi.com/t/hurriyet-genclik/fikstur</loc><changefreq>daily</changefreq></url>
+  <url><loc>https://ligmasasi.com/t/hurriyet-genclik/puan</loc><changefreq>daily</changefreq></url>
+  <url><loc>https://ligmasasi.com/t/hurriyet-genclik/istatistik</loc><changefreq>daily</changefreq></url>
 </urlset>
