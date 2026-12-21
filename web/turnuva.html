@@ -563,6 +563,15 @@ a:hover .sn{color:var(--tx)}
     return '<div class="art' + (cls ? ' ' + cls : '') + '">' + inner + (extra || '') + '</div>';
   }
   function tname(id) { return (T[id] && T[id].name) || 'Belirlenecek'; }
+  // Uygulamadaki posterTeamName ile aynı: 20 karakterden uzun adda
+  // "Master/Masterlar/Masterler" atılır, Spor/Futbol Kulübü → SK/FK.
+  var MASTER = /(^|[^\p{L}])master(?:ları|leri|lar|ler)?(?!\p{L})/giu;
+  function cname(id) {
+    var o = tname(id).trim();
+    if (o.length <= 20) return o;
+    var s = o.replace(MASTER, '$1 ').replace(/Spor Kulübü/gi, 'SK').replace(/Futbol Kulübü/gi, 'FK').replace(/\s+/g, ' ').trim();
+    return s || o;
+  }
   // dateHead: başlıkta hafta yerine tarih (fikstür; hafta zaten ana başlıkta).
   function matchCard(m, dateHead) {
     var show = (m.done || isLive(m) || abShow(m)) && m.hs != null && m.as != null;
@@ -579,8 +588,8 @@ a:hover .sn{color:var(--tx)}
         ? '<b>' + esc(m.d ? longDate(m.d) : 'Tarih belli değil') + '</b><span>' + esc(hm(m.t) || '') + '</span>'
         : '<b>' + esc(label) + '</b><span>' + esc(when) + '</span>') + st + '</div>' +
       '<div class="mb">' +
-      '<div class="tr' + (hd ? ' dim' : '') + '">' + crest(m.h) + '<div class="n">' + esc(tname(m.h)) + '</div><div class="s">' + (show ? m.hs : '') + '</div></div>' +
-      '<div class="tr' + (ad ? ' dim' : '') + '">' + crest(m.a) + '<div class="n">' + esc(tname(m.a)) + '</div><div class="s">' + (show ? m.as : '') + '</div></div>' +
+      '<div class="tr' + (hd ? ' dim' : '') + '">' + crest(m.h) + '<div class="n" title="' + esc(tname(m.h)) + '">' + esc(cname(m.h)) + '</div><div class="s">' + (show ? m.hs : '') + '</div></div>' +
+      '<div class="tr' + (ad ? ' dim' : '') + '">' + crest(m.a) + '<div class="n" title="' + esc(tname(m.a)) + '">' + esc(cname(m.a)) + '</div><div class="s">' + (show ? m.as : '') + '</div></div>' +
       '<div class="foot">' + (isAb(m) ? '<div style="flex:1">' + chip(m) + '</div>' : pin + '<span>' + esc(foot || 'Saha belli değil') + '</span>') + '<span class="go">Maç Detayı ›</span></div>' +
     '</div></a>';
   }
