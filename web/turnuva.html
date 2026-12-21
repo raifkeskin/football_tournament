@@ -81,7 +81,7 @@ a.mc:hover{transform:translateY(-3px);border-color:var(--line)}
 .mc .mh b{font:800 italic 22px/1 'Barlow Condensed',sans-serif;text-transform:uppercase;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mc .mh span{font:600 15px Barlow,sans-serif;color:var(--mu2);white-space:nowrap}
 .mc .mb{padding:16px 20px;display:flex;flex-direction:column;gap:12px}
-.mc .go{flex:none!important;font-weight:700;color:var(--act)}
+.mc .go{flex:none!important;margin-left:auto;font-weight:700;color:var(--act)}
 .chip{padding:4px 10px;border-radius:999px;font:700 12px Barlow,sans-serif;white-space:nowrap}
 .chip.up{background:var(--ac);color:var(--on)}
 .chip.done{background:var(--chip);color:var(--tx)}
@@ -93,8 +93,9 @@ a.mc:hover{transform:translateY(-3px);border-color:var(--line)}
 .tr .n{flex:1;min-width:0;font-weight:700;font-size:18px;color:var(--tx);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tr .s{font:800 28px 'Barlow Condensed',sans-serif;color:var(--tx)}
 .tr.dim .n,.tr.dim .s{color:var(--dim)}
-.mc .foot{border-top:1px solid var(--row);padding-top:10px;display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mu)}
-.mc .foot span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mc .foot{border-top:1px solid var(--row);padding-top:10px;display:flex;flex-wrap:wrap;row-gap:6px;align-items:center;gap:8px;font-size:14px;color:var(--mu)}
+/* Saha adı tam yazılır; Maç Detayı alt satırda sağda. */
+.mc .foot span{flex:1 1 calc(100% - 24px);min-width:0}
 .duo{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
 table{width:100%;border-collapse:collapse;font-size:15px}
 th{color:var(--mu);font-size:13px;font-weight:600;padding:10px 6px;text-align:center}
@@ -185,8 +186,6 @@ a:hover .sn{color:var(--tx)}
 .fgrid .crest{width:38px;height:38px}
 .fgrid .tr .n{font-size:19px;font-weight:700}
 .fgrid .tr .s{font-size:34px;line-height:1}
-.fgrid.f4{grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:16px}
-.fgrid.f4 .tr .n{font-size:17px}
 /* Puan Durumu */
 .big td{font-size:16px}
 .big .pt{font:800 24px 'Barlow Condensed',sans-serif;color:var(--tx)}
@@ -330,7 +329,7 @@ a:hover .sn{color:var(--tx)}
   .logo{width:88px;height:88px;border-radius:24px;font-size:38px}
   .stats>div{flex-basis:33%;padding:14px 14px}
   .stats b{font-size:36px}
-  .fgrid,.fgrid.f4{grid-template-columns:1fr}
+  .fgrid{grid-template-columns:1fr}
   .dl{padding:24px}
   .wm{width:300px;height:300px}
   .hide-sm{display:none}
@@ -813,7 +812,7 @@ a:hover .sn{color:var(--tx)}
           return '<button class="tab' + (k === state.week ? ' on' : '') + '" data-week="' + esc(k) + '">' + esc(wlabel(k)) + '</button>';
         }).join('') + '</div>' +
         (state.week ? '<div class="wk"><b>' + esc(wlabel(state.week)) + '</b><span>' + esc(dayRange(days)) + list.length + ' maç</span></div>' : '') +
-        (list.length ? '<div class="fgrid f4">' + list.map(function (m) { return matchCard(m, true); }).join('') + '</div>'
+        (list.length ? '<div class="fgrid">' + list.map(function (m) { return matchCard(m, true); }).join('') + '</div>'
           : '<div class="card msg">Bu seçimde maç yok.</div>');
     return '<section class="hero slim">' + header(true) + '</section>' +
       '<main class="wrap inner">' +
