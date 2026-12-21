@@ -288,18 +288,8 @@ a:hover .sn{color:var(--tx)}
 .preview a{padding:4px 12px;border-radius:999px;border:1px solid #334155;color:#F8FAFC}
 .preview a.on{background:#F8FAFC;color:#020617}
 /* Yana kaydırılan şeritlerde çubuk görünmez (fare tekerleği yana kaydırır). */
-.tabs,.rail,.mtabs,.tstrip{scrollbar-width:none}
-.tabs::-webkit-scrollbar,.rail::-webkit-scrollbar,.mtabs::-webkit-scrollbar,.tstrip::-webkit-scrollbar{display:none}
-/* Fikstür takım şeridi */
-.fhero .tstrip{flex:1 1 100%}
-.tstrip{display:flex;gap:4px;overflow-x:auto;padding:2px 0}
-.tstrip button{flex:none;width:94px;display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px 4px;border-radius:16px;border:1px solid transparent;background:none;color:var(--mu2);font:600 12px/1.2 Barlow,sans-serif;text-align:center}
-.tstrip button span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.tstrip .crest{width:48px;height:48px;transition:transform .2s}
-.tstrip button:hover{color:var(--tx)}.tstrip button:hover .crest{transform:scale(1.12)}
-.tstrip button.on{background:var(--tint);border-color:var(--line);color:var(--tx)}
-.tstrip .all{width:48px;height:48px;border-radius:50%;border:2px solid var(--bd);display:flex;align-items:center;justify-content:center;font:800 15px 'Barlow Condensed',sans-serif;color:var(--tx)}
-.wk a.more{margin-left:auto;padding-bottom:6px}
+.tabs,.rail,.mtabs{scrollbar-width:none}
+.tabs::-webkit-scrollbar,.rail::-webkit-scrollbar,.mtabs::-webkit-scrollbar{display:none}
 /* Röportajlar */
 .iv .art{aspect-ratio:9/14;display:flex;align-items:center;justify-content:center}
 .iv .art>img.full{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -332,7 +322,6 @@ a:hover .sn{color:var(--tx)}
 .mini .sc .g{font-size:24px}
 @media (max-width:640px){
   .thero{padding:22px 18px;gap:18px}.thero>.crest{width:84px;height:84px}
-  .tstrip button{width:80px}.tstrip .crest,.tstrip .all{width:42px;height:42px}
   .wrap{padding-left:16px;padding-right:16px}
   nav{gap:16px;font-size:14px;order:3;flex-basis:100%}
   .title{gap:18px;padding-top:20px;padding-bottom:22px}
@@ -371,11 +360,10 @@ a:hover .sn{color:var(--tx)}
   // Adres: /t/<slug>[/sayfa]; yerelde ?t=<slug>&p=sayfa; önizlemede
   // (window.__SITE_DATA) #<slug>/<sayfa>.
   var PREVIEW = window.__SITE_DATA || null;
-  var slug = '', page = '', seasonId = '', base = '', matchId = '', teamQ = '';
+  var slug = '', page = '', seasonId = '', base = '', matchId = '';
   function parse() {
     var q = new URLSearchParams(location.search);
     seasonId = q.get('sezon') || '';
-    teamQ = q.get('takim') || '';
     if (PREVIEW) {
       // #<slug>[-sayfa] (önizleme yalnız düz #ad taşır).
       var h = location.hash.replace(/^#/, ''), m = /^(.*?)(?:-(fikstur|puan|istatistik|haberler))?$/.exec(h);
@@ -395,7 +383,7 @@ a:hover .sn{color:var(--tx)}
 
   var app = document.getElementById('app');
   var D = null, T = {}, colors = null;
-  var state = {group: 0, week: null, team: teamQ, view: 'all', board: null};
+  var state = {group: 0, week: null, view: 'all', board: null};
   var M = null; // maç detayı verisi
   var TD = null; // takım sayfası verisi
   var NW = null; // Haberler sayfası listesi
@@ -812,29 +800,14 @@ a:hover .sn{color:var(--tx)}
     var L = D.league, st = D.stats || {};
     var keys = weekKeys();
     if (state.week == null || keys.indexOf(state.week) < 0) state.week = currentWeek() || keys[0] || null;
-    if (state.team && !T[state.team]) state.team = '';
-    var list = state.team
-      ? D.matches.filter(function (m) { return m.h === state.team || m.a === state.team; })
-      : D.matches.filter(function (m) { return wkey(m) === state.week; });
+    var list = D.matches.filter(function (m) { return wkey(m) === state.week; });
     var days = [], byDay = {};
     list.forEach(function (m) {
       var k = m.d || '';
       if (!byDay[k]) { byDay[k] = []; days.push(k); }
       byDay[k].push(m);
     });
-    var teams = Object.keys(T).map(function (k) { return T[k]; }).sort(function (a, b) { return a.name.localeCompare(b.name, 'tr'); });
-    // Takım şeridi: ana sayfadaki takımlar gibi; seçilen takımın maçları.
-    var strip = '<div class="tstrip" aria-label="Takımlar"><button data-team=""' + (state.team ? '' : ' class="on"') + '><div class="all">TÜMÜ</div><span>Tüm Takımlar</span></button>' +
-      teams.map(function (t) {
-        return '<button data-team="' + esc(t.id) + '"' + (t.id === state.team ? ' class="on" aria-pressed="true"' : '') + '>' + crest(t.id, 96) + '<span>' + esc(t.name) + '</span></button>';
-      }).join('') + '</div>';
-    var body;
-    if (state.team) {
-      // Tek takım: gün başlığı yok (tarih kartın üstünde); kartlar yan yana.
-      body = '<div class="wk"><b>' + esc(tname(state.team)) + '</b><span>' + list.length + ' maç</span><a class="more" href="' + esc(teamHref(state.team)) + '">Takım Sayfası →</a></div>' +
-        (list.length ? '<div class="fgrid">' + list.map(function (m) { return matchCard(m); }).join('') + '</div>' : '<div class="card msg">Bu takımın maçı yok.</div>');
-    } else {
-      body = '<div class="tabs" id="weeks">' + keys.map(function (k) {
+    var body = '<div class="tabs" id="weeks">' + keys.map(function (k) {
           return '<button class="tab' + (k === state.week ? ' on' : '') + '" data-week="' + esc(k) + '">' + esc(wlabel(k)) + '</button>';
         }).join('') + '</div>' +
         (state.week ? '<div class="wk"><b>' + esc(wlabel(state.week)) + '</b><span>' + esc(dayRange(days)) + list.length + ' maç</span></div>' : '') +
@@ -842,12 +815,11 @@ a:hover .sn{color:var(--tx)}
           return '<section class="sec" style="gap:14px"><div class="day">' + esc(longDate(d)) + '</div>' +
             '<div class="fgrid">' + byDay[d].map(function (m) { return matchCard(m); }).join('') + '</div></section>';
         }).join('') : '<div class="card msg">Bu seçimde maç yok.</div>');
-    }
     return '<section class="hero slim">' + header(true) + '</section>' +
       '<main class="wrap inner">' +
         '<section class="card fhero"><div><div class="lbl" style="letter-spacing:4px">' + esc((D.season || {}).name || '') + '</div>' +
           '<h1>Fikstür &amp; Sonuçlar</h1><div style="color:var(--mu2);font-size:16px">' + esc(L.name) + ' · ' + fmt(st.matches) + ' maç · ' + fmt(st.played) + ' oynandı</div></div>' +
-          strip + '</section>' +
+          '</section>' +
         body +
       '</main>' + footer();
   }
@@ -1378,8 +1350,6 @@ a:hover .sn{color:var(--tx)}
     if (keepScroll) window.scrollTo(0, sy);
     var y = document.querySelector('.tab.on[data-week]');
     if (y && y.parentNode.scrollBy) y.parentNode.scrollLeft = y.offsetLeft - y.parentNode.clientWidth / 2;
-    var ts = document.querySelector('.tstrip button.on[data-team]');
-    if (ts && ts.getAttribute('data-team')) ts.parentNode.scrollLeft = ts.offsetLeft - ts.parentNode.offsetLeft - ts.parentNode.clientWidth / 2 + ts.offsetWidth / 2;
   }
 
   app.addEventListener('click', function (e) {
@@ -1397,17 +1367,6 @@ a:hover .sn{color:var(--tx)}
     var ig = e.target.closest('[data-ig]');
     if (ig) { openIg(ig.getAttribute('data-ig')); return; }
     if (e.target.closest('#morenews')) { loadNews(true); return; }
-    var tb = e.target.closest('[data-team]');
-    if (tb) {
-      state.team = tb.getAttribute('data-team');
-      if (!PREVIEW) {
-        var u = new URL(location.href);
-        if (state.team) u.searchParams.set('takim', state.team); else u.searchParams.delete('takim');
-        history.replaceState(null, '', u.pathname + u.search);
-      }
-      render(true);
-      return;
-    }
     var mt = e.target.closest('.mtabs a');
     if (mt) { [].forEach.call(document.querySelectorAll('.mtabs a'), function (a) { a.classList.toggle('on', a === mt); }); }
     var b = e.target.closest('[data-group],[data-week],[data-view],[data-board]');
@@ -1420,7 +1379,7 @@ a:hover .sn{color:var(--tx)}
   });
   // Çubuğu gizli şeritlerde fare tekerleği yana kaydırır.
   app.addEventListener('wheel', function (e) {
-    var s = e.target.closest('.tabs,.tstrip,.rail');
+    var s = e.target.closest('.tabs,.rail');
     if (!s || Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
     var max = s.scrollWidth - s.clientWidth;
     if (max <= 0 || (e.deltaY < 0 && s.scrollLeft <= 0) || (e.deltaY > 0 && s.scrollLeft >= max - 1)) return;
@@ -1531,7 +1490,7 @@ a:hover .sn{color:var(--tx)}
     var show = function () {
       parse();
       if (!(page in PAGES)) page = '';
-      state = {group: 0, week: null, team: '', view: 'all', board: null};
+      state = {group: 0, week: null, view: 'all', board: null};
       if (!PREVIEW[slug]) slug = Object.keys(PREVIEW)[0];
       use(PREVIEW[slug]);
       render(false);
