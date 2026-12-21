@@ -88,7 +88,6 @@ class _BasketRulesScreenState extends State<BasketRulesScreen> {
                     contentPadding: EdgeInsets.zero,
                     value: v['foul_stops_clock'] != false,
                     onChanged: (x) => setState(() => v['foul_stops_clock'] = x),
-                    activeThumbColor: kAdminAccent,
                     title: const Text(
                       'Faulde süre dursun',
                       style: TextStyle(color: Colors.white),
@@ -211,7 +210,6 @@ class _BasketRulesScreenState extends State<BasketRulesScreen> {
           contentPadding: EdgeInsets.zero,
           value: v[key] != false,
           onChanged: enabled ? (x) => setState(() => v[key] = x) : null,
-          activeThumbColor: kAdminAccent,
           title: Text(title, style: const TextStyle(color: Colors.white)),
           subtitle: subtitle == null
               ? null

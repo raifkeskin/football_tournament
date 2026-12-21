@@ -1086,7 +1086,6 @@ class _PollEditorScreenState extends State<PollEditorScreen> {
                             onTap: () => setState(() => _notify = !_notify),
                             trailing: Switch(
                               value: _notify,
-                              activeThumbColor: kAdminAccent,
                               onChanged: (v) => setState(() => _notify = v),
                             ),
                             child: const Text(

@@ -144,7 +144,6 @@ Future<bool?> showTransferSheet(
                     const Divider(height: 1, color: Colors.white12),
                     SwitchListTile(
                       value: publish,
-                      activeThumbColor: Colors.white,
                       activeTrackColor: kAdminAccent,
                       onChanged: (v) => setSt(() => publish = v),
                       title: const Text(

@@ -766,7 +766,6 @@ class _SponsorFormState extends State<_SponsorForm> {
                   SwitchListTile(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 4),
                     value: _active,
-                    activeThumbColor: kAdminAccent,
                     onChanged: _saving
                         ? null
                         : (v) => setState(() => _active = v),

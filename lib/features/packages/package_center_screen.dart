@@ -323,7 +323,6 @@ class _PackageCenterScreenState extends State<PackageCenterScreen> {
                     : () => setState(() => _customOn = !_customOn),
                 trailing: Switch(
                   value: _customOn,
-                  activeThumbColor: kAdminAccent,
                   onChanged: _busy
                       ? null
                       : (v) => setState(() => _customOn = v),

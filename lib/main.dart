@@ -533,8 +533,17 @@ class _MyAppState extends State<MyApp> {
           // Yüzen düğmeler içeriği kapatmasın: varsayılan 56 yerine 48.
           // Vurgu bileşenleri: Turnuva Teması açıkken turnuva rengi.
           switchTheme: SwitchThemeData(
+            // Açıkken koyu yuvarlak + vurgu renginde onay: açık renkli
+            // turnuva temalarında (gümüş, sarı) beyaz yuvarlak kayboluyordu.
             thumbColor: WidgetStateProperty.resolveWith(
-              (st) => st.contains(WidgetState.selected) ? Colors.white : null,
+              (st) => st.contains(WidgetState.selected)
+                  ? const Color(0xFF0F172A)
+                  : null,
+            ),
+            thumbIcon: WidgetStateProperty.resolveWith(
+              (st) => st.contains(WidgetState.selected)
+                  ? Icon(Icons.check_rounded, size: 16, color: kAdminAccent)
+                  : null,
             ),
             trackColor: WidgetStateProperty.resolveWith(
               (st) => st.contains(WidgetState.selected) ? kAdminAccent : null,

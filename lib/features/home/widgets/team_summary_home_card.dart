@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/services/app_session.dart';
 import '../../../core/widgets/admin_form.dart';
@@ -14,7 +15,8 @@ import '../../../core/services/app_style.dart';
 /// kartının takıma uyarlaması): telefonu kayıtlı, uygulamada, kimlik onaylı
 /// — her biri "11/30", yüzde ve çubuk. Altında eksikler tek satırda
 /// (Telefon | Uygulama | Kimlik); dokununca Takım Durumu o sekmede açılır.
-/// Hepsi tamamsa kart görünmez. Veri `team_app_adoption` (yetkisi yoksa
+/// Hepsi tamamsa kart görünmez. Kart açılır/kapanır: kapalıyken yalnız
+/// başlık; seçim cihazda takım bazında saklanır (varsayılan kapalı). Veri `team_app_adoption` (yetkisi yoksa
 /// kart yok).
 class TeamSummaryHomeCard extends StatefulWidget {
   const TeamSummaryHomeCard({super.key, required this.seasonId});
@@ -29,10 +31,30 @@ class _TeamSummaryHomeCardState extends State<TeamSummaryHomeCard> {
   final Map<String, TeamAdoption?> _data = {};
   String _key = '';
 
+  static const _kPrefOpen = 'team_summary_open';
+  // Oturum boyunca bellekte; ilk açılışta cihazdan okunur.
+  static Set<String>? _open;
+
   @override
   void initState() {
     super.initState();
     TeamAdoption.changes.addListener(_reload);
+    if (_open == null) {
+      SharedPreferences.getInstance().then((p) {
+        _open ??= (p.getStringList(_kPrefOpen) ?? const []).toSet();
+        if (mounted) setState(() {});
+      });
+    }
+  }
+
+  void _toggle(String teamId) {
+    final open = _open ??= {};
+    setState(() {
+      if (!open.remove(teamId)) open.add(teamId);
+    });
+    SharedPreferences.getInstance().then(
+      (p) => p.setStringList(_kPrefOpen, open.toList()),
+    );
   }
 
   @override
@@ -272,6 +294,7 @@ class _TeamSummaryHomeCardState extends State<TeamSummaryHomeCard> {
       showId: showId,
       initial: a,
     );
+    final expanded = _open?.contains(teamId) ?? false;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Container(
@@ -283,96 +306,143 @@ class _TeamSummaryHomeCardState extends State<TeamSummaryHomeCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                if (a.logoUrl.isNotEmpty) ...[
-                  WebSafeImage(
-                    url: a.logoUrl,
-                    width: 30,
-                    height: 30,
-                    fit: BoxFit.contain,
+            InkWell(
+              onTap: () => _toggle(teamId),
+              borderRadius: AppStyle.r(10),
+              child: Row(
+                children: [
+                  if (a.logoUrl.isNotEmpty) ...[
+                    WebSafeImage(
+                      url: a.logoUrl,
+                      width: 30,
+                      height: 30,
+                      fit: BoxFit.contain,
+                    ),
+                    const SizedBox(width: 10),
+                  ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '$name · Takım Özeti',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xFFE2E8F0),
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Text(
+                          'Kadroda ${a.total} futbolcu',
+                          style: const TextStyle(
+                            color: kAdminMuted,
+                            fontSize: 11.5,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(width: 10),
-                ],
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '$name · Takım Özeti',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                  const SizedBox(width: 8),
+                  Tooltip(
+                    message: expanded ? 'Kapat' : 'Aç',
+                    child: Container(
+                      width: 30,
+                      height: 30,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.08),
+                        shape: BoxShape.circle,
+                      ),
+                      child: AnimatedRotation(
+                        turns: expanded ? 0.5 : 0,
+                        duration: const Duration(milliseconds: 200),
+                        child: const Icon(
+                          Icons.keyboard_arrow_down_rounded,
                           color: Color(0xFFE2E8F0),
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
+                          size: 22,
                         ),
                       ),
-                      Text(
-                        'Kadroda ${a.total} futbolcu',
-                        style: const TextStyle(
-                          color: kAdminMuted,
-                          fontSize: 11.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _cell(
-                  '${a.phoneOk}',
-                  a.total,
-                  'Telefonu kayıtlı',
-                  a.phonePercent,
-                  kPhoneAmber,
-                ),
-                const SizedBox(width: 10),
-                _cell(
-                  '${a.registered}',
-                  a.total,
-                  'Uygulamada',
-                  a.percent,
-                  kAdminAccent,
-                ),
-                if (showId) ...[
-                  const SizedBox(width: 10),
-                  _cell(
-                    '${a.verified}',
-                    a.total,
-                    'Kimlik onaylı',
-                    a.verifiedPercent,
-                    kIdentityBlue,
+                    ),
                   ),
                 ],
-              ],
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              'EKSİKLER · dokun, tamamla',
-              style: TextStyle(
-                color: kAdminMuted,
-                fontSize: 11.5,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.3,
               ),
             ),
-            const SizedBox(height: 6),
-            _strip([
-              (counts.phone, 'Telefon', kPhoneAmber, TeamStatusTab.phone),
-              (counts.invite, 'Uygulama', kAdminAccent, TeamStatusTab.invite),
-              if (showId)
-                (
-                  counts.identity,
-                  'Kimlik',
-                  kIdentityBlue,
-                  TeamStatusTab.identity,
-                ),
-            ], open),
+            AnimatedSize(
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOut,
+              alignment: Alignment.topCenter,
+              child: !expanded
+                  ? const SizedBox(width: double.infinity)
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        const SizedBox(height: 12),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _cell(
+                              '${a.phoneOk}',
+                              a.total,
+                              'Telefonu kayıtlı',
+                              a.phonePercent,
+                              kPhoneAmber,
+                            ),
+                            const SizedBox(width: 10),
+                            _cell(
+                              '${a.registered}',
+                              a.total,
+                              'Uygulamada',
+                              a.percent,
+                              kAdminAccent,
+                            ),
+                            if (showId) ...[
+                              const SizedBox(width: 10),
+                              _cell(
+                                '${a.verified}',
+                                a.total,
+                                'Kimlik onaylı',
+                                a.verifiedPercent,
+                                kIdentityBlue,
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        const Text(
+                          'EKSİKLER · dokun, tamamla',
+                          style: TextStyle(
+                            color: kAdminMuted,
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.3,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        _strip([
+                          (
+                            counts.phone,
+                            'Telefon',
+                            kPhoneAmber,
+                            TeamStatusTab.phone,
+                          ),
+                          (
+                            counts.invite,
+                            'Uygulama',
+                            kAdminAccent,
+                            TeamStatusTab.invite,
+                          ),
+                          if (showId)
+                            (
+                              counts.identity,
+                              'Kimlik',
+                              kIdentityBlue,
+                              TeamStatusTab.identity,
+                            ),
+                        ], open),
+                      ],
+                    ),
+            ),
           ],
         ),
       ),
