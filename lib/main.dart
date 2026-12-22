@@ -301,6 +301,9 @@ class _MyAppState extends State<MyApp> {
 
   void _onFont() => setState(() {});
 
+  /// Kök sayfa (bkz. build'deki `home`).
+  Widget? _home;
+
   @override
   void initState() {
     super.initState();
@@ -638,7 +641,11 @@ class _MyAppState extends State<MyApp> {
         // ekranıyla açılır; aksi halde (kişinin turnuvasıyla) açılış ekranı.
         // yonetim.ligmasasi.com/masa: giriş ve masa web ekranı; uygulama
         // ekranları (açılış, ana sayfa) hiç görünmez.
-        home: MatchDeskScreen.webEntry
+        // Açılışta bir kez seçilir: MaterialApp her yeniden çizildiğinde
+        // (klavye kapanması, yazı tipi) kök sayfa yeniden kurulur; seçim
+        // girişten sonra değişirse açılış ekranı giriş ekranının yerine
+        // geçip üstteki pencereyi (ör. parmak izi sorusu) kapatıyordu.
+        home: _home ??= MatchDeskScreen.webEntry
             ? (_signedIn() ? const MatchDeskScreen() : const DeskLoginScreen())
             : _showLoginGate()
             ? const LoginScreen(gate: true)
