@@ -12,6 +12,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../auth/signup_gate.dart';
+import '../../../core/widgets/video_popup.dart';
+import '../widgets/match_summary_band.dart';
 
 import '../../player/widgets/player_card.dart';
 
@@ -26,7 +28,6 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:gal/gal.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
-import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 
 import '../../tournament/models/league_extras.dart';
 import '../models/match.dart';
@@ -107,15 +108,7 @@ import '../../../core/widgets/app_name_band.dart';
 import '../../../core/widgets/match_event_icons.dart';
 import '../../../core/services/video_link.dart';
 import '../../../core/widgets/youtube_player_page.dart'
-    show
-        openYoutubeClip,
-        openYoutubeExternally,
-        openYoutubeInApp,
-        prefetchYoutubeEmbeddable,
-        youtubeOpensExternally,
-        youtubePlayerOrigin,
-        youtubeVideoId,
-        YoutubePlayerFrame;
+    show openYoutubeClip, prefetchYoutubeEmbeddable;
 import '../utils/season_match_settings.dart';
 import '../../team/screens/groups_screen.dart' show StandingsView;
 import '../../../core/services/app_accent.dart';
@@ -896,7 +889,10 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
 
   /// Maça yayın linki eklenmiş mi; skorun üstündeki yayın butonu açık mı.
   bool _hasStream = false;
-  bool _streamOpen = false;
+  String? _streamTitle;
+
+  /// Maç yayın linki (Canlı Yayın düğmesi popup'ta açar).
+  String? _streamUrl;
 
   /// "Maçı yönet" şeridi maç saatinden 1 saat önce açılır; o ana kadar
   /// ekran bir kez yenilenir.
@@ -1675,9 +1671,14 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                         live:
                             m.status == MatchStatus.live ||
                             m.status == MatchStatus.halftime,
-                        open: _streamOpen,
-                        onTap: () async {
-                          setState(() => _streamOpen = !_streamOpen);
+                        onTap: () {
+                          final url = _streamUrl;
+                          if (url == null) return;
+                          showVideoPopup(
+                            context,
+                            url: url,
+                            title: _streamTitle ?? 'Maç Yayını',
+                          );
                         },
                       )
                     : showKickoff
@@ -2160,15 +2161,26 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                             _LiveStreamPanel(
                               key: ValueKey('live_${m.id}_$_refreshKey'),
                               matchId: m.id,
-                              expanded: _streamOpen,
-                              onClose: () =>
-                                  setState(() => _streamOpen = false),
-                              onAvailable: (v) {
-                                if (v != _hasStream) {
-                                  setState(() => _hasStream = v);
+                              onAvailable: (url, title) {
+                                _streamTitle = title;
+                                // Gömme izni önceden sorulur; düğmeye
+                                // basınca popup hemen açılır.
+                                if (url != null) prefetchYoutubeEmbeddable(url);
+                                if (url != _streamUrl) {
+                                  setState(() {
+                                    _streamUrl = url;
+                                    _hasStream = url != null;
+                                  });
                                 }
                               },
                             ),
+                            // Bitmiş maçın onaylı özeti: yayın panelinin
+                            // eski yerinde dar bant; dokununca popup.
+                            if (m.status == MatchStatus.finished)
+                              MatchSummaryBand(
+                                key: ValueKey('ozet_${m.id}'),
+                                matchId: m.id,
+                              ),
                             // Tam genişlikte sekme satırı: başlığın altında
                             // ayrı bir şerit, seçili sekmenin altı çizili.
                             Container(
@@ -4720,227 +4732,14 @@ class _PhotoGalleryScreenState extends State<_PhotoGalleryScreen> {
   }
 }
 
-Future<void> _openYoutubeExternally(BuildContext context, String url) async {
-  final uri = Uri.tryParse(url.trim());
-  final ok =
-      uri != null && await launchUrl(uri, mode: LaunchMode.externalApplication);
-  if (!ok && context.mounted) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Video linki açılamadı.')));
-  }
-}
-
-/// 16:9 YouTube alanı: küçük resim + oynat butonu; dokununca video yerinde
-/// oynar. Link YouTube'a ait değilse dışarıda açılır.
-class _YoutubeVideoView extends StatefulWidget {
-  final String url;
-  const _YoutubeVideoView({super.key, required this.url});
-
-  @override
-  State<_YoutubeVideoView> createState() => _YoutubeVideoViewState();
-}
-
-class _YoutubeVideoViewState extends State<_YoutubeVideoView> {
-  YoutubePlayerController? _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    // Gömme izni arka planda sorulur; dokununca sonuç hazır olur.
-    prefetchYoutubeEmbeddable(widget.url);
-  }
-
-  @override
-  void dispose() {
-    _controller?.close();
-    super.dispose();
-  }
-
-  Future<void> _play(String? id) async {
-    if (id == null) {
-      _openYoutubeExternally(context, widget.url);
-      return;
-    }
-    // Kanal gömmeye izin vermiyor (sonuç sayfa açılınca soruldu): doğrudan
-    // YouTube'a gider, kullanıcı hata ekranı görmez.
-    if (await youtubeOpensExternally(widget.url)) {
-      if (mounted) await openYoutubeExternally(context, widget.url);
-      return;
-    }
-    if (!mounted) return;
-    // Telefon uygulamasında oynatıcı, açılır panel/kaydırma alanı içinde
-    // (WebView) donuk kalıyordu: tam ekran ayrı sayfada açılır.
-    if (!kIsWeb) {
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          settings: const RouteSettings(name: 'NativeYoutubeScreen'),
-          fullscreenDialog: true,
-          builder: (_) => _NativeYoutubeScreen(videoId: id, url: widget.url),
-        ),
-      );
-      return;
-    }
-    setState(() {
-      _controller = YoutubePlayerController.fromVideoId(
-        videoId: id,
-        autoPlay: true,
-        params: const YoutubePlayerParams(
-          // Android'de YouTube'un kendi tam ekranı WebView'da boş ekran
-          // bırakıyor; telefonda tam ekran YoutubePlayerFrame düğmesiyle.
-          showFullscreenButton: kIsWeb,
-          strictRelatedVideos: true,
-          origin: youtubePlayerOrigin,
-        ),
-      );
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final id = youtubeVideoId(widget.url);
-    return AspectRatio(
-      aspectRatio: 16 / 9,
-      child: _controller != null
-          ? YoutubePlayer(controller: _controller!)
-          : GestureDetector(
-              onTap: () => _play(id),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  if (id != null)
-                    WebSafeImage(
-                      url: 'https://img.youtube.com/vi/$id/hqdefault.jpg',
-                      fit: BoxFit.cover,
-                      fallbackIconSize: 48,
-                    )
-                  else
-                    Container(color: Colors.black),
-                  // Alt tarafı hafif karart
-                  const DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [Colors.transparent, Colors.black54],
-                      ),
-                    ),
-                  ),
-                  Center(
-                    child: Container(
-                      width: 68,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFF0000),
-                        borderRadius: AppStyle.r(14),
-                        boxShadow: const [
-                          BoxShadow(color: Colors.black45, blurRadius: 12),
-                        ],
-                      ),
-                      child: const Icon(
-                        Icons.play_arrow_rounded,
-                        color: Colors.white,
-                        size: 36,
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    left: 12,
-                    bottom: 10,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.6),
-                        borderRadius: AppStyle.r(20),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.smart_display_rounded,
-                            color: Color(0xFFFF0000),
-                            size: 18,
-                          ),
-                          SizedBox(width: 6),
-                          Text(
-                            'İzlemek için dokun',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-    );
-  }
-}
-
-/// Telefon uygulamasında YouTube oynatıcısı: siyah zeminli ayrı sayfa.
-/// YouTube gömülü oynatıcı için geçerli bir https kaynağı (origin) ister;
-/// verilmezse "oynatıcı yapılandırma hatası" verip boş kalabiliyor.
-class _NativeYoutubeScreen extends StatefulWidget {
-  const _NativeYoutubeScreen({required this.videoId, required this.url});
-
-  final String videoId;
-  final String url;
-
-  @override
-  State<_NativeYoutubeScreen> createState() => _NativeYoutubeScreenState();
-}
-
-class _NativeYoutubeScreenState extends State<_NativeYoutubeScreen> {
-  late final YoutubePlayerController _controller =
-      YoutubePlayerController.fromVideoId(
-        videoId: widget.videoId,
-        autoPlay: true,
-        params: const YoutubePlayerParams(
-          // Android'de YouTube'un kendi tam ekranı WebView'da boş ekran
-          // bırakıyor; telefonda tam ekran YoutubePlayerFrame düğmesiyle.
-          showFullscreenButton: kIsWeb,
-          strictRelatedVideos: true,
-          origin: youtubePlayerOrigin,
-        ),
-      );
-
-  @override
-  void dispose() {
-    _controller.close();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    // Tam ekran düğmesi ya da yatay tutuş: oynatıcı ekranı doldurur.
-    return YoutubePlayerFrame(
-      controller: _controller,
-      title: 'Maç Yayını',
-      youtubeUrl: widget.url,
-    );
-  }
-}
-
-/// Skorun üstündeki "Canlı Yayın / CANLI İZLE" butonuyla açılan yayın
-/// oynatıcısı (sekmelerin üstünde). Kapalıyken yer kaplamaz; yayın linki
-/// olup olmadığını [onAvailable] ile bildirir (buton ona göre görünür).
+/// Maçın yayın linkini izler ve [onAvailable] ile bildirir (Canlı Yayın
+/// düğmesi ona göre görünür, yayın popup'ta açılır). Yer kaplamaz.
 class _LiveStreamPanel extends StatefulWidget {
   final String matchId;
-  final bool expanded;
-  final VoidCallback onClose;
-  final ValueChanged<bool> onAvailable;
+  final void Function(String? url, String? title) onAvailable;
   const _LiveStreamPanel({
     super.key,
     required this.matchId,
-    required this.expanded,
-    required this.onClose,
     required this.onAvailable,
   });
 
@@ -4952,13 +4751,13 @@ class _LiveStreamPanelState extends State<_LiveStreamPanel> {
   late final Stream<List<MatchMediaModel>> _mediaStream = ServiceLocator
       .matchService
       .watchMatchMedia(widget.matchId);
-  bool? _reported;
+  String? _reported = '';
 
-  void _report(bool available) {
-    if (_reported == available) return;
-    _reported = available;
+  void _report(String? url, String? title) {
+    if (_reported == url) return;
+    _reported = url;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) widget.onAvailable(available);
+      if (mounted) widget.onAvailable(url, title);
     });
   }
 
@@ -4973,97 +4772,11 @@ class _LiveStreamPanelState extends State<_LiveStreamPanel> {
                   m.mediaType == 'Maç Yayın Linki' && m.url.trim().isNotEmpty,
             )
             .firstOrNull;
-        if (snap.hasData) _report(stream != null);
-        if (stream == null || !widget.expanded) return const SizedBox.shrink();
-
-        final desc = (stream.description ?? '').trim();
-        return Container(
-          margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.45),
-            borderRadius: AppStyle.r(14),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 2, 2, 2),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.live_tv_rounded,
-                      color: Colors.redAccent,
-                      size: 18,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        desc.isEmpty ? 'Maç Yayını' : desc,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 13.5,
-                        ),
-                      ),
-                    ),
-                    // Uygulama içinde oynamayan yayınlar için (kanal
-                    // gömmeye izin vermiyor) YouTube'a geçiş.
-                    TextButton.icon(
-                      onPressed: () =>
-                          openYoutubeExternally(context, stream.url),
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(horizontal: 6),
-                      ),
-                      icon: const Icon(
-                        Icons.smart_display_rounded,
-                        color: Color(0xFFFF3B30),
-                        size: 20,
-                      ),
-                      label: const Text(
-                        "YouTube'da aç",
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 12.5,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Büyüt',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => openYoutubeInApp(
-                        context,
-                        stream.url,
-                        fullscreen: true,
-                      ),
-                      icon: const Icon(
-                        Icons.fullscreen_rounded,
-                        color: Colors.white70,
-                        size: 22,
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'Kapat',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: widget.onClose,
-                      icon: const Icon(
-                        Icons.close_rounded,
-                        color: Colors.white70,
-                        size: 22,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              _YoutubeVideoView(key: ValueKey(stream.id), url: stream.url),
-            ],
-          ),
-        );
+        if (snap.hasData) {
+          final desc = (stream?.description ?? '').trim();
+          _report(stream?.url.trim(), desc.isEmpty ? null : desc);
+        }
+        return const SizedBox.shrink();
       },
     );
   }
@@ -5072,14 +4785,9 @@ class _LiveStreamPanelState extends State<_LiveStreamPanel> {
 /// Skor tabelasının üstünde yayın butonu: maç başlamadan "Canlı Yayın",
 /// maç oynanırken yanıp sönen kırmızı noktalı "CANLI İZLE".
 class _LiveWatchButton extends StatefulWidget {
-  const _LiveWatchButton({
-    required this.live,
-    required this.open,
-    required this.onTap,
-  });
+  const _LiveWatchButton({required this.live, required this.onTap});
 
   final bool live;
-  final bool open;
   final VoidCallback onTap;
 
   @override
@@ -5152,11 +4860,7 @@ class _LiveWatchButtonState extends State<_LiveWatchButton>
                 ),
               const SizedBox(width: 6),
               Text(
-                widget.open
-                    ? 'Yayını Kapat'
-                    : live
-                    ? 'CANLI İZLE'
-                    : 'Canlı Yayın',
+                live ? 'CANLI İZLE' : 'Canlı Yayın',
                 style: TextStyle(
                   color: live ? const Color(0xFFFECACA) : Colors.white,
                   fontWeight: FontWeight.w800,
@@ -9486,7 +9190,11 @@ Future<void> shareLineupPoster(
         : match.homeTeamId;
     if (!await _startersComplete(match, opponentId)) {
       keys = keys.where((k) => !isDuo(k)).toList();
-      if (keys.isEmpty) keys = [for (final d in all) if (!d.duo) d.name];
+      if (keys.isEmpty)
+        keys = [
+          for (final d in all)
+            if (!d.duo) d.name,
+        ];
     }
     if (!context.mounted) return;
   }

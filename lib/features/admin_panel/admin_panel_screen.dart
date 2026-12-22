@@ -32,6 +32,7 @@ import '../home/widgets/unscheduled_matches_banner.dart';
 import '../home/widgets/provisional_players_banner.dart';
 import '../fan_link/fan_link_approvals_screen.dart';
 import '../identity/ibraz_pending_screen.dart';
+import 'match_summary_review_screen.dart';
 import '../news/screens/week_awards_screen.dart';
 import '../news/week_awards.dart';
 import '../news/polls/poll.dart';
@@ -199,6 +200,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
   /// Bekleyen onaylar kartı: kapanır/açılır (son durum cihazda hatırlanır).
   bool _apOpen = false;
   int _penPending = 0, _newsPending = 0, _commentPending = 0;
+
+  /// Onay bekleyen maç özeti (Mac hazırlar; admin / kurucu / bölge onaylar).
+  int _summaryPending = 0;
   String _apKey = '';
   DateTime? _apAt;
 
@@ -293,11 +297,16 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     try {
       com = await NewsTalkService.pendingCount(s.leagueId);
     } catch (_) {}
+    var sum = 0;
+    try {
+      sum = await MatchSummaryReviewScreen.pendingCount(s.leagueId);
+    } catch (_) {}
     if (!mounted || _apKey != key) return;
     setState(() {
       _penPending = pen;
       _newsPending = news;
       _commentPending = com;
+      _summaryPending = sum;
     });
   }
 
@@ -2164,6 +2173,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
         _newsPending +
         _commentPending +
         _ibrazPending +
+        _summaryPending +
         _fanLinkPending +
         (_alerts['referee'] ?? 0) +
         (_alerts['schedule'] ?? 0) +
@@ -2357,6 +2367,13 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                       leagueId: s.leagueId,
                       regionId: _regionId,
                     ),
+                  ),
+                  row(
+                    Icons.movie_filter_outlined,
+                    const Color(0xFFF5B700),
+                    'Maç özeti onayı',
+                    _summaryPending,
+                    () => MatchSummaryReviewScreen.open(context, s.leagueId),
                   ),
                   row(
                     Icons.link_rounded,

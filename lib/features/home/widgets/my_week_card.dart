@@ -35,6 +35,7 @@ import '../../../core/services/active_tournament.dart';
 import '../../../core/services/menu_v2.dart';
 import '../screens/main_navigator.dart';
 import '../../match/summary/match_summary_strip.dart';
+import '../../match/widgets/match_summary_band.dart' show MatchSummaryPill;
 import '../../week_goals/week_goals_service.dart';
 import '../../week_goals/week_goals_strip.dart';
 import '../../identity/my_identity.dart';
@@ -2130,6 +2131,9 @@ class _MyWeekCardState extends State<MyWeekCard> {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (d.hasHeadline) _headline(d) else _board(d),
+        // Maçın onaylı özeti: tek satır şerit, dokununca popup.
+        if (d.id.isNotEmpty)
+          MatchSummaryPill(key: ValueKey('ozet_${d.id}'), matchId: d.id),
         if ((d.events.isNotEmpty && d.clips.isEmpty) || d.cards.isNotEmpty) ...[
           const SizedBox(height: 10),
           _minuteChips(d),
