@@ -185,7 +185,8 @@ class _MatchSummaryStripState extends State<MatchSummaryStrip> {
       (it.isHome ? const Color(0xFFB91C1C) : const Color(0xFF1D4ED8));
 
   Widget _cards() {
-    const w = 84.0, h = 108.0, band = 18.0;
+    // Gol kartı da önemli an kartı boyutunda (66x86; kullanıcı isteği).
+    const w = 66.0, h = 86.0, band = 16.0;
     return SizedBox(
       height: h,
       child: ListView.separated(
@@ -209,7 +210,7 @@ class _MatchSummaryStripState extends State<MatchSummaryStrip> {
               height: h,
               clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
-                borderRadius: AppStyle.r(12),
+                borderRadius: AppStyle.r(10),
                 border: Border.all(color: Colors.white.withValues(alpha: 0.10)),
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
@@ -226,15 +227,15 @@ class _MatchSummaryStripState extends State<MatchSummaryStrip> {
                     left: 6,
                     right: 6,
                     top: 6,
-                    bottom: band + 22,
-                    child: _face(it, size: 64),
+                    bottom: band + 18,
+                    child: _face(it, size: 48),
                   ),
                   Positioned(
                     left: 0,
                     right: 0,
                     bottom: band,
                     child: Container(
-                      padding: const EdgeInsets.fromLTRB(6, 12, 6, 3),
+                      padding: const EdgeInsets.fromLTRB(5, 10, 5, 2),
                       decoration: const BoxDecoration(
                         gradient: LinearGradient(
                           begin: Alignment.topCenter,
@@ -253,7 +254,7 @@ class _MatchSummaryStripState extends State<MatchSummaryStrip> {
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 color: Colors.white70,
-                                fontSize: 9.5,
+                                fontSize: 8.5,
                                 height: 1.1,
                               ),
                             ),
@@ -263,7 +264,7 @@ class _MatchSummaryStripState extends State<MatchSummaryStrip> {
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
                               color: Colors.white,
-                              fontSize: 12.5,
+                              fontSize: 10.5,
                               height: 1.1,
                               fontWeight: FontWeight.w900,
                             ),
@@ -290,23 +291,23 @@ class _MatchSummaryStripState extends State<MatchSummaryStrip> {
                             color: bandColor.computeLuminance() > 0.45
                                 ? AppStyle.c(0xFF0F172A)
                                 : Colors.white,
-                            fontSize: 9.5,
+                            fontSize: 9,
                             fontWeight: FontWeight.w900,
-                            letterSpacing: 0.4,
+                            letterSpacing: 0.3,
                           ),
                         ),
                       ),
                     ),
                   ),
                   Positioned(
-                    left: 6,
-                    top: 4,
+                    left: 5,
+                    top: 3,
                     child: Text(
                       it.goal.minuteText,
                       style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.w900,
-                        fontSize: 13,
+                        fontSize: 11,
                         shadows: [Shadow(blurRadius: 4)],
                       ),
                     ),
@@ -333,13 +334,13 @@ class _MatchSummaryStripState extends State<MatchSummaryStrip> {
                   else
                     // Çapraz "GOL" kurdelesi (sağ üst köşe).
                     Positioned(
-                      top: 9,
-                      right: -22,
+                      top: 7,
+                      right: -19,
                       child: Transform.rotate(
                         angle: 0.7,
                         child: Container(
-                          width: 80,
-                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          width: 64,
+                          padding: const EdgeInsets.symmetric(vertical: 1.5),
                           alignment: Alignment.center,
                           decoration: const BoxDecoration(
                             color: Color(0xFF22C55E),
@@ -351,9 +352,9 @@ class _MatchSummaryStripState extends State<MatchSummaryStrip> {
                             'GOL',
                             style: TextStyle(
                               color: Color(0xFF052E16),
-                              fontSize: 9.5,
+                              fontSize: 8,
                               fontWeight: FontWeight.w900,
-                              letterSpacing: 1,
+                              letterSpacing: 0.8,
                             ),
                           ),
                         ),
@@ -368,7 +369,7 @@ class _MatchSummaryStripState extends State<MatchSummaryStrip> {
     );
   }
 
-  /// Önemli an kartı: golden küçük (66x86, alta yaslı) ve kesik çerçeveli;
+  /// Önemli an kartı: gol kartıyla aynı boyutta (66x86) ve kesik çerçeveli;
   /// ilk bakışta gol kartından ayrılır, zaman sırası korunur.
   Widget _momentCard(int i, MatchSummaryItem it) {
     const w = 66.0, h = 86.0, band = 16.0;
