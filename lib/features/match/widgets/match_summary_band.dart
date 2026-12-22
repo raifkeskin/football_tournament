@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/widgets/summary_play_dot.dart';
-import '../../../core/widgets/youtube_player_page.dart' show openYoutubeInApp;
+import '../../../core/widgets/youtube_player_page.dart' show openYoutubeSummary;
 import '../../auth/signup_gate.dart';
 import '../services/match_summary_service.dart';
 
@@ -12,8 +12,13 @@ Future<void> openMatchSummary(
 ) async {
   if (await signupGate(context, kind: GateKind.video)) return;
   if (!context.mounted) return;
-  // Tam sayfa oynatıcı (kullanıcı tercihi): YouTube'a yönlendirmez.
-  await openYoutubeInApp(context, summary.url);
+  // Tam sayfa, YouTube düğmeleri/öneri şeridi olmadan kendi çubuğumuzla;
+  // YouTube'a yalnız "YouTube'da Aç" ile gidilir.
+  await openYoutubeSummary(
+    context,
+    url: summary.url,
+    durationSec: summary.durationSec,
+  );
 }
 
 /// Maç detayında skor bandının altında dar "MAÇ ÖZETİ" bandı (yalnız onaylı
