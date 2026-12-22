@@ -1672,7 +1672,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                         onTap: () {
                           final url = _streamUrl;
                           if (url == null) return;
-                          // Yayın tam sayfa oynatıcıda (özet popup'ta).
+                          // Yayın tam sayfa oynatıcıda (kullanıcı tercihi).
                           openYoutubeInApp(context, url);
                         },
                       )
@@ -2169,7 +2169,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                               },
                             ),
                             // Bitmiş maçın onaylı özeti: yayın panelinin
-                            // eski yerinde dar bant; dokununca popup.
+                            // eski yerinde dar bant; dokununca tam sayfa.
                             if (m.status == MatchStatus.finished)
                               MatchSummaryBand(
                                 key: ValueKey('ozet_${m.id}'),
@@ -9184,11 +9184,7 @@ Future<void> shareLineupPoster(
         : match.homeTeamId;
     if (!await _startersComplete(match, opponentId)) {
       keys = keys.where((k) => !isDuo(k)).toList();
-      if (keys.isEmpty)
-        keys = [
-          for (final d in all)
-            if (!d.duo) d.name,
-        ];
+      if (keys.isEmpty) keys = [for (final d in all) if (!d.duo) d.name];
     }
     if (!context.mounted) return;
   }

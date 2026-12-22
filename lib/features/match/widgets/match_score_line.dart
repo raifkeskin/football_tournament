@@ -2,7 +2,7 @@ import 'package:football_tournament/core/theme/app_fonts.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/utils/team_name.dart';
-import '../../../core/widgets/video_popup.dart' show SummaryPlayDot;
+import '../../../core/widgets/summary_play_dot.dart' show SummaryPlayDot;
 import '../../../core/widgets/web_safe_image.dart';
 import '../models/match.dart';
 import '../utils/match_clock.dart';
