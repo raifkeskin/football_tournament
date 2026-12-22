@@ -1,4 +1,7 @@
 import '../../../core/services/app_style.dart';
+import '../../../core/widgets/video_popup.dart';
+import '../../match/services/match_summary_service.dart';
+import '../../match/widgets/match_summary_band.dart' show openMatchSummary;
 import 'package:football_tournament/core/theme/app_fonts.dart';
 import 'package:football_tournament/core/services/season_category.dart';
 import 'package:flutter/foundation.dart';
@@ -25,7 +28,6 @@ import '../../../core/widgets/league_logo.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/app_logo.dart';
 import '../../../core/widgets/web_safe_image.dart';
-import '../../../core/widgets/youtube_player_page.dart';
 import '../widgets/home_news_card.dart';
 import '../widgets/home_dashboard.dart';
 import '../home_warmup.dart';
@@ -1256,12 +1258,29 @@ class _MatchCard extends StatefulWidget {
 
 class _MatchCardState extends State<_MatchCard> {
   String? _broadcastUrl;
+  MatchSummary? _summary;
 
   @override
   void initState() {
     super.initState();
     _checkBroadcast();
+    _checkSummary();
   }
+
+  /// Bitmiş maçın onaylı özeti (takvimde "MS" altında "Özet").
+  Future<void> _checkSummary() async {
+    if (widget.match.status != MatchStatus.finished) return;
+    final id = widget.match.id;
+    final s = await MatchSummaryService.load(id);
+    if (mounted &&
+        widget.match.id == id &&
+        s?.youtubeId != _summary?.youtubeId) {
+      setState(() => _summary = s);
+    }
+  }
+
+  void _watch() =>
+      showVideoPopup(context, url: _broadcastUrl!, title: 'Maç Yayını');
 
   Future<void> _checkBroadcast() async {
     final url = await ServiceLocator.matchService.getBroadcastUrl(
@@ -1277,7 +1296,12 @@ class _MatchCardState extends State<_MatchCard> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.match.id != widget.match.id) {
       _broadcastUrl = null;
+      _summary = null;
       _checkBroadcast();
+    }
+    if (oldWidget.match.id != widget.match.id ||
+        oldWidget.match.status != widget.match.status) {
+      _checkSummary();
     }
   }
 
@@ -1286,8 +1310,9 @@ class _MatchCardState extends State<_MatchCard> {
       context,
       MaterialPageRoute(
         settings: const RouteSettings(name: 'MatchDetailsScreen'),
-        builder: (_) =>
-            StyleScope(child: MatchDetailsScreen(match: widget.match, isAdmin: isAdmin)),
+        builder: (_) => StyleScope(
+          child: MatchDetailsScreen(match: widget.match, isAdmin: isAdmin),
+        ),
       ),
     );
     _checkBroadcast(); // Geri dönüldüğünde ikonu güncelle
@@ -1306,9 +1331,10 @@ class _MatchCardState extends State<_MatchCard> {
     awayShort:
         TeamDirectory.known.value[widget.match.awayTeamId]?.shortName ?? '',
     // Maç bitse de yayın kaydı izlenebilsin diye ikon kalır.
-    onWatch: _broadcastUrl == null
+    onWatch: _broadcastUrl == null ? null : _watch,
+    onSummary: _summary == null
         ? null
-        : () => openYoutubeInApp(context, _broadcastUrl!),
+        : () => openMatchSummary(context, _summary!),
   );
 
   /// Takvim: ince turnuva bandı (turnuva renginde; dokununca turnuva
@@ -1554,11 +1580,14 @@ class _MatchCardState extends State<_MatchCard> {
                 // Maç bitse de yayın kaydı izlenebilsin diye ikon kalır.
                 onWatch: _broadcastUrl == null || !widget.compact
                     ? null
-                    : () => openYoutubeInApp(context, _broadcastUrl!),
+                    : _watch,
+                onSummary: _summary == null || !widget.compact
+                    ? null
+                    : () => openMatchSummary(context, _summary!),
                 leading: _broadcastUrl == null || widget.compact
                     ? null
                     : InkWell(
-                        onTap: () => openYoutubeInApp(context, _broadcastUrl!),
+                        onTap: _watch,
                         child: const YoutubeBrandIcon(size: 18),
                       ),
               ),

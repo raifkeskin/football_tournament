@@ -8,3 +8,7 @@ drop function if exists public.match_summaries_pending(uuid);
 drop function if exists public.match_summary_can_review(uuid);
 drop table if exists public.match_summaries;
 commit;
+
+-- 20261222233000_match_summaries_public
+drop function if exists public.match_summaries_public(uuid[]);
+drop function if exists public.match_summary_set_youtube(uuid, text);

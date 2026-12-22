@@ -2,6 +2,7 @@ import 'package:football_tournament/core/theme/app_fonts.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/utils/team_name.dart';
+import '../../../core/widgets/video_popup.dart' show SummaryPlayDot;
 import '../../../core/widgets/web_safe_image.dart';
 import '../models/match.dart';
 import '../utils/match_clock.dart';
@@ -22,6 +23,7 @@ class MatchScoreLine extends StatelessWidget {
     required this.awayLogo,
     this.leading,
     this.onWatch,
+    this.onSummary,
     this.showLogos = true,
     this.compact = false,
     this.homeShort = '',
@@ -43,6 +45,10 @@ class MatchScoreLine extends StatelessWidget {
 
   /// Takvim düzeninde skorun altındaki "İzle" düğmesi (yayın varsa).
   final VoidCallback? onWatch;
+
+  /// Takvim düzeninde bitmiş maçın onaylı özeti: "MS" altında altın "Özet"
+  /// (varsa yayın simgesinin yerine geçer).
+  final VoidCallback? onSummary;
 
   /// Ana sayfada logolar gösterilmez (yalnızca fikstürde).
   final bool showLogos;
@@ -433,8 +439,22 @@ extension on MatchScoreLine {
             mainAxisSize: MainAxisSize.min,
             children: [
               status,
+              if (onSummary != null) ...[
+                SizedBox(height: 3 * k),
+                SummaryPlayDot(size: 18 * k),
+                SizedBox(height: 1 * k),
+                Text(
+                  'Özet',
+                  style: TextStyle(
+                    color: const Color(0xFFE2B845),
+                    fontWeight: FontWeight.w800,
+                    fontSize: 9.5 * k,
+                    height: 1,
+                  ),
+                ),
+              ]
               // Yayın varsa simge (yazısız; satır alçak kalsın).
-              if (onWatch != null) ...[
+              else if (onWatch != null) ...[
                 SizedBox(height: 3 * k),
                 YoutubeBrandIcon(size: 16 * k),
               ],
@@ -443,10 +463,10 @@ extension on MatchScoreLine {
         ),
       ),
     );
-    // Sol sütuna dokununca yayın açılır (yoksa satır maç detayına gider).
-    if (onWatch != null) {
+    // Sol sütuna dokununca özet / yayın açılır (yoksa satır maç detayına gider).
+    if (onSummary != null || onWatch != null) {
       left = InkWell(
-        onTap: onWatch,
+        onTap: onSummary ?? onWatch,
         borderRadius: BorderRadius.circular(8),
         child: left,
       );
