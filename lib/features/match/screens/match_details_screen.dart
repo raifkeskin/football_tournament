@@ -12,7 +12,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../auth/signup_gate.dart';
-import '../../../core/widgets/video_popup.dart';
 import '../widgets/match_summary_band.dart';
 
 import '../../player/widgets/player_card.dart';
@@ -108,7 +107,7 @@ import '../../../core/widgets/app_name_band.dart';
 import '../../../core/widgets/match_event_icons.dart';
 import '../../../core/services/video_link.dart';
 import '../../../core/widgets/youtube_player_page.dart'
-    show openYoutubeClip, prefetchYoutubeEmbeddable;
+    show openYoutubeClip, openYoutubeInApp, prefetchYoutubeEmbeddable;
 import '../utils/season_match_settings.dart';
 import '../../team/screens/groups_screen.dart' show StandingsView;
 import '../../../core/services/app_accent.dart';
@@ -889,7 +888,6 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
 
   /// Maça yayın linki eklenmiş mi; skorun üstündeki yayın butonu açık mı.
   bool _hasStream = false;
-  String? _streamTitle;
 
   /// Maç yayın linki (Canlı Yayın düğmesi popup'ta açar).
   String? _streamUrl;
@@ -1674,11 +1672,8 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                         onTap: () {
                           final url = _streamUrl;
                           if (url == null) return;
-                          showVideoPopup(
-                            context,
-                            url: url,
-                            title: _streamTitle ?? 'Maç Yayını',
-                          );
+                          // Yayın tam sayfa oynatıcıda (özet popup'ta).
+                          openYoutubeInApp(context, url);
                         },
                       )
                     : showKickoff
@@ -2162,7 +2157,6 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                               key: ValueKey('live_${m.id}_$_refreshKey'),
                               matchId: m.id,
                               onAvailable: (url, title) {
-                                _streamTitle = title;
                                 // Gömme izni önceden sorulur; düğmeye
                                 // basınca popup hemen açılır.
                                 if (url != null) prefetchYoutubeEmbeddable(url);
