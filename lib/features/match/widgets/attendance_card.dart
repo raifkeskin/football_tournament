@@ -16,6 +16,7 @@ const _kYes = Color(0xFF22C55E);
 
 /// Kişisel bağlantı sayfası (web/katilim.html).
 const _linkBase = 'https://ligmasasi.com/katilim';
+const _downloadLink = 'https://ligmasasi.com/indir';
 
 /// Katılım Durum Sorgulama: takım sorumlusu maç öncesi kadrosuna sorar;
 /// oyuncu buradan ya da WhatsApp'tan gelen kişisel bağlantısından
@@ -219,16 +220,16 @@ class _AttendanceCardState extends State<AttendanceCard> {
     final none = names((p) => p.status != 'yes' && p.status != 'no');
     String line(String icon, String label, List<String> l) =>
         '$icon $label (${l.length})${l.isEmpty ? '' : ': ${l.join(', ')}'}';
-    final link = '$_linkBase/mac?m=${widget.match.id}';
+    // WhatsApp'ta anket cevaplanamaz: bağlantı yalnız uygulaması olmayanın
+    // indirip uygulamada cevaplaması için (indirme sayfası).
     final text = [
       '⚽ ${_matchLine().replaceAll('\n', ' · ')}',
       line('✅', 'Geliyor', yes),
       line('❌', 'Gelemiyor', no),
       if (none.isNotEmpty) line('⏳', 'Cevap vermedi', none),
       '',
-      none.isNotEmpty
-          ? 'Cevap vermeyenler buradan bildirsin: $link'
-          : 'Cevabını değiştirmek isteyen: $link',
+      'Lig Masası yüklü olmayan indirip uygulamadan cevaplasın: '
+          '$_downloadLink',
     ].join('\n');
     ShareLog.about('attendance');
     await ShareLog.sheet(ShareParams(text: text));

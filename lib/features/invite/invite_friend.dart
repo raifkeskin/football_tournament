@@ -23,6 +23,9 @@ class InviteFriend {
   static const _waGreen = Color(0xFF1FA855);
   static const _hideKey = 'invite_strip_hidden_until';
 
+  /// Şerit kapatıldı: bir daha gösterilmez (menüde Arkadaşını Davet Et var).
+  static const _closedKey = 'invite_strip_closed';
+
   static bool visible(AppSessionState session) =>
       session.isAdmin || AppSettings.inviteFriendEnabled.value;
 
@@ -288,7 +291,9 @@ class _InviteFriendStripState extends State<InviteFriendStrip> {
     try {
       final p = await SharedPreferences.getInstance();
       final until = p.getInt(InviteFriend._hideKey) ?? 0;
-      _hiddenCache = DateTime.now().millisecondsSinceEpoch < until;
+      _hiddenCache =
+          (p.getBool(InviteFriend._closedKey) ?? false) ||
+          DateTime.now().millisecondsSinceEpoch < until;
       if (mounted && _hidden != _hiddenCache) {
         setState(() => _hidden = _hiddenCache!);
       }
@@ -300,10 +305,7 @@ class _InviteFriendStripState extends State<InviteFriendStrip> {
     _hiddenCache = true;
     try {
       final p = await SharedPreferences.getInstance();
-      await p.setInt(
-        InviteFriend._hideKey,
-        DateTime.now().add(const Duration(days: 30)).millisecondsSinceEpoch,
-      );
+      await p.setBool(InviteFriend._closedKey, true);
     } catch (_) {}
   }
 

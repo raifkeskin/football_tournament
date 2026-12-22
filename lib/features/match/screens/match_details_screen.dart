@@ -2388,7 +2388,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                                           homeName: homeName,
                                           awayName: awayName,
                                           teamId: teamId,
-                                          kind: 'Diziliş',
+                                          singleTeam: true,
                                         ),
                                         showSubs: showLiveSubs,
                                         initialTeam:
@@ -5524,7 +5524,7 @@ class _LineupTabState extends State<_LineupTab>
                 homeName: widget.homeName,
                 awayName: widget.awayName,
                 teamId: teamId,
-                kind: 'Diziliş',
+                singleTeam: true,
               ),
               embedded: true,
               collapsed: !_pitchOpen,
@@ -5843,7 +5843,7 @@ class _LineupTabState extends State<_LineupTab>
             _SpeedDialAction(
               label: 'Kadro Afişini Paylaş',
               icon: Icons.ios_share_rounded,
-              onTap: () => _shareLineup(view),
+              onTap: () => _shareLineup(view, singleTeam: true),
             ),
         ];
         if (all.isEmpty) return const SizedBox.shrink();
@@ -6155,13 +6155,15 @@ class _LineupTabState extends State<_LineupTab>
     );
   }
 
-  Future<void> _shareLineup(String teamId) => shareLineupPoster(
-    context,
-    match: widget.match,
-    homeName: widget.homeName,
-    awayName: widget.awayName,
-    teamId: teamId,
-  );
+  Future<void> _shareLineup(String teamId, {bool singleTeam = false}) =>
+      shareLineupPoster(
+        context,
+        match: widget.match,
+        homeName: widget.homeName,
+        awayName: widget.awayName,
+        teamId: teamId,
+        singleTeam: singleTeam,
+      );
 
   Future<void> _showRosterEditSheet(BuildContext context, String teamId) async {
     final saved = await Navigator.of(context).push<bool>(
@@ -9422,7 +9424,13 @@ Future<void> shareLineupPoster(
   required String awayName,
   required String teamId,
   String? kind,
+  bool singleTeam = false,
 }) async {
+  // Tek takımın görünümünden (takım sekmesi): yalnız o takımın Diziliş ve
+  // Esame afişleri; iki takımlı ve turnuva tasarımları VS görünümünde.
+  final single = singleTeam
+      ? [LineupPosterDesign.pitch.name, LineupPosterDesign.list.name]
+      : null;
   // Diziliş sekmesinden saha, Esame'den liste tasarımları; turnuvanın
   // kategori seçimi (açık tasarımlar, varsayılan) uygulanır.
   final all = switch (kind) {
@@ -9431,17 +9439,19 @@ Future<void> shareLineupPoster(
     _ => LineupPosterDesign.values,
   };
   // Turnuva tasarımı (seçiliyse) iki takımlı afiş olarak listede.
-  final opts = await PosterChoices.load(match.leagueId, PosterCategory.lineup, [
-    for (final d in all) d.name,
-  ]);
+  final opts = single == null
+      ? await PosterChoices.load(match.leagueId, PosterCategory.lineup, [
+          for (final d in all) d.name,
+        ])
+      : null;
   if (!context.mounted) return;
-  final tpl = opts.template;
+  final tpl = opts?.template;
   // Rakibin ilk 11'i eksikse iki takımlı tasarımlar (turnuva tasarımı dahil)
   // sunulmaz: seçili takımın 11'i tamsa kendi afişi her zaman alınabilir.
   // Turnuvada yalnız iki takımlı tasarım açıksa tek takım tasarımına düşülür.
   bool isDuo(String k) =>
       k == PosterChoices.tplKey || LineupPosterDesign.values.byName(k).duo;
-  var keys = opts.keys;
+  var keys = single ?? opts!.keys;
   if (keys.any(isDuo)) {
     final opponentId = teamId == match.homeTeamId
         ? match.awayTeamId
