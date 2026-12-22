@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Derlenmiş APK'yı App Tester'a gönderir, sonra son 30 sürüm kalacak şekilde
+# Derlenmiş APK'yı App Tester'a gönderir, sonra son 10 sürüm kalacak şekilde
 # eski test APK'larını siler.
 # Kullanım: ./scripts/distribute_apk.sh "Sürüm notu"
 set -euo pipefail
@@ -11,4 +11,4 @@ firebase appdistribution:distribute build/app/outputs/flutter-apk/app-release.ap
   --testers raifkeskin@gmail.com \
   --project football-tournament-c0c05
 
-python3 scripts/apk_cleanup.py 30 || echo "!! APK temizliği yapılamadı (gönderim tamam)."
+python3 scripts/apk_cleanup.py 10 || echo "!! APK temizliği yapılamadı (gönderim tamam)."
