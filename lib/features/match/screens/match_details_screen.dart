@@ -9436,12 +9436,28 @@ Future<void> shareLineupPoster(
   ]);
   if (!context.mounted) return;
   final tpl = opts.template;
-  final String? key = opts.keys.length == 1
-      ? opts.keys.first
+  // Rakibin ilk 11'i eksikse iki takımlı tasarımlar (turnuva tasarımı dahil)
+  // sunulmaz: seçili takımın 11'i tamsa kendi afişi her zaman alınabilir.
+  // Turnuvada yalnız iki takımlı tasarım açıksa tek takım tasarımına düşülür.
+  bool isDuo(String k) =>
+      k == PosterChoices.tplKey || LineupPosterDesign.values.byName(k).duo;
+  var keys = opts.keys;
+  if (keys.any(isDuo)) {
+    final opponentId = teamId == match.homeTeamId
+        ? match.awayTeamId
+        : match.homeTeamId;
+    if (!await _startersComplete(match, opponentId)) {
+      keys = keys.where((k) => !isDuo(k)).toList();
+      if (keys.isEmpty) keys = [for (final d in all) if (!d.duo) d.name];
+    }
+    if (!context.mounted) return;
+  }
+  final String? key = keys.length == 1
+      ? keys.first
       : await showAdminOptionPicker<String>(
           context: context,
           title: 'Kadroyu Paylaş',
-          items: opts.keys,
+          items: keys,
           labelBuilder: (k) => k == PosterChoices.tplKey
               ? '${tpl?.name ?? 'Turnuva'} (İki takım, turnuva tasarımı)'
               : () {
@@ -9583,6 +9599,31 @@ TemplateData _lineupTemplateData(DuoLineupData duo) {
   );
 }
 
+/// Takımın bu maçtaki ilk 11'i (sezonun ilk oyuncu sayısı) tam mı; sunucudan
+/// taze okunur. Okunamazsa `true`: afiş verisi hazırlanırken yine denetlenir.
+Future<bool> _startersComplete(MatchModel m, String teamId) async {
+  try {
+    final db = Supabase.instance.client;
+    final res = await Future.wait<List<dynamic>>([
+      db
+          .from('match_rosters')
+          .select('id')
+          .eq('match_id', m.id)
+          .eq('team_id', teamId)
+          .eq('is_starting', true),
+      db.from('seasons').select('starting_player_count').eq('id', m.seasonId),
+    ]);
+    final season = res[1];
+    final need = season.isEmpty
+        ? 11
+        : ((season.first as Map)['starting_player_count'] as num?)?.toInt() ??
+              11;
+    return res[0].length >= need;
+  } catch (_) {
+    return true;
+  }
+}
+
 /// Bir takımın maç kadrosu afiş verisi ve sezon adı; kadro eksikse ya da
 /// okunamazsa uyarı gösterip null.
 Future<(LineupPosterData, String)?> _lineupPosterData({
@@ -9640,7 +9681,8 @@ Future<(LineupPosterData, String)?> _lineupPosterData({
       messenger.showSnackBar(
         SnackBar(
           content: Text(
-            'Esame girişini tamamlayın: ilk $need oyuncunun tamamını seçin '
+            '${shortTeamName(isHome ? homeName : awayName)} esamesi eksik: '
+            'ilk $need oyuncunun tamamı seçilmeli '
             '(şu an ${starters.length} / $need).',
           ),
         ),
