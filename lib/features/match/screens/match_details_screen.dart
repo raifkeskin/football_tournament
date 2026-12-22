@@ -5938,20 +5938,16 @@ class _LineupTabState extends State<_LineupTab>
   /// Akışların son değeri: sonradan dinleyen (ör. YEDEKLER bandı) beklemesin.
   final _rosterLast = <String, List<MatchRosterModel>>{};
 
-  /// VS'den paylaşım: hangi takımın kadro afişi.
-  Future<void> _shareFromVs() async {
-    final m = widget.match;
-    final teamId = await showAdminOptionPicker<String>(
-      context: context,
-      title: 'Kadro afişi',
-      items: [m.homeTeamId, m.awayTeamId],
-      labelBuilder: (id) =>
-          id == m.homeTeamId ? widget.homeName : widget.awayName,
-      emptyText: '',
-    );
-    if (teamId == null || !mounted) return;
-    await _shareLineup(teamId);
-  }
+  /// VS'den paylaşım: iki takımın kadro afişleri (Kadro, Diziliş ve
+  /// turnuva tasarımı).
+  Future<void> _shareFromVs() => shareLineupPoster(
+    context,
+    match: widget.match,
+    homeName: widget.homeName,
+    awayName: widget.awayName,
+    teamId: widget.match.homeTeamId,
+    bothTeams: true,
+  );
 
   /// Seçili görünüm: null iki takım yan yana (VS), değilse o takımın id'si.
   String? _view;
@@ -9425,6 +9421,7 @@ Future<void> shareLineupPoster(
   required String teamId,
   String? kind,
   bool singleTeam = false,
+  bool bothTeams = false,
 }) async {
   // Tek takımın görünümünden (takım sekmesi): yalnız o takımın Diziliş ve
   // Esame afişleri; iki takımlı ve turnuva tasarımları VS görünümünde.
@@ -9439,7 +9436,7 @@ Future<void> shareLineupPoster(
     _ => LineupPosterDesign.values,
   };
   // Turnuva tasarımı (seçiliyse) iki takımlı afiş olarak listede.
-  final opts = single == null
+  final opts = single == null || bothTeams
       ? await PosterChoices.load(match.leagueId, PosterCategory.lineup, [
           for (final d in all) d.name,
         ])
@@ -9451,8 +9448,16 @@ Future<void> shareLineupPoster(
   // Turnuvada yalnız iki takımlı tasarım açıksa tek takım tasarımına düşülür.
   bool isDuo(String k) =>
       k == PosterChoices.tplKey || LineupPosterDesign.values.byName(k).duo;
-  var keys = single ?? opts!.keys;
-  if (keys.any(isDuo)) {
+  // İki takımın göründüğü VS'den: turnuvanın kategori seçiminden bağımsız
+  // iki takımlı afişlerin hepsi (turnuva tasarımı varsa başta).
+  var keys = bothTeams
+      ? [
+          if (tpl != null) PosterChoices.tplKey,
+          LineupPosterDesign.duoList.name,
+          LineupPosterDesign.duoPitch.name,
+        ]
+      : single ?? opts!.keys;
+  if (!bothTeams && keys.any(isDuo)) {
     final opponentId = teamId == match.homeTeamId
         ? match.awayTeamId
         : match.homeTeamId;

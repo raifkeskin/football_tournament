@@ -56,6 +56,14 @@ class TeamKits {
     }
   }
 
+  /// Takım ayarı kaydedilince: formalar uygulamayı yeniden açmadan yeni
+  /// desen / renklerle çizilir.
+  static void put(String teamId, {String? first, String? second, String? style}) {
+    if (teamId.isEmpty) return;
+    _kits[teamId] = (first: first, second: second, style: style);
+    version.value++;
+  }
+
   /// [color] ile çizilen formanın deseni ve ikinci rengi. Forma takımın
   /// renklerinden biriyle çizilmiyorsa (kaleci, seçili oyuncu) ya da desen
   /// düzse null: düz forma.

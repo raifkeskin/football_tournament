@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/utils/instagram_handle.dart';
 import '../../../core/utils/team_colors.dart';
+import '../../../core/utils/team_kits.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../share/match_poster_designs.dart';
@@ -115,6 +116,12 @@ class _TeamSettingsFormState extends State<_TeamSettingsForm> {
           if (widget.canEditName) 'p_name': _name.text.trim(),
           if (widget.canEditName) 'p_short_name': _short.text.trim(),
         },
+      );
+      TeamKits.put(
+        widget.teamId,
+        first: _first,
+        second: _second,
+        style: _style,
       );
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
