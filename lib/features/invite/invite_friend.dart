@@ -149,26 +149,44 @@ class _InviteSheetState extends State<_InviteSheet> {
                   decoration: adminInputDecoration(
                     hint: '(5XX) XXX XX XX',
                     icon: Icons.phone_rounded,
-                  ).copyWith(prefixText: '0 '),
+                  ).copyWith(
+                    prefixText: '0 ',
+                    // Yazı Boyutu %120'de de numara sığsın: dar iç boşluk.
+                    prefixIcon: Icon(
+                      Icons.phone_rounded,
+                      color: accent,
+                      size: 20,
+                    ),
+                    prefixIconConstraints: const BoxConstraints(
+                      minWidth: 38,
+                      minHeight: 48,
+                    ),
+                    contentPadding: const EdgeInsets.fromLTRB(0, 16, 10, 16),
+                  ),
                 ),
               ),
               if (!kIsWeb) ...[
                 const SizedBox(width: 8),
+                // Yalnız ikon: numara alanına yer kalsın.
                 SizedBox(
-                  height: 48,
-                  child: OutlinedButton.icon(
-                    onPressed: _pick,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      side: BorderSide(
-                        color: Colors.white.withValues(alpha: 0.18),
+                  width: 52,
+                  height: 52,
+                  child: Tooltip(
+                    message: 'Rehberden Seç',
+                    child: OutlinedButton(
+                      onPressed: _pick,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        padding: EdgeInsets.zero,
+                        side: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.18),
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
+                      child: const Icon(Icons.contacts_rounded, size: 22),
                     ),
-                    icon: const Icon(Icons.contacts_rounded, size: 18),
-                    label: const Text('Rehber'),
                   ),
                 ),
               ],
