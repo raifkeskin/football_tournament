@@ -1,5 +1,5 @@
 import '../../../core/services/app_style.dart';
-import '../../../core/widgets/video_popup.dart';
+import '../../../core/widgets/youtube_player_page.dart' show openYoutubeInApp;
 import '../../match/services/match_summary_service.dart';
 import '../../match/widgets/match_summary_band.dart' show openMatchSummary;
 import 'package:football_tournament/core/theme/app_fonts.dart';
@@ -1279,8 +1279,8 @@ class _MatchCardState extends State<_MatchCard> {
     }
   }
 
-  void _watch() =>
-      showVideoPopup(context, url: _broadcastUrl!, title: 'Maç Yayını');
+  /// Yayın tam sayfa oynatıcıda (kullanıcı tercihi; özet popup'ta).
+  void _watch() => openYoutubeInApp(context, _broadcastUrl!);
 
   Future<void> _checkBroadcast() async {
     final url = await ServiceLocator.matchService.getBroadcastUrl(
