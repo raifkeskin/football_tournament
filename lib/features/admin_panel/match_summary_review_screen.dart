@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
 import '../../core/widgets/mp4_clip_page.dart';
 
@@ -49,8 +50,6 @@ class _MatchSummaryReviewScreenState extends State<MatchSummaryReviewScreen> {
   bool _loading = true;
   String? _error;
 
-  /// Maç → çıkarılmak üzere seçilen an kimlikleri.
-  final Map<String, Set<String>> _remove = {};
   final Set<String> _busy = {};
 
   @override
@@ -111,10 +110,8 @@ class _MatchSummaryReviewScreenState extends State<MatchSummaryReviewScreen> {
     }, 'Özet onaylandı.');
   }
 
-  Future<void> _regenerate(Map<String, dynamic> m) async {
+  Future<void> _regenerate(Map<String, dynamic> m, Set<String> ids) async {
     final id = '${m['match_id']}';
-    final ids = _remove[id] ?? const <String>{};
-    if (ids.isEmpty) return;
     final ok = await showAdminConfirmDialog(
       context: context,
       title: 'Yeniden Oluştur',
@@ -131,7 +128,6 @@ class _MatchSummaryReviewScreenState extends State<MatchSummaryReviewScreen> {
       'p_match': id,
       'p_exclude': ids.toList(),
     }, 'Özet yeniden hazırlanıyor.');
-    _remove.remove(id);
   }
 
   Future<void> _call(
@@ -167,14 +163,15 @@ class _MatchSummaryReviewScreenState extends State<MatchSummaryReviewScreen> {
     await _load();
   }
 
-  Widget _logo(dynamic url) {
+  Widget _logo(dynamic url, double size) {
     final u = (url ?? '').toString();
-    if (u.isEmpty) return const SizedBox(width: 32, height: 32);
+    final box = SizedBox(width: size, height: size);
+    if (u.isEmpty) return box;
     return Image.network(
       u,
-      width: 32,
-      height: 32,
-      errorBuilder: (_, _, _) => const SizedBox(width: 32, height: 32),
+      width: size,
+      height: size,
+      errorBuilder: (_, _, _) => box,
     );
   }
 
@@ -186,20 +183,118 @@ class _MatchSummaryReviewScreenState extends State<MatchSummaryReviewScreen> {
     _ => const Color(0xFF94A3B8),
   };
 
+  Widget _team(dynamic logo, dynamic name) => Expanded(
+    child: Column(
+      children: [
+        _logo(logo, 44),
+        const SizedBox(height: 6),
+        Text(
+          (name ?? '').toString(),
+          textAlign: TextAlign.center,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 13.5,
+            height: 1.15,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ],
+    ),
+  );
+
+  /// Özettekiler popup'ı: çıkarılacak anlar burada seçilir; goller çıkarılamaz.
+  Future<void> _details(Map<String, dynamic> m) async {
+    final items = [
+      for (final e in (m['items'] as List? ?? const []))
+        Map<String, dynamic>.from(e as Map),
+    ];
+    final sel = <String>{};
+    final ids = await showDialog<Set<String>>(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 40),
+        child: AdminDialogCloseOverlay(
+          onClose: () => Navigator.pop(ctx),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(18, 20, 18, 16),
+            decoration: adminDialogDecoration(),
+            child: StatefulBuilder(
+              builder: (ctx, setD) => Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'Özettekiler',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Çıkarmak istediğiniz anı işaretleyin. Goller çıkarılamaz.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: _mid, fontSize: 12.5),
+                  ),
+                  const SizedBox(height: 10),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        children: [
+                          for (final e in items)
+                            _itemRow(e, sel, () => setD(() {})),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton(
+                    onPressed: sel.isEmpty
+                        ? null
+                        : () => Navigator.pop(ctx, {...sel}),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: const Color(0xFFEF4444),
+                      side: BorderSide(
+                        color: sel.isEmpty ? _line : const Color(0xFFEF4444),
+                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                    child: Text(
+                      sel.isEmpty
+                          ? 'Çıkarılacak An Seçilmedi'
+                          : 'Seçilenleri Çıkar ve Yeniden Oluştur (${sel.length})',
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (ids != null && ids.isNotEmpty && mounted) await _regenerate(m, ids);
+  }
+
   Widget _summary(Map<String, dynamic> m) {
     final id = '${m['match_id']}';
     final status = '${m['status']}';
     final video = (m['video_url'] ?? '').toString();
     final err = (m['error'] ?? '').toString();
     final busy = _busy.contains(id);
-    final sel = _remove.putIfAbsent(id, () => <String>{});
     final items = [
       for (final e in (m['items'] as List? ?? const []))
         Map<String, dynamic>.from(e as Map),
     ];
     final regenerating = status == 'regenerate';
+    final goals = items.where((e) => e['tur'] == 'GOL').length;
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
       decoration: const BoxDecoration(
         border: Border(bottom: BorderSide(color: _line)),
       ),
@@ -207,29 +302,30 @@ class _MatchSummaryReviewScreenState extends State<MatchSummaryReviewScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _logo(m['home_logo']),
-              const SizedBox(width: 8),
-              Expanded(
+              _team(m['home_logo'], m['home']),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
                 child: Text(
-                  _title(m),
+                  '${m['home_score'] ?? ''} - ${m['away_score'] ?? ''}',
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w800,
+                    fontSize: 28,
+                    fontWeight: FontWeight.w900,
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
-              _logo(m['away_logo']),
+              _team(m['away_logo'], m['away']),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 10),
           Text(
             regenerating
                 ? 'Yeniden hazırlanıyor (~6 dk). Hazır olunca bildirim gelir.'
-                : '${_dur(m['duration_sec'])} · ${items.where((e) => e['tur'] == 'GOL').length} gol · '
-                      '${items.where((e) => e['tur'] != 'GOL').length} önemli an',
+                : '${_dur(m['duration_sec'])} · $goals gol · '
+                      '${items.length - goals} önemli an',
+            textAlign: TextAlign.center,
             style: TextStyle(
               color: regenerating ? kAdminAccent : _mid,
               fontSize: 13,
@@ -240,81 +336,67 @@ class _MatchSummaryReviewScreenState extends State<MatchSummaryReviewScreen> {
             const SizedBox(height: 6),
             Text(
               err,
+              textAlign: TextAlign.center,
               style: const TextStyle(color: Color(0xFFEF4444), fontSize: 13),
             ),
           ],
           if (!regenerating && video.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => Mp4ClipPage(url: video, title: _title(m)),
-                ),
-              ),
-              icon: const Icon(Icons.play_circle_outline_rounded),
-              label: const Text('Özeti İzle'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: kAdminAccent,
-                side: BorderSide(color: kAdminAccent),
-                padding: const EdgeInsets.symmetric(vertical: 12),
-              ),
-            ),
-          ],
-          if (!regenerating && items.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            const Text(
-              'ÖZETTEKİLER · çıkarmak istediğiniz anı işaretleyin',
-              style: TextStyle(
-                color: _mid,
-                fontSize: 11.5,
-                letterSpacing: 0.6,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            for (final e in items) _itemRow(e, sel),
-          ],
-          if (!regenerating) ...[
             const SizedBox(height: 12),
             Row(
               children: [
-                if (sel.isNotEmpty)
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: busy ? null : () => _regenerate(m),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFFEF4444),
-                        side: const BorderSide(color: Color(0xFFEF4444)),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                      ),
-                      child: Text(
-                        'Seçilenleri Çıkar ve Yeniden Oluştur (${sel.length})',
-                        textAlign: TextAlign.center,
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) =>
+                            Mp4ClipPage(url: video, title: _title(m)),
                       ),
                     ),
-                  )
-                else
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: busy || video.isEmpty
-                          ? null
-                          : () => _approve(m),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: kAdminAccent,
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                      ),
-                      child: busy
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                color: Colors.white,
-                              ),
-                            )
-                          : const Text('Onayla'),
+                    icon: const Icon(Icons.play_circle_outline_rounded),
+                    label: const Text('Özeti İzle'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: kAdminAccent,
+                      side: BorderSide(color: kAdminAccent),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
                     ),
                   ),
+                ),
+                if (items.isNotEmpty) ...[
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: busy ? null : () => _details(m),
+                      icon: const Icon(Icons.format_list_bulleted_rounded),
+                      label: const Text('Detay'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: const BorderSide(color: _line),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                      ),
+                    ),
+                  ),
+                ],
               ],
+            ),
+          ],
+          if (!regenerating) ...[
+            const SizedBox(height: 10),
+            FilledButton(
+              onPressed: busy || video.isEmpty ? null : () => _approve(m),
+              style: FilledButton.styleFrom(
+                backgroundColor: kAdminAccent,
+                padding: const EdgeInsets.symmetric(vertical: 12),
+              ),
+              child: busy
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text('Onayla'),
             ),
           ],
         ],
@@ -322,7 +404,11 @@ class _MatchSummaryReviewScreenState extends State<MatchSummaryReviewScreen> {
     );
   }
 
-  Widget _itemRow(Map<String, dynamic> e, Set<String> sel) {
+  Widget _itemRow(
+    Map<String, dynamic> e,
+    Set<String> sel,
+    VoidCallback changed,
+  ) {
     final tur = '${e['tur']}';
     final ids = [for (final x in (e['ids'] as List? ?? const [])) '$x'];
     final removable = tur != 'GOL' && ids.isNotEmpty;
@@ -330,13 +416,14 @@ class _MatchSummaryReviewScreenState extends State<MatchSummaryReviewScreen> {
     final skor = (e['skor'] ?? '').toString();
     return InkWell(
       onTap: removable
-          ? () => setState(() {
+          ? () {
               if (on) {
                 sel.removeAll(ids);
               } else {
                 sel.addAll(ids);
               }
-            })
+              changed();
+            }
           : null,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 7),
