@@ -335,7 +335,8 @@ Future<void> openYoutubeClip(
 
 /// Maç özetini (kendi kanalımızdaki tam video) uygulama içinde, YouTube
 /// düğmeleri ve öneri şeridi olmadan kendi oynatma çubuğumuzla oynatır;
-/// açılıştaki YouTube başlığı kapakla örtülür. Sağ üstte "YouTube'da Aç".
+/// açılıştaki YouTube başlığı kapakla örtülür. Telefonda doğrudan yatay tam
+/// ekranda başlar; üst barda kırmızı YouTube düğmesi YouTube'da açar.
 Future<void> openYoutubeSummary(
   BuildContext context, {
   required String url,
@@ -359,6 +360,7 @@ Future<void> openYoutubeSummary(
         endSec: durationSec.floor(),
         title: title,
         youtubeUrl: url,
+        fullscreen: true,
       ),
     ),
   );
@@ -371,6 +373,7 @@ class _YoutubeClipPage extends StatefulWidget {
     required this.endSec,
     required this.title,
     this.youtubeUrl,
+    this.fullscreen = false,
   });
 
   final String videoId;
@@ -378,8 +381,11 @@ class _YoutubeClipPage extends StatefulWidget {
   final int endSec;
   final String title;
 
-  /// Verilirse üst barda "YouTube'da Aç" düğmesi (maç özeti).
+  /// Verilirse üst barda kırmızı YouTube düğmesi (maç özeti).
   final String? youtubeUrl;
+
+  /// Telefonda doğrudan yatay tam ekranda başlar (maç özeti).
+  final bool fullscreen;
 
   @override
   State<_YoutubeClipPage> createState() => _YoutubeClipPageState();
@@ -438,6 +444,12 @@ class _YoutubeClipPageState extends State<_YoutubeClipPage> {
     });
     // Oynatma hiç başlamazsa (otomatik oynatma engeli) kapak takılı kalmasın.
     Timer(const Duration(seconds: 8), _removeCover);
+    // Çerçevenin tam ekran dinleyicisi kurulduktan sonra.
+    if (widget.fullscreen && !kIsWeb) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _controller.enterFullScreen();
+      });
+    }
   }
 
   void _removeCover() {
@@ -458,12 +470,17 @@ class _YoutubeClipPageState extends State<_YoutubeClipPage> {
     super.dispose();
   }
 
+  // Tekrar izlemede YouTube başlığı yine çıkar: açılıştaki gibi [_from]'dan
+  // başlar ve kapak oynatma başladıktan [_coverFor] sonra kalkar.
   Future<void> _replay() async {
-    setState(() => _ended = false);
-    await _controller.seekTo(
-      seconds: widget.startSec.toDouble(),
-      allowSeekAhead: true,
-    );
+    _uncover?.cancel();
+    _uncover = null;
+    setState(() {
+      _ended = false;
+      _covered = true;
+    });
+    Timer(const Duration(seconds: 8), _removeCover);
+    await _controller.seekTo(seconds: _from.toDouble(), allowSeekAhead: true);
     await _controller.playVideo();
   }
 
@@ -488,15 +505,6 @@ class _YoutubeClipPageState extends State<_YoutubeClipPage> {
         onReplay: _replay,
       ),
       actions: [
-        if (widget.youtubeUrl != null)
-          IconButton(
-            tooltip: "YouTube'da Aç",
-            onPressed: () {
-              _controller.pauseVideo();
-              openYoutubeExternally(context, widget.youtubeUrl!);
-            },
-            icon: const Icon(Icons.open_in_new_rounded),
-          ),
         IconButton(
           tooltip: 'Tekrar izle',
           onPressed: _replay,
