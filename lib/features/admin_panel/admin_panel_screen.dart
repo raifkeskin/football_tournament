@@ -1578,11 +1578,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                       padding: const EdgeInsets.fromLTRB(14, 10, 14, 32),
                       children: [
                         if (MatchDeskScreen.fits(context)) _deskStrip(),
-                        // Kararı bekleyen yarıda kalan maçlar diğer
-                        // sekmelerde en üstte; ⚠ sekmesinde uyarıların
-                        // başında (karar verilene kadar).
-                        if (!onAlerts)
-                          for (final m in _abandoned) _abandonCard(m),
+                        // Kararı bekleyen yarıda kalan maçlar yalnız ⚠
+                        // sekmesinde, uyarıların başında.
                         _tabs(
                           pre.length,
                           live.length,
