@@ -2131,7 +2131,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (d.hasHeadline) _headline(d) else _board(d),
-        // Maçın onaylı özeti: tek satır şerit, dokununca popup.
+        // Maçın onaylı özeti: tek satır şerit, dokununca tam sayfa oynatıcı.
         if (d.id.isNotEmpty)
           MatchSummaryPill(key: ValueKey('ozet_${d.id}'), matchId: d.id),
         if ((d.events.isNotEmpty && d.clips.isEmpty) || d.cards.isNotEmpty) ...[

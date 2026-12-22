@@ -1,26 +1,23 @@
 import 'package:flutter/material.dart';
 
-import '../../../core/widgets/video_popup.dart';
+import '../../../core/widgets/summary_play_dot.dart';
+import '../../../core/widgets/youtube_player_page.dart' show openYoutubeInApp;
 import '../../auth/signup_gate.dart';
 import '../services/match_summary_service.dart';
 
-/// Maç özetini popup'ta açar (misafir önce kayıt penceresini görür).
+/// Maç özetini uygulama içi tam sayfa oynatıcıda açar (misafir önce kayıt penceresini görür).
 Future<void> openMatchSummary(
   BuildContext context,
   MatchSummary summary,
 ) async {
   if (await signupGate(context, kind: GateKind.video)) return;
   if (!context.mounted) return;
-  await showVideoPopup(
-    context,
-    url: summary.url,
-    title: 'Maç Özeti · ${summary.durationText}',
-    summary: true,
-  );
+  // Tam sayfa oynatıcı (kullanıcı tercihi): YouTube'a yönlendirmez.
+  await openYoutubeInApp(context, summary.url);
 }
 
 /// Maç detayında skor bandının altında dar "MAÇ ÖZETİ" bandı (yalnız onaylı
-/// ve yayına alınmış özet varsa; yoksa yer kaplamaz).
+/// ve yayına alınmış özet varsa; yoksa yer kaplamaz). Dokununca tam sayfa.
 class MatchSummaryBand extends StatefulWidget {
   const MatchSummaryBand({super.key, required this.matchId});
 
