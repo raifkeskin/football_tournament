@@ -333,18 +333,53 @@ Future<void> openYoutubeClip(
   );
 }
 
+/// Maç özetini (kendi kanalımızdaki tam video) uygulama içinde, YouTube
+/// düğmeleri ve öneri şeridi olmadan kendi oynatma çubuğumuzla oynatır;
+/// açılıştaki YouTube başlığı kapakla örtülür. Sağ üstte "YouTube'da Aç".
+Future<void> openYoutubeSummary(
+  BuildContext context, {
+  required String url,
+  required double durationSec,
+  String title = 'Maç Özeti',
+}) async {
+  final id = youtubeVideoId(url);
+  if (id == null || durationSec <= 1) return openYoutubeInApp(context, url);
+  if (await youtubeOpensExternally(url)) {
+    if (context.mounted) await openYoutubeExternally(context, url);
+    return;
+  }
+  if (!context.mounted) return;
+  await Navigator.of(context, rootNavigator: true).push(
+    MaterialPageRoute<void>(
+      settings: const RouteSettings(name: 'YoutubeSummaryPage'),
+      fullscreenDialog: true,
+      builder: (_) => _YoutubeClipPage(
+        videoId: id,
+        startSec: 0,
+        endSec: durationSec.floor(),
+        title: title,
+        youtubeUrl: url,
+      ),
+    ),
+  );
+}
+
 class _YoutubeClipPage extends StatefulWidget {
   const _YoutubeClipPage({
     required this.videoId,
     required this.startSec,
     required this.endSec,
     required this.title,
+    this.youtubeUrl,
   });
 
   final String videoId;
   final int startSec;
   final int endSec;
   final String title;
+
+  /// Verilirse üst barda "YouTube'da Aç" düğmesi (maç özeti).
+  final String? youtubeUrl;
 
   @override
   State<_YoutubeClipPage> createState() => _YoutubeClipPageState();
@@ -444,6 +479,7 @@ class _YoutubeClipPageState extends State<_YoutubeClipPage> {
     return YoutubePlayerFrame(
       controller: _controller,
       title: widget.title,
+      youtubeUrl: widget.youtubeUrl,
       controls: _ClipControls(
         controller: _controller,
         startSec: widget.startSec,
@@ -452,6 +488,15 @@ class _YoutubeClipPageState extends State<_YoutubeClipPage> {
         onReplay: _replay,
       ),
       actions: [
+        if (widget.youtubeUrl != null)
+          IconButton(
+            tooltip: "YouTube'da Aç",
+            onPressed: () {
+              _controller.pauseVideo();
+              openYoutubeExternally(context, widget.youtubeUrl!);
+            },
+            icon: const Icon(Icons.open_in_new_rounded),
+          ),
         IconButton(
           tooltip: 'Tekrar izle',
           onPressed: _replay,
