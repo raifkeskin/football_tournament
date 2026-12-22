@@ -69,6 +69,7 @@ class AppSettings {
   static const _kRegulations = 'regulations_enabled';
   static const _kLineupCutouts = 'lineup_cutouts_enabled';
   static const _kLineupInRoster = 'lineup_in_roster_enabled';
+  static const _kLineupPostersV2 = 'lineup_posters_v2_enabled';
   static const _kPhotoStandard = 'photo_standard_enabled';
   static const _kRosterIdScan = 'roster_id_scan_enabled';
   static const _kGoalClipMp4 = 'goal_clip_mp4_enabled';
@@ -348,6 +349,10 @@ class AppSettings {
   /// Maç detayında diziliş Kadro sekmesinin üstünde (Diziliş sekmesi yok)
   /// herkese açık mı (admin her zaman görür).
   static final lineupInRosterEnabled = ValueNotifier<bool>(false);
+
+  /// Tek takım Paylaş penceresinde yeni kadro afişleri (Kadro + Saha,
+  /// Büyük Liste) herkese açık mı (admin her zaman görür).
+  static final lineupPostersV2Enabled = ValueNotifier<bool>(false);
 
   /// Profil fotoğrafı standardı (kadraj kılavuzu + yüz kontrolü uyarısı)
   /// herkese açık mı (admin her zaman görür).
@@ -689,6 +694,8 @@ class AppSettings {
           lineupCutoutsEnabled.value = r['value'] == true;
         } else if (r['key'] == _kLineupInRoster) {
           lineupInRosterEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kLineupPostersV2) {
+          lineupPostersV2Enabled.value = r['value'] == true;
         } else if (r['key'] == _kPhotoStandard) {
           photoStandardEnabled.value = r['value'] == true;
         } else if (r['key'] == _kRosterIdScan) {

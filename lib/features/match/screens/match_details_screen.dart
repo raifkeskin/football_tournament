@@ -9403,7 +9403,9 @@ enum LineupPosterDesign {
   duoList('İki Takım · Liste', 'İki takımın ilk 11\'i karşılıklı'),
   duoPitch('İki Takım · Saha', 'İki takım aynı sahada'),
   list('Esame', 'Takımın ilk 11\'i ve yedekleri'),
-  pitch('Diziliş', 'Takımın ilk 11\'i sahada');
+  pitch('Diziliş', 'Takımın ilk 11\'i sahada'),
+  split('Kadro + Saha', 'Solda ilk 11, sağda saha'),
+  bigList('Büyük Liste', 'Büyük satırlı ilk 11');
 
   const LineupPosterDesign(this.label, this.hint);
 
@@ -9411,6 +9413,10 @@ enum LineupPosterDesign {
   final String hint;
 
   bool get duo => this == duoList || this == duoPitch;
+
+  /// Yeni tek takım tasarımları: yalnız tek takım penceresinde, sunucu
+  /// anahtarıyla (lineup_posters_v2_enabled; admin her zaman).
+  bool get v2 => this == split || this == bigList;
 }
 
 Future<void> shareLineupPoster(
@@ -9425,15 +9431,32 @@ Future<void> shareLineupPoster(
 }) async {
   // Tek takımın görünümünden (takım sekmesi): yalnız o takımın Diziliş ve
   // Esame afişleri; iki takımlı ve turnuva tasarımları VS görünümünde.
+  bool v2Visible() {
+    try {
+      if (AppSession.of(context).value.isAdmin) return true;
+    } catch (_) {}
+    return AppSettings.lineupPostersV2Enabled.value;
+  }
+
   final single = singleTeam
-      ? [LineupPosterDesign.pitch.name, LineupPosterDesign.list.name]
+      ? [
+          LineupPosterDesign.pitch.name,
+          LineupPosterDesign.list.name,
+          if (v2Visible()) ...[
+            LineupPosterDesign.split.name,
+            LineupPosterDesign.bigList.name,
+          ],
+        ]
       : null;
   // Diziliş sekmesinden saha, Esame'den liste tasarımları; turnuvanın
   // kategori seçimi (açık tasarımlar, varsayılan) uygulanır.
   final all = switch (kind) {
     'Diziliş' => const [LineupPosterDesign.duoPitch, LineupPosterDesign.pitch],
     'Esame' => const [LineupPosterDesign.duoList, LineupPosterDesign.list],
-    _ => LineupPosterDesign.values,
+    _ => [
+      for (final d in LineupPosterDesign.values)
+        if (!d.v2) d,
+    ],
   };
   // Turnuva tasarımı (seçiliyse) iki takımlı afiş olarak listede.
   final opts = single == null || bothTeams
@@ -9548,6 +9571,7 @@ Future<void> shareLineupPoster(
     fileName: switch (design) {
       LineupPosterDesign.list => 'esame_$slug',
       LineupPosterDesign.pitch => 'dizilis_$slug',
+      LineupPosterDesign.split || LineupPosterDesign.bigList => 'kadro_$slug',
       _ => 'kadrolar_$slug',
     },
     formats: pair == null
@@ -9570,6 +9594,8 @@ Future<void> shareLineupPoster(
       ),
       LineupPosterDesign.list => LineupListPoster(data: data),
       LineupPosterDesign.pitch => LineupPitchPoster(data: data),
+      LineupPosterDesign.split => LineupSplitPoster(data: data),
+      LineupPosterDesign.bigList => LineupBigListPoster(data: data),
       LineupPosterDesign.duoList => DuoMirrorPoster(data: pair!),
       LineupPosterDesign.duoPitch => DuoPitchPoster(data: pair!),
     },

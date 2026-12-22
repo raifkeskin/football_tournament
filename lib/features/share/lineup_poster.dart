@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import '../../core/services/poster_consent.dart';
@@ -13,6 +14,8 @@ import '../tournament/utils/pitch_layout.dart';
 import 'poster_share.dart';
 import 'squad_poster.dart';
 import 'poster_background.dart';
+
+part 'lineup_poster_v2.dart';
 
 /// Maç kadrosu afişlerinin ortak verisi (paylaşan takım + rakip + maç).
 class LineupPosterData {
