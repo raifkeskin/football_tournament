@@ -49,14 +49,15 @@ const _rules = <String, _Rule>{
   'AdminTeamFixtureBuildScreen': _admin,
   'ProLeaguesAdminScreen': _admin,
   'ViewAsScreen': _admin,
+  // Yalnız admin (2026-12-23: kurucu / bölge sorumlusu görmez).
+  'AdminSponsorsScreen': _admin,
+  'AdminMediaCreditsScreen': _admin,
+  'AdminRefereesScreen': _admin,
+  'AdminPosterBackgroundScreen': _admin,
+  'AdminManageLeaguesScreen': _admin,
   // Admin + kurucu başkan.
-  'AdminSponsorsScreen': _adminOrOwner,
-  'AdminMediaCreditsScreen': _adminOrOwner,
-  'AdminRefereesScreen': _adminOrOwner,
-  'AdminPosterBackgroundScreen': _adminOrOwner,
   'DrawLauncherScreen': _adminOrOwner,
   // Yönetim Paneli sahipleri (admin, kurucu, bölge sorumlusu).
-  'AdminManageLeaguesScreen': _panel,
   'AdminManageTeamsScreen': _panel,
   'FootballerLicenseScreen': _panel,
   'AdminManageNewsScreen': _panel,

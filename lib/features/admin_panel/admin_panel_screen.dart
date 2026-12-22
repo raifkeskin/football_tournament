@@ -54,6 +54,7 @@ import '../../core/utils/string_utils.dart';
 import '../match/utils/postpone_reason.dart';
 import '../../core/widgets/match_photo_uploads.dart';
 import '../../core/widgets/style_kit.dart';
+import '../../core/widgets/team_crest.dart';
 
 /// Menüdeki Yönetim Paneli: admin, kurucu başkan, bölge sorumlusu.
 /// Ayar kapalıyken (admin_panel_enabled) yalnız admin görür.
@@ -190,6 +191,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
   /// ve takım adları.
   List<MatchModel> _abandoned = const [];
   Map<String, String> _abNames = const {};
+  Map<String, String> _abLogos = const {};
 
   /// Kimlik ibrazı onayı bekleyen kayıt sayısı (yetki alanına göre).
   int _ibrazPending = 0;
@@ -552,8 +554,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       final rows = await _sb
           .from('matches')
           .select(
-            '*, home:teams!matches_home_team_id_fkey(name), '
-            'away:teams!matches_away_team_id_fkey(name), '
+            '*, home:teams!matches_home_team_id_fkey(name, logo_url), '
+            'away:teams!matches_away_team_id_fkey(name, logo_url), '
             'grp:groups(region_id)',
           )
           .eq('league_id', s.leagueId)
@@ -563,6 +565,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
           .order('match_date');
       final list = <MatchModel>[];
       final names = <String, String>{};
+      final logos = <String, String>{};
       for (final r in rows) {
         final region = (r['grp'] as Map?)?['region_id']?.toString();
         if (_regionId != null && region != _regionId) continue;
@@ -570,11 +573,16 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
         list.add(m);
         names[m.homeTeamId] = ((r['home'] as Map?)?['name'] ?? '').toString();
         names[m.awayTeamId] = ((r['away'] as Map?)?['name'] ?? '').toString();
+        logos[m.homeTeamId] = ((r['home'] as Map?)?['logo_url'] ?? '')
+            .toString();
+        logos[m.awayTeamId] = ((r['away'] as Map?)?['logo_url'] ?? '')
+            .toString();
       }
       if (mounted) {
         setState(() {
           _abandoned = list;
           _abNames = names;
+          _abLogos = logos;
         });
       }
     } catch (_) {
@@ -587,8 +595,10 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     final home = (_abNames[m.homeTeamId] ?? '').trim();
     final away = (_abNames[m.awayTeamId] ?? '').trim();
     final why = (m.abandonReason ?? '').trim();
-    Widget team(String name, int score) => Row(
+    Widget team(String id, String name, int score) => Row(
       children: [
+        TeamCrest(name: name, logoUrl: _abLogos[id] ?? '', size: 26),
+        const SizedBox(width: 10),
         Expanded(
           child: Text(
             name.isEmpty ? '—' : name,
@@ -653,9 +663,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
               ],
             ),
             const SizedBox(height: 10),
-            team(home, m.homeScore),
-            const SizedBox(height: 4),
-            team(away, m.awayScore),
+            team(m.homeTeamId, home, m.homeScore),
+            const SizedBox(height: 6),
+            team(m.awayTeamId, away, m.awayScore),
             if (why.isNotEmpty) ...[
               const SizedBox(height: 8),
               Text(
@@ -1174,9 +1184,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     if (saved != null) {
       _loadEnler(force: true);
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(saved)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(saved)));
       }
     }
   }
@@ -1245,9 +1254,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       if (mounted) _loadMatches();
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Haber açılamadı.')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Haber açılamadı.')));
       }
     }
   }
@@ -1491,6 +1499,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
 
   int get _alertTotal =>
       _alerts.values.fold(0, (a, b) => a + b) +
+      _abandoned.length +
       (_scope == null
           ? 0
           : _penPending +
@@ -1569,9 +1578,11 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                       padding: const EdgeInsets.fromLTRB(14, 10, 14, 32),
                       children: [
                         if (MatchDeskScreen.fits(context)) _deskStrip(),
-                        // Kararı bekleyen yarıda kalan maçlar her sekmede
-                        // en üstte (karar verilene kadar).
-                        for (final m in _abandoned) _abandonCard(m),
+                        // Kararı bekleyen yarıda kalan maçlar diğer
+                        // sekmelerde en üstte; ⚠ sekmesinde uyarıların
+                        // başında (karar verilene kadar).
+                        if (!onAlerts)
+                          for (final m in _abandoned) _abandonCard(m),
                         _tabs(
                           pre.length,
                           live.length,
@@ -1590,6 +1601,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
+                              for (final m in _abandoned) _abandonCard(m),
                               _approvalsCard(),
                               if (_scope != null) ...[
                                 OverdueResultsBanner(
@@ -2460,8 +2472,14 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       _showPolls ? 'Enler · Anket' : 'Enler',
     ];
     // Uyarı sekmesi (yanıp sönen ünlem) yalnız bekleyen kayıt varken, en
-    // solda.
-    final order = [if (alerts > 0) 5, 0, 1, 2, 3, if (_showEnler) 4];
+    // solda. Sayısı 0 olan sekme gösterilmez; kalanlar genişler.
+    final order = [
+      if (alerts > 0) 5,
+      for (final i in const [0, 1, 2, 3])
+        if (counts[i] > 0) i,
+      if (_showEnler && (enler > 0 || _showPolls)) 4,
+    ];
+    if (order.isEmpty) return const SizedBox.shrink();
     final compact = order.length > 3;
     Widget tab(int i) {
       final selected = _tab == i;

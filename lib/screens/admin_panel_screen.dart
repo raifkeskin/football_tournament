@@ -47,20 +47,23 @@ class AdminPanelWidget extends StatelessWidget {
     // Mevcut buton verilerini modern yapıya uygun şekilde listeliyoruz
     // admin_panel_screen.dart içindeki menü listeni buna göre güncelle:
     final List<_AdminMenuData> menuItems = [
-      _AdminMenuData(
-        baslik: 'Turnuva Yönetimi',
-        renkler: const [Color(0xFFFCD34D), Color(0xFFD97706)],
-        ikon: Icons.emoji_events_rounded,
-        onPressed: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              settings: const RouteSettings(name: 'AdminManageLeaguesScreen'),
-              builder: (_) => const AdminManageLeaguesScreen(),
-            ),
-          );
-        },
-      ),
+      // Turnuva, sponsor, medya künyesi, hakem ve afiş yönetimi yalnız
+      // admin (kurucu / bölge sorumlusu görmez).
+      if (isAdmin)
+        _AdminMenuData(
+          baslik: 'Turnuva Yönetimi',
+          renkler: const [Color(0xFFFCD34D), Color(0xFFD97706)],
+          ikon: Icons.emoji_events_rounded,
+          onPressed: () {
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                settings: const RouteSettings(name: 'AdminManageLeaguesScreen'),
+                builder: (_) => const AdminManageLeaguesScreen(),
+              ),
+            );
+          },
+        ),
       _AdminMenuData(
         baslik: 'Takım Yönetimi',
         renkler: const [Color(0xFF2DD4BF), Color(0xFF0D9488)],
@@ -136,7 +139,6 @@ class AdminPanelWidget extends StatelessWidget {
           );
         },
       ),
-      // Sponsorlar: yalnızca admin ve kurucu başkan (bölge sorumlusu değil).
       // Not 43: kurucu başkan canlı kurayı buradan başlatır (Fikstür
       // Planlama yalnız admin).
       if (!isAdmin && session.isLeagueOwner)
@@ -146,7 +148,7 @@ class AdminPanelWidget extends StatelessWidget {
           ikon: Icons.casino_rounded,
           onPressed: () => DrawLauncherScreen.open(context),
         ),
-      if (isAdmin || session.isLeagueOwner)
+      if (isAdmin)
         _AdminMenuData(
           baslik: 'Sponsor Yönetimi',
           renkler: const [Color(0xFFFDE68A), Color(0xFFCA8A04)],
@@ -161,8 +163,8 @@ class AdminPanelWidget extends StatelessWidget {
             );
           },
         ),
-      // Medya künyesi (fotoğrafçı / yayıncı): admin ve kurucu başkan.
-      if (isAdmin || session.isLeagueOwner)
+      // Medya künyesi (fotoğrafçı / yayıncı): yalnız admin.
+      if (isAdmin)
         _AdminMenuData(
           baslik: 'Medya Künyesi',
           renkler: const [Color(0xFF7DD3FC), Color(0xFF0284C7)],
@@ -177,9 +179,8 @@ class AdminPanelWidget extends StatelessWidget {
             );
           },
         ),
-      // Hakemler: admin ve kurucu başkan.
-      if ((isAdmin || session.isLeagueOwner) &&
-          RefereeService.enabledFor(session))
+      // Hakemler: yalnız admin.
+      if (isAdmin && RefereeService.enabledFor(session))
         _AdminMenuData(
           baslik: 'Hakemler',
           renkler: const [Color(0xFFFDE047), Color(0xFFCA8A04)],
@@ -194,8 +195,8 @@ class AdminPanelWidget extends StatelessWidget {
             );
           },
         ),
-      // Afiş Yönetimi: admin ve kurucu başkan (kendi turnuvası).
-      if (isAdmin || session.isLeagueOwner)
+      // Afiş Yönetimi: yalnız admin.
+      if (isAdmin)
         _AdminMenuData(
           baslik: 'Afiş Yönetimi',
           renkler: const [Color(0xFFC4B5FD), Color(0xFF7C3AED)],
