@@ -1530,10 +1530,17 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     ];
     // Maçı olmayan sekme seçilemez; seçili sekme boşsa sırayla Canlı,
     // Maç öncesi, Maç sonu, Sıradaki, Enler'den dolu olana geçilir.
-    // Canlı maç varken (sekme elle seçilmediyse) panel Canlı ile açılır.
-    if (!_tabPicked && counts[1] > 0) _tab = 1;
+    // Sekme elle seçilmediyse panel ⚠ doluysa ⚠ ile, değilse canlı maç
+    // varken Canlı ile açılır.
+    if (!_tabPicked) {
+      if (counts[5] > 0) {
+        _tab = 5;
+      } else if (counts[1] > 0) {
+        _tab = 1;
+      }
+    }
     if (counts[_tab] == 0) {
-      for (final i in const [1, 0, 2, 3, 4, 5]) {
+      for (final i in const [5, 1, 0, 2, 3, 4]) {
         if (counts[i] > 0) {
           _tab = i;
           break;
