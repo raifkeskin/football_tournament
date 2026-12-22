@@ -1182,13 +1182,14 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
     final article = base == null ? null : _current(n);
     // Hafta sonuçları: afiş yeterli; maç maç gol yazan uzun metin gösterilmez
     // (editör metni yazdıysa o görünür). Paylaşım metni değişmez.
-    final shown =
+    // Editör metni yoksa hafta sonuçlarında küpür hiç gösterilmez; yalnız
+    // afiş.
+    final posterOnly =
         article != null &&
-            n.isWeekResults &&
-            (n.article ?? '').trim().isEmpty &&
-            _article == null
-        ? article.withBody('').withDeck('')
-        : article;
+        n.isWeekResults &&
+        (n.article ?? '').trim().isEmpty &&
+        _article == null;
+    final shown = article;
     final canEdit =
         base != null &&
         n.autoKind != null &&
@@ -1222,8 +1223,10 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (posterOnly)
+                          const SizedBox(height: 34)
                         // Keskin tasarımlı turnuvada küpür yerine manşet bloğu.
-                        if (KeskinBox.on)
+                        else if (KeskinBox.on)
                           _KeskinArticle(
                             item: n,
                             article: shown!,
@@ -1918,11 +1921,8 @@ class _Clipping extends StatelessWidget {
     final date = t == null
         ? ''
         : '${t.day.toString().padLeft(2, '0')}.${t.month.toString().padLeft(2, '0')}.${t.year}';
-    final byline = [
-      'Lig Masası',
-      if (item.leagueName.isNotEmpty) item.leagueName,
-      if (date.isNotEmpty) date,
-    ].join(' · ');
+    // Alt satır: Lig Masası arması · adı · tarih (turnuva adı yazılmaz).
+    final byline = ['Lig Masası', if (date.isNotEmpty) date].join(' · ');
     final body = TextStyle(
       fontFamily: 'OldStandard',
       color: _ink,
@@ -2032,13 +2032,19 @@ class _Clipping extends StatelessWidget {
             const SizedBox(height: 4),
             Container(height: 1, color: _ink.withValues(alpha: 0.35)),
             const SizedBox(height: 5),
-            Text(
-              byline,
-              style: const TextStyle(
-                fontFamily: 'OldStandard',
-                color: _ink2,
-                fontSize: 11.5,
-              ),
+            Row(
+              children: [
+                Image.asset(AppLogo.asset, width: 15, height: 15),
+                const SizedBox(width: 6),
+                Text(
+                  byline,
+                  style: const TextStyle(
+                    fontFamily: 'OldStandard',
+                    color: _ink2,
+                    fontSize: 11.5,
+                  ),
+                ),
+              ],
             ),
           ],
         ),

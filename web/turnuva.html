@@ -177,7 +177,10 @@ a:hover .sn{color:var(--tx)}
 .kupur .dk{margin-top:12px;font-style:italic;color:#5A5246;font-size:19px;line-height:1.4}
 .kupur hr{border:0;border-top:1px solid rgba(29,26,22,.45);margin:16px 0}
 .kupur p{margin:0 0 12px;font-size:19px;line-height:1.62}
-.kupur .by{border-top:1px solid rgba(29,26,22,.35);margin-top:8px;padding-top:8px;font-size:14px;color:#5A5246}
+.kupur .by{display:flex;align-items:center;gap:7px;border-top:1px solid rgba(29,26,22,.35);margin-top:8px;padding-top:8px;font-size:14px;color:#5A5246}
+.kupur .by img{width:18px;height:18px;object-fit:contain}
+.nwbox .pics{display:flex;flex-direction:column;gap:12px}
+.nwbox .pics img{width:100%;border-radius:14px;display:block}
 .kupur .wr{display:grid;gap:8px}
 .kupur .wr div{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:14px;padding:10px 0;border-bottom:1px dashed rgba(29,26,22,.3)}
 .kupur .wr span{display:flex;align-items:center;gap:10px;font-weight:700;font-size:18px;min-width:0}
@@ -1596,7 +1599,9 @@ a:hover .sn{color:var(--tx)}
           '<div class="clipw"><i class="tape l"></i><i class="tape r"></i><article class="kupur" style="clip-path:' + torn(id) + '">' +
             '<div class="kc">' + esc(kc) + '</div><h2>' + esc(head) + '</h2>' + (dk ? '<div class="dk">' + esc(dk) + '</div>' : '') +
             (body ? '<hr>' + body : '') +
-            '<div class="by">Lig Masası · ' + esc(D.league.name || '') + ' · ' + esc(atDate(n.created_at)) + '</div></article></div>';
+            '<div class="by"><img src="/logo-lm.png" alt="">Lig Masası · ' + esc(atDate(n.created_at)) + '</div></article></div>';
+        // Hafta sonuçları (editör metni yok, afiş kayıtlı): yalnız afiş sayfaları.
+        if (isWeek && !n.article && imgs.length) box.innerHTML = '<div class="pics">' + imgs.map(function (u) { return '<img src="' + esc(u) + '" alt="">'; }).join('') + '</div>';
       })
       .catch(function () { box.innerHTML = '<div class="ld">Haber açılamadı.</div>'; });
   }
