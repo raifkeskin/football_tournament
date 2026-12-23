@@ -548,8 +548,9 @@ class _PlayoffViewState extends State<PlayoffView> {
     );
   }
 
-  static const _boxH = 82.0;
-  static const _slotH = 96.0;
+  // Takım adı sığmazsa iki satıra iner: satır 36, kutu 98.
+  static const _boxH = 98.0;
+  static const _slotH = 112.0;
   static const _gapX = 24.0;
   static const _headH = 22.0;
 
@@ -715,7 +716,7 @@ class _PlayoffViewState extends State<PlayoffView> {
       }
       final dim = side.bye || (team == null && !placeholder) || lose;
       return SizedBox(
-        height: 28,
+        height: 36,
         child: Row(
           children: [
             Container(
@@ -747,11 +748,12 @@ class _PlayoffViewState extends State<PlayoffView> {
                 children: [
                   Text(
                     title,
-                    maxLines: 1,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: dim ? _muted : Colors.white,
                       fontSize: 12.5,
+                      height: 1.1,
                       fontWeight: win
                           ? FontWeight.w900
                           : (dim ? FontWeight.w600 : FontWeight.w700),
