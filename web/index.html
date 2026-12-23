@@ -1,4 +1,14 @@
 <!DOCTYPE html><html><head>
+  <script>
+    // Uygulamanın web görünümü kapalı (2026-12-23): yonetim.ligmasasi.com'da
+    // yalnız Maç Masası (/masa) açılır; diğer adresler tanıtım sitesine,
+    // /t/ adresleri turnuva sitesine gider. Yerelde (localhost) çalışır.
+    (function () {
+      var h = location.hostname, p = location.pathname;
+      if (h === 'localhost' || h === '127.0.0.1' || /^\/masa(\/|$)/.test(p)) return;
+      location.replace('https://ligmasasi.com' + (/^\/t\//.test(p) ? p + location.search : '/'));
+    })();
+  </script>
   <!--
     If you are serving your web app in a path other than the root, change the
     href value below to reflect the base path you are serving from.
