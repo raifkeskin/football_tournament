@@ -1673,7 +1673,11 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                           final url = _streamUrl;
                           if (url == null) return;
                           // Yayın tam sayfa oynatıcıda (kullanıcı tercihi).
-                          openYoutubeInApp(context, url);
+                          openYoutubeInApp(
+                            context,
+                            url,
+                            fullscreen: true,
+                          );
                         },
                       )
                     : showKickoff

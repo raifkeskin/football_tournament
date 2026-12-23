@@ -350,7 +350,7 @@ class StandingsRuleLine extends StatelessWidget {
           TextSpan(
             children: [
               const TextSpan(
-                text: 'Eşitlikte: ',
+                text: 'Puan Eşitliğinde : ',
                 style: TextStyle(fontWeight: FontWeight.w700),
               ),
               TextSpan(

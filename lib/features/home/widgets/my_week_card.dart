@@ -2114,6 +2114,9 @@ class _MyWeekCardState extends State<MyWeekCard> {
               ],
             ),
           ],
+          // Maçın onaylı özeti (çoklu turnuvada da): dokununca oynatıcı.
+          if (d.id.isNotEmpty)
+            MatchSummaryPill(key: ValueKey('ozet_${d.id}'), matchId: d.id),
           if (d.banLeft > 0) ...[const SizedBox(height: 8), _banBand(d)],
           if (selected && _tagWeek) _posterTag(),
         ],

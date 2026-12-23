@@ -16,7 +16,9 @@ import '../../team/models/team.dart';
 import '../../team/utils/standings.dart';
 import '../models/league_format.dart';
 import '../../../core/utils/string_utils.dart';
+
 import 'package:football_tournament/core/utils/db_error_text.dart';
+
 import '../../../core/services/app_style.dart';
 import '../../../core/widgets/style_kit.dart';
 
@@ -440,7 +442,7 @@ class _PlayoffViewState extends State<PlayoffView> {
           border: Border.all(color: on ? color : _line, width: 1.5),
         ),
         child: Text(
-          '${c.name} · ${c.from}–${c.to}',
+          c.name,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
@@ -700,14 +702,13 @@ class _PlayoffViewState extends State<PlayoffView> {
       final win = tie.winner != null && side.teamId == tie.winner;
       final showScore = m != null && (finished || live);
       final String title;
-      String? sub;
       if (side.bye) {
         title = 'Bay';
-      } else if (placeholder && side.rank != null) {
-        // Eşleşme oluşmadı: sıra yer tutucu, altında şu anki takım.
+      } else if (placeholder && side.rank != null && team == null) {
+        // Eşleşme oluşmadı, o sırada henüz takım yok: sıra yer tutucu.
         title = side.hint ?? '${side.rank}. sıra';
-        sub = team == null ? null : 'şu an ${shortTeamName(team.name)}';
       } else if (team != null) {
+        // Bugün bitse: sıra numarası solda; doğrudan şu anki takım.
         title = shortTeamName(team.name);
       } else {
         title = side.hint ?? '—';
@@ -735,7 +736,7 @@ class _PlayoffViewState extends State<PlayoffView> {
               ),
             ),
             const SizedBox(width: 5),
-            if (team != null && !(placeholder && side.rank != null)) ...[
+            if (team != null) ...[
               TeamCrest(name: team.name, logoUrl: team.logoUrl, size: 16),
               const SizedBox(width: 5),
             ],
@@ -756,18 +757,6 @@ class _PlayoffViewState extends State<PlayoffView> {
                           : (dim ? FontWeight.w600 : FontWeight.w700),
                     ),
                   ),
-                  if (sub != null)
-                    Text(
-                      sub,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: _muted,
-                        fontSize: 9.5,
-                        height: 1.1,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
                 ],
               ),
             ),
@@ -844,10 +833,12 @@ class _PlayoffViewState extends State<PlayoffView> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 'MatchDetailsScreen'),
-        builder: (_) => StyleScope(child: MatchDetailsScreen(
-          match: MatchModel.fromMap(m, m['id'].toString()),
-          isAdmin: AppSession.of(context).value.isAdmin,
-        )),
+        builder: (_) => StyleScope(
+          child: MatchDetailsScreen(
+            match: MatchModel.fromMap(m, m['id'].toString()),
+            isAdmin: AppSession.of(context).value.isAdmin,
+          ),
+        ),
       ),
     );
   }
@@ -894,9 +885,7 @@ class _PlayoffViewState extends State<PlayoffView> {
           style: ElevatedButton.styleFrom(
             backgroundColor: remaining > 0 ? AppStyle.c(0xFF334155) : _green,
             foregroundColor: Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: AppStyle.r(10),
-            ),
+            shape: RoundedRectangleBorder(borderRadius: AppStyle.r(10)),
           ),
         ),
       );
@@ -1014,7 +1003,9 @@ class _PlayoffViewState extends State<PlayoffView> {
     } on PostgrestException catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(e.message)));
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
+      messenger.showSnackBar(
+        SnackBar(content: Text('Hata: ${dbErrorText(e)}')),
+      );
     } finally {
       if (mounted) setState(() => _busy = false);
     }
