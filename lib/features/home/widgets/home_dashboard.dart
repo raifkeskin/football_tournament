@@ -50,6 +50,7 @@ import 'home_order_screen.dart';
 import '../../follows/follow_teams_sheet.dart';
 import '../../../core/services/follows.dart';
 import '../../tournament_records/tournament_records.dart';
+import '../../match/widgets/week_summaries_card.dart';
 import '../../week_goals/week_goals_strip.dart';
 import '../../../core/services/menu_v2.dart';
 import 'attendance_home_card.dart';
@@ -1555,6 +1556,10 @@ class _HomeDashboardState extends State<HomeDashboard> {
           nextActions: (id, homeId, awayId) =>
               _nextActions(session, data, id, homeId, awayId),
         ),
+      'mac_ozetleri': WeekSummariesCard(
+        leagueId: widget.league.id,
+        groupIds: data == null ? null : _regionGroups(data),
+      ),
       'gol_videolari': WeekGoalsStrip(
         leagueId: widget.league.id,
         groupIds: data == null ? null : _regionGroups(data),
@@ -1565,7 +1570,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
         regionId: data == null ? null : _selectedRegion(data),
       ),
     };
-    const outerKeys = {'sana_ozel', 'gol_videolari', 'enler'};
+    const outerKeys = {'sana_ozel', 'mac_ozetleri', 'gol_videolari', 'enler'};
     final out = <Widget>[];
     var placed = false;
     for (final k in HomeOrder.effective) {
