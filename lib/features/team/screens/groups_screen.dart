@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../../match/models/match.dart';
 import '../models/team.dart';
 import '../../../core/services/service_locator.dart';
@@ -438,7 +439,6 @@ class _GroupStandingsTableState extends State<_GroupStandingsTable> {
 
   @override
   Widget build(BuildContext context) {
-    const midText = Color(0xFF94A3B8);
     final accentGreen = kAdminAccent;
 
     return Padding(
@@ -655,15 +655,13 @@ class _GroupStandingsTableState extends State<_GroupStandingsTable> {
                             ),
                         ],
                       ),
-                    // Açıklama
+                    // Açıklama: önce form renkleri, alt satırda kupalar.
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
                       child: Wrap(
                         spacing: 14,
                         runSpacing: 6,
                         children: [
-                          for (final l in legend)
-                            _LegendDot(color: l.color, label: l.name),
                           _LegendDot(color: accentGreen, label: 'Galibiyet'),
                           const _LegendDot(
                             color: Color(0xFF64748B),
@@ -673,17 +671,21 @@ class _GroupStandingsTableState extends State<_GroupStandingsTable> {
                             color: Color(0xFFF87171),
                             label: 'Mağlubiyet',
                           ),
-                          Text(
-                            'O: Oynanan  G: Galibiyet  B: Beraberlik  '
-                            'M: Mağlubiyet  A: Atılan  Y: Yenilen  AV: Averaj',
-                            style: TextStyle(
-                              color: midText.withValues(alpha: 0.8),
-                              fontSize: 10,
-                            ),
-                          ),
                         ],
                       ),
                     ),
+                    if (legend.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                        child: Wrap(
+                          spacing: 14,
+                          runSpacing: 6,
+                          children: [
+                            for (final l in legend)
+                              _LegendDot(color: l.color, label: l.name),
+                          ],
+                        ),
+                      ),
                     // Eşitlik kuralı (yetkili dokununca değiştirir).
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -695,17 +697,11 @@ class _GroupStandingsTableState extends State<_GroupStandingsTable> {
                   ],
                 ),
               );
-              final ifNow = format == null
-                  ? null
-                  : _ifNowPairs(format, rows, _format?.doubleRound ?? false);
-              if (ifNow == null && !liveInGroup) return table;
+              // "Bugün bitse" Play-Off sekmesinde (puan durumunda yok).
+              if (!liveInGroup) return table;
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (liveInGroup) const _LiveCaption(),
-                  table,
-                  if (ifNow != null) _IfNowCard(lines: ifNow),
-                ],
+                children: [const _LiveCaption(), table],
               );
             },
           );
@@ -835,42 +831,6 @@ class _LegendDot extends StatelessWidget {
   }
 }
 
-/// "Bugün bitse" satırları (kupa adı, rengi, eşleşmeler). Kart kapalıysa,
-/// geçerli kupa yoksa ya da sezonun yarısı oynanmadıysa null.
-List<({String cup, Color color, String pairs})>? _ifNowPairs(
-  LeagueFormat f,
-  List<StandingEntry> rows,
-  bool doubleRound,
-) {
-  final n = rows.length;
-  // Anahtar açıksa hemen görünür; turnuva yetkilisi istediği hafta açar.
-  if (!f.showIfNow || f.cups.isEmpty || n < 2) return null;
-  String name(int rank) => shortTeamName(rows[rank - 1].name);
-  final out = <({String cup, Color color, String pairs})>[];
-  for (var i = 0; i < f.cups.length; i++) {
-    if (f.errorsOf(i, n).isNotEmpty) continue;
-    final c = f.cups[i];
-    final parts = <String>[];
-    final byes = <String>[];
-    for (final (a, b) in c.firstRound()) {
-      if (a != null && b != null) {
-        parts.add('${name(a)} – ${name(b)}');
-      } else if (a != null || b != null) {
-        byes.add(name((a ?? b)!));
-      }
-    }
-    out.add((
-      cup: c.name,
-      color: LeagueFormat.colors[i % LeagueFormat.colors.length],
-      pairs: [
-        parts.join(' · '),
-        if (byes.isNotEmpty) '(bay: ${byes.join(', ')})',
-      ].join(' '),
-    ));
-  }
-  return out.isEmpty ? null : out;
-}
-
 /// Canlı puan durumunun üstündeki "● CANLI" yazısı (yanıp söner).
 class _LiveCaption extends StatefulWidget {
   const _LiveCaption();
@@ -914,68 +874,6 @@ class _LiveCaptionState extends State<_LiveCaption>
               letterSpacing: 1.2,
             ),
           ),
-        ],
-      ),
-    );
-  }
-}
-
-class _IfNowCard extends StatelessWidget {
-  const _IfNowCard({required this.lines});
-
-  final List<({String cup, Color color, String pairs})> lines;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.fromLTRB(4, 10, 4, 0),
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      decoration: BoxDecoration(
-        borderRadius: AppStyle.r(18),
-        gradient: LinearGradient(
-          colors: [
-            _kAccent.withValues(alpha: 0.12),
-            _kAccent.withValues(alpha: 0.03),
-          ],
-        ),
-        border: Border.all(color: _kAccent.withValues(alpha: 0.3)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'BUGÜN BİTSE',
-            style: TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.w900,
-              fontSize: 13,
-              letterSpacing: 1.2,
-            ),
-          ),
-          const SizedBox(height: 6),
-          for (final l in lines)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text.rich(
-                TextSpan(
-                  children: [
-                    TextSpan(
-                      text: '${l.cup}: ',
-                      style: TextStyle(
-                        color: l.color,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    TextSpan(text: l.pairs),
-                  ],
-                ),
-                style: const TextStyle(
-                  color: Color(0xFFE2E8F0),
-                  fontSize: 13,
-                  height: 1.4,
-                ),
-              ),
-            ),
         ],
       ),
     );

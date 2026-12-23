@@ -1279,8 +1279,8 @@ class _MatchCardState extends State<_MatchCard> {
     }
   }
 
-  /// Yayın tam sayfa oynatıcıda (kullanıcı tercihi; özet de öyle).
-  void _watch() => openYoutubeInApp(context, _broadcastUrl!);
+  /// Yayın doğrudan yatay tam ekran açılır.
+  void _watch() => openYoutubeInApp(context, _broadcastUrl!, fullscreen: true);
 
   Future<void> _checkBroadcast() async {
     final url = await ServiceLocator.matchService.getBroadcastUrl(
