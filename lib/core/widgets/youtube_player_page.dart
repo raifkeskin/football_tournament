@@ -16,6 +16,7 @@ import 'package:youtube_player_iframe/youtube_player_iframe.dart';
 import '../services/app_session.dart';
 import '../services/app_settings.dart';
 import '../services/store_review.dart';
+import '../services/watch_log.dart';
 import 'app_name_band.dart';
 import 'team_crest.dart';
 import 'mp4_clip_page.dart';
@@ -511,10 +512,32 @@ class _YoutubeClipPageState extends State<_YoutubeClipPage> {
   bool _covered = true;
   Timer? _uncover;
 
+  /// İzlenme kaydı (admin İstatistikler); art arda özetlerde her özet ayrı.
+  WatchSession? _watch;
+  bool _playing = false;
+
+  /// Maç özeti (tam ekran / art arda) mı, gol/an kesiti mi.
+  bool get _isSummary => widget.fullscreen || widget.playlist != null;
+
+  WatchSession _newWatch() {
+    final id = _clip?.videoId ?? widget.videoId;
+    return WatchSession(
+      ref: WatchSession.youtubeRef(id, _isSummary ? 0 : widget.startSec),
+      source: 'youtube',
+      surface: _isSummary ? 'summary' : 'clip',
+      startSec: widget.startSec,
+      endSec: _endSec,
+    );
+  }
+
   @override
   void initState() {
     super.initState();
+    _watch = _newWatch();
     _position = _controller.videoStateStream.listen((v) {
+      if (!_switching) {
+        _watch?.update(playing: _playing, position: v.position);
+      }
       if (!_ended &&
           !_switching &&
           v.position.inMilliseconds >= _endSec * 1000 - 150) {
@@ -522,6 +545,8 @@ class _YoutubeClipPageState extends State<_YoutubeClipPage> {
       }
     });
     _state = _controller.stream.listen((v) {
+      _playing = v.playerState == PlayerState.playing;
+      _watch?.update(playing: _playing);
       if (!_ended && !_switching && v.playerState == PlayerState.ended) {
         _finish();
       }
@@ -547,6 +572,7 @@ class _YoutubeClipPageState extends State<_YoutubeClipPage> {
   }
 
   void _finish() {
+    _watch?.complete();
     if (_hasNext) {
       _go(_i + 1);
       return;
@@ -557,6 +583,7 @@ class _YoutubeClipPageState extends State<_YoutubeClipPage> {
 
   @override
   void dispose() {
+    _watch?.close();
     _position?.cancel();
     _state?.cancel();
     _uncover?.cancel();
@@ -577,6 +604,8 @@ class _YoutubeClipPageState extends State<_YoutubeClipPage> {
       _covered = true;
     });
     widget.onPlay?.call(i);
+    _watch?.close();
+    _watch = _newWatch();
     _switching = true;
     _switchTimer?.cancel();
     _switchTimer = Timer(const Duration(seconds: 3), () => _switching = false);

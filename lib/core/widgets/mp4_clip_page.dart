@@ -18,6 +18,7 @@ import 'record_guard.dart';
 import '../../features/auth/signup_gate.dart';
 import '../../features/billing/premium_gate.dart';
 import '../services/share_log.dart';
+import '../services/watch_log.dart';
 
 /// Kendi depomuzdaki (yayıncının teslim ettiği) MP4 kesiti tam ekran
 /// oynatır. [endSec] başlangıçtan büyükse o saniyede durur; değilse dosya
@@ -50,6 +51,15 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
   bool _ready = false;
   bool _ended = false;
   String? _error;
+
+  /// İzlenme kaydı (admin İstatistikler).
+  late final WatchSession _watch = WatchSession(
+    ref: widget.url,
+    source: 'mp4',
+    surface: 'clip',
+    startSec: widget.startSec,
+    endSec: widget.endSec,
+  );
 
   /// Tam ekran düğmesiyle yatay tam ekran (telefon yan çevrilince de).
   bool _full = false;
@@ -195,6 +205,11 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
   void _tick() {
     if (!_ready || _ended) return;
     final v = _c.value;
+    _watch.update(
+      playing: v.isPlaying,
+      position: v.position,
+      duration: v.duration,
+    );
     final end = _end;
     final atEnd =
         (end != null && v.position >= end) ||
@@ -203,6 +218,7 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
             !v.isPlaying);
     if (atEnd) {
       _c.pause();
+      _watch.complete();
       StoreReview.videoWatched();
       setState(() => _ended = true);
     } else {
@@ -218,6 +234,7 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
 
   @override
   void dispose() {
+    _watch.close();
     _c.removeListener(_tick);
     _c.dispose();
     resetPlayerOrientation();
