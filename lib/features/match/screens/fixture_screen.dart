@@ -18,7 +18,6 @@ import '../../../core/services/service_locator.dart';
 import 'match_details_screen.dart';
 import '../utils/match_clock.dart';
 import '../widgets/quick_score_dialog.dart';
-import '../widgets/summary_chip.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
@@ -1526,11 +1525,6 @@ class _MatchCard extends StatelessWidget {
                               away: '$as',
                               winner: winner,
                               time: time,
-                              summaryMatchId:
-                                  match.status == MatchStatus.finished &&
-                                      showScore
-                                  ? match.id
-                                  : null,
                             ),
                           if (cancelled)
                             Center(
@@ -1595,7 +1589,6 @@ class _MatchCard extends StatelessWidget {
     required String away,
     required bool? winner,
     required String time,
-    String? summaryMatchId,
   }) {
     const red = Color(0xFFF87171);
     final onAccent = accent.computeLuminance() > 0.45
@@ -1704,21 +1697,11 @@ class _MatchCard extends StatelessWidget {
       child: body,
     );
     // Keskin: skor paneli eğik (yazılar da eğik, ailenin skor yazısı gibi).
-    final Widget panel = !KeskinBox.on
-        ? box
-        : Transform(
-            alignment: Alignment.center,
-            transform: Matrix4.skewX(-0.12),
-            child: box,
-          );
-    if (summaryMatchId == null) return panel;
-    // Bitmiş maçın özeti varsa skorun altında "▶ ÖZET" (yoksa yer kaplamaz).
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Expanded(child: panel),
-        SummaryChip(matchId: summaryMatchId, color: accent),
-      ],
+    if (!KeskinBox.on) return box;
+    return Transform(
+      alignment: Alignment.center,
+      transform: Matrix4.skewX(-0.12),
+      child: box,
     );
   }
 
