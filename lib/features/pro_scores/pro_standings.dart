@@ -189,6 +189,16 @@ class ProStandingsSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Süper Lig / 1. Lig gibi isteğe bağlı ligler ancak tablosu gelince
+    // listelenir: tablo burada da istenir ve gelince liste yenilenir.
+    ProStandings.refresh();
+    return ValueListenableBuilder(
+      valueListenable: ProStandings.table,
+      builder: (context, _, _) => _list(context),
+    );
+  }
+
+  Widget _list(BuildContext context) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
