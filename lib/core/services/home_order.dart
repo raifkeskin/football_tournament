@@ -17,6 +17,7 @@ abstract final class HomeOrder {
   /// Uygulamanın kendi varsayılanı (ayar yokken; bugünkü sıra).
   static const appDefault = <String>[
     'sana_ozel',
+    'mac_ozetleri',
     'gol_videolari',
     'siradaki',
     'takip',
@@ -33,6 +34,7 @@ abstract final class HomeOrder {
 
   static const labels = <String, String>{
     'sana_ozel': 'Sana Özel',
+    'mac_ozetleri': 'Maç Özetleri',
     'gol_videolari': 'Haftanın Golleri',
     'siradaki': 'Takımının Maçı',
     'takip': 'Takip Ettiklerim',
@@ -50,6 +52,7 @@ abstract final class HomeOrder {
   /// Kartın ne zaman göründüğü (düzenleme ekranında alt satır).
   static const notes = <String, String>{
     'sana_ozel': 'Futbolculara',
+    'mac_ozetleri': 'Maç özeti olunca',
     'gol_videolari': 'Gol videosu olunca',
     'siradaki': 'Takım sorumlusuna',
     'takip': 'Takım takip edince',
