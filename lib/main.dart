@@ -328,19 +328,12 @@ class _MyAppState extends State<MyApp> {
     };
     // Oturum kendiliğinden kapandı (arka plandan dönüşte yenilenemedi):
     // açık ekran misafir yetkisiyle kalmasın, giriş ekranı açılır.
-    // yonetim.ligmasasi.com/masa: girişten sonra masa; masadan uygulamaya
-    // geçilebilir.
+    // yonetim.ligmasasi.com/masa: girişten sonra masa.
     final desk = MatchDeskScreen.webEntry;
     if (desk) {
       LoginScreen.homeRoute = MatchDeskScreen.rootRoute;
-      MatchDeskScreen.onOpenApp = () =>
-          appNavigatorKey.currentState?.pushAndRemoveUntil(
-            MaterialPageRoute<void>(
-              settings: const RouteSettings(name: 'MainNavigator'),
-              builder: (_) => const MainNavigator(),
-            ),
-            (_) => false,
-          );
+      // Uygulamanın web görünümü kapalı: masadan "Uygulamaya geç" yok
+      // (onOpenApp verilmez; web/index.html diğer adresleri tanıtıma yollar).
     }
     AppSessionController.onSessionLost = () async {
       await GuestMode.set(false);
