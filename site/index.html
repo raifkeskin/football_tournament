@@ -18,19 +18,14 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="apple-itunes-app" content="app-id=6820082632">
 <script>
-/* Eski web uygulaması adresleri: bildirim/haber parametresiyle (?n=...) ya da
-   girişli oturumla gelen yönetim.ligmasasi.com'a gider. ?tanitim ile atlanır. */
+/* Eski web uygulaması bildirim bağlantıları (?n=...) yönetim.ligmasasi.com'a
+   gider. Girişli tarayıcı da tanıtımı görür (yönetim yalnız Yönetim Girişi'nden).
+   ?tanitim ile atlanır. */
 (function () {
   var APP = 'https://yonetim.ligmasasi.com';
   var q = location.search;
   if (/[?&]tanitim\b/.test(q)) return;
   if (/[?&]n=/.test(q)) { location.replace(APP + '/' + q + location.hash); return; }
-  try {
-    for (var i = 0; i < localStorage.length; i++) {
-      var k = localStorage.key(i) || '';
-      if (k.indexOf('auth-token') !== -1) { location.replace(APP + '/' + location.hash); return; }
-    }
-  } catch (e) {}
 })();
 </script>
 <script type="application/ld+json">
