@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/widgets/admin_page.dart';
 import '../identity/admin_registrations_screen.dart';
+import 'admin_video_watch_view.dart';
 
 const _card = Color(0xFF1E293B);
 const _muted = Color(0xFF94A3B8);
@@ -33,10 +34,11 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
     ];
   }
 
-  /// Sekmeler: 0 Genel, 1 Kayıtlar, 2 Cihazlar.
+  /// Sekmeler: 0 Genel, 1 Kayıtlar, 2 Cihazlar, 3 Videolar.
   int _tab = 0;
   Map<String, dynamic>? _d;
   int? _regCount;
+  int? _watchCount;
 
   Future<Map<String, dynamic>> _load() async {
     final r = await Supabase.instance.client.rpc('admin_app_stats');
@@ -100,6 +102,7 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
       ('Genel', d == null ? null : _num(d['users'])),
       ('Kayıtlar', _regCount),
       ('Cihazlar', d == null ? null : total('android') + total('ios')),
+      ('Videolar', _watchCount),
     ];
     // Diğer yönetim ekranları gibi: geri tuşu üst bantta, başlık altında.
     return AdminPageScaffold(
@@ -130,6 +133,13 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
                   },
                 ),
                 _statsTab(_devices),
+                AdminVideoWatchView(
+                  onCount: (n) {
+                    if (mounted && n != _watchCount) {
+                      setState(() => _watchCount = n);
+                    }
+                  },
+                ),
               ],
             ),
           ),

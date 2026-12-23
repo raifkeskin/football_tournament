@@ -25,6 +25,7 @@ import '../week_awards.dart';
 import 'result_news_cards.dart';
 import '../../billing/premium_gate.dart';
 import '../../../core/services/share_log.dart';
+import '../../../core/services/watch_log.dart';
 
 /// Haftanın Enleri kartları (4:5, Instagram gönderisi oranı): haftanın
 /// 11'i (saha + puan) ve her en için ödül kartı. Görseller paylaşımda
@@ -2446,8 +2447,23 @@ class _ClipPageState extends State<_ClipPage> {
   VideoPlayerController? _c;
   bool _failed = false;
 
+  /// İzlenme kaydı (admin İstatistikler); ilk dokunuşta başlar.
+  WatchSession? _watch;
+
+  void _tick() {
+    final v = _c?.value;
+    if (v == null) return;
+    _watch?.update(
+      playing: v.isPlaying,
+      position: v.position,
+      duration: v.duration,
+    );
+  }
+
   @override
   void dispose() {
+    _watch?.close();
+    _c?.removeListener(_tick);
     _c?.dispose();
     super.dispose();
   }
@@ -2457,6 +2473,8 @@ class _ClipPageState extends State<_ClipPage> {
     if (c == null) {
       // Veri harcamamak için video yalnız dokununca indirilmeye başlar.
       c = _c = VideoPlayerController.networkUrl(Uri.parse(widget.url));
+      _watch = WatchSession(ref: widget.url, source: 'mp4', surface: 'award');
+      c.addListener(_tick);
       setState(() {});
       try {
         await c.initialize();

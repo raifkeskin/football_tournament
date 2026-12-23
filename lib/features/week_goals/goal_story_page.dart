@@ -16,6 +16,7 @@ import '../billing/premium_gate.dart';
 import '../../core/services/share_log.dart';
 import 'goal_comments_sheet.dart';
 import 'week_goals_service.dart';
+import '../../core/services/watch_log.dart';
 
 /// Haftanın Golleri tam ekran: Instagram hikâyesi gibi. Üstte ilerleme
 /// çizgileri; sağa dokun / sola kaydır → sonraki, sola dokun → önceki,
@@ -98,8 +99,12 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
     _activate(_index);
   }
 
+  /// İzlenme kaydı (admin İstatistikler): ekrandaki gol.
+  WatchSession? _watch;
+
   @override
   void dispose() {
+    _watch?.close();
     WeekGoalsService.changes.removeListener(_onChange);
     for (final c in _players.values) {
       c.dispose();
@@ -136,6 +141,12 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
         e.value.seekTo(Duration.zero);
       }
     }
+    _watch?.close();
+    _watch = WatchSession(
+      ref: _g[i].playUrl,
+      source: 'mp4',
+      surface: 'story',
+    );
     final c = _player(i);
     c.removeListener(_tick);
     c.addListener(_tick);
@@ -152,12 +163,18 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
     final c = _players[_index];
     if (c == null || !mounted) return;
     final v = c.value;
+    _watch?.update(
+      playing: v.isPlaying,
+      position: v.position,
+      duration: v.duration,
+    );
     if (v.isInitialized &&
         v.duration > Duration.zero &&
         v.position >= v.duration - const Duration(milliseconds: 150) &&
         !v.isPlaying &&
         !_held &&
         !_sheetOpen) {
+      _watch?.complete();
       StoreReview.videoWatched();
       _next();
       return;
