@@ -516,6 +516,15 @@ class LeagueSwitchScope {
   static final webWide = ValueNotifier<bool>(false);
   static final _wideRoutes = <Route<dynamic>>{};
 
+  /// Web'de geniş pencerede Ana Sayfa sekmesi tüm pencereyi kullanır
+  /// (geniş ana sayfa düzeni; HomeDashboard pencere genişliğine göre verir).
+  static bool _homeWide = false;
+  static void setHomeWide(bool wide) {
+    if (_homeWide == wide) return;
+    _homeWide = wide;
+    _update();
+  }
+
   /// Adı olmayan (ör. açılış) sayfayı web'de tüm pencereye yayar.
   static void setWebWide(Route<dynamic>? route, bool wide) {
     if (route == null) return;
@@ -617,7 +626,8 @@ class LeagueSwitchScope {
     final w =
         top != null &&
         (_wideRouteNames.contains(top.settings.name) ||
-            _wideRoutes.contains(top));
+            _wideRoutes.contains(top) ||
+            (v && _homeWide));
     final a = isHomeTop ? home?.action : null;
     // Admin Paneli ve oradan açılan sayfalar Lig Masası renginde (turnuvadan
     // bağımsız); Yönetim Paneli / Maç Masası açıldıysa turnuva renginde.
