@@ -1,10 +1,10 @@
 import '../../../core/services/active_tournament.dart';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/app_navigator.dart';
-import '../../../core/services/app_session.dart';
 import '../../../core/services/service_locator.dart';
 import '../../../core/utils/resilient_stream.dart';
 import '../../../core/utils/table_feed.dart';
@@ -12,12 +12,11 @@ import '../../../core/widgets/app_date_picker.dart';
 import '../../team/services/team_directory.dart';
 import '../../tournament/models/league.dart';
 import '../models/match.dart';
-import 'match_details_screen.dart';
-import '../../../core/widgets/style_kit.dart';
+import '../../../core/widgets/youtube_player_page.dart' show openYoutubeInApp;
 
 /// Yayın Rehberi: seçili gün (varsayılan bugün), görülebilen turnuvalarda
 /// yayın linki eklenmiş maçlar, saat sırasıyla. Biten (MS) maçlar gri;
-/// dokununca maç detayı. Gün, bantta sağdaki takvimden seçilir.
+/// dokununca yayın doğrudan (yatay tam ekran) açılır. Gün, bantta sağdaki takvimden seçilir.
 class BroadcastGuideScreen extends StatefulWidget {
   const BroadcastGuideScreen({super.key});
 
@@ -90,6 +89,9 @@ class _BroadcastGuideScreenState extends State<BroadcastGuideScreen> {
   }
 
   /// Günün maçları; yalnızca yayın linki olanlar.
+  /// Maç id → yayın linki (gün akışlarından doldurulur).
+  final Map<String, String> _urls = {};
+
   Stream<List<MatchModel>> _matchesOn(String dayKey) => _byDay.putIfAbsent(
     dayKey,
     // asyncMap tek dinleyicili akış üretir; güne geri dönülünce aynı akış
@@ -112,14 +114,18 @@ class _BroadcastGuideScreenState extends State<BroadcastGuideScreen> {
                 .select('match_id, url')
                 .eq('media_type', 'Maç Yayın Linki')
                 .inFilter('match_id', [for (final m in matches) m.id]);
-            final withLink = {
+            final withLink = <String, String>{
               for (final r in media)
                 if ((r['url'] ?? '').toString().trim().isNotEmpty)
-                  (r['match_id'] ?? '').toString(),
+                  (r['match_id'] ?? '').toString(): (r['url'] ?? '')
+                      .toString()
+                      .trim(),
             };
-            return matches.where((m) => withLink.contains(m.id)).toList()..sort(
-              (a, b) => (a.matchTime ?? '99').compareTo(b.matchTime ?? '99'),
-            );
+            _urls.addAll(withLink);
+            return matches.where((m) => withLink.containsKey(m.id)).toList()
+              ..sort(
+                (a, b) => (a.matchTime ?? '99').compareTo(b.matchTime ?? '99'),
+              );
           }),
     ),
   );
@@ -226,6 +232,7 @@ class _BroadcastGuideScreenState extends State<BroadcastGuideScreen> {
                               for (var i = 0; i < matches.length; i++)
                                 _BroadcastRow(
                                   match: matches[i],
+                                  url: _urls[matches[i].id] ?? '',
                                   homeName:
                                       teamName[matches[i].homeTeamId] ??
                                       'Ev Sahibi',
@@ -254,6 +261,7 @@ class _BroadcastGuideScreenState extends State<BroadcastGuideScreen> {
 class _BroadcastRow extends StatelessWidget {
   const _BroadcastRow({
     required this.match,
+    required this.url,
     required this.homeName,
     required this.awayName,
     required this.leagueName,
@@ -261,6 +269,9 @@ class _BroadcastRow extends StatelessWidget {
   });
 
   final MatchModel match;
+
+  /// Maçın yayın linki (dokununca doğrudan açılır).
+  final String url;
   final String homeName;
   final String awayName;
   final String leagueName;
@@ -283,15 +294,9 @@ class _BroadcastRow extends StatelessWidget {
     final sub = finished ? Colors.white24 : const Color(0xFF94A3B8);
 
     return InkWell(
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          settings: const RouteSettings(name: 'MatchDetailsScreen'),
-          builder: (_) => StyleScope(child: MatchDetailsScreen(
-            match: match,
-            isAdmin: AppSession.of(context).value.isAdmin,
-          )),
-        ),
-      ),
+      onTap: url.isEmpty
+          ? null
+          : () => openYoutubeInApp(context, url, fullscreen: true),
       child: Container(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
         decoration: BoxDecoration(

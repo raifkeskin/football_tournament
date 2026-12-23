@@ -17,6 +17,7 @@ import '../services/app_session.dart';
 import '../services/app_settings.dart';
 import '../services/store_review.dart';
 import 'app_name_band.dart';
+import 'team_crest.dart';
 import 'mp4_clip_page.dart';
 import '../../features/auth/signup_gate.dart';
 import '../../features/billing/premium_gate.dart';
@@ -136,8 +137,9 @@ Future<bool> youtubeOpensExternally(String url) async {
   final id = youtubeVideoId(url);
   if (id == null) return false;
   try {
-    final ok = await _youtubeEmbeddable(id)
-        .timeout(const Duration(seconds: 2), onTimeout: () => null);
+    final ok = await _youtubeEmbeddable(
+      id,
+    ).timeout(const Duration(seconds: 2), onTimeout: () => null);
     return ok == false;
   } catch (_) {
     return false;
@@ -152,8 +154,9 @@ Future<void> openYoutubeExternally(BuildContext context, String url) async {
   final ok =
       uri != null && await launchUrl(uri, mode: LaunchMode.externalApplication);
   if (!ok && context.mounted) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('YouTube açılamadı.')));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('YouTube açılamadı.')));
   }
 }
 
@@ -366,6 +369,65 @@ Future<void> openYoutubeSummary(
   );
 }
 
+/// Art arda oynatılan maç özetlerinden biri.
+class SummaryClip {
+  const SummaryClip({
+    required this.videoId,
+    required this.durationSec,
+    required this.home,
+    required this.away,
+    this.homeLogo = '',
+    this.awayLogo = '',
+  });
+
+  final String videoId;
+  final double durationSec;
+  final String home;
+  final String away;
+  final String homeLogo;
+  final String awayLogo;
+
+  String get title => '$home – $away';
+  String get url => 'https://youtu.be/$videoId';
+}
+
+/// Maç özetleri yatay tam ekranda art arda: biten özetten sonra sıradaki
+/// kendiliğinden başlar; sağa/sola kaydırarak ya da üstteki düğmelerle
+/// geçilir. [onPlay] her özet başladığında (izlendi işareti için).
+Future<void> openYoutubeSummaries(
+  BuildContext context, {
+  required List<SummaryClip> clips,
+  int initial = 0,
+  void Function(int index)? onPlay,
+}) async {
+  if (clips.isEmpty) return;
+  final first = clips[initial];
+  if (await youtubeOpensExternally(first.url)) {
+    onPlay?.call(initial);
+    if (context.mounted) await openYoutubeExternally(context, first.url);
+    return;
+  }
+  if (!context.mounted) return;
+  onPlay?.call(initial);
+  await Navigator.of(context, rootNavigator: true).push(
+    MaterialPageRoute<void>(
+      settings: const RouteSettings(name: 'YoutubeSummaryPage'),
+      fullscreenDialog: true,
+      builder: (_) => _YoutubeClipPage(
+        videoId: first.videoId,
+        startSec: 0,
+        endSec: first.durationSec.floor(),
+        title: first.title,
+        youtubeUrl: first.url,
+        fullscreen: true,
+        playlist: clips,
+        index: initial,
+        onPlay: onPlay,
+      ),
+    ),
+  );
+}
+
 class _YoutubeClipPage extends StatefulWidget {
   const _YoutubeClipPage({
     required this.videoId,
@@ -374,7 +436,15 @@ class _YoutubeClipPage extends StatefulWidget {
     required this.title,
     this.youtubeUrl,
     this.fullscreen = false,
+    this.playlist,
+    this.index = 0,
+    this.onPlay,
   });
+
+  /// Art arda oynatılacak özetler ([index] ilk açılan).
+  final List<SummaryClip>? playlist;
+  final int index;
+  final void Function(int index)? onPlay;
 
   final String videoId;
   final int startSec;
@@ -422,6 +492,21 @@ class _YoutubeClipPageState extends State<_YoutubeClipPage> {
 
   StreamSubscription<YoutubeVideoState>? _position;
   StreamSubscription<YoutubePlayerValue>? _state;
+  late int _i = widget.index;
+  SummaryClip? get _clip {
+    final l = widget.playlist;
+    return l == null || _i >= l.length ? null : l[_i];
+  }
+
+  int get _endSec => _clip?.durationSec.floor() ?? widget.endSec;
+  String get _title => _clip?.title ?? widget.title;
+  String? get _url => _clip?.url ?? widget.youtubeUrl;
+  bool get _hasNext => (widget.playlist?.length ?? 0) > _i + 1;
+
+  /// Sıradakine geçerken eski videonun konumu/bitişi birkaç saniye daha
+  /// gelebilir; o arada bitiş sayılmaz.
+  bool _switching = false;
+  Timer? _switchTimer;
   bool _ended = false;
   bool _covered = true;
   Timer? _uncover;
@@ -429,12 +514,17 @@ class _YoutubeClipPageState extends State<_YoutubeClipPage> {
   @override
   void initState() {
     super.initState();
-    final endMs = widget.endSec * 1000 - 150;
     _position = _controller.videoStateStream.listen((v) {
-      if (!_ended && v.position.inMilliseconds >= endMs) _finish();
+      if (!_ended &&
+          !_switching &&
+          v.position.inMilliseconds >= _endSec * 1000 - 150) {
+        _finish();
+      }
     });
     _state = _controller.stream.listen((v) {
-      if (!_ended && v.playerState == PlayerState.ended) _finish();
+      if (!_ended && !_switching && v.playerState == PlayerState.ended) {
+        _finish();
+      }
       // Oynatma başlayınca YouTube'un açılış yazıları sönene kadar kapak.
       if (_covered &&
           _uncover == null &&
@@ -457,6 +547,10 @@ class _YoutubeClipPageState extends State<_YoutubeClipPage> {
   }
 
   void _finish() {
+    if (_hasNext) {
+      _go(_i + 1);
+      return;
+    }
     _controller.pauseVideo();
     if (mounted) setState(() => _ended = true);
   }
@@ -466,8 +560,31 @@ class _YoutubeClipPageState extends State<_YoutubeClipPage> {
     _position?.cancel();
     _state?.cancel();
     _uncover?.cancel();
+    _switchTimer?.cancel();
     _controller.close();
     super.dispose();
+  }
+
+  /// Listede [i]. özete geçer (aynı oynatıcı; tam ekran bozulmaz).
+  Future<void> _go(int i) async {
+    final l = widget.playlist;
+    if (l == null || i < 0 || i >= l.length || i == _i) return;
+    _uncover?.cancel();
+    _uncover = null;
+    setState(() {
+      _i = i;
+      _ended = false;
+      _covered = true;
+    });
+    widget.onPlay?.call(i);
+    _switching = true;
+    _switchTimer?.cancel();
+    _switchTimer = Timer(const Duration(seconds: 3), () => _switching = false);
+    Timer(const Duration(seconds: 8), _removeCover);
+    await _controller.loadVideoById(
+      videoId: l[i].videoId,
+      startSeconds: _from.toDouble(),
+    );
   }
 
   // Tekrar izlemede YouTube başlığı yine çıkar: açılıştaki gibi [_from]'dan
@@ -493,17 +610,35 @@ class _YoutubeClipPageState extends State<_YoutubeClipPage> {
   }
 
   Widget _frame(BuildContext context) {
+    final clips = _ClipControls(
+      key: ValueKey('clip_$_i'),
+      controller: _controller,
+      startSec: widget.startSec,
+      endSec: _endSec,
+      ended: _ended,
+      onReplay: _replay,
+    );
+    final list = widget.playlist;
     return YoutubePlayerFrame(
       controller: _controller,
-      title: widget.title,
-      youtubeUrl: widget.youtubeUrl,
-      controls: _ClipControls(
-        controller: _controller,
-        startSec: widget.startSec,
-        endSec: widget.endSec,
-        ended: _ended,
-        onReplay: _replay,
-      ),
+      title: _title,
+      youtubeUrl: _url,
+      controls: list == null || list.length < 2
+          ? clips
+          : GestureDetector(
+              onHorizontalDragEnd: (d) {
+                final v = d.primaryVelocity ?? 0;
+                if (v < -250) _go(_i + 1);
+                if (v > 250) _go(_i - 1);
+              },
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  clips,
+                  _PlaylistNav(clips: list, index: _i, onGo: _go),
+                ],
+              ),
+            ),
       actions: [
         IconButton(
           tooltip: 'Tekrar izle',
@@ -554,6 +689,122 @@ class _YoutubeClipPageState extends State<_YoutubeClipPage> {
               ),
             )
           : null,
+    );
+  }
+}
+
+/// Art arda özetlerde üstte kaçıncı özette olunduğunu gösteren çizgiler,
+/// sağ üstte "‹" ve "Sıradaki: … ›" düğmeleri.
+class _PlaylistNav extends StatelessWidget {
+  const _PlaylistNav({
+    required this.clips,
+    required this.index,
+    required this.onGo,
+  });
+
+  final List<SummaryClip> clips;
+  final int index;
+  final ValueChanged<int> onGo;
+
+  Widget _pill({required Widget child, required VoidCallback onTap}) =>
+      Material(
+        color: const Color(0xCC0F172A),
+        shape: const StadiumBorder(side: BorderSide(color: Colors.white24)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: SizedBox(
+            height: 36,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: child,
+            ),
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final next = index + 1 < clips.length ? clips[index + 1] : null;
+    return Stack(
+      children: [
+        Positioned(
+          top: 5,
+          left: 12,
+          right: 12,
+          child: IgnorePointer(
+            child: Row(
+              children: [
+                for (var k = 0; k < clips.length; k++) ...[
+                  if (k > 0) const SizedBox(width: 4),
+                  Expanded(
+                    child: Container(
+                      height: 3,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(2),
+                        color: k <= index ? Colors.white : Colors.white30,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        Positioned(
+          top: 14,
+          right: 12,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (index > 0)
+                _pill(
+                  onTap: () => onGo(index - 1),
+                  child: const Icon(
+                    Icons.chevron_left_rounded,
+                    color: Colors.white,
+                  ),
+                ),
+              if (next != null) ...[
+                const SizedBox(width: 8),
+                _pill(
+                  onTap: () => onGo(index + 1),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(width: 2),
+                      TeamCrest(
+                        name: next.home,
+                        logoUrl: next.homeLogo,
+                        size: 22,
+                      ),
+                      const SizedBox(width: 3),
+                      TeamCrest(
+                        name: next.away,
+                        logoUrl: next.awayLogo,
+                        size: 22,
+                      ),
+                      const SizedBox(width: 8),
+                      const Text(
+                        'Sıradaki',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        color: Colors.white,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 }
@@ -630,8 +881,9 @@ class _YoutubePlayerFrameState extends State<YoutubePlayerFrame> {
     if (uri == null) return;
     final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!ok && mounted) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('YouTube açılamadı.')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('YouTube açılamadı.')));
     }
   }
 
@@ -929,6 +1181,7 @@ class _FullscreenExitState extends State<_FullscreenExit> {
 /// dokunmak oynatır/duraklatır; YouTube'a dokunuş gitmez.
 class _ClipControls extends StatefulWidget {
   const _ClipControls({
+    super.key,
     required this.controller,
     required this.startSec,
     required this.endSec,
