@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/widgets/team_crest.dart';
+import '../../../core/widgets/web_safe_image.dart';
 import '../../../core/widgets/youtube_player_page.dart'
     show SummaryClip, openYoutubeSummaries;
 import '../../auth/signup_gate.dart';
@@ -93,9 +94,18 @@ abstract final class WeekSummariesService {
 /// özetler yatay tam ekranda o maçtan başlayarak art arda oynar. Özet yoksa
 /// hiç çizilmez.
 class WeekSummariesCard extends StatefulWidget {
-  const WeekSummariesCard({super.key, required this.leagueId, this.groupIds});
+  const WeekSummariesCard({
+    super.key,
+    required this.leagueId,
+    this.groupIds,
+    this.covers = false,
+  });
 
   final String leagueId;
+
+  /// true: halka yerine küçük kapak kartları (YouTube kapağı + takımlar +
+  /// süre); web geniş ana sayfa.
+  final bool covers;
 
   /// Seçili bölgenin grupları (grupsuz maç her zaman); null: süzme yok.
   final Set<String>? groupIds;
@@ -185,16 +195,22 @@ class _WeekSummariesCardState extends State<WeekSummariesCard> {
             onTap: () => _open(list, 0),
           ),
           SizedBox(
-            height: _SummaryRing.size,
+            height: widget.covers ? _SummaryCover.height : _SummaryRing.size,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: list.length,
               separatorBuilder: (_, _) => const SizedBox(width: 12),
-              itemBuilder: (_, i) => _SummaryRing(
-                clip: list[i].clip,
-                fresh: !_seen.contains(list[i].matchId),
-                onTap: () => _open(list, i),
-              ),
+              itemBuilder: (_, i) => widget.covers
+                  ? _SummaryCover(
+                      clip: list[i].clip,
+                      fresh: !_seen.contains(list[i].matchId),
+                      onTap: () => _open(list, i),
+                    )
+                  : _SummaryRing(
+                      clip: list[i].clip,
+                      fresh: !_seen.contains(list[i].matchId),
+                      onTap: () => _open(list, i),
+                    ),
             ),
           ),
           const SizedBox(height: 4),
@@ -260,6 +276,147 @@ class _SummaryRing extends StatelessWidget {
                     name: clip.away,
                     logoUrl: clip.awayLogo,
                     size: 30,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Küçük kapak kartı: YouTube kapağı, ortada oynat, sağ altta süre; altında
+/// "Ev – Deplasman". İzlenmemiş özette kenar vurgulu.
+class _SummaryCover extends StatelessWidget {
+  const _SummaryCover({
+    required this.clip,
+    required this.fresh,
+    required this.onTap,
+  });
+
+  final SummaryClip clip;
+  final bool fresh;
+  final VoidCallback onTap;
+
+  static const width = 200.0;
+  static const _thumb = width * 9 / 16;
+  static const height = _thumb + 34;
+  static const _green = Color(0xFF34D399);
+
+  String get _duration {
+    final s = clip.durationSec.round();
+    return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: '${clip.home} – ${clip.away} maç özeti',
+      child: Material(
+        color: const Color(0xFF111A2E),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(
+            color: fresh
+                ? _green.withValues(alpha: 0.7)
+                : Colors.white.withValues(alpha: 0.08),
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: SizedBox(
+            width: width,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  height: _thumb,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      WebSafeImage(
+                        url:
+                            'https://i.ytimg.com/vi/${clip.videoId}/mqdefault.jpg',
+                        width: width,
+                        height: _thumb,
+                        fallbackIconSize: 28,
+                      ),
+                      Center(
+                        child: Container(
+                          width: 38,
+                          height: 38,
+                          decoration: const BoxDecoration(
+                            color: Colors.black54,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.play_arrow_rounded,
+                            color: Colors.white,
+                            size: 26,
+                          ),
+                        ),
+                      ),
+                      if (clip.durationSec > 1)
+                        Positioned(
+                          right: 6,
+                          bottom: 6,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 5,
+                              vertical: 1,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.75),
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              _duration,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Row(
+                      children: [
+                        TeamCrest(
+                          name: clip.home,
+                          logoUrl: clip.homeLogo,
+                          size: 18,
+                        ),
+                        const SizedBox(width: 4),
+                        TeamCrest(
+                          name: clip.away,
+                          logoUrl: clip.awayLogo,
+                          size: 18,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            clip.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ],

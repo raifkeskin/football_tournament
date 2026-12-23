@@ -23,6 +23,8 @@ import '../../../core/services/app_session.dart';
 import '../../../core/services/photo_cutouts.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/web_safe_image.dart';
+import '../../../core/widgets/app_name_band.dart' show LeagueSwitchScope;
+import 'auto_ticker.dart';
 import '../../match/widgets/match_weather.dart';
 import '../../match/models/match.dart';
 import '../../match/utils/match_clock.dart';
@@ -500,6 +502,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
 
   @override
   void dispose() {
+    if (_homeWideSent == true) LeagueSwitchScope.setHomeWide(false);
     SeasonCategory.chosen.removeListener(_onCategory);
     GlobalFilter.groupId.removeListener(_onGlobalGroup);
     HomeDashboard.scrollTop.removeListener(_toTop);
@@ -1397,8 +1400,40 @@ class _HomeDashboardState extends State<HomeDashboard> {
 
   // ---- Görünüm --------------------------------------------------------
 
+  /// Web geniş ana sayfa düzeni (pencere ≥ [_wideMin]): kayan haftanın
+  /// maçları, kapaklı maç özetleri, puan durumu yanında sonuçlar, yan yana
+  /// gol / asist krallığı (ilk 10). İçerik en çok [_wideMax] genişlikte.
+  static const _wideMin = 1000.0;
+  static const _wideMax = 1200.0;
+  bool _wide = false;
+  bool? _homeWideSent;
+
   @override
   Widget build(BuildContext context) {
+    final wideWin = kIsWeb && MediaQuery.sizeOf(context).width >= _wideMin;
+    if (_homeWideSent != wideWin) {
+      _homeWideSent = wideWin;
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => LeagueSwitchScope.setHomeWide(wideWin),
+      );
+    }
+    return LayoutBuilder(
+      builder: (context, c) {
+        _wide = wideWin && c.maxWidth >= _wideMin;
+        final body = _buildView(context);
+        if (!_wide) return body;
+        return Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: _wideMax),
+            child: body,
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildView(BuildContext context) {
     final session = AppSession.of(context).value;
     _ensureLoaded(session);
     final data = _data;
@@ -1571,9 +1606,34 @@ class _HomeDashboardState extends State<HomeDashboard> {
       ),
     };
     const outerKeys = {'sana_ozel', 'mac_ozetleri', 'gol_videolari', 'enler'};
+    // Geniş düzende haftanın maçları (kayan), maç özetleri (kapaklı) ve
+    // sonuçlar puan durumunun yerine taşınır; asist gol krallığının yanında.
+    const wideMoved = {'mac_ozetleri', 'bu_hafta', 'gecen_hafta', 'asist'};
     final out = <Widget>[];
     var placed = false;
     for (final k in HomeOrder.effective) {
+      if (_wide && wideMoved.contains(k)) continue;
+      if (_wide && k == 'puan' && parts != null) {
+        final t = parts.cards['w_ticker'];
+        if (t != null) {
+          out.add(
+            KeyedSubtree(key: const ValueKey('hc_w_ticker'), child: pad(t)),
+          );
+        }
+        out.add(
+          KeyedSubtree(
+            key: const ValueKey('hc_mac_ozetleri'),
+            child: Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: WeekSummariesCard(
+                leagueId: widget.league.id,
+                groupIds: data == null ? null : _regionGroups(data),
+                covers: true,
+              ),
+            ),
+          ),
+        );
+      }
       if (outerKeys.contains(k)) {
         final w = outer[k];
         if (w != null) out.add(KeyedSubtree(key: ValueKey('hc_$k'), child: w));
@@ -2327,6 +2387,19 @@ class _HomeDashboardState extends State<HomeDashboard> {
         const SizedBox(height: 12),
       ],
     ];
+    final wide = _wide
+        ? _wideParts(
+            d,
+            focusTeams,
+            thisWeek: thisWeek ?? 0,
+            thisWeekMatches: thisWeekMatches,
+            lastWeek: lastWeek ?? 0,
+            lastWeekMatches: lastWeekMatches,
+            scorers: _basket ? const [] : scorers,
+            assisters: _basket ? const [] : assisters,
+            openHub: openHub,
+          )
+        : null;
     return (
       fixed: <Widget>[
         if (d.activePenaltyMatches > 0) ...[
@@ -2444,7 +2517,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
             },
           ),
       ],
-      cards: <String, Widget>{
+      cards: _widen(<String, Widget>{
         if (siradaki.isNotEmpty)
           'siradaki': Padding(
             padding: const EdgeInsets.only(top: 12),
@@ -2654,7 +2727,194 @@ class _HomeDashboardState extends State<HomeDashboard> {
               ),
           ],
         ),
-      },
+      }, wide),
+    );
+  }
+
+  /// Geniş düzen parçaları: kayan haftanın maçları, tüm sonuçlar, ilk 10 gol
+  /// ve asist krallığı.
+  ({Widget? ticker, Widget? results, Widget? goals, Widget? assists})
+  _wideParts(
+    _DashData d,
+    Set<String?> focus, {
+    required int thisWeek,
+    required List<MatchModel> thisWeekMatches,
+    required int lastWeek,
+    required List<MatchModel> lastWeekMatches,
+    required List<_Scorer> scorers,
+    required List<_Scorer> assisters,
+    required void Function(TournamentHubTab tab, {int? week, String? stats})
+    openHub,
+  }) {
+    Widget more(String stats) => Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () => openHub(TournamentHubTab.stats, stats: stats),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Center(
+            child: Text(
+              'Tümü ve Daha Fazlası',
+              style: _barlow(
+                size: 13.5,
+                weight: FontWeight.w800,
+                color: DashColors.accent(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    Widget? king(String title, String unit, String stats, List<_Scorer> l) =>
+        l.isEmpty
+        ? null
+        : _section(
+            title,
+            'İstatistik',
+            () => openHub(TournamentHubTab.stats, stats: stats),
+            [_leaders(d, l, unit, limit: 10), more(stats)],
+          );
+    return (
+      ticker: thisWeekMatches.isEmpty
+          ? null
+          : Padding(
+              padding: const EdgeInsets.only(top: 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  HomeSectionHeader(
+                    title: '$thisWeek. HAFTANIN MAÇLARI',
+                    action: 'Fikstür',
+                    onTap: () =>
+                        openHub(TournamentHubTab.fixture, week: thisWeek),
+                    topGap: 0,
+                  ),
+                  AutoTicker(
+                    children: [
+                      for (final m in thisWeekMatches) _tickerChip(d, m),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+      results: lastWeekMatches.isEmpty
+          ? null
+          : _section(
+              '$lastWeek. HAFTA SONUÇLARI',
+              'Sonuçlar',
+              () => openHub(TournamentHubTab.fixture, week: lastWeek),
+              [for (final m in lastWeekMatches) _matchRow(d, m, focus)],
+            ),
+      goals: king('GOL KRALLIĞI', 'gol', 'gol', scorers),
+      assists: king('ASİST KRALLIĞI', 'asist', 'asist', assisters),
+    );
+  }
+
+  /// Geniş düzende kartları birleştirir: puan durumu + sonuçlar yan yana,
+  /// gol + asist krallığı yan yana; kayan maçlar 'w_ticker'.
+  Map<String, Widget> _widen(
+    Map<String, Widget> cards,
+    ({Widget? ticker, Widget? results, Widget? goals, Widget? assists})? w,
+  ) {
+    if (w == null) return cards;
+    Widget pair(Widget? a, Widget? b, {int fa = 1, int fb = 1}) => Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(flex: fa, child: a ?? const SizedBox.shrink()),
+        const SizedBox(width: 16),
+        Expanded(flex: fb, child: b ?? const SizedBox.shrink()),
+      ],
+    );
+    final m = Map.of(cards);
+    if (w.ticker != null) m['w_ticker'] = w.ticker!;
+    if (w.results != null) {
+      m['puan'] = pair(cards['puan'], w.results, fa: 3, fb: 2);
+    }
+    if (w.goals != null || w.assists != null) {
+      m['krallik'] = w.goals != null && w.assists != null
+          ? pair(w.goals, w.assists)
+          : (w.goals ?? w.assists)!;
+    }
+    return m;
+  }
+
+  /// Kayan şeritte bir maç: durum (saat / CANLI / MS), takımlar, skor.
+  Widget _tickerChip(_DashData d, MatchModel m) {
+    final live = _isLive(m);
+    final finished = m.status == MatchStatus.finished;
+    final postponed =
+        m.status == MatchStatus.postponed || m.status == MatchStatus.cancelled;
+    final time = (m.matchTime ?? '').trim();
+    final tag = live
+        ? 'CANLI'
+        : finished
+        ? 'MS'
+        : postponed
+        ? 'ERT'
+        : RegExp(r'^\d{1,2}:\d{2}').hasMatch(time)
+        ? time.substring(0, 5)
+        : '–';
+    final showScore = live || finished;
+    String team(String? id) {
+      final t = d.teams[id];
+      return t == null ? '-' : shortTeamName(t.name);
+    }
+
+    return Material(
+      color: DashColors.surface,
+      shape: StadiumBorder(
+        side: BorderSide(
+          color: live
+              ? DashColors.live.withValues(alpha: 0.6)
+              : Colors.white.withValues(alpha: 0.08),
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () => _openMatch(m),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(6, 6, 14, 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: live
+                      ? DashColors.live
+                      : Colors.white.withValues(alpha: 0.08),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  tag,
+                  style: _barlow(
+                    size: 11.5,
+                    weight: FontWeight.w800,
+                    color: live ? Colors.white : DashColors.muted,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                team(m.homeTeamId),
+                style: _barlow(size: 13.5, weight: FontWeight.w700),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                showScore ? '${m.homeScore} - ${m.awayScore}' : 'vs',
+                style: showScore
+                    ? _condensed(size: 17)
+                    : _barlow(size: 12, color: DashColors.muted),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                team(m.awayTeamId),
+                style: _barlow(size: 13.5, weight: FontWeight.w700),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
