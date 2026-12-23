@@ -16,6 +16,7 @@ import '../../core/services/active_tournament.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/utils/friendly_error.dart';
 import '../../core/widgets/admin_page.dart';
+import '../../screens/admin_pending_actions_screen.dart';
 import '../../core/utils/team_name.dart';
 import '../../core/widgets/app_name_band.dart';
 import '../match/moments/key_moment_widgets.dart';
@@ -205,6 +206,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
 
   /// Onay bekleyen maç özeti (Mac hazırlar; admin / kurucu / bölge onaylar).
   int _summaryPending = 0;
+
+  /// Kadro ekleme/çıkarma talepleri (takım daveti, takım sorumlusu).
+  int _rosterPending = 0;
   String _apKey = '';
   DateTime? _apAt;
 
@@ -303,8 +307,19 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     try {
       sum = await MatchSummaryReviewScreen.pendingCount(s.leagueId);
     } catch (_) {}
+    var roster = 0;
+    try {
+      final me = _sb.auth.currentUser?.id;
+      final rows = await _sb
+          .from('pending_actions')
+          .select('id, submitted_by')
+          .eq('league_id', s.leagueId)
+          .eq('status', 'pending');
+      roster = rows.where((r) => '${r['submitted_by']}' != me).length;
+    } catch (_) {}
     if (!mounted || _apKey != key) return;
     setState(() {
+      _rosterPending = roster;
       _penPending = pen;
       _newsPending = news;
       _commentPending = com;
@@ -1184,8 +1199,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     if (saved != null) {
       _loadEnler(force: true);
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(saved)));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(saved)));
       }
     }
   }
@@ -1254,8 +1270,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       if (mounted) _loadMatches();
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Haber açılamadı.')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Haber açılamadı.')));
       }
     }
   }
@@ -1506,6 +1523,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                 _newsPending +
                 _commentPending +
                 _ibrazPending +
+                _rosterPending +
                 _fanLinkPending);
 
   @override
@@ -2190,6 +2208,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
         _commentPending +
         _ibrazPending +
         _summaryPending +
+        _rosterPending +
         _fanLinkPending +
         (_alerts['referee'] ?? 0) +
         (_alerts['schedule'] ?? 0) +
@@ -2390,6 +2409,20 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                     'Maç özeti onayı',
                     _summaryPending,
                     () => MatchSummaryReviewScreen.open(context, s.leagueId),
+                  ),
+                  row(
+                    Icons.group_add_outlined,
+                    const Color(0xFF22C55E),
+                    'Kadro talebi onayı',
+                    _rosterPending,
+                    () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        settings: const RouteSettings(
+                          name: 'AdminPendingActionsScreen',
+                        ),
+                        builder: (_) => AdminPendingActionsScreen(),
+                      ),
+                    ),
                   ),
                   row(
                     Icons.link_rounded,
