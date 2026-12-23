@@ -11,6 +11,10 @@ cd "$(dirname "$0")/.."
 rm -rf build/site
 mkdir -p build/site
 cp -R site/. build/site/
+# Tanıtım ana sayfası aktif turnuva listesini anon anahtarla okur.
+ANON_KEY="$(grep -A2 "'SUPABASE_ANON_KEY'" lib/core/config/app_config.dart | grep -oE "eyJ[A-Za-z0-9._-]+")"
+[[ -n "$ANON_KEY" ]] || { echo "Anon anahtar bulunamadı (app_config.dart)." >&2; exit 1; }
+sed -i '' "s|__SUPABASE_ANON_KEY__|$ANON_KEY|g" build/site/index.html
 
 # Paylaşılan linkler (haber, katılım, maç önü) ve mağaza/hukuk sayfaları
 # ana adreste kalır; eski sürümlerin linkleri bozulmaz.
