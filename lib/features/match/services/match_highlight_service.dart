@@ -40,6 +40,11 @@ class MatchHighlight {
   final String? clipUrl;
   final String? storyUrl;
 
+  /// MP4 üretim denemesi / hatası ('yeniden…' = düzeltme sonrası yeniden).
+  final int clipTries;
+  final String? clipError;
+  final DateTime? createdAt;
+
   const MatchHighlight({
     required this.id,
     required this.matchId,
@@ -57,6 +62,9 @@ class MatchHighlight {
     required this.status,
     this.clipUrl,
     this.storyUrl,
+    this.clipTries = 0,
+    this.clipError,
+    this.createdAt,
   });
 
   bool get isApproved => status == 'approved';
@@ -87,8 +95,38 @@ class MatchHighlight {
       status: readStr(m['status']) ?? 'pending',
       clipUrl: readStr(m['clip_url']),
       storyUrl: readStr(m['story_url']),
+      clipTries: readInt(m['clip_tries']) ?? 0,
+      clipError: readStr(m['clip_error']),
+      createdAt: DateTime.tryParse('${m['created_at'] ?? ''}'),
     );
   }
+}
+
+/// Yetkiliye maç detayındaki gol satırında video durumu; null = gösterilmez
+/// (kesit yok ya da video yayında).
+String? goalClipStateLabel(MatchHighlight? h, {required bool scorerKnown}) {
+  if (h == null || h.status == 'rejected') return null;
+  if (h.isPending) {
+    return scorerKnown ? 'Video onay bekliyor' : 'Atan oyuncu eksik · onay bekliyor';
+  }
+  // Üretici yalnız yerel yayından ve son 21 günün kesitlerini hazırlar.
+  final c = h.createdAt;
+  if (h.videoId.startsWith('http') ||
+      c == null ||
+      DateTime.now().difference(c).inDays > 21) {
+    return null;
+  }
+  // Düzeltmede kaynak bulunamadı: eski video (eski bantla) yayında kaldı.
+  if ((h.clipError ?? '').startsWith('bant güncellenemedi')) {
+    return 'Bant güncellenemedi (yayın kaydı yok)';
+  }
+  if ((h.clipError ?? '').startsWith('yeniden') && h.clipTries < 3) {
+    return 'Video yeniden hazırlanıyor';
+  }
+  if (h.storyUrl == null) {
+    return h.clipTries >= 3 ? 'Video hazırlanamadı' : 'Video hazırlanıyor';
+  }
+  return null;
 }
 
 /// Kesitte gösterilen golü atan: forma no + ad.

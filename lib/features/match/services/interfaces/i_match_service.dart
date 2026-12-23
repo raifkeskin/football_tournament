@@ -148,6 +148,22 @@ abstract class IMatchService {
     /// Erteleme nedeni (not 38); erteleme dışında durumlarda temizlenir.
     String? postponeReason,
     String? postponeNote,
+
+    /// Yarıda kalan maç (yalnız iptalde): durduğu dakika ve sebebi; başka
+    /// durumlarda ve düz iptalde temizlenir.
+    int? abandonedMinute,
+    String? abandonReason,
+  });
+
+  /// Yarıda kalan maçın kararı (match_abandon_decide): [decision] null →
+  /// karar geri alınır; hükmende [winnerId], tekrarda [date]/[time].
+  Future<void> decideAbandonedMatch({
+    required String matchId,
+    required String? decision,
+    String? winnerId,
+    String? note,
+    String? date,
+    String? time,
   });
 
   /// [detailsPending]: olaylar sonradan girilecek ("Maç detayları

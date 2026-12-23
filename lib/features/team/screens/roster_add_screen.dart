@@ -87,6 +87,7 @@ class RosterAddTarget {
     required this.palette,
     required this.leagueName,
     required this.seasonYear,
+    this.seasonName = '',
     required this.rosterCount,
     required this.addOpen,
     this.colorHex,
@@ -103,6 +104,7 @@ class RosterAddTarget {
     ),
     leagueName: '${m['league_name'] ?? ''}',
     seasonYear: (m['season_year'] as num?)?.toInt() ?? 0,
+    seasonName: '${m['season_name'] ?? ''}'.trim(),
     rosterCount: (m['roster_count'] as num?)?.toInt() ?? 0,
     addOpen: m['add_open'] != false,
     colorHex: m['first_color'] as String?,
@@ -115,6 +117,9 @@ class RosterAddTarget {
   final TeamPalette palette;
   final String leagueName;
   final int seasonYear;
+
+  /// Aynı turnuvada birden çok sezon (yaş kategorisi) ayırt edilsin.
+  final String seasonName;
   final int rosterCount;
 
   /// Lig başladıysa ekleme yalnız transfer döneminde (roster_add_allowed).
@@ -123,7 +128,8 @@ class RosterAddTarget {
   /// Takımın birinci rengi (transfer penceresi).
   final String? colorHex;
 
-  String get tournamentLabel => '$leagueName · $seasonYear';
+  String get tournamentLabel =>
+      '$leagueName · ${seasonName.isNotEmpty ? seasonName : seasonYear}';
 }
 
 /// Menüden açılış: tek takım-turnuva varsa doğrudan liste, birden fazlaysa
@@ -131,7 +137,12 @@ class RosterAddTarget {
 class RosterAddFlow {
   RosterAddFlow._();
 
-  static Future<void> start(BuildContext context) async {
+  /// [seasonId] / [teamId] verilirse (takım ekranından) o takım seçili açılır.
+  static Future<void> start(
+    BuildContext context, {
+    String? seasonId,
+    String? teamId,
+  }) async {
     List<RosterAddTarget> targets;
     try {
       final r = await Supabase.instance.client.rpc('my_roster_add_targets');
@@ -157,9 +168,14 @@ class RosterAddFlow {
       );
       return;
     }
-    final picked = targets.length == 1
-        ? targets.first
-        : await pickTarget(context, targets, null);
+    final fixed = targets
+        .where((t) => t.seasonId == seasonId && t.teamId == teamId)
+        .firstOrNull;
+    final picked =
+        fixed ??
+        (targets.length == 1
+            ? targets.first
+            : await pickTarget(context, targets, null));
     if (picked == null || !context.mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
@@ -971,6 +987,11 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
     if (!_checkOpen()) return;
     final id = '${p['id']}';
     final name = '${p['name'] ?? ''} ${p['surname'] ?? ''}'.trim();
+    // Takım sorumlusu: kayıtlı oyuncuya kadro isteği; oyuncu onaylar.
+    if (!_direct) {
+      await _offer(p, id, name);
+      return;
+    }
     // Bu sezon başka bir takımın kadrosundaysa: Transfer Et penceresi.
     try {
       final cur = await _sb
@@ -1103,6 +1124,80 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
     }
   }
 
+  /// Takım sorumlusu → kayıtlı oyuncuya kadro isteği (oyuncu onaylar,
+  /// turnuva sorumlusuna bilgi gider). Kayıtsız oyuncuya Takıma Davet Et.
+  Future<void> _offer(Map<String, dynamic> p, String id, String name) async {
+    if (p['registered'] == false) {
+      await showAdminInfoDialog(
+        context: context,
+        title: 'Uygulamaya kayıtlı değil',
+        message:
+            '$name uygulamaya kayıtlı olmadığı için kadro isteği '
+            'gönderilemez. Takım ekranındaki İşlemler › Takıma Davet Et ile '
+            'davet linki gönderebilirsin.',
+      );
+      return;
+    }
+    // Sezon kimlik kuralı: onaysız oyuncu bu sezonda kadroya giremez.
+    if (await IdentityService.rosterCheck(_target.seasonId, id) == 'block') {
+      if (!mounted) return;
+      await showAdminInfoDialog(
+        context: context,
+        title: 'Kadroya eklenemez',
+        message:
+            '$name kimliğini çipli okutmadığı için bu turnuvanın bu '
+            'sezonunda kadroya eklenemez. Önce kimlik doğrulaması '
+            'yapılmalı.',
+      );
+      return;
+    }
+    if (!mounted) return;
+    final jersey = await _askJersey(name);
+    if (jersey == null || !mounted) return;
+    String r;
+    try {
+      r = '${await _sb.rpc('roster_offer_create', params: {'p_season_id': _target.seasonId, 'p_team_id': _target.teamId, 'p_player_id': id, 'p_jersey': int.tryParse(jersey)})}';
+    } catch (e) {
+      if (!mounted) return;
+      await showAdminInfoDialog(
+        context: context,
+        title: 'İstek gönderilemedi',
+        message: friendlyErrorText(e.toString()),
+      );
+      return;
+    }
+    if (!mounted) return;
+    if (r == 'sent') {
+      setState(() => _sent.add(id));
+      await showAdminInfoDialog(
+        context: context,
+        title: 'Kadro isteği gönderildi',
+        message:
+            '$name uygulamada isteği onaylayınca ${_target.teamName} '
+            'kadrosuna eklenir.',
+      );
+      return;
+    }
+    await showAdminInfoDialog(
+      context: context,
+      title: 'İstek gönderilemedi',
+      message: switch (r) {
+        'already_sent' => '$name için bekleyen bir kadro isteği zaten var.',
+        'already' => '$name zaten bu takımın kadrosunda.',
+        'other_team' =>
+          '$name bu sezon başka bir takımın kadrosunda. Önce oradan '
+              'çıkarılmalı.',
+        'closed' =>
+          'Lig başladığı için kadroya ekleme yalnızca transfer döneminde '
+              'yapılabilir.',
+        'not_registered' =>
+          '$name uygulamaya kayıtlı değil. Takıma Davet Et ile davet '
+              'gönderebilirsin.',
+        _ => 'Lütfen tekrar deneyin.',
+      },
+    );
+  }
+
   Future<void> _addWithIdentity() async {
     if (!_checkOpen()) return;
     final jersey = await _askJersey('Yeni futbolcu');
@@ -1161,7 +1256,8 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
     ];
     return AdminPageScaffold(
       title: 'Kadroya Futbolcu Ekle',
-      bottomBar: kIsWeb ? null : _identityBar(),
+      // Yeni futbolcu kaydını yalnız turnuva sorumlusu açar.
+      bottomBar: kIsWeb || !_direct ? null : _identityBar(),
       body: Column(
         children: [
           Padding(
@@ -1544,7 +1640,8 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    onPressed: () => widget.unified ? _unifiedAction(p) : _add(p),
+                    onPressed: () =>
+                        widget.unified ? _unifiedAction(p) : _add(p),
                     child: Text(
                       !widget.unified
                           ? 'Ekle'
@@ -1623,6 +1720,54 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
       _sent.clear();
       _reload();
     }
+  }
+
+  /// Futbolcu Kayıt üstü: kayıtlı profilin kimliğini doğrula ya da kimlikle
+  /// yeni futbolcu kaydet (takım seçilir). Yalnız uygulamada.
+  Widget _unifiedIdActions() {
+    Widget btn(IconData icon, String label, VoidCallback onTap, Color c) =>
+        Expanded(
+          child: OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: c,
+              side: BorderSide(color: c.withValues(alpha: 0.7)),
+              minimumSize: const Size.fromHeight(46),
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            onPressed: onTap,
+            icon: Icon(icon, size: 19),
+            label: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
+          ),
+        );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 2),
+      child: Row(
+        children: [
+          btn(
+            Icons.verified_rounded,
+            'Kimlik Doğrula',
+            () => IdentityVerifyScreen.open(context),
+            const Color(0xFF38BDF8),
+          ),
+          const SizedBox(width: 10),
+          btn(
+            Icons.badge_outlined,
+            'Kimlikle Yeni Kayıt',
+            _unifiedIdentity,
+            const Color(0xFFFBBF24),
+          ),
+        ],
+      ),
+    );
   }
 
   /// Kimlik Okut: önce hangi takıma eklenecek.
@@ -1710,11 +1855,12 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
 
   Widget _unifiedBuild() {
     return AdminPageScaffold(
-      title: 'Futbolcu Ekle',
+      title: 'Futbolcu Kayıt',
       body: Stack(
         children: [
           Column(
             children: [
+              if (!kIsWeb) _unifiedIdActions(),
               if (_searchOpen)
                 Padding(
                   padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),

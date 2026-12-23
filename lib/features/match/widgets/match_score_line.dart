@@ -2,6 +2,7 @@ import 'package:football_tournament/core/theme/app_fonts.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/utils/team_name.dart';
+import '../../../core/widgets/summary_play_dot.dart' show SummaryPlayDot;
 import '../../../core/widgets/web_safe_image.dart';
 import '../models/match.dart';
 import '../utils/match_clock.dart';
@@ -22,6 +23,7 @@ class MatchScoreLine extends StatelessWidget {
     required this.awayLogo,
     this.leading,
     this.onWatch,
+    this.onSummary,
     this.showLogos = true,
     this.compact = false,
     this.homeShort = '',
@@ -44,6 +46,10 @@ class MatchScoreLine extends StatelessWidget {
   /// Takvim düzeninde skorun altındaki "İzle" düğmesi (yayın varsa).
   final VoidCallback? onWatch;
 
+  /// Takvim düzeninde bitmiş maçın onaylı özeti: "MS" altında altın "Özet"
+  /// (varsa yayın simgesinin yerine geçer).
+  final VoidCallback? onSummary;
+
   /// Ana sayfada logolar gösterilmez (yalnızca fikstürde).
   final bool showLogos;
 
@@ -54,18 +60,26 @@ class MatchScoreLine extends StatelessWidget {
   static const _mid = Color(0xFF94A3B8);
   static const _accent = Color(0xFF10B981);
   static const _live = Color(0xFFF87171);
+  static const _abandoned = Color(0xFFFBBF24);
 
   ({String text, Color color})? _statusLabel(String? liveMinute) {
     switch (match.displayStatus) {
       case MatchStatus.notStarted:
         return null;
       case MatchStatus.finished:
+        if (match.abandonDecision == 'hukmen') {
+          return (text: 'HÜK', color: _abandoned);
+        }
         return (text: 'MS', color: _accent);
       case MatchStatus.halftime:
         return (text: 'İY', color: _live);
       case MatchStatus.live:
         return (text: liveMinute ?? 'CANLI', color: _live);
       case MatchStatus.cancelled:
+        // Yarıda kalan maç: skor görünür, etikette durduğu dakika.
+        if (match.isAbandoned) {
+          return (text: match.abandonTag ?? 'İPT', color: _abandoned);
+        }
         return (text: 'İPT', color: Colors.white54);
       case MatchStatus.postponed:
         return (text: 'ERT', color: Colors.white54);
@@ -91,11 +105,16 @@ class MatchScoreLine extends StatelessWidget {
         match.status == MatchStatus.halftime;
     // İptal / ertelenen maçta skor kutusunda İPT / ERT yazar.
     final unplayed =
-        match.displayStatus == MatchStatus.cancelled ||
+        (match.displayStatus == MatchStatus.cancelled &&
+            !match.abandonScoreVisible) ||
         match.displayStatus == MatchStatus.postponed;
     final showScore =
         !unplayed &&
-        (match.status == MatchStatus.finished || isLive || hs != 0 || as != 0);
+        (match.status == MatchStatus.finished ||
+            match.abandonScoreVisible ||
+            isLive ||
+            hs != 0 ||
+            as != 0);
     // Ad, kendi alanında logoya yaslı durur; iki satıra inerse satırlar da
     // logo tarafına hizalanır. Sonucu belli maçta yenen kalın, yenilen ince.
     // Eleme maçında berabere skor penaltılarla belirlenir.
@@ -293,11 +312,16 @@ extension on MatchScoreLine {
         match.status == MatchStatus.live ||
         match.status == MatchStatus.halftime;
     final unplayed =
-        match.displayStatus == MatchStatus.cancelled ||
+        (match.displayStatus == MatchStatus.cancelled &&
+            !match.abandonScoreVisible) ||
         match.displayStatus == MatchStatus.postponed;
     final showScore =
         !unplayed &&
-        (match.status == MatchStatus.finished || isLive || hs != 0 || as != 0);
+        (match.status == MatchStatus.finished ||
+            match.abandonScoreVisible ||
+            isLive ||
+            hs != 0 ||
+            as != 0);
     final winner = match.homeWins;
     final decided = match.status == MatchStatus.finished && winner != null;
 
@@ -325,17 +349,26 @@ extension on MatchScoreLine {
         ),
       );
       final gap = SizedBox(width: 6 * k);
-      return Row(
-        children: home ? [label, gap, crest] : [crest, gap, label],
-      );
+      return Row(children: home ? [label, gap, crest] : [crest, gap, label]);
     }
 
     // Sol sütun: durum.
     final Widget status = switch (match.displayStatus) {
-      MatchStatus.finished => Text(
-        'MS',
+      MatchStatus.cancelled when match.isAbandoned => Text(
+        match.abandonTag ?? 'İPT',
+        maxLines: 1,
         style: TextStyle(
-          color: accent,
+          color: MatchScoreLine._abandoned,
+          fontWeight: FontWeight.w800,
+          fontSize: 12 * k,
+        ),
+      ),
+      MatchStatus.finished => Text(
+        match.abandonDecision == 'hukmen' ? 'HÜK' : 'MS',
+        style: TextStyle(
+          color: match.abandonDecision == 'hukmen'
+              ? MatchScoreLine._abandoned
+              : accent,
           fontWeight: FontWeight.w800,
           fontSize: 13 * k,
         ),
@@ -406,8 +439,22 @@ extension on MatchScoreLine {
             mainAxisSize: MainAxisSize.min,
             children: [
               status,
+              if (onSummary != null) ...[
+                SizedBox(height: 3 * k),
+                SummaryPlayDot(size: 18 * k),
+                SizedBox(height: 1 * k),
+                Text(
+                  'Özet',
+                  style: TextStyle(
+                    color: const Color(0xFFE2B845),
+                    fontWeight: FontWeight.w800,
+                    fontSize: 9.5 * k,
+                    height: 1,
+                  ),
+                ),
+              ]
               // Yayın varsa simge (yazısız; satır alçak kalsın).
-              if (onWatch != null) ...[
+              else if (onWatch != null) ...[
                 SizedBox(height: 3 * k),
                 YoutubeBrandIcon(size: 16 * k),
               ],
@@ -416,10 +463,10 @@ extension on MatchScoreLine {
         ),
       ),
     );
-    // Sol sütuna dokununca yayın açılır (yoksa satır maç detayına gider).
-    if (onWatch != null) {
+    // Sol sütuna dokununca özet / yayın açılır (yoksa satır maç detayına gider).
+    if (onSummary != null || onWatch != null) {
       left = InkWell(
-        onTap: onWatch,
+        onTap: onSummary ?? onWatch,
         borderRadius: BorderRadius.circular(8),
         child: left,
       );

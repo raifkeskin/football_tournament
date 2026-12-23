@@ -148,6 +148,21 @@ class MatchModel {
   final String? postponeReason;
   final String? postponeNote;
 
+  /// Yarıda kalan maç: durum 'cancelled' (puan/istatistiğe sayılmaz, eski
+  /// sürümler "İptal" görür); durduğu dakika ve sebebi. Skor kayıtta kalır.
+  final int? abandonedMinute;
+  final String? abandonReason;
+
+  /// Yarıda kalan maçın kararı: null bekliyor | tescil | hukmen |
+  /// cift_hukmen | tekrar. Hükmende sahadaki skor [abandonFieldHome]/[Away];
+  /// tekrarda yeni maç [abandonReplayId].
+  final String? abandonDecision;
+  final String? abandonWinnerId;
+  final int? abandonFieldHome;
+  final int? abandonFieldAway;
+  final String? abandonNote;
+  final String? abandonReplayId;
+
   /// Hakem listesinden seçilen orta hakem ve yardımcılar (`referees`).
   final String? refereeId;
   final String? assistantReferee1Id;
@@ -205,6 +220,14 @@ class MatchModel {
     this.refereeName,
     this.postponeReason,
     this.postponeNote,
+    this.abandonedMinute,
+    this.abandonReason,
+    this.abandonDecision,
+    this.abandonWinnerId,
+    this.abandonFieldHome,
+    this.abandonFieldAway,
+    this.abandonNote,
+    this.abandonReplayId,
     this.refereeId,
     this.assistantReferee1Id,
     this.assistantReferee2Id,
@@ -272,6 +295,47 @@ class MatchModel {
 
   /// Listelerde gösterilecek durum: yeni güne alınmış ertelenen maç,
   /// oynanacak maç (notStarted) gibi görünür.
+  /// Yarıda kalmış maç (durduğu dakika girilmiş; kararı ne olursa olsun).
+  bool get isAbandoned => abandonedMinute != null;
+
+  /// Yarıda kalmış, kararı bekleyen maç (puan/istatistiğe sayılmaz).
+  bool get abandonPending => isAbandoned && abandonDecision == null;
+
+  /// Yarıda kalan maçta skor görünür mü (bekleyen, tescil, hükmen).
+  bool get abandonScoreVisible =>
+      isAbandoned &&
+      (abandonDecision == null ||
+          abandonDecision == 'tescil' ||
+          abandonDecision == 'hukmen');
+
+  /// Kart/fikstür için kısa etiket (tescilde null: MS yazar).
+  String? get abandonTag => !isAbandoned
+      ? null
+      : switch (abandonDecision) {
+          null => "YK $abandonedMinute'",
+          'hukmen' => 'HÜK',
+          'cift_hukmen' => 'ÇH',
+          'tekrar' => 'TKR',
+          _ => null,
+        };
+
+  /// Maç detayı için karar cümlesi ([home]/[away]: takım adları).
+  String abandonDecisionText(String home, String away) {
+    final field = abandonDecision == 'hukmen'
+        ? ' · sahada ${abandonFieldHome ?? 0}–${abandonFieldAway ?? 0}'
+        : '';
+    return switch (abandonDecision) {
+      null => 'Karar bekleniyor',
+      'tescil' => 'Karar: skor tescil edildi ($homeScore–$awayScore)',
+      'hukmen' =>
+        'Karar: ${abandonWinnerId == awayTeamId ? away : home} hükmen galip '
+            '($homeScore–$awayScore)$field',
+      'cift_hukmen' => 'Karar: iki takım da hükmen mağlup (0–3)',
+      'tekrar' => 'Karar: maç yeniden oynanacak',
+      _ => '',
+    };
+  }
+
   MatchStatus get displayStatus =>
       isRescheduled ? MatchStatus.notStarted : status;
 
@@ -423,6 +487,17 @@ class MatchModel {
           (v('postponeNote', 'postpone_note') ?? '').toString().trim().isEmpty
           ? null
           : v('postponeNote', 'postpone_note').toString().trim(),
+      abandonedMinute: readScore(v('abandonedMinute', 'abandoned_minute')),
+      abandonReason:
+          (v('abandonReason', 'abandon_reason') ?? '').toString().trim().isEmpty
+          ? null
+          : v('abandonReason', 'abandon_reason').toString().trim(),
+      abandonDecision: idOrNull(v('abandonDecision', 'abandon_decision')),
+      abandonWinnerId: idOrNull(v('abandonWinnerId', 'abandon_winner_id')),
+      abandonFieldHome: readScore(v('abandonFieldHome', 'abandon_field_home')),
+      abandonFieldAway: readScore(v('abandonFieldAway', 'abandon_field_away')),
+      abandonNote: idOrNull(v('abandonNote', 'abandon_note')),
+      abandonReplayId: idOrNull(v('abandonReplayId', 'abandon_replay_id')),
       refereeId: idOrNull(v('refereeId', 'referee_id')),
       assistantReferee1Id: idOrNull(
         v('assistantReferee1Id', 'assistant_referee1_id'),

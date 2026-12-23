@@ -535,6 +535,11 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
   /// onaylı ve yüksek güvenli bekleyen anları, son 21 günde ve YouTube
   /// videosunda hazırlar.
   String? _clipStatus(KeyMoment m) {
+    if (m.regenerating) {
+      return m.approveAfterClip
+          ? 'Video üretiliyor · hazır olunca onaylanacak'
+          : 'Video üretiliyor';
+    }
     if (m.clipUrl != null) return 'MP4 hazır';
     if (m.clipFailed) return 'MP4 hazırlanamadı';
     final queued = m.isApproved || (m.isPending && m.confidence == 'high');
@@ -643,7 +648,7 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
     var shift = 0;
     // Dakika (ör. uygulamadaki saat geç başlatıldıysa tabeladaki dakikaya göre).
     var minute = m.minute ?? 1;
-    final saved = await showModalBottomSheet<bool>(
+    final saved = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
       backgroundColor: AppStyle.c(0xFF0F172A),
@@ -990,15 +995,49 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
                     ),
                   ),
                   const SizedBox(height: 16),
-                  FilledButton(
-                    onPressed: team == null
-                        ? null
-                        : () => Navigator.pop(ctx, true),
-                    style: FilledButton.styleFrom(
-                      backgroundColor: kAdminAccent,
-                      minimumSize: const Size.fromHeight(46),
-                    ),
-                    child: const Text('Kaydet'),
+                  // Bant bilgisi değişince video yeniden üretilir: "Üret";
+                  // bekleyen anda "Üret ve Onayla" hazır olunca onaylar.
+                  Builder(
+                    builder: (_) {
+                      final regen =
+                          shift != 0 ||
+                          minute != (m.minute ?? 1) ||
+                          type != m.type ||
+                          team != m.teamId ||
+                          player != m.playerId;
+                      final verb = regen ? 'Üret' : 'Kaydet';
+                      final save = FilledButton(
+                        onPressed: team == null
+                            ? null
+                            : () => Navigator.pop(ctx, 'save'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: m.isPending
+                              ? Colors.white.withValues(alpha: 0.12)
+                              : kAdminAccent,
+                          minimumSize: const Size.fromHeight(46),
+                        ),
+                        child: Text(verb),
+                      );
+                      if (!m.isPending) return save;
+                      return Row(
+                        children: [
+                          Expanded(child: save),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: FilledButton(
+                              onPressed: team == null
+                                  ? null
+                                  : () => Navigator.pop(ctx, 'approve'),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: kAdminAccent,
+                                minimumSize: const Size.fromHeight(46),
+                              ),
+                              child: Text('$verb ve Onayla'),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ],
               ),
@@ -1007,10 +1046,9 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
         },
       ),
     );
-    if (saved != true) return;
-    await _run(
-      m,
-      () => KeyMomentService.edit(
+    if (saved == null) return;
+    await _run(m, () async {
+      await KeyMomentService.edit(
         m,
         type: type,
         minute: minute != m.minute ? minute : null,
@@ -1018,8 +1056,9 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
         playerId: player,
         description: desc.text,
         shift: shift,
-      ),
-    );
+      );
+      if (saved == 'approve') await KeyMomentService.approveAfterClip(m);
+    });
   }
 
   Widget _card(KeyMoment m) {
@@ -1224,14 +1263,16 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
                   color: const Color(0xFFF87171),
                 )
               else
-                btn('Düzenle', () => _edit(m)),
+                btn('Düzenle', m.regenerating ? null : () => _edit(m)),
               if (_locked)
                 ...[]
               else if (m.isPending) ...[
                 btn('Sil', () => _reject(m), color: const Color(0xFFF87171)),
                 btn(
                   'Onayla',
-                  () => _run(m, () => KeyMomentService.approve(m)),
+                  m.regenerating
+                      ? null
+                      : () => _run(m, () => KeyMomentService.approve(m)),
                   primary: true,
                 ),
               ] else ...[

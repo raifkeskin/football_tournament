@@ -1322,6 +1322,26 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
     if (mounted) setState(() => _draft.remove(h.id));
   }
 
+  /// Atan seçilmeden onay: videoda oyuncu yerine takım adı yazacağı için
+  /// önce sorulur.
+  Future<void> _approveGoal(MatchHighlight h) async {
+    if (_scorers[h.id] == null) {
+      final ok = await showAdminDecisionDialog(
+        context: context,
+        title: 'Golü Atan Seçilmedi',
+        message:
+            'Atan oyuncu seçilmeden onaylanırsa videoda oyuncu yerine takım '
+            'adı yazar. Önce golü atanı seçmeniz önerilir.',
+        confirmLabel: 'YİNE DE ONAYLA',
+        cancelLabel: 'VAZGEÇ',
+        destructive: false,
+        icon: Icons.warning_amber_rounded,
+      );
+      if (ok != true) return;
+    }
+    await _update(h, status: 'approved');
+  }
+
   Future<void> _update(
     MatchHighlight h, {
     int? startSec,
@@ -1942,6 +1962,34 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
             action: _scorers[h.id] == null ? 'Seç' : 'Değiştir',
             onTap: busy ? null : () => _pickScorer(h),
           ),
+          // Atan eksikse onay beklenir (bantta takım adı yazmasın); onaylı
+          // kesitte video hazırlanıyor / yeniden hazırlanıyor bilgisi.
+          if (goalClipStateLabel(h, scorerKnown: _scorers[h.id] != null)
+              case final st?
+              when !h.isPending || _scorers[h.id] == null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.info_outline_rounded,
+                    size: 15,
+                    color: kAdminAmber,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      st,
+                      style: const TextStyle(
+                        color: kAdminAmber,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           const SizedBox(height: 6),
           _editRow(
             icon: Icons.notes_rounded,
@@ -2071,9 +2119,7 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: FilledButton(
-                    onPressed: busy
-                        ? null
-                        : () => _update(h, status: 'approved'),
+                    onPressed: busy ? null : () => _approveGoal(h),
                     style: FilledButton.styleFrom(
                       backgroundColor: kAdminAccent,
                       foregroundColor: kAdminOnAccent,

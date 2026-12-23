@@ -102,7 +102,9 @@ Future<void> openNewsDetail(BuildContext context, NewsItem item) async {
   if (item.isTransfer) return openTransferNews(context, item);
   // Hafta özeti: sayfalar hazır değilse en çok yarım saniye beklenir; detay
   // ilk sayfayla açılsın, yükleme görünmesin.
-  if (weekPagesOn(context, item) && !WeekResultsPages.isReady(item)) {
+  if (weekPagesOn(context, item) &&
+      WeekPosterStore.images(item).isEmpty &&
+      !WeekResultsPages.isReady(item)) {
     await WeekResultsPages.warm(
       context,
       item,
@@ -1178,6 +1180,16 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
     final session = AppSession.of(context).value;
     final base = NewsArticle.of(n);
     final article = base == null ? null : _current(n);
+    // Hafta sonuçları: afiş yeterli; maç maç gol yazan uzun metin gösterilmez
+    // (editör metni yazdıysa o görünür). Paylaşım metni değişmez.
+    // Editör metni yoksa hafta sonuçlarında küpür hiç gösterilmez; yalnız
+    // afiş.
+    final posterOnly =
+        article != null &&
+        n.isWeekResults &&
+        (n.article ?? '').trim().isEmpty &&
+        _article == null;
+    final shown = article;
     final canEdit =
         base != null &&
         n.autoKind != null &&
@@ -1211,11 +1223,13 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (posterOnly)
+                          const SizedBox(height: 34)
                         // Keskin tasarımlı turnuvada küpür yerine manşet bloğu.
-                        if (KeskinBox.on)
+                        else if (KeskinBox.on)
                           _KeskinArticle(
                             item: n,
-                            article: article,
+                            article: shown!,
                             onEdit: canEdit
                                 ? () => _editHeadline(article)
                                 : null,
@@ -1223,7 +1237,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
                         else
                           _Clipping(
                             item: n,
-                            article: article,
+                            article: shown!,
                             onEdit: canEdit
                                 ? () => _editHeadline(article)
                                 : null,
@@ -1703,8 +1717,7 @@ class _KeskinArticle extends StatelessWidget {
     child: ColoredBox(
       color: bg,
       child: Padding(
-        padding:
-            pad ?? const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        padding: pad ?? const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         child: Transform(
           alignment: Alignment.center,
           transform: Matrix4.skewX(-_k),
@@ -1908,11 +1921,8 @@ class _Clipping extends StatelessWidget {
     final date = t == null
         ? ''
         : '${t.day.toString().padLeft(2, '0')}.${t.month.toString().padLeft(2, '0')}.${t.year}';
-    final byline = [
-      'Lig Masası',
-      if (item.leagueName.isNotEmpty) item.leagueName,
-      if (date.isNotEmpty) date,
-    ].join(' · ');
+    // Alt satır: Lig Masası arması · adı · tarih (turnuva adı yazılmaz).
+    final byline = ['Lig Masası', if (date.isNotEmpty) date].join(' · ');
     final body = TextStyle(
       fontFamily: 'OldStandard',
       color: _ink,
@@ -2022,13 +2032,19 @@ class _Clipping extends StatelessWidget {
             const SizedBox(height: 4),
             Container(height: 1, color: _ink.withValues(alpha: 0.35)),
             const SizedBox(height: 5),
-            Text(
-              byline,
-              style: const TextStyle(
-                fontFamily: 'OldStandard',
-                color: _ink2,
-                fontSize: 11.5,
-              ),
+            Row(
+              children: [
+                Image.asset(AppLogo.asset, width: 15, height: 15),
+                const SizedBox(width: 6),
+                Text(
+                  byline,
+                  style: const TextStyle(
+                    fontFamily: 'OldStandard',
+                    color: _ink2,
+                    fontSize: 11.5,
+                  ),
+                ),
+              ],
             ),
           ],
         ),

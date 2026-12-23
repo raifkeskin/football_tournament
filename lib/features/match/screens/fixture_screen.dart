@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../widgets/match_weather.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -35,6 +36,7 @@ import '../../../core/utils/team_name.dart';
 import '../../../core/widgets/app_date_picker.dart';
 import '../../../core/utils/string_utils.dart';
 import 'package:football_tournament/core/utils/db_error_text.dart';
+import '../utils/abandon_decision.dart';
 import '../utils/postpone_reason.dart';
 import '../../../core/services/app_style.dart';
 import '../../../core/widgets/style_kit.dart';
@@ -1022,12 +1024,30 @@ class _MatchCard extends StatelessWidget {
     final unplayed =
         match.status == MatchStatus.postponed ||
         match.status == MatchStatus.cancelled;
+    // Yarıda kalan maç: karar verildiyse yalnız karar değiştirilir (skor
+    // ve durum kararla gelir); bekliyorsa karar + yarıda kalma bilgisi.
+    final decided = match.isAbandoned && match.abandonDecision != null;
     final actions = <(String, String)>[
-      ('score', 'Hızlı Skor Girişi'),
-      ('postpone', 'Ertelendi (ERT)'),
-      if (match.status != MatchStatus.cancelled)
-        ('cancel', 'İptal Edildi (İPT)'),
-      if (unplayed) ('restore', 'Oynanacak (Erteleme/İptali Kaldır)'),
+      if (match.isAbandoned)
+        (
+          'decide',
+          decided ? 'Kararı Değiştir' : 'Karar Ver (Yarıda Kalan Maç)',
+        ),
+      if (!decided) ...[
+        ('score', 'Hızlı Skor Girişi'),
+        ('postpone', 'Ertelendi (ERT)'),
+        if (match.status != MatchStatus.cancelled)
+          ('cancel', 'İptal Edildi (İPT)'),
+        if (match.status != MatchStatus.notStarted &&
+            match.status != MatchStatus.postponed)
+          (
+            'abandon',
+            match.isAbandoned
+                ? 'Yarıda Kaldı Bilgisini Düzenle'
+                : 'Yarıda Kaldı (YK)',
+          ),
+        if (unplayed) ('restore', 'Oynanacak (Erteleme/İptali Kaldır)'),
+      ],
     ];
     final picked = await showAdminOptionPicker<(String, String)>(
       context: context,
@@ -1050,9 +1070,63 @@ class _MatchCard extends StatelessWidget {
               'Maç iptal edilsin mi? Oynanmamış sayılır; puan durumuna ve '
               'istatistiğe yansımaz.',
         );
+      case 'decide':
+        final home = (teamNameById[match.homeTeamId] ?? '').trim();
+        final away = (teamNameById[match.awayTeamId] ?? '').trim();
+        final saved = await showAbandonDecisionDialog(
+          context,
+          match: match,
+          homeName: home.isEmpty ? 'Ev Sahibi' : home,
+          awayName: away.isEmpty ? 'Deplasman' : away,
+        );
+        if (saved) onDataChanged();
+      case 'abandon':
+        await _abandon(context);
       case 'restore':
         await _setStatus(context, MatchStatus.notStarted);
     }
+  }
+
+  /// Yarıda kalan maç: durduğu dakika + sebep. Maç iptal durumuna geçer
+  /// (puan durumuna ve istatistiğe sayılmaz); skor kayıtta kalır ve
+  /// "Yarıda kaldı" olarak görünür.
+  Future<void> _abandon(BuildContext context) async {
+    final minuteText = await showAdminTextInputDialog(
+      context: context,
+      title: 'Maç Yarıda Kaldı',
+      icon: Icons.front_hand_rounded,
+      label: 'Durduğu Dakika',
+      fieldIcon: Icons.timer_outlined,
+      initialValue: match.abandonedMinute?.toString() ?? '',
+      subtitle:
+          'Maç puan durumuna ve istatistiklere sayılmaz; skor "Yarıda kaldı" '
+          'olarak görünür.',
+      keyboardType: TextInputType.number,
+      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+      confirmLabel: 'DEVAM',
+      validator: (v) {
+        final n = int.tryParse(v.trim());
+        return n == null || n < 1 || n > 150 ? 'Dakika girin (1-150).' : null;
+      },
+    );
+    if (!context.mounted || minuteText == null) return;
+    final reason = await showAdminTextInputDialog(
+      context: context,
+      title: 'Yarıda Kalma Sebebi',
+      icon: Icons.front_hand_rounded,
+      label: 'Sebep',
+      fieldIcon: Icons.notes_rounded,
+      initialValue: match.abandonReason ?? '',
+      hint: 'Örn. Saha içinde iki takım arasında çıkan kavga',
+      validator: (v) => v.trim().isEmpty ? 'Sebep yazın.' : null,
+    );
+    if (!context.mounted || reason == null) return;
+    await _setStatus(
+      context,
+      MatchStatus.cancelled,
+      abandonedMinute: int.parse(minuteText.trim()),
+      abandonReason: reason.trim(),
+    );
   }
 
   /// Erteleme: yeni tarih (isteğe bağlı saat) sorulur. "Tarih belirlenmedi"
@@ -1111,6 +1185,8 @@ class _MatchCard extends StatelessWidget {
     bool clearDate = false,
     String? postponeReason,
     String? postponeNote,
+    int? abandonedMinute,
+    String? abandonReason,
   }) async {
     final messenger = ScaffoldMessenger.of(context);
     if (confirm != null) {
@@ -1134,6 +1210,8 @@ class _MatchCard extends StatelessWidget {
         clearDate: clearDate,
         postponeReason: postponeReason,
         postponeNote: postponeNote,
+        abandonedMinute: abandonedMinute,
+        abandonReason: abandonReason,
       );
       onDataChanged();
     } catch (e) {
@@ -1190,9 +1268,17 @@ class _MatchCard extends StatelessWidget {
         ? (text: 'SKOR?', color: const Color(0xFFF59E0B))
         : switch (match.displayStatus) {
             MatchStatus.notStarted => null,
+            MatchStatus.finished when match.abandonDecision == 'hukmen' => (
+              text: 'HÜK',
+              color: const Color(0xFFFBBF24),
+            ),
             MatchStatus.finished => (text: 'MS', color: accent),
             MatchStatus.halftime => (text: 'İY', color: live),
             MatchStatus.live => (text: liveMinute ?? 'CANLI', color: live),
+            MatchStatus.cancelled when match.isAbandoned => (
+              text: match.abandonTag ?? 'İPT',
+              color: const Color(0xFFFBBF24),
+            ),
             MatchStatus.cancelled => (text: 'İPT', color: Colors.white54),
             MatchStatus.postponed => (text: 'ERT', color: Colors.white54),
           };
@@ -1204,15 +1290,22 @@ class _MatchCard extends StatelessWidget {
     final as = match.awayScore;
     // Ertelenen / iptal maçta skor yerine ERT / İPT yazar (yeni güne
     // alınmış ertelenen maç oynanacak maç gibi görünür).
+    // Yarıda kalan maç iptal sayılır ama skoru görünür (etikette YK).
+    final abandoned = match.abandonPending;
     final unplayed =
         match.displayStatus == MatchStatus.postponed ||
-        match.displayStatus == MatchStatus.cancelled;
-    final cancelled = match.displayStatus == MatchStatus.cancelled;
+        (match.displayStatus == MatchStatus.cancelled && !abandoned);
+    final cancelled =
+        match.displayStatus == MatchStatus.cancelled && !abandoned;
     // Kazanan (eleme maçında penaltılarla); berabere ise null.
-    final winner = match.homeWins;
+    final winner = abandoned ? null : match.homeWins;
     final showScore =
         !unplayed &&
-        (match.status == MatchStatus.finished || isLive || hs != 0 || as != 0);
+        (match.status == MatchStatus.finished ||
+            abandoned ||
+            isLive ||
+            hs != 0 ||
+            as != 0);
 
     return IntrinsicHeight(
       child: Row(
@@ -1455,9 +1548,15 @@ class _MatchCard extends StatelessWidget {
                                     ).withValues(alpha: 0.4),
                                   ),
                                 ),
-                                child: const Text(
-                                  'İPTAL',
-                                  style: TextStyle(
+                                child: Text(
+                                  // Yarıda kalan maçın kararı (çift hükmen /
+                                  // yeniden oynanacak) yoksa İPTAL.
+                                  switch (match.abandonDecision) {
+                                    'cift_hukmen' => 'ÇİFT HÜKMEN',
+                                    'tekrar' => 'YENİDEN',
+                                    _ => 'İPTAL',
+                                  },
+                                  style: const TextStyle(
                                     color: Color(0xFFFCA5A5),
                                     fontWeight: FontWeight.w800,
                                     fontSize: 12,

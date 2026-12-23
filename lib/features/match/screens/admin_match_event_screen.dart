@@ -886,7 +886,6 @@ class _AdminMatchEventScreenState extends State<AdminMatchEventScreen> {
                                 : () => setState(() => _stoppage = !_stoppage),
                             trailing: Switch(
                               value: _stoppage,
-                              activeThumbColor: kAdminAccent,
                               onChanged: _isLoading
                                   ? null
                                   : (v) => setState(() => _stoppage = v),
@@ -988,7 +987,6 @@ class _AdminMatchEventScreenState extends State<AdminMatchEventScreen> {
                                 : () => _setOwnGoal(!_isOwnGoal),
                             trailing: Switch(
                               value: _isOwnGoal,
-                              activeThumbColor: kAdminAccent,
                               onChanged: _isLoading ? null : _setOwnGoal,
                             ),
                             child: Text(

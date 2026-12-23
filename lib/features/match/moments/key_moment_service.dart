@@ -61,6 +61,8 @@ class KeyMoment {
     required this.status,
     this.clipUrl,
     this.clipFailed = false,
+    this.regenerating = false,
+    this.approveAfterClip = false,
     this.storyUrl,
     this.reviewedAt,
     this.createdAt,
@@ -97,6 +99,11 @@ class KeyMoment {
 
   /// MP4 üç denemede hazırlanamadı (not 44: kartta durum).
   final bool clipFailed;
+
+  /// Düzenleme sonrası video yeniden hazırlanıyor; [approveAfterClip] ise
+  /// hazır olunca kendiliğinden onaylanır ("Üret ve Onayla").
+  final bool regenerating;
+  final bool approveAfterClip;
   final String? storyUrl;
   final DateTime? reviewedAt;
   final DateTime? createdAt;
@@ -125,6 +132,8 @@ class KeyMoment {
     status: s,
     clipUrl: clipUrl,
     clipFailed: clipFailed,
+    regenerating: regenerating,
+    approveAfterClip: approveAfterClip,
     storyUrl: storyUrl,
     reviewedAt: s == 'pending' ? null : DateTime.now(),
     createdAt: createdAt,
@@ -164,6 +173,8 @@ class KeyMoment {
     status: _str(m['status']) ?? 'pending',
     clipUrl: _str(m['clip_url']),
     clipFailed: m['clip_failed'] == true,
+    regenerating: m['regenerating'] == true,
+    approveAfterClip: m['approve_after_clip'] == true,
     storyUrl: _str(m['story_url']),
     reviewedAt: DateTime.tryParse('${m['reviewed_at'] ?? ''}')?.toLocal(),
     createdAt: DateTime.tryParse('${m['created_at'] ?? ''}')?.toLocal(),
@@ -289,6 +300,17 @@ class KeyMomentService {
     'reviewed_by': _db.auth.currentUser?.id,
     'reviewed_at': DateTime.now().toUtc().toIso8601String(),
   });
+
+  /// "Üret ve Onayla": video yeniden hazırlanıyorsa hazır olunca onaylanır,
+  /// hazırlanmıyorsa hemen onaylanır.
+  static Future<void> approveAfterClip(KeyMoment m) async {
+    await _db
+        .rpc('key_moment_approve_after_clip', params: {'p_id': m.id})
+        .timeout(const Duration(seconds: 20));
+    MatchDetailBundle.forget(m.matchId);
+    await fetch(m.matchId, force: true);
+    changes.value++;
+  }
 
   static Future<void> setType(KeyMoment m, String type) =>
       _patch(m, {'moment_type': type});

@@ -77,7 +77,10 @@ class _RegisterPhoneScreenState extends State<RegisterPhoneScreen> {
     try {
       final r = await widget.submit(raw10, _phone.code, password);
       if (!mounted) return;
-      if (r != 'ok') {
+      // Taraftar hesabı futbolcu profiline bağlanmayı bekliyor: şifre
+      // yenilendi, giriş yapılır.
+      final pending = r == 'link_pending';
+      if (r != 'ok' && !pending) {
         if (r == 'expired' || r == 'too_many_attempts' || r == 'wrong_code') {
           _phone.restart();
         }
@@ -88,7 +91,9 @@ class _RegisterPhoneScreenState extends State<RegisterPhoneScreen> {
         context,
         raw10: raw10,
         password: password,
-        message: widget.successMessage,
+        message: pending
+            ? RegistrationService.message(r)!
+            : widget.successMessage,
         then: widget.then,
       );
     } catch (_) {

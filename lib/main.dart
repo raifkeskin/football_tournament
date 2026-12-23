@@ -301,6 +301,9 @@ class _MyAppState extends State<MyApp> {
 
   void _onFont() => setState(() {});
 
+  /// Kök sayfa (bkz. build'deki `home`).
+  Widget? _home;
+
   @override
   void initState() {
     super.initState();
@@ -533,8 +536,17 @@ class _MyAppState extends State<MyApp> {
           // Yüzen düğmeler içeriği kapatmasın: varsayılan 56 yerine 48.
           // Vurgu bileşenleri: Turnuva Teması açıkken turnuva rengi.
           switchTheme: SwitchThemeData(
+            // Açıkken koyu yuvarlak + vurgu renginde onay: açık renkli
+            // turnuva temalarında (gümüş, sarı) beyaz yuvarlak kayboluyordu.
             thumbColor: WidgetStateProperty.resolveWith(
-              (st) => st.contains(WidgetState.selected) ? Colors.white : null,
+              (st) => st.contains(WidgetState.selected)
+                  ? const Color(0xFF0F172A)
+                  : null,
+            ),
+            thumbIcon: WidgetStateProperty.resolveWith(
+              (st) => st.contains(WidgetState.selected)
+                  ? Icon(Icons.check_rounded, size: 16, color: kAdminAccent)
+                  : null,
             ),
             trackColor: WidgetStateProperty.resolveWith(
               (st) => st.contains(WidgetState.selected) ? kAdminAccent : null,
@@ -629,7 +641,11 @@ class _MyAppState extends State<MyApp> {
         // ekranıyla açılır; aksi halde (kişinin turnuvasıyla) açılış ekranı.
         // yonetim.ligmasasi.com/masa: giriş ve masa web ekranı; uygulama
         // ekranları (açılış, ana sayfa) hiç görünmez.
-        home: MatchDeskScreen.webEntry
+        // Açılışta bir kez seçilir: MaterialApp her yeniden çizildiğinde
+        // (klavye kapanması, yazı tipi) kök sayfa yeniden kurulur; seçim
+        // girişten sonra değişirse açılış ekranı giriş ekranının yerine
+        // geçip üstteki pencereyi (ör. parmak izi sorusu) kapatıyordu.
+        home: _home ??= MatchDeskScreen.webEntry
             ? (_signedIn() ? const MatchDeskScreen() : const DeskLoginScreen())
             : _showLoginGate()
             ? const LoginScreen(gate: true)

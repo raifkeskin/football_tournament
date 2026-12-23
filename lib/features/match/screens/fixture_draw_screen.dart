@@ -355,7 +355,6 @@ class _FixtureDrawScreenState extends State<FixtureDrawScreen> {
                         label: 'Canlı yayınla',
                         trailing: Switch(
                           value: _live,
-                          activeThumbColor: Colors.white,
                           activeTrackColor: kAdminAccent,
                           onChanged: _saving
                               ? null

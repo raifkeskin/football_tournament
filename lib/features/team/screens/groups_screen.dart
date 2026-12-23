@@ -1237,11 +1237,12 @@ class _StandingsRow extends StatelessWidget {
                                 shape: keskin
                                     ? BoxShape.rectangle
                                     : BoxShape.circle,
+                                // Tema rengi değil: sabit yeşil/gri/kırmızı.
                                 color: r == 'G'
-                                    ? _kAccent
+                                    ? const Color(0xFF22C55E)
                                     : r == 'B'
-                                    ? const Color(0xFF64748B)
-                                    : negative,
+                                    ? const Color(0xFF94A3B8)
+                                    : const Color(0xFFEF4444),
                               ),
                             ),
                         ],

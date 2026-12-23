@@ -1832,8 +1832,18 @@ class _TplScorers extends StatelessWidget {
     if (data.homeScorers.isEmpty && data.awayScorers.isEmpty) {
       return const SizedBox.shrink();
     }
-    Widget col(List<PosterScorer> list, TextAlign align) => Text(
-      [for (final s in list) '${s.name} ${s.detail}'.trim()].join('\n'),
+    final st = PosterOptions.of(context);
+    final ink = pal.ink.withValues(alpha: 0.88);
+    Widget col(List<PosterScorer> list, TextAlign align) => Text.rich(
+      TextSpan(
+        children: [
+          for (final (i, s) in list.indexed) ...[
+            if (i > 0) const TextSpan(text: '\n'),
+            TextSpan(text: s.name),
+            ...posterScorerTail(s, st, size: 12, ballColor: ink),
+          ],
+        ],
+      ),
       textAlign: align,
       textScaler: TextScaler.noScaling,
       style: _cond(

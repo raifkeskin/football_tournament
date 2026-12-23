@@ -12,7 +12,7 @@ import '../sponsors/sponsor.dart';
 import '../team/utils/standings.dart';
 import 'fixture_poster.dart';
 import 'king_poster.dart' show KingPosterData, KingRow;
-import 'match_result_poster.dart' show PosterScorer;
+import 'match_result_poster.dart' show PosterScorer, posterScorerTail;
 import 'poster_background.dart';
 import 'poster_design_prefs.dart';
 import 'poster_pitch_text.dart';

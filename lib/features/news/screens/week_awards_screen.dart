@@ -1,5 +1,6 @@
 import 'package:football_tournament/core/services/season_category.dart';
 import 'dart:async';
+import 'dart:math' show Random;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,13 +10,18 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/widgets/app_list_row.dart';
 import '../../../core/services/app_session.dart';
 import '../../../core/services/image_upload_service.dart';
+import '../../../core/services/poster_consent.dart';
 import '../../../core/utils/string_utils.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/custom_popup_selector.dart';
+import '../../../core/widgets/photo_choice_popup.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../match/insights/match_insights.dart';
 import '../../videos/videos.dart' show isInstagramPostUrl;
+import '../../share/player_season_poster.dart' show loadStarredPhotos;
+import '../../share/week_award_cutout.dart';
+import '../../share/week_award_posters.dart';
 import '../../tournament/models/league.dart';
 import '../week_awards.dart';
 import '../widgets/week_awards_cards.dart';
@@ -176,6 +182,18 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
   final Map<AwardKind, String?> _pick = {};
   final Map<AwardKind, String> _photo = {};
 
+  /// Turnuvanın Enler görünümü (afiş ailesi seçiliyse kişi enleri ailenin
+  /// afişi) ve kişilerin yıldızladığı ("Bu benim") fotoğraflar.
+  WeekAwardLook? _look;
+  final Map<String, List<String>> _stars = {};
+  final Set<String> _starsLoading = {};
+
+  /// Afiş dekupeleri (fotoğraf adresine göre): kayıtlı olanların adresi ve
+  /// bu telefonda üretilenler (yayında yüklenir; null = üretilemedi).
+  final Map<String, String> _cutUrl = {};
+  final Map<String, Uint8List?> _cutPng = {};
+  final Set<String> _cutBusy = {};
+
   /// Açık kart (Ekle / Değiştir), açılmadan önceki hâli ve az önce
   /// kaydedilen satır (kısa süre yeşil çerçeve).
   String? _open;
@@ -194,6 +212,10 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
             .firstOrNull ??
         widget.tournaments.firstOrNull;
     if (first != null) _pickLeague(first.id);
+    // Sosyal medya izni olmayanın fotoğrafı seçeneklerde çıkmaz.
+    PosterConsent.ensureLoaded().then((_) {
+      if (mounted) setState(() {});
+    });
   }
 
   String? _initRegion;
@@ -249,6 +271,10 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
   // ---- Turnuva / bölge / hafta ------------------------------------------
 
   Future<void> _pickLeague(String leagueId) async {
+    _look = WeekAwardLooks.cached(leagueId);
+    WeekAwardLooks.load(leagueId).then((l) {
+      if (mounted && _leagueId == leagueId) setState(() => _look = l);
+    });
     setState(() {
       _leagueId = leagueId;
       _seasonId = null;
@@ -628,6 +654,9 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
           _ => a.person?.id,
         };
         _photo[a.kind] = a.photo;
+        if (a.cutout.isNotEmpty && a.photo.isNotEmpty) {
+          _cutUrl[a.photo] = a.cutout;
+        }
         if (a.instagramUrl.isNotEmpty) {
           _igSaved[a.kind] = a.instagramUrl;
           _igCtl(a.kind).text = a.instagramUrl;
@@ -884,6 +913,7 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
           team: _team(g.teamId),
           person: _person(g.playerId),
           photo: photo,
+          cutout: _cutUrl[photo] ?? '',
           stats: [
             if (g.label.isNotEmpty) g.label,
             if (m != null) '${m.hs}-${m.as}',
@@ -935,6 +965,7 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
           team: _team(p.teamId),
           person: _person(key),
           photo: photo,
+          cutout: _cutUrl[photo] ?? '',
           stats: switch (k) {
             AwardKind.keeper => [
               if (p.conceded == 0) 'GOL YEMEDİ',
@@ -1174,6 +1205,124 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
     setState(() => _setPick(k, key));
   }
 
+  /// Kişi eninin oyuncusu (golde golü atan).
+  String? _personOf(AwardKind k) {
+    final key = _pick[k];
+    if (key == null || !k.personal) return null;
+    if (k == AwardKind.goal) {
+      return _goals.where((g) => g.id == key).firstOrNull?.playerId;
+    }
+    return key;
+  }
+
+  /// Oyuncunun yıldızladığı fotoğraflar (bir kez okunur).
+  void _ensureStars(String? pid) {
+    if (pid == null || _stars.containsKey(pid) || !_starsLoading.add(pid)) {
+      return;
+    }
+    loadStarredPhotos(pid).then((urls) {
+      _starsLoading.remove(pid);
+      if (mounted) setState(() => _stars[pid] = urls);
+    });
+  }
+
+  /// Afiş ailesi seçiliyse seçilen fotoğrafın dekupesi önizleme için
+  /// hemen hazırlanır (telefonda; web'de yok).
+  void _ensureCut(String photo) {
+    final u = photo.trim();
+    if (u.isEmpty ||
+        !(_look?.poster ?? false) ||
+        !WeekAwardCutout.supported ||
+        _cutUrl.containsKey(u) ||
+        _cutPng.containsKey(u) ||
+        !_cutBusy.add(u)) {
+      return;
+    }
+    WeekAwardCutout.make(u).then((png) {
+      if (!mounted) return;
+      setState(() {
+        _cutBusy.remove(u);
+        _cutPng[u] = png;
+      });
+    });
+  }
+
+  /// Telefonda üretilen dekupeyi yükler; adresi döner.
+  Future<String?> _uploadCut(Uint8List png) async {
+    final rand = Random().nextInt(0x7fffffff).toRadixString(16);
+    final path =
+        '${MediaFolder.news.path}/cutouts/'
+        '${DateTime.now().millisecondsSinceEpoch}_$rand.png';
+    final bucket = _sb.storage.from(SupabaseImageUploadService.bucket);
+    await bucket.uploadBinary(
+      path,
+      png,
+      fileOptions: const FileOptions(
+        contentType: 'image/png',
+        cacheControl: '31536000',
+      ),
+    );
+    return bucket.getPublicUrl(path);
+  }
+
+  /// Yayın öncesi (afiş ailesi seçiliyse): kişi enlerinin dekupeleri
+  /// üretilip yüklenir. Olmazsa afiş fotoğrafla çizilir.
+  Future<void> _uploadCutouts() async {
+    if (!WeekAwardCutout.supported || !(_look?.poster ?? false)) return;
+    for (final k in AwardKind.values) {
+      if (!k.personal || !_enabled.contains(k.key)) continue;
+      final photo = (_photo[k] ?? '').trim();
+      if (photo.isEmpty || _cutUrl.containsKey(photo)) continue;
+      try {
+        final png = _cutPng[photo] ?? await WeekAwardCutout.make(photo);
+        if (png == null) continue;
+        final url = await _uploadCut(png);
+        if (url != null && url.isNotEmpty) _cutUrl[photo] = url;
+      } catch (e) {
+        debugPrint('Afiş dekupesi yüklenemedi: $e');
+      }
+    }
+  }
+
+  /// Fotoğraf penceresi: oyuncunun yıldızladıkları ve maçın fotoğrafları;
+  /// altta "Telefondan Seç".
+  Future<void> _choosePhoto(AwardKind k) async {
+    final pid = _personOf(k);
+    final starred = <String>[
+      for (final u
+          in pid == null ? const <String>[] : (_stars[pid] ?? const <String>[]))
+        if (PosterConsent.ok(u)) u,
+    ];
+    final all = _matchPhotos(k).where(PosterConsent.ok).toList();
+    final name = pid == null ? null : _person(pid).name;
+    final r = await showPhotoChoicePopup(
+      context,
+      subtitle: name,
+      selected: _photo[k],
+      sources: [
+        if (k.personal)
+          PhotoChoiceSource(
+            label: 'Yıldızlı',
+            urls: starred,
+            empty:
+                'Oyuncu henüz fotoğraf yıldızlamadı. Maç fotoğrafında '
+                '"Bu benim" yıldızına dokunan oyuncunun fotoğrafları burada.',
+          ),
+        PhotoChoiceSource(
+          label: 'Maç',
+          urls: all,
+          empty: 'Bu maçta fotoğraf yok.',
+        ),
+      ],
+    );
+    if (r == null || !mounted) return;
+    if (r.phone) {
+      await _uploadPhoto(k);
+    } else if (r.url != null) {
+      setState(() => _photo[k] = r.url!);
+    }
+  }
+
   Future<void> _uploadPhoto(AwardKind k) async {
     final f = await ImagePicker().pickImage(
       source: ImageSource.gallery,
@@ -1261,6 +1410,7 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
     }
     setState(() => _saving = true);
     try {
+      await _uploadCutouts();
       final b = _bulletin();
       // Eski sürümler haberi düz gösterir: kapak olarak ortak kapak görseli.
       String? image;
@@ -1567,54 +1717,6 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
       ...?_moments[mid],
       for (final l in _teamPhotos[mid]?.values ?? const <List<String>>[]) ...l,
     }.toList();
-  }
-
-  Future<void> _pickMatchPhoto(AwardKind k, List<String> all) async {
-    final url = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppStyle.c(0xFF0F172A),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: AppStyle.rad(20)),
-      ),
-      builder: (ctx) => SafeArea(
-        child: SizedBox(
-          height: MediaQuery.of(ctx).size.height * 0.7,
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                child: Text(
-                  'Maç fotoğrafları · ${all.length}',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              Expanded(
-                child: GridView.builder(
-                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 3,
-                    mainAxisSpacing: 6,
-                    crossAxisSpacing: 6,
-                  ),
-                  itemCount: all.length,
-                  itemBuilder: (ctx, i) => _tile(
-                    on: all[i] == _photo[k],
-                    onTap: () => Navigator.pop(ctx, all[i]),
-                    child: WebSafeImage(url: all[i], fit: BoxFit.cover),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (url != null && mounted) setState(() => _photo[k] = url);
   }
 
   Widget _tile({
@@ -1977,10 +2079,41 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
     final canPhoto = !_locked && k != AwardKind.match && key != null;
     final photo = _photo[k] ?? '';
     final all = _matchPhotos(k);
-    final base = <String>{..._photosFor(k), ...all}.toList();
+    final pid = _personOf(k);
+    if (canPhoto) {
+      _ensureStars(pid);
+      _ensureCut(photo);
+    }
+    final starred = [
+      for (final u
+          in pid == null ? const <String>[] : (_stars[pid] ?? const <String>[]))
+        if (PosterConsent.ok(u)) u,
+    ];
+    final starSet = starred.toSet();
+    final prof = pid == null ? '' : _person(pid).photo;
+    // Önce profil, sonra oyuncunun yıldızladıkları, sonra maç fotoğrafları.
+    final base = <String>{
+      if (prof.isNotEmpty) prof,
+      ...starred,
+      ..._photosFor(k),
+      ...all,
+    }.where(PosterConsent.ok).toList();
     final shown = photo.isNotEmpty && !base.take(5).contains(photo)
         ? [photo, ...base.take(4)]
         : base.take(5).toList();
+    final pool = <String>{...starred, ...all.where(PosterConsent.ok)}.length;
+    final cutNote =
+        !canPhoto ||
+            !k.personal ||
+            photo.isEmpty ||
+            !(_look?.poster ?? false) ||
+            !WeekAwardCutout.supported
+        ? null
+        : _cutBusy.contains(photo)
+        ? 'Afiş için arka plan siliniyor…'
+        : _cutPng.containsKey(photo) && _cutPng[photo] == null
+        ? 'Bu fotoğrafta arka plan silinemedi; afişte fotoğraf olduğu gibi görünür.'
+        : null;
     return _openShell(
       icon: k.icon,
       color: k.color,
@@ -2102,9 +2235,27 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
                         ? _tile(
                             on: photo == shown[i],
                             onTap: () => setState(() => _photo[k] = shown[i]),
-                            child: WebSafeImage(
-                              url: shown[i],
-                              fit: BoxFit.cover,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                WebSafeImage(url: shown[i], fit: BoxFit.cover),
+                                if (starSet.contains(shown[i]))
+                                  const Positioned(
+                                    right: 3,
+                                    top: 3,
+                                    child: Icon(
+                                      Icons.star_rounded,
+                                      size: 16,
+                                      color: Color(0xFFE2B845),
+                                      shadows: [
+                                        Shadow(
+                                          color: Colors.black54,
+                                          blurRadius: 4,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                              ],
                             ),
                           )
                         : const SizedBox.shrink(),
@@ -2113,21 +2264,32 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
               ],
             ],
           ),
+          if (cutNote != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                cutNote,
+                style: const TextStyle(color: kAdminMuted, fontSize: 12),
+              ),
+            ),
           const SizedBox(height: 8),
           Row(
             children: [
-              if (all.isNotEmpty) ...[
+              if (k.personal || pool > 0) ...[
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: () => _pickMatchPhoto(k, all),
+                    onPressed: () => _choosePhoto(k),
                     style: OutlinedButton.styleFrom(
                       foregroundColor: Colors.white,
                       side: BorderSide(
                         color: Colors.white.withValues(alpha: 0.12),
                       ),
                     ),
-                    icon: const Icon(Icons.sports_soccer_rounded, size: 16),
-                    label: Text('Maç fotoğrafları · ${all.length}'),
+                    icon: const Icon(Icons.photo_library_rounded, size: 16),
+                    label: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Fotoğraflar · $pool'),
+                    ),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -2147,8 +2309,8 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
                           height: 14,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Icon(Icons.photo_library_outlined, size: 16),
-                  label: const Text('Galeriden'),
+                      : const Icon(Icons.smartphone_rounded, size: 16),
+                  label: const Text('Telefondan'),
                 ),
               ),
             ],
@@ -2156,6 +2318,14 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
         ],
       ],
     );
+  }
+
+  /// Önizlemede henüz yüklenmemiş dekupe.
+  ImageProvider? _cutImage(WeekAward a) {
+    if (!a.kind.personal || a.cutout.isNotEmpty) return null;
+    _ensureCut(a.photo);
+    final png = _cutPng[a.photo.trim()];
+    return png == null ? null : MemoryImage(png);
   }
 
   /// Kapak ve kartların yayınlanacak hâli; kapak eski sürümlerin görseli.
@@ -2179,6 +2349,8 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
           leagueLogo: b.leagueLogo,
           week: b.week,
           showRatings: ratings,
+          look: _look,
+          cutoutImage: _cutImage(a),
         ),
     ];
     if (cards.isEmpty) return const _Empty('Bültende henüz kart yok.');

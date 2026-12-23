@@ -23,6 +23,9 @@ class InviteFriend {
   static const _waGreen = Color(0xFF1FA855);
   static const _hideKey = 'invite_strip_hidden_until';
 
+  /// Şerit kapatıldı: bir daha gösterilmez (menüde Arkadaşını Davet Et var).
+  static const _closedKey = 'invite_strip_closed';
+
   static bool visible(AppSessionState session) =>
       session.isAdmin || AppSettings.inviteFriendEnabled.value;
 
@@ -149,26 +152,44 @@ class _InviteSheetState extends State<_InviteSheet> {
                   decoration: adminInputDecoration(
                     hint: '(5XX) XXX XX XX',
                     icon: Icons.phone_rounded,
-                  ).copyWith(prefixText: '0 '),
+                  ).copyWith(
+                    prefixText: '0 ',
+                    // Yazı Boyutu %120'de de numara sığsın: dar iç boşluk.
+                    prefixIcon: Icon(
+                      Icons.phone_rounded,
+                      color: accent,
+                      size: 20,
+                    ),
+                    prefixIconConstraints: const BoxConstraints(
+                      minWidth: 38,
+                      minHeight: 48,
+                    ),
+                    contentPadding: const EdgeInsets.fromLTRB(0, 16, 10, 16),
+                  ),
                 ),
               ),
               if (!kIsWeb) ...[
                 const SizedBox(width: 8),
+                // Yalnız ikon: numara alanına yer kalsın.
                 SizedBox(
-                  height: 48,
-                  child: OutlinedButton.icon(
-                    onPressed: _pick,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      side: BorderSide(
-                        color: Colors.white.withValues(alpha: 0.18),
+                  width: 52,
+                  height: 52,
+                  child: Tooltip(
+                    message: 'Rehberden Seç',
+                    child: OutlinedButton(
+                      onPressed: _pick,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        padding: EdgeInsets.zero,
+                        side: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.18),
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
                       ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
+                      child: const Icon(Icons.contacts_rounded, size: 22),
                     ),
-                    icon: const Icon(Icons.contacts_rounded, size: 18),
-                    label: const Text('Rehber'),
                   ),
                 ),
               ],
@@ -270,7 +291,9 @@ class _InviteFriendStripState extends State<InviteFriendStrip> {
     try {
       final p = await SharedPreferences.getInstance();
       final until = p.getInt(InviteFriend._hideKey) ?? 0;
-      _hiddenCache = DateTime.now().millisecondsSinceEpoch < until;
+      _hiddenCache =
+          (p.getBool(InviteFriend._closedKey) ?? false) ||
+          DateTime.now().millisecondsSinceEpoch < until;
       if (mounted && _hidden != _hiddenCache) {
         setState(() => _hidden = _hiddenCache!);
       }
@@ -282,10 +305,7 @@ class _InviteFriendStripState extends State<InviteFriendStrip> {
     _hiddenCache = true;
     try {
       final p = await SharedPreferences.getInstance();
-      await p.setInt(
-        InviteFriend._hideKey,
-        DateTime.now().add(const Duration(days: 30)).millisecondsSinceEpoch,
-      );
+      await p.setBool(InviteFriend._closedKey, true);
     } catch (_) {}
   }
 

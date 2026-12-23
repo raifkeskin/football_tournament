@@ -4,11 +4,13 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:gal/gal.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../core/services/app_session.dart';
 import '../../core/services/instagram_share.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
@@ -998,9 +1000,11 @@ class _WeekResultsPagesState extends State<WeekResultsPages> {
   void initState() {
     super.initState();
     _d = WeekResultsPages._cache[widget.news.id];
-    _instant = _d != null;
-    if (_d == null) _prepare();
+    _instant = _d != null || _stored.isNotEmpty;
+    if (_d == null && _stored.isEmpty) _prepare();
   }
+
+  List<String> get _stored => WeekPosterStore.images(widget.news);
 
   /// Açılışta hazırsa sayfalar doğrudan görünür; değilse içeri süzülür.
   late final bool _instant;
@@ -1015,10 +1019,67 @@ class _WeekResultsPagesState extends State<WeekResultsPages> {
     final d = await WeekResultsPages._warm(context, widget.news);
     if (!mounted) return;
     setState(() => d == null ? _failed = true : _d = d);
+    if (d != null) WeekPosterStore._ensure(context, widget.news, d);
   }
+
+  /// Kayıtlı afiş resimleri: çizim yok, yalnız resim(ler).
+  Widget _images(List<String> urls) => ColoredBox(
+    color: const Color(0xFF0B1220),
+    child: Column(
+      children: [
+        SizedBox(height: widget.topInset + WeekResultsPages._topGap),
+        Expanded(
+          child: PageView.builder(
+            controller: _pc,
+            itemCount: urls.length,
+            onPageChanged: (i) => setState(() => _page = i),
+            itemBuilder: (_, i) => Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Center(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.network(
+                    urls[i],
+                    fit: BoxFit.contain,
+                    gaplessPlayback: true,
+                    errorBuilder: (_, _, _) => widget.fallback,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+        SizedBox(
+          height: 44,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 34),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (urls.length > 1)
+                  for (var i = 0; i < urls.length; i++)
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      margin: const EdgeInsets.symmetric(horizontal: 3),
+                      width: i == _page ? 16 : 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: i == _page ? Colors.white : Colors.white30,
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
+    final stored = _stored;
+    if (stored.isNotEmpty) return _images(stored);
     final d = _d;
     if (_failed) return widget.fallback;
     // Hazır değilken haberin fotoğrafı / yükleme simgesi gösterilmez:
@@ -1130,16 +1191,55 @@ class _WeekResultsCoverState extends State<WeekResultsCover> {
   void initState() {
     super.initState();
     _d = WeekResultsPages._cache[widget.news.id];
-    if (_d == null) _prepare();
+    if (_d == null && _stored.isEmpty) _prepare();
   }
+
+  List<String> get _stored => WeekPosterStore.images(widget.news);
 
   Future<void> _prepare() async {
     final d = await WeekResultsPages._warm(context, widget.news);
-    if (mounted && d != null) setState(() => _d = d);
+    if (mounted && d != null) {
+      setState(() => _d = d);
+      WeekPosterStore._ensure(context, widget.news, d);
+    }
+  }
+
+  /// Kayıtlı afiş: zemin aynı resmin bulanık hâli; afiş kırpılmadan ortada.
+  Widget _image(String url) {
+    final img = NetworkImage(url);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ClipRect(
+          child: ImageFiltered(
+            imageFilter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+            child: Image(image: img, fit: BoxFit.cover, gaplessPlayback: true),
+          ),
+        ),
+        ColoredBox(color: Colors.black.withValues(alpha: 0.45)),
+        Padding(
+          padding: widget.padding,
+          child: Align(
+            alignment: widget.alignment,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Image(
+                image: img,
+                fit: BoxFit.contain,
+                gaplessPlayback: true,
+                errorBuilder: (_, _, _) => widget.fallback,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final stored = _stored;
+    if (stored.isNotEmpty) return _image(stored.first);
     final d = _d;
     if (d == null) return widget.fallback;
     final size = d.listDesign == 'cross'
@@ -1177,5 +1277,143 @@ class _WeekResultsCoverState extends State<WeekResultsCover> {
         ),
       ],
     );
+  }
+}
+
+/// Hafta sonuçları afişi resim olarak bir kez saklanır: yetkili (yönetim
+/// paneli olan) telefon afişi ilk gördüğünde çizer, media/news/week_results/
+/// altına yükler ve habere bağlar. Sonra herkes (uygulama + web) resmi
+/// görür; afiş her açılışta yeniden çizilmez. Sonuçlar değişince sunucu
+/// resmi boşaltır, sonraki yetkili açılışında yeniden çizilir.
+class WeekPosterStore {
+  WeekPosterStore._();
+
+  /// Bu oturumda denenen haberler (tek deneme).
+  static final _tried = <String>{};
+
+  /// Yüklendi; habere yansıyana kadar (liste tazelenene dek) bu adresler.
+  static final _saved = <String, List<String>>{};
+
+  static const _style = PosterStyle(format: PosterFormat.post);
+
+  /// Haberin kayıtlı afiş resimleri (yoksa boş).
+  static List<String> images(NewsItem n) {
+    if (!n.isWeekResults) return const [];
+    if (n.imageUrls.isNotEmpty) return n.imageUrls;
+    return _saved[n.id] ?? const [];
+  }
+
+  static void _ensure(BuildContext context, NewsItem n, _Data d) {
+    if (kIsWeb || !n.isWeekResults || n.imageUrls.isNotEmpty) return;
+    if (!AppSession.of(context).value.hasManagementPanel) return;
+    if (!_tried.add(n.id)) return;
+    final overlay = Overlay.maybeOf(context, rootOverlay: true);
+    if (overlay == null) return;
+    final mq = MediaQuery.of(context);
+    // Ekran çizimini bölmesin: bir an sonra.
+    Future<void>.delayed(const Duration(seconds: 2), () async {
+      try {
+        await _save(overlay, mq, n, d);
+      } catch (e) {
+        debugPrint('Hafta afişi kaydedilemedi: $e');
+      }
+    });
+  }
+
+  static Future<void> _save(
+    OverlayState overlay,
+    MediaQueryData mq,
+    NewsItem n,
+    _Data d,
+  ) async {
+    final size = d.listDesign == 'cross'
+        ? WeekResultsPages._size
+        : PosterFormat.post.size;
+    final pages = d.week
+        .withSponsors(d.sponsors)
+        .pages(WeekResultsPages._perPage)
+        .take(5)
+        .toList();
+    final sb = Supabase.instance.client;
+    final bucket = sb.storage.from('media');
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    final urls = <String>[];
+    for (var i = 0; i < pages.length; i++) {
+      if (!overlay.mounted) return;
+      final png = await _render(overlay, mq, d.weekPoster(pages[i]), size);
+      if (png == null) return;
+      final jpg = await FlutterImageCompress.compressWithList(
+        png,
+        minWidth: 1080,
+        minHeight: 1080,
+        quality: 88,
+        format: CompressFormat.jpeg,
+      );
+      final path = 'news/week_results/${n.id}_${stamp}_$i.jpg';
+      await bucket.uploadBinary(
+        path,
+        jpg,
+        fileOptions: const FileOptions(
+          contentType: 'image/jpeg',
+          cacheControl: '31536000',
+        ),
+      );
+      urls.add(bucket.getPublicUrl(path));
+    }
+    final ok = await sb.rpc(
+      'set_week_results_poster',
+      params: {'p_news': n.id, 'p_urls': urls, 'p_data': n.autoData},
+    );
+    if (ok == true) {
+      _saved[n.id] = urls;
+    } else {
+      // Bağlanmadı (sonuç değişti / başkası kaydetti): yüklenenler silinir.
+      await bucket.remove([
+        for (final u in urls) u.substring(u.indexOf('/media/') + 7),
+      ]);
+    }
+  }
+
+  /// Afişi ekran dışında (görünmeden) çizip 1080 px genişlikte PNG döner.
+  static Future<Uint8List?> _render(
+    OverlayState overlay,
+    MediaQueryData mq,
+    Widget poster,
+    Size size,
+  ) async {
+    final key = GlobalKey();
+    final entry = OverlayEntry(
+      builder: (_) => Positioned(
+        left: -(size.width + 400),
+        top: 0,
+        child: IgnorePointer(
+          child: MediaQuery(
+            data: mq.copyWith(textScaler: TextScaler.noScaling),
+            child: RepaintBoundary(
+              key: key,
+              child: SizedBox.fromSize(
+                size: size,
+                child: PosterOptions(style: _style, child: poster),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    overlay.insert(entry);
+    try {
+      await WidgetsBinding.instance.endOfFrame;
+      // Resimler (önceden yüklendi) ve yazı tipleri otursun.
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      await WidgetsBinding.instance.endOfFrame;
+      final b = key.currentContext?.findRenderObject();
+      if (b is! RenderRepaintBoundary) return null;
+      final image = await b.toImage(pixelRatio: 1080 / size.width);
+      final data = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      return data?.buffer.asUint8List();
+    } finally {
+      entry.remove();
+    }
   }
 }

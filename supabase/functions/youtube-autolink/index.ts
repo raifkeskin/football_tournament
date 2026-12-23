@@ -271,8 +271,13 @@ async function syncLeague(league: League, dry = false, back = 2) {
 
   // Elle girilmiş YouTube linkleri: o videoların başlığı (uyuşmazlık için).
   const manualIds = [...new Set([...linkOf.values()].map(videoIdOf).filter((x): x is string => !!x))];
-  const manual = new Map((await videoDetails(manualIds.filter((id) => !ids.includes(id)))).map((v) => [v.id, v]));
+  // Daha önce görülmüş kanal videoları da sorgulanır: API'nin döndürmediği
+  // kimlik = silinmiş ya da gizlenmiş yayın (ölü link). Aynı istekte, ek maliyet yok.
+  const freshSet = new Set(fresh);
+  const manual = new Map((await videoDetails(manualIds.filter((id) => !freshSet.has(id)))).map((v) => [v.id, v]));
   for (const v of vids) manual.set(v.id, v);
+  const asked = new Set([...manualIds.filter((id) => !freshSet.has(id)).slice(0, 50), ...vids.map((v) => v.id), ...fresh]);
+  const isDead = (id: string | null) => !!id && asked.has(id) && !manual.has(id);
 
   let linked = 0, conflicts = 0;
   const report: unknown[] = [];
@@ -299,12 +304,19 @@ async function syncLeague(league: League, dry = false, back = 2) {
         match: `${m.match_date} ${m.match_time ?? ""} ${h} - ${a}`,
         by,
         current: current ?? null,
-        action: !current ? "link" : currentId === v.id ? "same" : conflict ? "conflict" : "ok",
+        action: !current ? "link" : currentId === v.id ? "same" : isDead(currentId) ? "replace" : conflict ? "conflict" : "ok",
       });
       continue;
     }
 
-    if (!current) {
+    if (current && isDead(currentId)) {
+      // Linkteki yayın YouTube'da yok (silinip yeniden açılmış): yenisiyle değiştir.
+      const { error } = await admin.from("match_media").update({
+        url: `https://www.youtube.com/watch?v=${v.id}`,
+      }).eq("match_id", m.id).eq("media_type", LIVE_LINK);
+      if (error) continue;
+      linked++;
+    } else if (!current) {
       const { error } = await admin.from("match_media").insert({
         match_id: m.id,
         media_type: LIVE_LINK,

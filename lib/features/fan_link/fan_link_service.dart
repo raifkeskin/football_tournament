@@ -21,8 +21,10 @@ class FanLinkStatus {
   final bool linked;
   final bool pending;
 
-  /// Menüde satır görünür mü.
-  bool get showTile => fan && allowed && !linked;
+  /// Menüde "Futbolcu Ol" satırı görünür mü (taraftar, henüz futbolcu
+  /// değil). [allowed] eski "profil bağlama" kapısıdır; yeni akışta
+  /// kullanılmaz.
+  bool get showTile => fan && !linked;
 }
 
 /// Taraftar → futbolcu profili bağlama. Kimlik yalnız NFC çipten okunur;
@@ -99,15 +101,49 @@ class FanLinkService {
     _ => 'İşlem tamamlanamadı. Lütfen tekrar deneyin.',
   };
 
-  /// Menüden: açıklama → kimlik (çip) → talep → sonuç popup'ı.
-  static Future<void> start(BuildContext context) async {
+  /// Futbolcu Ol: kimlik çipi okununca sunucu profil açar ya da bağlar
+  /// (fan_become_player). Dönüş: created | linked | pending | hata kodu.
+  static Future<String> become(IdCardData card) async {
+    final r = await _sb.rpc(
+      'fan_become_player',
+      params: {
+        'p_first': card.firstName,
+        'p_last': card.lastName,
+        'p_birth': _date(card.birthDate),
+        'p_tc': card.tc,
+      },
+    );
+    return (r ?? '').toString();
+  }
+
+  static String becomeMessage(String code) => switch (code) {
+    'created' =>
+      'Futbolcu profilin kimlik bilgilerinle oluşturuldu. Takım sorumlun '
+          'seni artık kadroya ekleyebilir.',
+    'linked' =>
+      'Futbolcu profilin bu hesaba bağlandı. Artık futbolcu olarak '
+          'devam ediyorsun.',
+    'pending' || 'already_pending' =>
+      'Adına kayıtlı bir futbolcu profili var. Bağlama talebin turnuva '
+          'sorumlusuna iletildi; onaylanınca bildirim gelecek.',
+    'ambiguous' =>
+      'Kimlik bilgilerin birden fazla profille eşleşti. Takım ya da turnuva '
+          'sorumlunla iletişime geç.',
+    _ => message(code),
+  };
+
+  /// Menüden: açıklama → kimlik (çip) → sonuç popup'ı.
+  static Future<void> start(
+    BuildContext context, {
+    VoidCallback? onBecamePlayer,
+  }) async {
     final st = await status();
     if (!context.mounted) return;
     if (st != null && st.pending) {
       await showAdminInfoDialog(
         context: context,
         title: 'Talebin inceleniyor',
-        message: message('already_pending'),
+        message: becomeMessage('already_pending'),
         icon: Icons.hourglass_top_rounded,
         iconColor: kAdminAccent,
       );
@@ -115,11 +151,11 @@ class FanLinkService {
     }
     final go = await showAdminDecisionDialog(
       context: context,
-      title: 'Futbolcu profilini bağla',
+      title: 'Futbolcu Ol',
       message:
-          'Turnuvada oynuyorsan kimlik kartını telefonuna okutarak futbolcu '
-          'profilini bu hesaba bağlayabilirsin. Kartın çipi okunur; bağlama '
-          'yönetici onayından sonra tamamlanır.',
+          'Kimlik kartını telefonuna okut; futbolcu profilin bu hesapla '
+          'oluşur. Adına kayıtlı bir profil varsa ona bağlanır. Yeniden '
+          'kayıt olman gerekmez.',
       confirmLabel: 'KİMLİĞİMİ OKUT',
       cancelLabel: 'VAZGEÇ',
       destructive: false,
@@ -136,24 +172,30 @@ class FanLinkService {
         context: context,
         title: 'Çip okunamadı',
         message:
-            'Profil bağlama için kartın çipinin okunması gerekiyor. Kartı '
+            'Futbolcu olmak için kartın çipinin okunması gerekiyor. Kartı '
             'telefonun arkasına yaklaştırıp tekrar dene.',
       );
       return;
     }
     String code;
     try {
-      code = await request(card);
+      code = await become(card);
     } catch (_) {
       code = 'error';
     }
     changes.value++;
+    final done = code == 'created' || code == 'linked';
+    if (done) onBecamePlayer?.call();
     if (!context.mounted) return;
-    final ok = code == 'pending';
+    final ok = done || code == 'pending';
     await showAdminInfoDialog(
       context: context,
-      title: ok ? 'Talebin alındı' : 'Bağlanamadı',
-      message: message(code),
+      title: done
+          ? 'Artık futbolcusun'
+          : ok
+          ? 'Talebin alındı'
+          : 'Tamamlanamadı',
+      message: becomeMessage(code),
       icon: ok
           ? Icons.check_circle_outline_rounded
           : Icons.error_outline_rounded,

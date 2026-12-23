@@ -456,62 +456,10 @@ class _IdentityVerifyScreenState extends State<IdentityVerifyScreen>
     }
   }
 
-  /// Doğrulanan profilde numara yoksa yetkili numarayı hemen girer;
-  /// futbolcu ilk girişinde bu numaraya gelen kodla şifresini belirler.
-  Future<void> _askPhone(IdentityCandidate c) async {
-    final String state;
-    try {
-      state = await IdentityService.phoneState(c.playerId);
-    } catch (_) {
-      return;
-    }
-    if (state != 'none' || !mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
-    final value = await showAdminTextInputDialog(
-      context: context,
-      title: 'Telefon Numarası',
-      subtitle:
-          '${c.fullName} profilinde numara yok. Numarayı yazarsanız '
-          'futbolcu ilk girişinde bu numaraya gelen kodla şifresini '
-          'belirler. Kapatırsanız profil numarasız kalır.',
-      icon: Icons.phone_iphone_rounded,
-      label: 'Cep telefonu',
-      fieldIcon: Icons.phone_rounded,
-      hint: '(5XX) XXX XX XX',
-      keyboardType: TextInputType.phone,
-      inputFormatters: [PhoneMaskFormatter()],
-      validator: (v) {
-        final raw = normalizePhoneToRaw10(v);
-        if (!RegExp(r'^5\d{9}$').hasMatch(raw)) {
-          return 'Geçerli bir cep telefonu numarası girin.';
-        }
-        return null;
-      },
-    );
-    if (value == null || !mounted) return;
-    final raw = normalizePhoneToRaw10(value);
-    try {
-      final r = await IdentityService.setPhone(c.playerId, raw);
-      if (!mounted) return;
-      final text = switch (r) {
-        'ok' =>
-          'Numara kaydedildi. Futbolcu ${formatPhoneRaw10(raw)} ile '
-              '"Şifremi Unuttum"dan kod alıp şifresini belirleyebilir.',
-        'phone_taken' => 'Bu numara başka bir profilde ya da hesapta kayıtlı.',
-        'confirmed' => 'Profilin numarası zaten onaylı.',
-        'forbidden' => 'Bu profile numara ekleme yetkiniz yok.',
-        _ => 'Numara kaydedilemedi. Lütfen tekrar deneyin.',
-      };
-      messenger.showSnackBar(SnackBar(content: Text(text)));
-      if (r == 'phone_taken' && mounted) {
-        await _askPhone(c);
-      }
-    } catch (e) {
-      messenger.showSnackBar(
-        SnackBar(content: Text(IdentityService.errorText(e))),
-      );
-    }
-  }
+  /// Doğrulanan profilde numara yoksa yetkili numarayı hemen girer
+  /// (bkz. [askIdentityPhone]).
+  Future<void> _askPhone(IdentityCandidate c) =>
+      askIdentityPhone(context, c.playerId, c.fullName);
 
   @override
   Widget build(BuildContext context) {
@@ -1236,7 +1184,8 @@ class _IdentityVerifyScreenState extends State<IdentityVerifyScreen>
         body = [
           Text(
             'Kart: ${r.text('card_name')}, ${r.text('card_year')}. '
-            'Doğrulama yapılmadı. Doğru oyuncunun satırından tekrar deneyin.',
+            'Doğrulama yapılmadı. '
+            '${r.data['ask_owner'] == true ? 'Kimlikteki ad bu profille tutmuyor; eşleştirme için turnuva sorumlusuyla görüşün.' : 'Doğru oyuncunun satırından tekrar deneyin.'}',
             style: soft(),
           ),
         ];
@@ -2141,6 +2090,70 @@ class _ChiplessDialogState extends State<_ChiplessDialog> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Doğrulanan profilde numara yoksa yetkili numarayı hemen girer;
+/// futbolcu ilk girişinde bu numaraya gelen kodla şifresini belirler.
+Future<void> askIdentityPhone(
+  BuildContext context,
+  String playerId,
+  String fullName,
+) async {
+  final String state;
+  try {
+    state = await IdentityService.phoneState(playerId);
+  } catch (_) {
+    return;
+  }
+  if (state != 'none' || !context.mounted) return;
+  final messenger = ScaffoldMessenger.of(context);
+  final value = await showAdminTextInputDialog(
+    context: context,
+    title: 'Telefon Numarası',
+    subtitle:
+        '$fullName profilinde numara yok. Numarayı yazarsanız '
+        'futbolcu ilk girişinde bu numaraya gelen kodla şifresini '
+        'belirler. Kapatırsanız profil numarasız kalır.',
+    icon: Icons.phone_iphone_rounded,
+    label: 'Cep telefonu',
+    fieldIcon: Icons.phone_rounded,
+    hint: '(5XX) XXX XX XX',
+    keyboardType: TextInputType.phone,
+    inputFormatters: [PhoneMaskFormatter()],
+    validator: (v) {
+      final raw = normalizePhoneToRaw10(v);
+      if (!RegExp(r'^5\d{9}$').hasMatch(raw)) {
+        return 'Geçerli bir cep telefonu numarası girin.';
+      }
+      return null;
+    },
+  );
+  if (value == null || !context.mounted) return;
+  final raw = normalizePhoneToRaw10(value);
+  try {
+    final r = await IdentityService.setPhone(playerId, raw);
+    if (!context.mounted) return;
+    final text = switch (r) {
+      'ok' =>
+        'Numara kaydedildi. Futbolcu ${formatPhoneRaw10(raw)} ile '
+            '"Şifremi Unuttum"dan kod alıp şifresini belirleyebilir.',
+      'phone_taken' => 'Bu numara başka bir profilde ya da hesapta kayıtlı.',
+      'confirmed' => 'Profilin numarası zaten onaylı.',
+      'has_phone' =>
+        'Profilde kayıtlı numara var; değiştirmek için turnuva '
+            'sorumlusuyla görüşün.',
+      'forbidden' => 'Bu profile numara ekleme yetkiniz yok.',
+      _ => 'Numara kaydedilemedi. Lütfen tekrar deneyin.',
+    };
+    messenger.showSnackBar(SnackBar(content: Text(text)));
+    if (r == 'phone_taken' && context.mounted) {
+      await askIdentityPhone(context, playerId, fullName);
+    }
+  } catch (e) {
+    messenger.showSnackBar(
+      SnackBar(content: Text(IdentityService.errorText(e))),
     );
   }
 }

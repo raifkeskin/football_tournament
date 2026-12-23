@@ -24,6 +24,7 @@ class PosterStyle {
     this.format = PosterFormat.story,
     this.plain = false,
     this.showScorers = true,
+    this.showMinutes = true,
   });
 
   final PosterFormat format;
@@ -33,6 +34,9 @@ class PosterStyle {
 
   /// Maç sonucu afişinde gol atanlar.
   final bool showScorers;
+
+  /// Gol atanların yanında dakikalar; kapalıysa her gol için top simgesi.
+  final bool showMinutes;
 
   bool get isPost => format == PosterFormat.post;
 
@@ -54,7 +58,8 @@ class PosterOptions extends InheritedWidget {
   bool updateShouldNotify(PosterOptions old) =>
       old.style.format != style.format ||
       old.style.plain != style.plain ||
-      old.style.showScorers != style.showScorers;
+      old.style.showScorers != style.showScorers ||
+      old.style.showMinutes != style.showMinutes;
 }
 
 /// Sade zemin: koyu lacivert dikey geçiş.

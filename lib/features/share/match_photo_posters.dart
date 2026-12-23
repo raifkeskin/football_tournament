@@ -55,6 +55,7 @@ class _PhotoGoals extends StatelessWidget {
       Colors.white,
       FontWeight.w700,
     ).copyWith(height: 1.25, shadows: _kPhotoShadow);
+    final st = PosterOptions.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -64,30 +65,32 @@ class _PhotoGoals extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Padding(
-                padding: EdgeInsets.only(top: size * 0.12),
-                child: Icon(
-                  Icons.sports_soccer,
-                  size: size,
-                  color: Colors.white,
+              if (st.showMinutes) ...[
+                Padding(
+                  padding: EdgeInsets.only(top: size * 0.12),
+                  child: Icon(
+                    Icons.sports_soccer,
+                    size: size,
+                    color: Colors.white,
+                  ),
                 ),
-              ),
-              SizedBox(width: size * 0.35),
+                SizedBox(width: size * 0.35),
+              ],
               Expanded(
                 child: Text.rich(
                   TextSpan(
                     children: [
                       TextSpan(text: _nbsp(s.name)),
-                      if (s.detail.isNotEmpty) ...[
-                        const TextSpan(text: ' '),
-                        TextSpan(
-                          text: _nbsp(s.detail),
-                          style: const TextStyle(
-                            color: _kPhotoGold,
-                            fontWeight: FontWeight.w800,
-                          ),
+                      ...posterScorerTail(
+                        s,
+                        st,
+                        size: size,
+                        ballColor: _kPhotoGold,
+                        minuteStyle: const TextStyle(
+                          color: _kPhotoGold,
+                          fontWeight: FontWeight.w800,
                         ),
-                      ],
+                      ),
                     ],
                   ),
                   style: base,
@@ -576,14 +579,16 @@ class PhotoBugPoster extends _PhotoPoster {
                 for (final (i, s) in list.indexed) ...[
                   if (i > 0) const TextSpan(text: '  ·  '),
                   TextSpan(text: _nbsp(s.name)),
-                  if (s.detail.isNotEmpty)
-                    TextSpan(
-                      text: ' ${_nbsp(s.detail)}',
-                      style: const TextStyle(
-                        color: _kPhotoGold,
-                        fontWeight: FontWeight.w800,
-                      ),
+                  ...posterScorerTail(
+                    s,
+                    PosterOptions.of(context),
+                    size: 13,
+                    ballColor: _kPhotoGold,
+                    minuteStyle: const TextStyle(
+                      color: _kPhotoGold,
+                      fontWeight: FontWeight.w800,
                     ),
+                  ),
                 ],
               ],
             ),

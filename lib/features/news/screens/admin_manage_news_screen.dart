@@ -804,7 +804,6 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
                               children: [
                                 SwitchListTile(
                                   value: sponsored,
-                                  activeThumbColor: Colors.white,
                                   activeTrackColor: kAdminAccent,
                                   onChanged: saving
                                       ? null
@@ -928,7 +927,6 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
                                     ),
                                   SwitchListTile(
                                     value: sponsorPin,
-                                    activeThumbColor: Colors.white,
                                     activeTrackColor: kAdminAccent,
                                     onChanged: saving
                                         ? null
@@ -959,7 +957,6 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
                             SwitchListTile(
                               contentPadding: EdgeInsets.zero,
                               value: publishNow,
-                              activeThumbColor: Colors.white,
                               activeTrackColor: kAdminAccent,
                               onChanged: saving
                                   ? null

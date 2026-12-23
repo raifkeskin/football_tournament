@@ -22,9 +22,9 @@ import '../../core/utils/in_app_browser.dart';
 import '../../core/utils/string_utils.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
+import '../../core/widgets/photo_choice_popup.dart';
 import 'app_photo_picker.dart';
 import 'poster_background.dart';
-import '../../core/services/app_accent.dart';
 import '../../core/widgets/brand_icons.dart';
 import '../billing/premium_gate.dart';
 import '../../core/services/share_log.dart';
@@ -36,6 +36,7 @@ const _kPixelRatio = 3.0;
 
 const _kPrefFormat = 'poster_format';
 const _kPrefScorers = 'poster_scorers';
+const _kPrefMinutes = 'poster_scorer_minutes';
 
 /// Afişi önizleme popup'ında gösterir. Pencerede boyut (hikâye / gönderi),
 /// zemin (fotoğraf / sade) ve maç sonucunda gol atanlar seçilir; "Paylaş"
@@ -328,88 +329,26 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
 
   bool get _hasChoices => widget.photoChoices.length > 1;
 
-  /// Hazır fotoğrafların tamamı ızgarada; dokunulan afişe gelir.
+  /// Hazır fotoğrafların tamamı sayfalı ızgarada (kaydırma yok); dokunulan
+  /// afişe gelir, "Telefondan Seç" galeriyi açar.
   Future<void> _openChoices() async {
     final urls = widget.photoChoices;
-    final chosen = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppAccent.dialogFlat,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
-      ),
-      builder: (ctx) => FractionallySizedBox(
-        heightFactor: 0.8,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 6, 4),
-              child: Row(
-                children: [
-                  Text(
-                    '${widget.choicesTitle} · ${urls.length}',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 13,
-                      letterSpacing: 0.8,
-                    ),
-                  ),
-                  const Spacer(),
-                  IconButton(
-                    onPressed: () => Navigator.pop(ctx),
-                    icon: const Icon(
-                      Icons.close_rounded,
-                      color: Colors.white70,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: GridView.builder(
-                padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 3,
-                  mainAxisSpacing: 6,
-                  crossAxisSpacing: 6,
-                ),
-                itemCount: urls.length,
-                itemBuilder: (_, i) {
-                  final url = urls[i];
-                  final on =
-                      url == _choice ||
-                      (_choice.isEmpty &&
-                          _picked == null &&
-                          url == (widget.photoUrl ?? '').trim());
-                  return GestureDetector(
-                    onTap: () => Navigator.pop(ctx, url),
-                    child: Container(
-                      clipBehavior: Clip.antiAlias,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: on ? kAdminAccent : Colors.transparent,
-                          width: 3,
-                        ),
-                      ),
-                      child: Image.network(
-                        url,
-                        fit: BoxFit.cover,
-                        cacheWidth: 300,
-                        errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
+    final first = (widget.photoUrl ?? '').trim();
+    final r = await showPhotoChoicePopup(
+      context,
+      sources: [PhotoChoiceSource(label: widget.choicesTitle, urls: urls)],
+      selected: _choice.isNotEmpty
+          ? _choice
+          : _picked == null
+          ? first
+          : null,
     );
-    if (chosen != null && mounted) await _useChoice(chosen);
+    if (r == null || !mounted) return;
+    if (r.phone) {
+      await _pickPhoto();
+    } else if (r.url != null) {
+      await _useChoice(r.url!);
+    }
   }
 
   PhotoFrame _frame = const PhotoFrame();
@@ -483,6 +422,7 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
   }
 
   bool _scorers = true;
+  bool _minutes = true;
 
   /// Turnuvanın afiş arka planı; yoksa afiş kendi zeminini (varsayılan
   /// stadyum fotoğrafı) çizer. Fotoğraf / Sade seçimi kaldırıldı
@@ -585,6 +525,7 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
           .where((e) => e.name == p.getString(_kPrefFormat))
           .firstOrNull;
       _scorers = p.getBool(_kPrefScorers) ?? true;
+      _minutes = p.getBool(_kPrefMinutes) ?? true;
       if (widget.rememberFormat && f != null && widget.formats.contains(f)) {
         _format = f;
       }
@@ -599,7 +540,10 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
       if (widget.formats.length > 1) {
         await p.setString(_kPrefFormat, _format.name);
       }
-      if (widget.scorersOption) await p.setBool(_kPrefScorers, _scorers);
+      if (widget.scorersOption) {
+        await p.setBool(_kPrefScorers, _scorers);
+        await p.setBool(_kPrefMinutes, _minutes);
+      }
     } catch (_) {}
   }
 
@@ -947,6 +891,29 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                     ),
                   ),
                 ),
+              // Dakikalar ya da her gol için top simgesi (dakikasız turnuva).
+              if (widget.scorersOption && _scorers)
+                SwitchListTile.adaptive(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 2),
+                  dense: false,
+                  value: _minutes,
+                  activeTrackColor: kAdminAccent,
+                  onChanged: _busy ? null : (v) => _set(() => _minutes = v),
+                  title: const Text(
+                    'Gol dakikaları gösterilsin',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14.5,
+                    ),
+                  ),
+                  subtitle: Text(
+                    _minutes
+                        ? 'Kapalıysa her gol için top simgesi'
+                        : 'Her gol için top simgesi gösteriliyor',
+                    style: const TextStyle(color: Colors.white60, fontSize: 12),
+                  ),
+                ),
               if (_photoOn && widget.photoChoices.length > 1) ...[
                 SizedBox(
                   height: 56,
@@ -1112,6 +1079,7 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                                             style: PosterStyle(
                                               format: _format,
                                               showScorers: _scorers,
+                                              showMinutes: _minutes,
                                             ),
                                             child: PosterBackground(
                                               image: _bgPicked ?? _background,

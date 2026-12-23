@@ -18,6 +18,7 @@ import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/app_list_row.dart';
 import '../../../core/widgets/team_crest.dart';
 import '../../../core/widgets/web_safe_image.dart';
+import '../../../core/utils/team_kits.dart';
 import '../../../core/utils/team_colors.dart';
 import '../../share/match_poster_designs.dart';
 
@@ -937,6 +938,12 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
             rethrow;
           }
         }
+        TeamKits.put(
+          savedTeamId,
+          first: firstColor,
+          second: secondColor,
+          style: jerseyStyle,
+        );
 
         // Sorumlu telefonla atanır; futbolcu eşleşmesi ve kayıtlı ad
         // veritabanında kurulur (set_team_manager).

@@ -307,7 +307,6 @@ class _AiPackagesScreenState extends State<AiPackagesScreen> {
                   }),
             trailing: Switch(
               value: p.show,
-              activeThumbColor: kAdminAccent,
               onChanged: _busy
                   ? null
                   : (v) => setState(() {

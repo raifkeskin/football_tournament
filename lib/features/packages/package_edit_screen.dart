@@ -210,7 +210,6 @@ class _PackageEditScreenState extends State<PackageEditScreen> {
 
   Widget _switch(bool v, ValueChanged<bool> f) => Switch(
     value: v,
-    activeThumbColor: kAdminAccent,
     onChanged: _busy ? null : (x) => _touch(() => f(x)),
   );
 

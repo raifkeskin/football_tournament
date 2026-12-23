@@ -1205,12 +1205,18 @@ class SupabaseMatchService implements IMatchService {
     /// Erteleme nedeni (not 38); erteleme dışında durumlarda temizlenir.
     String? postponeReason,
     String? postponeNote,
+    int? abandonedMinute,
+    String? abandonReason,
   }) async {
+    final abandoned =
+        status == MatchStatus.cancelled && abandonedMinute != null;
     final rows = await _client
         .from('matches')
         .update({
           'status': status.name,
           'is_completed': false,
+          'abandoned_minute': abandoned ? abandonedMinute : null,
+          'abandon_reason': abandoned ? abandonReason : null,
           if (clearDate) ...{
             'match_date': null,
             'match_time': null,
@@ -1235,6 +1241,31 @@ class SupabaseMatchService implements IMatchService {
       throw Exception('Maç güncellenemedi: bu maçı düzenleme yetkiniz yok.');
     }
     notifyLocalChange(matchId);
+  }
+
+  @override
+  Future<void> decideAbandonedMatch({
+    required String matchId,
+    required String? decision,
+    String? winnerId,
+    String? note,
+    String? date,
+    String? time,
+  }) async {
+    final r = await _client.rpc(
+      'match_abandon_decide',
+      params: {
+        'p_match': matchId,
+        'p_decision': decision,
+        'p_winner': winnerId,
+        'p_note': note,
+        'p_date': date,
+        'p_time': time,
+      },
+    );
+    notifyLocalChange(matchId);
+    final replay = r is Map ? (r['replay'] ?? '').toString() : '';
+    if (replay.isNotEmpty) notifyLocalChange(replay);
   }
 
   @override
@@ -1602,7 +1633,10 @@ class SupabaseMatchService implements IMatchService {
     // Maçlar, olaylar ve kadrolar sezona göre tek turda (paralel) okunur;
     // olay/kadro satırları season_id'yi maçtan kopyalar (tetikleyici).
     final fetched = await Future.wait<List<Map<String, dynamic>>>([
-      _client.from('matches').select('id, status').eq('season_id', seasonId),
+      _client
+          .from('matches')
+          .select('id, status, abandon_decision')
+          .eq('season_id', seasonId),
       _client.from('match_events').select().eq('season_id', seasonId),
       _client
           .from('match_rosters')
@@ -1619,7 +1653,11 @@ class SupabaseMatchService implements IMatchService {
       status: {
         for (final m in fetched[0])
           if ((m['id'] ?? '').toString().trim().isNotEmpty)
-            m['id'].toString().trim(): (m['status'] ?? '').toString().trim(),
+            // Hükmen kararlı yarıda kalan maçın olayları istatistiğe
+            // sayılmaz (iptal gibi).
+            m['id'].toString().trim(): m['abandon_decision'] == 'hukmen'
+                ? 'cancelled'
+                : (m['status'] ?? '').toString().trim(),
       },
       events: [for (final e in fetched[1]) Map<String, dynamic>.from(e)],
       rosters: [for (final r in fetched[2]) Map<String, dynamic>.from(r)],

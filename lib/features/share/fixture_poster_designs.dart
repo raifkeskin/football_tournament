@@ -793,30 +793,32 @@ class _MatchCrossBody extends StatelessWidget {
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Padding(
-                  padding: EdgeInsets.only(top: size * 0.12),
-                  child: Icon(
-                    Icons.sports_soccer,
-                    size: size + 1,
-                    color: pal.ink,
+                if (st.showMinutes) ...[
+                  Padding(
+                    padding: EdgeInsets.only(top: size * 0.12),
+                    child: Icon(
+                      Icons.sports_soccer,
+                      size: size + 1,
+                      color: pal.ink,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 5),
+                  const SizedBox(width: 5),
+                ],
                 Expanded(
                   child: Text.rich(
                     TextSpan(
                       children: [
                         TextSpan(text: _nb(s.name)),
-                        if (s.detail.isNotEmpty) ...[
-                          const TextSpan(text: ' '),
-                          TextSpan(
-                            text: _nb(s.detail),
-                            style: TextStyle(
-                              color: pal.g2,
-                              fontWeight: FontWeight.w800,
-                            ),
+                        ...posterScorerTail(
+                          s,
+                          st,
+                          size: size,
+                          ballColor: pal.g2,
+                          minuteStyle: TextStyle(
+                            color: pal.g2,
+                            fontWeight: FontWeight.w800,
                           ),
-                        ],
+                        ),
                       ],
                     ),
                     style: name,

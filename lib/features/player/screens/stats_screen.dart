@@ -348,7 +348,8 @@ class _PlayerLite {
   final String photoUrl;
 }
 
-/// Sıralanmış satır: eşit değerdekiler aynı sırayı paylaşır (1, 2, 2, 4).
+/// Sıralanmış satır: eşitlik bozulur, her oyuncunun kendi sırası var
+/// (birden fazla 1. olmaz).
 class _Ranked {
   const _Ranked(this.rank, this.stats, this.value);
   final int rank;
@@ -361,6 +362,7 @@ List<_Ranked> _rank(
   int Function(PlayerStats) value, {
   bool tieRed = false,
   Map<String, int> teamPos = const {},
+  String Function(PlayerStats)? name,
 }) {
   final list = all.where((s) => value(s) > 0).toList()
     ..sort((a, b) {
@@ -370,20 +372,21 @@ List<_Ranked> _rank(
       if (tieRed && a.redCards != b.redCards) {
         return b.redCards.compareTo(a.redCards);
       }
-      // Eşitlikte puan tablosunda üstteki takımın oyuncusu önde.
+      // Eşitlikte daha az maçta yapan önde.
+      if (a.matchesPlayed != b.matchesPlayed) {
+        return a.matchesPlayed.compareTo(b.matchesPlayed);
+      }
+      // Sonra puan tablosunda üstteki takımın oyuncusu önde.
       final pa = teamPos[a.teamId] ?? 999;
       final pb = teamPos[b.teamId] ?? 999;
       if (pa != pb) return pa.compareTo(pb);
-      // Sonra daha az maçta yapan önde.
-      return a.matchesPlayed.compareTo(b.matchesPlayed);
+      // Son olarak ada göre.
+      return name == null ? 0 : name(a).compareTo(name(b));
     });
-  final out = <_Ranked>[];
-  for (var i = 0; i < list.length && i < 20; i++) {
-    final v = value(list[i]);
-    final rank = i > 0 && value(list[i - 1]) == v ? out[i - 1].rank : i + 1;
-    out.add(_Ranked(rank, list[i], v));
-  }
-  return out;
+  return [
+    for (var i = 0; i < list.length && i < 20; i++)
+      _Ranked(i + 1, list[i], value(list[i])),
+  ];
 }
 
 /// İstatistik kategorisi: sıralama değeri, birimi ve satırdaki ek bilgi.
@@ -928,6 +931,7 @@ class _StatsTabsState extends State<_StatsTabs> {
       cat.value,
       tieRed: !cat.perMatch,
       teamPos: widget.teamPos,
+      name: (s) => widget.players[s.playerPhone]?.name ?? '',
     );
     _syncShare(rows);
     return Column(

@@ -302,7 +302,6 @@ class _LeagueFormatScreenState extends State<LeagueFormatScreen> {
                   children: [
                     Switch(
                       value: c.third,
-                      activeThumbColor: kAdminAccent,
                       onChanged: (v) => _setCup(i, c.copyWith(third: v)),
                     ),
                     const Text(
@@ -466,7 +465,7 @@ class _LeagueFormatScreenState extends State<LeagueFormatScreen> {
                 else
                   SwitchListTile(
                     value: _f.restOut,
-                    activeThumbColor: kAdminDanger,
+                    activeTrackColor: kAdminDanger,
                     onChanged: (v) => _set(_f.copyWith(restOut: v)),
                     title: const Text(
                       'Lige veda (kırmızı)',
@@ -489,7 +488,6 @@ class _LeagueFormatScreenState extends State<LeagueFormatScreen> {
               children: [
                 SwitchListTile(
                   value: _f.showIfNow,
-                  activeThumbColor: kAdminAccent,
                   onChanged: (v) => _set(_f.copyWith(showIfNow: v)),
                   title: const Text(
                     '"Bugün bitse" kartı',

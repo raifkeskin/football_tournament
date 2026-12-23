@@ -1,11 +1,14 @@
 import '../../basketball/basketball_gate.dart';
+
 import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:football_tournament/features/auth/widgets/phone_input.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
+
 import '../models/league.dart';
 import '../../../core/services/active_tournament.dart';
 import '../../../core/services/app_session.dart';
@@ -25,8 +28,11 @@ import '../widgets/league_owners_section.dart';
 import '../widgets/clip_band_picker.dart';
 import '../widgets/style_family_picker.dart';
 import '../../../core/services/app_style.dart';
+
 import 'package:football_tournament/core/widgets/picked_image.dart';
+
 import '../../sponsors/sponsor.dart';
+
 import 'package:football_tournament/core/utils/db_error_text.dart';
 
 class AdminManageLeaguesScreen extends StatefulWidget {
@@ -40,6 +46,50 @@ class AdminManageLeaguesScreen extends StatefulWidget {
 class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
   final _picker = ImagePicker();
   late final Stream<List<League>> _leaguesStream = _watchLeagues();
+
+  /// Satırdaki kısa bilgi: turnuva → (sezon sayısı, aktif sezon adları).
+  Map<String, ({int count, List<String> active})> _seasonInfo = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSeasonInfo();
+  }
+
+  Future<void> _loadSeasonInfo() async {
+    try {
+      final rows = await _sb
+          .from('seasons')
+          .select('league_id, name, is_active, start_date')
+          .isFilter('deleted_at', null)
+          .order('start_date', ascending: false);
+      final map = <String, ({int count, List<String> active})>{};
+      for (final r in rows) {
+        final id = r['league_id']?.toString();
+        if (id == null) continue;
+        final cur = map[id] ?? (count: 0, active: <String>[]);
+        if (r['is_active'] == true) {
+          cur.active.add((r['name'] ?? '').toString().trim());
+        }
+        map[id] = (count: cur.count + 1, active: cur.active);
+      }
+      if (mounted) setState(() => _seasonInfo = map);
+    } catch (_) {
+      // Kısa bilgi yüklenemezse satır yalnız adla görünür.
+    }
+  }
+
+  /// "2 sezon · 2026 Sonbahar" (tek aktif sezonda adı, çokta sayısı).
+  String? _seasonLine(String leagueId) {
+    final info = _seasonInfo[leagueId];
+    if (info == null) return _seasonInfo.isEmpty ? null : 'Sezon yok';
+    final act = info.active.where((n) => n.isNotEmpty).toList();
+    return [
+      '${info.count} sezon',
+      if (act.length == 1) act.first,
+      if (act.length > 1) '${act.length} aktif',
+    ].join(' · ');
+  }
 
   SupabaseClient get _sb => Supabase.instance.client;
 
@@ -273,410 +323,838 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
       }
     }
 
-    await showAdminPopup<void>(
-      context: context,
-      builder: (popupContext) {
-        return StatefulBuilder(
-          builder: (context, setPopupState) {
-            final viewInsets = MediaQuery.of(context).viewInsets;
-            final showUrl = removedLogo || selectedLogo != null
-                ? ''
-                : existingLogoUrl;
-            final hasLogo = selectedLogo != null || showUrl.isNotEmpty;
+    // Tam ekran düzenleme (popup ekranın çoğunu kaplıyordu): bantta geri,
+    // sekmeler üstte, GÜNCELLE / KAYDET altta sabit.
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: 'LeagueEditScreen'),
+        builder: (popupContext) {
+          return StatefulBuilder(
+            builder: (context, setPopupState) {
+              final showUrl = removedLogo || selectedLogo != null
+                  ? ''
+                  : existingLogoUrl;
+              final hasLogo = selectedLogo != null || showUrl.isNotEmpty;
 
-            Future<void> pickLogo() async {
-              final picked = await _picker.pickImage(
-                source: ImageSource.gallery,
-              );
-              if (picked == null) return;
-              if (!context.mounted) return;
-              final logo = await preparePickedLogo(context, picked);
-              if (logo == null) return;
-              setPopupState(() {
-                selectedLogo = logo;
-                removedLogo = false;
-              });
-            }
+              Future<void> pickLogo() async {
+                final picked = await _picker.pickImage(
+                  source: ImageSource.gallery,
+                );
+                if (picked == null) return;
+                if (!context.mounted) return;
+                final logo = await preparePickedLogo(context, picked);
+                if (logo == null) return;
+                setPopupState(() {
+                  selectedLogo = logo;
+                  removedLogo = false;
+                });
+              }
 
-            final Widget logo;
-            if (selectedLogo != null) {
-              logo = Image(
-                image: pickedImageProvider(selectedLogo!),
-                fit: BoxFit.contain,
-              );
-            } else if (showUrl.isNotEmpty) {
-              logo = WebSafeImage(
-                url: showUrl,
-                width: 168,
-                height: 168,
-                fit: BoxFit.contain,
-                fallbackIconSize: 56,
-              );
-            } else {
-              logo = const Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.emoji_events_outlined,
-                    size: 56,
-                    color: Color(0xFFF59E0B),
-                  ),
-                  SizedBox(height: 6),
-                  Text(
-                    'Logo ekle',
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontWeight: FontWeight.w700,
+              final Widget logo;
+              if (selectedLogo != null) {
+                logo = Image(
+                  image: pickedImageProvider(selectedLogo!),
+                  fit: BoxFit.contain,
+                );
+              } else if (showUrl.isNotEmpty) {
+                logo = WebSafeImage(
+                  url: showUrl,
+                  width: 168,
+                  height: 168,
+                  fit: BoxFit.contain,
+                  fallbackIconSize: 56,
+                );
+              } else {
+                logo = const Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.emoji_events_outlined,
+                      size: 56,
+                      color: Color(0xFFF59E0B),
                     ),
-                  ),
-                ],
-              );
-            }
-
-            return AdminDialogCloseOverlay(
-              onClose: saving ? null : () => Navigator.of(popupContext).pop(),
-              // Alanlar kayar; GÜNCELLE / KAYDET düğmesi altta sabit kalır.
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  // Alanlar sekmelere bölünür; form aşağı doğru uzamaz.
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 10, 56, 6),
-                    child: AdminFormTabs(
-                      labels: [
-                        'Genel',
-                        'Görünüm',
-                        'Medya',
-                        if (isAdmin) 'Yetkililer',
-                      ],
-                      selected: tab,
-                      onChanged: saving
-                          ? null
-                          : (i) => setPopupState(() => tab = i),
-                    ),
-                  ),
-                  Flexible(
-                    child: SingleChildScrollView(
-                      padding: EdgeInsets.fromLTRB(
-                        20,
-                        8,
-                        20,
-                        12 + viewInsets.bottom,
+                    SizedBox(height: 6),
+                    Text(
+                      'Logo ekle',
+                      style: TextStyle(
+                        color: Colors.white70,
+                        fontWeight: FontWeight.w700,
                       ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (tab == 1) ...[
-                            const SizedBox(height: 6),
-                            // Büyük logo: dokununca galeri açılır; çöp kutusu logoyu kaldırır.
-                            Center(
-                              child: GestureDetector(
-                                onTap: saving ? null : pickLogo,
-                                child: Stack(
-                                  clipBehavior: Clip.none,
-                                  children: [
-                                    Container(
-                                      width: 168,
-                                      height: 168,
-                                      padding: const EdgeInsets.all(10),
-                                      clipBehavior: Clip.antiAlias,
-                                      decoration: BoxDecoration(
-                                        borderRadius: BorderRadius.circular(32),
-                                        gradient: const LinearGradient(
-                                          begin: Alignment.topLeft,
-                                          end: Alignment.bottomRight,
-                                          colors: [
-                                            Color(0xFF0F172A),
-                                            Color(0xFF064E3B),
-                                          ],
-                                        ),
-                                        border: Border.all(
-                                          color: Colors.white.withValues(
-                                            alpha: 0.12,
-                                          ),
-                                        ),
-                                        boxShadow: const [
-                                          BoxShadow(
-                                            color: Colors.black45,
-                                            blurRadius: 18,
-                                            offset: Offset(0, 8),
-                                          ),
-                                        ],
-                                      ),
-                                      child: ClipRRect(
-                                        borderRadius: BorderRadius.circular(22),
-                                        child: SizedBox.expand(child: logo),
-                                      ),
-                                    ),
-                                    if (hasLogo)
-                                      Positioned(
-                                        right: -8,
-                                        bottom: -8,
-                                        child: Material(
-                                          color: kAdminDanger,
-                                          shape: const CircleBorder(
-                                            side: BorderSide(
-                                              color: Color(0xFF1E293B),
-                                              width: 3,
+                    ),
+                  ],
+                );
+              }
+
+              return PopScope(
+                canPop: !saving,
+                child: AdminPageScaffold(
+                  title: isEdit ? 'Turnuvayı Düzenle' : 'Yeni Turnuva',
+                  bottomBar: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      AdminPrimaryButton(
+                        label: isEdit ? 'GÜNCELLE' : 'KAYDET',
+                        busy: saving,
+                        onPressed: () => submit(popupContext, setPopupState),
+                      ),
+                    ],
+                  ),
+                  body: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Alanlar sekmelere bölünür.
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+                        child: AdminFormTabs(
+                          labels: [
+                            'Genel',
+                            'Görünüm',
+                            'Medya',
+                            if (isAdmin) 'Yetkililer',
+                          ],
+                          selected: tab,
+                          onChanged: saving
+                              ? null
+                              : (i) => setPopupState(() => tab = i),
+                        ),
+                      ),
+                      Expanded(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              if (tab == 1) ...[
+                                const SizedBox(height: 6),
+                                // Büyük logo: dokununca galeri açılır; çöp kutusu logoyu kaldırır.
+                                Center(
+                                  child: GestureDetector(
+                                    onTap: saving ? null : pickLogo,
+                                    child: Stack(
+                                      clipBehavior: Clip.none,
+                                      children: [
+                                        Container(
+                                          width: 168,
+                                          height: 168,
+                                          padding: const EdgeInsets.all(10),
+                                          clipBehavior: Clip.antiAlias,
+                                          decoration: BoxDecoration(
+                                            borderRadius: BorderRadius.circular(
+                                              32,
                                             ),
+                                            gradient: const LinearGradient(
+                                              begin: Alignment.topLeft,
+                                              end: Alignment.bottomRight,
+                                              colors: [
+                                                Color(0xFF0F172A),
+                                                Color(0xFF064E3B),
+                                              ],
+                                            ),
+                                            border: Border.all(
+                                              color: Colors.white.withValues(
+                                                alpha: 0.12,
+                                              ),
+                                            ),
+                                            boxShadow: const [
+                                              BoxShadow(
+                                                color: Colors.black45,
+                                                blurRadius: 18,
+                                                offset: Offset(0, 8),
+                                              ),
+                                            ],
                                           ),
-                                          child: InkWell(
-                                            customBorder: const CircleBorder(),
-                                            // Logoyu tamamen kaldırır; değiştirmek için
-                                            // logoya dokunmak yeterli.
-                                            onTap: saving
-                                                ? null
-                                                : () => setPopupState(() {
-                                                    selectedLogo = null;
-                                                    removedLogo = true;
-                                                  }),
-                                            child: const SizedBox(
-                                              width: 42,
-                                              height: 42,
-                                              child: Icon(
-                                                Icons.delete_outline_rounded,
-                                                size: 20,
-                                                color: Colors.white,
+                                          child: ClipRRect(
+                                            borderRadius: BorderRadius.circular(
+                                              22,
+                                            ),
+                                            child: SizedBox.expand(child: logo),
+                                          ),
+                                        ),
+                                        if (hasLogo)
+                                          Positioned(
+                                            right: -8,
+                                            bottom: -8,
+                                            child: Material(
+                                              color: kAdminDanger,
+                                              shape: const CircleBorder(
+                                                side: BorderSide(
+                                                  color: Color(0xFF1E293B),
+                                                  width: 3,
+                                                ),
+                                              ),
+                                              child: InkWell(
+                                                customBorder:
+                                                    const CircleBorder(),
+                                                // Logoyu tamamen kaldırır; değiştirmek için
+                                                // logoya dokunmak yeterli.
+                                                onTap: saving
+                                                    ? null
+                                                    : () => setPopupState(() {
+                                                        selectedLogo = null;
+                                                        removedLogo = true;
+                                                      }),
+                                                child: const SizedBox(
+                                                  width: 42,
+                                                  height: 42,
+                                                  child: Icon(
+                                                    Icons
+                                                        .delete_outline_rounded,
+                                                    size: 20,
+                                                    color: Colors.white,
+                                                  ),
+                                                ),
                                               ),
                                             ),
                                           ),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 22),
-                          ],
-                          if (tab == 0) ...[
-                            const SizedBox(height: 6),
-                            TextField(
-                              controller: nameController,
-                              // Turnuva adını yalnızca admin değiştirir.
-                              enabled: !saving && isAdmin,
-                              textCapitalization: TextCapitalization.words,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w700,
-                              ),
-                              cursorColor: kAdminAccent,
-                              decoration: adminInputDecoration(
-                                label: 'Turnuva Adı',
-                                icon: Icons.emoji_events_outlined,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            TextField(
-                              controller: shortNameController,
-                              enabled: !saving,
-                              maxLength: 24,
-                              textCapitalization: TextCapitalization.words,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w700,
-                              ),
-                              cursorColor: kAdminAccent,
-                              decoration: adminInputDecoration(
-                                label: 'Bantta görünen kısa ad (isteğe bağlı)',
-                                icon: Icons.short_text_rounded,
-                              ).copyWith(counterText: ''),
-                            ),
-                            if (sportPick) ...[
-                              const SizedBox(height: 12),
-                              SegmentedButton<String>(
-                                segments: const [
-                                  ButtonSegment(
-                                    value: Sport.football,
-                                    icon: Icon(Icons.sports_soccer_rounded),
-                                    label: Text('Futbol'),
-                                  ),
-                                  ButtonSegment(
-                                    value: Sport.basketball,
-                                    icon: Icon(Icons.sports_basketball_rounded),
-                                    label: Text('Basketbol'),
-                                  ),
-                                ],
-                                selected: {sport},
-                                showSelectedIcon: false,
-                                onSelectionChanged: saving
-                                    ? null
-                                    : (v) =>
-                                          setPopupState(() => sport = v.first),
-                                style: SegmentedButton.styleFrom(
-                                  foregroundColor: Colors.white70,
-                                  selectedForegroundColor: Colors.white,
-                                  selectedBackgroundColor: kAdminAccent
-                                      .withValues(alpha: 0.35),
-                                ),
-                              ),
-                            ] else if (isEdit && league.isBasketball) ...[
-                              const SizedBox(height: 12),
-                              const Row(
-                                children: [
-                                  Icon(
-                                    Icons.sports_basketball_rounded,
-                                    color: Colors.white54,
-                                    size: 18,
-                                  ),
-                                  SizedBox(width: 8),
-                                  Text(
-                                    'Basketbol turnuvası',
-                                    style: TextStyle(color: Colors.white54),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ],
-                          if (tab == 1) ...[
-                            AdminFormSection(
-                              title: 'Uygulama Teması',
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  const Padding(
-                                    padding: EdgeInsets.only(bottom: 10),
-                                    child: Text(
-                                      'Oyuncularınız uygulamayı açtığında üst bant, '
-                                      'açılış ve menü turnuvanızın logosu, adı ve bu '
-                                      'renklerle görünür. Ana renk boşsa genel '
-                                      'görünüm kullanılır.',
-                                      style: TextStyle(
-                                        color: Colors.white60,
-                                        fontSize: 12.5,
-                                        height: 1.35,
-                                      ),
+                                      ],
                                     ),
                                   ),
-                                  Row(
+                                ),
+                                const SizedBox(height: 22),
+                              ],
+                              if (tab == 0) ...[
+                                const SizedBox(height: 6),
+                                TextField(
+                                  controller: nameController,
+                                  // Turnuva adını yalnızca admin değiştirir.
+                                  enabled: !saving && isAdmin,
+                                  textCapitalization: TextCapitalization.words,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                  cursorColor: kAdminAccent,
+                                  decoration: adminInputDecoration(
+                                    label: 'Turnuva Adı',
+                                    icon: Icons.emoji_events_outlined,
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                TextField(
+                                  controller: shortNameController,
+                                  enabled: !saving,
+                                  maxLength: 24,
+                                  textCapitalization: TextCapitalization.words,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                  cursorColor: kAdminAccent,
+                                  decoration: adminInputDecoration(
+                                    label:
+                                        'Bantta görünen kısa ad (isteğe bağlı)',
+                                    icon: Icons.short_text_rounded,
+                                  ).copyWith(counterText: ''),
+                                ),
+                                if (sportPick) ...[
+                                  const SizedBox(height: 12),
+                                  SegmentedButton<String>(
+                                    segments: const [
+                                      ButtonSegment(
+                                        value: Sport.football,
+                                        icon: Icon(Icons.sports_soccer_rounded),
+                                        label: Text('Futbol'),
+                                      ),
+                                      ButtonSegment(
+                                        value: Sport.basketball,
+                                        icon: Icon(
+                                          Icons.sports_basketball_rounded,
+                                        ),
+                                        label: Text('Basketbol'),
+                                      ),
+                                    ],
+                                    selected: {sport},
+                                    showSelectedIcon: false,
+                                    onSelectionChanged: saving
+                                        ? null
+                                        : (v) => setPopupState(
+                                            () => sport = v.first,
+                                          ),
+                                    style: SegmentedButton.styleFrom(
+                                      foregroundColor: Colors.white70,
+                                      selectedForegroundColor: Colors.white,
+                                      selectedBackgroundColor: kAdminAccent
+                                          .withValues(alpha: 0.35),
+                                    ),
+                                  ),
+                                ] else if (isEdit && league.isBasketball) ...[
+                                  const SizedBox(height: 12),
+                                  const Row(
                                     children: [
-                                      Expanded(
-                                        child: AdminColorTile(
-                                          label: 'Ana Renk',
-                                          hex: themePrimary,
-                                          onTap: saving
-                                              ? null
-                                              : () async {
-                                                  final c =
-                                                      await showAdminColorPicker(
-                                                        context: context,
-                                                        title: 'Ana Renk',
-                                                        initial: themePrimary,
-                                                      );
-                                                  if (c != null) {
-                                                    setPopupState(
-                                                      () => themePrimary = c,
-                                                    );
-                                                  }
-                                                },
-                                          onClear: () => setPopupState(
-                                            () => themePrimary = null,
+                                      Icon(
+                                        Icons.sports_basketball_rounded,
+                                        color: Colors.white54,
+                                        size: 18,
+                                      ),
+                                      SizedBox(width: 8),
+                                      Text(
+                                        'Basketbol turnuvası',
+                                        style: TextStyle(color: Colors.white54),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ],
+                              if (tab == 1) ...[
+                                AdminFormSection(
+                                  title: 'Uygulama Teması',
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      const Padding(
+                                        padding: EdgeInsets.only(bottom: 10),
+                                        child: Text(
+                                          'Oyuncularınız uygulamayı açtığında üst bant, '
+                                          'açılış ve menü turnuvanızın logosu, adı ve bu '
+                                          'renklerle görünür. Ana renk boşsa genel '
+                                          'görünüm kullanılır.',
+                                          style: TextStyle(
+                                            color: Colors.white60,
+                                            fontSize: 12.5,
+                                            height: 1.35,
                                           ),
                                         ),
                                       ),
-                                      const SizedBox(width: 10),
-                                      Expanded(
-                                        child: AdminColorTile(
-                                          label: 'Vurgu Rengi',
-                                          hex: themeSecondary,
-                                          onTap: saving
-                                              ? null
-                                              : () async {
-                                                  final c =
-                                                      await showAdminColorPicker(
-                                                        context: context,
-                                                        title: 'Vurgu Rengi',
-                                                        initial: themeSecondary,
-                                                      );
-                                                  if (c != null) {
-                                                    setPopupState(
-                                                      () => themeSecondary = c,
-                                                    );
-                                                  }
-                                                },
-                                          onClear: () => setPopupState(
-                                            () => themeSecondary = null,
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: AdminColorTile(
+                                              label: 'Ana Renk',
+                                              hex: themePrimary,
+                                              onTap: saving
+                                                  ? null
+                                                  : () async {
+                                                      final c =
+                                                          await showAdminColorPicker(
+                                                            context: context,
+                                                            title: 'Ana Renk',
+                                                            initial:
+                                                                themePrimary,
+                                                          );
+                                                      if (c != null) {
+                                                        setPopupState(
+                                                          () =>
+                                                              themePrimary = c,
+                                                        );
+                                                      }
+                                                    },
+                                              onClear: () => setPopupState(
+                                                () => themePrimary = null,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 10),
+                                          Expanded(
+                                            child: AdminColorTile(
+                                              label: 'Vurgu Rengi',
+                                              hex: themeSecondary,
+                                              onTap: saving
+                                                  ? null
+                                                  : () async {
+                                                      final c =
+                                                          await showAdminColorPicker(
+                                                            context: context,
+                                                            title:
+                                                                'Vurgu Rengi',
+                                                            initial:
+                                                                themeSecondary,
+                                                          );
+                                                      if (c != null) {
+                                                        setPopupState(
+                                                          () => themeSecondary =
+                                                              c,
+                                                        );
+                                                      }
+                                                    },
+                                              onClear: () => setPopupState(
+                                                () => themeSecondary = null,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                              if (tab == 1 && stylePick) ...[
+                                const SizedBox(height: 12),
+                                AdminFormSection(
+                                  title: 'Tasarım',
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      const Padding(
+                                        padding: EdgeInsets.only(bottom: 10),
+                                        child: Text(
+                                          'Futbolcu, taraftar ve misafir ekranları '
+                                          'bu tasarımla görünür (yönetim ekranları '
+                                          'değişmez). Değişiklik açık '
+                                          'uygulamalara anında yansır.',
+                                          style: TextStyle(
+                                            color: Colors.white60,
+                                            fontSize: 12.5,
+                                            height: 1.35,
+                                          ),
+                                        ),
+                                      ),
+                                      StyleFamilyPicker(
+                                        value: styleFamily,
+                                        primaryHex: themePrimary,
+                                        secondaryHex: themeSecondary,
+                                        enabled: !saving,
+                                        onChanged: (f) => setPopupState(
+                                          () => styleFamily = f,
+                                        ),
+                                      ),
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 8),
+                                        child: Text(
+                                          styleFamily.description,
+                                          style: const TextStyle(
+                                            color: Colors.white70,
+                                            fontSize: 12.5,
+                                            height: 1.35,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 10),
+                                      AdminFieldGroup(
+                                        children: [
+                                          AdminFieldRow(
+                                            icon: Icons
+                                                .branding_watermark_rounded,
+                                            label: 'Logo Filigranı',
+                                            enabled:
+                                                !saving &&
+                                                styleFamily !=
+                                                    StyleFamily.klasik,
+                                            onTap: () => setPopupState(
+                                              () => styleWatermark =
+                                                  !styleWatermark,
+                                            ),
+                                            trailing: Switch.adaptive(
+                                              value: styleWatermark,
+                                              activeTrackColor: kAdminAccent,
+                                              onChanged:
+                                                  saving ||
+                                                      styleFamily ==
+                                                          StyleFamily.klasik
+                                                  ? null
+                                                  : (v) => setPopupState(
+                                                      () => styleWatermark = v,
+                                                    ),
+                                            ),
+                                            child: Text(
+                                              styleFamily == StyleFamily.klasik
+                                                  ? 'Klasik\'te yok'
+                                                  : styleWatermark
+                                                  ? 'Bandın altında soluk logo'
+                                                  : 'Kapalı',
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 15,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: 12),
+                                AdminFormSection(
+                                  title: 'Video Bandı',
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      const Padding(
+                                        padding: EdgeInsets.only(bottom: 10),
+                                        child: Text(
+                                          'Gol ve önemli an videolarındaki bant. '
+                                          'Yeni bantlar turnuvanın ana ve vurgu '
+                                          'rengini kullanır (örneklerde mavi-sarı). '
+                                          'Bundan sonra hazırlanan videolara '
+                                          'uygulanır.',
+                                          style: TextStyle(
+                                            color: Colors.white60,
+                                            fontSize: 12.5,
+                                            height: 1.35,
+                                          ),
+                                        ),
+                                      ),
+                                      ClipBandPicker(
+                                        value: clipBand,
+                                        enabled: !saving,
+                                        onChanged: (b) =>
+                                            setPopupState(() => clipBand = b),
+                                      ),
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 8),
+                                        child: Text(
+                                          clipBand.description,
+                                          style: const TextStyle(
+                                            color: Colors.white70,
+                                            fontSize: 12.5,
+                                            height: 1.35,
                                           ),
                                         ),
                                       ),
                                     ],
                                   ),
-                                ],
-                              ),
-                            ),
-                          ],
-                          if (tab == 1 && stylePick) ...[
-                            const SizedBox(height: 12),
-                            AdminFormSection(
-                              title: 'Tasarım',
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  const Padding(
-                                    padding: EdgeInsets.only(bottom: 10),
-                                    child: Text(
-                                      'Futbolcu, taraftar ve misafir ekranları '
-                                      'bu tasarımla görünür (yönetim ekranları '
-                                      'değişmez). Değişiklik açık '
-                                      'uygulamalara anında yansır.',
-                                      style: TextStyle(
-                                        color: Colors.white60,
-                                        fontSize: 12.5,
-                                        height: 1.35,
+                                ),
+                              ],
+                              if (tab == 0) ...[
+                                const SizedBox(height: 12),
+                                AdminFieldGroup(
+                                  children: [
+                                    AdminFieldRow(
+                                      icon: Icons.lock_clock_rounded,
+                                      label: 'Esame açılışı',
+                                      enabled: !saving,
+                                      trailing: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          IconButton(
+                                            tooltip: 'Azalt',
+                                            icon: Icon(
+                                              Icons
+                                                  .remove_circle_outline_rounded,
+                                              color: kAdminAccent,
+                                            ),
+                                            onPressed:
+                                                saving || rosterOpenHours <= 0
+                                                ? null
+                                                : () => setPopupState(
+                                                    () => rosterOpenHours--,
+                                                  ),
+                                          ),
+                                          IconButton(
+                                            tooltip: 'Artır',
+                                            icon: Icon(
+                                              Icons.add_circle_outline_rounded,
+                                              color: kAdminAccent,
+                                            ),
+                                            onPressed:
+                                                saving || rosterOpenHours >= 168
+                                                ? null
+                                                : () => setPopupState(
+                                                    () => rosterOpenHours++,
+                                                  ),
+                                          ),
+                                        ],
+                                      ),
+                                      child: Text(
+                                        rosterOpenHours == 0
+                                            ? 'Maç saatinde'
+                                            : 'Maçtan $rosterOpenHours saat önce',
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w700,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                  StyleFamilyPicker(
-                                    value: styleFamily,
-                                    primaryHex: themePrimary,
-                                    secondaryHex: themeSecondary,
-                                    enabled: !saving,
-                                    onChanged: (f) =>
-                                        setPopupState(() => styleFamily = f),
-                                  ),
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 8),
-                                    child: Text(
-                                      styleFamily.description,
-                                      style: const TextStyle(
-                                        color: Colors.white70,
-                                        fontSize: 12.5,
-                                        height: 1.35,
+                                  ],
+                                ),
+                              ],
+                              if (tab == 1) ...[
+                                const SizedBox(height: 12),
+                                AdminFieldGroup(
+                                  children: [
+                                    for (final (label, isMain) in const [
+                                      ('Ana sponsor süresi', true),
+                                      ('Alt sponsor süresi', false),
+                                    ])
+                                      AdminFieldRow(
+                                        icon: isMain
+                                            ? Icons.workspace_premium_rounded
+                                            : Icons.handshake_rounded,
+                                        label: label,
+                                        enabled: !saving,
+                                        trailing: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            IconButton(
+                                              tooltip: 'Azalt',
+                                              icon: Icon(
+                                                Icons
+                                                    .remove_circle_outline_rounded,
+                                                color: kAdminAccent,
+                                              ),
+                                              onPressed:
+                                                  saving ||
+                                                      (isMain
+                                                              ? sponsorMainSeconds
+                                                              : sponsorSubSeconds) <=
+                                                          2
+                                                  ? null
+                                                  : () => setPopupState(() {
+                                                      if (isMain) {
+                                                        sponsorMainSeconds--;
+                                                      } else {
+                                                        sponsorSubSeconds--;
+                                                      }
+                                                    }),
+                                            ),
+                                            IconButton(
+                                              tooltip: 'Artır',
+                                              icon: Icon(
+                                                Icons
+                                                    .add_circle_outline_rounded,
+                                                color: kAdminAccent,
+                                              ),
+                                              onPressed:
+                                                  saving ||
+                                                      (isMain
+                                                              ? sponsorMainSeconds
+                                                              : sponsorSubSeconds) >=
+                                                          60
+                                                  ? null
+                                                  : () => setPopupState(() {
+                                                      if (isMain) {
+                                                        sponsorMainSeconds++;
+                                                      } else {
+                                                        sponsorSubSeconds++;
+                                                      }
+                                                    }),
+                                            ),
+                                          ],
+                                        ),
+                                        child: Text(
+                                          '${isMain ? sponsorMainSeconds : sponsorSubSeconds} saniye',
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
                                       ),
+                                  ],
+                                ),
+                                const Padding(
+                                  padding: EdgeInsets.fromLTRB(4, 6, 4, 0),
+                                  child: Text(
+                                    'Ana sayfadaki sponsor şeridinde her logonun ekranda '
+                                    'kalma süresi. Sponsorlar Yönetim Paneli › Sponsor '
+                                    'Yönetimi\'nden eklenir.',
+                                    style: TextStyle(
+                                      color: kAdminMuted,
+                                      fontSize: 12,
+                                      height: 1.35,
                                     ),
                                   ),
-                                  const SizedBox(height: 10),
+                                ),
+                              ],
+                              if (tab == 2) ...[
+                                AdminFormSection(
+                                  title: 'Sosyal Medya',
+                                  child: Column(
+                                    children: [
+                                      for (final (c, label, icon) in [
+                                        (
+                                          igController,
+                                          'Instagram adresi',
+                                          Icons.camera_alt_outlined,
+                                        ),
+                                        (
+                                          fbController,
+                                          'Facebook adresi',
+                                          Icons.facebook,
+                                        ),
+                                        (
+                                          ytController,
+                                          'YouTube adresi',
+                                          Icons.smart_display_outlined,
+                                        ),
+                                        (
+                                          webController,
+                                          'Web sitesi',
+                                          Icons.language_rounded,
+                                        ),
+                                      ]) ...[
+                                        TextField(
+                                          controller: c,
+                                          enabled: !saving,
+                                          keyboardType: TextInputType.url,
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                          ),
+                                          cursorColor: kAdminAccent,
+                                          decoration: adminInputDecoration(
+                                            label: label,
+                                            icon: icon,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 10),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                                AdminFieldGroup(
+                                  children: [
+                                    AdminFieldRow(
+                                      icon: Icons.live_tv_rounded,
+                                      label: 'YouTube canlı yayın',
+                                      onTap: saving
+                                          ? null
+                                          : () => setPopupState(
+                                              () => youtubeLive = !youtubeLive,
+                                            ),
+                                      trailing: Switch.adaptive(
+                                        value: youtubeLive,
+                                        activeTrackColor: kAdminAccent,
+                                        onChanged: saving
+                                            ? null
+                                            : (v) => setPopupState(
+                                                () => youtubeLive = v,
+                                              ),
+                                      ),
+                                      child: Text(
+                                        youtubeLive ? 'Aktif' : 'Pasif',
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const Padding(
+                                  padding: EdgeInsets.fromLTRB(4, 6, 4, 10),
+                                  child: Text(
+                                    'Aktifken yukarıdaki YouTube kanalındaki yayınlar '
+                                    'maç saatinde kendiliğinden ilgili maça eklenir '
+                                    '(başlıkta iki takımın adı ya da maç kodu olmalı). '
+                                    'Elle girilen link her zaman önceliklidir.',
+                                    style: TextStyle(
+                                      color: kAdminMuted,
+                                      fontSize: 12,
+                                      height: 1.35,
+                                    ),
+                                  ),
+                                ),
+                                if (isEdit)
+                                  LeagueInstagramSection(leagueId: league.id),
+                              ],
+                              if (tab == 0) ...[
+                                if (isAdmin) ...[
+                                  const SizedBox(height: 12),
                                   AdminFieldGroup(
                                     children: [
                                       AdminFieldRow(
-                                        icon: Icons.branding_watermark_rounded,
-                                        label: 'Logo Filigranı',
-                                        enabled:
-                                            !saving &&
-                                            styleFamily != StyleFamily.klasik,
-                                        onTap: () => setPopupState(
-                                          () =>
-                                              styleWatermark = !styleWatermark,
-                                        ),
+                                        icon: isActive
+                                            ? Icons.check_circle_outline_rounded
+                                            : Icons
+                                                  .pause_circle_outline_rounded,
+                                        label: 'Durum',
+                                        onTap: saving
+                                            ? null
+                                            : () => setPopupState(
+                                                () => isActive = !isActive,
+                                              ),
                                         trailing: Switch.adaptive(
-                                          value: styleWatermark,
+                                          value: isActive,
                                           activeTrackColor: kAdminAccent,
-                                          onChanged:
-                                              saving ||
-                                                  styleFamily ==
-                                                      StyleFamily.klasik
+                                          onChanged: saving
                                               ? null
                                               : (v) => setPopupState(
-                                                  () => styleWatermark = v,
+                                                  () => isActive = v,
                                                 ),
                                         ),
                                         child: Text(
-                                          styleFamily == StyleFamily.klasik
-                                              ? 'Klasik\'te yok'
-                                              : styleWatermark
-                                              ? 'Bandın altında soluk logo'
-                                              : 'Kapalı',
+                                          isActive ? 'Aktif' : 'Pasif',
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                      AdminFieldRow(
+                                        icon: Icons.swap_horiz_rounded,
+                                        label: 'Transfer',
+                                        onTap: saving
+                                            ? null
+                                            : () => setPopupState(
+                                                () => transferEnabled =
+                                                    !transferEnabled,
+                                              ),
+                                        trailing: Switch.adaptive(
+                                          value: transferEnabled,
+                                          activeTrackColor: kAdminAccent,
+                                          onChanged: saving
+                                              ? null
+                                              : (v) => setPopupState(
+                                                  () => transferEnabled = v,
+                                                ),
+                                        ),
+                                        child: Text(
+                                          transferEnabled
+                                              ? 'Aktif · tarihler sezonda girilir'
+                                              : 'Pasif',
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                      AdminFieldRow(
+                                        icon: Icons.scoreboard_outlined,
+                                        label:
+                                            'Maç/Hafta Sonuçları Haber Yayını',
+                                        onTap: saving
+                                            ? null
+                                            : () => setPopupState(
+                                                () => autoResultNews =
+                                                    !autoResultNews,
+                                              ),
+                                        trailing: Switch.adaptive(
+                                          value: autoResultNews,
+                                          activeTrackColor: kAdminAccent,
+                                          onChanged: saving
+                                              ? null
+                                              : (v) => setPopupState(
+                                                  () => autoResultNews = v,
+                                                ),
+                                        ),
+                                        child: Text(
+                                          autoResultNews ? 'Açık' : 'Kapalı',
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                      AdminFieldRow(
+                                        icon: Icons.event_available_outlined,
+                                        label: 'Maç Günü Haber Yayını',
+                                        onTap: saving
+                                            ? null
+                                            : () => setPopupState(
+                                                () => autoPreviewNews =
+                                                    !autoPreviewNews,
+                                              ),
+                                        trailing: Switch.adaptive(
+                                          value: autoPreviewNews,
+                                          activeTrackColor: kAdminAccent,
+                                          onChanged: saving
+                                              ? null
+                                              : (v) => setPopupState(
+                                                  () => autoPreviewNews = v,
+                                                ),
+                                        ),
+                                        child: Text(
+                                          autoPreviewNews ? 'Açık' : 'Kapalı',
                                           style: const TextStyle(
                                             color: Colors.white,
                                             fontSize: 15,
@@ -687,583 +1165,184 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
                                     ],
                                   ),
                                 ],
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            AdminFormSection(
-                              title: 'Video Bandı',
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  const Padding(
-                                    padding: EdgeInsets.only(bottom: 10),
-                                    child: Text(
-                                      'Gol ve önemli an videolarındaki bant. '
-                                      'Yeni bantlar turnuvanın ana ve vurgu '
-                                      'rengini kullanır (örneklerde mavi-sarı). '
-                                      'Bundan sonra hazırlanan videolara '
-                                      'uygulanır.',
-                                      style: TextStyle(
-                                        color: Colors.white60,
-                                        fontSize: 12.5,
-                                        height: 1.35,
-                                      ),
-                                    ),
-                                  ),
-                                  ClipBandPicker(
-                                    value: clipBand,
-                                    enabled: !saving,
-                                    onChanged: (b) =>
-                                        setPopupState(() => clipBand = b),
-                                  ),
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 8),
-                                    child: Text(
-                                      clipBand.description,
-                                      style: const TextStyle(
-                                        color: Colors.white70,
-                                        fontSize: 12.5,
-                                        height: 1.35,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                          if (tab == 0) ...[
-                            const SizedBox(height: 12),
-                            AdminFieldGroup(
-                              children: [
-                                AdminFieldRow(
-                                  icon: Icons.lock_clock_rounded,
-                                  label: 'Esame açılışı',
-                                  enabled: !saving,
-                                  trailing: Row(
-                                    mainAxisSize: MainAxisSize.min,
+                                if (privateOn) const SizedBox(height: 12),
+                                if (privateOn)
+                                  AdminFieldGroup(
                                     children: [
-                                      IconButton(
-                                        tooltip: 'Azalt',
-                                        icon: Icon(
-                                          Icons.remove_circle_outline_rounded,
-                                          color: kAdminAccent,
-                                        ),
-                                        onPressed:
-                                            saving || rosterOpenHours <= 0
+                                      AdminFieldRow(
+                                        icon: isPrivate
+                                            ? Icons.lock_outline_rounded
+                                            : Icons.public_rounded,
+                                        label: 'Gizli Turnuva',
+                                        onTap: saving
                                             ? null
-                                            : () => setPopupState(
-                                                () => rosterOpenHours--,
-                                              ),
-                                      ),
-                                      IconButton(
-                                        tooltip: 'Artır',
-                                        icon: Icon(
-                                          Icons.add_circle_outline_rounded,
-                                          color: kAdminAccent,
+                                            : () => setPopupState(() {
+                                                isPrivate = !isPrivate;
+                                                if (isPrivate &&
+                                                    accessCodeController.text
+                                                        .trim()
+                                                        .isEmpty) {
+                                                  accessCodeController.text =
+                                                      _newAccessCode();
+                                                }
+                                                if (!isPrivate) {
+                                                  accessCodeController.clear();
+                                                }
+                                              }),
+                                        trailing: Switch.adaptive(
+                                          value: isPrivate,
+                                          activeTrackColor: kAdminAccent,
+                                          onChanged: saving
+                                              ? null
+                                              : (v) => setPopupState(() {
+                                                  isPrivate = v;
+                                                  if (isPrivate &&
+                                                      accessCodeController.text
+                                                          .trim()
+                                                          .isEmpty) {
+                                                    accessCodeController.text =
+                                                        _newAccessCode();
+                                                  }
+                                                  if (!isPrivate) {
+                                                    accessCodeController
+                                                        .clear();
+                                                  }
+                                                }),
                                         ),
-                                        onPressed:
-                                            saving || rosterOpenHours >= 168
-                                            ? null
-                                            : () => setPopupState(
-                                                () => rosterOpenHours++,
-                                              ),
+                                        child: Text(
+                                          isPrivate ? 'Açık' : 'Kapalı',
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
                                       ),
                                     ],
                                   ),
-                                  child: Text(
-                                    rosterOpenHours == 0
-                                        ? 'Maç saatinde'
-                                        : 'Maçtan $rosterOpenHours saat önce',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                          if (tab == 1) ...[
-                            const SizedBox(height: 12),
-                            AdminFieldGroup(
-                              children: [
-                                for (final (label, isMain) in const [
-                                  ('Ana sponsor süresi', true),
-                                  ('Alt sponsor süresi', false),
-                                ])
-                                  AdminFieldRow(
-                                    icon: isMain
-                                        ? Icons.workspace_premium_rounded
-                                        : Icons.handshake_rounded,
-                                    label: label,
+                                if (privateOn && isPrivate) ...[
+                                  const SizedBox(height: 12),
+                                  TextField(
+                                    controller: accessCodeController,
                                     enabled: !saving,
-                                    trailing: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        IconButton(
-                                          tooltip: 'Azalt',
-                                          icon: Icon(
-                                            Icons.remove_circle_outline_rounded,
-                                            color: kAdminAccent,
-                                          ),
-                                          onPressed:
-                                              saving ||
-                                                  (isMain
-                                                          ? sponsorMainSeconds
-                                                          : sponsorSubSeconds) <=
-                                                      2
-                                              ? null
-                                              : () => setPopupState(() {
-                                                  if (isMain) {
-                                                    sponsorMainSeconds--;
-                                                  } else {
-                                                    sponsorSubSeconds--;
-                                                  }
-                                                }),
-                                        ),
-                                        IconButton(
-                                          tooltip: 'Artır',
-                                          icon: Icon(
-                                            Icons.add_circle_outline_rounded,
-                                            color: kAdminAccent,
-                                          ),
-                                          onPressed:
-                                              saving ||
-                                                  (isMain
-                                                          ? sponsorMainSeconds
-                                                          : sponsorSubSeconds) >=
-                                                      60
-                                              ? null
-                                              : () => setPopupState(() {
-                                                  if (isMain) {
-                                                    sponsorMainSeconds++;
-                                                  } else {
-                                                    sponsorSubSeconds++;
-                                                  }
-                                                }),
-                                        ),
-                                      ],
-                                    ),
-                                    child: Text(
-                                      '${isMain ? sponsorMainSeconds : sponsorSubSeconds} saniye',
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                            const Padding(
-                              padding: EdgeInsets.fromLTRB(4, 6, 4, 0),
-                              child: Text(
-                                'Ana sayfadaki sponsor şeridinde her logonun ekranda '
-                                'kalma süresi. Sponsorlar Yönetim Paneli › Sponsor '
-                                'Yönetimi\'nden eklenir.',
-                                style: TextStyle(
-                                  color: kAdminMuted,
-                                  fontSize: 12,
-                                  height: 1.35,
-                                ),
-                              ),
-                            ),
-                          ],
-                          if (tab == 2) ...[
-                            AdminFormSection(
-                              title: 'Sosyal Medya',
-                              child: Column(
-                                children: [
-                                  for (final (c, label, icon) in [
-                                    (
-                                      igController,
-                                      'Instagram adresi',
-                                      Icons.camera_alt_outlined,
-                                    ),
-                                    (
-                                      fbController,
-                                      'Facebook adresi',
-                                      Icons.facebook,
-                                    ),
-                                    (
-                                      ytController,
-                                      'YouTube adresi',
-                                      Icons.smart_display_outlined,
-                                    ),
-                                    (
-                                      webController,
-                                      'Web sitesi',
-                                      Icons.language_rounded,
-                                    ),
-                                  ]) ...[
-                                    TextField(
-                                      controller: c,
-                                      enabled: !saving,
-                                      keyboardType: TextInputType.url,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                      ),
-                                      cursorColor: kAdminAccent,
-                                      decoration: adminInputDecoration(
-                                        label: label,
-                                        icon: icon,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 10),
-                                  ],
-                                ],
-                              ),
-                            ),
-                            AdminFieldGroup(
-                              children: [
-                                AdminFieldRow(
-                                  icon: Icons.live_tv_rounded,
-                                  label: 'YouTube canlı yayın',
-                                  onTap: saving
-                                      ? null
-                                      : () => setPopupState(
-                                          () => youtubeLive = !youtubeLive,
-                                        ),
-                                  trailing: Switch.adaptive(
-                                    value: youtubeLive,
-                                    activeTrackColor: kAdminAccent,
-                                    onChanged: saving
-                                        ? null
-                                        : (v) => setPopupState(
-                                            () => youtubeLive = v,
-                                          ),
-                                  ),
-                                  child: Text(
-                                    youtubeLive ? 'Aktif' : 'Pasif',
                                     style: const TextStyle(
                                       color: Colors.white,
-                                      fontSize: 15,
                                       fontWeight: FontWeight.w700,
+                                      letterSpacing: 2,
                                     ),
+                                    cursorColor: kAdminAccent,
+                                    decoration:
+                                        adminInputDecoration(
+                                          label: 'Erişim Kodu',
+                                          icon: Icons.key_rounded,
+                                        ).copyWith(
+                                          suffixIcon: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              IconButton(
+                                                tooltip: 'Kodu paylaş',
+                                                icon: Icon(
+                                                  Icons.share_rounded,
+                                                  color: kAdminAccent,
+                                                ),
+                                                onPressed: saving
+                                                    ? null
+                                                    : () => _shareLeagueCode(
+                                                        nameController.text
+                                                            .trim(),
+                                                        accessCodeController
+                                                            .text
+                                                            .trim(),
+                                                      ),
+                                              ),
+                                              IconButton(
+                                                tooltip: 'Kodu yenile',
+                                                icon: const Icon(
+                                                  Icons.refresh_rounded,
+                                                  color: Colors.white54,
+                                                ),
+                                                onPressed: saving
+                                                    ? null
+                                                    : () async {
+                                                        final code =
+                                                            await _regenerateCode(
+                                                              league,
+                                                            );
+                                                        if (code != null) {
+                                                          setPopupState(
+                                                            () =>
+                                                                accessCodeController
+                                                                        .text =
+                                                                    code,
+                                                          );
+                                                        }
+                                                      },
+                                              ),
+                                            ],
+                                          ),
+                                        ),
                                   ),
-                                ),
+                                ],
                               ],
-                            ),
-                            const Padding(
-                              padding: EdgeInsets.fromLTRB(4, 6, 4, 10),
-                              child: Text(
-                                'Aktifken yukarıdaki YouTube kanalındaki yayınlar '
-                                'maç saatinde kendiliğinden ilgili maça eklenir '
-                                '(başlıkta iki takımın adı ya da maç kodu olmalı). '
-                                'Elle girilen link her zaman önceliklidir.',
-                                style: TextStyle(
-                                  color: kAdminMuted,
-                                  fontSize: 12,
-                                  height: 1.35,
-                                ),
-                              ),
-                            ),
-                            if (isEdit)
-                              LeagueInstagramSection(leagueId: league.id),
-                          ],
-                          if (tab == 0) ...[
-                            if (isAdmin) ...[
-                              const SizedBox(height: 12),
-                              AdminFieldGroup(
-                                children: [
-                                  AdminFieldRow(
-                                    icon: isActive
-                                        ? Icons.check_circle_outline_rounded
-                                        : Icons.pause_circle_outline_rounded,
-                                    label: 'Durum',
-                                    onTap: saving
-                                        ? null
-                                        : () => setPopupState(
-                                            () => isActive = !isActive,
-                                          ),
-                                    trailing: Switch.adaptive(
-                                      value: isActive,
-                                      activeTrackColor: kAdminAccent,
-                                      onChanged: saving
-                                          ? null
-                                          : (v) => setPopupState(
-                                              () => isActive = v,
-                                            ),
-                                    ),
-                                    child: Text(
-                                      isActive ? 'Aktif' : 'Pasif',
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w700,
+                              if (tab == 3) ...[
+                                // Sahipler yalnız admin tarafından, kayıtlı turnuvaya eklenir.
+                                if (AppSession.of(context).value.isAdmin) ...[
+                                  const SizedBox(height: 18),
+                                  if (isEdit)
+                                    LeagueOwnersSection(leagueId: league.id)
+                                  else
+                                    const Text(
+                                      'Turnuva sahiplerini, turnuvayı kaydettikten sonra '
+                                      'düzenle ekranından ekleyebilirsiniz.',
+                                      style: TextStyle(
+                                        color: kAdminMuted,
+                                        fontSize: 12,
                                       ),
                                     ),
-                                  ),
-                                  AdminFieldRow(
-                                    icon: Icons.swap_horiz_rounded,
-                                    label: 'Transfer',
-                                    onTap: saving
-                                        ? null
-                                        : () => setPopupState(
-                                            () => transferEnabled =
-                                                !transferEnabled,
-                                          ),
-                                    trailing: Switch.adaptive(
-                                      value: transferEnabled,
-                                      activeTrackColor: kAdminAccent,
-                                      onChanged: saving
-                                          ? null
-                                          : (v) => setPopupState(
-                                              () => transferEnabled = v,
-                                            ),
-                                    ),
-                                    child: Text(
-                                      transferEnabled
-                                          ? 'Aktif · tarihler sezonda girilir'
-                                          : 'Pasif',
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                  AdminFieldRow(
-                                    icon: Icons.scoreboard_outlined,
-                                    label: 'Maç/Hafta Sonuçları Haber Yayını',
-                                    onTap: saving
-                                        ? null
-                                        : () => setPopupState(
-                                            () => autoResultNews =
-                                                !autoResultNews,
-                                          ),
-                                    trailing: Switch.adaptive(
-                                      value: autoResultNews,
-                                      activeTrackColor: kAdminAccent,
-                                      onChanged: saving
-                                          ? null
-                                          : (v) => setPopupState(
-                                              () => autoResultNews = v,
-                                            ),
-                                    ),
-                                    child: Text(
-                                      autoResultNews ? 'Açık' : 'Kapalı',
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                  AdminFieldRow(
-                                    icon: Icons.event_available_outlined,
-                                    label: 'Maç Günü Haber Yayını',
-                                    onTap: saving
-                                        ? null
-                                        : () => setPopupState(
-                                            () => autoPreviewNews =
-                                                !autoPreviewNews,
-                                          ),
-                                    trailing: Switch.adaptive(
-                                      value: autoPreviewNews,
-                                      activeTrackColor: kAdminAccent,
-                                      onChanged: saving
-                                          ? null
-                                          : (v) => setPopupState(
-                                              () => autoPreviewNews = v,
-                                            ),
-                                    ),
-                                    child: Text(
-                                      autoPreviewNews ? 'Açık' : 'Kapalı',
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
                                 ],
-                              ),
-                            ],
-                            if (privateOn) const SizedBox(height: 12),
-                            if (privateOn)
-                              AdminFieldGroup(
-                                children: [
-                                  AdminFieldRow(
-                                    icon: isPrivate
-                                        ? Icons.lock_outline_rounded
-                                        : Icons.public_rounded,
-                                    label: 'Gizli Turnuva',
-                                    onTap: saving
+                              ],
+                              // Boş turnuva (sezonu ve maçı yok) kalıcı silinir.
+                              if (tab == 0 && isEdit && isAdmin)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 28),
+                                  child: TextButton.icon(
+                                    onPressed: saving
                                         ? null
-                                        : () => setPopupState(() {
-                                            isPrivate = !isPrivate;
-                                            if (isPrivate &&
-                                                accessCodeController.text
-                                                    .trim()
-                                                    .isEmpty) {
-                                              accessCodeController.text =
-                                                  _newAccessCode();
-                                            }
-                                            if (!isPrivate) {
-                                              accessCodeController.clear();
-                                            }
-                                          }),
-                                    trailing: Switch.adaptive(
-                                      value: isPrivate,
-                                      activeTrackColor: kAdminAccent,
-                                      onChanged: saving
-                                          ? null
-                                          : (v) => setPopupState(() {
-                                              isPrivate = v;
-                                              if (isPrivate &&
-                                                  accessCodeController.text
-                                                      .trim()
-                                                      .isEmpty) {
-                                                accessCodeController.text =
-                                                    _newAccessCode();
-                                              }
-                                              if (!isPrivate) {
-                                                accessCodeController.clear();
-                                              }
-                                            }),
+                                        : () => _deleteLeague(
+                                            league,
+                                            popupContext,
+                                          ),
+                                    style: TextButton.styleFrom(
+                                      foregroundColor: kAdminDanger,
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 12,
+                                      ),
                                     ),
-                                    child: Text(
-                                      isPrivate ? 'Açık' : 'Kapalı',
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w700,
+                                    icon: const Icon(
+                                      Icons.delete_outline_rounded,
+                                      size: 20,
+                                    ),
+                                    label: const Text(
+                                      'TURNUVAYI SİL',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        letterSpacing: 1.2,
                                       ),
                                     ),
                                   ),
-                                ],
-                              ),
-                            if (privateOn && isPrivate) ...[
-                              const SizedBox(height: 12),
-                              TextField(
-                                controller: accessCodeController,
-                                enabled: !saving,
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: 2,
-                                ),
-                                cursorColor: kAdminAccent,
-                                decoration:
-                                    adminInputDecoration(
-                                      label: 'Erişim Kodu',
-                                      icon: Icons.key_rounded,
-                                    ).copyWith(
-                                      suffixIcon: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          IconButton(
-                                            tooltip: 'Kodu paylaş',
-                                            icon: Icon(
-                                              Icons.share_rounded,
-                                              color: kAdminAccent,
-                                            ),
-                                            onPressed: saving
-                                                ? null
-                                                : () => _shareLeagueCode(
-                                                    nameController.text.trim(),
-                                                    accessCodeController.text
-                                                        .trim(),
-                                                  ),
-                                          ),
-                                          IconButton(
-                                            tooltip: 'Kodu yenile',
-                                            icon: const Icon(
-                                              Icons.refresh_rounded,
-                                              color: Colors.white54,
-                                            ),
-                                            onPressed: saving
-                                                ? null
-                                                : () async {
-                                                    final code =
-                                                        await _regenerateCode(
-                                                          league,
-                                                        );
-                                                    if (code != null) {
-                                                      setPopupState(
-                                                        () =>
-                                                            accessCodeController
-                                                                    .text =
-                                                                code,
-                                                      );
-                                                    }
-                                                  },
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                              ),
-                            ],
-                          ],
-                          if (tab == 3) ...[
-                            // Sahipler yalnız admin tarafından, kayıtlı turnuvaya eklenir.
-                            if (AppSession.of(context).value.isAdmin) ...[
-                              const SizedBox(height: 18),
-                              if (isEdit)
-                                LeagueOwnersSection(leagueId: league.id)
-                              else
-                                const Text(
-                                  'Turnuva sahiplerini, turnuvayı kaydettikten sonra '
-                                  'düzenle ekranından ekleyebilirsiniz.',
-                                  style: TextStyle(
-                                    color: kAdminMuted,
-                                    fontSize: 12,
-                                  ),
                                 ),
                             ],
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 4, 20, 18),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        AdminPrimaryButton(
-                          label: isEdit ? 'GÜNCELLE' : 'KAYDET',
-                          busy: saving,
-                          onPressed: () => submit(popupContext, setPopupState),
-                        ),
-                        // Boş turnuva (sezonu ve maçı yok) kalıcı silinir.
-                        if (isEdit && isAdmin)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 6),
-                            child: TextButton.icon(
-                              onPressed: saving
-                                  ? null
-                                  : () => _deleteLeague(league, popupContext),
-                              style: TextButton.styleFrom(
-                                foregroundColor: kAdminDanger,
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 12,
-                                ),
-                              ),
-                              icon: const Icon(
-                                Icons.delete_outline_rounded,
-                                size: 20,
-                              ),
-                              label: const Text(
-                                'TURNUVAYI SİL',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 1.2,
-                                ),
-                              ),
-                            ),
                           ),
-                      ],
-                    ),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            );
-          },
-        );
-      },
+                ),
+              );
+            },
+          );
+        },
+      ),
     );
 
     // Popup kapanış animasyonu sürerken TextField'lar controller'ı kullanmaya
@@ -1331,8 +1410,8 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
     }
   }
 
-  void _openSeasons(League league) {
-    Navigator.of(context).push(
+  Future<void> _openSeasons(League league) async {
+    await Navigator.of(context).push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 'SeasonManagementScreen'),
         builder: (_) => SeasonManagementScreen(
@@ -1342,6 +1421,8 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
         ),
       ),
     );
+    // Sezon eklenmiş / silinmiş olabilir: satırdaki kısa bilgi tazelenir.
+    _loadSeasonInfo();
   }
 
   @override
@@ -1485,9 +1566,27 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
                               final private =
                                   league.isPrivate &&
                                   AppSettings.privateLeaguesEnabled.value;
-                              if (league.isActive && !private) return null;
+                              final line = _seasonLine(league.id);
+                              if (league.isActive && !private && line == null) {
+                                return null;
+                              }
                               return Row(
                                 children: [
+                                  if (line != null) ...[
+                                    Flexible(
+                                      child: Text(
+                                        line,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          color: Colors.white54,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ),
+                                    if (!league.isActive || private)
+                                      const SizedBox(width: 10),
+                                  ],
                                   if (!league.isActive) ...[
                                     const Icon(
                                       Icons.pause_circle_outline_rounded,
@@ -1523,30 +1622,29 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
                                 ],
                               );
                             }(),
-                            onTap: canEdit
-                                ? () => _openLeagueForm(league: league)
-                                : () => _openSeasons(league),
+                            onTap: () => _openSeasons(league),
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Tooltip(
-                        message: 'Sezonlar',
-                        child: Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            onTap: () => _openSeasons(league),
-                            child: Ink(
-                              width: 52,
-                              child: const Icon(
-                                Icons.chevron_right_rounded,
-                                color: Colors.white70,
-                                size: 26,
+                      // Kalem: turnuva düzenleme ekranı (yetkisi olana).
+                      if (canEdit)
+                        Tooltip(
+                          message: 'Düzenle',
+                          child: Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              onTap: () => _openLeagueForm(league: league),
+                              child: Ink(
+                                width: 52,
+                                child: Icon(
+                                  Icons.edit_outlined,
+                                  color: kAdminAccent,
+                                  size: 22,
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
                     ],
                   ),
                 ),

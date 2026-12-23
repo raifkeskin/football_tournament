@@ -163,6 +163,7 @@ class WeekAward {
     this.matchId,
     this.clip,
     this.instagramUrl = '',
+    this.cutout = '',
   });
 
   factory WeekAward.fromJson(Map m) {
@@ -181,6 +182,7 @@ class WeekAward {
       matchId: match?['id']?.toString(),
       clip: m['clip'] is Map ? Map<String, dynamic>.from(m['clip']) : null,
       instagramUrl: (m['instagram_url'] ?? '').toString().trim(),
+      cutout: (m['cutout'] ?? '').toString().trim(),
     );
   }
 
@@ -205,6 +207,10 @@ class WeekAward {
   /// Turnuva sahiplerinin Instagram'da paylaştığı gönderi / Reels (enin 2. sayfası).
   final String instagramUrl;
 
+  /// Seçilen fotoğrafın büyük dekupesi (saydam PNG; afiş ailesi
+  /// tasarımlarında oyuncu armanın önünde). Eski sürümler okumaz.
+  final String cutout;
+
   String get score => hs == null ? '' : '$hs-$as';
 
   Map<String, dynamic> toJson() => {
@@ -224,6 +230,7 @@ class WeekAward {
       },
     if (clip != null) 'clip': clip,
     if (instagramUrl.isNotEmpty) 'instagram_url': instagramUrl,
+    if (cutout.isNotEmpty) 'cutout': cutout,
   };
 }
 
