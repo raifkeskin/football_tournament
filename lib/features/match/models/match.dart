@@ -127,6 +127,14 @@ class ShootoutKick {
   }
 }
 
+/// Fikstürde "Erteleme Maçları" sayfasının hafta yerine geçen değeri:
+/// yeni tarihi girilmiş, henüz oynanmamış erteleme maçları (was_postponed).
+const kMakeUpWeek = 1000;
+
+/// Hafta adı: "5. Hafta" ya da "Erteleme Maçları".
+String weekLabel(int week) =>
+    week == kMakeUpWeek ? 'Erteleme Maçları' : '$week. Hafta';
+
 class MatchModel {
   final String id;
   final String leagueId;
@@ -147,6 +155,9 @@ class MatchModel {
   /// Erteleme nedeni (not 38): weather | pitch | team_request | other.
   final String? postponeReason;
   final String? postponeNote;
+
+  /// Ertelenmiş, sonra yeni tarih verilmiş maç ("ERTELEME MAÇI" yazısı).
+  final bool wasPostponed;
 
   /// Yarıda kalan maç: durum 'cancelled' (puan/istatistiğe sayılmaz, eski
   /// sürümler "İptal" görür); durduğu dakika ve sebebi. Skor kayıtta kalır.
@@ -224,6 +235,7 @@ class MatchModel {
     this.refereeName,
     this.postponeReason,
     this.postponeNote,
+    this.wasPostponed = false,
     this.abandonedMinute,
     this.abandonReason,
     this.abandonDecision,
@@ -305,7 +317,8 @@ class MatchModel {
   bool get isAbandoned => abandonedMinute != null || abandonDecision != null;
 
   /// Oynanmadan karar verilmiş maç (ertelenen maça hükmen, ligden çekilme).
-  bool get decidedUnplayed => abandonedMinute == null && abandonDecision != null;
+  bool get decidedUnplayed =>
+      abandonedMinute == null && abandonDecision != null;
 
   /// Yarıda kalmış, kararı bekleyen maç (puan/istatistiğe sayılmaz).
   bool get abandonPending => isAbandoned && abandonDecision == null;
@@ -501,6 +514,7 @@ class MatchModel {
           (v('postponeNote', 'postpone_note') ?? '').toString().trim().isEmpty
           ? null
           : v('postponeNote', 'postpone_note').toString().trim(),
+      wasPostponed: v('wasPostponed', 'was_postponed') == true,
       abandonedMinute: readScore(v('abandonedMinute', 'abandoned_minute')),
       abandonReason:
           (v('abandonReason', 'abandon_reason') ?? '').toString().trim().isEmpty
@@ -512,7 +526,10 @@ class MatchModel {
       abandonFieldAway: readScore(v('abandonFieldAway', 'abandon_field_away')),
       abandonNote: idOrNull(v('abandonNote', 'abandon_note')),
       abandonReplayId: idOrNull(v('abandonReplayId', 'abandon_replay_id')),
-      abandonGoalsValid: switch (v('abandonGoalsValid', 'abandon_goals_valid')) {
+      abandonGoalsValid: switch (v(
+        'abandonGoalsValid',
+        'abandon_goals_valid',
+      )) {
         final bool b => b,
         _ => null,
       },

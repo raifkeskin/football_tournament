@@ -392,6 +392,11 @@ class _MatchPhaseLabel extends StatelessWidget {
             const Color(0xFFFBBF24),
           ),
           MatchStatus.cancelled => ('İPTAL', Colors.white70),
+          // Ertelenip yeni tarih verilmiş maç (sunucu notStarted yapar).
+          MatchStatus.notStarted when match.wasPostponed => (
+            'ERTELEME MAÇI',
+            Colors.white70,
+          ),
           MatchStatus.notStarted => (null, Colors.transparent),
         };
         if (text == null) return const SizedBox.shrink();
@@ -1673,11 +1678,7 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                           final url = _streamUrl;
                           if (url == null) return;
                           // Yayın tam sayfa oynatıcıda (kullanıcı tercihi).
-                          openYoutubeInApp(
-                            context,
-                            url,
-                            fullscreen: true,
-                          );
+                          openYoutubeInApp(context, url, fullscreen: true);
                         },
                       )
                     : showKickoff
@@ -7036,7 +7037,13 @@ class _DetailTabView extends StatelessWidget {
     switch (match.status) {
       case MatchStatus.notStarted:
         return <Map<String, dynamic>>[
-          {'minute': 0, 'type': 'status', 'title': 'Maç Henüz Başlamadı'},
+          {
+            'minute': 0,
+            'type': 'status',
+            'title': match.wasPostponed
+                ? 'Erteleme Maçı · Henüz Başlamadı'
+                : 'Maç Henüz Başlamadı',
+          },
         ];
       case MatchStatus.postponed:
         return <Map<String, dynamic>>[
@@ -9202,7 +9209,12 @@ Future<void> shareLineupPoster(
         : match.homeTeamId;
     if (!await _startersComplete(match, opponentId)) {
       keys = keys.where((k) => !isDuo(k)).toList();
-      if (keys.isEmpty) keys = [for (final d in all) if (!d.duo) d.name];
+      if (keys.isEmpty) {
+        keys = [
+          for (final d in all)
+            if (!d.duo) d.name,
+        ];
+      }
     }
     if (!context.mounted) return;
   }

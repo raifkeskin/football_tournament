@@ -110,6 +110,11 @@ class SupabaseMatchService implements IMatchService {
   /// Fikstür haftası önbelleği ("league|season|group|week" → maçlar).
   final Map<String, List<MatchModel>> _fixtureCache = {};
 
+  /// Erteleme Maçları sayfası: yeni tarihli, bitmemiş erteleme maçları.
+  static const _makeUpOpen = ['notStarted', 'live', 'halftime'];
+  static bool _isOpenMakeUp(Map r) =>
+      r['was_postponed'] == true && _makeUpOpen.contains('${r['status']}');
+
   @override
   Stream<List<MatchModel>> watchFixtureMatches(
     String leagueId,
@@ -142,7 +147,9 @@ class SupabaseMatchService implements IMatchService {
                       (r['league_id'] ?? '').toString() == id &&
                       (gId.isEmpty ||
                           (r['group_id'] ?? '').toString() == gId) &&
-                      r['week']?.toString() == '$week',
+                      (week == kMakeUpWeek
+                          ? _isOpenMakeUp(r)
+                          : r['week']?.toString() == '$week'),
                 )
                 .toList()
               ..sort(
@@ -163,8 +170,12 @@ class SupabaseMatchService implements IMatchService {
       var query = _client.from('matches').select().eq('league_id', id);
       if (sId.isNotEmpty) query = query.eq('season_id', sId);
       if (gId.isNotEmpty) query = query.eq('group_id', gId);
-      query = query.eq('week', week);
-      final rows = await query.order('created_at', ascending: false);
+      final rows = week == kMakeUpWeek
+          ? await query
+                .eq('was_postponed', true)
+                .inFilter('status', _makeUpOpen)
+                .order('created_at', ascending: false)
+          : await query.eq('week', week).order('created_at', ascending: false);
       final list = rows
           .map(
             (r) => MatchModel.fromMap(
@@ -1659,9 +1670,8 @@ class SupabaseMatchService implements IMatchService {
             // seçilmediyse istatistiğe sayılmaz (iptal gibi); seçildiyse
             // sayılır (çift hükmen iptal durumunda kalsa da).
             m['id'].toString().trim(): switch (m['abandon_decision']) {
-              'hukmen' || 'cift_hukmen'
-                  when m['abandon_goals_valid'] == true =>
-                'finished',
+              'hukmen' ||
+              'cift_hukmen' when m['abandon_goals_valid'] == true => 'finished',
               'hukmen' => 'cancelled',
               _ => (m['status'] ?? '').toString().trim(),
             },
