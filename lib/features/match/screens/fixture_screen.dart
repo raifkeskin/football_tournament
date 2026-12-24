@@ -119,14 +119,15 @@ class _FixtureViewState extends State<FixtureView> {
   String? _weekKey;
 
   /// Filtre (turnuva|sezon|grup) başına hafta bilgisi önbelleği.
-  final Map<String, Future<({int? maxWeek, int? nextWeek})>> _weekInfo = {};
+  final Map<String, Future<({int? maxWeek, int? nextWeek, bool makeUp})>>
+  _weekInfo = {};
 
   /// En büyük hafta ve varsayılan (güncel) hafta: en son oynanan haftadan
   /// itibaren oynanmamış maçı olan ilk hafta (o haftanın kalan maçları
   /// sürüyorsa aynı hafta); hepsi oynandıysa son oynanan hafta. Ertelenmiş
   /// eski maçlar (ör. 5. hafta oynanırken bekleyen 3. hafta maçı) seçimi
   /// geriye çekmez.
-  Future<({int? maxWeek, int? nextWeek})> _loadWeekInfo(
+  Future<({int? maxWeek, int? nextWeek, bool makeUp})> _loadWeekInfo(
     String leagueId,
     String? seasonId,
     String? groupId,
@@ -135,10 +136,13 @@ class _FixtureViewState extends State<FixtureView> {
     // hafta sayısı farklı olabilir; olmayan hafta listede görünmez.
     int? maxWeek;
     int? nextWeek;
+    // Yeni tarihli, oynanmamış erteleme maçı varsa "Erteleme Maçları"
+    // sayfası eklenir.
+    var makeUp = false;
     try {
       var q = Supabase.instance.client
           .from('matches')
-          .select('week, status')
+          .select('week, status, was_postponed')
           .eq('league_id', leagueId);
       if (seasonId != null) q = q.eq('season_id', seasonId);
       if (groupId != null) q = q.eq('group_id', groupId);
@@ -154,6 +158,10 @@ class _FixtureViewState extends State<FixtureView> {
         if (firstAny == null || week < firstAny) firstAny = week;
         if (maxWeek == null || week > maxWeek) maxWeek = week;
         final status = (r['status'] ?? '').toString().trim();
+        if (r['was_postponed'] == true &&
+            const ['notStarted', 'live', 'halftime'].contains(status)) {
+          makeUp = true;
+        }
         if (status == MatchStatus.finished.name) {
           if (lastPlayed == null || week > lastPlayed) lastPlayed = week;
         } else if (status != MatchStatus.cancelled.name) {
@@ -163,11 +171,14 @@ class _FixtureViewState extends State<FixtureView> {
       final pending = unplayed
           .where((w) => lastPlayed == null || w >= lastPlayed)
           .toList();
+      // Haftaların hepsi oynandıysa ve erteleme maçı bekliyorsa onlar açılır.
       nextWeek = pending.isNotEmpty
           ? pending.reduce((a, b) => a < b ? a : b)
+          : makeUp
+          ? kMakeUpWeek
           : (lastPlayed ?? firstAny);
     } catch (_) {}
-    return (maxWeek: maxWeek, nextWeek: nextWeek);
+    return (maxWeek: maxWeek, nextWeek: nextWeek, makeUp: makeUp);
   }
 
   Stream<List<Team>>? _teamsStream;
@@ -307,33 +318,38 @@ class _FixtureViewState extends State<FixtureView> {
     }
     // Bay geçen takım(lar): grubun takımlarından bu hafta maçı olmayanlar.
     final byes = <PosterTeam>[];
-    try {
-      final groupIds = {
-        for (final m in matches)
-          if ((m.groupId ?? '').isNotEmpty) m.groupId!,
-      };
-      final playing = {
-        for (final m in matches) ...[m.homeTeamId, m.awayTeamId],
-      };
-      if (groupIds.isNotEmpty) {
-        final rows = await Supabase.instance.client
-            .from('season_teams')
-            .select('team_id, teams(name, logo_url)')
-            .inFilter('group_id', groupIds.toList());
-        for (final r in rows) {
-          final id = (r['team_id'] ?? '').toString();
-          if (id.isEmpty || playing.contains(id)) continue;
-          final t = r['teams'] is Map ? r['teams'] as Map : const {};
-          byes.add(
-            PosterTeam(
-              name: (t['name'] ?? teamNameById[id] ?? '').toString().trim(),
-              logo: (t['logo_url'] ?? teamLogoById[id] ?? '').toString().trim(),
-            ),
-          );
+    // Erteleme maçlarında bay yoktur.
+    if (week != kMakeUpWeek) {
+      try {
+        final groupIds = {
+          for (final m in matches)
+            if ((m.groupId ?? '').isNotEmpty) m.groupId!,
+        };
+        final playing = {
+          for (final m in matches) ...[m.homeTeamId, m.awayTeamId],
+        };
+        if (groupIds.isNotEmpty) {
+          final rows = await Supabase.instance.client
+              .from('season_teams')
+              .select('team_id, teams(name, logo_url)')
+              .inFilter('group_id', groupIds.toList());
+          for (final r in rows) {
+            final id = (r['team_id'] ?? '').toString();
+            if (id.isEmpty || playing.contains(id)) continue;
+            final t = r['teams'] is Map ? r['teams'] as Map : const {};
+            byes.add(
+              PosterTeam(
+                name: (t['name'] ?? teamNameById[id] ?? '').toString().trim(),
+                logo: (t['logo_url'] ?? teamLogoById[id] ?? '')
+                    .toString()
+                    .trim(),
+              ),
+            );
+          }
         }
+      } catch (_) {
+        // Bay bilgisi gelmezse afiş baysız hazırlanır.
       }
-    } catch (_) {
-      // Bay bilgisi gelmezse afiş baysız hazırlanır.
     }
     // Alt başlık sezon adı ("2026 Sezonu"); grup yalnız birden fazlaysa.
     var seasonName = '';
@@ -404,13 +420,17 @@ class _FixtureViewState extends State<FixtureView> {
       leagueName: league.name,
       leagueLogo: league.logoUrl,
       subtitle: subtitle,
-      weekText: results
+      weekText: week == kMakeUpWeek
+          ? 'Erteleme Maçları'
+          : results
           ? '$week. Hafta Maç Sonuçları'
           : '$week. Hafta Fikstürü',
       days: posterDays,
       byes: byes,
     );
-    final fileName = results
+    final fileName = week == kMakeUpWeek
+        ? 'erteleme_maclari'
+        : results
         ? 'mac_sonuclari_${week}_hafta'
         : 'fikstur_${week}_hafta';
     final template = await templateF;
@@ -446,7 +466,7 @@ class _FixtureViewState extends State<FixtureView> {
         subtitle: [
           seasonName,
           groupName,
-          '$week. Hafta',
+          weekLabel(week),
         ].where((e) => e.trim().isNotEmpty).join(' · '),
         results: results,
         days: [
@@ -661,7 +681,9 @@ class _FixtureViewState extends State<FixtureView> {
                           '')
                     : '';
                 final weekKey = '$_leagueId|$_seasonId|${widget.groupId}';
-                return FutureBuilder<({int? maxWeek, int? nextWeek})>(
+                return FutureBuilder<
+                  ({int? maxWeek, int? nextWeek, bool makeUp})
+                >(
                   key: ValueKey(weekKey),
                   future: _weekInfo.putIfAbsent(
                     weekKey,
@@ -678,6 +700,7 @@ class _FixtureViewState extends State<FixtureView> {
                     final safeMaxWeek = maxWeek > 0 ? maxWeek : 1;
                     final weeks = <int>[
                       for (var i = 1; i <= safeMaxWeek; i++) i,
+                      if (info.makeUp) kMakeUpWeek,
                     ];
 
                     // Kullanıcı hafta seçmediyse: oynanmamış ilk maçın haftası.
@@ -1273,6 +1296,11 @@ class _MatchCard extends StatelessWidget {
     final ({String text, Color color})? status = overdue
         ? (text: 'SKOR?', color: const Color(0xFFF59E0B))
         : switch (match.displayStatus) {
+            // Ertelenip yeni tarih verilmiş maç.
+            MatchStatus.notStarted when match.wasPostponed => (
+              text: 'ERT. MAÇI',
+              color: const Color(0xFFFBBF24),
+            ),
             MatchStatus.notStarted => null,
             MatchStatus.finished when match.abandonDecision == 'hukmen' => (
               text: 'HÜK',
@@ -1813,7 +1841,7 @@ class _WeekHeader extends StatelessWidget {
                         title: 'Hafta Seç',
                         items: sorted,
                         selected: week,
-                        labelBuilder: (w) => '$w. Hafta',
+                        labelBuilder: weekLabel,
                       );
                       if (w != null) onSelect(w);
                     },
@@ -1831,7 +1859,7 @@ class _WeekHeader extends StatelessWidget {
                       const SizedBox(width: 10),
                     ],
                     Text(
-                      '$week. HAFTA',
+                      weekLabel(week).toUpperCase(),
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 20,
