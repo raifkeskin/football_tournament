@@ -1,4 +1,5 @@
 import '../../core/widgets/record_guard.dart';
+import '../../core/widgets/app_name_band.dart' show LeagueSwitchScope;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -151,11 +152,23 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
   void _syncLand(bool land) {
     if (land == _land) return;
     _land = land;
+    // Yatayda tam ekran: uygulama bandı ve sistem çubukları gizlenir (video
+    // kenarlarda boşluk bırakmadan ekranı doldurur).
+    final route = ModalRoute.of(context);
+    if (route != null) _bandRoute = route;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      LeagueSwitchScope.setBandHidden(_bandRoute, land);
+      if (!kIsWeb) {
+        SystemChrome.setEnabledSystemUIMode(
+          land ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
+        );
+      }
       land ? _enterLand() : _exitLand();
     });
   }
+
+  Route<dynamic>? _bandRoute;
 
   void _enterLand() {
     final story = _players[_index];
@@ -230,6 +243,10 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
     _wide?.removeListener(_wideTick);
     _wide?.dispose();
     OrientationLock.backToPortrait();
+    if (_land) {
+      LeagueSwitchScope.setBandHidden(_bandRoute, false);
+      if (!kIsWeb) SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    }
     WeekGoalsService.changes.removeListener(_onChange);
     for (final c in _players.values) {
       c.dispose();
