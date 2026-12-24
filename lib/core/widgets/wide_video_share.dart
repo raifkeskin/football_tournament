@@ -7,7 +7,7 @@ import '../services/share_log.dart';
 import '../services/whatsapp_share.dart';
 
 /// Instagram için yan çevrilmiş sürümün adresi: yatay MP4 ile aynı yerde,
-/// adı `<ad>_yan.mp4` (Mac'teki kesit hattı üretir; 10 gün sonra silinir).
+/// adı `<ad>_yan.mp4` (Mac'teki kesit hattı üretir; 5 gün sonra silinir).
 /// Depodaki bir MP4 değilse null.
 String? yanVideoUrl(String clipUrl) {
   const mark = '/object/public/clips/';
