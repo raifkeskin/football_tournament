@@ -189,6 +189,15 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
   @override
   void initState() {
     super.initState();
+    // Telefon yan çevrilince yatay tam ekran (build'de yön okunur); Tam Ekran
+    // düğmesiyle girilip çıkılınca dik kilitlenir (_setFull).
+    if (!kIsWeb && !OrientationLock.isTablet) {
+      SystemChrome.setPreferredOrientations(const [
+        DeviceOrientation.portraitUp,
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+    }
     _c.addListener(_tick);
     _c
         .initialize()
