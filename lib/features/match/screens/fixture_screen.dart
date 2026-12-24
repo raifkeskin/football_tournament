@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../widgets/match_weather.dart';
+
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -35,7 +37,9 @@ import '../../../core/utils/team_name.dart';
 
 import '../../../core/widgets/app_date_picker.dart';
 import '../../../core/utils/string_utils.dart';
+
 import 'package:football_tournament/core/utils/db_error_text.dart';
+
 import '../utils/abandon_decision.dart';
 import '../utils/postpone_reason.dart';
 import '../../../core/services/app_style.dart';
@@ -983,9 +987,8 @@ class _MatchCard extends StatelessWidget {
   /// Planlanan saatten 2 saat geçti mi (saat yoksa hayır).
   static bool _isOverdue(MatchModel m) {
     final d = DateTime.tryParse((m.matchDate ?? '').trim());
-    final t = RegExp(
-      r'^(\d{1,2}):(\d{2})',
-    ).firstMatch((m.matchTime ?? '').trim());
+    final t = RegExp(r'^(\d{1,2}):(\d{2})')
+        .firstMatch((m.matchTime ?? '').trim());
     if (d == null || t == null) return false;
     final start = DateTime(
       d.year,
@@ -1297,14 +1300,12 @@ class _MatchCard extends StatelessWidget {
                                   vertical: 6,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: const Color(
-                                    0xFFEF4444,
-                                  ).withValues(alpha: 0.12),
+                                  color: const Color(0xFFEF4444)
+                                      .withValues(alpha: 0.12),
                                   borderRadius: AppStyle.r(8),
                                   border: Border.all(
-                                    color: const Color(
-                                      0xFFEF4444,
-                                    ).withValues(alpha: 0.4),
+                                    color: const Color(0xFFEF4444)
+                                        .withValues(alpha: 0.4),
                                   ),
                                 ),
                                 child: Text(
@@ -1837,10 +1838,38 @@ Future<void> shareFixturePoster(
     return d == null ? '' : DateFormat('dd.MM.yyyy EEEE', 'tr_TR').format(d);
   }
 
-  // Gün + saha bazında gruplanır (sıralı maç listesi korunur).
+  // Erteleme maçının asıl haftası (2026-12-24): Erteleme Maçları afişinde
+  // maçlar tek haftadansa hafta başlıkta bir kez yazar; farklı haftalardansa
+  // her maç grubunun (gün) başlığında "5. Hafta · 26 Aralık Cuma". Normal
+  // hafta afişine düşen başka haftanın erteleme maçı da kendi grubunda.
+  final makeUpWeeks = {
+    if (week == kMakeUpWeek)
+      for (final m in matches)
+        if (m.week != null) m.week!,
+  };
+  final oneMakeUpWeek = makeUpWeeks.length == 1 ? makeUpWeeks.first : null;
+  String? groupWeek(MatchModel m) {
+    final w = m.week;
+    if (w == null) return null;
+    if (week == kMakeUpWeek) return oneMakeUpWeek == null ? '$w. Hafta' : null;
+    return m.wasPostponed && w != week ? '$w. Hafta' : null;
+  }
+
+  String withWeek(MatchModel m, String date) {
+    final w = groupWeek(m);
+    return w == null ? date : (date.isEmpty ? w : '$w · $date');
+  }
+
+  final makeUpTitle = oneMakeUpWeek == null
+      ? 'Erteleme Maçları'
+      : '$oneMakeUpWeek. Hafta Erteleme Maçları';
+
+  // Gün + saha (+ erteleme haftası) bazında gruplanır (sıralı liste korunur).
   final days = <String, List<MatchModel>>{};
   for (final m in matches) {
-    (days['${m.matchDate ?? ''}|${m.pitchId ?? ''}'] ??= []).add(m);
+    (days['${m.matchDate ?? ''}|${m.pitchId ?? ''}|${groupWeek(m) ?? ''}'] ??=
+            [])
+        .add(m);
   }
   PosterMatch toPoster(MatchModel m) {
     final t = (m.matchTime ?? '').trim();
@@ -1861,7 +1890,7 @@ Future<void> shareFixturePoster(
   final posterDays = [
     for (final e in days.entries)
       PosterDay(
-        dateText: dateText(e.value.first.matchDate),
+        dateText: withWeek(e.value.first, dateText(e.value.first.matchDate)),
         pitchText: pitchNameById[e.value.first.pitchId ?? ''] ?? '',
         matches: [for (final m in e.value) toPoster(m)],
       ),
@@ -1882,7 +1911,7 @@ Future<void> shareFixturePoster(
     leagueLogo: league.logoUrl,
     subtitle: subtitle,
     weekText: week == kMakeUpWeek
-        ? 'Erteleme Maçları'
+        ? makeUpTitle
         : results
         ? '$week. Hafta Maç Sonuçları'
         : '$week. Hafta Fikstürü',
@@ -1927,13 +1956,16 @@ Future<void> shareFixturePoster(
       subtitle: [
         seasonName,
         groupName,
-        weekLabel(week),
+        week == kMakeUpWeek ? makeUpTitle : weekLabel(week),
       ].where((e) => e.trim().isNotEmpty).join(' · '),
       results: results,
       days: [
         for (final e in days.entries)
           PosterDay(
-            dateText: longDate(e.value.first.matchDate),
+            dateText: withWeek(
+              e.value.first,
+              longDate(e.value.first.matchDate),
+            ),
             pitchText: pitchNameById[e.value.first.pitchId ?? ''] ?? '',
             matches: [for (final m in e.value) toPoster(m)],
           ),

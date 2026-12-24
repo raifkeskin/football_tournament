@@ -1185,6 +1185,10 @@ class WeekResultsCover extends StatefulWidget {
 class _WeekResultsCoverState extends State<WeekResultsCover> {
   static const _style = PosterStyle(format: PosterFormat.post);
 
+  /// Kayıtlı resim yokken afiş kartta canlı çizilmez (eski davranış için
+  /// true yapılabilir).
+  static const _drawLive = false;
+
   _Data? _d;
 
   @override
@@ -1240,6 +1244,10 @@ class _WeekResultsCoverState extends State<WeekResultsCover> {
   Widget build(BuildContext context) {
     final stored = _stored;
     if (stored.isNotEmpty) return _image(stored.first);
+    // Kartta afiş her açılışta çizilmez (2026-12-24: kullanıcıda kırpık
+    // görünüyordu); kayıtlı resim gelene kadar sade sonuç listesi. Yetkili
+    // telefonu afişi arka planda bir kez çizip kaydeder (_prepare).
+    if (!_drawLive) return widget.fallback;
     final d = _d;
     if (d == null) return widget.fallback;
     final size = d.listDesign == 'cross'

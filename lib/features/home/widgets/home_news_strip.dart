@@ -252,13 +252,17 @@ class _StripCard extends StatelessWidget {
             else
               NewsVisual(item: item),
             if (!rowsCover) ...[
-              const DecoratedBox(
+              DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    stops: [0.35, 0.72],
-                    colors: [Color(0x00050912), Color(0xEB050912)],
+                    // Hafta afişi koyulaşmaz: geçiş yalnız alttaki yazının
+                    // arkasında (afiş üstte, yazıya ayrılan 84 px'in üstünde).
+                    stops: weekPagesOn(context, item)
+                        ? const [0.6, 0.72]
+                        : const [0.35, 0.72],
+                    colors: const [Color(0x00050912), Color(0xEB050912)],
                   ),
                 ),
               ),
