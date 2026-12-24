@@ -6,9 +6,14 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 /// Kullanıcıya açık maç özeti: onaylanmış ve Lig Masası YouTube kanalına
 /// (liste dışı) yüklenmiş. Onaysız / yüklenmemiş özet sunucudan hiç dönmez.
 class MatchSummary {
-  const MatchSummary({required this.youtubeId, required this.durationSec});
+  const MatchSummary({
+    required this.youtubeId,
+    required this.durationSec,
+    this.matchId = '',
+  });
 
   final String youtubeId;
+  final String matchId;
   final double durationSec;
 
   String get url => 'https://youtu.be/$youtubeId';
@@ -63,6 +68,7 @@ class MatchSummaryService {
         if (yt.isEmpty) continue;
         found[m['match_id'].toString()] = MatchSummary(
           youtubeId: yt,
+          matchId: m['match_id'].toString(),
           durationSec: (m['duration_sec'] as num?)?.toDouble() ?? 0,
         );
       }
