@@ -1871,10 +1871,11 @@ Future<void> shareFixturePoster(
             [])
         .add(m);
   }
+  // Hükmen / yarıda kalan maç: skor + küçük "HÜKMEN" / "YARIDA KALDI";
+  // iptal maç "İPT.".
   PosterMatch toPoster(MatchModel m) {
     final t = (m.matchTime ?? '').trim();
-    final played = m.status == MatchStatus.finished;
-    return PosterMatch(
+    return PosterMatch.fromRow(
       homeName: teamNameById[m.homeTeamId] ?? 'Ev Sahibi',
       awayName: teamNameById[m.awayTeamId] ?? 'Deplasman',
       homeLogo: (teamLogoById[m.homeTeamId] ?? '').trim(),
@@ -1882,8 +1883,11 @@ Future<void> shareFixturePoster(
       time: t.isEmpty
           ? '--.--'
           : (t.length >= 5 ? t.substring(0, 5) : t).replaceAll(':', '.'),
-      score: played ? '${m.homeScore} - ${m.awayScore}' : null,
-      postponed: m.status == MatchStatus.postponed,
+      status: m.status.name,
+      homeScore: m.homeScore,
+      awayScore: m.awayScore,
+      abandonDecision: m.abandonDecision,
+      abandonedMinute: m.abandonedMinute,
     );
   }
 

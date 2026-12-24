@@ -442,11 +442,9 @@ class _StyledCtx {
   String get midLabel => isResult ? 'MAÇ SONU' : 'SAAT';
 
   String listMid(PosterMatch m) => m.postponed
-      ? 'ERT.'
-      : (m.cancelled
-            ? 'İPTAL'
-            : (m.score?.replaceAll(' - ', ' – ').replaceAll('-', '–') ??
-                  m.time.replaceAll('.', ':')));
+      ? m.offLong
+      : (m.score?.replaceAll(' - ', ' – ').replaceAll('-', '–') ??
+            m.time.replaceAll('.', ':'));
 
   /// Haftanın maç günleri (boş günler atlanır).
   List<PosterDay> get days =>
@@ -966,10 +964,17 @@ class _DalgaBody extends StatelessWidget {
                   ),
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: Text(
-                      s.listMid(m),
-                      textScaler: TextScaler.noScaling,
-                      style: s.disp(
+                    child: _scoreWithTag(
+                      Text(
+                        s.listMid(m),
+                        textScaler: TextScaler.noScaling,
+                        style: s.disp(
+                          (scored ? 23 : 20) * u * k,
+                          results || scored ? p.navy : p.accent,
+                        ),
+                      ),
+                      m.postponed ? null : m.tag,
+                      s.disp(
                         (scored ? 23 : 20) * u * k,
                         results || scored ? p.navy : p.accent,
                       ),
@@ -1341,8 +1346,24 @@ class _FormaBody extends StatelessWidget {
                       ),
                     ),
                   ),
-                  child: scored
+                  child: scored && (m.tag ?? '').isEmpty
                       ? rows
+                      : scored
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            rows,
+                            SizedBox(height: 3 * u * k),
+                            Text(
+                              m.tag!,
+                              maxLines: 1,
+                              textScaler: TextScaler.noScaling,
+                              style: s
+                                  .disp(13 * u * k, p.accent)
+                                  .copyWith(letterSpacing: 1.5 * u),
+                            ),
+                          ],
+                        )
                       : Row(
                           children: [
                             Expanded(child: rows),
@@ -1726,10 +1747,17 @@ class _BolmeBody extends StatelessWidget {
                     ),
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
-                      child: Text(
-                        s.listMid(m),
-                        textScaler: TextScaler.noScaling,
-                        style: s.disp(
+                      child: _scoreWithTag(
+                        Text(
+                          s.listMid(m),
+                          textScaler: TextScaler.noScaling,
+                          style: s.disp(
+                            (scored ? 20 : 17) * u * k,
+                            scored ? p.navy : p.accent,
+                          ),
+                        ),
+                        m.postponed ? null : m.tag,
+                        s.disp(
                           (scored ? 20 : 17) * u * k,
                           scored ? p.navy : p.accent,
                         ),

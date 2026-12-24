@@ -19,7 +19,44 @@ class PosterMatch {
     this.score,
     this.postponed = false,
     this.cancelled = false,
+    this.tag,
+    this.offLabel,
   });
+
+  /// Skorlu maçın durumu (2026-12-24): oynanmadan / yarıda kalıp karara
+  /// bağlanan maçta "HÜKMEN", kararsız yarıda kalan maçta "YARIDA KALDI";
+  /// skorun altında küçük yazar.
+  factory PosterMatch.fromRow({
+    required String homeName,
+    required String awayName,
+    required String homeLogo,
+    required String awayLogo,
+    required String time,
+    required String? status,
+    int? homeScore,
+    int? awayScore,
+    String? abandonDecision,
+    int? abandonedMinute,
+  }) {
+    final score = '${homeScore ?? 0} - ${awayScore ?? 0}';
+    final dec = (abandonDecision ?? '').trim();
+    final decided = dec == 'hukmen' || dec == 'cift_hukmen';
+    final halted = abandonedMinute != null && dec.isEmpty;
+    final played = status == 'finished' || decided || halted;
+    final off = status == 'postponed' || status == 'cancelled';
+    return PosterMatch(
+      homeName: homeName,
+      awayName: awayName,
+      homeLogo: homeLogo,
+      awayLogo: awayLogo,
+      time: time,
+      score: played ? score : null,
+      postponed: off && !played,
+      cancelled: status == 'cancelled' && !played,
+      tag: decided ? 'HÜKMEN' : (halted ? 'YARIDA KALDI' : null),
+      offLabel: dec == 'tekrar' ? 'TEKRAR' : null,
+    );
+  }
 
   final String homeName;
   final String awayName;
@@ -38,7 +75,16 @@ class PosterMatch {
   /// İptal edilen maç ([postponed] ile birlikte): "İPT." yazar.
   final bool cancelled;
 
-  String get offText => cancelled ? 'İPT.' : 'ERT.';
+  /// Skorun altında küçük durum yazısı ("HÜKMEN" / "YARIDA KALDI").
+  final String? tag;
+
+  /// Ertelenen / iptal maçta kutudaki yazının yerine (ör. "TEKRAR").
+  final String? offLabel;
+
+  String get offText => offLabel ?? (cancelled ? 'İPT.' : 'ERT.');
+
+  /// Şablon afişlerindeki uzun hâli.
+  String get offLong => offLabel ?? (cancelled ? 'İPTAL' : 'ERT.');
 }
 
 /// Afişte maçı olmayan (bay geçen) takım.
@@ -173,9 +219,16 @@ class FixturePoster extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
         if (label.isNotEmpty) ...[
-          Text(
-            label,
-            style: _cond(9, color: const Color(0xFFCBD5E1), spacing: 1),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              child: Text(
+                label,
+                maxLines: 1,
+                style: _cond(9, color: const Color(0xFFCBD5E1), spacing: 1),
+              ),
+            ),
           ),
           const SizedBox(height: 2),
         ],
@@ -199,7 +252,10 @@ class FixturePoster extends StatelessWidget {
           if (m.postponed)
             _centerBox('', m.offText)
           else
-            _centerBox(played ? 'MS' : 'SAAT', played ? m.score! : m.time),
+            _centerBox(
+              played ? (m.tag ?? 'MS') : 'SAAT',
+              played ? m.score! : m.time,
+            ),
           _nameBox(
             m.awayName,
             const BorderRadius.horizontal(right: Radius.circular(8)),

@@ -24,6 +24,7 @@ part 'template_more.dart';
 part 'template_posters.dart';
 part 'template_styled.dart';
 part 'template_styled_more.dart';
+part 'week_card.dart';
 
 /// Puan durumu afişinin tasarımı. [classic] bugünkü afiş
 /// ([StandingsPoster]); [cross] ve [pill] sponsorlu yeni tasarımlar.
@@ -78,6 +79,30 @@ TextStyle _rubik(double size, Color color, FontWeight w, {double ls = 0}) =>
       letterSpacing: ls,
       height: 1,
     );
+
+/// Skor kutusundaki yazı; [tag] varsa (HÜKMEN / YARIDA KALDI) altında
+/// küçük harflerle aynı renkte. Kutuya sığmazsa üstteki FittedBox küçültür.
+Widget _scoreWithTag(Widget score, String? tag, TextStyle style) {
+  if (tag == null || tag.isEmpty) return score;
+  final size = style.fontSize ?? 14;
+  return Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      score,
+      SizedBox(height: size * 0.14),
+      Text(
+        tag,
+        maxLines: 1,
+        textScaler: TextScaler.noScaling,
+        style: style.copyWith(
+          fontSize: size * 0.42,
+          letterSpacing: size * 0.05,
+          height: 1,
+        ),
+      ),
+    ],
+  );
+}
 
 TextStyle _cond(
   double size,
@@ -786,23 +811,31 @@ Widget _crossHeader(
           offset: Offset(logoLift ? 6 : 0, -lift),
           child: SizedBox(
             width: _xl(st, _X.logoCol, lv),
-            child: Column(
-              children: [
-                PosterLogo(url: leagueLogo, name: leagueName, size: logo),
-                SizedBox(height: lv == 0 ? 4 : 2),
-                Text(
-                  _twoLines(leagueName),
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  style: _cond(
-                    _xl(st, _X.nameSize, lv),
-                    Colors.white,
-                    italic: true,
-                    ls: 0.4,
-                    height: 1.05,
-                  ),
+            // Lig adı alana 1-2 px taşarsa (yazı tipi ölçüsü) biraz küçülür.
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.topCenter,
+              child: SizedBox(
+                width: _xl(st, _X.logoCol, lv),
+                child: Column(
+                  children: [
+                    PosterLogo(url: leagueLogo, name: leagueName, size: logo),
+                    SizedBox(height: lv == 0 ? 4 : 2),
+                    Text(
+                      _twoLines(leagueName),
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      style: _cond(
+                        _xl(st, _X.nameSize, lv),
+                        Colors.white,
+                        italic: true,
+                        ls: 0.4,
+                        height: 1.05,
+                      ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),

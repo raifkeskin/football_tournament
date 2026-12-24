@@ -28,6 +28,7 @@ class NewsItem {
     required this.createdAt,
     this.imageUrl,
     this.imageUrls = const [],
+    this.cardImageUrl,
     this.likeCount = 0,
     this.leagueName = '',
     this.leagueLogoUrl,
@@ -174,6 +175,10 @@ class NewsItem {
 
   /// Haberin fotoğrafları (en fazla 5; ilki kapak = [imageUrl]).
   final List<String> imageUrls;
+
+  /// Hafta sonuçları haberinin kart görseli (haber kartının oranında; afiş
+  /// kartta kırpılmasın diye ayrı çizilir). Yoksa null.
+  final String? cardImageUrl;
   final int likeCount;
 
   /// Akış kartının başlığı için (`leagues` ile birlikte okunduğunda dolu).
