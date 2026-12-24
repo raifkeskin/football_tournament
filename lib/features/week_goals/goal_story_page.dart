@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:share_plus/share_plus.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../core/services/instagram_share.dart';
@@ -266,11 +267,7 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
       }
     }
     _watch?.close();
-    _watch = WatchSession(
-      ref: _g[i].playUrl,
-      source: 'mp4',
-      surface: 'story',
-    );
+    _watch = WatchSession(ref: _g[i].playUrl, source: 'mp4', surface: 'story');
     final c = _player(i);
     c.removeListener(_tick);
     c.addListener(_tick);
@@ -445,6 +442,49 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
     if (!_held) _players[_index]?.play();
   }
 
+  /// Yatay ekranda: oynayan geniş (16:9) MP4 indirilip telefonun paylaş
+  /// menüsü açılır (WhatsApp/Instagram'a yatay gider).
+  Future<void> _shareWide(BuildContext ctx) async {
+    if (_wideIndex < 0 || _wideIndex >= _g.length) return;
+    final g = _g[_wideIndex];
+    final url = g.clipUrl.isNotEmpty ? g.clipUrl : g.playUrl;
+    if (url.isEmpty) return;
+    _wide?.pause();
+    if (await signupGate(context)) return;
+    if (!mounted) return;
+    if (await premiumGate(context, PremiumFeature.goalVideoShare)) return;
+    if (!mounted || !ctx.mounted) return;
+    final box = ctx.findRenderObject() as RenderBox?;
+    final origin = box == null
+        ? null
+        : box.localToGlobal(Offset.zero) & box.size;
+    setState(() => _sharing = 'wide');
+    try {
+      ShareLog.about('goal_video', ref: g.id);
+      final r = await http
+          .get(Uri.parse(url))
+          .timeout(const Duration(seconds: 60));
+      if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
+      await ShareLog.sheet(
+        ShareParams(
+          files: [
+            XFile.fromData(
+              r.bodyBytes,
+              mimeType: 'video/mp4',
+              name: 'lig-masasi.mp4',
+            ),
+          ],
+          fileNameOverrides: const ['lig-masasi.mp4'],
+          sharePositionOrigin: origin,
+        ),
+      );
+    } catch (_) {
+      _snack('Video indirilemedi. Tekrar deneyin.');
+    } finally {
+      if (mounted) setState(() => _sharing = null);
+    }
+  }
+
   void _snack(String t) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
@@ -453,7 +493,8 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
   @override
   Widget build(BuildContext context) {
     final pad = MediaQuery.paddingOf(context);
-    final land = !kIsWeb &&
+    final land =
+        !kIsWeb &&
         !OrientationLock.isTablet &&
         MediaQuery.orientationOf(context) == Orientation.landscape;
     _syncLand(land);
@@ -527,14 +568,48 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
             top: 12,
             right: 12,
             child: SafeArea(
-              child: IconButton.filledTonal(
-                tooltip: 'Dikey',
-                style: IconButton.styleFrom(
-                  backgroundColor: Colors.black54,
-                  foregroundColor: Colors.white,
-                ),
-                onPressed: _leaveLandscape,
-                icon: const Icon(Icons.fullscreen_exit_rounded),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (ready)
+                    Builder(
+                      builder: (ctx) => FilledButton.icon(
+                        onPressed: _sharing == null
+                            ? () => _shareWide(ctx)
+                            : null,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: Colors.black54,
+                          foregroundColor: Colors.white,
+                          disabledBackgroundColor: Colors.black38,
+                          disabledForegroundColor: Colors.white70,
+                        ),
+                        icon: _sharing == 'wide'
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.ios_share_rounded, size: 20),
+                        label: const Text(
+                          'Paylaş',
+                          style: TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ),
+                  const SizedBox(width: 8),
+                  IconButton.filledTonal(
+                    tooltip: 'Dikey',
+                    style: IconButton.styleFrom(
+                      backgroundColor: Colors.black54,
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed: _leaveLandscape,
+                    icon: const Icon(Icons.fullscreen_exit_rounded),
+                  ),
+                ],
               ),
             ),
           ),
