@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
-import 'package:share_plus/share_plus.dart';
+import 'wide_video_share.dart';
 import 'package:video_player/video_player.dart';
 
 import 'zoomable_video.dart';
@@ -150,32 +150,16 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
     if (_c.value.isPlaying) await _c.pause();
     if (!mounted || await signupGate(context)) return;
     if (!mounted || !ctx.mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
     final box = ctx.findRenderObject() as RenderBox?;
     final origin = box == null
         ? null
         : box.localToGlobal(Offset.zero) & box.size;
-    setState(() => _sharing = 'wide');
     try {
-      ShareLog.about('goal_video');
-      final r = await http.get(Uri.parse(widget.url));
-      if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
-      await ShareLog.sheet(
-        ShareParams(
-          files: [
-            XFile.fromData(
-              r.bodyBytes,
-              mimeType: 'video/mp4',
-              name: 'lig-masasi.mp4',
-            ),
-          ],
-          fileNameOverrides: const ['lig-masasi.mp4'],
-          sharePositionOrigin: origin,
-        ),
-      );
-    } catch (_) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Video indirilemedi. Tekrar deneyin.')),
+      await shareWideVideo(
+        context,
+        url: widget.url,
+        origin: origin,
+        onBusy: () => setState(() => _sharing = 'wide'),
       );
     } finally {
       if (mounted) setState(() => _sharing = null);
