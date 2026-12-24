@@ -2297,7 +2297,7 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                         canEditName: isAdmin || _directRoster,
                       );
                     case _TeamAction.withdraw:
-                      // Yalnız admin: takımı sezondan çek / geri al.
+                      // Takımı sezondan çek / geri al (hükmen yetkisiyle aynı).
                       showTeamWithdrawDialog(
                         context,
                         seasonId: effectiveTournamentId,
@@ -2312,7 +2312,8 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                   _TeamAction.invite,
                   _TeamAction.add,
                   _TeamAction.settings,
-                  if (isAdmin) _TeamAction.withdraw,
+                  // Admin, kurucu başkan, takımın bölge sorumlusu.
+                  if (isAdmin || _directRoster) _TeamAction.withdraw,
                 ],
               ),
         child: Scaffold(

@@ -23,7 +23,8 @@ const _kModes = <(String, String, String)>[
   ),
 ];
 
-/// Takımı sezondan (ligden) çekme penceresi; yalnız admin. Takım zaten
+/// Takımı sezondan (ligden) çekme penceresi; admin, kurucu başkan ve
+/// takımın bölge sorumlusu. Takım zaten
 /// çekilmişse geri alma gösterilir. Bir şey değiştiyse true döner.
 Future<bool> showTeamWithdrawDialog(
   BuildContext context, {
