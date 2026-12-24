@@ -209,3 +209,15 @@ Uygulamada yapılan ve panele de dokunan değişiklikler buraya yazılır. Kulla
 - **İstek:** Yatay video paylaş penceresine "Telefona Kaydet". Kullanıcı kesiti galeriye indirip sonra paylaşabilsin (yan çevrilmiş Instagram sürümü 5 gün saklanıyor).
 - **Öneri:** galeriye normal yatay video iner (galeride düzgün oynar, WhatsApp'a her zaman atılır); yan çevrilmiş sürüm galeride yan görünür, kaydedilmez. Dikey sayfaya da aynı düğme (hikâye sürümü) düşünülebilir.
 - **Maliyet:** her indirme = bir izlenme kadar trafik (~8–9 MB; Supabase'de 1000 indirme ≈ $0,8, R2'de bedava). Yeni sürüm gerekir (galeri izni paketi); eski sürümler etkilenmez.
+
+## 50. Video trafiği: Cloudflare R2'ye hazır + otomatik geçiş — DEĞERLENDİRİLECEK (2026-12-25)
+- **Durum (2026-12-24):** bu ay önbellekli trafik 23,3/250 GB, önbelleksiz 3,5/250 GB, depo 11,8/100 GB, veritabanı 139 MB. R2'nin bugünkü maliyeti ~$0,02/ay (bir yılda ~$1/ay); Supabase faturası değişmez ($25). Uygulamanın veri (API) trafiği ölçümümüze girmiyor; Supabase Usage sayfasından bakılmalı.
+- **Akış (ayna + tek anahtar):**
+  1. Kullanıcı: Cloudflare hesabı (kart), R2 kovası, API anahtarı.
+  2. Adres: alan adı gerekmez → Cloudflare Worker ile ücretsiz `*.workers.dev` adresi (günde 100 bin istek bedava; bugün günde ~130 video isteği). ligmasasi.com DNS'i Turhost'ta; R2'ye kendi alan adını bağlamak DNS'in tamamını Cloudflare'e taşımayı ister → gerek yok. Cloudflare'in hazır r2.dev adresi hız sınırlı, canlıya uygun değil.
+  3. Mac hattı her yeni videoyu hem Supabase'e hem R2'ye yükler; mevcut dosyalar bir kez kopyalanır; silmeler (an temizliği, yan sürüm temizliği) iki tarafta.
+  4. Ayar `video_cdn = supabase | r2`: geçişte DB'deki video adresleri R2'ye çevrilir, geri dönüş tek adım. Eski sürümler ve web adresi DB'den okuduğu için etkilenmez.
+  5. Otomatik: kırmızı alarmda (%80) geçiş + Telegram; video freni son çare.
+  6. Uygulama: yan sürüm adresini bulan kod (wide_video_share.dart `yanVideoUrl`) R2 adresini de tanımalı — sonraki APK'dan önce yapılırsa eski sürüm sorunu olmaz. Web paylaşımı için R2'de CORS.
+- **Hesapsız hazırlık:** 3–6 kapalı (anahtar supabase) hazırlanabilir; uçtan uca deneme hesap açılınca.
+- **Maliyet:** iş haftalık limitin ~%5–6'sı; hazır beklerken ~$0,02/ay.
