@@ -100,6 +100,7 @@ abstract final class StandingsRules {
       : null;
 
   static Future<void> load() async {
+    final withdrawn = WithdrawnTeams.load();
     try {
       final rows = await Supabase.instance.client
           .from('seasons')
@@ -115,6 +116,7 @@ abstract final class StandingsRules {
     } catch (_) {
       // Okunamazsa varsayılan (tek devre) kural.
     }
+    await withdrawn;
   }
 
   /// Sezon formu fikstür tipini kaydedince.
@@ -138,5 +140,32 @@ abstract final class StandingsRules {
       ...map.value,
       seasonId: (doubleRound: cur?.doubleRound ?? false, custom: rule),
     };
+  }
+}
+
+/// Ligden çekilen takımlar (season_teams.withdrawn_*): sezon → takım → seçim
+/// ('keep': sonuçları kalır, tabloda en altta "Çekildi"; 'annul': tüm maçları
+/// iptal, tablodan çıkar). Ayarlarla birlikte bir kez okunur.
+abstract final class WithdrawnTeams {
+  static final map = ValueNotifier<Map<String, Map<String, String>>>(const {});
+
+  static Map<String, String> of(String? seasonId) =>
+      map.value[seasonId ?? ''] ?? const {};
+
+  static Future<void> load() async {
+    try {
+      final rows = await Supabase.instance.client
+          .from('season_teams')
+          .select('season_id, team_id, withdraw_mode')
+          .not('withdrawn_at', 'is', null);
+      final out = <String, Map<String, String>>{};
+      for (final r in rows) {
+        (out['${r['season_id']}'] ??= {})['${r['team_id']}'] =
+            '${r['withdraw_mode'] ?? 'keep'}';
+      }
+      map.value = out;
+    } catch (_) {
+      // Okunamazsa çekilen takım yok sayılır.
+    }
   }
 }

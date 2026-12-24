@@ -1251,6 +1251,7 @@ class SupabaseMatchService implements IMatchService {
     String? note,
     String? date,
     String? time,
+    bool? goalsValid,
   }) async {
     final r = await _client.rpc(
       'match_abandon_decide',
@@ -1261,6 +1262,7 @@ class SupabaseMatchService implements IMatchService {
         'p_note': note,
         'p_date': date,
         'p_time': time,
+        'p_goals_valid': ?goalsValid,
       },
     );
     notifyLocalChange(matchId);
@@ -1635,7 +1637,7 @@ class SupabaseMatchService implements IMatchService {
     final fetched = await Future.wait<List<Map<String, dynamic>>>([
       _client
           .from('matches')
-          .select('id, status, abandon_decision')
+          .select('id, status, abandon_decision, abandon_goals_valid')
           .eq('season_id', seasonId),
       _client.from('match_events').select().eq('season_id', seasonId),
       _client
@@ -1653,11 +1655,16 @@ class SupabaseMatchService implements IMatchService {
       status: {
         for (final m in fetched[0])
           if ((m['id'] ?? '').toString().trim().isNotEmpty)
-            // Hükmen kararlı yarıda kalan maçın olayları istatistiğe
-            // sayılmaz (iptal gibi).
-            m['id'].toString().trim(): m['abandon_decision'] == 'hukmen'
-                ? 'cancelled'
-                : (m['status'] ?? '').toString().trim(),
+            // Hükmen / çift hükmen kararlı maçın olayları "goller geçerli"
+            // seçilmediyse istatistiğe sayılmaz (iptal gibi); seçildiyse
+            // sayılır (çift hükmen iptal durumunda kalsa da).
+            m['id'].toString().trim(): switch (m['abandon_decision']) {
+              'hukmen' || 'cift_hukmen'
+                  when m['abandon_goals_valid'] == true =>
+                'finished',
+              'hukmen' => 'cancelled',
+              _ => (m['status'] ?? '').toString().trim(),
+            },
       },
       events: [for (final e in fetched[1]) Map<String, dynamic>.from(e)],
       rosters: [for (final r in fetched[2]) Map<String, dynamic>.from(r)],

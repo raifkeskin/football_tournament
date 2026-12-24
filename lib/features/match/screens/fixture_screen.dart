@@ -1027,12 +1027,18 @@ class _MatchCard extends StatelessWidget {
     // Yarıda kalan maç: karar verildiyse yalnız karar değiştirilir (skor
     // ve durum kararla gelir); bekliyorsa karar + yarıda kalma bilgisi.
     final decided = match.isAbandoned && match.abandonDecision != null;
+    // Oynanmamış maç (başlamamış / ertelenmiş): hükmen kararı verilebilir.
+    final canForfeit =
+        !match.isAbandoned &&
+        (match.status == MatchStatus.notStarted ||
+            match.status == MatchStatus.postponed);
     final actions = <(String, String)>[
       if (match.isAbandoned)
         (
           'decide',
           decided ? 'Kararı Değiştir' : 'Karar Ver (Yarıda Kalan Maç)',
         ),
+      if (canForfeit) ('decide', 'Hükmen Karar'),
       if (!decided) ...[
         ('score', 'Hızlı Skor Girişi'),
         ('postpone', 'Ertelendi (ERT)'),

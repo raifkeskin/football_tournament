@@ -163,6 +163,10 @@ class MatchModel {
   final String? abandonNote;
   final String? abandonReplayId;
 
+  /// Hükmen / çift hükmende sahadaki goller istatistiğe sayılır mı (null:
+  /// eski karar, sayılmaz). Çift hükmende geçerliyse saha skoru görünür.
+  final bool? abandonGoalsValid;
+
   /// Hakem listesinden seçilen orta hakem ve yardımcılar (`referees`).
   final String? refereeId;
   final String? assistantReferee1Id;
@@ -228,6 +232,7 @@ class MatchModel {
     this.abandonFieldAway,
     this.abandonNote,
     this.abandonReplayId,
+    this.abandonGoalsValid,
     this.refereeId,
     this.assistantReferee1Id,
     this.assistantReferee2Id,
@@ -295,8 +300,12 @@ class MatchModel {
 
   /// Listelerde gösterilecek durum: yeni güne alınmış ertelenen maç,
   /// oynanacak maç (notStarted) gibi görünür.
-  /// Yarıda kalmış maç (durduğu dakika girilmiş; kararı ne olursa olsun).
-  bool get isAbandoned => abandonedMinute != null;
+  /// Yarıda kalmış maç (durduğu dakika girilmiş; kararı ne olursa olsun)
+  /// ya da oynanmadan hükmen / çift hükmen kararı verilmiş maç.
+  bool get isAbandoned => abandonedMinute != null || abandonDecision != null;
+
+  /// Oynanmadan karar verilmiş maç (ertelenen maça hükmen, ligden çekilme).
+  bool get decidedUnplayed => abandonedMinute == null && abandonDecision != null;
 
   /// Yarıda kalmış, kararı bekleyen maç (puan/istatistiğe sayılmaz).
   bool get abandonPending => isAbandoned && abandonDecision == null;
@@ -306,7 +315,8 @@ class MatchModel {
       isAbandoned &&
       (abandonDecision == null ||
           abandonDecision == 'tescil' ||
-          abandonDecision == 'hukmen');
+          abandonDecision == 'hukmen' ||
+          (abandonDecision == 'cift_hukmen' && abandonGoalsValid == true));
 
   /// Kart/fikstür için kısa etiket (tescilde null: MS yazar).
   String? get abandonTag => !isAbandoned
@@ -321,7 +331,7 @@ class MatchModel {
 
   /// Maç detayı için karar cümlesi ([home]/[away]: takım adları).
   String abandonDecisionText(String home, String away) {
-    final field = abandonDecision == 'hukmen'
+    final field = abandonDecision == 'hukmen' && abandonedMinute != null
         ? ' · sahada ${abandonFieldHome ?? 0}–${abandonFieldAway ?? 0}'
         : '';
     return switch (abandonDecision) {
@@ -330,7 +340,11 @@ class MatchModel {
       'hukmen' =>
         'Karar: ${abandonWinnerId == awayTeamId ? away : home} hükmen galip '
             '($homeScore–$awayScore)$field',
-      'cift_hukmen' => 'Karar: iki takım da hükmen mağlup (0–3)',
+      'cift_hukmen' =>
+        abandonGoalsValid == true
+            ? 'Karar: iki takım da hükmen mağlup (puan yok; goller geçerli, '
+                  'sahada $homeScore–$awayScore)'
+            : 'Karar: iki takım da hükmen mağlup (0–3)',
       'tekrar' => 'Karar: maç yeniden oynanacak',
       _ => '',
     };
@@ -498,6 +512,10 @@ class MatchModel {
       abandonFieldAway: readScore(v('abandonFieldAway', 'abandon_field_away')),
       abandonNote: idOrNull(v('abandonNote', 'abandon_note')),
       abandonReplayId: idOrNull(v('abandonReplayId', 'abandon_replay_id')),
+      abandonGoalsValid: switch (v('abandonGoalsValid', 'abandon_goals_valid')) {
+        final bool b => b,
+        _ => null,
+      },
       refereeId: idOrNull(v('refereeId', 'referee_id')),
       assistantReferee1Id: idOrNull(
         v('assistantReferee1Id', 'assistant_referee1_id'),
