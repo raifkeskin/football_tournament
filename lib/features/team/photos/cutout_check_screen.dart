@@ -32,12 +32,18 @@ Future<CutoutDecision?> showCutoutCheck(
   required Uint8List jpeg,
   required String name,
   required bool isAdmin,
+  bool fromGallery = false,
 }) {
   return Navigator.of(context).push<CutoutDecision>(
     MaterialPageRoute(
       fullscreenDialog: true,
       builder: (_) =>
-          _CutoutCheckScreen(jpeg: jpeg, name: name, isAdmin: isAdmin),
+          _CutoutCheckScreen(
+            jpeg: jpeg,
+            name: name,
+            isAdmin: isAdmin,
+            fromGallery: fromGallery,
+          ),
     ),
   );
 }
@@ -47,11 +53,15 @@ class _CutoutCheckScreen extends StatefulWidget {
     required this.jpeg,
     required this.name,
     required this.isAdmin,
+    this.fromGallery = false,
   });
 
   final Uint8List jpeg;
   final String name;
   final bool isAdmin;
+
+  /// Galeriden seçildiyse "TEKRAR SEÇ" (galeri yeniden açılır).
+  final bool fromGallery;
 
   @override
   State<_CutoutCheckScreen> createState() => _CutoutCheckScreenState();
@@ -424,10 +434,14 @@ class _CutoutCheckScreenState extends State<_CutoutCheckScreen> {
               minimumSize: const Size.fromHeight(48),
             ),
             onPressed: () => _done(CutoutAction.retake),
-            icon: const Icon(Icons.camera_alt_rounded),
-            label: const Text(
-              'TEKRAR ÇEK',
-              style: TextStyle(fontWeight: FontWeight.w800),
+            icon: Icon(
+              widget.fromGallery
+                  ? Icons.photo_library_outlined
+                  : Icons.camera_alt_rounded,
+            ),
+            label: Text(
+              widget.fromGallery ? 'TEKRAR SEÇ' : 'TEKRAR ÇEK',
+              style: const TextStyle(fontWeight: FontWeight.w800),
             ),
           )
         : OutlinedButton.icon(
@@ -437,10 +451,14 @@ class _CutoutCheckScreenState extends State<_CutoutCheckScreen> {
               minimumSize: const Size.fromHeight(48),
             ),
             onPressed: () => _done(CutoutAction.retake),
-            icon: const Icon(Icons.camera_alt_rounded),
-            label: const Text(
-              'TEKRAR ÇEK',
-              style: TextStyle(fontWeight: FontWeight.w800),
+            icon: Icon(
+              widget.fromGallery
+                  ? Icons.photo_library_outlined
+                  : Icons.camera_alt_rounded,
+            ),
+            label: Text(
+              widget.fromGallery ? 'TEKRAR SEÇ' : 'TEKRAR ÇEK',
+              style: const TextStyle(fontWeight: FontWeight.w800),
             ),
           );
     return Padding(
