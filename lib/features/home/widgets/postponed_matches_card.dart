@@ -23,7 +23,11 @@ class PostponedMatchesCard extends StatefulWidget {
     super.key,
     required this.weeks,
     this.onOpenFixture,
+    this.onPoster,
   });
+
+  /// Tarihi belli erteleme maçlarının afişi; verilmezse düğme çıkmaz.
+  final VoidCallback? onPoster;
 
   /// Haftalara göre satırlar, hafta sırasıyla.
   final List<PostponedWeek> weeks;
@@ -77,6 +81,7 @@ class _PostponedMatchesCardState extends State<PostponedMatchesCard> {
                 duration: _duration,
                 curve: _curve,
                 onTap: _toggle,
+                onPoster: widget.onPoster,
               ),
               AnimatedSize(
                 duration: _duration,
@@ -108,8 +113,10 @@ class _Header extends StatelessWidget {
     required this.duration,
     required this.curve,
     required this.onTap,
+    this.onPoster,
   });
 
+  final VoidCallback? onPoster;
   final int count;
   final bool expanded;
   final Duration duration;
@@ -169,6 +176,40 @@ class _Header extends StatelessWidget {
                   ],
                 ),
               ),
+              if (onPoster != null) ...[
+                Material(
+                  color: DashColors.yellow.withValues(alpha: 0.14),
+                  shape: const StadiumBorder(),
+                  child: InkWell(
+                    customBorder: const StadiumBorder(),
+                    onTap: onPoster,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(9, 6, 11, 6),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.ios_share_rounded,
+                            size: 16,
+                            color: DashColors.yellow,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            'Afiş',
+                            style: TextStyle(
+                              fontFamily: AppFonts.body,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w800,
+                              color: DashColors.yellow,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
               Container(
                 width: 30,
                 height: 30,
