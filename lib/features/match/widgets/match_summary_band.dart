@@ -4,6 +4,7 @@ import '../../../core/widgets/summary_play_dot.dart';
 import '../../../core/widgets/youtube_player_page.dart' show openYoutubeSummary;
 import '../../auth/signup_gate.dart';
 import '../services/match_summary_service.dart';
+import '../summary/summary_share.dart';
 
 /// Maç özetini uygulama içi tam sayfa oynatıcıda açar (misafir önce kayıt penceresini görür).
 Future<void> openMatchSummary(
@@ -18,6 +19,9 @@ Future<void> openMatchSummary(
     context,
     url: summary.url,
     durationSec: summary.durationSec,
+    onShare: summary.matchId.isEmpty
+        ? null
+        : () => shareMatchSummary(context, summary.matchId),
   );
 }
 

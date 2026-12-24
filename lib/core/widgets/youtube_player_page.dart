@@ -346,6 +346,7 @@ Future<void> openYoutubeSummary(
   required String url,
   required double durationSec,
   String title = 'Maç Özeti',
+  Future<void> Function()? onShare,
 }) async {
   final id = youtubeVideoId(url);
   if (id == null || durationSec <= 1) return openYoutubeInApp(context, url);
@@ -365,6 +366,7 @@ Future<void> openYoutubeSummary(
         title: title,
         youtubeUrl: url,
         fullscreen: true,
+        onShare: onShare == null ? null : (_) => onShare(),
       ),
     ),
   );
@@ -379,9 +381,11 @@ class SummaryClip {
     required this.away,
     this.homeLogo = '',
     this.awayLogo = '',
+    this.matchId = '',
   });
 
   final String videoId;
+  final String matchId;
   final double durationSec;
   final String home;
   final String away;
@@ -400,6 +404,7 @@ Future<void> openYoutubeSummaries(
   required List<SummaryClip> clips,
   int initial = 0,
   void Function(int index)? onPlay,
+  Future<void> Function(int index)? onShare,
 }) async {
   if (clips.isEmpty) return;
   final first = clips[initial];
@@ -424,6 +429,7 @@ Future<void> openYoutubeSummaries(
         playlist: clips,
         index: initial,
         onPlay: onPlay,
+        onShare: onShare,
       ),
     ),
   );
@@ -440,7 +446,12 @@ class _YoutubeClipPage extends StatefulWidget {
     this.playlist,
     this.index = 0,
     this.onPlay,
+    this.onShare,
   });
+
+  /// Verilirse üst barda (tam ekranda Kapat'ın yanında) "Paylaş" düğmesi;
+  /// listede o an oynayan özetin sırası verilir.
+  final Future<void> Function(int index)? onShare;
 
   /// Art arda oynatılacak özetler ([index] ilk açılan).
   final List<SummaryClip>? playlist;
@@ -652,6 +663,7 @@ class _YoutubeClipPageState extends State<_YoutubeClipPage> {
       controller: _controller,
       title: _title,
       youtubeUrl: _url,
+      onShare: widget.onShare == null ? null : () => widget.onShare!(_i),
       controls: list == null || list.length < 2
           ? clips
           : GestureDetector(
@@ -853,7 +865,11 @@ class YoutubePlayerFrame extends StatefulWidget {
     this.footer,
     this.youtubeUrl,
     this.controls,
+    this.onShare,
   });
+
+  /// Verilirse "Paylaş" düğmesi (üst bar; tam ekranda Kapat'ın yanında).
+  final VoidCallback? onShare;
 
   /// YouTube düğmeleri kapalıyken oynatıcının üstüne çizilen kendi
   /// düğmelerimiz (tam ekranda da görünür).
@@ -1041,6 +1057,12 @@ class _YoutubePlayerFrameState extends State<YoutubePlayerFrame> {
               ),
               title: Text(widget.title, style: const TextStyle(fontSize: 16)),
               actions: [
+                if (widget.onShare != null)
+                  IconButton(
+                    tooltip: 'Paylaş',
+                    onPressed: widget.onShare,
+                    icon: const Icon(Icons.share_rounded),
+                  ),
                 ...widget.actions,
                 // Kanal gömmeye izin vermeyince oynatıcı her zaman hata
                 // bildirmiyor (canlı yayın): YouTube'a geçiş hep açık.
@@ -1089,6 +1111,13 @@ class _YoutubePlayerFrameState extends State<YoutubePlayerFrame> {
                                 if (isFullscreen)
                                   _FullscreenExit(
                                     onExit: widget.controller.exitFullScreen,
+                                    onShare: widget.onShare == null
+                                        ? null
+                                        : () {
+                                            // Paylaşırken video durur.
+                                            widget.controller.pauseVideo();
+                                            widget.onShare!();
+                                          },
                                   ),
                               ],
                             ),
@@ -1113,9 +1142,10 @@ class _YoutubePlayerFrameState extends State<YoutubePlayerFrame> {
 /// Tam ekranda sol üstte "Kapat" düğmesi; girişte birkaç saniye nasıl
 /// çıkılacağını söyleyen ipucu. Boş alanlar dokunuşu oynatıcıya bırakır.
 class _FullscreenExit extends StatefulWidget {
-  const _FullscreenExit({required this.onExit});
+  const _FullscreenExit({required this.onExit, this.onShare});
 
   final VoidCallback onExit;
+  final VoidCallback? onShare;
 
   @override
   State<_FullscreenExit> createState() => _FullscreenExitState();
@@ -1139,6 +1169,35 @@ class _FullscreenExitState extends State<_FullscreenExit> {
     super.dispose();
   }
 
+  Widget _pill(IconData icon, String label, VoidCallback onTap) {
+    return Material(
+      color: Colors.black.withValues(alpha: 0.6),
+      shape: const StadiumBorder(side: BorderSide(color: Colors.white38)),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 8, 14, 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, color: Colors.white, size: 22),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Stack(
@@ -1146,31 +1205,15 @@ class _FullscreenExitState extends State<_FullscreenExit> {
         Positioned(
           top: 14,
           left: 14,
-          child: Material(
-            color: Colors.black.withValues(alpha: 0.6),
-            shape: const StadiumBorder(side: BorderSide(color: Colors.white38)),
-            child: InkWell(
-              customBorder: const StadiumBorder(),
-              onTap: widget.onExit,
-              child: const Padding(
-                padding: EdgeInsets.fromLTRB(10, 8, 14, 8),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(Icons.close_rounded, color: Colors.white, size: 22),
-                    SizedBox(width: 6),
-                    Text(
-                      'Kapat',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 14,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _pill(Icons.close_rounded, 'Kapat', widget.onExit),
+              if (widget.onShare != null) ...[
+                const SizedBox(width: 8),
+                _pill(Icons.share_rounded, 'Paylaş', widget.onShare!),
+              ],
+            ],
           ),
         ),
         Positioned(
