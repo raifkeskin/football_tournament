@@ -204,3 +204,8 @@ Uygulamada yapılan ve panele de dokunan değişiklikler buraya yazılır. Kulla
 - **Kurallar (öneri):** kontrol kabul anında sunucuda, ilk kabul kazanır, diğer davetler kapanır; sezon başladıysa transfer dönemi kuralı + transfer akışı; ceza/yaş-kota/kadro sınırı kabulde; hesabı olmayan → telefonla davet (feat/takim-davet akışı); kişi başı tek açık talep, davet 7 gün, red sonrası 7 gün tekrar yok; takımın sorumlusu yoksa bölge sorumlusuna.
 - **Açık kararlar:** çift onay yeterli mi / bölge sorumlusu onayı mı bilgi mi? Takım Daveti bu akışa katılsın mı?
 - **Maliyet:** 2 faz, haftalık limitin ~%15–20'si (1: davet + kabul + sunucu kontrolleri; 2: kayıt adımı + Kadro Hazırla ekranı).
+
+## 49. Telefona Kaydet (kesit videosunu galeriye indirme) — SONRA (2026-12-24)
+- **İstek:** Yatay video paylaş penceresine "Telefona Kaydet". Kullanıcı kesiti galeriye indirip sonra paylaşabilsin (yan çevrilmiş Instagram sürümü 5 gün saklanıyor).
+- **Öneri:** galeriye normal yatay video iner (galeride düzgün oynar, WhatsApp'a her zaman atılır); yan çevrilmiş sürüm galeride yan görünür, kaydedilmez. Dikey sayfaya da aynı düğme (hikâye sürümü) düşünülebilir.
+- **Maliyet:** her indirme = bir izlenme kadar trafik (~8–9 MB; Supabase'de 1000 indirme ≈ $0,8, R2'de bedava). Yeni sürüm gerekir (galeri izni paketi); eski sürümler etkilenmez.
