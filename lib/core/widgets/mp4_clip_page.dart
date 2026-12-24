@@ -158,6 +158,7 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
       await shareWideVideo(
         context,
         url: widget.url,
+        fallbackUrl: widget.storyUrl,
         origin: origin,
         onBusy: () => setState(() => _sharing = 'wide'),
       );

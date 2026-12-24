@@ -6,14 +6,30 @@ import '../services/instagram_share.dart';
 import '../services/share_log.dart';
 import '../services/whatsapp_share.dart';
 
-/// Yatay (16:9) gol / an videosunu paylaşır: Instagram gönderisi, WhatsApp
-/// ya da diğer uygulamalar. Seçilen yere doğrudan YATAY dosya gider
-/// (dikey ekrandaki Instagram / WhatsApp düğmeleri hikâye sürümünü yollar).
+/// Instagram için yan çevrilmiş sürümün adresi: yatay MP4 ile aynı yerde,
+/// adı `<ad>_yan.mp4` (Mac'teki kesit hattı üretir; 30 gün sonra silinir).
+/// Depodaki bir MP4 değilse null.
+String? yanVideoUrl(String clipUrl) {
+  const mark = '/object/public/clips/';
+  final i = clipUrl.indexOf(mark);
+  if (i < 0) return null;
+  final q = clipUrl.indexOf('?');
+  final path = q < 0 ? clipUrl : clipUrl.substring(0, q);
+  if (!path.endsWith('.mp4') || path.endsWith('_yan.mp4')) return null;
+  final query = q < 0 ? '' : clipUrl.substring(q);
+  return '${path.substring(0, path.length - 4)}_yan.mp4$query';
+}
+
+/// Yatay ekrandan paylaşım: Instagram'a yan çevrilmiş sürüm (dikey dosya,
+/// görüntü 90° dönük; izleyen telefonu çevirince tam ekran yatay), WhatsApp
+/// ve diğer uygulamalara yatay dosya gider. Yan sürüm yoksa Instagram'a
+/// [fallbackUrl] (dikey hikâye sürümü) gider.
 ///
 /// Dönüş: paylaşım başladıysa true (kullanıcı vazgeçtiyse false).
 Future<bool> shareWideVideo(
   BuildContext context, {
   required String url,
+  String? fallbackUrl,
   String? ref,
   Rect? origin,
   VoidCallback? onBusy,
@@ -59,14 +75,22 @@ Future<bool> shareWideVideo(
                 ),
               ),
             ),
-            if (ig)
+            if (ig) ...[
               tile(
                 ctx,
-                'ig',
+                'reels',
                 const Color(0xFFD62976),
-                Icons.camera_alt_outlined,
-                'Instagram Gönderisi',
+                Icons.movie_outlined,
+                'Instagram Reels',
               ),
+              tile(
+                ctx,
+                'story',
+                const Color(0xFF962FBF),
+                Icons.camera_alt_outlined,
+                'Instagram Hikâye',
+              ),
+            ],
             tile(
               ctx,
               'wa',
@@ -90,14 +114,31 @@ Future<bool> shareWideVideo(
   final messenger = ScaffoldMessenger.of(context);
   onBusy?.call();
   ShareLog.about('goal_video', ref: ref);
+  Future<http.Response> get(String u) =>
+      http.get(Uri.parse(u)).timeout(const Duration(seconds: 60));
   try {
-    final r = await http
-        .get(Uri.parse(url))
-        .timeout(const Duration(seconds: 60));
+    final toIg = target == 'reels' || target == 'story';
+    http.Response? r;
+    if (toIg) {
+      // Yan sürüm; yoksa (eski ya da süresi dolmuş kesit) dikey hikâye.
+      final yan = yanVideoUrl(url);
+      if (yan != null) {
+        final y = await get(yan);
+        if (y.statusCode == 200 && y.bodyBytes.length > 100000) r = y;
+      }
+      if (r == null && (fallbackUrl ?? '').isNotEmpty) {
+        final f = await get(fallbackUrl!);
+        if (f.statusCode == 200) r = f;
+      }
+    }
+    r ??= await get(url);
     if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
     switch (target) {
-      case 'ig':
-        if (!await InstagramShare.shareVideo(r.bodyBytes, story: false)) {
+      case 'reels' || 'story':
+        if (!await InstagramShare.shareVideo(
+          r.bodyBytes,
+          story: target == 'story',
+        )) {
           messenger.showSnackBar(
             const SnackBar(content: Text('Instagram açılamadı.')),
           );

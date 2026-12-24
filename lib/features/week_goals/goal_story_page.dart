@@ -479,6 +479,7 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
       await shareWideVideo(
         context,
         url: url,
+        fallbackUrl: g.storyUrl,
         ref: g.id,
         origin: origin,
         onBusy: () => setState(() => _sharing = 'wide'),
