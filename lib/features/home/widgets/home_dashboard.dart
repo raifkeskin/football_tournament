@@ -4370,6 +4370,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
         'status': m.status == MatchStatus.finished ? 'finished' : '',
         'tiebreak': m.tiebreak,
         'abandon_decision': m.abandonDecision,
+        'abandon_goals_valid': m.abandonGoalsValid,
       },
   ];
 

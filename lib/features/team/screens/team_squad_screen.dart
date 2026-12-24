@@ -1,4 +1,5 @@
 import '../widgets/team_settings_dialog.dart';
+import '../widgets/team_withdraw_dialog.dart';
 import '../../../core/app_navigator.dart';
 import '../../invite/team_invite.dart';
 import '../../basketball/services/basketball_service.dart';
@@ -2295,6 +2296,14 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                         teamId: widget.teamId,
                         canEditName: isAdmin || _directRoster,
                       );
+                    case _TeamAction.withdraw:
+                      // Yalnız admin: takımı sezondan çek / geri al.
+                      showTeamWithdrawDialog(
+                        context,
+                        seasonId: effectiveTournamentId,
+                        teamId: widget.teamId,
+                        teamName: titleTeam,
+                      );
                   }
                 },
                 actions: [
@@ -2303,6 +2312,7 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                   _TeamAction.invite,
                   _TeamAction.add,
                   _TeamAction.settings,
+                  if (isAdmin) _TeamAction.withdraw,
                 ],
               ),
         child: Scaffold(
@@ -6214,7 +6224,7 @@ class _SquadSummaryCard extends StatelessWidget {
   }
 }
 
-enum _TeamAction { photo, status, invite, add, settings }
+enum _TeamAction { photo, status, invite, add, settings, withdraw }
 
 /// Bantta "İşlemler" düğmesi: dokununca altında kısa adlı işlem listesi.
 class _TeamActionsButton extends StatelessWidget {
@@ -6229,6 +6239,7 @@ class _TeamActionsButton extends StatelessWidget {
     _TeamAction.invite => (Icons.group_add_rounded, 'Takıma Davet Et'),
     _TeamAction.add => (Icons.person_add_alt_1_rounded, 'Futbolcu Ekle'),
     _TeamAction.settings => (Icons.tune_rounded, 'Ayarlar'),
+    _TeamAction.withdraw => (Icons.logout_rounded, 'Ligden Çekildi'),
   };
 
   Future<void> _open(BuildContext context) async {

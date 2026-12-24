@@ -6993,6 +6993,20 @@ class _DetailTabView extends StatelessWidget {
   List<Map<String, dynamic>> _fallbackSystemStory(int period) {
     // Yarıda kalan maç: girilmiş olaylar + durduğu an, sebebi ve kararı (en
     // sonda), kararı ne olursa olsun.
+    if (match.decidedUnplayed) {
+      final note = (match.abandonNote ?? '').trim();
+      return <Map<String, dynamic>>[
+        {'minute': 0, 'type': 'status', 'title': 'Maç Oynanmadı'},
+        {
+          'minute': 1,
+          'type': 'status',
+          'title': [
+            match.abandonDecisionText('ev sahibi', 'deplasman'),
+            if (note.isNotEmpty) note,
+          ].join(' · '),
+        },
+      ];
+    }
     if (match.isAbandoned) {
       final at = match.abandonedMinute!;
       final why = (match.abandonReason ?? '').trim();
