@@ -290,6 +290,14 @@ class _FixtureBody extends StatelessWidget {
     final s = spec;
     final mid = m.postponed ? m.offText : (m.score ?? m.time);
     final midSize = m.postponed ? s.midSize - 2 : s.midSize;
+    final midStyle = pill
+        ? _rubik(midSize, Colors.white, FontWeight.w800)
+        : GoogleFonts.russoOne(
+            fontSize: midSize,
+            color: Colors.white,
+            letterSpacing: 0.5,
+            height: 1,
+          );
     final home = _side(m.homeName, m.homeLogo, true, nameStyle);
     final away = _side(m.awayName, m.awayLogo, false, nameStyle);
     if (!pill) {
@@ -321,15 +329,10 @@ class _FixtureBody extends StatelessWidget {
               alignment: Alignment.center,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(
-                  mid,
-                  maxLines: 1,
-                  style: GoogleFonts.russoOne(
-                    fontSize: midSize,
-                    color: Colors.white,
-                    letterSpacing: 0.5,
-                    height: 1,
-                  ),
+                child: _scoreWithTag(
+                  Text(mid, maxLines: 1, style: midStyle),
+                  m.postponed ? null : m.tag,
+                  midStyle,
                 ),
               ),
             ),
@@ -374,10 +377,10 @@ class _FixtureBody extends StatelessWidget {
               ),
               child: FittedBox(
                 fit: BoxFit.scaleDown,
-                child: Text(
-                  mid,
-                  maxLines: 1,
-                  style: _rubik(midSize, Colors.white, FontWeight.w800),
+                child: _scoreWithTag(
+                  Text(mid, maxLines: 1, style: midStyle),
+                  m.postponed ? null : m.tag,
+                  midStyle,
                 ),
               ),
             ),

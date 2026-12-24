@@ -165,7 +165,8 @@ Future<_Data> _load(NewsItem n) async {
         .from('matches')
         .select(
           'id, group_id, match_date, match_time, pitch_id, status, '
-          'home_team_id, away_team_id, home_score, away_score',
+          'home_team_id, away_team_id, home_score, away_score, '
+          'abandon_decision, abandoned_minute',
         )
         .eq('season_id', n.seasonId)
         .eq('week', week)
@@ -265,21 +266,19 @@ Future<_Data> _load(NewsItem n) async {
             : '');
 
   String side(Map m, String key) => (m[key] ?? '').toString();
-  PosterMatch toRow(Map<String, dynamic> m) {
-    final status = m['status'];
-    return PosterMatch(
-      homeName: teamName[side(m, 'home_team_id')] ?? 'Ev Sahibi',
-      awayName: teamName[side(m, 'away_team_id')] ?? 'Deplasman',
-      homeLogo: teamLogo[side(m, 'home_team_id')] ?? '',
-      awayLogo: teamLogo[side(m, 'away_team_id')] ?? '',
-      time: _time(m['match_time']),
-      score: status == 'finished'
-          ? '${m['home_score'] ?? 0} - ${m['away_score'] ?? 0}'
-          : null,
-      postponed: status != 'finished',
-      cancelled: status == 'cancelled',
-    );
-  }
+  // Hükmen / yarıda kalan maç: skor + küçük "HÜKMEN" / "YARIDA KALDI".
+  PosterMatch toRow(Map<String, dynamic> m) => PosterMatch.fromRow(
+    homeName: teamName[side(m, 'home_team_id')] ?? 'Ev Sahibi',
+    awayName: teamName[side(m, 'away_team_id')] ?? 'Deplasman',
+    homeLogo: teamLogo[side(m, 'home_team_id')] ?? '',
+    awayLogo: teamLogo[side(m, 'away_team_id')] ?? '',
+    time: _time(m['match_time']),
+    status: m['status']?.toString(),
+    homeScore: (m['home_score'] as num?)?.toInt(),
+    awayScore: (m['away_score'] as num?)?.toInt(),
+    abandonDecision: m['abandon_decision']?.toString(),
+    abandonedMinute: (m['abandoned_minute'] as num?)?.toInt(),
+  );
 
   // 1. sayfa: gün + saha bazında (fikstür afişi gibi).
   final days = <String, List<Map<String, dynamic>>>{};
@@ -954,6 +953,19 @@ class WeekResultsPages extends StatefulWidget {
   /// Sayfalar çizime hazır mı (veri + fontlar + resimler).
   static bool isReady(NewsItem n) => _cache.containsKey(n.id);
 
+  /// Haber kartının görseli (turnuvanın tasarımıyla, kart oranında); veri
+  /// hazır değilse null.
+  static Widget? card(NewsItem n) {
+    final d = _cache[n.id];
+    if (d == null) return null;
+    return WeekResultsCardPoster(
+      data: d.week,
+      design: d.listDesign,
+      template: d.listTpl,
+      week: d.weekNo,
+    );
+  }
+
   /// Veriyi, fontları ve resimleri önceden hazırlar; kapak, detay ve
   /// dokunma anı aynı işi paylaşır (aynı haber için tek yükleme).
   /// Yüklenemezse null.
@@ -1195,7 +1207,18 @@ class _WeekResultsCoverState extends State<WeekResultsCover> {
   void initState() {
     super.initState();
     _d = WeekResultsPages._cache[widget.news.id];
-    if (_d == null && _stored.isEmpty) _prepare();
+    if (_d != null) return;
+    if (_stored.isEmpty) {
+      _prepare();
+      return;
+    }
+    // Kayıtlı afiş varken veri yalnız eksik kart görselini çizecek yetkili
+    // telefonda hazırlanır.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && WeekPosterStore.canStore(context, widget.news)) {
+        _prepare();
+      }
+    });
   }
 
   List<String> get _stored => WeekPosterStore.images(widget.news);
@@ -1206,6 +1229,40 @@ class _WeekResultsCoverState extends State<WeekResultsCover> {
       setState(() => _d = d);
       WeekPosterStore._ensure(context, widget.news, d);
     }
+  }
+
+  /// Kart görseli (kart oranında çizilmiş): yazının üstündeki alanı
+  /// kenardan kenara doldurur; oran tutmazsa boşluk aynı resmin bulanık
+  /// hâli.
+  Widget _card(String url) {
+    final img = NetworkImage(url);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ClipRect(
+          child: ImageFiltered(
+            imageFilter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+            child: Image(image: img, fit: BoxFit.cover, gaplessPlayback: true),
+          ),
+        ),
+        ColoredBox(color: Colors.black.withValues(alpha: 0.35)),
+        Padding(
+          padding: EdgeInsets.only(bottom: widget.padding.bottom),
+          child: Align(
+            alignment: widget.alignment,
+            child: Image(
+              image: img,
+              fit: BoxFit.contain,
+              gaplessPlayback: true,
+              errorBuilder: (_, _, _) {
+                final s = _stored;
+                return s.isNotEmpty ? _image(s.first) : widget.fallback;
+              },
+            ),
+          ),
+        ),
+      ],
+    );
   }
 
   /// Kayıtlı afiş: zemin aynı resmin bulanık hâli; afiş kırpılmadan ortada.
@@ -1242,6 +1299,8 @@ class _WeekResultsCoverState extends State<WeekResultsCover> {
 
   @override
   Widget build(BuildContext context) {
+    final card = WeekPosterStore.card(widget.news);
+    if (card != null) return _card(card);
     final stored = _stored;
     if (stored.isNotEmpty) return _image(stored.first);
     // Kartta afiş her açılışta çizilmez (2026-12-24: kullanıcıda kırpık
@@ -1301,6 +1360,7 @@ class WeekPosterStore {
 
   /// Yüklendi; habere yansıyana kadar (liste tazelenene dek) bu adresler.
   static final _saved = <String, List<String>>{};
+  static final _savedCard = <String, String>{};
 
   static const _style = PosterStyle(format: PosterFormat.post);
 
@@ -1311,9 +1371,21 @@ class WeekPosterStore {
     return _saved[n.id] ?? const [];
   }
 
+  /// Haber kartı görseli (kart oranında, 2026-12-24); yoksa null.
+  static String? card(NewsItem n) {
+    if (!n.isWeekResults) return null;
+    return n.cardImageUrl ?? _savedCard[n.id];
+  }
+
+  /// Bu telefon eksik resmi (afiş ya da kart) çizip kaydedebilir mi?
+  static bool canStore(BuildContext context, NewsItem n) =>
+      !kIsWeb &&
+      n.isWeekResults &&
+      (images(n).isEmpty || card(n) == null) &&
+      AppSession.of(context).value.hasManagementPanel;
+
   static void _ensure(BuildContext context, NewsItem n, _Data d) {
-    if (kIsWeb || !n.isWeekResults || n.imageUrls.isNotEmpty) return;
-    if (!AppSession.of(context).value.hasManagementPanel) return;
+    if (!canStore(context, n)) return;
     if (!_tried.add(n.id)) return;
     final overlay = Overlay.maybeOf(context, rootOverlay: true);
     if (overlay == null) return;
@@ -1334,22 +1406,30 @@ class WeekPosterStore {
     NewsItem n,
     _Data d,
   ) async {
-    final size = d.listDesign == 'cross'
-        ? WeekResultsPages._size
-        : PosterFormat.post.size;
-    final pages = d.week
-        .withSponsors(d.sponsors)
-        .pages(WeekResultsPages._perPage)
-        .take(5)
-        .toList();
     final sb = Supabase.instance.client;
     final bucket = sb.storage.from('media');
     final stamp = DateTime.now().millisecondsSinceEpoch;
+    if (images(n).isEmpty) {
+      final ok = await _savePoster(overlay, mq, n, d, bucket, stamp);
+      if (!ok) return;
+    }
+    if (card(n) == null) await _saveCard(overlay, mq, n, d, bucket, stamp);
+  }
+
+  static Future<bool> _savePoster(
+    OverlayState overlay,
+    MediaQueryData mq,
+    NewsItem n,
+    _Data d,
+    StorageFileApi bucket,
+    int stamp,
+  ) async {
+    final (size, pages) = _posterPages(d);
     final urls = <String>[];
     for (var i = 0; i < pages.length; i++) {
-      if (!overlay.mounted) return;
-      final png = await _render(overlay, mq, d.weekPoster(pages[i]), size);
-      if (png == null) return;
+      if (!overlay.mounted) return false;
+      final png = await _render(overlay, mq, pages[i], size);
+      if (png == null) return false;
       final jpg = await FlutterImageCompress.compressWithList(
         png,
         minWidth: 1080,
@@ -1368,17 +1448,91 @@ class WeekPosterStore {
       );
       urls.add(bucket.getPublicUrl(path));
     }
-    final ok = await sb.rpc(
+    final ok = await Supabase.instance.client.rpc(
       'set_week_results_poster',
       params: {'p_news': n.id, 'p_urls': urls, 'p_data': n.autoData},
     );
     if (ok == true) {
       _saved[n.id] = urls;
+      return true;
+    }
+    // Bağlanmadı (sonuç değişti / başkası kaydetti): yüklenenler silinir.
+    await bucket.remove([
+      for (final u in urls) u.substring(u.indexOf('/media/') + 7),
+    ]);
+    return false;
+  }
+
+  /// Saklanan afiş sayfaları (en çok 5) ve boyutları.
+  static (Size, List<Widget>) _posterPages(_Data d) => (
+    d.listDesign == 'cross' ? WeekResultsPages._size : PosterFormat.post.size,
+    [
+      for (final p
+          in d.week
+              .withSponsors(d.sponsors)
+              .pages(WeekResultsPages._perPage)
+              .take(5))
+        d.weekPoster(p),
+    ],
+  );
+
+  /// Önizleme / elle yenileme için: hazırlanmış haberin saklanacak afiş
+  /// sayfaları; veri hazır değilse null.
+  @visibleForTesting
+  static (Size, List<Widget>)? posterPagesOf(NewsItem n) {
+    final d = WeekResultsPages._cache[n.id];
+    return d == null ? null : _posterPages(d);
+  }
+
+  /// Haber kartı görseli: turnuvanın afiş tasarımında, kartın oranında
+  /// (1080 × 528); kartta kırpılmadan tam sığar.
+  static Future<void> _saveCard(
+    OverlayState overlay,
+    MediaQueryData mq,
+    NewsItem n,
+    _Data d,
+    StorageFileApi bucket,
+    int stamp,
+  ) async {
+    if (!overlay.mounted) return;
+    const size = WeekResultsCardPoster.size;
+    final png = await _render(
+      overlay,
+      mq,
+      WeekResultsCardPoster(
+        data: d.week,
+        design: d.listDesign,
+        template: d.listTpl,
+        week: d.weekNo,
+      ),
+      size,
+    );
+    if (png == null) return;
+    final jpg = await FlutterImageCompress.compressWithList(
+      png,
+      minWidth: 1080,
+      minHeight: (1080 * size.height / size.width).round(),
+      quality: 90,
+      format: CompressFormat.jpeg,
+    );
+    final path = 'news/week_results/${n.id}_${stamp}_kart.jpg';
+    await bucket.uploadBinary(
+      path,
+      jpg,
+      fileOptions: const FileOptions(
+        contentType: 'image/jpeg',
+        cacheControl: '31536000',
+      ),
+    );
+    final url = bucket.getPublicUrl(path);
+    final ok = await Supabase.instance.client.rpc(
+      'set_week_results_card',
+      params: {'p_news': n.id, 'p_url': url, 'p_data': n.autoData},
+    );
+    if (ok == true) {
+      _savedCard[n.id] = url;
     } else {
-      // Bağlanmadı (sonuç değişti / başkası kaydetti): yüklenenler silinir.
-      await bucket.remove([
-        for (final u in urls) u.substring(u.indexOf('/media/') + 7),
-      ]);
+      await bucket.remove([path]);
     }
   }
 
@@ -1397,11 +1551,16 @@ class WeekPosterStore {
         child: IgnorePointer(
           child: MediaQuery(
             data: mq.copyWith(textScaler: TextScaler.noScaling),
-            child: RepaintBoundary(
-              key: key,
-              child: SizedBox.fromSize(
-                size: size,
-                child: PosterOptions(style: _style, child: poster),
+            // Material: yazılar varsayılan yazı biçimini alır (yoksa her
+            // yazının altında sarı çift çizgi çıkıyordu, 2026-12-24).
+            child: Material(
+              type: MaterialType.transparency,
+              child: RepaintBoundary(
+                key: key,
+                child: SizedBox.fromSize(
+                  size: size,
+                  child: PosterOptions(style: _style, child: poster),
+                ),
               ),
             ),
           ),
