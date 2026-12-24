@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
-import 'package:share_plus/share_plus.dart';
+import '../../core/widgets/wide_video_share.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../core/services/instagram_share.dart';
@@ -458,28 +458,14 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
     final origin = box == null
         ? null
         : box.localToGlobal(Offset.zero) & box.size;
-    setState(() => _sharing = 'wide');
     try {
-      ShareLog.about('goal_video', ref: g.id);
-      final r = await http
-          .get(Uri.parse(url))
-          .timeout(const Duration(seconds: 60));
-      if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
-      await ShareLog.sheet(
-        ShareParams(
-          files: [
-            XFile.fromData(
-              r.bodyBytes,
-              mimeType: 'video/mp4',
-              name: 'lig-masasi.mp4',
-            ),
-          ],
-          fileNameOverrides: const ['lig-masasi.mp4'],
-          sharePositionOrigin: origin,
-        ),
+      await shareWideVideo(
+        context,
+        url: url,
+        ref: g.id,
+        origin: origin,
+        onBusy: () => setState(() => _sharing = 'wide'),
       );
-    } catch (_) {
-      _snack('Video indirilemedi. Tekrar deneyin.');
     } finally {
       if (mounted) setState(() => _sharing = null);
     }
