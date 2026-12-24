@@ -22,6 +22,7 @@ import '../match/services/match_summary_service.dart';
 import '../match/widgets/match_summary_band.dart' show openMatchSummary;
 import '../admin_panel/admin_panel_screen.dart';
 import '../admin_panel/match_desk_screen.dart';
+import '../admin_panel/match_summary_review_screen.dart';
 import '../tournament/screens/admin_penalty_management_screen.dart';
 import '../../screens/admin_pending_actions_screen.dart';
 import '../tournament/screens/tournament_hub_screen.dart';
@@ -182,6 +183,10 @@ class NotificationRouter {
       // penceresi); özet yoksa / açılamazsa maç detayı.
       case 'ozet':
         if (ref != null) await _openSummary(context, ref);
+      // Maç özeti onay bekliyor (admin / turnuva sorumlusu): maçın
+      // turnuvasının özet onay ekranı.
+      case 'summary':
+        if (ref != null) await _openSummaryReview(context, ref);
       // Kişiye özel davet linki: golü varsa gol videosu, yoksa futbolcu kartı.
       case 'invite':
         if (ref != null) await _openInvite(context, ref);
@@ -352,6 +357,24 @@ class NotificationRouter {
       regionId: row?['region_id']?.toString(),
       initialTab: TournamentHubTab.news,
     );
+  }
+
+  static Future<void> _openSummaryReview(
+    BuildContext context,
+    String matchId,
+  ) async {
+    String? league;
+    try {
+      final row = await Supabase.instance.client
+          .from('matches')
+          .select('league_id')
+          .eq('id', matchId)
+          .maybeSingle();
+      league = row?['league_id']?.toString();
+    } catch (_) {}
+    league ??= ActiveTournament.currentLeagueId.value;
+    if (league == null || league.isEmpty || !context.mounted) return;
+    await MatchSummaryReviewScreen.open(context, league);
   }
 
   static Future<void> _openSummary(BuildContext context, String matchId) async {
