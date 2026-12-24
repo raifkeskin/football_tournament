@@ -77,6 +77,7 @@ class AppSettings {
   static const _kIdentityHomeCard = 'identity_home_card_enabled';
   static const _kFollowList = 'follow_list_enabled';
   static const _kTeamsMenu = 'teams_menu_enabled';
+  static const _kRosterInfoEdit = 'roster_info_edit_enabled';
   static const _kLoginV2 = 'login_v2_enabled';
   static const _kSubTeams = 'sub_teams_enabled';
   static const _kSearch = 'search_enabled';
@@ -381,6 +382,11 @@ class AppSettings {
   /// Menüde Takımlar (seçili turnuvanın takımları, yıldızla takip) herkese
   /// açık mı (kapalıyken yalnız admin).
   static final teamsMenuEnabled = ValueNotifier<bool>(false);
+
+  /// Kadro penceresinde "Bilgileri Düzenle": açıkken kadroyu doğrudan
+  /// düzenleyebilen kurucu başkan / turnuva (bölge) sorumlusu da görür;
+  /// kapalıyken yalnız admin.
+  static final rosterInfoEditEnabled = ValueNotifier<bool>(false);
 
   /// Yeni giriş ekranı (saha zemini, spor anahtarı, rol seçimi kayıtta).
   /// Girişten önce okunur (kişi bilinmez): açıkken herkes, kapalıyken eski
@@ -712,6 +718,8 @@ class AppSettings {
           loginV2Enabled.value = r['value'] == true;
         } else if (r['key'] == _kTeamsMenu) {
           teamsMenuEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kRosterInfoEdit) {
+          rosterInfoEditEnabled.value = r['value'] == true;
         } else if (r['key'] == _kSubTeams) {
           subTeamsEnabled.value = r['value'] == true;
         } else if (r['key'] == _kSearch) {

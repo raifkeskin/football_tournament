@@ -3060,9 +3060,12 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
         photoUrl: photo,
         number: number,
         palette: palette,
-        // Futbolcu bilgilerini yalnız admin düzenler (oyuncular kendi
-        // hesaplarıyla kayıt olur).
-        canEditInfo: AppSession.of(context).value.isAdmin,
+        // Futbolcu bilgilerini admin düzenler; roster_info_edit_enabled
+        // açıkken kadroyu doğrudan düzenleyen kurucu başkan / turnuva
+        // sorumlusu da (veritabanı owns_player ile zaten izin veriyor).
+        canEditInfo:
+            AppSession.of(context).value.isAdmin ||
+            (AppSettings.rosterInfoEditEnabled.value && _directRoster),
         removeNeedsApproval: _needsApproval,
       );
       if (!mounted) return;
