@@ -89,8 +89,10 @@ Future<XFile?> preparePickedLogo(
     return f;
   }
 
+  // Açık renkli logoda (beyaz şeritte kaybolur) yalnız Koyu Logo / Koyu
+  // Zemin sunulur; orijinal ve temizlenmiş hâli beyazda görünmez.
   final options = <Widget>[
-    if (png != null)
+    if (png != null && dark == null)
       _LogoOption(
         bytes: png,
         label: 'Arka Planı Temiz',
@@ -98,13 +100,14 @@ Future<XFile?> preparePickedLogo(
         onWhite: onWhite,
         onTap: (ctx) => Navigator.pop(ctx, memFile(png!)),
       ),
-    _LogoOption(
-      bytes: original,
-      label: 'Orijinal',
-      hint: 'Olduğu gibi',
-      onWhite: onWhite,
-      onTap: (ctx) => Navigator.pop(ctx, picked),
-    ),
+    if (dark == null)
+      _LogoOption(
+        bytes: original,
+        label: 'Orijinal',
+        hint: 'Olduğu gibi',
+        onWhite: onWhite,
+        onTap: (ctx) => Navigator.pop(ctx, picked),
+      ),
     if (dark != null) ...[
       _LogoOption(
         bytes: dark,
@@ -129,8 +132,8 @@ Future<XFile?> preparePickedLogo(
   ];
 
   final note = dark != null
-      ? 'Logonuz açık renkli; beyaz şeritte görünmeyebilir. '
-            'Koyu Logo ya da Koyu Zemin seçin.'
+      ? 'Logonuz açık renkli; beyaz şeritte ve gol videolarının sponsor '
+            'bandında görünmez. Koyu Logo ya da Koyu Zemin seçin.'
       : 'Temizlemede logonun içindeki beyaz alanlar da silinebilir. '
             'Bozuk görünüyorsa orijinali seçin.';
 
