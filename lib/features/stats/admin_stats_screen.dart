@@ -741,7 +741,7 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
 }
 
 /// Kaynak kullanımı: bu ayın trafiği (önbelleksiz / önbellekli), depolama ve
-/// Drive arşivi; kotaya göre çubuk (%70'te sarı, %90'da kırmızı), son 30 gün
+/// Drive arşivi; kotaya göre çubuk (%60'ta sarı, %80'de kırmızı), son 30 gün
 /// günlük trafik ve en çok yer kaplayan turnuvalar.
 class _UsageSection extends StatelessWidget {
   const _UsageSection({
@@ -911,7 +911,8 @@ class _UsageSection extends StatelessWidget {
                       'beri ölçülüyor. Uygulama verisinin (listeler, skorlar) '
                       'boyutu kayıtlarda yazmadığı için dahil değil; asıl yük '
                       'video ve fotoğraf. Her gece 04:00\'te kendiliğinden '
-                      'güncellenir; %70\'te Telegram uyarısı gelir.',
+                      'güncellenir; %60\'ta sarı, %80\'de kırmızı Telegram '
+                      'uyarısı gelir (kırmızıda video freni).',
             style: const TextStyle(color: _muted, fontSize: 12),
           ),
         ),
@@ -974,9 +975,9 @@ class _UsageSection extends StatelessWidget {
     final ratio = quotaGb == null || quotaGb <= 0
         ? null
         : (used / (quotaGb * 1e9)).clamp(0.0, 1.0).toDouble();
-    final color = ratio == null || ratio < 0.7
+    final color = ratio == null || ratio < 0.6
         ? _accent
-        : ratio < 0.9
+        : ratio < 0.8
         ? const Color(0xFFFBBF24)
         : const Color(0xFFF87171);
     return Container(
