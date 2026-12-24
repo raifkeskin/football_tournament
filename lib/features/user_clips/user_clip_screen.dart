@@ -357,11 +357,8 @@ class _UserClipScreenState extends State<UserClipScreen> {
           Expanded(
             child: TextField(
               controller: ctl,
-              keyboardType: const TextInputType.numberWithOptions(),
-              inputFormatters: [
-                FilteringTextInputFormatter.allow(RegExp(r'[0-9:.]')),
-                LengthLimitingTextInputFormatter(6),
-              ],
+              keyboardType: TextInputType.number,
+              inputFormatters: [_MinSecFormatter()],
               style: const TextStyle(
                 fontFamily: 'BarlowCondensed',
                 fontWeight: FontWeight.w800,
@@ -526,6 +523,24 @@ class _UserClipScreenState extends State<UserClipScreen> {
           ],
         ),
       ],
+    );
+  }
+}
+
+/// dk:sn girişi: yalnız rakam yazılır, iki rakamdan sonra ":" kendiliğinden
+/// gelir (2245 → 22:45). Silerken ":" kendiliğinden düşer.
+class _MinSecFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+    TextEditingValue oldValue,
+    TextEditingValue newValue,
+  ) {
+    var d = newValue.text.replaceAll(RegExp(r'\D'), '');
+    if (d.length > 4) d = d.substring(0, 4);
+    final text = d.length <= 2 ? d : '${d.substring(0, 2)}:${d.substring(2)}';
+    return TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
     );
   }
 }
