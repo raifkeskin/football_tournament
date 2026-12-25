@@ -72,6 +72,7 @@ import '../../../core/utils/team_colors.dart';
 import '../../videos/video_sections.dart' show TeamVideosTab;
 import '../widgets/team_page_tabs.dart';
 import '../widgets/squad_popups.dart';
+import '../services/team_captains.dart';
 import '../widgets/team_adoption.dart';
 import '../widgets/team_phones.dart';
 import '../../admin/services/approval_service.dart';
@@ -1276,6 +1277,10 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
   }
 
   Stream<List<PlayerModel>>? _playersStream;
+
+  /// Seçili sezonun kaptanları (oyuncu → 1 Kaptan / 2 2. Kaptan).
+  Map<String, int> _captains = const {};
+  String? _captainsSeason;
   String? _playersStreamTournamentId;
 
   void _setPlayersStreamForTournament(String tournamentId) {
@@ -1291,6 +1296,48 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
       tournamentId: tid,
       caller: 'TeamSquadScreen',
     );
+    _loadCaptains(tid);
+  }
+
+  Future<void> _loadCaptains(String seasonId) async {
+    if (_captainsSeason != seasonId) {
+      _captainsSeason = seasonId;
+      _captains = TeamCaptains.cached(seasonId, widget.teamId);
+    }
+    final caps = await TeamCaptains.load(seasonId, widget.teamId);
+    if (!mounted || _captainsSeason != seasonId) return;
+    setState(() => _captains = caps);
+  }
+
+  /// Kaptan / 2. Kaptan yapar ([rank] 1-2) ya da kaptanlığı kaldırır
+  /// ([rank] 0).
+  Future<void> _setCaptain(PlayerModel p, String seasonId, int rank) async {
+    final current = _captains[p.id];
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await TeamCaptains.set(
+        seasonId: seasonId,
+        teamId: widget.teamId,
+        playerId: rank == 0 ? null : p.id,
+        rank: rank == 0 ? (current ?? 1) : rank,
+      );
+      await _loadCaptains(seasonId);
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              rank == 0
+                  ? '${p.name} artık ${TeamCaptains.label(current ?? 1).toLowerCase()} değil.'
+                  : '${p.name} ${TeamCaptains.label(rank).toLowerCase()} oldu.',
+            ),
+          ),
+        );
+    } catch (e) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(friendlyErrorText(e))));
+    }
   }
 
   void _refreshPlayersStreamForTournament(String tournamentId) {
@@ -1773,6 +1820,7 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
             : parts.first,
         lastName: parts.length > 1 ? parts.last : '',
         number: (p.number ?? '').trim(),
+        isCaptain: _captains[p.id] == 1,
       );
     }
 
@@ -3031,7 +3079,9 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
     final number = (p.number ?? '').trim();
     final age = _ageFromBirthDate(p.birthDate);
     final position = (p.mainPosition ?? p.position ?? '').trim();
+    final captain = _captains[p.id];
     final sub = [
+      if (captain != null) TeamCaptains.label(captain),
       if (position.isNotEmpty) position,
       if (age != null) '$age yaş',
     ].join(' · ');
@@ -3067,6 +3117,8 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
             AppSession.of(context).value.isAdmin ||
             (AppSettings.rosterInfoEditEnabled.value && _directRoster),
         removeNeedsApproval: _needsApproval,
+        captain: captain,
+        canCaptain: canAdd,
       );
       if (!mounted) return;
       switch (action) {
@@ -3074,6 +3126,12 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
           await editJersey();
         case 'card':
           await _openPlayerCard(p);
+        case 'cap1':
+          await _setCaptain(p, tournamentId, 1);
+        case 'cap2':
+          await _setCaptain(p, tournamentId, 2);
+        case 'cap0':
+          await _setCaptain(p, tournamentId, 0);
         case 'edit':
           await _openPlayerForm(editing: p);
         case 'remove':
@@ -3116,6 +3174,11 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                         ),
                       ),
                       VerifiedBadgeFor(playerId: p.id, size: 15, leading: 4),
+                      if (captain != null)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 5),
+                          child: RosterCaptainBadge(rank: captain),
+                        ),
                       _ageTag(p) ?? const SizedBox.shrink(),
                     ],
                   ),
