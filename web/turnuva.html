@@ -254,6 +254,11 @@ a:hover .sn{color:var(--tx)}
 .mtabs{position:sticky;top:0;z-index:3;display:flex;gap:6px;padding:6px;border-radius:16px;background:var(--panel);border:1px solid var(--bd);backdrop-filter:blur(10px);overflow-x:auto}
 .mtabs a{flex:1 0 auto;text-align:center;padding:12px 16px;border-radius:12px;font:700 15px Barlow,sans-serif;letter-spacing:1px;text-transform:uppercase;color:var(--mu2);white-space:nowrap}
 .mtabs a.on{background:var(--ac);color:var(--on)}
+.sec[hidden]{display:none!important}
+.pl .pa{width:38px;height:38px;flex:none;border-radius:50%;overflow:hidden;background:var(--chip);border:2px solid var(--tc,var(--bd))}
+.pl .pa img{width:100%;height:100%;object-fit:cover;object-position:50% 8%;display:block}
+.pl .pa img.c{object-position:50% 0;transform:scale(1.2);transform-origin:50% 0}
+.pl .pa.i{display:flex;align-items:center;justify-content:center;font:700 12px Barlow,sans-serif;color:var(--mu2)}
 .ev{display:grid;grid-template-columns:minmax(0,1fr) 76px minmax(0,1fr);align-items:center;gap:14px;padding:10px 0;border-top:1px solid var(--row)}
 .ev .h{text-align:right}.ev b{display:block;font-size:16px;color:var(--tx)}.ev small{font-size:13px;color:var(--mu)}
 .ev .c{display:flex;align-items:center;justify-content:center;gap:6px;font:800 20px/1 'Barlow Condensed',sans-serif;color:var(--tx)}
@@ -1108,6 +1113,22 @@ a:hover .sn{color:var(--tx)}
       '</main>' + footer();
   }
 
+  // ---- Sekmeler (maç / takım sayfası) ----
+  // Mobildeki gibi: yalnız seçili bölüm görünür, sekmeye basınca sayfa
+  // kaymaz. Adresteki #kadro gibi bağlantı o sekmeyle açar.
+  var TAB = location.hash.replace(/^#/, '');
+  function tabbed(secs, label, noHead) {
+    if (!secs.length) return '';
+    var many = secs.length > 1;
+    var on = secs.some(function (x) { return x.id === TAB; }) ? TAB : secs[0].id;
+    var nav = many ? '<div class="mtabs" role="tablist" aria-label="' + label + '">' + secs.map(function (x) {
+      return '<a href="#' + x.id + '" role="tab" data-tab="' + x.id + '"' + (x.id === on ? ' class="on" aria-selected="true"' : '') + '>' + x.title + '</a>';
+    }).join('') + '</div>' : '';
+    return nav + secs.map(function (x) {
+      return '<section id="' + x.id + '" class="sec"' + (many && x.id !== on ? ' hidden' : '') + '>' + (many || noHead ? '' : '<h2 class="h2">' + x.title + '</h2>') + x.html + '</section>';
+    }).join('');
+  }
+
   // ---- Takım sayfası ----
   function pav(p) {
     if (p.cut) return '<div class="av"><div class="in"><img class="c" src="' + esc(p.cut) + '" alt="" loading="lazy"></div></div>';
@@ -1138,8 +1159,8 @@ a:hover .sn{color:var(--tx)}
       return '<div><b>' + s[0] + '</b><div class="lbl">' + s[1] + '</div></div>';
     }).join('') + '</div>';
 
-    var tabs = [], secs = [];
-    var add = function (sid, title, html) { tabs.push([sid, title]); secs.push('<section id="' + sid + '" class="sec" style="scroll-margin-top:80px"><h2 class="h2">' + title + '</h2>' + html + '</section>'); };
+    var secs = [];
+    var add = function (sid, title, html) { secs.push({id: sid, title: title, html: html}); };
     var P = (TD && TD.players) || [];
     var cur = P.filter(function (p) { return p.cur; });
     if (cur.length) {
@@ -1202,8 +1223,7 @@ a:hover .sn{color:var(--tx)}
         return '<a href="' + esc(x.url) + '" target="_blank" rel="noopener"><img src="' + esc(x.url) + '" alt="" loading="lazy"></a>';
       }).join('') + '</div>' : ''));
 
-    var nav = tabs.length > 1 ? '<div class="mtabs" role="navigation" aria-label="Takım bölümleri">' + tabs.map(function (x, i) { return '<a href="#' + x[0] + '"' + (i ? '' : ' class="on"') + '>' + x[1] + '</a>'; }).join('') + '</div>' : '';
-    return wrapP(hero + strip + nav + secs.join(''));
+    return wrapP(hero + strip + tabbed(secs, 'Takım bölümleri'));
   }
 
   // ---- Puan Durumu ----
@@ -1487,8 +1507,8 @@ a:hover .sn{color:var(--tx)}
         sc.map(function (n) { return '<div class="kv"><b style="text-align:left;font-weight:600">' + esc(n) + '</b><b>' + scorers[n] + '</b></div>'; }).join('') + '</section>' : '') +
       '<section class="card" style="padding:22px;display:flex;flex-direction:column;gap:14px;border-color:var(--line)"><b class="h2" style="font-size:24px">Maçı uygulamada takip et</b>' +
         '<span style="font-size:15px;color:var(--mu)">Canlı skor, bildirimler ve oyuncu profilleri Lig Masası uygulamasında.</span><a class="btn" style="align-self:flex-start" href="' + INDIR + '">Uygulamayı İndir</a></section></aside>';
-    var secs = [], tabs = [];
-    var add = function (id, title, html) { tabs.push([id, title]); secs.push('<section id="' + id + '" class="sec" style="scroll-margin-top:80px">' + (secs.length ? '<h2 class="h2">' + title + '</h2>' : '') + html + '</section>'); };
+    var secs = [];
+    var add = function (id, title, html) { secs.push({id: id, title: title, html: html}); };
     add('akis', 'Maçın Akışı', '<div style="display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start"><div class="card" style="flex:999 1 560px;min-width:0;padding:14px 26px 18px">' +
       (flow || '<div class="msg" style="padding:30px">' + (m.done || isLive(m) ? 'Maç olayı girilmemiş.' : 'Maç henüz oynanmadı.') + '</div>') + '</div>' + info + '</div>');
     // Kadrolar
@@ -1503,8 +1523,14 @@ a:hover .sn{color:var(--tx)}
     var sq = [m.h, m.a].map(function (tid) {
       var xi = R.filter(function (r) { return r.team === tid && r.xi; }), bench = R.filter(function (r) { return r.team === tid && !r.xi; });
       if (!xi.length && !bench.length) return '';
+      var tc = (T[tid] || {}).color, bc = /^#[0-9a-f]{6}$/i.test(tc || '') ? ' style="--tc:' + tc + '"' : '';
+      var pa = function (r) {
+        if (r.cut) return '<span class="pa"' + bc + '><img class="c" src="' + esc(r.cut) + '" alt="" loading="lazy"></span>';
+        if (r.photo) return '<span class="pa"' + bc + '><img src="' + esc(r.photo) + '" alt="" loading="lazy"></span>';
+        return '<span class="pa i"' + bc + '>' + esc(initials(r.name)) + '</span>';
+      };
       var row = function (r, b) {
-        return '<div class="pl' + (b ? ' b' : '') + '"><span class="no">' + esc(r.no || '') + '</span><span class="nm">' + esc(r.name) + (r.cap ? ' <small style="color:var(--act);font-weight:800">(K)</small>' : '') + '</span>' +
+        return '<div class="pl' + (b ? ' b' : '') + '"><span class="no">' + esc(r.no || '') + '</span>' + pa(r) + '<span class="nm">' + esc(r.name) + (r.cap ? ' <small style="color:var(--act);font-weight:800">(K)</small>' : '') + '</span>' +
           '<span class="ic">' + (ic[r.id] || []).map(function (u) { return '<img src="' + u + '" alt="">'; }).join('') + '</span></div>';
       };
       return '<div class="card"><div class="hd">' + crest(tid) + '<b>' + esc(tname(tid)) + '</b></div>' +
@@ -1538,10 +1564,9 @@ a:hover .sn{color:var(--tx)}
       return '<a href="' + esc(u) + '" target="_blank" rel="noopener"><img src="' + esc(u) + '" alt="" loading="lazy"></a>';
     }).join('') + '</div>';
     if (media) add('medya', 'Medya', media);
-    var nav = tabs.length > 1 ? '<div class="mtabs" role="navigation" aria-label="Maç bölümleri">' + tabs.map(function (t, i) { return '<a href="#' + t[0] + '"' + (i ? '' : ' class="on"') + '>' + t[1] + '</a>'; }).join('') + '</div>' : '';
     return '<section class="hero slim">' + header(true) + '</section>' +
       '<main class="wrap inner"><div style="font-size:15px;color:var(--mu)"><a href="' + esc(href('fikstur')) + '" style="color:var(--act);font-weight:600">‹ Fikstür</a>' + (label ? ' · ' + esc(label) : '') + '</div>' +
-      heroH + nav + secs.join('') + (M ? '' : '<div class="card msg">Yükleniyor…</div>') + '</main>' + footer();
+      heroH + tabbed(secs, 'Maç bölümleri', true) + (M ? '' : '<div class="card msg">Yükleniyor…</div>') + '</main>' + footer();
   }
 
   // ---- Arama motoru ----
@@ -1643,7 +1668,17 @@ a:hover .sn{color:var(--tx)}
     if (ig) { openIg(ig.getAttribute('data-ig')); return; }
     if (e.target.closest('#morenews')) { loadNews(true); return; }
     var mt = e.target.closest('.mtabs a');
-    if (mt) { [].forEach.call(document.querySelectorAll('.mtabs a'), function (a) { a.classList.toggle('on', a === mt); }); }
+    if (mt) {
+      e.preventDefault();
+      TAB = mt.getAttribute('data-tab');
+      [].forEach.call(document.querySelectorAll('.mtabs a'), function (a) { var o = a === mt; a.classList.toggle('on', o); if (o) a.setAttribute('aria-selected', 'true'); else a.removeAttribute('aria-selected'); });
+      [].forEach.call(document.querySelectorAll('section.sec[id]'), function (x) { if (mt.parentNode.parentNode.contains(x)) x.hidden = x.id !== TAB; });
+      if (history.replaceState) history.replaceState(null, '', '#' + TAB);
+      // Sekme satırı yukarı yapışmışsa yeni sekme başından görünür.
+      var nt = mt.parentNode.getBoundingClientRect().top;
+      if (nt <= 1) window.scrollTo(0, window.scrollY + nt);
+      return;
+    }
     var sy = e.target.closest('[data-year],[data-region]');
     if (sy) {
       var dest = page === 'mac' || page === 'takim' ? '' : page;
