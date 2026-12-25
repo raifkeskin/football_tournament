@@ -44,7 +44,7 @@ MatchFlowStep? nextMatchFlowStep(MatchModel m) => switch (m.status) {
   // penaltılar. Atışlar sürerken düğme yerine atış paneli görünür.
   MatchStatus.live
       when m.isKnockout &&
-          m.homeScore == m.awayScore &&
+          m.knockoutLevel &&
           m.shootout == null &&
           m.tiebreak == 'et_pens' &&
           m.extraTimeAt == null =>
@@ -54,8 +54,7 @@ MatchFlowStep? nextMatchFlowStep(MatchModel m) => switch (m.status) {
       icon: Icons.more_time_rounded,
       color: const Color(0xFFF59E0B),
     ),
-  MatchStatus.live
-      when m.isKnockout && m.homeScore == m.awayScore && m.shootout == null =>
+  MatchStatus.live when m.isKnockout && m.knockoutLevel && m.shootout == null =>
     (
       action: 'start_shootout',
       label: 'Penaltılara Geç',
@@ -64,7 +63,7 @@ MatchFlowStep? nextMatchFlowStep(MatchModel m) => switch (m.status) {
     ),
   MatchStatus.live
       when m.shootout != null &&
-          m.homeScore == m.awayScore &&
+          m.knockoutLevel &&
           !shootoutDecided(m.shootout!) =>
     null,
   MatchStatus.live => (

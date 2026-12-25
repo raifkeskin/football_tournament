@@ -15,6 +15,7 @@ import '../../match/widgets/penalty_badge.dart';
 import '../../team/models/team.dart';
 import '../../team/utils/standings.dart';
 import '../models/league_format.dart';
+import '../widgets/server_bracket_view.dart';
 import '../../../core/utils/string_utils.dart';
 
 import 'package:football_tournament/core/utils/db_error_text.dart';
@@ -144,6 +145,8 @@ class PlayoffView extends StatefulWidget {
     required this.format,
     required this.canManage,
     this.onBracketsChanged,
+    this.serverBrackets = const [],
+    this.serverAdmin,
   });
 
   final String leagueId;
@@ -157,6 +160,16 @@ class PlayoffView extends StatefulWidget {
 
   /// Eşleşmeler oluşturulunca / geri alınınca (sekmenin görünürlüğü için).
   final VoidCallback? onBracketsChanged;
+
+  /// Sunucu güdümlü Play-Off ağaçları (`playoff_brackets`).
+  final List<PlayoffBracketRef> serverBrackets;
+
+  /// Yetkili (web) ağaç araçları: seçili ağacın üstüne eklenir.
+  final Widget Function(
+    PlayoffBracketRef? bracket,
+    List<Map<String, dynamic>> matches,
+  )?
+  serverAdmin;
 
   @override
   State<PlayoffView> createState() => _PlayoffViewState();
@@ -182,6 +195,22 @@ class _PlayoffViewState extends State<PlayoffView> {
 
   List<CupBracket>? _brackets;
   int _cup = 0;
+
+  /// Seçili sunucu ağacı (null: lig formatındaki kupa).
+  String? _server;
+
+  List<PlayoffBracketRef> get _serverList => [
+    for (final b in widget.serverBrackets)
+      if (b.groupId == null || b.groupId == widget.groupId) b,
+  ];
+
+  PlayoffBracketRef? _selectedServer() {
+    final list = _serverList;
+    if (list.isEmpty) return null;
+    if (_server == '') return null; // kupa seçildi
+    return list.where((b) => b.id == _server).firstOrNull ?? list.first;
+  }
+
   bool _busy = false;
 
   @override
@@ -198,7 +227,7 @@ class _PlayoffViewState extends State<PlayoffView> {
   @override
   Widget build(BuildContext context) {
     final cups = widget.format.cups;
-    if (cups.isEmpty) {
+    if (cups.isEmpty && _serverList.isEmpty && widget.serverAdmin == null) {
       return const Center(
         child: Text(
           'Bu sezonda play-off kupası yok.',
@@ -231,6 +260,8 @@ class _PlayoffViewState extends State<PlayoffView> {
             )) {
               WidgetsBinding.instance.addPostFrameCallback((_) => _reload());
             }
+            final sel = _selectedServer();
+            if (sel != null || cups.isEmpty) return _serverContent(sel, all);
             return _content(all, tSnap.data!);
           },
         );
@@ -259,7 +290,9 @@ class _PlayoffViewState extends State<PlayoffView> {
         .firstOrNull;
     final errors = widget.format.errorsOf(cupIndex, rows.length);
 
-    final children = <Widget>[if (cups.length > 1) _cupChips(cups)];
+    final children = <Widget>[
+      if (cups.length + _serverList.length > 1) _cupChips(cups),
+    ];
     if (errors.isNotEmpty && bracket == null) {
       children.add(_note('Kupa ayarı bu grupla uyuşmuyor: ${errors.first}'));
     } else if (bracket == null &&
@@ -418,8 +451,12 @@ class _PlayoffViewState extends State<PlayoffView> {
       padding: const EdgeInsets.only(bottom: 10),
       child: Row(
         children: [
+          for (final b in _serverList) ...[
+            if (b != _serverList.first) const SizedBox(width: 6),
+            Expanded(child: _serverChip(b)),
+          ],
           for (var i = 0; i < cups.length; i++) ...[
-            if (i > 0) const SizedBox(width: 6),
+            if (i > 0 || _serverList.isNotEmpty) const SizedBox(width: 6),
             Expanded(child: _cupChip(cups[i], i)),
           ],
         ],
@@ -427,11 +464,65 @@ class _PlayoffViewState extends State<PlayoffView> {
     );
   }
 
+  Widget _serverChip(PlayoffBracketRef b) {
+    final on = _selectedServer()?.id == b.id;
+    final color = _green;
+    return GestureDetector(
+      onTap: () => setState(() => _server = b.id),
+      child: Container(
+        height: 36,
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        decoration: BoxDecoration(
+          color: on ? color : Colors.transparent,
+          borderRadius: AppStyle.r(10),
+          border: Border.all(color: on ? color : _line, width: 1.5),
+        ),
+        child: Text(
+          b.isDraft ? '${b.name} (Taslak)' : b.name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: on ? const Color(0xFF04120C) : _muted,
+            fontWeight: FontWeight.w800,
+            fontSize: 12.5,
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Sunucu güdümlü ağaç (çizim sunucudan; yetkili araçları web'de).
+  Widget _serverContent(
+    PlayoffBracketRef? sel,
+    List<Map<String, dynamic>> matches,
+  ) {
+    final cups = widget.format.cups;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 90),
+      children: [
+        if (cups.length + _serverList.length > 1) _cupChips(cups),
+        if (widget.serverAdmin != null) widget.serverAdmin!(sel, matches),
+        if (sel != null)
+          ServerBracketView(
+            key: ValueKey('srv|${sel.id}'),
+            bracketId: sel.id,
+            seasonId: widget.seasonId,
+            seasonMatches: matches,
+            refreshKey: sel.version,
+          ),
+      ],
+    );
+  }
+
   Widget _cupChip(FormatCup c, int i) {
-    final on = i == _cup;
+    final on = _selectedServer() == null && i == _cup;
     final color = LeagueFormat.colors[i % LeagueFormat.colors.length];
     return GestureDetector(
-      onTap: () => setState(() => _cup = i),
+      onTap: () => setState(() {
+        _cup = i;
+        _server = '';
+      }),
       child: Container(
         height: 36,
         alignment: Alignment.center,

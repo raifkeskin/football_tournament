@@ -1,5 +1,6 @@
 import '../../basketball/posters/basket_match_posters.dart';
 import '../../basketball/screens/basket_standings_view.dart';
+import 'dart:async';
 import 'dart:math' as math;
 
 import '../../auth/signup_gate.dart';
@@ -27,6 +28,7 @@ import '../../team/screens/groups_screen.dart';
 import '../models/league.dart';
 import '../models/league_format.dart';
 import 'playoff_view.dart';
+import '../widgets/server_bracket_view.dart';
 import '../models/season.dart';
 import '../../team/transfers/transfers_screen.dart';
 import '../../../core/services/app_style.dart';
@@ -92,15 +94,17 @@ class TournamentHubScreen extends StatefulWidget {
     return Navigator.of(context).push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 'TournamentHubScreen'),
-        builder: (_) => StyleScope(child: TournamentHubScreen(
-          leagueId: leagueId,
-          seasonId: seasonId,
-          groupId: groupId,
-          regionId: regionId,
-          initialTab: initialTab,
-          initialWeek: initialWeek,
-          initialStats: initialStats,
-        )),
+        builder: (_) => StyleScope(
+          child: TournamentHubScreen(
+            leagueId: leagueId,
+            seasonId: seasonId,
+            groupId: groupId,
+            regionId: regionId,
+            initialTab: initialTab,
+            initialWeek: initialWeek,
+            initialStats: initialStats,
+          ),
+        ),
       ),
     );
   }
@@ -133,7 +137,32 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
   bool _hasBrackets = false;
   String? _playoffSeason;
 
+  /// Sunucu güdümlü Play-Off ağaçları (canlı; taslak yalnız yetkiliye).
+  List<PlayoffBracketRef> _server = const [];
+  StreamSubscription<List<Map<String, dynamic>>>? _serverSub;
+
   Future<void> _loadPlayoff(String seasonId) async {
+    if (_playoffSeason != seasonId || _serverSub == null) {
+      _serverSub?.cancel();
+      _server = const [];
+      _serverSub =
+          watchTableRows(
+            Supabase.instance.client,
+            table: 'playoff_brackets',
+            column: 'season_id',
+            value: seasonId,
+            orderBy: 'created_at',
+            columns: playoffBracketColumns,
+          ).listen((rows) {
+            if (!mounted || _playoffSeason != seasonId) return;
+            setState(
+              () => _server = [
+                for (final r in rows) PlayoffBracketRef.fromMap(r),
+              ],
+            );
+            _syncTabs();
+          }, onError: (Object _) {});
+    }
     _playoffSeason = seasonId;
     try {
       final row = await Supabase.instance.client
@@ -152,11 +181,12 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
   void _syncTabs() {
     final f = _format;
     final show =
-        f != null &&
-        f.cups.isNotEmpty &&
-        (f.showIfNow ||
-            _hasBrackets ||
-            AppSession.of(context).value.canManageLeague(widget.leagueId));
+        _server.isNotEmpty ||
+        (f != null &&
+            f.cups.isNotEmpty &&
+            (f.showIfNow ||
+                _hasBrackets ||
+                AppSession.of(context).value.canManageLeague(widget.leagueId)));
     final next = [
       for (final t in TournamentHubTab.values)
         if (t != TournamentHubTab.playoff || show) t,
@@ -234,6 +264,7 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
   @override
   void dispose() {
     SeasonCategory.chosen.removeListener(_onCategory);
+    _serverSub?.cancel();
     LeagueSwitchScope.setPageBand(_route, null);
     _tabs.dispose();
     _fixtureShare.dispose();
@@ -547,6 +578,7 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
               context,
             ).value.canManageLeague(widget.leagueId),
             onBracketsChanged: () => _loadPlayoff(season.id),
+            serverBrackets: _server,
           ),
         );
       case TournamentHubTab.fixture:

@@ -107,9 +107,9 @@ begin
     return null;
   end if;
   begin
-    perform realtime.send(
-      jsonb_build_object('id', r.id, 'version', r.version, 'op', tg_op),
-      'playoff', 'season:' || r.season_id, true
+    perform realtime.broadcast_changes(
+      'season:' || r.season_id, tg_table_name, tg_op, tg_table_name,
+      tg_table_schema, new, old
     );
   exception when others then
     raise warning 'broadcast playoff: %', sqlerrm;
