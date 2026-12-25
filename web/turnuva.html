@@ -365,6 +365,7 @@ a:hover .sn{color:var(--tx)}
 .gal2 .cap{color:#F1F5F9;font:600 16px Barlow,sans-serif;text-align:center}
 .gal2 .cap small{display:block;color:#94A3B8;font-size:13px;margin-top:2px}
 @media (max-width:640px){.modal .nv{width:44px;height:44px;margin-top:-22px;font-size:22px}.modal .nv.l{left:6px}.modal .nv.r{right:6px}}
+.modal .ytout{position:absolute;left:50%;bottom:24px;transform:translateX(-50%);padding:10px 20px;border-radius:999px;background:#FF0033;color:#fff;font:700 15px Barlow,sans-serif;text-decoration:none}
 .modal .yt{width:min(92vw,1100px);aspect-ratio:16/9;border:0;border-radius:14px;background:#000}
 /* Haberler */
 .news .dt{font-size:13px;color:var(--mu)}
@@ -1849,7 +1850,7 @@ a:hover .sn{color:var(--tx)}
     if (!/^[\w-]{11}$/.test(id || '')) return;
     var d = document.createElement('div');
     d.className = 'modal';
-    d.innerHTML = '<iframe class="yt" src="https://www.youtube-nocookie.com/embed/' + id + '?autoplay=1&rel=0&playsinline=1" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen title="Maç özeti"></iframe><button aria-label="Kapat">×</button>';
+    d.innerHTML = '<iframe class="yt" src="https://www.youtube.com/embed/' + id + '?autoplay=1&rel=0&playsinline=1" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" title="Maç özeti"></iframe><a class="ytout" href="https://www.youtube.com/watch?v=' + id + '" target="_blank" rel="noopener">YouTube\'da izle</a><button aria-label="Kapat">×</button>';
     var close = function () { d.remove(); document.removeEventListener('keydown', key); };
     var key = function (e) { if (e.key === 'Escape') close(); };
     d.addEventListener('click', function (e) { if (e.target === d || e.target.tagName === 'BUTTON') close(); });
