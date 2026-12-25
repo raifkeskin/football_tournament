@@ -62,6 +62,7 @@ def _delete_storage(url):
         headers={'apikey': g.anon_key(), 'Authorization': f'Bearer {g.admin_token()}',
                  'Content-Type': 'application/json'})
     urllib.request.urlopen(req).read()
+    g.r2.delete([key], log=g.log)
 
 
 # --- tam yayın silinmeden önce (fast_scan.finish) --------------------------------

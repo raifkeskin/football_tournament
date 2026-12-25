@@ -345,8 +345,48 @@ def _serit_wide(c, logos, cut, T, base_out, full_out):
 CARD_W, CARD_HH, CARD_BH = 1000, 96, 330
 
 
+def _no_person(c):
+    """Kişisi bulunamayan önemli an (2026-12-24, kullanıcı B tasarımını seçti):
+    ad alanı boş kalmasın; bantta yalnız dakika + tür (ÖNEMLİ AN)."""
+    return B.no_person(c)
+
+
+def _tabela_card_short(c, logos, T):
+    """Kişisiz önemli an: kısa kart (1000 x 296): başlıkta turnuva, altta
+    dakika bloğu + tür rengi kutuda ikon + ÖNEMLİ AN."""
+    cw, hh, bh = CARD_W, CARD_HH, 200
+    lay = Image.new('RGBA', (cw, hh + bh), (0, 0, 0, 0))
+    d = ImageDraw.Draw(lay)
+    label, kc, _ = _kind(c, T)
+    d.rounded_rectangle((0, 0, cw, hh + bh), 30, fill=(11, 18, 32, 235))
+    d.rounded_rectangle((0, 0, cw, hh), 30, fill=T.P, corners=(True, True, False, False))
+    d.rectangle((0, hh - 6, cw, hh), fill=T.S)
+    B.paste_logo(lay, logos.get('league'), 60, hh / 2 - 3, 66)
+    lt = tr(c.get('league'))
+    lf = B.fit_font(d, lt, XB, 40, cw - 160, 24)
+    d.text((108, hh / 2 - 3 - sum(lf.getmetrics()) / 2 + 2), _ellipsize(d, lt, lf, cw - 140),
+           font=lf, fill=T.on_P)
+    by, y1 = hh, hh + bh
+    d.rectangle((0, by, 220, y1 - 30), fill=T.S)
+    d.rounded_rectangle((0, y1 - 60, 220, y1), 30, fill=T.S, corners=(False, False, False, True))
+    mt = B.minute_text(c) or '–'
+    mf = B.fit_font(d, mt, XB, 110, 196, 60)
+    d.text((110 - d.textlength(mt, font=mf) / 2, by + 22), mt, font=mf, fill=T.on_S)
+    df = XB(28)
+    d.text((110 - d.textlength('DAKİKA', font=df) / 2, by + 150), 'DAKİKA', font=df, fill=T.on_S)
+    bx0, by0 = 262, int(by + bh / 2 - 60)
+    d.rounded_rectangle((bx0, by0, bx0 + 120, by0 + 120), 28, fill=kc)
+    ic = _icon(c, 80, kc, flat=True)
+    lay.alpha_composite(ic, (int(bx0 + 60 - ic.width / 2), int(by0 + 60 - ic.height / 2)))
+    kf = B.fit_font(d, label, XBI, 100, cw - (bx0 + 150) - 40, 56)
+    d.text((bx0 + 150, by + bh / 2 - 66 * kf.size / 100), label, font=kf, fill=WHITE)
+    return lay
+
+
 def _tabela_card(c, logos, cut_room, T):
     """Dikey kart (1000 x 426) ayrı katman; cut_room: sağda dekupe payı."""
+    if _no_person(c):
+        return _tabela_card_short(c, logos, T)
     cw, hh, bh = CARD_W, CARD_HH, CARD_BH
     lay = Image.new('RGBA', (cw, hh + bh), (0, 0, 0, 0))
     d = ImageDraw.Draw(lay)
@@ -399,7 +439,8 @@ def _tabela_story(c, logos, cut, zoom, T, out):
     card = _tabela_card(c, logos, cut_room, T)
     top = vbot + 60
     avail = _story_bottom(c) - top
-    k = min(1.0, avail / card.height)
+    # Ölçek tam kartın yüksekliğine göre: kısa kart da aynı genişlikte.
+    k = min(1.0, avail / (CARD_HH + CARD_BH))
     if k < 1:
         card = card.resize((round(card.width * k), round(card.height * k)), Image.LANCZOS)
     x0 = (W - card.width) // 2
@@ -417,8 +458,49 @@ def _tabela_story(c, logos, cut, zoom, T, out):
     im.save(out)
 
 
+def _tabela_wide_short(c, logos, T, full_out):
+    """Kişisiz önemli an (yatay): başlıkta turnuva, altta dakika + ÖNEMLİ AN."""
+    im = Image.new('RGBA', (WW, WH), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    label, kc, _ = _kind(c, T)
+    hh, bh = 74, 160
+    x0, y1 = 60, 1044
+    y0 = y1 - hh - bh
+    lt = tr(c.get('league'))
+    lf = XB(38)
+    kf = XBI(84)
+    need = max(230 + 110 + 26 + d.textlength(label, font=kf) + 50,
+               86 + d.textlength(lt, font=lf) + 40)
+    x1 = int(min(1520, max(x0 + 760, x0 + need)))
+    sh = Image.new('RGBA', (WW, WH), (0, 0, 0, 0))
+    ImageDraw.Draw(sh).rounded_rectangle((x0, y0 + 8, x1, y1 + 8), 22, fill=(0, 0, 0, 150))
+    im.alpha_composite(sh.filter(ImageFilter.GaussianBlur(12)))
+    d.rounded_rectangle((x0, y0, x1, y1), 22, fill=(11, 18, 32, 228))
+    d.rounded_rectangle((x0, y0, x1, y0 + hh), 22, fill=T.P, corners=(True, True, False, False))
+    d.rectangle((x0, y0 + hh - 5, x1, y0 + hh), fill=T.S)
+    B.paste_logo(im, logos.get('league'), x0 + 46, y0 + hh / 2 - 2, 52)
+    d.text((x0 + 86, y0 + 14), _ellipsize(d, lt, lf, x1 - x0 - 86 - 20), font=lf, fill=T.on_P)
+    by = y0 + hh
+    d.rectangle((x0, by, x0 + 200, y1 - 22), fill=T.S)
+    d.rounded_rectangle((x0, y1 - 44, x0 + 200, y1), 22, fill=T.S, corners=(False, False, False, True))
+    mt = B.minute_text(c) or '–'
+    mf = B.fit_font(d, mt, XB, 96, 180, 56)
+    d.text((x0 + 100 - d.textlength(mt, font=mf) / 2, by + 16), mt, font=mf, fill=T.on_S)
+    df = XB(24)
+    d.text((x0 + 100 - d.textlength('DAKİKA', font=df) / 2, by + 122), 'DAKİKA', font=df, fill=T.on_S)
+    bx0, bs = x0 + 230, 110
+    by0 = int(by + bh / 2 - bs / 2)
+    d.rounded_rectangle((bx0, by0, bx0 + bs, by0 + bs), 24, fill=kc)
+    ic = _icon(c, 72, kc, flat=True)
+    im.alpha_composite(ic, (int(bx0 + bs / 2 - ic.width / 2), int(by0 + bs / 2 - ic.height / 2)))
+    d.text((bx0 + bs + 26, by + bh / 2 - 56), label, font=kf, fill=WHITE)
+    im.save(full_out)
+
+
 def _tabela_wide(c, logos, cut, T, base_out, full_out):
     _wide_base(c, logos, T, base_out)
+    if _no_person(c):
+        return _tabela_wide_short(c, logos, T, full_out)
     im = Image.new('RGBA', (WW, WH), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     label, kc, _ = _kind(c, T)
