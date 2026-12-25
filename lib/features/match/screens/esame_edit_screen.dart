@@ -4,6 +4,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import '../../team/services/team_captains.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -79,6 +80,27 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
   final List<String> _starters = [];
   final List<String> _subs = [];
   String? _captainId;
+
+  /// Sezon kadrosundaki Kaptan / 2. Kaptan: maçın kaptanı elle seçilmediyse
+  /// kaptan İlk 11'deyse o, değilse 2. kaptan otomatik kaptan olur.
+  String? _rosterCap1;
+  String? _rosterCap2;
+
+  /// Kaptanlık elle kaldırıldı: otomatik seçim yapılmaz.
+  bool _captainCleared = false;
+
+  /// Maçın kaptanı: elle seçilen (İlk 11'deyse); yoksa kadrodaki kaptan,
+  /// o İlk 11'de değilse 2. kaptan.
+  String? get _cap {
+    final c = _captainId;
+    if (c != null && _starters.contains(c)) return c;
+    if (_captainCleared) return null;
+    for (final r in [_rosterCap1, _rosterCap2]) {
+      if (r != null && _starters.contains(r)) return r;
+    }
+    return null;
+  }
+
   final Map<String, TextEditingController> _jersey = {};
 
   bool _isLoading = true;
@@ -398,6 +420,7 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
       _starters.clear();
       _subs.clear();
       _captainId = null;
+      _captainCleared = false;
       for (final c in _jersey.values) {
         c.dispose();
       }
@@ -452,11 +475,12 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
         }
       }
 
-      final (sRes, players, rosters, penalties) = await (
+      final (sRes, players, rosters, penalties, captains) = await (
         loadSeasonLimits(),
         _teamService.getEligiblePlayers(widget.teamId, widget.match.seasonId),
         _freshRosters(),
         loadPenalties(),
+        TeamCaptains.load(widget.match.seasonId, widget.teamId),
       ).wait;
 
       if (!mounted) return;
@@ -470,6 +494,10 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
         _players = [...players]..sort(_compare);
         _byId = {for (final p in _players) p.id: p};
         _penalized = penalties;
+        String? capOf(int rank) =>
+            captains.entries.where((e) => e.value == rank).firstOrNull?.key;
+        _rosterCap1 = capOf(1);
+        _rosterCap2 = capOf(2);
         _baseSig = _sigOf([
           for (final r in rosters)
             (r.playerId, r.isStarting, r.jerseyNumber, r.isCaptain),
@@ -1096,7 +1124,7 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
             isHome: widget.isHome,
             isStarting: _starters.contains(id),
             jerseyNumber: _jersey[id]?.text.trim(),
-            isCaptain: _starters.contains(id) && id == _captainId,
+            isCaptain: id == _cap,
             slot: _starters.contains(id) ? slots[id] : null,
           ),
       ];
@@ -1724,7 +1752,7 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
 
   /// Kırmızı-beyaz pazubant: kaptan seçimi. Kaptan seçiliyse yeşil çerçeve.
   Widget _captainButton() {
-    final set = _captainId != null && _starters.contains(_captainId);
+    final set = _cap != null;
     return Tooltip(
       message: 'Kaptan seç',
       child: Material(
@@ -1789,6 +1817,7 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
     if (picked == null || !mounted) return;
     setState(() {
       _captainId = picked;
+      _captainCleared = false;
       _dirty = true;
     });
   }
@@ -1844,7 +1873,7 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
                         Padding(
                           padding: const EdgeInsets.only(bottom: 4),
                           child: Material(
-                            color: id == _captainId
+                            color: id == _cap
                                 ? _green.withValues(alpha: 0.16)
                                 : _card,
                             borderRadius: BorderRadius.circular(12),
@@ -1879,7 +1908,7 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
                                         ),
                                       ),
                                     ),
-                                    if (id == _captainId)
+                                    if (id == _cap)
                                       Padding(
                                         padding: const EdgeInsets.only(
                                           right: 12,
@@ -2238,7 +2267,7 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
   Widget _slotName(_Box box, int i, PlayerModel p) {
     final starters = box == _Box.starters;
     final isGk = starters && i == 0;
-    final isCap = starters && p.id == _captainId;
+    final isCap = starters && p.id == _cap;
     return PopupMenuButton<String>(
       tooltip: '',
       padding: EdgeInsets.zero,
@@ -2255,7 +2284,9 @@ class _EsameEditScreenState extends State<EsameEditScreen> {
             });
           case 'cap':
             setState(() {
+              // Kaldırılınca kadrodaki kaptan da otomatik seçilmez.
               _captainId = isCap ? null : p.id;
+              _captainCleared = isCap;
               _dirty = true;
             });
           case 'move':
