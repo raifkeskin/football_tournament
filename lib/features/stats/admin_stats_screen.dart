@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/widgets/admin_page.dart';
 import '../identity/admin_registrations_screen.dart';
+import 'admin_video_watch_view.dart';
 
 const _card = Color(0xFF1E293B);
 const _muted = Color(0xFF94A3B8);
@@ -33,10 +34,11 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
     ];
   }
 
-  /// Sekmeler: 0 Genel, 1 Kayıtlar, 2 Cihazlar.
+  /// Sekmeler: 0 Genel, 1 Kayıtlar, 2 Cihazlar, 3 Videolar.
   int _tab = 0;
   Map<String, dynamic>? _d;
   int? _regCount;
+  int? _watchCount;
 
   Future<Map<String, dynamic>> _load() async {
     final r = await Supabase.instance.client.rpc('admin_app_stats');
@@ -100,6 +102,7 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
       ('Genel', d == null ? null : _num(d['users'])),
       ('Kayıtlar', _regCount),
       ('Cihazlar', d == null ? null : total('android') + total('ios')),
+      ('Videolar', _watchCount),
     ];
     // Diğer yönetim ekranları gibi: geri tuşu üst bantta, başlık altında.
     return AdminPageScaffold(
@@ -130,6 +133,13 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
                   },
                 ),
                 _statsTab(_devices),
+                AdminVideoWatchView(
+                  onCount: (n) {
+                    if (mounted && n != _watchCount) {
+                      setState(() => _watchCount = n);
+                    }
+                  },
+                ),
               ],
             ),
           ),
@@ -731,7 +741,7 @@ class _AdminStatsScreenState extends State<AdminStatsScreen> {
 }
 
 /// Kaynak kullanımı: bu ayın trafiği (önbelleksiz / önbellekli), depolama ve
-/// Drive arşivi; kotaya göre çubuk (%70'te sarı, %90'da kırmızı), son 30 gün
+/// Drive arşivi; kotaya göre çubuk (%60'ta sarı, %80'de kırmızı), son 30 gün
 /// günlük trafik ve en çok yer kaplayan turnuvalar.
 class _UsageSection extends StatelessWidget {
   const _UsageSection({
@@ -901,7 +911,8 @@ class _UsageSection extends StatelessWidget {
                       'beri ölçülüyor. Uygulama verisinin (listeler, skorlar) '
                       'boyutu kayıtlarda yazmadığı için dahil değil; asıl yük '
                       'video ve fotoğraf. Her gece 04:00\'te kendiliğinden '
-                      'güncellenir; %70\'te Telegram uyarısı gelir.',
+                      'güncellenir; %60\'ta sarı, %80\'de kırmızı Telegram '
+                      'uyarısı gelir (kırmızıda video freni).',
             style: const TextStyle(color: _muted, fontSize: 12),
           ),
         ),
@@ -964,9 +975,9 @@ class _UsageSection extends StatelessWidget {
     final ratio = quotaGb == null || quotaGb <= 0
         ? null
         : (used / (quotaGb * 1e9)).clamp(0.0, 1.0).toDouble();
-    final color = ratio == null || ratio < 0.7
+    final color = ratio == null || ratio < 0.6
         ? _accent
-        : ratio < 0.9
+        : ratio < 0.8
         ? const Color(0xFFFBBF24)
         : const Color(0xFFF87171);
     return Container(

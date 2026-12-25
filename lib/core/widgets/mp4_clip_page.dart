@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
-import 'package:share_plus/share_plus.dart';
+import 'wide_video_share.dart';
 import 'package:video_player/video_player.dart';
 
 import 'zoomable_video.dart';
@@ -18,6 +18,7 @@ import 'record_guard.dart';
 import '../../features/auth/signup_gate.dart';
 import '../../features/billing/premium_gate.dart';
 import '../services/share_log.dart';
+import '../services/watch_log.dart';
 
 /// Kendi depomuzdaki (yayıncının teslim ettiği) MP4 kesiti tam ekran
 /// oynatır. [endSec] başlangıçtan büyükse o saniyede durur; değilse dosya
@@ -50,6 +51,15 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
   bool _ready = false;
   bool _ended = false;
   String? _error;
+
+  /// İzlenme kaydı (admin İstatistikler).
+  late final WatchSession _watch = WatchSession(
+    ref: widget.url,
+    source: 'mp4',
+    surface: 'clip',
+    startSec: widget.startSec,
+    endSec: widget.endSec,
+  );
 
   /// Tam ekran düğmesiyle yatay tam ekran (telefon yan çevrilince de).
   bool _full = false;
@@ -140,32 +150,17 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
     if (_c.value.isPlaying) await _c.pause();
     if (!mounted || await signupGate(context)) return;
     if (!mounted || !ctx.mounted) return;
-    final messenger = ScaffoldMessenger.of(context);
     final box = ctx.findRenderObject() as RenderBox?;
     final origin = box == null
         ? null
         : box.localToGlobal(Offset.zero) & box.size;
-    setState(() => _sharing = 'wide');
     try {
-      ShareLog.about('goal_video');
-      final r = await http.get(Uri.parse(widget.url));
-      if (r.statusCode != 200) throw Exception('HTTP ${r.statusCode}');
-      await ShareLog.sheet(
-        ShareParams(
-          files: [
-            XFile.fromData(
-              r.bodyBytes,
-              mimeType: 'video/mp4',
-              name: 'lig-masasi.mp4',
-            ),
-          ],
-          fileNameOverrides: const ['lig-masasi.mp4'],
-          sharePositionOrigin: origin,
-        ),
-      );
-    } catch (_) {
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Video indirilemedi. Tekrar deneyin.')),
+      await shareWideVideo(
+        context,
+        url: widget.url,
+        fallbackUrl: widget.storyUrl,
+        origin: origin,
+        onBusy: () => setState(() => _sharing = 'wide'),
       );
     } finally {
       if (mounted) setState(() => _sharing = null);
@@ -179,6 +174,15 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
   @override
   void initState() {
     super.initState();
+    // Telefon yan çevrilince yatay tam ekran (build'de yön okunur); Tam Ekran
+    // düğmesiyle girilip çıkılınca dik kilitlenir (_setFull).
+    if (!kIsWeb && !OrientationLock.isTablet) {
+      SystemChrome.setPreferredOrientations(const [
+        DeviceOrientation.portraitUp,
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+    }
     _c.addListener(_tick);
     _c
         .initialize()
@@ -195,6 +199,11 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
   void _tick() {
     if (!_ready || _ended) return;
     final v = _c.value;
+    _watch.update(
+      playing: v.isPlaying,
+      position: v.position,
+      duration: v.duration,
+    );
     final end = _end;
     final atEnd =
         (end != null && v.position >= end) ||
@@ -203,6 +212,7 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
             !v.isPlaying);
     if (atEnd) {
       _c.pause();
+      _watch.complete();
       StoreReview.videoWatched();
       setState(() => _ended = true);
     } else {
@@ -218,6 +228,7 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
 
   @override
   void dispose() {
+    _watch.close();
     _c.removeListener(_tick);
     _c.dispose();
     resetPlayerOrientation();

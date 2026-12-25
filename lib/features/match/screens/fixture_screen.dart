@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
 import '../widgets/match_weather.dart';
+
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -35,7 +37,9 @@ import '../../../core/utils/team_name.dart';
 
 import '../../../core/widgets/app_date_picker.dart';
 import '../../../core/utils/string_utils.dart';
+
 import 'package:football_tournament/core/utils/db_error_text.dart';
+
 import '../utils/abandon_decision.dart';
 import '../utils/postpone_reason.dart';
 import '../../../core/services/app_style.dart';
@@ -119,14 +123,15 @@ class _FixtureViewState extends State<FixtureView> {
   String? _weekKey;
 
   /// Filtre (turnuva|sezon|grup) başına hafta bilgisi önbelleği.
-  final Map<String, Future<({int? maxWeek, int? nextWeek})>> _weekInfo = {};
+  final Map<String, Future<({int? maxWeek, int? nextWeek, bool makeUp})>>
+  _weekInfo = {};
 
   /// En büyük hafta ve varsayılan (güncel) hafta: en son oynanan haftadan
   /// itibaren oynanmamış maçı olan ilk hafta (o haftanın kalan maçları
   /// sürüyorsa aynı hafta); hepsi oynandıysa son oynanan hafta. Ertelenmiş
   /// eski maçlar (ör. 5. hafta oynanırken bekleyen 3. hafta maçı) seçimi
   /// geriye çekmez.
-  Future<({int? maxWeek, int? nextWeek})> _loadWeekInfo(
+  Future<({int? maxWeek, int? nextWeek, bool makeUp})> _loadWeekInfo(
     String leagueId,
     String? seasonId,
     String? groupId,
@@ -135,10 +140,13 @@ class _FixtureViewState extends State<FixtureView> {
     // hafta sayısı farklı olabilir; olmayan hafta listede görünmez.
     int? maxWeek;
     int? nextWeek;
+    // Yeni tarihli, oynanmamış erteleme maçı varsa "Erteleme Maçları"
+    // sayfası eklenir.
+    var makeUp = false;
     try {
       var q = Supabase.instance.client
           .from('matches')
-          .select('week, status')
+          .select('week, status, was_postponed')
           .eq('league_id', leagueId);
       if (seasonId != null) q = q.eq('season_id', seasonId);
       if (groupId != null) q = q.eq('group_id', groupId);
@@ -154,6 +162,10 @@ class _FixtureViewState extends State<FixtureView> {
         if (firstAny == null || week < firstAny) firstAny = week;
         if (maxWeek == null || week > maxWeek) maxWeek = week;
         final status = (r['status'] ?? '').toString().trim();
+        if (r['was_postponed'] == true &&
+            const ['notStarted', 'live', 'halftime'].contains(status)) {
+          makeUp = true;
+        }
         if (status == MatchStatus.finished.name) {
           if (lastPlayed == null || week > lastPlayed) lastPlayed = week;
         } else if (status != MatchStatus.cancelled.name) {
@@ -163,11 +175,14 @@ class _FixtureViewState extends State<FixtureView> {
       final pending = unplayed
           .where((w) => lastPlayed == null || w >= lastPlayed)
           .toList();
+      // Haftaların hepsi oynandıysa ve erteleme maçı bekliyorsa onlar açılır.
       nextWeek = pending.isNotEmpty
           ? pending.reduce((a, b) => a < b ? a : b)
+          : makeUp
+          ? kMakeUpWeek
           : (lastPlayed ?? firstAny);
     } catch (_) {}
-    return (maxWeek: maxWeek, nextWeek: nextWeek);
+    return (maxWeek: maxWeek, nextWeek: nextWeek, makeUp: makeUp);
   }
 
   Stream<List<Team>>? _teamsStream;
@@ -244,7 +259,6 @@ class _FixtureViewState extends State<FixtureView> {
     return DateFormat('dd.MM.yyyy EEEE', 'tr_TR').format(dt);
   }
 
-  /// Seçili turnuva / grup / haftanın maçlarıyla fikstür afişi hazırlar.
   Future<void> _shareFixturePoster({
     required League league,
     required String groupName,
@@ -252,281 +266,16 @@ class _FixtureViewState extends State<FixtureView> {
     required List<MatchModel> matches,
     required Map<String, String> teamNameById,
     required Map<String, String> teamLogoById,
-  }) async {
-    // Basketbol turnuvası: basketbol fikstür afişi.
-    if (ActiveTournament.isBasketball(league.id)) {
-      return shareBasketFixturePoster(
-        context,
-        leagueId: league.id,
-        leagueName: league.name,
-        leagueLogo: league.logoUrl,
-        themePrimary: league.themePrimary,
-        themeSecondary: league.themeSecondary,
-        seasonId: _seasonId,
-        groupName: groupName,
-        week: week,
-        matches: matches,
-        teamNameById: teamNameById,
-        teamLogoById: teamLogoById,
-      );
-    }
-    // Yeni tasarımlar (Çapraz / Hap + sponsor seçimi): admin ya da kapı açık.
-    final designs =
-        AppSession.of(context).value.isAdmin ||
-        AppSettings.standingsPosterDesignsEnabled.value;
-    if (designs) warmStandingsPosterFonts();
-    final sponsorsF = designs
-        ? SponsorFeed.fetch(league.id)
-              .then<List<Sponsor>>((f) => f.sponsors)
-              .catchError(
-                (_) async =>
-                    (await SponsorFeed.cached(league.id))?.sponsors ??
-                    const <Sponsor>[],
-              )
-        : Future.value(const <Sponsor>[]);
-    final designF = designs
-        ? StandingsPick.savedDesign(StandingsPick.fixturePref)
-        : Future.value(StandingsDesign.classic);
-    // Haftanın bütün maçları bittiyse afiş "Maç Sonuçları" olarak çıkar;
-    // turnuvanın o kategorideki tasarımı ve seçimi (açık tasarımlar,
-    // varsayılan).
-    final cat =
-        matches.isNotEmpty &&
-            matches.every((m) => m.status == MatchStatus.finished)
-        ? PosterCategory.results
-        : PosterCategory.fixture;
-    final templateF = PosterTemplates.forCategory(league.id, cat);
-    final prefsF = PosterDesignPrefs.of(league.id, cat);
-    final pitchNameById = <String, String>{};
-    try {
-      for (final p in await _leagueService.watchPitches().first) {
-        pitchNameById[p.id] = p.name.trim();
-      }
-    } catch (_) {
-      // Saha adları gelmezse afiş sahasız hazırlanır.
-    }
-    // Bay geçen takım(lar): grubun takımlarından bu hafta maçı olmayanlar.
-    final byes = <PosterTeam>[];
-    try {
-      final groupIds = {
-        for (final m in matches)
-          if ((m.groupId ?? '').isNotEmpty) m.groupId!,
-      };
-      final playing = {
-        for (final m in matches) ...[m.homeTeamId, m.awayTeamId],
-      };
-      if (groupIds.isNotEmpty) {
-        final rows = await Supabase.instance.client
-            .from('season_teams')
-            .select('team_id, teams(name, logo_url)')
-            .inFilter('group_id', groupIds.toList());
-        for (final r in rows) {
-          final id = (r['team_id'] ?? '').toString();
-          if (id.isEmpty || playing.contains(id)) continue;
-          final t = r['teams'] is Map ? r['teams'] as Map : const {};
-          byes.add(
-            PosterTeam(
-              name: (t['name'] ?? teamNameById[id] ?? '').toString().trim(),
-              logo: (t['logo_url'] ?? teamLogoById[id] ?? '').toString().trim(),
-            ),
-          );
-        }
-      }
-    } catch (_) {
-      // Bay bilgisi gelmezse afiş baysız hazırlanır.
-    }
-    // Alt başlık sezon adı ("2026 Sezonu"); grup yalnız birden fazlaysa.
-    var seasonName = '';
-    try {
-      final row = await Supabase.instance.client
-          .from('seasons')
-          .select('name')
-          .eq('id', _seasonId)
-          .maybeSingle();
-      seasonName = (row?['name'] ?? '').toString().trim();
-    } catch (_) {
-      // Sezon adı gelmezse yalnız grup adı yazılır.
-    }
-    if (!mounted) return;
-    final subtitle = [
-      seasonName,
-      groupName,
-    ].where((e) => e.trim().isNotEmpty).join(' · ');
-
-    // Tarihi olmayan (ör. ertelenen) maçların gün başlığında tarih boş
-    // kalır ("Tarih belirsiz" yazılmaz).
-    String dateText(String? ymd) {
-      final d = DateTime.tryParse((ymd ?? '').trim());
-      return d == null ? '' : DateFormat('dd.MM.yyyy EEEE', 'tr_TR').format(d);
-    }
-
-    // Gün + saha bazında gruplanır (sıralı maç listesi korunur).
-    final days = <String, List<MatchModel>>{};
-    for (final m in matches) {
-      (days['${m.matchDate ?? ''}|${m.pitchId ?? ''}'] ??= []).add(m);
-    }
-    PosterMatch toPoster(MatchModel m) {
-      final t = (m.matchTime ?? '').trim();
-      final played = m.status == MatchStatus.finished;
-      return PosterMatch(
-        homeName: teamNameById[m.homeTeamId] ?? 'Ev Sahibi',
-        awayName: teamNameById[m.awayTeamId] ?? 'Deplasman',
-        homeLogo: (teamLogoById[m.homeTeamId] ?? '').trim(),
-        awayLogo: (teamLogoById[m.awayTeamId] ?? '').trim(),
-        time: t.isEmpty
-            ? '--.--'
-            : (t.length >= 5 ? t.substring(0, 5) : t).replaceAll(':', '.'),
-        score: played ? '${m.homeScore} - ${m.awayScore}' : null,
-        postponed: m.status == MatchStatus.postponed,
-      );
-    }
-
-    final posterDays = [
-      for (final e in days.entries)
-        PosterDay(
-          dateText: dateText(e.value.first.matchDate),
-          pitchText: pitchNameById[e.value.first.pitchId ?? ''] ?? '',
-          matches: [for (final m in e.value) toPoster(m)],
-        ),
-    ];
-    final logos = <String>{
-      league.logoUrl,
-      for (final d in posterDays)
-        for (final m in d.matches) ...[m.homeLogo, m.awayLogo],
-      for (final b in byes) b.logo,
-    }.where((u) => u.isNotEmpty).toList();
-
-    // Haftanın bütün maçları bittiyse afiş "Maç Sonuçları" olarak çıkar.
-    final results =
-        matches.isNotEmpty &&
-        matches.every((m) => m.status == MatchStatus.finished);
-    final classic = FixturePoster(
-      leagueName: league.name,
-      leagueLogo: league.logoUrl,
-      subtitle: subtitle,
-      weekText: results
-          ? '$week. Hafta Maç Sonuçları'
-          : '$week. Hafta Fikstürü',
-      days: posterDays,
-      byes: byes,
-    );
-    final fileName = results
-        ? 'mac_sonuclari_${week}_hafta'
-        : 'fikstur_${week}_hafta';
-    final template = await templateF;
-    if (!mounted) return;
-    if (designs || template != null) {
-      final sponsors = await sponsorsF;
-      var design = await designF;
-      if (template != null) design = StandingsDesign.template;
-      if (template == null && design == StandingsDesign.template) {
-        design = StandingsDesign.cross;
-      }
-      final prefs = await prefsF;
-      final shown = prefs.apply([
-        if (template != null) StandingsDesign.template,
-        if (designs) ...[
-          StandingsDesign.classic,
-          StandingsDesign.cross,
-          StandingsDesign.pill,
-        ] else
-          StandingsDesign.classic,
-      ], (d) => d.name);
-      design = prefs.initial(shown, design, (d) => d.name);
-      if (!mounted) return;
-      // Yeni tasarımlarda gün başlığı "21 Kasım Cumartesi".
-      String longDate(String? ymd) {
-        final d = DateTime.tryParse((ymd ?? '').trim());
-        return d == null ? '' : DateFormat('d MMMM EEEE', 'tr_TR').format(d);
-      }
-
-      final data = FixturePosterData(
-        leagueName: league.name,
-        leagueLogo: league.logoUrl,
-        subtitle: [
-          seasonName,
-          groupName,
-          '$week. Hafta',
-        ].where((e) => e.trim().isNotEmpty).join(' · '),
-        results: results,
-        days: [
-          for (final e in days.entries)
-            PosterDay(
-              dateText: longDate(e.value.first.matchDate),
-              pitchText: pitchNameById[e.value.first.pitchId ?? ''] ?? '',
-              matches: [for (final m in e.value) toPoster(m)],
-            ),
-        ],
-        byes: byes,
-        primary: _hexColor(league.themePrimary),
-        secondary: _hexColor(league.themeSecondary),
-      );
-      // Varsayılan: tüm sponsorlar işaretli.
-      final pick = ValueNotifier(
-        StandingsPick(
-          design: design,
-          selected: {for (final s in sponsors) s.id},
-        ),
-      );
-      try {
-        await showPosterPreview(
-          context: context,
-          fileName: fileName,
-          imageUrls: [
-            ...logos,
-            for (final s in sponsors)
-              if (s.logoUrl.trim().isNotEmpty) s.logoUrl,
-          ],
-          leagueId: league.id,
-          kind: results ? PosterKind.results : PosterKind.fixture,
-          backgroundWatch: pick,
-          backgroundActive: () => pick.value.design == StandingsDesign.classic,
-          formats: const [PosterFormat.post, PosterFormat.story],
-          controls: StandingsPosterControls(
-            pick: pick,
-            sponsors: sponsors,
-            prefKey: StandingsPick.fixturePref,
-            templateLabel: template?.name ?? '',
-            designs: shown,
-          ),
-          poster: ValueListenableBuilder<StandingsPick>(
-            valueListenable: pick,
-            builder: (_, v, _) {
-              final d = data.withSponsors(v.visible(sponsors));
-              return switch (v.design) {
-                StandingsDesign.classic => FixturePoster(
-                  leagueName: classic.leagueName,
-                  leagueLogo: classic.leagueLogo,
-                  subtitle: classic.subtitle,
-                  weekText: classic.weekText,
-                  days: classic.days,
-                  byes: classic.byes,
-                  sponsors: d.sponsors,
-                ),
-                StandingsDesign.template when template != null =>
-                  TemplateListPoster(template: template, data: d),
-                StandingsDesign.cross ||
-                StandingsDesign.template => FixtureCrossPoster(data: d),
-                StandingsDesign.pill => FixturePillPoster(data: d),
-              };
-            },
-          ),
-        );
-      } finally {
-        pick.dispose();
-      }
-      return;
-    }
-    await showPosterPreview(
-      context: context,
-      fileName: fileName,
-      imageUrls: logos,
-      leagueId: league.id,
-      kind: results ? PosterKind.results : PosterKind.fixture,
-      formats: const [PosterFormat.post, PosterFormat.story],
-      poster: classic,
-    );
-  }
+  }) => shareFixturePoster(
+    context,
+    seasonId: _seasonId,
+    league: league,
+    groupName: groupName,
+    week: week,
+    matches: matches,
+    teamNameById: teamNameById,
+    teamLogoById: teamLogoById,
+  );
 
   /// Fikstür üst kısmı: hafta şeridi. Paylaş işlevi sayfaya bildirilir.
   Widget _buildFixtureHeader({
@@ -661,7 +410,9 @@ class _FixtureViewState extends State<FixtureView> {
                           '')
                     : '';
                 final weekKey = '$_leagueId|$_seasonId|${widget.groupId}';
-                return FutureBuilder<({int? maxWeek, int? nextWeek})>(
+                return FutureBuilder<
+                  ({int? maxWeek, int? nextWeek, bool makeUp})
+                >(
                   key: ValueKey(weekKey),
                   future: _weekInfo.putIfAbsent(
                     weekKey,
@@ -678,6 +429,7 @@ class _FixtureViewState extends State<FixtureView> {
                     final safeMaxWeek = maxWeek > 0 ? maxWeek : 1;
                     final weeks = <int>[
                       for (var i = 1; i <= safeMaxWeek; i++) i,
+                      if (info.makeUp) kMakeUpWeek,
                     ];
 
                     // Kullanıcı hafta seçmediyse: oynanmamış ilk maçın haftası.
@@ -1027,12 +779,18 @@ class _MatchCard extends StatelessWidget {
     // Yarıda kalan maç: karar verildiyse yalnız karar değiştirilir (skor
     // ve durum kararla gelir); bekliyorsa karar + yarıda kalma bilgisi.
     final decided = match.isAbandoned && match.abandonDecision != null;
+    // Oynanmamış maç (başlamamış / ertelenmiş): hükmen kararı verilebilir.
+    final canForfeit =
+        !match.isAbandoned &&
+        (match.status == MatchStatus.notStarted ||
+            match.status == MatchStatus.postponed);
     final actions = <(String, String)>[
       if (match.isAbandoned)
         (
           'decide',
           decided ? 'Kararı Değiştir' : 'Karar Ver (Yarıda Kalan Maç)',
         ),
+      if (canForfeit) ('decide', 'Hükmen Karar'),
       if (!decided) ...[
         ('score', 'Hızlı Skor Girişi'),
         ('postpone', 'Ertelendi (ERT)'),
@@ -1229,9 +987,8 @@ class _MatchCard extends StatelessWidget {
   /// Planlanan saatten 2 saat geçti mi (saat yoksa hayır).
   static bool _isOverdue(MatchModel m) {
     final d = DateTime.tryParse((m.matchDate ?? '').trim());
-    final t = RegExp(
-      r'^(\d{1,2}):(\d{2})',
-    ).firstMatch((m.matchTime ?? '').trim());
+    final t = RegExp(r'^(\d{1,2}):(\d{2})')
+        .firstMatch((m.matchTime ?? '').trim());
     if (d == null || t == null) return false;
     final start = DateTime(
       d.year,
@@ -1267,6 +1024,11 @@ class _MatchCard extends StatelessWidget {
     final ({String text, Color color})? status = overdue
         ? (text: 'SKOR?', color: const Color(0xFFF59E0B))
         : switch (match.displayStatus) {
+            // Ertelenip yeni tarih verilmiş maç.
+            MatchStatus.notStarted when match.wasPostponed => (
+              text: 'ERT. MAÇI',
+              color: const Color(0xFFFBBF24),
+            ),
             MatchStatus.notStarted => null,
             MatchStatus.finished when match.abandonDecision == 'hukmen' => (
               text: 'HÜK',
@@ -1538,14 +1300,12 @@ class _MatchCard extends StatelessWidget {
                                   vertical: 6,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: const Color(
-                                    0xFFEF4444,
-                                  ).withValues(alpha: 0.12),
+                                  color: const Color(0xFFEF4444)
+                                      .withValues(alpha: 0.12),
                                   borderRadius: AppStyle.r(8),
                                   border: Border.all(
-                                    color: const Color(
-                                      0xFFEF4444,
-                                    ).withValues(alpha: 0.4),
+                                    color: const Color(0xFFEF4444)
+                                        .withValues(alpha: 0.4),
                                   ),
                                 ),
                                 child: Text(
@@ -1807,7 +1567,7 @@ class _WeekHeader extends StatelessWidget {
                         title: 'Hafta Seç',
                         items: sorted,
                         selected: week,
-                        labelBuilder: (w) => '$w. Hafta',
+                        labelBuilder: weekLabel,
                       );
                       if (w != null) onSelect(w);
                     },
@@ -1825,7 +1585,7 @@ class _WeekHeader extends StatelessWidget {
                       const SizedBox(width: 10),
                     ],
                     Text(
-                      '$week. HAFTA',
+                      weekLabel(week).toUpperCase(),
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 20,
@@ -1954,4 +1714,330 @@ Color? _hexColor(String? v) {
   if (s.length != 6) return null;
   final n = int.tryParse(s, radix: 16);
   return n == null ? null : Color(0xFF000000 | n);
+}
+
+/// Seçili turnuva / grup / haftanın maçlarıyla fikstür afişi hazırlar
+/// (Fikstür ekranı ve ana sayfadaki Ertelenen Maçlar kartı).
+Future<void> shareFixturePoster(
+  BuildContext context, {
+  required String seasonId,
+  required League league,
+  required String groupName,
+  required int week,
+  required List<MatchModel> matches,
+  required Map<String, String> teamNameById,
+  required Map<String, String> teamLogoById,
+}) async {
+  // Basketbol turnuvası: basketbol fikstür afişi.
+  if (ActiveTournament.isBasketball(league.id)) {
+    return shareBasketFixturePoster(
+      context,
+      leagueId: league.id,
+      leagueName: league.name,
+      leagueLogo: league.logoUrl,
+      themePrimary: league.themePrimary,
+      themeSecondary: league.themeSecondary,
+      seasonId: seasonId,
+      groupName: groupName,
+      week: week,
+      matches: matches,
+      teamNameById: teamNameById,
+      teamLogoById: teamLogoById,
+    );
+  }
+  // Yeni tasarımlar (Çapraz / Hap + sponsor seçimi): admin ya da kapı açık.
+  final designs =
+      AppSession.of(context).value.isAdmin ||
+      AppSettings.standingsPosterDesignsEnabled.value;
+  if (designs) warmStandingsPosterFonts();
+  final sponsorsF = designs
+      ? SponsorFeed.fetch(league.id)
+            .then<List<Sponsor>>((f) => f.sponsors)
+            .catchError(
+              (_) async =>
+                  (await SponsorFeed.cached(league.id))?.sponsors ??
+                  const <Sponsor>[],
+            )
+      : Future.value(const <Sponsor>[]);
+  final designF = designs
+      ? StandingsPick.savedDesign(StandingsPick.fixturePref)
+      : Future.value(StandingsDesign.classic);
+  // Haftanın bütün maçları bittiyse afiş "Maç Sonuçları" olarak çıkar;
+  // turnuvanın o kategorideki tasarımı ve seçimi (açık tasarımlar,
+  // varsayılan).
+  final cat =
+      matches.isNotEmpty &&
+          matches.every((m) => m.status == MatchStatus.finished)
+      ? PosterCategory.results
+      : PosterCategory.fixture;
+  final templateF = PosterTemplates.forCategory(league.id, cat);
+  final prefsF = PosterDesignPrefs.of(league.id, cat);
+  final pitchNameById = <String, String>{};
+  try {
+    for (final p in await ServiceLocator.leagueService.watchPitches().first) {
+      pitchNameById[p.id] = p.name.trim();
+    }
+  } catch (_) {
+    // Saha adları gelmezse afiş sahasız hazırlanır.
+  }
+  // Bay geçen takım(lar): grubun takımlarından bu hafta maçı olmayanlar.
+  final byes = <PosterTeam>[];
+  // Erteleme maçlarında bay yoktur.
+  if (week != kMakeUpWeek) {
+    try {
+      final groupIds = {
+        for (final m in matches)
+          if ((m.groupId ?? '').isNotEmpty) m.groupId!,
+      };
+      final playing = {
+        for (final m in matches) ...[m.homeTeamId, m.awayTeamId],
+      };
+      if (groupIds.isNotEmpty) {
+        final rows = await Supabase.instance.client
+            .from('season_teams')
+            .select('team_id, teams(name, logo_url)')
+            .inFilter('group_id', groupIds.toList());
+        for (final r in rows) {
+          final id = (r['team_id'] ?? '').toString();
+          if (id.isEmpty || playing.contains(id)) continue;
+          final t = r['teams'] is Map ? r['teams'] as Map : const {};
+          byes.add(
+            PosterTeam(
+              name: (t['name'] ?? teamNameById[id] ?? '').toString().trim(),
+              logo: (t['logo_url'] ?? teamLogoById[id] ?? '').toString().trim(),
+            ),
+          );
+        }
+      }
+    } catch (_) {
+      // Bay bilgisi gelmezse afiş baysız hazırlanır.
+    }
+  }
+  // Alt başlık sezon adı ("2026 Sezonu"); grup yalnız birden fazlaysa.
+  var seasonName = '';
+  try {
+    final row = await Supabase.instance.client
+        .from('seasons')
+        .select('name')
+        .eq('id', seasonId)
+        .maybeSingle();
+    seasonName = (row?['name'] ?? '').toString().trim();
+  } catch (_) {
+    // Sezon adı gelmezse yalnız grup adı yazılır.
+  }
+  if (!context.mounted) return;
+  final subtitle = [
+    seasonName,
+    groupName,
+  ].where((e) => e.trim().isNotEmpty).join(' · ');
+
+  // Tarihi olmayan (ör. ertelenen) maçların gün başlığında tarih boş
+  // kalır ("Tarih belirsiz" yazılmaz).
+  String dateText(String? ymd) {
+    final d = DateTime.tryParse((ymd ?? '').trim());
+    return d == null ? '' : DateFormat('dd.MM.yyyy EEEE', 'tr_TR').format(d);
+  }
+
+  // Erteleme maçının asıl haftası (2026-12-24): Erteleme Maçları afişinde
+  // maçlar tek haftadansa hafta başlıkta bir kez yazar; farklı haftalardansa
+  // her maç grubunun (gün) başlığında "5. Hafta · 26 Aralık Cuma". Normal
+  // hafta afişine düşen başka haftanın erteleme maçı da kendi grubunda.
+  final makeUpWeeks = {
+    if (week == kMakeUpWeek)
+      for (final m in matches)
+        if (m.week != null) m.week!,
+  };
+  final oneMakeUpWeek = makeUpWeeks.length == 1 ? makeUpWeeks.first : null;
+  String? groupWeek(MatchModel m) {
+    final w = m.week;
+    if (w == null) return null;
+    if (week == kMakeUpWeek) return oneMakeUpWeek == null ? '$w. Hafta' : null;
+    return m.wasPostponed && w != week ? '$w. Hafta' : null;
+  }
+
+  String withWeek(MatchModel m, String date) {
+    final w = groupWeek(m);
+    return w == null ? date : (date.isEmpty ? w : '$w · $date');
+  }
+
+  final makeUpTitle = oneMakeUpWeek == null
+      ? 'Erteleme Maçları'
+      : '$oneMakeUpWeek. Hafta Erteleme Maçları';
+
+  // Gün + saha (+ erteleme haftası) bazında gruplanır (sıralı liste korunur).
+  final days = <String, List<MatchModel>>{};
+  for (final m in matches) {
+    (days['${m.matchDate ?? ''}|${m.pitchId ?? ''}|${groupWeek(m) ?? ''}'] ??=
+            [])
+        .add(m);
+  }
+  // Hükmen / yarıda kalan maç: skor + küçük "HÜKMEN" / "YARIDA KALDI";
+  // iptal maç "İPT.".
+  PosterMatch toPoster(MatchModel m) {
+    final t = (m.matchTime ?? '').trim();
+    return PosterMatch.fromRow(
+      homeName: teamNameById[m.homeTeamId] ?? 'Ev Sahibi',
+      awayName: teamNameById[m.awayTeamId] ?? 'Deplasman',
+      homeLogo: (teamLogoById[m.homeTeamId] ?? '').trim(),
+      awayLogo: (teamLogoById[m.awayTeamId] ?? '').trim(),
+      time: t.isEmpty
+          ? '--.--'
+          : (t.length >= 5 ? t.substring(0, 5) : t).replaceAll(':', '.'),
+      status: m.status.name,
+      homeScore: m.homeScore,
+      awayScore: m.awayScore,
+      abandonDecision: m.abandonDecision,
+      abandonedMinute: m.abandonedMinute,
+    );
+  }
+
+  final posterDays = [
+    for (final e in days.entries)
+      PosterDay(
+        dateText: withWeek(e.value.first, dateText(e.value.first.matchDate)),
+        pitchText: pitchNameById[e.value.first.pitchId ?? ''] ?? '',
+        matches: [for (final m in e.value) toPoster(m)],
+      ),
+  ];
+  final logos = <String>{
+    league.logoUrl,
+    for (final d in posterDays)
+      for (final m in d.matches) ...[m.homeLogo, m.awayLogo],
+    for (final b in byes) b.logo,
+  }.where((u) => u.isNotEmpty).toList();
+
+  // Haftanın bütün maçları bittiyse afiş "Maç Sonuçları" olarak çıkar.
+  final results =
+      matches.isNotEmpty &&
+      matches.every((m) => m.status == MatchStatus.finished);
+  final classic = FixturePoster(
+    leagueName: league.name,
+    leagueLogo: league.logoUrl,
+    subtitle: subtitle,
+    weekText: week == kMakeUpWeek
+        ? makeUpTitle
+        : results
+        ? '$week. Hafta Maç Sonuçları'
+        : '$week. Hafta Fikstürü',
+    days: posterDays,
+    byes: byes,
+  );
+  final fileName = week == kMakeUpWeek
+      ? 'erteleme_maclari'
+      : results
+      ? 'mac_sonuclari_${week}_hafta'
+      : 'fikstur_${week}_hafta';
+  final template = await templateF;
+  if (!context.mounted) return;
+  if (designs || template != null) {
+    final sponsors = await sponsorsF;
+    var design = await designF;
+    if (template != null) design = StandingsDesign.template;
+    if (template == null && design == StandingsDesign.template) {
+      design = StandingsDesign.cross;
+    }
+    final prefs = await prefsF;
+    final shown = prefs.apply([
+      if (template != null) StandingsDesign.template,
+      if (designs) ...[
+        StandingsDesign.classic,
+        StandingsDesign.cross,
+        StandingsDesign.pill,
+      ] else
+        StandingsDesign.classic,
+    ], (d) => d.name);
+    design = prefs.initial(shown, design, (d) => d.name);
+    if (!context.mounted) return;
+    // Yeni tasarımlarda gün başlığı "21 Kasım Cumartesi".
+    String longDate(String? ymd) {
+      final d = DateTime.tryParse((ymd ?? '').trim());
+      return d == null ? '' : DateFormat('d MMMM EEEE', 'tr_TR').format(d);
+    }
+
+    final data = FixturePosterData(
+      leagueName: league.name,
+      leagueLogo: league.logoUrl,
+      subtitle: [
+        seasonName,
+        groupName,
+        week == kMakeUpWeek ? makeUpTitle : weekLabel(week),
+      ].where((e) => e.trim().isNotEmpty).join(' · '),
+      results: results,
+      days: [
+        for (final e in days.entries)
+          PosterDay(
+            dateText: withWeek(
+              e.value.first,
+              longDate(e.value.first.matchDate),
+            ),
+            pitchText: pitchNameById[e.value.first.pitchId ?? ''] ?? '',
+            matches: [for (final m in e.value) toPoster(m)],
+          ),
+      ],
+      byes: byes,
+      primary: _hexColor(league.themePrimary),
+      secondary: _hexColor(league.themeSecondary),
+    );
+    // Varsayılan: tüm sponsorlar işaretli.
+    final pick = ValueNotifier(
+      StandingsPick(design: design, selected: {for (final s in sponsors) s.id}),
+    );
+    try {
+      await showPosterPreview(
+        context: context,
+        fileName: fileName,
+        imageUrls: [
+          ...logos,
+          for (final s in sponsors)
+            if (s.logoUrl.trim().isNotEmpty) s.logoUrl,
+        ],
+        leagueId: league.id,
+        kind: results ? PosterKind.results : PosterKind.fixture,
+        backgroundWatch: pick,
+        backgroundActive: () => pick.value.design == StandingsDesign.classic,
+        formats: const [PosterFormat.post, PosterFormat.story],
+        controls: StandingsPosterControls(
+          pick: pick,
+          sponsors: sponsors,
+          prefKey: StandingsPick.fixturePref,
+          templateLabel: template?.name ?? '',
+          designs: shown,
+        ),
+        poster: ValueListenableBuilder<StandingsPick>(
+          valueListenable: pick,
+          builder: (_, v, _) {
+            final d = data.withSponsors(v.visible(sponsors));
+            return switch (v.design) {
+              StandingsDesign.classic => FixturePoster(
+                leagueName: classic.leagueName,
+                leagueLogo: classic.leagueLogo,
+                subtitle: classic.subtitle,
+                weekText: classic.weekText,
+                days: classic.days,
+                byes: classic.byes,
+                sponsors: d.sponsors,
+              ),
+              StandingsDesign.template when template != null =>
+                TemplateListPoster(template: template, data: d),
+              StandingsDesign.cross ||
+              StandingsDesign.template => FixtureCrossPoster(data: d),
+              StandingsDesign.pill => FixturePillPoster(data: d),
+            };
+          },
+        ),
+      );
+    } finally {
+      pick.dispose();
+    }
+    return;
+  }
+  await showPosterPreview(
+    context: context,
+    fileName: fileName,
+    imageUrls: logos,
+    leagueId: league.id,
+    kind: results ? PosterKind.results : PosterKind.fixture,
+    formats: const [PosterFormat.post, PosterFormat.story],
+    poster: classic,
+  );
 }

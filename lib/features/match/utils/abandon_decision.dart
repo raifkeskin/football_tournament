@@ -17,13 +17,12 @@ const _kDecisions = <(String, String, String)>[
   (
     'hukmen',
     'Hükmen Galibiyet',
-    'Bir takım 3–0 galip sayılır (sahadaki fark daha büyükse o skor). '
-        'Bu maçın golleri istatistiğe sayılmaz.',
+    'Bir takım 3–0 galip sayılır (sahadaki fark daha büyükse o skor).',
   ),
   (
     'cift_hukmen',
     'İki Takım da Hükmen Mağlup',
-    'Kimse puan almaz; iki takıma da 0–3 mağlubiyet yazılır.',
+    'Kimse puan almaz; puan durumunda iki takıma da 0–3 mağlubiyet yazılır.',
   ),
   (
     'tekrar',
@@ -32,8 +31,23 @@ const _kDecisions = <(String, String, String)>[
   ),
 ];
 
-/// Yarıda kalan maç için karar penceresi (Yönetim Paneli ve fikstür menüsü).
-/// Kaydedilirse true döner. Kırmızı kart ve cezalar her kararda geçerlidir.
+/// Oynanmamış maçta (başlamamış / ertelenmiş) yalnız hükmen kararları.
+const _kUnplayedDecisions = <(String, String, String)>[
+  (
+    'hukmen',
+    'Hükmen Galibiyet',
+    'Maç oynanmadan bir takım 3–0 galip sayılır.',
+  ),
+  (
+    'cift_hukmen',
+    'İki Takım da Hükmen Mağlup',
+    'Maç oynanmaz; kimse puan almaz, iki takıma da 0–3 mağlubiyet yazılır.',
+  ),
+];
+
+/// Yarıda kalan ya da oynanmamış maç için karar penceresi (Yönetim Paneli
+/// ve fikstür menüsü). Kaydedilirse true döner. Kırmızı kart ve cezalar her
+/// kararda geçerlidir.
 Future<bool> showAbandonDecisionDialog(
   BuildContext context, {
   required MatchModel match,
@@ -69,6 +83,13 @@ class _AbandonDecisionDialog extends StatefulWidget {
 class _AbandonDecisionDialogState extends State<_AbandonDecisionDialog> {
   late String? _decision = widget.match.abandonDecision;
   late String? _winner = widget.match.abandonWinnerId;
+
+  /// Hükmen / çift hükmende sahadaki goller istatistiğe sayılsın mı
+  /// (yalnız oynanmış maçta; varsayılan evet: skor ve istatistik karışmasın).
+  late bool _goalsValid = widget.match.abandonGoalsValid ?? true;
+
+  /// Maç hiç oynanmadı (başlamamış / ertelenmiş ya da oynanmadan karar).
+  bool get _unplayed => widget.match.abandonedMinute == null;
   DateTime? _date;
   TimeOfDay? _time;
   late final _note = TextEditingController(
@@ -127,6 +148,10 @@ class _AbandonDecisionDialogState extends State<_AbandonDecisionDialog> {
             : null,
         time: decision == 'tekrar' && _time != null
             ? '${two(_time!.hour)}:${two(_time!.minute)}'
+            : null,
+        goalsValid:
+            !_unplayed && (decision == 'hukmen' || decision == 'cift_hukmen')
+            ? _goalsValid
             : null,
       );
       if (mounted) Navigator.of(context).pop(true);
@@ -259,15 +284,18 @@ class _AbandonDecisionDialogState extends State<_AbandonDecisionDialog> {
               children: [
                 AdminDialogHeader(
                   icon: Icons.gavel_rounded,
-                  title: 'Yarıda Kalan Maç · Karar',
-                  subtitle:
-                      '${widget.homeName} ${m.abandonFieldHome ?? m.homeScore}'
-                      ' – ${m.abandonFieldAway ?? m.awayScore} '
-                      "${widget.awayName} · ${m.abandonedMinute}'"
-                      '${(m.abandonReason ?? '').isEmpty ? '' : '\n${m.abandonReason}'}',
+                  title: _unplayed
+                      ? 'Oynanmamış Maç · Hükmen Karar'
+                      : 'Yarıda Kalan Maç · Karar',
+                  subtitle: _unplayed
+                      ? '${widget.homeName} – ${widget.awayName}'
+                      : '${widget.homeName} ${m.abandonFieldHome ?? m.homeScore}'
+                            ' – ${m.abandonFieldAway ?? m.awayScore} '
+                            "${widget.awayName} · ${m.abandonedMinute}'"
+                            '${(m.abandonReason ?? '').isEmpty ? '' : '\n${m.abandonReason}'}',
                 ),
                 const SizedBox(height: 12),
-                for (final o in _kDecisions) ...[
+                for (final o in _unplayed ? _kUnplayedDecisions : _kDecisions) ...[
                   _option(o),
                   if (o.$1 == 'hukmen' && _decision == 'hukmen')
                     Padding(
@@ -278,6 +306,41 @@ class _AbandonDecisionDialogState extends State<_AbandonDecisionDialog> {
                           const SizedBox(width: 8),
                           _teamChip(m.awayTeamId, widget.awayName),
                         ],
+                      ),
+                    ),
+                  if (!_unplayed &&
+                      (o.$1 == 'hukmen' || o.$1 == 'cift_hukmen') &&
+                      _decision == o.$1)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(0, 0, 0, 10),
+                      child: SwitchListTile.adaptive(
+                        value: _goalsValid,
+                        onChanged: _busy
+                            ? null
+                            : (v) => setState(() => _goalsValid = v),
+                        activeThumbColor: kAdminAccent,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                        ),
+                        title: const Text(
+                          'Goller Geçerli',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14,
+                          ),
+                        ),
+                        subtitle: Text(
+                          _goalsValid
+                              ? 'Sahadaki goller ve kartlar istatistiğe sayılır'
+                                    '${o.$1 == 'cift_hukmen' ? '; skor sahadaki gibi görünür' : ''}.'
+                              : 'Goller istatistiğe sayılmaz'
+                                    '${o.$1 == 'cift_hukmen' ? '; skor 0–0 yazılır' : ''}.',
+                          style: const TextStyle(
+                            color: kAdminMuted,
+                            fontSize: 12,
+                          ),
+                        ),
                       ),
                     ),
                   if (o.$1 == 'tekrar' &&
@@ -349,9 +412,11 @@ class _AbandonDecisionDialogState extends State<_AbandonDecisionDialog> {
                   const SizedBox(height: 8),
                   TextButton(
                     onPressed: _busy ? null : () => _save(undo: true),
-                    child: const Text(
-                      'Kararı Geri Al (Karar Bekliyor)',
-                      style: TextStyle(color: kAdminMuted),
+                    child: Text(
+                      _unplayed
+                          ? 'Kararı Geri Al (Maç Oynanacak)'
+                          : 'Kararı Geri Al (Karar Bekliyor)',
+                      style: const TextStyle(color: kAdminMuted),
                     ),
                   ),
                 ],

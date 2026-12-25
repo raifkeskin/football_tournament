@@ -25,6 +25,7 @@ import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../match/widgets/match_weather.dart';
 import '../../match/models/match.dart';
+import '../../match/screens/fixture_screen.dart' show shareFixturePoster;
 import '../../match/utils/match_clock.dart';
 import '../../match/services/supabase/supabase_match_service.dart';
 import '../../match/screens/match_details_screen.dart';
@@ -1112,6 +1113,12 @@ class _HomeDashboardState extends State<HomeDashboard> {
       min,
     ).subtract(const Duration(hours: 3));
   }
+
+  /// Yeni tarihli, bitmemiş erteleme maçı (oynanınca karttan çıkar).
+  static bool _isOpenMakeUp(MatchModel m) =>
+      m.status == MatchStatus.notStarted ||
+      m.status == MatchStatus.live ||
+      m.status == MatchStatus.halftime;
 
   static bool _isLive(MatchModel m) =>
       m.status == MatchStatus.live || m.status == MatchStatus.halftime;
@@ -2222,6 +2229,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
               m.status != MatchStatus.finished &&
               m.status != MatchStatus.postponed &&
               m.status != MatchStatus.cancelled &&
+              // Yeni tarihli erteleme maçı eski haftasını açık tutmaz.
+              !m.wasPostponed &&
               inGroup(m),
         )
         .map((m) => m.week ?? 0)
@@ -2263,11 +2272,18 @@ class _HomeDashboardState extends State<HomeDashboard> {
 
     // Ertelenen maçlar (bu haftanınkiler Bu Hafta'da görünür): haftasına
     // göre ayrı başlık altında.
+    // Yeni tarihi girilmiş, henüz oynanmamış erteleme maçları da kartta
+    // kalır (oynanınca çıkar); afişleri karttan alınır.
     final postponedByWeek = <int, List<MatchModel>>{};
+    final makeUps = <MatchModel>[];
     for (final m in sorted) {
-      if (m.status != MatchStatus.postponed || !inGroup(m)) continue;
+      final makeUp = m.wasPostponed && _isOpenMakeUp(m);
+      if ((m.status != MatchStatus.postponed && !makeUp) || !inGroup(m)) {
+        continue;
+      }
       if (thisWeek != null && m.week == thisWeek) continue;
       postponedByWeek.putIfAbsent(m.week ?? 0, () => []).add(m);
+      if (makeUp && (m.matchDate ?? '').isNotEmpty) makeUps.add(m);
     }
     final postponedWeeks = postponedByWeek.keys.toList()..sort();
 
@@ -2510,6 +2526,28 @@ class _HomeDashboardState extends State<HomeDashboard> {
                 padding: const EdgeInsets.only(top: 14),
                 child: PostponedMatchesCard(
                   key: ValueKey('postponed|${d.seasonId}|$groupFilter'),
+                  // Tarihi belli erteleme maçlarının fikstür afişi
+                  // (Fikstür › Erteleme Maçları ile aynı afiş).
+                  onPoster:
+                      makeUps.isEmpty ||
+                          !session.canSharePosters(widget.league.id)
+                      ? null
+                      : () => shareFixturePoster(
+                          context,
+                          seasonId: d.seasonId,
+                          league: widget.league,
+                          groupName: d.groups.length > 1
+                              ? (d.groups[groupFilter] ?? '')
+                              : '',
+                          week: kMakeUpWeek,
+                          matches: makeUps,
+                          teamNameById: {
+                            for (final t in d.teams.values) t.id: t.name,
+                          },
+                          teamLogoById: {
+                            for (final t in d.teams.values) t.id: t.logoUrl,
+                          },
+                        ),
                   weeks: [
                     for (final w in postponedWeeks)
                       PostponedWeek(
@@ -4370,6 +4408,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
         'status': m.status == MatchStatus.finished ? 'finished' : '',
         'tiebreak': m.tiebreak,
         'abandon_decision': m.abandonDecision,
+        'abandon_goals_valid': m.abandonGoalsValid,
       },
   ];
 

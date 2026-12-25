@@ -157,6 +157,8 @@ abstract class IMatchService {
 
   /// Yarıda kalan maçın kararı (match_abandon_decide): [decision] null →
   /// karar geri alınır; hükmende [winnerId], tekrarda [date]/[time].
+  /// Oynanmamış maça yalnız hükmen / çift hükmen. [goalsValid]: hükmen /
+  /// çift hükmende sahadaki goller istatistiğe sayılsın mı.
   Future<void> decideAbandonedMatch({
     required String matchId,
     required String? decision,
@@ -164,6 +166,7 @@ abstract class IMatchService {
     String? note,
     String? date,
     String? time,
+    bool? goalsValid,
   });
 
   /// [detailsPending]: olaylar sonradan girilecek ("Maç detayları

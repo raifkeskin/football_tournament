@@ -95,6 +95,10 @@ List<StandingEntry> computeGroupStandings({
     for (final m in groupMatches) ...[_homeId(m), _awayId(m)],
   }..remove('');
 
+  // Ligden çekilen takımlar: 'annul' tablodan çıkar, 'keep' en altta.
+  final withdrawn = WithdrawnTeams.of(
+    (seasonId ?? '').trim().isNotEmpty ? seasonId : leagueId,
+  );
   final table = <String, StandingEntry>{
     for (final t in allTeams)
       // Fikstürü henüz çekilmemiş grupta da gruba atanmış takımlar 0
@@ -103,7 +107,12 @@ List<StandingEntry> computeGroupStandings({
       if (playedIds.contains(t.id) ||
           (groupId.trim().isNotEmpty &&
               (t.groupId ?? '').toString().trim() == groupId.trim()))
-        t.id: StandingEntry(teamId: t.id, name: t.name, logo: t.logoUrl),
+        if (withdrawn[t.id] != 'annul')
+          t.id: StandingEntry(
+            teamId: t.id,
+            name: withdrawn.containsKey(t.id) ? '${t.name} (Çekildi)' : t.name,
+            logo: t.logoUrl,
+          ),
   };
 
   // Form için maçlar oynanma sırasıyla (tarih, saat, hafta).
@@ -195,10 +204,18 @@ List<StandingEntry> computeGroupStandings({
     for (final m in groupMatches)
       if (_isCompleted(m) || (includeLive && isLiveMatchRow(m))) m,
   ];
-  return _rank(table.values.toList(), [
+  final ranked = _rank(table.values.toList(), [
     'p',
     ...StandingsRules.of(sid),
   ], counted);
+  final out = WithdrawnTeams.of(sid);
+  if (out.isEmpty) return ranked;
+  return [
+    for (final e in ranked)
+      if (!out.containsKey(e.teamId)) e,
+    for (final e in ranked)
+      if (out[e.teamId] == 'keep') e,
+  ];
 }
 
 /// Kriterlere göre sıralar (özyinelemeli): ilk kritere göre gruplar, eşit

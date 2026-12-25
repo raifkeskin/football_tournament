@@ -30,6 +30,10 @@
           "destination": "/haber.html"
         },
         {
+          "source": "/ozet/**",
+          "destination": "/ozet.html"
+        },
+        {
           "source": "/p/**",
           "destination": "/p.html"
         },
@@ -71,7 +75,7 @@
           ]
         },
         {
-          "source": "/@(index|404|katilim|haber|teklif|sozlesme|kosullar|indir|p|davet|turnuva)?(.html)",
+          "source": "/@(index|404|katilim|haber|ozet|teklif|sozlesme|kosullar|indir|p|davet|turnuva)?(.html)",
           "headers": [
             {
               "key": "Cache-Control",
@@ -108,6 +112,10 @@
         {
           "source": "/haber/**",
           "destination": "/haber.html"
+        },
+        {
+          "source": "/ozet/**",
+          "destination": "/ozet.html"
         },
         {
           "source": "/p/**",

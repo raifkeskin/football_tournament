@@ -1980,10 +1980,12 @@ class _TplList extends StatelessWidget {
   }
 
   Widget _row(PosterMatch m, double logo, double name) {
-    final mid = m.postponed
-        ? 'ERT.'
-        : (m.cancelled ? 'İPTAL' : (m.score ?? m.time));
+    final mid = m.postponed ? m.offLong : (m.score ?? m.time);
     final style = t.style(name, pal.ink).copyWith(letterSpacing: 0.4);
+    final midStyle = t.style(
+      name * 1.25,
+      m.score != null ? pal.ink : pal.accent,
+    );
     Widget team(String n, String url, bool home) => Expanded(
       child: Row(
         children: [
@@ -2016,13 +2018,14 @@ class _TplList extends StatelessWidget {
           child: Center(
             child: FittedBox(
               fit: BoxFit.scaleDown,
-              child: Text(
-                mid.replaceAll(' - ', ' – '),
-                textScaler: TextScaler.noScaling,
-                style: t.style(
-                  name * 1.25,
-                  m.score != null ? pal.ink : pal.accent,
+              child: _scoreWithTag(
+                Text(
+                  mid.replaceAll(' - ', ' – '),
+                  textScaler: TextScaler.noScaling,
+                  style: midStyle,
                 ),
+                m.postponed ? null : m.tag,
+                midStyle,
               ),
             ),
           ),

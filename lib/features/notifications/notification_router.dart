@@ -18,8 +18,11 @@ import '../home/widgets/home_dashboard.dart';
 import '../home/screens/main_navigator.dart';
 import '../../core/services/active_tournament.dart';
 import '../match/screens/match_details_screen.dart';
+import '../match/services/match_summary_service.dart';
+import '../match/widgets/match_summary_band.dart' show openMatchSummary;
 import '../admin_panel/admin_panel_screen.dart';
 import '../admin_panel/match_desk_screen.dart';
+import '../admin_panel/match_summary_review_screen.dart';
 import '../tournament/screens/admin_penalty_management_screen.dart';
 import '../../screens/admin_pending_actions_screen.dart';
 import '../tournament/screens/tournament_hub_screen.dart';
@@ -117,6 +120,11 @@ class NotificationRouter {
       _queue('davet-${segs[1]}');
       return;
     }
+    // Paylaşılan maç özeti: ligmasasi.com/ozet/<maç> ya da ligmasasi://ozet/<maç>.
+    if (segs.length >= 2 && segs.first == 'ozet') {
+      _queue('ozet-${segs[1]}');
+      return;
+    }
     // Kişiye özel davet: ligmasasi.com/p/<kod> ya da ligmasasi://p/<kod>.
     if (segs.length >= 2 && segs.first == 'p') {
       _queue('invite-${segs[1]}');
@@ -171,6 +179,14 @@ class NotificationRouter {
       // Takım daveti bildirimi (kadroya eklendin / onayda): takımın kadrosu.
       case 'teaminv':
         if (ref != null) await TeamInvites.openTeam(context, ref);
+      // Paylaşılan maç özeti linki: özet oynatıcısı (misafire kayıt
+      // penceresi); özet yoksa / açılamazsa maç detayı.
+      case 'ozet':
+        if (ref != null) await _openSummary(context, ref);
+      // Maç özeti onay bekliyor (admin / turnuva sorumlusu): maçın
+      // turnuvasının özet onay ekranı.
+      case 'summary':
+        if (ref != null) await _openSummaryReview(context, ref);
       // Kişiye özel davet linki: golü varsa gol videosu, yoksa futbolcu kartı.
       case 'invite':
         if (ref != null) await _openInvite(context, ref);
@@ -343,6 +359,31 @@ class NotificationRouter {
     );
   }
 
+  static Future<void> _openSummaryReview(
+    BuildContext context,
+    String matchId,
+  ) async {
+    String? league;
+    try {
+      final row = await Supabase.instance.client
+          .from('matches')
+          .select('league_id')
+          .eq('id', matchId)
+          .maybeSingle();
+      league = row?['league_id']?.toString();
+    } catch (_) {}
+    league ??= ActiveTournament.currentLeagueId.value;
+    if (league == null || league.isEmpty || !context.mounted) return;
+    await MatchSummaryReviewScreen.open(context, league);
+  }
+
+  static Future<void> _openSummary(BuildContext context, String matchId) async {
+    final s = await MatchSummaryService.load(matchId);
+    if (!context.mounted) return;
+    if (s == null) return _openMatch(context, matchId);
+    await openMatchSummary(context, s);
+  }
+
   static Future<void> _openMatch(
     BuildContext context,
     String id, {
@@ -372,12 +413,14 @@ class NotificationRouter {
       await nav.push(
         MaterialPageRoute<void>(
           settings: const RouteSettings(name: 'MatchDetailsScreen'),
-          builder: (_) => StyleScope(child: MatchDetailsScreen(
-            match: match,
-            isAdmin: isAdmin,
-            initialTabIndex: tab,
-            openRefereePicker: openReferee,
-          )),
+          builder: (_) => StyleScope(
+            child: MatchDetailsScreen(
+              match: match,
+              isAdmin: isAdmin,
+              initialTabIndex: tab,
+              openRefereePicker: openReferee,
+            ),
+          ),
         ),
       );
     } catch (_) {

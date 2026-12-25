@@ -310,7 +310,9 @@ Future<String?> showSquadTournamentPicker({
 }
 
 /// Kadro satırındaki ≡ düğmesinin işlem popup'ı; seçilen işlem döner
-/// ('jersey', 'card', 'edit', 'remove').
+/// ('jersey', 'card', 'cap1', 'cap2', 'cap0', 'edit', 'remove').
+/// [captain]: oyuncunun kaptanlığı (1 Kaptan, 2 2. Kaptan); [canCaptain]
+/// kaptan işlemleri görünür mü.
 Future<String?> showSquadPlayerActions({
   required BuildContext context,
   required String name,
@@ -320,6 +322,8 @@ Future<String?> showSquadPlayerActions({
   required TeamPalette palette,
   required bool canEditInfo,
   required bool removeNeedsApproval,
+  int? captain,
+  bool canCaptain = false,
 }) {
   Widget action(
     BuildContext ctx,
@@ -433,6 +437,32 @@ Future<String?> showSquadPlayerActions({
         'Futbolcu kartını aç',
         tint: const Color(0xFF60A5FA),
       ),
+      if (canCaptain && captain != 1)
+        action(
+          ctx,
+          'cap1',
+          Icons.shield_outlined,
+          'Kaptan Yap',
+          sub: 'Esamede İlk 11\'deyse otomatik kaptan olur',
+          tint: const Color(0xFFDC2626),
+        ),
+      if (canCaptain && captain != 2)
+        action(
+          ctx,
+          'cap2',
+          Icons.shield_outlined,
+          '2. Kaptan Yap',
+          sub: 'Kaptan İlk 11\'de yoksa kaptan olur',
+          tint: const Color(0xFFF87171),
+        ),
+      if (canCaptain && captain != null)
+        action(
+          ctx,
+          'cap0',
+          Icons.remove_moderator_outlined,
+          captain == 1 ? 'Kaptanlığı Kaldır' : '2. Kaptanlığı Kaldır',
+          tint: const Color(0xFFCBD5E1),
+        ),
       if (canEditInfo)
         action(
           ctx,

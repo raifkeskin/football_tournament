@@ -1,8 +1,11 @@
 import '../../core/widgets/record_guard.dart';
+import '../../core/widgets/app_name_band.dart' show LeagueSwitchScope;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import '../../core/widgets/wide_video_share.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../core/services/instagram_share.dart';
@@ -10,12 +13,14 @@ import '../../core/services/store_review.dart';
 import '../../core/services/whatsapp_share.dart';
 import '../../core/widgets/admin_page.dart';
 import '../../core/widgets/web_safe_image.dart';
+import '../../core/utils/orientation_lock.dart';
 import '../../core/widgets/zoomable_video.dart';
 import '../auth/signup_gate.dart';
 import '../billing/premium_gate.dart';
 import '../../core/services/share_log.dart';
 import 'goal_comments_sheet.dart';
 import 'week_goals_service.dart';
+import '../../core/services/watch_log.dart';
 
 /// Haftanın Golleri tam ekran: Instagram hikâyesi gibi. Üstte ilerleme
 /// çizgileri; sağa dokun / sola kaydır → sonraki, sola dokun → önceki,
@@ -86,6 +91,21 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
   /// dokunma alanları kapalı (tek parmak videoyu kaydırır).
   bool _zoomed = false;
   int _zoomEpoch = 0;
+
+  /// Ekrandaki parmak sayısı: iki parmak inince sayfa kaydırma / aşağı çekme
+  /// kapanır, iki parmaklı büyütmeyi onlar yakalamasın.
+  int _pointers = 0;
+  bool get _lock => _zoomed || _pointers > 1;
+
+  /// Yatay izleme: telefon yan çevrilince ya da Yatay düğmesiyle golün geniş
+  /// (16:9) videosu tam ekran oynar; dikeye dönünce hikâye kaldığı yerden.
+  VideoPlayerController? _wide;
+  int _wideIndex = -1;
+  bool _land = false;
+
+  /// Yatay düğmesiyle girilip çıkıldıysa telefon artık dik kilitli kalır
+  /// (yan tutulan telefon hemen yeniden yataya dönmesin).
+  bool _autoRotate = true;
   String? _sharing;
 
   List<WeekGoal> get _g => widget.goals;
@@ -94,12 +114,139 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
   void initState() {
     super.initState();
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    _allowRotation();
     WeekGoalsService.changes.addListener(_onChange);
     _activate(_index);
   }
 
+  /// Telefonda hikâye açıkken yan çevirme serbest (yatayda geniş video).
+  void _allowRotation() {
+    if (kIsWeb || OrientationLock.isTablet) return;
+    SystemChrome.setPreferredOrientations(const [
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]);
+  }
+
+  /// Yatay düğmesi: ekran yataya döner.
+  void _goLandscape() {
+    if (kIsWeb) return;
+    SystemChrome.setPreferredOrientations(const [
+      DeviceOrientation.landscapeLeft,
+      DeviceOrientation.landscapeRight,
+    ]);
+  }
+
+  /// Yataydan çıkış düğmesi: dikeye döner ve dik kalır.
+  void _leaveLandscape() {
+    _autoRotate = false;
+    if (kIsWeb) {
+      setState(() => _land = false);
+      return;
+    }
+    SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
+  }
+
+  /// Yön değişince (build'den sonra): geniş video açılır / kapanır.
+  void _syncLand(bool land) {
+    if (land == _land) return;
+    _land = land;
+    // Yatayda tam ekran: uygulama bandı ve sistem çubukları gizlenir (video
+    // kenarlarda boşluk bırakmadan ekranı doldurur).
+    final route = ModalRoute.of(context);
+    if (route != null) _bandRoute = route;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      LeagueSwitchScope.setBandHidden(_bandRoute, land);
+      if (!kIsWeb) {
+        SystemChrome.setEnabledSystemUIMode(
+          land ? SystemUiMode.immersiveSticky : SystemUiMode.edgeToEdge,
+        );
+      }
+      land ? _enterLand() : _exitLand();
+    });
+  }
+
+  Route<dynamic>? _bandRoute;
+
+  void _enterLand() {
+    final story = _players[_index];
+    final at = story?.value.position ?? Duration.zero;
+    story?.pause();
+    _openWide(_index, at);
+  }
+
+  void _openWide(int i, Duration at) {
+    _wide?.removeListener(_wideTick);
+    _wide?.dispose();
+    final g = _g[i];
+    final url = g.clipUrl.isNotEmpty ? g.clipUrl : g.playUrl;
+    final c = VideoPlayerController.networkUrl(Uri.parse(url));
+    _wide = c;
+    _wideIndex = i;
+    c.addListener(_wideTick);
+    c
+        .initialize()
+        .then((_) async {
+          if (!mounted || _wide != c) return;
+          if (at > Duration.zero && at < c.value.duration) await c.seekTo(at);
+          if (_land && !_sheetOpen) c.play();
+          if (mounted) setState(() {});
+        })
+        .catchError((Object _) {});
+    setState(() {});
+  }
+
+  /// Geniş video bitince sıradaki gol (yatayda kalınır); son golse durur.
+  void _wideTick() {
+    final c = _wide;
+    if (c == null || !mounted) return;
+    final v = c.value;
+    if (v.isInitialized &&
+        v.duration > Duration.zero &&
+        v.position >= v.duration - const Duration(milliseconds: 150) &&
+        !v.isPlaying &&
+        _wideIndex + 1 < _g.length) {
+      final n = _wideIndex + 1;
+      _pages.jumpToPage(n);
+      _openWide(n, Duration.zero);
+      return;
+    }
+    setState(() {});
+  }
+
+  void _exitLand() {
+    final c = _wide;
+    final at = c?.value.position ?? Duration.zero;
+    c?.removeListener(_wideTick);
+    c?.dispose();
+    _wide = null;
+    _wideIndex = -1;
+    final story = _players[_index];
+    if (story != null && story.value.isInitialized) {
+      story.seekTo(at);
+      if (!_held && !_sheetOpen) story.play();
+    }
+    if (_autoRotate) {
+      _allowRotation();
+    }
+    setState(() {});
+  }
+
+  /// İzlenme kaydı (admin İstatistikler): ekrandaki gol.
+  WatchSession? _watch;
+
   @override
   void dispose() {
+    _watch?.close();
+    _wide?.removeListener(_wideTick);
+    _wide?.dispose();
+    OrientationLock.backToPortrait();
+    if (_land) {
+      LeagueSwitchScope.setBandHidden(_bandRoute, false);
+      if (!kIsWeb) SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    }
     WeekGoalsService.changes.removeListener(_onChange);
     for (final c in _players.values) {
       c.dispose();
@@ -120,7 +267,7 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
         .then((_) {
           if (!mounted) return;
           setState(() {});
-          if (i == _index && !_held && !_sheetOpen) c.play();
+          if (i == _index && !_held && !_sheetOpen && !_land) c.play();
         })
         .catchError((Object _) {});
     return c;
@@ -136,12 +283,14 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
         e.value.seekTo(Duration.zero);
       }
     }
+    _watch?.close();
+    _watch = WatchSession(ref: _g[i].playUrl, source: 'mp4', surface: 'story');
     final c = _player(i);
     c.removeListener(_tick);
     c.addListener(_tick);
     if (c.value.isInitialized) {
       c.seekTo(Duration.zero);
-      c.play();
+      if (!_land) c.play();
     }
     if (i + 1 < _g.length) _player(i + 1);
     if (i > 0) _player(i - 1);
@@ -152,12 +301,18 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
     final c = _players[_index];
     if (c == null || !mounted) return;
     final v = c.value;
+    _watch?.update(
+      playing: v.isPlaying,
+      position: v.position,
+      duration: v.duration,
+    );
     if (v.isInitialized &&
         v.duration > Duration.zero &&
         v.position >= v.duration - const Duration(milliseconds: 150) &&
         !v.isPlaying &&
         !_held &&
         !_sheetOpen) {
+      _watch?.complete();
       StoreReview.videoWatched();
       _next();
       return;
@@ -304,6 +459,36 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
     if (!_held) _players[_index]?.play();
   }
 
+  /// Yatay ekranda: oynayan geniş (16:9) MP4 indirilip telefonun paylaş
+  /// menüsü açılır (WhatsApp/Instagram'a yatay gider).
+  Future<void> _shareWide(BuildContext ctx) async {
+    if (_wideIndex < 0 || _wideIndex >= _g.length) return;
+    final g = _g[_wideIndex];
+    final url = g.clipUrl.isNotEmpty ? g.clipUrl : g.playUrl;
+    if (url.isEmpty) return;
+    _wide?.pause();
+    if (await signupGate(context)) return;
+    if (!mounted) return;
+    if (await premiumGate(context, PremiumFeature.goalVideoShare)) return;
+    if (!mounted || !ctx.mounted) return;
+    final box = ctx.findRenderObject() as RenderBox?;
+    final origin = box == null
+        ? null
+        : box.localToGlobal(Offset.zero) & box.size;
+    try {
+      await shareWideVideo(
+        context,
+        url: url,
+        fallbackUrl: g.storyUrl,
+        ref: g.id,
+        origin: origin,
+        onBusy: () => setState(() => _sharing = 'wide'),
+      );
+    } finally {
+      if (mounted) setState(() => _sharing = null);
+    }
+  }
+
   void _snack(String t) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
@@ -312,9 +497,128 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
   @override
   Widget build(BuildContext context) {
     final pad = MediaQuery.paddingOf(context);
+    final land =
+        !kIsWeb &&
+        !OrientationLock.isTablet &&
+        MediaQuery.orientationOf(context) == Orientation.landscape;
+    _syncLand(land);
     return RecordGuard(
-      onCaptured: () => _players[_index]?.pause(),
-      child: _scaffold(pad),
+      onCaptured: () {
+        _players[_index]?.pause();
+        _wide?.pause();
+      },
+      child: Stack(
+        children: [
+          Listener(
+            onPointerDown: (_) => _pointer(1),
+            onPointerUp: (_) => _pointer(-1),
+            onPointerCancel: (_) => _pointer(-1),
+            child: _scaffold(pad),
+          ),
+          if (land) Positioned.fill(child: _landscape()),
+        ],
+      ),
+    );
+  }
+
+  void _pointer(int d) {
+    final before = _pointers > 1;
+    _pointers = (_pointers + d).clamp(0, 10);
+    if ((_pointers > 1) != before) setState(() {});
+  }
+
+  /// Yatay tam ekran: golün geniş videosu; dokun → dur/oynat, iki parmakla
+  /// büyüt; sağ üstte dikeye dön.
+  Widget _landscape() {
+    final c = _wide;
+    final ready = c != null && c.value.isInitialized;
+    return ColoredBox(
+      color: Colors.black,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (ready)
+            Center(
+              child: AspectRatio(
+                aspectRatio: c.value.aspectRatio,
+                child: ZoomableVideo(
+                  key: ValueKey('wide$_wideIndex'),
+                  onTap: () async {
+                    if (c.value.isPlaying) return c.pause();
+                    // Bitmişse baştan.
+                    if (c.value.position >=
+                        c.value.duration - const Duration(milliseconds: 300)) {
+                      await c.seekTo(Duration.zero);
+                    }
+                    await c.play();
+                  },
+                  child: VideoPlayer(c),
+                ),
+              ),
+            )
+          else
+            Center(child: CircularProgressIndicator(color: kAdminAccent)),
+          if (ready && !c.value.isPlaying)
+            const IgnorePointer(
+              child: Center(
+                child: Icon(
+                  Icons.play_circle_fill_rounded,
+                  size: 64,
+                  color: Colors.white70,
+                ),
+              ),
+            ),
+          Positioned(
+            top: 12,
+            right: 12,
+            child: SafeArea(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (ready)
+                    Builder(
+                      builder: (ctx) => FilledButton.icon(
+                        onPressed: _sharing == null
+                            ? () => _shareWide(ctx)
+                            : null,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: Colors.black54,
+                          foregroundColor: Colors.white,
+                          disabledBackgroundColor: Colors.black38,
+                          disabledForegroundColor: Colors.white70,
+                        ),
+                        icon: _sharing == 'wide'
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.ios_share_rounded, size: 20),
+                        label: const Text(
+                          'Paylaş',
+                          style: TextStyle(fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                    ),
+                  const SizedBox(width: 8),
+                  IconButton.filledTonal(
+                    tooltip: 'Dikey',
+                    style: IconButton.styleFrom(
+                      backgroundColor: Colors.black54,
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed: _leaveLandscape,
+                    icon: const Icon(Icons.fullscreen_exit_rounded),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -322,10 +626,10 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
     return Scaffold(
       backgroundColor: Colors.black,
       body: GestureDetector(
-        onVerticalDragUpdate: _zoomed
+        onVerticalDragUpdate: _lock
             ? null
             : (d) => setState(() => _drag += d.delta.dy),
-        onVerticalDragEnd: _zoomed
+        onVerticalDragEnd: _lock
             ? null
             : (d) {
                 if (_drag > 110 || (d.primaryVelocity ?? 0) > 700) {
@@ -340,7 +644,7 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
             children: [
               PageView.builder(
                 controller: _pages,
-                physics: _zoomed ? const NeverScrollableScrollPhysics() : null,
+                physics: _lock ? const NeverScrollableScrollPhysics() : null,
                 itemCount: _g.length,
                 onPageChanged: (i) {
                   _players[_index]?.removeListener(_tick);
@@ -482,7 +786,7 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
           Center(child: CircularProgressIndicator(color: kAdminAccent)),
         // Dokunma alanları: sol üçte bir önceki, sağ sonraki; basılı tut dur.
         // Büyütülmüşken kapalı (video kaydırılır, çift dokunuş küçültür).
-        if (!_zoomed)
+        if (!_lock)
           Row(
             children: [
               Expanded(
@@ -563,6 +867,14 @@ class _GoalStoryPageState extends State<GoalStoryPage> {
                 label: '${g.comments}',
                 onTap: () => _comments(g),
               ),
+              if (!kIsWeb && !OrientationLock.isTablet) ...[
+                const SizedBox(height: 16),
+                _action(
+                  icon: Icons.screen_rotation_rounded,
+                  label: 'Yatay',
+                  onTap: _goLandscape,
+                ),
+              ],
               if (g.storyUrl.isNotEmpty) ...[
                 const SizedBox(height: 16),
                 _action(

@@ -19,6 +19,8 @@ import 'guided_camera_stub.dart'
     as cam;
 import '../../../core/services/view_as.dart';
 
+enum _Source { camera, gallery }
+
 /// Fotoğraf eklenebilecek turnuva (photo_targets): futbolcunun o turnuvadaki
 /// takımı ve son aktif sezonu.
 class PhotoTarget {
@@ -155,12 +157,18 @@ class LeaguePhotoFlow {
     XFile? cropped;
     Uint8List? cutout;
     if (cam.guidedCameraSupported) {
+      // Telefonda kaynak seçimi: kılavuzlu kamera ya da galeri (aynı kadraj +
+      // dekupe kontrolünden geçer).
+      final source = await _pickSource(context);
+      if (source == null || !context.mounted) return false;
       if (instantCutoutSupported) warmUpInstantCutout();
       Uint8List? shot;
       var step = CutoutAction.retake;
       while (true) {
         if (step == CutoutAction.retake) {
-          shot = await cam.openGuidedCamera(context, name: name);
+          shot = source == _Source.gallery
+              ? await _fromGallery()
+              : await cam.openGuidedCamera(context, name: name);
           if (shot == null || !context.mounted) return false;
           cropped = null;
         }
@@ -177,6 +185,7 @@ class LeaguePhotoFlow {
           jpeg: jpeg,
           name: name,
           isAdmin: isAdmin,
+          fromGallery: source == _Source.gallery,
         );
         if (d == null || !context.mounted) return false;
         if (d.action == CutoutAction.save) {
@@ -228,6 +237,41 @@ class LeaguePhotoFlow {
       );
     }
     return false;
+  }
+
+  /// "Kamerayla Çek / Galeriden Seç" seçimi (telefon).
+  static Future<_Source?> _pickSource(BuildContext context) {
+    final accent = kAdminAccent;
+    Widget row(IconData icon, String label, _Source v) => ListTile(
+      leading: Icon(icon, color: accent),
+      title: Text(label, style: const TextStyle(fontWeight: FontWeight.w700)),
+      onTap: () => Navigator.of(context).pop(v),
+    );
+    return showModalBottomSheet<_Source>(
+      context: context,
+      showDragHandle: true,
+      builder: (_) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            row(Icons.photo_camera_outlined, 'Kamerayla Çek', _Source.camera),
+            row(Icons.photo_library_outlined, 'Galeriden Seç', _Source.gallery),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Galeriden fotoğraf: kılavuzlu kamerayla aynı boyut (≤1600 px, dik).
+  static Future<Uint8List?> _fromGallery() async {
+    final x = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1600,
+      maxHeight: 1600,
+      imageQuality: 92,
+    );
+    return x?.readAsBytes();
   }
 
   /// Anlık dekupe (192×240 PNG). Yüklenemezse null: dekupe sonra Mac

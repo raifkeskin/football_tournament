@@ -396,19 +396,22 @@ class AdminPanelWidget extends StatelessWidget {
                   ),
                   const SizedBox(height: 8),
                 ],
-                _buildSmallActionTile(
-                  context,
-                  'Bekleyen Onaylar',
-                  Icons.rule_folder_outlined,
-                  () => Navigator.of(context).push(
-                    MaterialPageRoute(
-                      settings: const RouteSettings(
-                        name: 'AdminPendingActionsScreen',
+                // Kadro talepleri Yönetim Paneli ⚠ sekmesinde; burada
+                // yalnız admin (YouTube uyuşmazlığı, Instagram, mükerrer).
+                if (isAdmin)
+                  _buildSmallActionTile(
+                    context,
+                    'Bekleyen Onaylar',
+                    Icons.rule_folder_outlined,
+                    () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        settings: const RouteSettings(
+                          name: 'AdminPendingActionsScreen',
+                        ),
+                        builder: (_) => AdminPendingActionsScreen(),
                       ),
-                      builder: (_) => AdminPendingActionsScreen(),
                     ),
                   ),
-                ),
                 if (isAdmin) ...[
                   _categoryHeader('UYGULAMA AYARLARI', horizontal: 0),
                   _SettingsGroup(
@@ -572,7 +575,8 @@ class AdminPanelWidget extends StatelessWidget {
                         onText:
                             'Açık · Kayıt ve şifre sıfırlama SMS koduyla, '
                             'onaysız',
-                        offText: 'Kapalı · talep Telegram\'a düşer, şifre WhatsApp\'tan',
+                        offText:
+                            'Kapalı · talep Telegram\'a düşer, şifre WhatsApp\'tan',
                       ),
                     ],
                   ),
@@ -742,8 +746,9 @@ class _SettingSwitchState extends State<_SettingSwitch> {
       await widget.save(v);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Ayar kaydedilemedi: $e')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Ayar kaydedilemedi: $e')));
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -858,8 +863,9 @@ class _QuietHoursSettingState extends State<_QuietHoursSetting> {
       }
     } catch (err) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Ayar kaydedilemedi: $err')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Ayar kaydedilemedi: $err')));
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -924,8 +930,9 @@ class _PhotoLimitSettingState extends State<_PhotoLimitSetting> {
       await AppSettings.setMatchPhotoLimit(v);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Ayar kaydedilemedi: $e')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Ayar kaydedilemedi: $e')));
       }
     } finally {
       if (mounted) setState(() => _saving = false);

@@ -667,7 +667,7 @@ class SupabaseLeagueService implements ILeagueService {
   }
 
   static const _newsColumns =
-      'id, season_id, content, is_published, image_url, image_urls, '
+      'id, season_id, content, is_published, image_url, image_urls, card_image_url, '
       'like_count, created_at, publish_until, region_id, live_draw_id, '
       'auto_kind, match_id, week, auto_data, link_url, kicker, headline, article, deck, summary, pending_until, '
       'reactions, comment_count, poll, pinned_at, sponsor_id, sponsors(name, logo_url)';
@@ -753,6 +753,9 @@ class SupabaseLeagueService implements ILeagueService {
       createdAt: _readDate(r['created_at']),
       imageUrl: img.isEmpty ? null : img,
       imageUrls: imgs.isEmpty && img.isNotEmpty ? [img] : imgs,
+      cardImageUrl: (r['card_image_url'] ?? '').toString().trim().isEmpty
+          ? null
+          : r['card_image_url'].toString().trim(),
       likeCount: (r['like_count'] as num?)?.toInt() ?? 0,
       leagueName: (l['name'] ?? '').toString().trim(),
       leagueLogoUrl: logo.isEmpty ? null : logo,
@@ -897,6 +900,7 @@ class SupabaseLeagueService implements ILeagueService {
       'content',
       'image_url',
       'image_urls',
+      'card_image_url',
       'is_published',
       'publish_until',
       'region_id',

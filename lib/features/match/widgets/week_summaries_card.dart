@@ -7,6 +7,7 @@ import '../../../core/widgets/youtube_player_page.dart'
     show SummaryClip, openYoutubeSummaries;
 import '../../auth/signup_gate.dart';
 import '../../home/widgets/home_section_header.dart';
+import '../summary/summary_share.dart';
 
 /// Turnuvanın son günlerdeki onaylı maç özetleri (week_summaries RPC).
 class WeekSummary {
@@ -29,6 +30,7 @@ class WeekSummary {
       groupId: s(m['group_id']),
       clip: SummaryClip(
         videoId: yt,
+        matchId: s(m['match_id']),
         durationSec: (m['duration_sec'] as num?)?.toDouble() ?? 0,
         home: s(m['home']),
         away: s(m['away']),
@@ -161,6 +163,7 @@ class _WeekSummariesCardState extends State<WeekSummariesCard> {
       clips: [for (final s in list) s.clip],
       initial: i,
       onPlay: (k) => WeekSummariesService.markSeen(list[k].matchId),
+      onShare: (k) => shareMatchSummary(context, list[k].matchId),
     );
   }
 
