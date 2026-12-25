@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import '../../auth/signup_gate.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import '../../../core/services/season_category.dart';
 
@@ -182,6 +183,10 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
     final f = _format;
     final show =
         _server.isNotEmpty ||
+        // Web'de yetkili Play-Off ağacı kurabilir.
+        (kIsWeb &&
+            !ActiveTournament.isBasketball(widget.leagueId) &&
+            AppSession.of(context).value.canManageLeague(widget.leagueId)) ||
         (f != null &&
             f.cups.isNotEmpty &&
             (f.showIfNow ||

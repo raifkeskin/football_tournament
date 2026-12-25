@@ -1163,6 +1163,7 @@ begin
       'badges', badges,
       'legs', legs_out,
       'leg_count', (x ->> 'legs')::int,
+      'flip', coalesce((x ->> 'flip')::boolean, false),
       'foot', foot,
       'match_id', x -> 'matches' -> 0 ->> 'id',
       'done', win is not null or coalesce((x ->> 'void')::boolean, false))));

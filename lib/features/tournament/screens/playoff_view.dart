@@ -1,8 +1,10 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/services/active_tournament.dart';
 import '../../../core/services/app_session.dart';
 import '../../../core/services/service_locator.dart';
 import '../../../core/utils/table_feed.dart';
@@ -15,6 +17,7 @@ import '../../match/widgets/penalty_badge.dart';
 import '../../team/models/team.dart';
 import '../../team/utils/standings.dart';
 import '../models/league_format.dart';
+import '../widgets/playoff_admin.dart';
 import '../widgets/server_bracket_view.dart';
 import '../../../core/utils/string_utils.dart';
 
@@ -146,7 +149,6 @@ class PlayoffView extends StatefulWidget {
     required this.canManage,
     this.onBracketsChanged,
     this.serverBrackets = const [],
-    this.serverAdmin,
   });
 
   final String leagueId;
@@ -163,13 +165,6 @@ class PlayoffView extends StatefulWidget {
 
   /// Sunucu güdümlü Play-Off ağaçları (`playoff_brackets`).
   final List<PlayoffBracketRef> serverBrackets;
-
-  /// Yetkili (web) ağaç araçları: seçili ağacın üstüne eklenir.
-  final Widget Function(
-    PlayoffBracketRef? bracket,
-    List<Map<String, dynamic>> matches,
-  )?
-  serverAdmin;
 
   @override
   State<PlayoffView> createState() => _PlayoffViewState();
@@ -195,6 +190,14 @@ class _PlayoffViewState extends State<PlayoffView> {
 
   List<CupBracket>? _brackets;
   int _cup = 0;
+
+  /// Web'de yetkili: Play-Off ağacı kurar ve yönetir (mobilde yalnız görünüm).
+  bool get _webAdmin =>
+      kIsWeb &&
+      widget.canManage &&
+      !ActiveTournament.isBasketball(widget.leagueId);
+
+  final Map<String, GlobalKey<ServerBracketViewState>> _viewKeys = {};
 
   /// Seçili sunucu ağacı (null: lig formatındaki kupa).
   String? _server;
@@ -227,7 +230,7 @@ class _PlayoffViewState extends State<PlayoffView> {
   @override
   Widget build(BuildContext context) {
     final cups = widget.format.cups;
-    if (cups.isEmpty && _serverList.isEmpty && widget.serverAdmin == null) {
+    if (cups.isEmpty && _serverList.isEmpty && !_webAdmin) {
       return const Center(
         child: Text(
           'Bu sezonda play-off kupası yok.',
@@ -261,7 +264,9 @@ class _PlayoffViewState extends State<PlayoffView> {
               WidgetsBinding.instance.addPostFrameCallback((_) => _reload());
             }
             final sel = _selectedServer();
-            if (sel != null || cups.isEmpty) return _serverContent(sel, all);
+            if (sel != null || cups.isEmpty) {
+              return _serverContent(sel, all, tSnap.data!);
+            }
             return _content(all, tSnap.data!);
           },
         );
@@ -496,20 +501,46 @@ class _PlayoffViewState extends State<PlayoffView> {
   Widget _serverContent(
     PlayoffBracketRef? sel,
     List<Map<String, dynamic>> matches,
+    List<Team> teams,
   ) {
     final cups = widget.format.cups;
+    final key = sel == null
+        ? null
+        : _viewKeys.putIfAbsent(sel.id, GlobalKey<ServerBracketViewState>.new);
+    final admin = _webAdmin
+        ? PlayoffAdmin(
+            context: context,
+            leagueId: widget.leagueId,
+            seasonId: widget.seasonId,
+            groupId: widget.groupId,
+            groupName: widget.groupName,
+            teams: teams,
+            matches: matches,
+            refresh: () => key?.currentState?.reload(),
+            select: (id) => setState(() => _server = id),
+          )
+        : null;
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 90),
       children: [
         if (cups.length + _serverList.length > 1) _cupChips(cups),
-        if (widget.serverAdmin != null) widget.serverAdmin!(sel, matches),
+        if (admin != null) admin.toolbar(sel),
+        if (sel == null && admin == null)
+          _note('Bu sezonda Play-Off ağacı yok.'),
         if (sel != null)
           ServerBracketView(
-            key: ValueKey('srv|${sel.id}'),
+            key: key,
             bracketId: sel.id,
             seasonId: widget.seasonId,
             seasonMatches: matches,
             refreshKey: sel.version,
+            bannerAction: admin?.bannerAction,
+            onBanner: admin == null
+                ? null
+                : (b, v) => admin.onBanner(sel.id, b, v),
+            onNode: admin == null
+                ? null
+                : (n, v) => admin.onNode(sel.id, n, v, key?.currentState),
           ),
       ],
     );

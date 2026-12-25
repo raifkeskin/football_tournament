@@ -177,12 +177,14 @@ class RegulationsScreen extends StatefulWidget {
   }) => Navigator.of(context).push(
     MaterialPageRoute<void>(
       settings: const RouteSettings(name: 'RegulationsScreen'),
-      builder: (_) => StyleScope(child: RegulationsScreen(
-        leagueId: leagueId,
-        seasonId: seasonId,
-        leagueName: leagueName,
-        seasonName: seasonName,
-      )),
+      builder: (_) => StyleScope(
+        child: RegulationsScreen(
+          leagueId: leagueId,
+          seasonId: seasonId,
+          leagueName: leagueName,
+          seasonName: seasonName,
+        ),
+      ),
     ),
   );
 
