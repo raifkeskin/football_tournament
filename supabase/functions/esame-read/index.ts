@@ -5,8 +5,10 @@
 // gösterir, kullanıcı onaylayınca esame formuna doldurur.
 //
 // Fotoğraf saklanmaz (yalnız bu istekte Gemini'ye gönderilir).
-// Her çağrının maliyeti ai_usage_log'a (purpose = 'esame') yazılır; aylık YZ
-// bütçesi (app_private_settings.ai_clip_monthly_usd) doluysa çağrı yapılmaz.
+// Her çağrının maliyeti ai_usage_log'a (purpose = 'esame') yazılır. Esamenin
+// kendi aylık bütçesi var (app_private_settings.ai_esame_monthly_usd, varsayılan
+// 2 $); yalnız esame harcaması sayılır, kesit bütçesi (ai_clip_monthly_usd)
+// esameyi durdurmaz.
 //
 // Gizli değerler: GEMINI_API_KEY; isteğe bağlı ESAME_MODEL (varsayılan
 // gemini-flash-latest; 2026-10-17 örnek kağıtta Flash ve Pro ikisi de 17/17
@@ -99,9 +101,9 @@ function sim(a: string, b: string): number {
 
 async function monthlyLimit(): Promise<number> {
   const { data } = await admin.from("app_private_settings")
-    .select("value").eq("key", "ai_clip_monthly_usd").maybeSingle();
+    .select("value").eq("key", "ai_esame_monthly_usd").maybeSingle();
   const v = Number(data?.value);
-  return Number.isFinite(v) && v > 0 ? v : 5;
+  return Number.isFinite(v) && v > 0 ? v : 2;
 }
 
 async function esameOptions(): Promise<{ thinking: string; limit: number }> {
@@ -120,7 +122,7 @@ async function spentThisMonth(): Promise<number> {
   const now = new Date();
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
   const { data } = await admin.from("ai_usage_log")
-    .select("cost_usd").gte("created_at", monthStart.toISOString());
+    .select("cost_usd").eq("purpose", "esame").gte("created_at", monthStart.toISOString());
   return (data ?? []).reduce((a, r) => a + Number(r.cost_usd ?? 0), 0);
 }
 
@@ -178,7 +180,7 @@ Deno.serve(async (req) => {
   }
 
   if ((await spentThisMonth()) + WORST_COST > (await monthlyLimit())) {
-    return json({ error: "Aylık YZ bütçesi doldu; esameyi elle girin." }, 429);
+    return json({ error: "Esame okumanın aylık bütçesi doldu; esameyi elle girin." }, 429);
   }
 
   const { data: m } = await admin.from("matches")
