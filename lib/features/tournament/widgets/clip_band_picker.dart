@@ -81,7 +81,9 @@ class ClipBandPicker extends StatelessWidget {
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(10),
                             border: Border.all(
-                              color: b == value ? kAdminAccent : Colors.white24,
+                              color: b == value
+                                  ? kAdminAccent
+                                  : Colors.white24,
                               width: b == value ? 2.5 : 1,
                             ),
                           ),

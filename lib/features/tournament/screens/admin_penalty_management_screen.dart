@@ -1570,9 +1570,7 @@ class _PendingPenaltiesCardState extends State<_PendingPenaltiesCard> {
         ),
       );
     } catch (e) {
-      messenger.showSnackBar(
-        SnackBar(content: Text('Hata: ${dbErrorText(e)}')),
-      );
+      messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     } finally {
       if (mounted) setState(() => _busy.remove(p.id));
     }

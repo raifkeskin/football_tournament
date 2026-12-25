@@ -781,12 +781,12 @@ class SupabaseLeagueService implements ILeagueService {
       sponsorId: (r['sponsor_id'] ?? '').toString().isEmpty
           ? null
           : r['sponsor_id'].toString(),
-      sponsorName:
-          (r['sponsors'] is Map ? (r['sponsors'] as Map)['name'] ?? '' : '')
-              .toString()
-              .trim(),
-      sponsorLogo:
-          r['sponsors'] is Map &&
+      sponsorName: (r['sponsors'] is Map
+              ? (r['sponsors'] as Map)['name'] ?? ''
+              : '')
+          .toString()
+          .trim(),
+      sponsorLogo: r['sponsors'] is Map &&
               ((r['sponsors'] as Map)['logo_url'] ?? '').toString().isNotEmpty
           ? (r['sponsors'] as Map)['logo_url'].toString()
           : null,
@@ -1138,24 +1138,19 @@ class SupabaseLeagueService implements ILeagueService {
         seasonId: seasonId,
         regionId: regionId,
       );
-      final row = await _client
-          .from('news')
-          .insert({
-            'season_id': sId,
-            'content': text,
-            'is_published': isPublished,
-            // Kapak (image_url) veritabanında ilk fotoğraftan doldurulur.
-            'image_urls': imgs,
-            'publish_until': publishUntil?.toUtc().toIso8601String(),
-            'region_id': regionId,
-            'link_url': ?linkUrl,
-            if ((headline ?? '').trim().isNotEmpty)
-              'headline': headline!.trim(),
-            if ((kicker ?? '').isNotEmpty) 'kicker': kicker,
-            'sponsor_id': ?sponsorId,
-          })
-          .select('id')
-          .single();
+      final row = await _client.from('news').insert({
+        'season_id': sId,
+        'content': text,
+        'is_published': isPublished,
+        // Kapak (image_url) veritabanında ilk fotoğraftan doldurulur.
+        'image_urls': imgs,
+        'publish_until': publishUntil?.toUtc().toIso8601String(),
+        'region_id': regionId,
+        'link_url': ?linkUrl,
+        if ((headline ?? '').trim().isNotEmpty) 'headline': headline!.trim(),
+        if ((kicker ?? '').isNotEmpty) 'kicker': kicker,
+        'sponsor_id': ?sponsorId,
+      }).select('id').single();
       AppConfig.sqlLogResult(table: 'news', operation: 'INSERT', count: 1);
       return row['id']?.toString();
     } catch (e) {
