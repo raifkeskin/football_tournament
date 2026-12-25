@@ -1,0 +1,18 @@
+# Lig Masası video Worker'ı (not 50). Yayın: tools/goal_clips/r2_worker/yayinla.sh
+name = "video"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "ligmasasi-videolar"
+
+# IP başına 60 sn'de en çok 300 istek (bir izlenme ~2-10 Range isteği).
+[[ratelimits]]
+name = "RL"
+namespace_id = "5001"
+simple = { limit = 300, period = 60 }
+
+[vars]
+SUPABASE = "https://qxdjebzszikeslobrozf.supabase.co"

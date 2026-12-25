@@ -264,6 +264,11 @@ def who(c):
     return c.get('scorer') or short(c.get('team'))
 
 
+def no_person(c):
+    """Kişisi bulunamayan önemli an: bantta yalnız dakika + ÖNEMLİ AN."""
+    return c.get('kind') == 'moment' and not c.get('scorer')
+
+
 def fit_font(d, text, maker, size, maxw, minsize):
     while size > minsize and d.textlength(text, font=maker(size)) > maxw:
         size -= 2
@@ -321,6 +326,54 @@ def _story_top(im, d, c, logos):
     ctext(by0 + 14, f"{c['fh']}-{c['fa']}", XB(120), INK)
 
 
+def _lum(v):
+    v = v / 255
+    return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+
+
+def _clear(px):
+    return sum(1 for p in px if p[3] < 32) / max(1, len(px))
+
+
+def light_logo(lg):
+    """Beyaz zeminde kaybolan logo mu (2026-12-24: beyaz yazılı Kormetal
+    beyaz bantta görünmüyordu): saydam zeminli ve görünen piksellerinin en az
+    dörtte biri beyaza yakın. Kendi zemini olan (saydamsız) logo hep olduğu gibi."""
+    im = lg.convert('RGBA')
+    im.thumbnail((256, 256))
+    px = list(im.getdata())
+    if not px:
+        return False
+    op = [p for p in px if p[3] >= 128]
+    if _clear(px) < 0.10 or not op:
+        return False
+    light = sum(1 for r, g, b, _ in op
+                if 0.2126 * _lum(r) + 0.7152 * _lum(g) + 0.0722 * _lum(b) > 0.7)
+    return light / len(op) >= 0.25
+
+
+def sponsor_logo(pth, dark=False, box=(420, 104)):
+    """Beyaz sponsor bandı için logo (box içine sığar); açık renkli logo ya da
+    uygulamada "Koyu Zemin" seçilmiş logo (sponsors.logo_dark_bg = dark) koyu
+    yuvarlak rozetin içine alınır. Zaten kendi zemini olan logo yeniden
+    kutulanmaz."""
+    lg = Image.open(pth).convert('RGBA')
+    if dark:
+        t = lg.copy()
+        t.thumbnail((256, 256))
+        dark = _clear(list(t.getdata())) >= 0.10
+    if not (dark or light_logo(lg)):
+        lg.thumbnail(box, Image.LANCZOS)
+        return lg
+    px, py = 18, 10
+    lg.thumbnail((box[0] - 2 * px, box[1] - 2 * py), Image.LANCZOS)
+    out = Image.new('RGBA', (lg.width + 2 * px, lg.height + 2 * py), (0, 0, 0, 0))
+    ImageDraw.Draw(out).rounded_rectangle((0, 0, out.width - 1, out.height - 1), 14,
+                                          fill=(17, 17, 20, 255))
+    out.alpha_composite(lg, (px, py))
+    return out
+
+
 def _sponsor(im, d, c):
     sp = c.get('sponsor_logos') or {}
     allsp = sp.get('main', []) + sp.get('sub', [])
@@ -329,8 +382,7 @@ def _sponsor(im, d, c):
     pth, nm = allsp[int(c.get('sponsor_rank') or 0) % len(allsp)]
     x0, x1, y0, y1 = 40, W - 40, 1664, 1868
     d.rounded_rectangle((x0, y0, x1, y1), 28, fill=(255, 255, 255, 255))
-    lg = Image.open(pth).convert('RGBA')
-    lg.thumbnail((420, 104), Image.LANCZOS)
+    lg = sponsor_logo(pth, pth in (c.get('sponsor_dark') or ()))
     im.alpha_composite(lg, (int(W / 2 - lg.width / 2), y0 + 14 + (104 - lg.height) // 2))
     fo = fit_font(d, nm, XB, 50, x1 - x0 - 60, 28)
     d.text((W / 2 - d.textlength(nm, font=fo) / 2, y0 + 14 + 104 + 4), nm, font=fo, fill=INK)
@@ -441,6 +493,19 @@ def story(c, out, logos, cut, zoom=1.0):
     # Sponsor bandı varsa (y 1664) dekupe onun üstünde biter.
     sp = c.get('sponsor_logos') or {}
     fbot = 1650 if (sp.get('main') or sp.get('sub')) else 1684
+    if no_person(c):
+        # Kişisiz önemli an (2026-12-24, kullanıcı B'yi seçti): arma ve ad
+        # yok; bantta ÖNEMLİ AN, altında büyük dakika.
+        mt = minute_text(c)
+        if mt:
+            mf = XB(120)
+            d.text((64 + 3, 1430 + 3), mt, font=mf, fill=(0, 0, 0, 140))
+            d.text((64, 1430), mt, font=mf, fill=col)
+            d.text((64 + d.textlength(mt, font=mf) + 22, 1430 + 74), 'DAKİKA', font=XB(36), fill=MUTED)
+        _sponsor(im, d, c)
+        _watermark(im, d, vbot)
+        im.save(out)
+        return
     _face(im, cut, logos.get('team'), col, (24, max(1262, vbot + 40), 384, fbot), (204, 1490), 140, 180)
 
     # Dakika + oyuncu, asist, takım
@@ -552,10 +617,11 @@ def wide(c, base_out, full_out, logos, cut):
     im.alpha_composite(dark, (0, WH - 380))
     # Sol üstte turnuva yazılmaz: yayıncıların skor tabelası çoğunlukla orada.
     label, col, icn = kind_info(c)
-    _face(im, cut, logos.get('team'), col, (30, 730, 320, 1060), (175, 912), 118, 150)
+    if not no_person(c):
+        _face(im, cut, logos.get('team'), col, (30, 730, 320, 1060), (175, 912), 118, 150)
     og = c.get('kind') != 'moment' and bool(c.get('og'))
     has_assist = bool(c.get('assist')) and not og
-    x = 350
+    x = 60 if no_person(c) else 350
     ty = 812 if has_assist or og else 846
     tag = _tag_row(label, col, icn, 96, 56, img=ball_image(True) if og else None)
     # eğik etiket (sola yatık paralelkenar)

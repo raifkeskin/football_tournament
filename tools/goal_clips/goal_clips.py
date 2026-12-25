@@ -43,6 +43,32 @@ ARCHIVE_DIR = os.environ.get(
 DRIVE_ROOTS = glob.glob(os.path.expanduser(
     '~/Library/CloudStorage/GoogleDrive-*/*/LigMasasi'))
 BREW = '/opt/homebrew/bin'
+# Büyük video dosyaları (canlı kayıt + maçın tam yayını): harici SSD takılıysa orada (2026-12-25).
+# SSD Disk İzlencesi'nde APFS, adı SSD_ADI ile biçimlendirilir; takılı değilse / yazılamıyorsa
+# (macOS izni) bilgisayarın diski. Durum dosyaları (karne, engel, indirme kaydı) hep bilgisayarda.
+SSD_ADI = 'LigMasasi'
+IC_DIR = os.path.expanduser('~/Library/Caches/LigMasasi')
+VIDEO_UYARI = None            # SSD takılı ama yazılamıyor: nedeni (canli_gol adminlere bildirir)
+
+
+def _video_dir():
+    global VIDEO_UYARI
+    kok = f'/Volumes/{SSD_ADI}'
+    if os.path.ismount(kok):
+        d = os.path.join(kok, 'LigMasasi')
+        try:
+            os.makedirs(d, exist_ok=True)
+            p = os.path.join(d, f'.yazilabilir{os.getpid()}')
+            with open(p, 'w') as f:
+                f.write('1')
+            os.remove(p)
+            return d
+        except OSError as e:
+            VIDEO_UYARI = str(e)[-200:]
+    return IC_DIR
+
+
+VIDEO_DIR = _video_dir()
 LEAD, LENGTH = 0, 20  # özetteki başlangıç (gol - 12 sn) → 20 sn: golden 12 sn önce, 8 sn sonra
 MAX_TRIES = 3
 PAUSE_SEC = 120  # kesitler arası bekleme (saniye)
@@ -83,11 +109,15 @@ def anon_key():
 
 
 _token = None
+_token_bitis = 0.0
 
 
 def admin_token():
-    global _token
-    if _token:
+    # Erişim anahtarı 1 saat geçerli. Uzun süren süreçte (canlı kaydedici maç boyunca açık,
+    # maç sonu işi saatlerce sürebilir) süresi dolmadan 5 dk önce yenilenir; yoksa yükleme
+    # HTTP 400 ile düşer (2026-12-24 Albatros–Kardeşler Matbaa 47').
+    global _token, _token_bitis
+    if _token and time.time() < _token_bitis - 300:
         return _token
     env = {}
     for line in open(os.path.join(CFG, 'admin.env')):
@@ -98,7 +128,9 @@ def admin_token():
         f'{SUPABASE_URL}/auth/v1/token?grant_type=password',
         data=json.dumps({'email': env['ADMIN_EMAIL'], 'password': env['ADMIN_PASSWORD']}).encode(),
         headers={'apikey': anon_key(), 'Content-Type': 'application/json'})
-    _token = json.load(urllib.request.urlopen(req))['access_token']
+    yanit = json.load(urllib.request.urlopen(req))
+    _token = yanit['access_token']
+    _token_bitis = time.time() + float(yanit.get('expires_in') or 3600)
     return _token
 
 
@@ -111,7 +143,10 @@ def upload(path, key):
                  'Content-Type': 'video/mp4', 'x-upsert': 'true',
                  'Cache-Control': 'max-age=31536000'})
     urllib.request.urlopen(req).read()
-    return f'{SUPABASE_URL}/storage/v1/object/public/clips/{key}'
+    # R2 aynası (not 50): Supabase kopyası yedek olarak kalır; R2'ye
+    # yüklendiyse adres Worker'ınki (yol aynı), yüklenemezse Supabase.
+    return (r2.put(path, key, notify=notify_admins, log=log)
+            or f'{SUPABASE_URL}/storage/v1/object/public/clips/{key}')
 
 
 # Kesit bilgileri: maç, takımlar, logolar, maç sonucu, golle gelen skor.
@@ -340,8 +375,8 @@ def story_overlay(c, out, logos, zoom=1.0):
         pth, nm = allsp[int(c.get('sponsor_rank') or 0) % len(allsp)]
         x0, x1, y0, y1 = 40, W - 40, 1664, 1868
         d.rounded_rectangle((x0, y0, x1, y1), 28, fill=(255, 255, 255, 255))
-        lg = Image.open(pth).convert('RGBA')
-        lg.thumbnail((420, 104), Image.LANCZOS)
+        # Açık renkli (beyazda kaybolan) logo koyu rozette.
+        lg = clip_b.sponsor_logo(pth, pth in (c.get('sponsor_dark') or ()))
         im.alpha_composite(lg, (int(W / 2 - lg.width / 2), y0 + 14 + (104 - lg.height) // 2))
         size = 50
         while size > 28 and d.textlength(nm, font=font('BarlowCondensed-ExtraBold.ttf', size)) > x1 - x0 - 60:
@@ -405,8 +440,10 @@ HW_ENCODE = True
 # 2026-12-01 (50+ turnuva planı, faz 2): yatay 720p 3 Mbps, hikâye 1080x1920
 # 4 Mbps; 20 sn'lik dosyalar ~20 MB'tan ~7-10 MB'a iner (telefonda fark
 # görünmez). Eski: story 8M, wide 10M, yatay 1080p.
-HW_RATE = {'story': '4M', 'wide': '3M'}
-WIDE_OUT = 'scale=1280:720:flags=lanczos,'
+# 2026-12-25 (kullanıcı: Instagram'da bulanık): kaynak 1080p, yatay 1080p 6 Mbps, hikâye 8 Mbps
+# (dosyalar ~2 kat; trafik R2'ye geçişle ücretsizleşecek, not 50).
+HW_RATE = {'story': '8M', 'wide': '6M'}
+WIDE_OUT = ''
 
 
 def venc(kind, crf, preset):
@@ -570,6 +607,28 @@ def _save_reserve(c, local, s):
         log('yedek parça kaydedilemedi:', str(e)[-150:])
 
 
+def _model_window(c):
+    """GOL BULMA MODELİ'nin bu gol kesiti için hesapladığı pencere
+    (tam yayın saniyesi [başlangıç, bitiş]) ya da None. Kesit elle
+    kaydırıldıysa (başlangıç değiştiyse) kullanılmaz; önemli anlarda yok."""
+    if c.get('start') is None:
+        return None
+    if c.get('moment_type') or c.get('kind') == 'moment':
+        # ÖNEMLİ ANLAR BUL MODELİ'nin penceresi (tekrar kesite girmez); yoksa akıllı pencere.
+        try:
+            from onemli_anlar_bul_model import kayit_yolu as an_kayit
+            w = json.load(open(an_kayit(c['match_id']))).get(str(int(c['start'])))
+            return w if w and w[1] > w[0] else None
+        except (ImportError, OSError, ValueError, KeyError, TypeError):
+            return None
+    try:
+        from gol_bulma_modeli import kayit_yolu
+        w = json.load(open(kayit_yolu(c['match_id']))).get(str(int(c['start'])))
+        return w if w and w[1] > w[0] else None
+    except (ImportError, OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def cut_source(c, s, out):
     """Kesitin ham görüntüsü (out); süresini döndürür. Tam yayın
     bilgisayardaysa oradan alınır ve yedek parçası saklanır; silindiyse
@@ -594,20 +653,41 @@ def cut_source(c, s, out):
         src = source_for(c)
         # Yalnız gerçek tam yayından (elle araçların geçici kaynağından değil).
         if os.path.dirname(src) == fast_scan._dir(c.get('video_id') or ''):
+            if os.environ.get('CLIP_AVOID_REPLAY') == '1':
+                try:
+                    import local_vision as lv
+                    t_gol = s + 12
+                    rep = lv.find_replay_start(src, t_gol, max_after=10.0)
+                    if rep is not None:
+                        s_new, _ = lv.compute_clip_window(t_gol, rep, length=LENGTH, default_lead=12)
+                        s = int(s_new)
+                        offset = s
+                except Exception as e:
+                    log('tekrar kontrolü atlandı:', str(e)[-120:])
             _save_reserve(c, src, s)
     # Akıllı pencere: tekrar bitene / spiker duraklayana kadar (en çok 30 sn).
     # Yedek parçada parçanın sonunu aşmaz.
     length = LENGTH
-    try:
-        lead = 10 if c.get('plain') or c.get('kind') == 'moment' else 12
-        o, n = smart_cut.window(src, offset, lead, log=log)
+    mw = _model_window(c)
+    if mw:
+        # GOL BULMA MODELİ penceresi (peş peşe gol kuralı dahil; kesit kaydırılmadıysa).
+        base = s - offset            # tam yayın saniyesi - kaynak saniyesi
+        offset, length = max(0.0, mw[0] - base), round(mw[1] - mw[0], 2)
         r = _reserve_info(c) if src == _reserve_paths(c['id'])[0] else None
         if r:
-            n = min(n, r['end'] - r['start'] - o)
-        if n >= LENGTH * 0.6:
-            offset, length = o, n
-    except Exception as e:
-        log('akıllı pencere atlandı:', str(e)[-150:])
+            length = min(length, r['end'] - r['start'] - offset)
+        log('kesit penceresi: gol bulma modeli', f'→ {length} sn')
+    else:
+        try:
+            lead = 10 if c.get('plain') or c.get('kind') == 'moment' else 12
+            o, n = smart_cut.window(src, offset, lead, log=log)
+            r = _reserve_info(c) if src == _reserve_paths(c['id'])[0] else None
+            if r:
+                n = min(n, r['end'] - r['start'] - o)
+            if n >= LENGTH * 0.6:
+                offset, length = o, n
+        except Exception as e:
+            log('akıllı pencere atlandı:', str(e)[-150:])
     # Kesim saniyesi tam olsun diye donanımla yeniden kodlanır; asıl
     # dönüştürme make() içinde.
     run([f'{BREW}/ffmpeg', '-v', 'error', '-y', '-ss', str(offset), '-i', src,
@@ -668,14 +748,19 @@ def make(c, tmp, fmt=FMT_HQ, crf='17', preset='slow', zoom=1.18):
                       os.path.join(tmp, f'{k}.png'))
              for k in ('league', 'home', 'away')}
     c['sponsor_logos'] = {'main': [], 'sub': []}
+    # Uygulamada "Koyu Zemin" seçilmiş logolar (bantta koyu rozet).
+    c['sponsor_dark'] = set()
     try:
-        raw = psql("select coalesce(json_agg(json_build_object('t', tier, 'u', logo_url, 'n', name) "
+        raw = psql("select coalesce(json_agg(json_build_object('t', tier, 'u', logo_url, 'n', name, "
+                   "'d', coalesce(logo_dark_bg, false)) "
                    "order by (tier = 'main') desc, sort_order), '[]') from public.sponsors "
                    f"where league_id = {q(c['league_id'])} and is_active and coalesce(logo_url, '') <> ''")
         for i, sp in enumerate(json.loads(raw or '[]')):
             pth = fetch(sp['u'], os.path.join(tmp, f'sp{i}.png'))
             if pth:
                 c['sponsor_logos']['main' if sp['t'] == 'main' else 'sub'].append((pth, (sp.get('n') or '')))
+                if sp.get('d'):
+                    c['sponsor_dark'].add(pth)
     except Exception as e:
         log('sponsor logoları alınamadı:', str(e)[-120:])
     try:  # bu golün maçtaki sırası (dakikaya göre) → hangi sponsor
@@ -691,7 +776,9 @@ def make(c, tmp, fmt=FMT_HQ, crf='17', preset='slow', zoom=1.18):
     if style_b:
         # B (dikey) + Y2 (yatay); dekupe sezon ayarına göre (yoksa arma).
         zoom = float(c.get('zoom') or 1)
-        logos['team'] = logos['away'] if c.get('side') == 'away' else logos['home']
+        # Takımı bilinmeyen anda arma yok (önceden ev sahibininki çıkıyordu).
+        logos['team'] = None if not c.get('team') else \
+            logos['away'] if c.get('side') == 'away' else logos['home']
         use_cut = c.get('cut_moments') if c.get('kind') == 'moment' else c.get('cut_goals')
         if c.get('og'):
             use_cut = False   # kendi kalesine golde dekupe yok (arma: golü kazanan takım)
@@ -722,8 +809,12 @@ def make(c, tmp, fmt=FMT_HQ, crf='17', preset='slow', zoom=1.18):
     afade = ['-af', f'afade=t=out:st={max(0, dur - smart_cut.FADE_OUT):.2f}:d={smart_cut.FADE_OUT}']
     t2 = time.time()
     run_parallel([[f'{BREW}/ffmpeg', '-v', 'error', '-y', '-i', src, '-i', ov, '-filter_complex',
-         '[0:v]split[a][b];[a]scale=-2:1920,crop=1080:1920,gblur=sigma=40,eq=brightness=-0.18[bg];'
-         f'[b]scale={round(1080 * zoom / 2) * 2}:-2:flags=lanczos,crop=1080:ih[fg];'
+         # 2026-12-24 hız: önce 30 kare (kaynak 60), bulanık zemin küçük boyutta
+         # (sigma 40 @1920 ≈ sigma 5 @240) bulanıklaştırılıp büyütülür; görüntü aynı,
+         # hikâye dönüştürmesi ~4 kat hızlı (60 → 14 sn).
+         '[0:v]fps=30,split[a][b];[a]scale=-2:240,crop=136:240,gblur=sigma=5,scale=1080:1920,'
+         'eq=brightness=-0.18[bg];'
+         f'[b]scale={round(1080 * zoom / 2) * 2}:-2:flags=bicubic,crop=1080:ih[fg];'
          # Büyütülen görüntü maç sonucu bandı (545) ile GOL! (1280) arasına.
          f"[bg][fg]overlay=0:{story_y}[v];"
          '[v][1:v]overlay=0:0,format=yuv420p[out]',
@@ -735,6 +826,17 @@ def make(c, tmp, fmt=FMT_HQ, crf='17', preset='slow', zoom=1.18):
          *afade, '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', wide]])
     check_video(wide, 'yatay video')
     check_video(story, 'hikâye videosu')
+    # Instagram için yan çevrilmiş sürüm (1080p birleşik görüntüden; bkz.
+    # yan_surum). Hazırlanamazsa kesit yine yayına çıkar.
+    try:
+        yan = os.path.join(tmp, 'yan.mp4')
+        run(yan_surum.build_cmd(src, wide_in, wide_fc.replace(WIDE_OUT, ''), dur, yan,
+                                smart_cut.FADE_OUT,
+                                goal=not (c.get('plain') or c.get('kind') == 'moment')))
+        check_video(yan, 'yan sürüm')
+        c['_yan'] = yan
+    except Exception as e:
+        log('yan sürüm hazırlanamadı:', str(e)[-200:])
     c['_t'] = {'indirme': round(t1 - t0), 'hazirlik': round(t2 - t1),
                'donusturme': round(time.time() - t2)}
     return wide, story
@@ -968,6 +1070,14 @@ def main():
         award_videos()
     except Exception as e:
         log('Haftanın Golü videoları:', e)
+    try:
+        yan_surum.clean_old(psql, delete_keys, log)
+    except Exception as e:
+        log('yan sürüm temizliği:', str(e)[-150:])
+    try:
+        disk_bekcisi.temizle()  # %85'te eski yayınları siler (fren %90: disk_dolu)
+    except Exception as e:
+        log('disk bekçisi:', str(e)[-150:])
     ap = argparse.ArgumentParser()
     ap.add_argument('--match')
     ap.add_argument('--limit', type=int, default=8)
@@ -1005,6 +1115,7 @@ def main():
                 key = f"goals/{c['match_id']}/{c['id']}"
                 wide_url = upload(wide, f'{key}.mp4')
                 story_url = upload(story, f'{key}_story.mp4')
+                upload_yan(c, key)
                 # Önce bekleme alanına; maçın bütün golleri hazır olunca
                 # release_goal_clips() hepsini birlikte açar.
                 if again:
@@ -1119,12 +1230,29 @@ def delete_clips(urls):
             if k.startswith('moments/')]
     if not keys:
         return
+    delete_keys(keys)
+
+
+def delete_keys(keys):
+    """Depodaki dosyaları anahtarla siler (clips kovası + R2 aynası)."""
     req = urllib.request.Request(
         f'{SUPABASE_URL}/storage/v1/object/clips', method='DELETE',
         data=json.dumps({'prefixes': keys}).encode(),
         headers={'apikey': anon_key(), 'Authorization': f'Bearer {admin_token()}',
                  'Content-Type': 'application/json'})
     urllib.request.urlopen(req).read()
+    r2.delete(keys, log=log)
+
+
+def upload_yan(c, key):
+    """make()'in hazırladığı yan sürüm `<key>_yan.mp4` olarak yüklenir
+    (uygulama adresi clip_url'den türetir); hata kesiti durdurmaz."""
+    if not c.get('_yan'):
+        return
+    try:
+        upload(c['_yan'], f'{key}_yan.mp4')
+    except Exception as e:
+        log('yan sürüm yüklenemedi:', str(e)[-150:])
 
 
 def clean_moment_clips():
@@ -1135,7 +1263,9 @@ def clean_moment_clips():
         return
     for c in items:
         try:
-            delete_clips([c.get('clip_url'), c.get('story_url')])
+            yk = yan_surum.yan_key(c.get('clip_url'))
+            delete_clips([c.get('clip_url'), c.get('story_url'),
+                          yk and f'{SUPABASE_URL}/storage/v1/object/public/clips/{yk}'])
             psql("update public.key_moments set clip_url = null, story_url = null "
                  f"where id = {q(c['id'])}")
         except Exception as e:
@@ -1184,6 +1314,7 @@ def moment_clips(limit=4):
                 ver = f'?v={int(time.time())}'
                 wide_url = upload(wide, f'{key}.mp4') + ver
                 story_url = upload(story, f'{key}_story.mp4') + ver
+                upload_yan(c, key)
             psql(f"update public.key_moments set clip_url = {q(wide_url)}, story_url = {q(story_url)}, "
                  f"clip_error = null where id = {q(c['id'])}")
             log('önemli an hazır:', name, f"[maç {c['match_id'][:8]}]")
@@ -1210,6 +1341,36 @@ def finish_streams():
         clean_reserves()
     except Exception as e:
         log('yedek parça temizliği:', str(e)[-300:])
+
+
+# Disk freni (2026-12-24: disk %100 doldu, kesitler durdu): kullanım DISK_SINIR'ı
+# geçince tam yayın indirilmez; adminlere Telegram (en çok 6 saatte bir).
+DISK_SINIR = 0.90
+_DISK_UYARI = os.path.expanduser('~/Library/Application Support/LigMasasi/disk_uyari.json')
+
+
+def disk_dolu():
+    import shutil
+    try:
+        u = shutil.disk_usage(VIDEO_DIR)          # videoların diski (harici SSD ya da bilgisayar)
+    except OSError:
+        return False
+    oran = u.used / u.total
+    if oran < DISK_SINIR:
+        return False
+    try:
+        son = json.load(open(_DISK_UYARI)).get('at', 0)
+    except (OSError, ValueError):
+        son = 0
+    if time.time() - son > 6 * 3600:
+        try:
+            json.dump({'at': time.time()}, open(_DISK_UYARI, 'w'))
+        except OSError:
+            pass
+        log(f'disk %{oran * 100:.0f} dolu: tam yayın indirilmiyor')
+        notify_admins(f'💾 Bilgisayarın diski %{oran * 100:.0f} dolu ({u.free / 1e9:.1f} GB boş).\n'
+                      'Maç yayınları indirilmiyor; gol ve önemli an videoları yer açılınca hazırlanacak.')
+    return True
 
 
 def notify_admins(text):
@@ -1254,8 +1415,17 @@ sys.modules.setdefault('goal_clips', sys.modules[__name__])
 import fast_scan  # noqa: E402
 import clip_b  # noqa: E402
 import smart_cut  # noqa: E402
+import yan_surum  # noqa: E402
+import disk_bekcisi  # noqa: E402
+import r2  # noqa: E402  (R2 aynası, not 50)
 
 if __name__ == '__main__':
+    # Maç sonu işleri canlı gol kesitinden (canli_gol.py) düşük öncelikli: aynı anda
+    # çalışınca canlı kesit 4 dk'dan 10 dk'ya çıkıyordu (23.12). İşlemci boşsa fark yok.
+    try:
+        os.nice(10)
+    except OSError:
+        pass
     lock = os.path.join(tempfile.gettempdir(), 'ligmasasi_goal_clips.lock')
     try:
         fd = os.open(lock, os.O_CREAT | os.O_EXCL)

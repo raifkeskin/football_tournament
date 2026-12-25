@@ -291,7 +291,39 @@ def scan(match_id, low=None, dry=False):
 
     # 1. adaylar
     cands = []   # (saniye, ipucu, olay)
-    if m.get('has_commentary'):
+    yolo_cands_file = os.path.join(os.path.dirname(low), '..', '..', 'live_stats', f"{m['id']}_yolo_cands.json")
+    if os.path.exists(yolo_cands_file):
+        try:
+            for item in json.load(open(yolo_cands_file)):
+                t = item.get('sec')
+                if t is not None and 0 <= float(t) <= duration:
+                    cands.append((float(t), str(item.get('hint') or 'yolo aday'), None))
+        except Exception:
+            pass
+    if os.environ.get('LOCAL_MOMENTS_AUDIO') == '1' and m.get('has_commentary'):
+        # Yerel ses RMS tepe noktaları + yalnızca 8 sn'lik spiker sesi (Gemini).
+        import local_vision as lv
+        rms = lv.audio_rms_series(low)
+        peaks = lv.audio_peaks(rms, min_gap=25, top_n=10)
+        goals_t = _goal_times(m['id'], vid)
+        for pt, _ in peaks:
+            if any(gt + GOAL_GUARD[0] <= pt <= gt + GOAL_GUARD[1] for gt in goals_t):
+                continue
+            snip = os.path.join(work, f'snip_{int(pt)}.m4a')
+            st_s = max(0, pt - 4)
+            fs._sh([f'{g.BREW}/ffmpeg', '-v', 'error', '-y', '-ss', str(st_s), '-i', low,
+                    '-t', '8', '-vn', '-ac', '1', '-ar', '16000', '-c:a', 'aac', '-b:a', '32k', snip])
+            f = _upload(snip, 'audio/mp4')
+            try:
+                data, u = _ask(model, f, 'audio/mp4', _cand_prompt(m, True), CAND_SCHEMA)
+            finally:
+                _drop(f)
+                if os.path.exists(snip):
+                    os.remove(snip)
+            usages.append(u)
+            for a in data.get('anlar') or []:
+                cands.append((pt, f"{a.get('tur') or ''} {a.get('neden') or ''}".strip(), None))
+    elif m.get('has_commentary'):
         budget(duration * fs.AUDIO_TOKENS_PER_SEC * fs.PRICE['audio'] / 1e6 + 0.01)
         audio = os.path.join(work, 'audio.m4a')
         fs._sh([f'{g.BREW}/ffmpeg', '-v', 'error', '-y', '-i', low, '-vn', '-ac', '1',
