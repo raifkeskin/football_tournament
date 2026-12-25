@@ -169,6 +169,12 @@ case("P29b aynı durum, kimliksiz (elle) kayıt", "ambiguous",
      f"public.register_player_manual('{ph(32)}','123456','{PW}','Zzayniad','Testoğlu','1976-05-05','{tc(32)}','Forvet',null,'Sağ',180,80)",
      SAME_ID + "update public.app_settings set value='true'::jsonb where key='ibraz_enabled';" + otp(ph(32)),
      f"not exists(select 1 from auth.users where email='{ph(32)}@masterclass.com')")
+case("P29c kimliksiz kayıt: kadroda TC girilmiş profil, ad ve tarih farklı", "ok",
+     f"public.register_player_manual('{ph(33)}','123456','{PW}','Zzbekleyen','Testoğlu','1979-06-06','{tc(33)}','Forvet',null,'Sağ',180,80)",
+     player("Zzkadrotc", "Kadrooğlu", "1979-01-01", pid="00000000-0000-4000-8000-000000000033")
+     + f"insert into public.player_tc_pending(player_id,tc_hash) values ('00000000-0000-4000-8000-000000000033',public._identity_hash('{tc(33)}'));"
+     + "update public.app_settings set value='true'::jsonb where key='ibraz_enabled';" + otp(ph(33)),
+     acct_ok(ph(33), "'00000000-0000-4000-8000-000000000033'::uuid"))
 case("P30 yıl profili + aynı tarihli onaylı profil", "ok",
      rp(ph(30), "Zzcakisma", "Testoğlu", "1975-07-07", tc(30)),
      player("Zzcakisma", "Testoğlu", "1975-01-01", pid="00000000-0000-4000-8000-000000000030")
