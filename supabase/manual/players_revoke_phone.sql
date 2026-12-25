@@ -39,6 +39,9 @@ grant select (id, name, surname, birth_date, preferred_foot, main_position,
               sub_position, other_positions, photo_url, height, weight,
               auth_uid, created_at, updated_at)
   on public.players to anon, authenticated;
+-- Sonradan eklenen sütunlar (canlıda ayrı göçlerle verildi):
+-- lakap yalnız girişli kullanıcıya (20261225220000_broadcast_sheet.sql).
+grant select (nickname) on public.players to authenticated;
 
 -- Realtime satırın tamamını (telefon dahil) yayıyordu.
 alter publication supabase_realtime drop table public.players;
