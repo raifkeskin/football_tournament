@@ -7,6 +7,7 @@ import '../../../core/utils/team_colors.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/match_event_icons.dart';
+import '../../../core/widgets/mp4_clip_page.dart';
 import '../../../core/widgets/youtube_player_page.dart';
 import '../../team/widgets/squad_popups.dart';
 import '../models/match.dart';
@@ -507,163 +508,8 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
     await _run(m, () => KeyMomentService.reject(m, reason: r.$1, note: r.$2));
   }
 
-  /// Sil penceresi (2026-12-26): neden (hazır seçenek, isteğe bağlı) + not;
-  /// modelin öğrenmesi için kaydedilir. Dönen: (neden, not) ya da vazgeçildi.
-  Future<(String?, String)?> _rejectDialog(KeyMoment m) async {
-    String? reason;
-    final note = TextEditingController();
-    final res = await showDialog<(String?, String)>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setState) => Dialog(
-          backgroundColor: Colors.transparent,
-          insetPadding: const EdgeInsets.symmetric(horizontal: 24),
-          child: AdminDialogCloseOverlay(
-            onClose: () => Navigator.pop(ctx),
-            child: Container(
-              padding: const EdgeInsets.all(22),
-              decoration: adminDialogDecoration(),
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(
-                          Icons.delete_outline_rounded,
-                          color: kAdminDanger,
-                          size: 22,
-                        ),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: Text(
-                            m.isApproved ? 'Yayından Kaldır' : 'Anı Sil',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-                    const Divider(color: Colors.white24, height: 1),
-                    const SizedBox(height: 14),
-                    Text(
-                      m.isApproved
-                          ? 'Bu an yayından kalkar ve listeden silinir.'
-                          : 'Bu an listeden silinir.',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.white70),
-                    ),
-                    const SizedBox(height: 14),
-                    const Text(
-                      'Neden? (modelin öğrenmesi için)',
-                      style: TextStyle(color: kAdminMuted, fontSize: 12.5),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        for (final (k, label) in KeyMomentService.rejectReasons)
-                          ChoiceChip(
-                            label: Text(label),
-                            selected: reason == k,
-                            showCheckmark: false,
-                            visualDensity: VisualDensity.compact,
-                            selectedColor: kAdminAccent.withValues(alpha: 0.3),
-                            backgroundColor: Colors.white.withValues(
-                              alpha: 0.05,
-                            ),
-                            side: BorderSide(
-                              color: reason == k
-                                  ? kAdminAccent
-                                  : Colors.white.withValues(alpha: 0.15),
-                            ),
-                            labelStyle: TextStyle(
-                              color: reason == k
-                                  ? Colors.white
-                                  : Colors.white70,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w700,
-                            ),
-                            onSelected: (v) =>
-                                setState(() => reason = v ? k : null),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: note,
-                      maxLength: 300,
-                      minLines: 1,
-                      maxLines: 3,
-                      style: const TextStyle(color: Colors.white, fontSize: 14),
-                      decoration: adminInlineInputDecoration(
-                        hint: 'Not (isteğe bağlı)',
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: SizedBox(
-                            height: 48,
-                            child: OutlinedButton(
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: Colors.white,
-                                side: const BorderSide(color: Colors.white24),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                              onPressed: () => Navigator.pop(ctx),
-                              child: const Text(
-                                'Vazgeç',
-                                style: TextStyle(fontWeight: FontWeight.w800),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: SizedBox(
-                            height: 48,
-                            child: ElevatedButton(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFFDC2626),
-                                foregroundColor: Colors.white,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                              ),
-                              onPressed: () =>
-                                  Navigator.pop(ctx, (reason, note.text)),
-                              child: const Text(
-                                'SİL',
-                                style: TextStyle(fontWeight: FontWeight.w800),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-    // Kapanış animasyonu bitene kadar alan controller'ı kullanır.
-    Future<void>.delayed(const Duration(milliseconds: 600), note.dispose);
-    return res;
-  }
+  Future<(String?, String)?> _rejectDialog(KeyMoment m) =>
+      showMomentRejectDialog(context, m);
 
   /// Sağ üst (2026-12-26): Belirsiz etiketi, bekleyende seviye, model puanı
   /// yüzdesi (onaylıda da görünür).
@@ -1425,7 +1271,13 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
           const SizedBox(height: 8),
           Row(
             children: [
-              btn('İzle', () => playKeyMoment(context, m)),
+              btn(
+                'İzle',
+                // Onay bekleyen anı izlerken karar (2026-12-26).
+                () => m.isPending && m.clipUrl != null && !_locked
+                    ? reviewKeyMomentInPlayer(context, m)
+                    : playKeyMoment(context, m),
+              ),
               if (_locked)
                 btn(
                   m.isPending ? 'Sil' : 'Yayından Kaldır',
@@ -1522,6 +1374,387 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Sil penceresi (2026-12-26): neden (hazır seçenek, isteğe bağlı) + not;
+/// modelin öğrenmesi için kaydedilir. Dönen: (neden, not) ya da vazgeçildi.
+Future<(String?, String)?> showMomentRejectDialog(
+  BuildContext context,
+  KeyMoment m,
+) async {
+  String? reason;
+  final note = TextEditingController();
+  final res = await showDialog<(String?, String)>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setState) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+        child: AdminDialogCloseOverlay(
+          onClose: () => Navigator.pop(ctx),
+          child: Container(
+            padding: const EdgeInsets.all(22),
+            decoration: adminDialogDecoration(),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(
+                        Icons.delete_outline_rounded,
+                        color: kAdminDanger,
+                        size: 22,
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          m.isApproved ? 'Yayından Kaldır' : 'Anı Sil',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  const Divider(color: Colors.white24, height: 1),
+                  const SizedBox(height: 14),
+                  Text(
+                    m.isApproved
+                        ? 'Bu an yayından kalkar ve listeden silinir.'
+                        : 'Bu an listeden silinir.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white70),
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'Neden? (modelin öğrenmesi için)',
+                    style: TextStyle(color: kAdminMuted, fontSize: 12.5),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final (k, label) in KeyMomentService.rejectReasons)
+                        ChoiceChip(
+                          label: Text(label),
+                          selected: reason == k,
+                          showCheckmark: false,
+                          visualDensity: VisualDensity.compact,
+                          selectedColor: kAdminAccent.withValues(alpha: 0.3),
+                          backgroundColor: Colors.white.withValues(alpha: 0.05),
+                          side: BorderSide(
+                            color: reason == k
+                                ? kAdminAccent
+                                : Colors.white.withValues(alpha: 0.15),
+                          ),
+                          labelStyle: TextStyle(
+                            color: reason == k ? Colors.white : Colors.white70,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                          onSelected: (v) =>
+                              setState(() => reason = v ? k : null),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: note,
+                    maxLength: 300,
+                    minLines: 1,
+                    maxLines: 3,
+                    style: const TextStyle(color: Colors.white, fontSize: 14),
+                    decoration: adminInlineInputDecoration(
+                      hint: 'Not (isteğe bağlı)',
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SizedBox(
+                          height: 48,
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.white,
+                              side: const BorderSide(color: Colors.white24),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            onPressed: () => Navigator.pop(ctx),
+                            child: const Text(
+                              'Vazgeç',
+                              style: TextStyle(fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: SizedBox(
+                          height: 48,
+                          child: ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFFDC2626),
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            onPressed: () =>
+                                Navigator.pop(ctx, (reason, note.text)),
+                            child: const Text(
+                              'SİL',
+                              style: TextStyle(fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  // Kapanış animasyonu bitene kadar alan controller'ı kullanır.
+  Future<void>.delayed(const Duration(milliseconds: 600), note.dispose);
+  return res;
+}
+
+/// İzlerken karar (2026-12-26): onay bekleyen an MP4 ekranında açılır,
+/// altta Sil / Belirsiz / Onayla. Karar verilince maçın onay bekleyen bir
+/// sonraki anı aynı ekranda açılır; kalmayınca ekran kapanır.
+void reviewKeyMomentInPlayer(BuildContext context, KeyMoment m) =>
+    _openReviewPlayer(Navigator.of(context), m);
+
+void _openReviewPlayer(
+  NavigatorState nav,
+  KeyMoment m, {
+  bool replace = false,
+}) {
+  final route = MaterialPageRoute<void>(
+    settings: const RouteSettings(name: 'KeyMomentReviewPlayer'),
+    builder: (_) => Mp4ClipPage(
+      key: ValueKey('review_${m.id}'),
+      url: m.clipUrl!,
+      title: _clipTitle(m),
+      startSec: 0,
+      endSec: 0,
+      footer: _MomentDecisionBar(moment: m),
+    ),
+  );
+  if (replace) {
+    nav.pushReplacement(route);
+  } else {
+    nav.push(route);
+  }
+}
+
+/// Onay sırası: videosu hazır, onay bekleyen (Belirsiz hariç) anlar.
+List<KeyMoment> _reviewQueue(String matchId) {
+  final l = [
+    for (final x in KeyMomentService.cached(matchId) ?? const <KeyMoment>[])
+      if (x.isPending && !x.isUnsure && x.clipUrl != null) x,
+  ]..sort((a, b) => a.startSec.compareTo(b.startSec));
+  return l;
+}
+
+class _MomentDecisionBar extends StatefulWidget {
+  const _MomentDecisionBar({required this.moment});
+
+  final KeyMoment moment;
+
+  @override
+  State<_MomentDecisionBar> createState() => _MomentDecisionBarState();
+}
+
+class _MomentDecisionBarState extends State<_MomentDecisionBar> {
+  bool _busy = false;
+
+  KeyMoment get m => widget.moment;
+
+  Future<void> _decide(Future<void> Function() action) async {
+    if (_busy) return;
+    final nav = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _busy = true);
+    try {
+      await action();
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(friendlyErrorText(e))));
+      if (mounted) setState(() => _busy = false);
+      return;
+    }
+    if (!mounted) return;
+    final rest = _reviewQueue(m.matchId).where((x) => x.id != m.id).toList();
+    if (rest.isEmpty) {
+      nav.pop();
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Onay bekleyen an kalmadı.')),
+      );
+      return;
+    }
+    // Sıradaki: bundan sonraki ilk an; yoksa baştaki.
+    final next = rest.firstWhere(
+      (x) => x.startSec > m.startSec,
+      orElse: () => rest.first,
+    );
+    _openReviewPlayer(nav, next, replace: true);
+  }
+
+  Future<void> _reject() async {
+    final r = await showMomentRejectDialog(context, m);
+    if (r == null) return;
+    await _decide(() => KeyMomentService.reject(m, reason: r.$1, note: r.$2));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final queue = _reviewQueue(m.matchId);
+    final i = queue.indexWhere((x) => x.id == m.id);
+    final level = switch (m.confidence) {
+      'high' => 'Yüksek',
+      'medium' => 'Orta',
+      'low' => 'Düşük',
+      _ => null,
+    };
+    final info = [
+      if (m.isUnsure) 'Belirsiz',
+      ?level,
+      if (m.aiScore != null) '%${m.aiScore}',
+    ].join(' · ');
+    Widget button(
+      String label,
+      VoidCallback? onTap, {
+      Color? color,
+      bool primary = false,
+    }) {
+      final text = FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          label,
+          maxLines: 1,
+          style: const TextStyle(fontWeight: FontWeight.w800),
+        ),
+      );
+      return Expanded(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: SizedBox(
+            height: 46,
+            child: primary
+                ? FilledButton(
+                    onPressed: _busy ? null : onTap,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: kAdminAccent,
+                    ),
+                    child: text,
+                  )
+                : OutlinedButton(
+                    onPressed: _busy ? null : onTap,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: color,
+                      side: BorderSide(
+                        color: (color ?? Colors.white).withValues(alpha: 0.4),
+                      ),
+                    ),
+                    child: text,
+                  ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(12, 16, 12, 12),
+      padding: const EdgeInsets.fromLTRB(10, 12, 10, 10),
+      decoration: BoxDecoration(
+        color: AppStyle.c(0xFF1E293B),
+        borderRadius: AppStyle.r(14),
+        border: Border.all(
+          color: (m.isUnsure ? _kUnsure : kAdminAmber).withValues(alpha: 0.45),
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  _clipTitle(m),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              if (info.isNotEmpty)
+                Text(
+                  info,
+                  style: TextStyle(
+                    color: m.isUnsure ? _kUnsure : kAdminAmber,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              button('Sil', _reject, color: const Color(0xFFF87171)),
+              if (!m.isUnsure)
+                button(
+                  'Belirsiz',
+                  () => _decide(() => KeyMomentService.unsure(m)),
+                  color: _kUnsure,
+                ),
+              button(
+                'Onayla',
+                m.regenerating
+                    ? null
+                    : () => _decide(() => KeyMomentService.approve(m)),
+                primary: true,
+              ),
+            ],
+          ),
+          if (_busy || (i >= 0 && queue.length > 1))
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: _busy
+                  ? const Center(
+                      child: SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    )
+                  : Text(
+                      '${i + 1} / ${queue.length} an',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: kAdminMuted, fontSize: 12),
+                    ),
+            ),
+        ],
       ),
     );
   }
