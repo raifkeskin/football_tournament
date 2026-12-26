@@ -19,7 +19,7 @@ spec: {src, home, away, home_logo, away_logo, league, league_logo, date, saat, s
        kesitler: [{s, e, tur: GOL|KURTARIŞ|ŞUT|DİREK|KIRMIZI KART, dk, yazi, skor, alt,
                    taraf: home|away|null, band_at (kesit içi sn)}]}
 """
-import json, os, subprocess, sys, tempfile, time
+import json, os, re, subprocess, sys, tempfile, time
 from PIL import Image, ImageDraw, ImageFilter
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -30,6 +30,7 @@ XF = 0.6                       # çapraz geçiş süresi
 RENK = {'GOL': (245, 183, 0), 'KURTARIŞ': (56, 189, 248), 'DİREK': (251, 146, 60), 'ŞUT': (148, 163, 184),
         'KIRMIZI KART': (239, 68, 68)}
 ALTIN = (232, 190, 92)
+LG = 44                        # alt satırdaki takım logosu
 FF = f'{BREW}/ffmpeg'
 
 
@@ -59,13 +60,30 @@ def _yuvarlak(path, s):
     return out
 
 
+_MASTER = re.compile(r'(^|[^\w])master(?:ları|leri|lar|ler)?(?!\w)', re.I)
+
+
+def takim_adi(kisa, ad):
+    """Puan durumundaki kural (lib/core/utils/team_name.dart shortTeamName): teams.short_name
+    varsa o; yoksa "Master/Masterler/Masterlar" atılır, Spor Kulübü → SK, Futbol Kulübü → FK."""
+    if (kisa or '').strip():
+        return kisa.strip()
+    o = (ad or '').strip()
+    s = _MASTER.sub(lambda m: m.group(1) + ' ', o)
+    s = re.sub('Spor Kulübü', 'SK', s, flags=re.I)
+    s = re.sub('Futbol Kulübü', 'FK', s, flags=re.I)
+    s = re.sub(r'\s+', ' ', s).strip()
+    return s or o
+
+
 def _ctext(d, y, t, fo, fill, cx=W / 2):
     w = d.textlength(t, font=fo)
     d.text((cx - w / 2, y), t, font=fo, fill=fill)
 
 
 def bant(k, sp, logos, out):
-    """Alt bant, iki satır: [TÜR] 11'  (logo) Oyuncu  /  Galata City 1-0 Triokablo."""
+    """Alt bant, iki satır: [TÜR] 11'  (logo) Oyuncu [/ ASİST Ad]  /  (logo) Ev 1-0 Dep (logo).
+    Asist varsa golcünün altında küçük satır (tasarım B, 2026-12-25); bant biraz yükselir."""
     im = Image.new('RGBA', (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
     renk = RENK.get(k['tur'], RENK['ŞUT'])
@@ -76,17 +94,23 @@ def bant(k, sp, logos, out):
     skor = None
     if not alt and k.get('skor'):                         # golde 2. satır parça parça: atanın rakamı kutuda
         h_, a_ = (k['skor'].replace(' ', '').split('-') + [''])[:2]
-        skor = [(short(sp['home']) + '  ', 0), (h_, 2 if k.get('taraf') == 'home' else 1), (' - ', 1),
-                (a_, 2 if k.get('taraf') == 'away' else 1), ('  ' + short(sp['away']), 0)]
-        alt = ''.join(t for t, _ in skor)
+        skor = [('L', 'home'), (sp['home'] + '  ', 0), (h_, 2 if k.get('taraf') == 'home' else 1), (' - ', 1),
+                (a_, 2 if k.get('taraf') == 'away' else 1), ('  ' + sp['away'], 0), ('L', 'away')]
+        alt = ''.join(t for t, tip in skor if t != 'L')
     lg = logos.get(k.get('taraf'))
     dk = f"{k['dk']}'"
     tw, dkw = d.textlength(tur, font=f_tur), d.textlength(dk, font=f_dk)
     yw, aw = (d.textlength(yazi, font=f_y) if yazi else 0), (d.textlength(alt, font=f_alt) if alt else 0)
     if skor:
         f_s = font('BarlowCondensed-ExtraBold.ttf', 44)
-        aw = sum(d.textlength(t, font=f_alt if tip == 0 else f_s) + (22 if tip == 2 else 0) for t, tip in skor)
-    x0, h1, h2 = 70, 96, (62 if alt else 0)
+        aw = sum((LG + 12 if logos.get(tip) else 0) if t == 'L' else
+                 d.textlength(t, font=f_alt if tip == 0 else f_s) + (22 if tip == 2 else 0) for t, tip in skor)
+    ast = k.get('asist') or ''
+    f_at, f_as = font('BarlowCondensed-ExtraBold.ttf', 30), font('Barlow-SemiBold.ttf', 32)
+    ew = d.textlength('ASİST', font=f_at) + 20
+    if ast:
+        yw = max(yw, ew + 12 + d.textlength(ast, font=f_as))
+    x0, h1, h2 = 70, (124 if ast else 96), (62 if alt else 0)
     h = h1 + h2
     y0 = H - 110 - h
     sol = int(tw + 56)
@@ -96,12 +120,17 @@ def bant(k, sp, logos, out):
     d.text((x0 + 28, y0 + (h - 56) // 2), tur, font=f_tur, fill=(255, 255, 255, 255) if k['tur'] == 'KIRMIZI KART'
            else (11, 18, 32, 255))
     x = x0 + sol + 24
-    d.text((x, y0 + 8), dk, font=f_dk, fill=(255, 255, 255, 255))
+    d.text((x, y0 + 8 + (h1 - 96) // 2), dk, font=f_dk, fill=(255, 255, 255, 255))
     x += dkw + 24
     if lg:
         l = lg.copy(); l.thumbnail((68, 68), Image.LANCZOS)
         im.alpha_composite(l, (int(x), y0 + (h1 - l.height) // 2)); x += 86
-    if yazi:
+    if yazi and ast:
+        d.text((x, y0 + 8), yazi, font=f_y, fill=(255, 255, 255, 255))
+        d.rounded_rectangle((x, y0 + 72, x + ew, y0 + 108), radius=6, outline=renk + (255,), width=2)
+        d.text((x + 10, y0 + 73), 'ASİST', font=f_at, fill=renk + (255,))
+        d.text((x + ew + 12, y0 + 70), ast, font=f_as, fill=(220, 226, 236, 255))
+    elif yazi:
         d.text((x, y0 + 22), yazi, font=f_y, fill=(255, 255, 255, 255))
     if alt:
         im.alpha_composite(Image.new('RGBA', (bw - sol, 2), (255, 255, 255, 40)), (x0 + sol, y0 + h1 - 1))
@@ -111,7 +140,12 @@ def bant(k, sp, logos, out):
             f_s = font('BarlowCondensed-ExtraBold.ttf', 44)
             x = x0 + sol + 24
             for t, tip in skor:
-                if tip == 2:                               # golü atan takımın rakamı: altın kutu, koyu yazı
+                if t == 'L':                               # takım logosu (adın yanında)
+                    if logos.get(tip):
+                        l = logos[tip].copy(); l.thumbnail((LG, LG), Image.LANCZOS)
+                        im.alpha_composite(l, (int(x) + (LG - l.width) // 2, y0 + h1 + (h2 - l.height) // 2))
+                        x += LG + 12
+                elif tip == 2:                               # golü atan takımın rakamı: altın kutu, koyu yazı
                     tw2 = d.textlength(t, font=f_s)
                     d.rounded_rectangle((x - 2, y0 + h1 + 8, x + tw2 + 18, y0 + h1 + 54), radius=8, fill=renk + (255,))
                     d.text((x + 8, y0 + h1 + 4), t, font=f_s, fill=(11, 18, 32, 255)); x += tw2 + 22
@@ -185,7 +219,7 @@ def kart(sp, logos, out, tip, arka=None, katmanlar=None):
         for side, cx in (('home', W / 2 - 520), ('away', W / 2 + 520)):
             if logos.get(side):
                 l = logos[side]; a.alpha_composite(l, (int(cx - l.width / 2), 420))
-            _ctext(da, 712, short(sp[side]).upper(), font('BarlowCondensed-ExtraBold.ttf', 70), (255, 255, 255, 255), cx)
+            _ctext(da, 712, sp[side].upper(), font('BarlowCondensed-ExtraBold.ttf', 70), (255, 255, 255, 255), cx)
         _ctext(da, 440, f"{sp['score'][0]}  -  {sp['score'][1]}", font('BarlowCondensed-ExtraBold.ttf', 220), (255, 255, 255, 255))
         _ctext(da, 848, 'MAÇ ÖZETİ', font('BarlowCondensed-ExtraBold.ttf', 76), (245, 183, 0, 255))
         zaman = '  ·  '.join(x for x in (sp.get('date'), sp.get('saat')) if x)
@@ -209,7 +243,7 @@ def kart(sp, logos, out, tip, arka=None, katmanlar=None):
             if logos.get(side):
                 l = logos[side].copy(); l.thumbnail((220, 220), Image.LANCZOS)
                 im.alpha_composite(l, (int(cx - l.width / 2), 560 + (220 - l.height) // 2))
-            _ctext(d, 800, short(sp[side]).upper(), font('BarlowCondensed-ExtraBold.ttf', 62), (255, 255, 255, 255), cx)
+            _ctext(d, 800, sp[side].upper(), font('BarlowCondensed-ExtraBold.ttf', 62), (255, 255, 255, 255), cx)
         _ctext(d, 560, f"{sp['score'][0]}  -  {sp['score'][1]}", font('BarlowCondensed-ExtraBold.ttf', 200),
                (255, 255, 255, 255))
     im.convert('RGB').save(out)
@@ -352,8 +386,8 @@ def spec_olustur(match_id, src, klasor, log=print, onek=''):
     from gol_bulma_modeli.model import Mac
     m = json.loads(g.psql(f"""
 select row_to_json(x) from (
-  select m.id, m.home_team_id, m.away_team_id, coalesce(nullif(th.short_name, ''), th.name) as home,
-         coalesce(nullif(ta.short_name, ''), ta.name) as away, th.logo_url as home_logo, ta.logo_url as away_logo, l.name as league, l.logo_url as league_logo,
+  select m.id, m.home_team_id, m.away_team_id, th.name as home, th.short_name as home_short,
+         ta.name as away, ta.short_name as away_short, th.logo_url as home_logo, ta.logo_url as away_logo, l.name as league, l.logo_url as league_logo,
          coalesce(to_char(m.kickoff_at at time zone 'Europe/Istanbul', 'DD.MM.YYYY'), to_char(m.match_date, 'DD.MM.YYYY')) as date,
          left(m.match_time, 5) as saat, m.home_score, m.away_score,
          j.second_half_sec as sh,
@@ -370,6 +404,7 @@ select row_to_json(x) from (
     join public.seasons s on s.id = m.season_id join public.leagues l on l.id = s.league_id
     left join public.match_highlight_jobs j on j.match_id = m.id
    where m.id = {g.q(match_id)}) x"""))
+    m['home_ad'], m['away_ad'] = takim_adi(m['home_short'], m['home']), takim_adi(m['away_short'], m['away'])
     mac = Mac(sinyal.hazirla(src, klasor, onek))
     gec = sorted(mac.gec)
     taraf = {m['home_team_id']: 'home', m['away_team_id']: 'away'}
@@ -406,7 +441,8 @@ select coalesce(json_agg(x), '[]') from (
         h, a = (h + 1, a) if e else (h, a + 1)
         dk = int(gl['minute']) + int(gl['added'] or 0)
         ks.append({'s': s, 'e': en, 'tur': 'GOL', 'dk': dk, 'skor': f'{h}-{a}', 'taraf': 'home' if e else 'away',
-                   'yazi': (gl['player'] or '') + (' (k.k.)' if gl['own'] else ''), 'band_at': round(t - s + 1, 1)})
+                   'yazi': (gl['player'] or '') + (' (k.k.)' if gl['own'] else ''),
+                   'asist': None if gl['own'] else gl.get('assist'), 'band_at': round(t - s + 1, 1)})
     # Onaylı önemli anlar
     anlar = json.loads(g.psql(f"""
 select coalesce(json_agg(x order by x.start_sec), '[]') from (
@@ -434,7 +470,7 @@ select coalesce(json_agg(x order by x.start_sec), '[]') from (
             continue                                      # golle / başka anla örtüşüyor
         ks.append({'s': s, 'e': en, 'tur': tur, 'dk': k['dk'], 'yazi': k['oyuncu'] or '',
                    'taraf': taraf.get(k['team_id']), 'ids': [k['id']]})   # ids: onay ekranında "çıkar"
-    return {'src': src, 'home': m['home'], 'away': m['away'], 'home_logo': m['home_logo'],
+    return {'src': src, 'home': m['home_ad'], 'away': m['away_ad'], 'home_logo': m['home_logo'],
             'away_logo': m['away_logo'], 'league': m['league'], 'league_logo': m['league_logo'],
             'date': m['date'], 'saat': m['saat'], 'score': [m['home_score'], m['away_score']],
             'half_at': m['sh'], 'yayinci': m.get('yayinci_mac') or m.get('yayinci_lig'), 'kesitler': sorted(ks, key=lambda x: x['s'])}
@@ -445,13 +481,15 @@ select coalesce(json_agg(x order by x.start_sec), '[]') from (
 # (admin, kurucu başkan, bölge sorumlusu). Yönetim Paneli'nde onaylanır ya da çıkarılan anlarla
 # 'regenerate' → burada yeniden hazırlanır. launchd com.ligmasasi.mac-ozeti (10 dk), tek iş.
 OZET_DIR = os.path.expanduser('~/Library/Application Support/LigMasasi/ozetler')
-BEKLE_SAAT = 12            # (kullanılmıyor 2026-12-24: önemli anlar karara bağlanmadan özet yapılmaz)
+BEKLE_SAAT = 12            # önemli an taraması en çok bu kadar beklenir (takılırsa özet anlarsız; 2026-12-26)
 DENEME = 3
 ADAY_SQL = """
 select coalesce(json_agg(x), '[]') from (
   select m.id, j.video_id, s.status as ozet, extract(epoch from now() - j.finished_at) as yas,
          (select count(*) from public.match_clips c where c.match_id = m.id and c.kind <> 'goal'
-             and c.source = 'ai' and c.status = 'pending') as bekleyen
+             and c.source = 'ai' and c.status = 'pending'
+             -- 2026-12-26: Belirsiz işaretlenen an özeti bekletmez (yayına / özete girmez)
+             and c.review_label is distinct from 'unsure') as bekleyen
     from public.match_highlight_jobs j
     join public.matches m on m.id = j.match_id
     left join public.match_summaries s on s.match_id = m.id
@@ -615,6 +653,13 @@ def isle(log=print):
             continue
         if c['bekleyen']:
             continue                                   # önemli anların hepsi onaylanmadan / reddedilmeden özet yok
+        # 2026-12-26 (kullanıcı): önemli an TARAMASI bitmeden özet başlamaz (Sarıyer: özet 07:05,
+        # anlar 07:11 geldi; tarama sürerken bekleyen an 0 görünüyordu). Tarama 3 denemede de
+        # olmazsa (moments_failed) ya da gol taramasından BEKLE_SAAT geçtiyse anlarsız devam edilir.
+        mt = fs._meta(c['video_id'])
+        if (mt.get('moments') and not mt.get('moments_done') and not mt.get('moments_failed')
+                and (c['yas'] or 0) < BEKLE_SAAT * 3600):
+            continue
         src = fs.scan_source(c['video_id'])
         if not src or not os.path.exists(src):
             if c['ozet'] == 'regenerate':

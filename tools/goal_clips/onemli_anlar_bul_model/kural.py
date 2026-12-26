@@ -86,7 +86,11 @@ def karar(r, kel):
 KURTARIS = ('kurtar', 'uzandı', 'uzanıyor', 'çıkardı', 'çizgiden', 'çizgi üzerinde', 'karşıladı', 'parmak',
             'yumruk', 'kalecide', 'kerecide', 'kaleciden', 'kalecinin elinde', 'bloke', 'kucakla',
             'kontrol etti kaleci', 'çeldi', 'eldiven')
-KALECI_EYLEM = ('dokun', 'yumruk', 'çeldi', 'tuttu', 'kurtar', 'çıkardı', 'uzan', 'bloke', 'kucak', 'sektirdi')
+KALECI_EYLEM = ('dokun', 'yumruk', 'çeldi', 'tuttu', 'kurtar', 'çıkardı', 'uzan', 'bloke', 'kucak', 'sektirdi',
+                # 2026-12-26 Sarıyer 31': "şunu yaptı ama kaleci Selçuk için çok rahat bir top" (Whisper: "Kareci")
+                'rahat', 'yakala', 'elinde', 'kontrol')
+# Whisper'ın "kaleci" yazışları; kaleci sözcüğünden sonraki 4 kelimede eylem = kurtarış
+KALECI_SOZ = ('kaleci', 'kareci', 'kereci', 'kalaci')
 
 
 def tur(kel, s, e, kaleci_adlari=()):
@@ -98,10 +102,14 @@ def tur(kel, s, e, kaleci_adlari=()):
         return 'post'
     if any(k in m for k in KURTARIS):
         return 'save'
-    if kaleci_adlari:
-        w = m.split()
-        for i, k in enumerate(w):
-            if any(k.startswith(a) for a in kaleci_adlari) and \
-                    any(x.startswith(v) for x in w[i + 1:i + 3] for v in KALECI_EYLEM):
-                return 'save'
+    w = m.split()
+
+    def eylem(xs):          # olumsuz çekim ("dokunamadı", "tutamadı") kurtarış değil
+        return any(x.startswith(v) and not any(o in x for o in ('mad', 'med', 'amıyor', 'emiyor'))
+                   for x in xs for v in KALECI_EYLEM)
+    for i, k in enumerate(w):
+        if kaleci_adlari and any(k.startswith(a) for a in kaleci_adlari) and eylem(w[i + 1:i + 4]):
+            return 'save'
+        if any(k.startswith(a) for a in KALECI_SOZ) and eylem(w[i + 1:i + 5]):
+            return 'save'
     return 'miss'

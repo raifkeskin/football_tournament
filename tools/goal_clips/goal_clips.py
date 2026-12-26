@@ -1280,6 +1280,8 @@ with x as (
     from public.matches m
    where m.id = c.match_id and c.kind <> 'goal' and c.status = 'pending'
      and c.created_at < now() - interval '24 hours'
+     -- 2026-12-26: Belirsiz (review_label) düşmez: modelin eğitimi için kalır
+     and c.review_label is distinct from 'unsure'
      and not public.is_demo_league(m.league_id)
   returning c.id)
 select count(*) from x""")

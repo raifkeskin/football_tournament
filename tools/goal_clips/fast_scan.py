@@ -232,6 +232,10 @@ def canli_kayit_suruyor(match_id):
     d = _read_json(os.path.join(CANLI_DURUM, str(match_id), 'durum.json'), {})
     if d.get('bitti') or not d.get('pid'):
         return False
+    # 2026-12-26: tam yayın maç bitince hazırlandı (canli_gol.ERKEN_TAM); kayıt röportaj için sürse de
+    # maç sonu işi beklemez.
+    if (d.get('erken_tam') or {}).get('son') and not d['erken_tam'].get('eksik'):
+        return False
     try:
         os.kill(int(d['pid']), 0)
         return True
@@ -491,8 +495,10 @@ def _goals(match_id, home_id, home, away):
 select coalesce(json_agg(x order by x.minute, coalesce(x.added, 0), x.created_at), '[]') from (
   select e.id, e.minute, nullif(e.added_minute, 0) as added, e.team_id, e.player_id,
          e.is_own_goal as own, e.is_penalty as pen, e.created_at,
-         trim(coalesce(p.name, '') || ' ' || coalesce(p.surname, '')) as player
+         trim(coalesce(p.name, '') || ' ' || coalesce(p.surname, '')) as player,
+         nullif(trim(coalesce(pa.name, '') || ' ' || coalesce(pa.surname, '')), '') as assist
     from public.match_events e left join public.players p on p.id = e.player_id
+    left join public.players pa on pa.id = e.assist_player_id
    where e.match_id = {g.q(match_id)} and e.event_type = 'goal') x""")
     goals = json.loads(raw or '[]')
     for i, gl in enumerate(goals):
@@ -1131,14 +1137,27 @@ def _scan_moments(vid, meta, name):
     except Exception as e:
         g.log('önemli anlar HATA:', name, str(e)[-300:])
         meta['moments_next'] = time.time() + 30 * 60
+        # 3. denemede de olmadı: maç özeti anlarsız hazırlanır (mac_ozeti.isle bunu bekler).
+        meta['moments_failed'] = meta['moments_tries'] >= MAX_TRIES
         _save_meta(vid, meta)
+        # 2026-12-26 (kullanıcı): her başarısız denemede Telegram.
+        hata = str(e)[-160:]
         if meta['moments_tries'] >= MAX_TRIES:
-            g.notify_admins(f"⚠️ {name}\nÖnemli an taraması {MAX_TRIES} denemede başarısız. "
-                            "Yayın bilgisayarda saklanıyor.")
+            g.notify_admins(f"⚠️ {name}\nÖnemli an taraması {MAX_TRIES}. denemede de hata verdi: {hata}\n"
+                            "Yayın bilgisayarda saklanıyor; maç özeti önemli anlar olmadan hazırlanacak.")
+        else:
+            g.notify_admins(f"⚠️ {name}\nÖnemli an taraması hata verdi (deneme {meta['moments_tries']}/{MAX_TRIES}): "
+                            f"{hata}\n30 dk sonra yeniden denenecek.")
         return False
     meta['moments_done'] = True
     _save_meta(vid, meta)
     g.log(f'önemli anlar: {name} {len(found)} an, {cost:.3f} $')
+    # 2026-12-26: maç özeti işi hemen (bekleyen an yoksa özet hazırlanır; 10 dk'lık turu beklemez).
+    try:
+        subprocess.run(['launchctl', 'kickstart', f'gui/{os.getuid()}/com.ligmasasi.mac-ozeti'],
+                       capture_output=True, timeout=20)
+    except Exception as e:
+        g.log('maç özeti işi başlatılamadı:', str(e)[-120:])
     return True
 
 
