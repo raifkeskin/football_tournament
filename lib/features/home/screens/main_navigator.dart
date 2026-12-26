@@ -71,6 +71,7 @@ import '../../billing/premium_screen.dart';
 import '../../../core/services/view_as.dart';
 import '../../view_as/view_as_screen.dart';
 import '../../engagement/engagement_screen.dart';
+import '../../team/widgets/season_status.dart';
 
 /// Sol yan menü (Drawer) ile ana ekranlar arasında geçiş.
 class MainNavigator extends StatefulWidget {
@@ -1162,6 +1163,21 @@ class _MenuDrawer extends StatelessWidget {
                                   RosterAddFlow.startUnified,
                                 ),
                               ),
+                            // Sezon Özeti: aktif turnuvanın takımlarında
+                            // telefon / uygulama / kimlik oranları (admin,
+                            // kurucu başkan, bölge sorumlusu).
+                            if (loggedIn && _seasonStatusLeague() != null)
+                              MenuRow(
+                                icon: Icons.groups_rounded,
+                                label: 'Sezon Özeti',
+                                onTap: _closeThen(
+                                  context,
+                                  (ctx) => SeasonStatusScreen.open(
+                                    ctx,
+                                    leagueId: _seasonStatusLeague()!,
+                                  ),
+                                ),
+                              ),
                             // Etkileşimler: paylaşım, beğeni, yorum, anket
                             // oyu kişi listesi (admin, kurucu, bölge sor.).
                             if (loggedIn && engagementMenuVisible(session))
@@ -1596,6 +1612,16 @@ class _MenuDrawer extends StatelessWidget {
 
   /// Çekmeceyi kapatır, sonra [open]'ı alttaki sayfanın bağlamıyla çağırır
   /// (çekmecenin bağlamı kapanınca kullanılamaz).
+  /// Sezon Özeti'nin açılacağı turnuva: aktif turnuva, kullanıcı orada
+  /// admin / kurucu başkan / bölge sorumlusuysa; değilse null (satır yok).
+  String? _seasonStatusLeague() {
+    if (!seasonStatusVisible(session)) return null;
+    final cur = (ActiveTournament.currentLeagueId.value ?? '').trim();
+    if (cur.isEmpty) return null;
+    final allowed = session.panelLeagueIds;
+    return allowed == null || allowed.contains(cur) ? cur : null;
+  }
+
   VoidCallback _closeThen(
     BuildContext context,
     void Function(BuildContext ctx) open,

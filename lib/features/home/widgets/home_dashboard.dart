@@ -62,6 +62,7 @@ import '../../match/widgets/attendance_card.dart';
 import 'my_todo.dart';
 import 'my_week_card.dart';
 import 'team_summary_home_card.dart';
+import '../../team/widgets/season_status.dart';
 import '../../follows/follow_list_screen.dart';
 import 'home_section_header.dart';
 import 'season_strip.dart';
@@ -1496,6 +1497,12 @@ class _HomeDashboardState extends State<HomeDashboard> {
                       ClaimProfileCard(seasonId: data?.seasonId),
                       // Takım sorumlusuna: telefon / uygulama / kimlik özeti.
                       TeamSummaryHomeCard(seasonId: data?.seasonId),
+                      // Kurucu başkan / bölge sorumlusu / admin: sezonun
+                      // takımlarında telefon / uygulama / kimlik oranları.
+                      SeasonSummaryHomeCard(
+                        leagueId: widget.league.id,
+                        seasonId: data?.seasonId,
+                      ),
                     ],
                   ),
                 ),
