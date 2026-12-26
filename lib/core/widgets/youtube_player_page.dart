@@ -523,6 +523,12 @@ class _YoutubeClipPageState extends State<_YoutubeClipPage> {
   bool _covered = true;
   Timer? _uncover;
 
+  /// Tekrar İzle'de başa sarma bitene kadar oynatıcı eski (bitiş) konumunu
+  /// birkaç kez daha bildirir; o arada bitiş sayılmaz (yoksa katman geri
+  /// gelir ve ikinci kez basmak gerekir — 2026-12-26 hata).
+  bool _rewinding = false;
+  Timer? _rewindTimer;
+
   /// İzlenme kaydı (admin İstatistikler); art arda özetlerde her özet ayrı.
   WatchSession? _watch;
   bool _playing = false;
@@ -549,16 +555,19 @@ class _YoutubeClipPageState extends State<_YoutubeClipPage> {
       if (!_switching) {
         _watch?.update(playing: _playing, position: v.position);
       }
-      if (!_ended &&
-          !_switching &&
-          v.position.inMilliseconds >= _endSec * 1000 - 150) {
+      final ms = v.position.inMilliseconds;
+      if (_rewinding && ms < _endSec * 1000 - 1000) _rewinding = false;
+      if (!_ended && !_switching && !_rewinding && ms >= _endSec * 1000 - 150) {
         _finish();
       }
     });
     _state = _controller.stream.listen((v) {
       _playing = v.playerState == PlayerState.playing;
       _watch?.update(playing: _playing);
-      if (!_ended && !_switching && v.playerState == PlayerState.ended) {
+      if (!_ended &&
+          !_switching &&
+          !_rewinding &&
+          v.playerState == PlayerState.ended) {
         _finish();
       }
       // Oynatma başlayınca YouTube'un açılış yazıları sönene kadar kapak.
@@ -599,6 +608,7 @@ class _YoutubeClipPageState extends State<_YoutubeClipPage> {
     _state?.cancel();
     _uncover?.cancel();
     _switchTimer?.cancel();
+    _rewindTimer?.cancel();
     _controller.close();
     super.dispose();
   }
@@ -632,6 +642,9 @@ class _YoutubeClipPageState extends State<_YoutubeClipPage> {
   Future<void> _replay() async {
     _uncover?.cancel();
     _uncover = null;
+    _rewinding = true;
+    _rewindTimer?.cancel();
+    _rewindTimer = Timer(const Duration(seconds: 5), () => _rewinding = false);
     setState(() {
       _ended = false;
       _covered = true;

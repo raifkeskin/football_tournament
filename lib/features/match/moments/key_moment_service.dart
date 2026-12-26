@@ -66,6 +66,8 @@ class KeyMoment {
     this.storyUrl,
     this.reviewedAt,
     this.createdAt,
+    this.aiScore,
+    this.reviewLabel,
   });
 
   final String id;
@@ -108,8 +110,17 @@ class KeyMoment {
   final DateTime? reviewedAt;
   final DateTime? createdAt;
 
-  /// Aynı an, yeni durumla (onay / geri al / sil anında kartta).
-  KeyMoment withStatus(String s) => KeyMoment(
+  /// Modelin puanı 0-100 (onaylanma olasılığı tahmini; 2026-12-26). Elle
+  /// eklenen anda yok.
+  final int? aiScore;
+
+  /// 'unsure' = Belirsiz: bekleyen kalır, yayına / özete girmez, 24 saatte
+  /// düşmez; model yarım etiket olarak öğrenir.
+  final String? reviewLabel;
+  bool get isUnsure => reviewLabel == 'unsure';
+
+  /// Aynı an, yeni durumla (onay / geri al / sil / belirsiz anında kartta).
+  KeyMoment withStatus(String s, {String? label}) => KeyMoment(
     id: id,
     matchId: matchId,
     type: type,
@@ -135,8 +146,10 @@ class KeyMoment {
     regenerating: regenerating,
     approveAfterClip: approveAfterClip,
     storyUrl: storyUrl,
-    reviewedAt: s == 'pending' ? null : DateTime.now(),
+    reviewedAt: s == 'pending' && label == null ? null : DateTime.now(),
     createdAt: createdAt,
+    aiScore: aiScore,
+    reviewLabel: label,
   );
 
   bool get isApproved => status == 'approved';
@@ -178,6 +191,8 @@ class KeyMoment {
     storyUrl: _str(m['story_url']),
     reviewedAt: DateTime.tryParse('${m['reviewed_at'] ?? ''}')?.toLocal(),
     createdAt: DateTime.tryParse('${m['created_at'] ?? ''}')?.toLocal(),
+    aiScore: _int(m['ai_score']),
+    reviewLabel: _str(m['review_label']),
   );
 }
 
@@ -228,6 +243,8 @@ class KeyMomentService {
       final x = a[i], y = b[i];
       if (x.id != y.id ||
           x.status != y.status ||
+          x.reviewLabel != y.reviewLabel ||
+          x.aiScore != y.aiScore ||
           x.type != y.type ||
           x.playerId != y.playerId ||
           x.clipUrl != y.clipUrl) {
@@ -265,11 +282,16 @@ class KeyMomentService {
         .eq('id', m.id)
         .timeout(const Duration(seconds: 20));
     MatchDetailBundle.forget(m.matchId);
-    final st = patch['status'];
+    final st =
+        patch['status'] ??
+        (patch.containsKey('review_label') ? m.status : null);
     final list = _cache[m.matchId];
     if (st is String && list != null) {
+      final label = patch.containsKey('review_label')
+          ? patch['review_label'] as String?
+          : m.reviewLabel;
       _cache[m.matchId] = [
-        for (final x in list) x.id == m.id ? x.withStatus(st) : x,
+        for (final x in list) x.id == m.id ? x.withStatus(st, label: label) : x,
       ];
       changes.value++;
     }
@@ -283,6 +305,7 @@ class KeyMomentService {
 
   static Future<void> approve(KeyMoment m) => _patch(m, {
     'status': 'approved',
+    'review_label': null,
     'reviewed_by': _db.auth.currentUser?.id,
     'reviewed_at': DateTime.now().toUtc().toIso8601String(),
   });
@@ -290,16 +313,42 @@ class KeyMomentService {
   /// Onayı geri al: yeniden bekleyen.
   static Future<void> unapprove(KeyMoment m) => _patch(m, {
     'status': 'pending',
+    'review_label': null,
     'reviewed_by': null,
     'reviewed_at': null,
   });
 
-  /// Sil: kayıt "reddedildi" olur (tarama aynı anı yeniden önermez).
-  static Future<void> reject(KeyMoment m) => _patch(m, {
-    'status': 'rejected',
+  /// Belirsiz (2026-12-26): bekleyen kalır; yayına / özete girmez, 24 saatte
+  /// düşmez; model yarım etiket olarak öğrenir.
+  static Future<void> unsure(KeyMoment m) => _patch(m, {
+    'review_label': 'unsure',
     'reviewed_by': _db.auth.currentUser?.id,
     'reviewed_at': DateTime.now().toUtc().toIso8601String(),
   });
+
+  /// Sil nedenleri (match_clips.reject_reason): modelin eğitimi için.
+  static const rejectReasons = <(String, String)>[
+    ('not_shot', 'Şut değil'),
+    ('blocked', 'Defans engelledi'),
+    ('far', 'Kaleden uzak'),
+    ('offside_foul', 'Ofsayt / faul'),
+    ('set_piece', 'Duran top'),
+    ('goal', 'Gol pozisyonu'),
+    ('wrong_clip', 'Kesit yanlış yerde'),
+    ('other', 'Diğer'),
+  ];
+
+  /// Sil: kayıt "reddedildi" olur (tarama aynı anı yeniden önermez).
+  /// [reason] / [note]: neden ve isteğe bağlı not (modelin eğitimi).
+  static Future<void> reject(KeyMoment m, {String? reason, String? note}) =>
+      _patch(m, {
+        'status': 'rejected',
+        'review_label': null,
+        'reject_reason': ?reason,
+        if ((note ?? '').trim().isNotEmpty) 'review_note': note!.trim(),
+        'reviewed_by': _db.auth.currentUser?.id,
+        'reviewed_at': DateTime.now().toUtc().toIso8601String(),
+      });
 
   /// "Üret ve Onayla": video yeniden hazırlanıyorsa hazır olunca onaylanır,
   /// hazırlanmıyorsa hemen onaylanır.
