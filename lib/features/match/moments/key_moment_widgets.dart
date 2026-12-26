@@ -313,7 +313,8 @@ class KeyMomentsView extends StatelessWidget {
       for (final m in moments)
         if (m.isApproved) m,
     ];
-    final pending = moments.where((m) => m.isPending).length;
+    // Belirsiz işaretlenen an onay beklemiyor sayılır (2026-12-26).
+    final pending = moments.where((m) => m.isPending && !m.isUnsure).length;
     return ListView(
       // Altta sağdaki menü düğmesi son kartı örtmesin.
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 104),
@@ -501,16 +502,187 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
   }
 
   Future<void> _reject(KeyMoment m) async {
-    final ok = await showAdminConfirmDialog(
+    final r = await _rejectDialog(m);
+    if (r == null) return;
+    await _run(m, () => KeyMomentService.reject(m, reason: r.$1, note: r.$2));
+  }
+
+  /// Sil penceresi (2026-12-26): neden (hazır seçenek, isteğe bağlı) + not;
+  /// modelin öğrenmesi için kaydedilir. Dönen: (neden, not) ya da vazgeçildi.
+  Future<(String?, String)?> _rejectDialog(KeyMoment m) async {
+    String? reason;
+    final note = TextEditingController();
+    final res = await showDialog<(String?, String)>(
       context: context,
-      title: 'Anı Sil',
-      message: m.isApproved
-          ? 'Bu an yayından kalkar ve listeden silinir.'
-          : 'Bu an listeden silinir.',
-      cancelLabel: 'Vazgeç',
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setState) => Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+          child: AdminDialogCloseOverlay(
+            onClose: () => Navigator.pop(ctx),
+            child: Container(
+              padding: const EdgeInsets.all(22),
+              decoration: adminDialogDecoration(),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(
+                          Icons.delete_outline_rounded,
+                          color: kAdminDanger,
+                          size: 22,
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            m.isApproved ? 'Yayından Kaldır' : 'Anı Sil',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    const Divider(color: Colors.white24, height: 1),
+                    const SizedBox(height: 14),
+                    Text(
+                      m.isApproved
+                          ? 'Bu an yayından kalkar ve listeden silinir.'
+                          : 'Bu an listeden silinir.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Colors.white70),
+                    ),
+                    const SizedBox(height: 14),
+                    const Text(
+                      'Neden? (modelin öğrenmesi için)',
+                      style: TextStyle(color: kAdminMuted, fontSize: 12.5),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        for (final (k, label) in KeyMomentService.rejectReasons)
+                          ChoiceChip(
+                            label: Text(label),
+                            selected: reason == k,
+                            showCheckmark: false,
+                            visualDensity: VisualDensity.compact,
+                            selectedColor: kAdminAccent.withValues(alpha: 0.3),
+                            backgroundColor: Colors.white.withValues(
+                              alpha: 0.05,
+                            ),
+                            side: BorderSide(
+                              color: reason == k
+                                  ? kAdminAccent
+                                  : Colors.white.withValues(alpha: 0.15),
+                            ),
+                            labelStyle: TextStyle(
+                              color: reason == k
+                                  ? Colors.white
+                                  : Colors.white70,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                            onSelected: (v) =>
+                                setState(() => reason = v ? k : null),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: note,
+                      maxLength: 300,
+                      minLines: 1,
+                      maxLines: 3,
+                      style: const TextStyle(color: Colors.white, fontSize: 14),
+                      decoration: adminInlineInputDecoration(
+                        hint: 'Not (isteğe bağlı)',
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: SizedBox(
+                            height: 48,
+                            child: OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.white,
+                                side: const BorderSide(color: Colors.white24),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              onPressed: () => Navigator.pop(ctx),
+                              child: const Text(
+                                'Vazgeç',
+                                style: TextStyle(fontWeight: FontWeight.w800),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: SizedBox(
+                            height: 48,
+                            child: ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFFDC2626),
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                              onPressed: () =>
+                                  Navigator.pop(ctx, (reason, note.text)),
+                              child: const Text(
+                                'SİL',
+                                style: TextStyle(fontWeight: FontWeight.w800),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
-    if (!ok) return;
-    await _run(m, () => KeyMomentService.reject(m));
+    // Kapanış animasyonu bitene kadar alan controller'ı kullanır.
+    Future<void>.delayed(const Duration(milliseconds: 600), note.dispose);
+    return res;
+  }
+
+  /// Sağ üst (2026-12-26): Belirsiz etiketi, bekleyende seviye, model puanı
+  /// yüzdesi (onaylıda da görünür).
+  Widget _scoreText(KeyMoment m, (String, Color)? conf) {
+    final parts = [
+      if (m.isUnsure) 'Belirsiz',
+      if (m.isPending && conf != null) conf.$1,
+      if (m.aiScore != null) '%${m.aiScore}',
+    ];
+    if (parts.isEmpty) return const SizedBox.shrink();
+    final color = m.isUnsure
+        ? _kUnsure
+        : m.isPending
+        ? (conf?.$2 ?? kAdminMuted)
+        : kAdminMuted;
+    return Text(
+      parts.join(' · '),
+      style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w800),
+    );
   }
 
   String _two(int v) => v.toString().padLeft(2, '0');
@@ -1127,7 +1299,9 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
         color: AppStyle.c(0xFF1E293B).withValues(alpha: 0.94),
         borderRadius: AppStyle.r(14),
         border: Border.all(
-          color: m.isPending
+          color: m.isUnsure
+              ? _kUnsure.withValues(alpha: 0.45)
+              : m.isPending
               ? kAdminAmber.withValues(alpha: 0.45)
               : Colors.white.withValues(alpha: 0.08),
         ),
@@ -1159,16 +1333,11 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
                   height: 16,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              else if (conf != null && m.isPending)
-                Text(
-                  conf.$1,
-                  style: TextStyle(
-                    color: conf.$2,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                  ),
-                )
-              else if (m.isApproved)
+              else if (m.isPending)
+                _scoreText(m, conf)
+              else if (m.isApproved) ...[
+                _scoreText(m, conf),
+                const SizedBox(width: 6),
                 // Onaylı an: sağ üstte yeşil tik.
                 const Tooltip(
                   message: 'Onaylı',
@@ -1178,6 +1347,7 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
                     size: 22,
                   ),
                 ),
+              ],
             ],
           ),
           const SizedBox(height: 8),
@@ -1268,6 +1438,14 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
                 ...[]
               else if (m.isPending) ...[
                 btn('Sil', () => _reject(m), color: const Color(0xFFF87171)),
+                // 2026-12-26: Belirsiz — yayına / özete girmez, 24 saatte
+                // düşmez; model yarım etiket olarak öğrenir.
+                if (!m.isUnsure)
+                  btn(
+                    'Belirsiz',
+                    () => _run(m, () => KeyMomentService.unsure(m)),
+                    color: _kUnsure,
+                  ),
                 btn(
                   'Onayla',
                   m.regenerating
@@ -1291,7 +1469,8 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
 
   @override
   Widget build(BuildContext context) {
-    final pending = _items.where((m) => m.isPending).toList();
+    final pending = _items.where((m) => m.isPending && !m.isUnsure).toList();
+    final unsure = _items.where((m) => m.isPending && m.isUnsure).toList();
     final approved = _items.where((m) => m.isApproved).toList();
     return AdminPageScaffold(
       title: 'Önemli Anlar',
@@ -1330,6 +1509,11 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
                   title: 'Onay bekleyen (${pending.length})',
                   child: Column(children: [for (final m in pending) _card(m)]),
                 ),
+              if (unsure.isNotEmpty)
+                AdminFormSection(
+                  title: 'Belirsiz (${unsure.length})',
+                  child: Column(children: [for (final m in unsure) _card(m)]),
+                ),
               if (approved.isNotEmpty)
                 AdminFormSection(
                   title: 'Yayında (${approved.length})',
@@ -1342,3 +1526,6 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
     );
   }
 }
+
+/// Belirsiz işaretli an rengi (2026-12-26).
+const _kUnsure = Color(0xFFA78BFA);
