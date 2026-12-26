@@ -8,11 +8,16 @@ class ZoomableVideo extends StatefulWidget {
     super.key,
     required this.child,
     this.onTap,
+    this.onDoubleTap,
     this.onZoomChanged,
   });
 
   final Widget child;
   final VoidCallback? onTap;
+
+  /// Büyütülmemişken çift dokunma (ör. Doldur / Sığdır); büyütülmüşken çift
+  /// dokunma büyütmeyi sıfırlar.
+  final VoidCallback? onDoubleTap;
 
   /// Büyütme başladı / bitti (ör. hikâyede sayfa kaydırmayı kapatmak için).
   final ValueChanged<bool>? onZoomChanged;
@@ -68,7 +73,7 @@ class _ZoomableVideoState extends State<ZoomableVideo>
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: widget.onTap,
-      onDoubleTap: _zoomed ? _reset : null,
+      onDoubleTap: _zoomed ? _reset : widget.onDoubleTap,
       child: InteractiveViewer(
         transformationController: _t,
         minScale: 1,
