@@ -109,6 +109,9 @@ class _Tie {
   final Map<String, dynamic>? match;
   final bool isFinal;
 
+  /// Bay eşleşmesi (rakipsiz): ağaçta kart olarak çizilmez.
+  bool get bye => home.bye || away.bye;
+
   /// Galip ve mağlup (bitmediyse null; bayda galip rakipsiz taraf).
   String? winner;
   String? loser;
@@ -373,22 +376,31 @@ class _PlayoffViewState extends State<PlayoffView> {
     while (count >= 1) {
       final name = FormatCup.roundName(count * 2);
       final prev = rounds.lastOrNull;
+      // Bay eşleşmesi kart olarak çizilmez; numara yalnız gerçek maçlara.
+      final real = prev == null
+          ? first.where((p) => !p.$1.bye && !p.$2.bye).length
+          : count;
+      var no = 0;
       final ties = <_Tie>[];
       for (var s = 0; s < count; s++) {
         final _Side home, away;
         if (prev == null) {
           (home, away) = first[s];
         } else {
-          _Side from(_Tie t) => t.winner != null
+          // Bay geçen takım bu turun kartında doğrudan (sırasıyla) yer alır.
+          _Side from(_Tie t) => t.bye
+              ? (t.home.bye ? t.away : t.home)
+              : t.winner != null
               ? _Side(teamId: t.winner)
               : _Side(hint: '${t.short} galibi');
           home = from(prev[2 * s]);
           away = from(prev[2 * s + 1]);
         }
-        final label = count > 1 ? '$name ${s + 1}' : name;
+        if (!home.bye && !away.bye) no++;
+        final numbered = real > 1 ? ' $no' : '';
         final tie = _Tie(
-          label: label,
-          short: count > 1 ? '${_shortRound(name)} ${s + 1}' : name,
+          label: '$name$numbered',
+          short: real > 1 ? '${_shortRound(name)}$numbered' : name,
           home: home,
           away: away,
           match: matchAt(stage, s),
@@ -422,6 +434,9 @@ class _PlayoffViewState extends State<PlayoffView> {
   ) {
     if (!cup.third || rounds.length < 2) return null;
     final semis = rounds[rounds.length - 2];
+    // Yarı finalde bay varsa mağlup tek takımdır; 3.lük maçı oynanmaz
+    // (sunucu da açmaz).
+    if (semis.any((t) => t.bye)) return null;
     _Side from(_Tie t) => t.loser != null
         ? _Side(teamId: t.loser)
         : _Side(hint: '${t.short} mağlubu');
@@ -696,7 +711,14 @@ class _PlayoffViewState extends State<PlayoffView> {
         final thirdH = third == null ? 0.0 : _headH + _boxH + 16;
         final height = _headH + treeH + thirdH;
         double x(int r) => r * (boxW + _gapX);
-        double cy(int r, int k) => _headH + (k + 0.5) * _slotH * math.pow(2, r);
+        double slotY(int r, int k) =>
+            _headH + (k + 0.5) * _slotH * math.pow(2, r);
+        // İlk turda bay kartı çizilmez; eşi bay olan maç, bağlandığı sonraki
+        // tur kartıyla aynı hizada durur (düz çizgi).
+        bool hidden(int r, int k) => r == 0 && cols > 1 && rounds[0][k].bye;
+        double cy(int r, int k) => r == 0 && cols > 1 && rounds[0][k ^ 1].bye
+            ? slotY(1, k ~/ 2)
+            : slotY(r, k);
 
         final stack = <Widget>[
           Positioned.fill(
@@ -705,6 +727,7 @@ class _PlayoffViewState extends State<PlayoffView> {
                 rounds: [for (final r in rounds) r.length],
                 x: x,
                 cy: cy,
+                hidden: hidden,
                 boxW: boxW,
                 color: rounds.last.first.winner != null
                     ? _gold.withValues(alpha: 0.7)
@@ -731,13 +754,14 @@ class _PlayoffViewState extends State<PlayoffView> {
             ),
           for (var r = 0; r < cols; r++)
             for (var k = 0; k < rounds[r].length; k++)
-              Positioned(
-                left: x(r),
-                top: cy(r, k) - _boxH / 2,
-                width: boxW,
-                height: _boxH,
-                child: _box(rounds[r][k], byId, rows, placeholder),
-              ),
+              if (!hidden(r, k))
+                Positioned(
+                  left: x(r),
+                  top: cy(r, k) - _boxH / 2,
+                  width: boxW,
+                  height: _boxH,
+                  child: _box(rounds[r][k], byId, rows, placeholder),
+                ),
           if (third != null) ...[
             Positioned(
               left: x(cols - 1),
@@ -1143,6 +1167,7 @@ class _LinksPainter extends CustomPainter {
     required this.rounds,
     required this.x,
     required this.cy,
+    required this.hidden,
     required this.boxW,
     required this.color,
   });
@@ -1150,6 +1175,9 @@ class _LinksPainter extends CustomPainter {
   final List<int> rounds;
   final double Function(int r) x;
   final double Function(int r, int k) cy;
+
+  /// Çizilmeyen kart (ilk turdaki bay): ondan çizgi çıkmaz.
+  final bool Function(int r, int k) hidden;
   final double boxW;
   final Color color;
 
@@ -1163,6 +1191,7 @@ class _LinksPainter extends CustomPainter {
       for (var k = 0; k < rounds[r]; k++) {
         final tx = x(r), ty = cy(r, k);
         for (final f in [2 * k, 2 * k + 1]) {
+          if (hidden(r - 1, f)) continue;
           final fx = x(r - 1) + boxW, fy = cy(r - 1, f);
           final mx = (fx + tx) / 2;
           canvas.drawPath(
@@ -1179,8 +1208,6 @@ class _LinksPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_LinksPainter old) =>
-      old.rounds.length != rounds.length ||
-      old.boxW != boxW ||
-      old.color != color;
+  // Kupa değişince bay düzeni de değişebilir; çizgiler ucuz, hep yeniden çiz.
+  bool shouldRepaint(_LinksPainter old) => true;
 }
