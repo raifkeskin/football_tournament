@@ -19,6 +19,7 @@ import '../services/store_review.dart';
 import '../services/watch_log.dart';
 import 'app_name_band.dart';
 import 'team_crest.dart';
+import 'video_fit.dart';
 import 'mp4_clip_page.dart';
 import '../../features/auth/signup_gate.dart';
 import '../../features/billing/premium_gate.dart';
@@ -905,6 +906,37 @@ class YoutubePlayerFrame extends StatefulWidget {
 class _YoutubePlayerFrameState extends State<YoutubePlayerFrame> {
   bool _full = false;
 
+  /// Yatay tam ekranda doldurma (VideoFit): oynatıcı katmanı ekranın tamamı
+  /// olur, içindeki YouTube çerçevesi CSS ile büyütülür. Yalnız kendi
+  /// düğmelerimizle oynayan videoda (özet, kesit); YouTube'un kendi düğme
+  /// çubuğu doldurmada kesilirdi.
+  double _zoom = 1;
+  double? _sentZoom;
+  bool _docReady = false;
+
+  void _onFitChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// Büyütmeyi oynatıcı sayfasına yazar (sayfa yüklendikten sonra).
+  void _syncZoom() {
+    if (kIsWeb || !_docReady || !mounted || _sentZoom == _zoom) return;
+    _sentZoom = _zoom;
+    final css = _zoom > 1.001
+        ? 'html,body{overflow:hidden}.embed-container iframe{'
+              'transform:scale(${_zoom.toStringAsFixed(4)});'
+              'transform-origin:50% 50%}'
+        : '';
+    widget.controller.webViewController
+        .runJavaScript(
+          "(function(){var e=document.getElementById('lm-fit');"
+          "if(!e){e=document.createElement('style');e.id='lm-fit';"
+          "(document.head||document.documentElement).appendChild(e);}"
+          "e.textContent='$css';})();",
+        )
+        .catchError((_) {});
+  }
+
   /// Oynatıcı hatası (gömme izni yok, video bulunamadı).
   YoutubeError _error = YoutubeError.none;
   StreamSubscription<YoutubePlayerValue>? _errorSub;
@@ -966,7 +998,14 @@ class _YoutubePlayerFrameState extends State<YoutubePlayerFrame> {
     super.initState();
     _errorSub = widget.controller.stream.listen((v) {
       if (v.error != _error && mounted) setState(() => _error = v.error);
+      // Oynatıcıdan ilk haber geldiğinde sayfa yüklenmiştir.
+      if (!_docReady && v.playerState != PlayerState.unknown) {
+        _docReady = true;
+        _syncZoom();
+      }
     });
+    VideoFit.mode.addListener(_onFitChanged);
+    VideoFit.ensureLoaded();
     _checkEmbeddable();
     landscapeOnFullscreen(
       widget.controller,
@@ -979,6 +1018,8 @@ class _YoutubePlayerFrameState extends State<YoutubePlayerFrame> {
   @override
   void dispose() {
     _errorSub?.cancel();
+    VideoFit.mode.removeListener(_onFitChanged);
+    VideoFit.setFullBleed(this, false);
     resetPlayerOrientation();
     LeagueSwitchScope.setBandHidden(_route, false);
     super.dispose();
@@ -1002,6 +1043,7 @@ class _YoutubePlayerFrameState extends State<YoutubePlayerFrame> {
     final fill = _full || landscape;
     _syncImmersive(fill);
     _syncBand(fill);
+    if (!kIsWeb) VideoFit.setFullBleed(this, fill);
     // Tam ekrandayken geri tuşu önce tam ekrandan çıkarır.
     return PopScope(
       canPop: !_full,
@@ -1056,6 +1098,19 @@ class _YoutubePlayerFrameState extends State<YoutubePlayerFrame> {
   }
 
   Widget _scaffold(BuildContext context, bool fill) {
+    // Doldurma yalnız yatay tam ekranda ve kendi düğmelerimizle oynayan
+    // videoda (VideoFit kuralı).
+    final screen = MediaQuery.sizeOf(context);
+    final canFit =
+        !kIsWeb &&
+        widget.controls != null &&
+        screen.width > screen.height &&
+        !VideoFit.same(screen, 16 / 9);
+    final cover = canFit && _full && VideoFit.cover(screen, 16 / 9);
+    _zoom = cover ? VideoFit.scale(screen, 16 / 9) : 1;
+    if (_sentZoom != _zoom) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _syncZoom());
+    }
     return Scaffold(
       backgroundColor: Colors.black,
       appBar: fill
@@ -1115,25 +1170,43 @@ class _YoutubePlayerFrameState extends State<YoutubePlayerFrame> {
                         children: [
                           YoutubePlayer(
                             controller: widget.controller,
+                            // Doldururken oynatıcı katmanı ekranın tamamı.
+                            aspectRatio: cover ? screen.aspectRatio : 16 / 9,
                             // Tam ekranda oynatıcı sayfanın üstündeki ayrı
                             // katmanda çizilir; çıkış düğmesi de oraya.
-                            controlsBuilder: (context, isFullscreen) => Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                if (widget.controls != null) widget.controls!,
-                                if (isFullscreen)
-                                  _FullscreenExit(
-                                    onExit: widget.controller.exitFullScreen,
-                                    onShare: widget.onShare == null
-                                        ? null
-                                        : () {
-                                            // Paylaşırken video durur.
-                                            widget.controller.pauseVideo();
-                                            widget.onShare!();
-                                          },
+                            // Düğmeler kamera çentiğinin altında kalmaz.
+                            controlsBuilder: (context, isFullscreen) =>
+                                SafeArea(
+                                  top: false,
+                                  left: isFullscreen,
+                                  right: isFullscreen,
+                                  bottom: isFullscreen,
+                                  child: Stack(
+                                    fit: StackFit.expand,
+                                    children: [
+                                      if (widget.controls != null)
+                                        widget.controls!,
+                                      if (isFullscreen)
+                                        _FullscreenExit(
+                                          fitCover: canFit ? cover : null,
+                                          onFit: () => VideoFit.toggle(
+                                            MediaQuery.sizeOf(context),
+                                            16 / 9,
+                                          ),
+                                          onExit:
+                                              widget.controller.exitFullScreen,
+                                          onShare: widget.onShare == null
+                                              ? null
+                                              : () {
+                                                  // Paylaşırken video durur.
+                                                  widget.controller
+                                                      .pauseVideo();
+                                                  widget.onShare!();
+                                                },
+                                        ),
+                                    ],
                                   ),
-                              ],
-                            ),
+                                ),
                           ),
                           if (widget.overlay != null) widget.overlay!,
                           if (_error != YoutubeError.none) _errorCover(),
@@ -1155,9 +1228,18 @@ class _YoutubePlayerFrameState extends State<YoutubePlayerFrame> {
 /// Tam ekranda sol üstte "Kapat" düğmesi; girişte birkaç saniye nasıl
 /// çıkılacağını söyleyen ipucu. Boş alanlar dokunuşu oynatıcıya bırakır.
 class _FullscreenExit extends StatefulWidget {
-  const _FullscreenExit({required this.onExit, this.onShare});
+  const _FullscreenExit({
+    required this.onExit,
+    this.onShare,
+    this.fitCover,
+    this.onFit,
+  });
 
   final VoidCallback onExit;
+
+  /// Doldurma düğmesi: null ise yok; true ise video dolduruyor ("Sığdır").
+  final bool? fitCover;
+  final VoidCallback? onFit;
   final VoidCallback? onShare;
 
   @override
@@ -1225,6 +1307,12 @@ class _FullscreenExitState extends State<_FullscreenExit> {
               if (widget.onShare != null) ...[
                 const SizedBox(width: 8),
                 _pill(Icons.share_rounded, 'Paylaş', widget.onShare!),
+              ],
+              if (widget.fitCover != null && widget.onFit != null) ...[
+                const SizedBox(width: 8),
+                widget.fitCover!
+                    ? _pill(Icons.fit_screen_rounded, 'Sığdır', widget.onFit!)
+                    : _pill(Icons.crop_free_rounded, 'Doldur', widget.onFit!),
               ],
             ],
           ),
@@ -1343,12 +1431,21 @@ class _ClipControlsState extends State<_ClipControls> {
   @override
   Widget build(BuildContext context) {
     final value = (_drag ?? _pos).clamp(0.0, _len);
+    // Yatay tam ekranda çift dokunma: Doldur / Sığdır (VideoFit).
+    final screen = MediaQuery.sizeOf(context);
+    final canFit =
+        !kIsWeb &&
+        screen.width > screen.height &&
+        !VideoFit.same(screen, 16 / 9);
     return Stack(
       fit: StackFit.expand,
       children: [
         GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: _toggle,
+          onDoubleTap: canFit
+              ? () => VideoFit.toggle(MediaQuery.sizeOf(context), 16 / 9)
+              : null,
           child: const SizedBox.expand(),
         ),
         Positioned(
