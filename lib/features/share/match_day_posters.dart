@@ -8,8 +8,10 @@ import 'poster_share.dart';
 /// Maç günü afişleri ("Bu hafta sen" kartının BUGÜN sekmesi):
 /// - [MatchDayTicketPoster]: futbolcunun "Bilet" afişi. Fotoğraf afişin
 ///   tamamına yayılır; üstte turnuva ve "MAÇ GÜNÜ", altta kopartılan bilet
-///   koçanı (iki arma, tarih, saat, saha) ve sezon sayıları. İsim ve forma
-///   numarası yok (kullanıcı kararı 2026-11-14).
+///   koçanı (iki arma, tarih, saat, saha) ve sezon sayıları (afiş
+///   penceresinden kapatılabilir); en altta Lig Masası bandı. İsim ve forma
+///   numarası yok (kullanıcı kararı 2026-11-14). Kesikli çizgi kaldırıldı,
+///   Lig Masası bandı eklendi (2026-12-26).
 /// - [MatchDayTeamPoster]: takım sorumlusunun afişi. Üstte turnuva bandı,
 ///   ortada üzerine yazı binmeyen takım fotoğrafı, altta koyu panelde
 ///   "MAÇ GÜNÜ", armaların altında takım adları, saat, saha ve form.
@@ -161,11 +163,16 @@ class MatchDayTicketPoster extends StatelessWidget {
     required this.data,
     this.photo,
     this.frame = const PhotoFrame(),
+    this.showSeason = true,
   });
 
   final MatchDayPosterData data;
   final ImageProvider? photo;
   final PhotoFrame frame;
+
+  /// Sezon sayıları satırı ("SEZON · 7 MAÇ · 2 GOL"); afiş penceresindeki
+  /// anahtarla kapatılabilir.
+  final bool showSeason;
 
   @override
   Widget build(BuildContext context) {
@@ -175,9 +182,10 @@ class MatchDayTicketPoster extends StatelessWidget {
     final h = size.height;
     final u = w / 100;
     // Turnuva adı ve logosu en üstte; başlık küçük, fotoğraf ön planda
-    // (2026-12-05).
+    // (2026-12-05). En altta Lig Masası bandı; bilet koçanı onun üstünde.
     final top = st.isPost ? 3 * u : 4 * u;
-    final bottom = st.isPost ? 3 * u : 13 * u;
+    final band = st.isPost ? 9 * u : 10.5 * u;
+    final bottom = band + (st.isPost ? 3 * u : 3.5 * u);
     final d = data;
     final base = d.teamColor;
     final dark = Color.lerp(base, Colors.black, 0.55)!;
@@ -296,11 +304,6 @@ class MatchDayTicketPoster extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  CustomPaint(
-                    size: Size(double.infinity, 0.5 * u),
-                    painter: _DashPainter(u),
-                  ),
-                  SizedBox(height: 3.5 * u),
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
@@ -345,7 +348,7 @@ class MatchDayTicketPoster extends StatelessWidget {
                       Expanded(child: _teamColumn(d.away, u, 12 * u, 3.4 * u)),
                     ],
                   ),
-                  if (d.season.isNotEmpty) ...[
+                  if (showSeason && d.season.isNotEmpty) ...[
                     SizedBox(height: 3.4 * u),
                     Text(
                       'SEZON · ${d.season.map((s) => '${s.$1} ${s.$2}').join(' · ')}',
@@ -355,6 +358,13 @@ class MatchDayTicketPoster extends StatelessWidget {
                 ],
               ),
             ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              height: band,
+              child: _ticketBand(u, isPost: st.isPost),
+            ),
           ],
         ),
       ),
@@ -362,29 +372,49 @@ class MatchDayTicketPoster extends StatelessWidget {
   }
 }
 
-class _DashPainter extends CustomPainter {
-  _DashPainter(this.u);
-
-  final double u;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final p = Paint()
-      ..color = Colors.white.withValues(alpha: 0.4)
-      ..strokeWidth = 0.5 * u;
-    final dash = 2 * u;
-    final gap = 1.4 * u;
-    for (var x = 0.0; x < size.width; x += dash + gap) {
-      canvas.drawLine(
-        Offset(x, size.height / 2),
-        Offset((x + dash).clamp(0, size.width), size.height / 2),
-        p,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_DashPainter old) => old.u != u;
+/// Bilet afişinin alt bandı: arma + "LİG MASASI", sağda indirme adresi.
+Widget _ticketBand(double u, {required bool isPost}) {
+  final k = isPost ? 0.86 : 1.0;
+  return DecoratedBox(
+    decoration: BoxDecoration(
+      color: const Color(0xFF060A14).withValues(alpha: 0.96),
+      border: Border(top: BorderSide(color: _gold, width: 0.3 * u)),
+    ),
+    child: Padding(
+      padding: EdgeInsets.symmetric(horizontal: 5 * u),
+      child: Row(
+        children: [
+          AppLogo(size: 7.2 * u * k),
+          SizedBox(width: 2.2 * u),
+          Expanded(
+            child: Text(
+              'LİG MASASI',
+              maxLines: 1,
+              style: _cond(5.4 * u * k, italic: true, spacing: 0.45 * u),
+            ),
+          ),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                'UYGULAMAYI İNDİR',
+                style: _cond(2.5 * u * k, color: _gold, spacing: 0.15 * u),
+              ),
+              SizedBox(height: 0.7 * u),
+              Text(
+                'ligmasasi.com/indir',
+                style: _cond(
+                  3.3 * u * k,
+                  color: Colors.white.withValues(alpha: 0.9),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// Takım afişi (takım sorumlusu).
