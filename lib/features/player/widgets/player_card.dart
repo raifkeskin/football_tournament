@@ -54,6 +54,9 @@ const _forest = Color(0xFF064E3B);
 Color get _accent => kAdminAccent;
 const _mid = Color(0xFF94A3B8);
 const _purple = Color(0xFFA78BFA);
+
+/// Kurtarış rengi (önemli an listesindeki kurtarış rozetiyle aynı mavi).
+const _saveBlue = Color(0xFF38BDF8);
 const _yellow = Color(0xFFFBBF24);
 const _red = Color(0xFFEF4444);
 
@@ -1078,6 +1081,25 @@ class _PlayerCardState extends State<PlayerCard> {
       }
     } catch (_) {}
 
+    // Kaleci sayıları (sunucu: player_keeper_stats; o maçta esamede kaleci
+    // yapılan, kurtarış o dakikada kalede olana). Eski paket: alan yok.
+    final keeper = b['keeper'];
+    if (keeper is Map) {
+      for (final r in (keeper['seasons'] as List? ?? const [])) {
+        if (r is! Map) continue;
+        final sid = (r['season_id'] ?? '').toString();
+        if (sid.isEmpty) continue;
+        out[sid] =
+            (out[sid] ?? const _StatTotals()) +
+            _StatTotals(
+              keeperMatches: _readInt(r['matches']),
+              cleanSheets: _readInt(r['clean_sheets']),
+              saves: _readInt(r['saves']),
+              savesOn: r['moments'] == true,
+            );
+      }
+    }
+
     return _StatsLoad(
       bySeason: out,
       byMatch: byMatch,
@@ -1194,28 +1216,42 @@ class _PlayerCardState extends State<PlayerCard> {
     return out;
   }
 
-  /// Kaleci mi (ana mevki GK / Kaleci): kurtarış anları "Kurtarış" adıyla.
+  /// Kaleci mi (ana mevki GK / Kaleci): kaleci sayıları gelmemiş eski
+  /// pakette kurtarış anları "Kurtarış" adıyla.
   bool get _isKeeper {
     final m = widget.mainPosition.trim().toUpperCase();
     return m == 'GK' || m == 'KALECİ' || m == 'KALECI';
   }
 
-  /// Oyuncunun ONAYLI önemli anları (key_moments). Kırmızı kart ve kaçan
-  /// penaltı maç olayında zaten var, burada gösterilmez. Kurtarış yalnız
-  /// kalecide "Kurtarış", diğerlerinde (ve direk / kıl payı) "Önemli An".
+  /// Oyuncunun ONAYLI önemli anları (key_moments) ve kaleci olarak yaptığı
+  /// kurtarışlar (an şutu çekene bağlı olsa da; paketteki save_ids).
+  /// Kırmızı kart ve kaçan penaltı maç olayında zaten var, burada
+  /// gösterilmez. Kaleciye yazılan kurtarış "Kurtarış", diğerleri (şutu
+  /// çekende kurtarılan şut, direk, kıl payı) "Önemli An".
   Future<List<_GoalClip>> _loadMoments() async {
     final pid = await _resolvePlayerId(widget.playerPhone.trim());
     if (pid == null || pid.isEmpty) return const [];
+    var saveIds = const <String>{};
+    var keeperData = false;
+    try {
+      final d = await _future;
+      saveIds = d.saveIds;
+      keeperData = d.overall.hasKeeper || saveIds.isNotEmpty;
+    } catch (_) {}
     final List<Map<String, dynamic>> rows;
     try {
       rows = List<Map<String, dynamic>>.from(
         await _sb
             .from('key_moments')
             .select(
-              'id, match_id, moment_type, minute, added_minute, video_id, '
-              'start_sec, end_sec, description, clip_url, story_url',
+              'id, match_id, player_id, moment_type, minute, added_minute, '
+              'video_id, start_sec, end_sec, description, clip_url, story_url',
             )
-            .eq('player_id', pid)
+            .or(
+              saveIds.isEmpty
+                  ? 'player_id.eq.$pid'
+                  : 'player_id.eq.$pid,id.in.(${saveIds.join(',')})',
+            )
             .eq('status', 'approved')
             .not('moment_type', 'in', '(red,penalty)'),
       );
@@ -1244,10 +1280,17 @@ class _PlayerCardState extends State<PlayerCard> {
     for (final r in rows) {
       final m = matchById[r['match_id'].toString()];
       if (m == null) continue;
+      final id = r['id'].toString();
       final save = r['moment_type'] == 'save';
+      // Kaleci sayıları geldiyse kural sunucuda (save_ids); gelmediyse
+      // (eski paket) profil kalecisinin kendi anı.
+      final isSave =
+          save &&
+          (saveIds.contains(id) ||
+              (!keeperData && keeper && '${r['player_id']}' == pid));
       out.add(
         _GoalClip(
-          id: r['id'].toString(),
+          id: id,
           videoId: (r['video_id'] ?? '').toString(),
           startSec: _readInt(r['start_sec']),
           endSec: _readInt(r['end_sec']),
@@ -1265,7 +1308,7 @@ class _PlayerCardState extends State<PlayerCard> {
           date: DateTime.tryParse((m['match_date'] ?? '').toString()),
           week: m['week'] == null ? null : _readInt(m['week']),
           league: name(m['leagues']),
-          kind: save && keeper ? 'Kurtarış' : 'Önemli An',
+          kind: isSave ? 'Kurtarış' : 'Önemli An',
         ),
       );
     }
@@ -1588,6 +1631,12 @@ class _PlayerCardState extends State<PlayerCard> {
       foot: foot,
       matches: matchRows,
       career: careerRows,
+      saveIds: {
+        if (b['keeper'] is Map)
+          for (final id
+              in ((b['keeper'] as Map)['save_ids'] as List? ?? const []))
+            id.toString(),
+      },
     );
   }
 
@@ -1779,7 +1828,7 @@ class _PlayerCardState extends State<PlayerCard> {
     final badge = g.kind.isEmpty
         ? _tone
         : g.isSave
-        ? const Color(0xFF38BDF8)
+        ? _saveBlue
         : const Color(0xFFA78BFA);
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -2563,6 +2612,22 @@ class _PlayerCardState extends State<PlayerCard> {
                     stat('${t.red}', 'Kırmızı kart', _red),
                   ],
                 ),
+                // Kaleci: esamede kaleci olarak oynadığı maç sayıları ve
+                // kurtarışlar (önemli an taranan turnuvada).
+                if (t.hasKeeper) ...[
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      stat('${t.keeperMatches}', 'Kalede maç', Colors.white),
+                      stat('${t.cleanSheets}', 'Gol yemeden', _tone),
+                      if (t.savesOn || t.saves > 0)
+                        stat('${t.saves}', 'Kurtarış', _saveBlue)
+                      else
+                        const Spacer(),
+                      const Spacer(),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -3181,7 +3246,12 @@ class _PlayerCardData {
     this.foot = '',
     this.matches = const [],
     this.career = const [],
+    this.saveIds = const {},
   });
+
+  /// Kaleci olarak yaptığı onaylı kurtarışların an kimlikleri (anın oyuncusu
+  /// şutu çeken olsa da).
+  final Set<String> saveIds;
 
   /// Oynadığı bitmiş maçlar, en yeni üstte.
   final List<_MatchRow> matches;
@@ -3397,6 +3467,10 @@ class _StatTotals {
     this.motm = 0,
     this.starts = 0,
     this.minutes = 0,
+    this.keeperMatches = 0,
+    this.cleanSheets = 0,
+    this.saves = 0,
+    this.savesOn = false,
   });
 
   final int matches;
@@ -3413,6 +3487,22 @@ class _StatTotals {
   /// kart arası; maç süresi sezonun devre süresinin iki katı.
   final int minutes;
 
+  /// Esamede kaleci olarak başladığı bitmiş maçlar (player_keeper_stats).
+  final int keeperMatches;
+
+  /// Kaleci olarak başlayıp takımının gol yemediği maçlar (hükmen hariç).
+  final int cleanSheets;
+
+  /// Onaylı kurtarışlar: o dakikada kalede olduğu anlar.
+  final int saves;
+
+  /// Sezonda önemli an taranıyor mu (onaylı an var): yoksa Kurtarış
+  /// gösterilmez (video yayını olmayan turnuvada hep 0 olurdu).
+  final bool savesOn;
+
+  /// Kaleci sayıları var mı (kartta kaleci satırı).
+  bool get hasKeeper => keeperMatches > 0 || saves > 0;
+
   _StatTotals operator +(_StatTotals other) {
     return _StatTotals(
       matches: matches + other.matches,
@@ -3423,6 +3513,10 @@ class _StatTotals {
       motm: motm + other.motm,
       starts: starts + other.starts,
       minutes: minutes + other.minutes,
+      keeperMatches: keeperMatches + other.keeperMatches,
+      cleanSheets: cleanSheets + other.cleanSheets,
+      saves: saves + other.saves,
+      savesOn: savesOn || other.savesOn,
     );
   }
 }
