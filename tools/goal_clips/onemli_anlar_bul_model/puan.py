@@ -33,6 +33,12 @@ OZ_DIR = os.path.join(YEREL, 'ozellik')
 MODEL = os.path.join(YEREL, 'puan_modeli.json')
 YENILE = 7 * 86400
 SEVIYE_DB = {'yuksek': 'high', 'orta': 'medium', 'dusuk': 'low'}
+# Seviye sınırları (kullanıcı kararı 2026-12-25, uygulandı 12-26): puan ≥85 YÜKSEK, 70-85 ORTA, <70 DÜŞÜK.
+# Eskiden sınırlar eğitimde hesaplanıyordu (yüksek ~96); şimdi sabit. Yüksek = oto mu onay mı sunucu ayarında
+# (moments_auto_approve; 12-26 kullanıcı: puan güvenilir olana kadar yüksek de onay bekler).
+ESIK_YUKSEK, ESIK_DUSUK = 0.85, 0.70
+# Sil nedeni (match_clips.reject_reason) 'wrong_clip' = an doğru, kesit yanlış yerde: puan eğitimine girmez.
+EGITIM_DISI_NEDEN = ('wrong_clip',)
 VARSAYILAN_AYAR = {'yuksek': 'onay', 'orta': 'onay', 'dusuk': 'onay'}
 
 G = {
@@ -136,12 +142,12 @@ def _veri(log=print):
     try:
         db = json.loads(g.psql(
             "select coalesce(json_agg(json_build_array(match_id, start_sec, status, reviewed_by is not null, "
-            "extract(epoch from now() - created_at))), '[]') from public.match_clips "
+            "extract(epoch from now() - created_at), review_label, reject_reason)), '[]') from public.match_clips "
             f"where kind <> 'goal' and source = 'ai' and match_id::text in ({ids})") or '[]')
     except Exception as e:
         log('etiketler okunamadı:', str(e)[-150:])
         return out
-    durum = {(m, int(s)): (st, insan, yas) for m, s, st, insan, yas in db}
+    durum = {(m, int(s)): (st, insan, yas, et, ned) for m, s, st, insan, yas, et, ned in db}
     eklenen = 0
     for mid, p in dosyalar.items():
         try:
@@ -152,9 +158,13 @@ def _veri(log=print):
             d = durum.get((mid, int(st)))
             if not d or r.get('kirmizi'):
                 continue
-            s, insan, yas = d
+            s, insan, yas, etiket, neden = d
+            if s == 'rejected' and neden in EGITIM_DISI_NEDEN:
+                continue
             if s == 'rejected':
                 et = 0.0
+            elif s == 'pending' and etiket == 'unsure':
+                et = 0.5                                   # Belirsiz: yarım etiket (12-26)
             elif s == 'approved' and (insan or (r.get('oto') and yas > 3 * 86400)):
                 et = 1.0
             else:
@@ -177,9 +187,10 @@ def egit(log=print):
         tr = kat != f
         cv[~tr] = _olasilik(_fit(X[tr], y[tr], w[tr]), X[~tr])
     sec = k == 1                                           # tarama yalnız karar=1 adayları yazar
-    yuksek, dusuk = _esikler(cv[sec], y[sec])
+    hy, hd = _esikler(cv[sec], y[sec])                    # bilgi: eğitimin önereceği sınırlar
+    yuksek, dusuk = ESIK_YUKSEK, ESIK_DUSUK
     m = _fit(X, y, w)
-    m.update({'yuksek': yuksek, 'dusuk': dusuk, 'n': int(len(y)), 'n_karar': int(sec.sum()),
+    m.update({'yuksek': yuksek, 'dusuk': dusuk, 'hesaplanan': [hy, hd], 'n': int(len(y)), 'n_karar': int(sec.sum()),
               'egitim': int(time.time()), 'adlar': ADLAR})
     ys, ps = y[sec], cv[sec]
     for ad, maske in (('yüksek', ps >= yuksek), ('orta', (ps < yuksek) & (ps >= dusuk)), ('düşük', ps < dusuk)):
@@ -225,8 +236,12 @@ def puanla(m, x):
     """→ (puan 0–100, seviye 'yuksek'|'orta'|'dusuk')"""
     if not m:
         return None, 'orta'
-    p = float(_olasilik(m, _vek(x))[0])
-    return round(100 * p), ('yuksek' if p >= m['yuksek'] else 'dusuk' if p < m['dusuk'] else 'orta')
+    pu = round(100 * float(_olasilik(m, _vek(x))[0]))   # seviye görünen yüzdeye göre (%85 = yüksek)
+    return pu, seviye(pu)
+
+
+def seviye(pu):
+    return 'yuksek' if pu >= round(100 * ESIK_YUKSEK) else 'dusuk' if pu < round(100 * ESIK_DUSUK) else 'orta'
 
 
 def ayar(log=print):

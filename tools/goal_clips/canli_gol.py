@@ -54,11 +54,27 @@ PY = sys.executable
 SEG = 10                     # parça süresi (sn)
 KEEP = 20 * 60               # tam kayıt kapalı / bırakıldıysa saklanan son süre
 TAM_KAYIT = os.environ.get('LIVE_FULL_RECORD', '1') != '0'   # maç boyunca sakla → tam yayın (Faz D)
-BAS_PAY = 15 * 60            # tam kayıt başlama saatinden bu kadar önceden başlar
+BAS_PAY = 5 * 60             # tam kayıt başlama saatinden (uygulama / maç saati, erken olanı) bu kadar önceden
+# 2026-12-26 (kullanıcı): YouTube canlı HLS listesi yalnız SON 60 DK'yı tutar (playlist_duration 3600). Kayıt
+# uygulamada "başladı" beklemeden maç saatinden PLAN_SONRA sonra kendiliğinden başlar (geriye BAS_PAY alır);
+# PLAN_UYARI'da sorun varsa Telegram; maç PLAN_BIRAK'ta hâlâ başlatılmadıysa / ertelendiyse kayıt bırakılır.
+PLAN_SONRA = 5 * 60
+PLAN_UYARI = 15 * 60
+PLAN_BIRAK = 46 * 60
 DISK_MIN = 6e9               # boş yer bunun altına inerse tam kayıt bırakılır (son 20 dk tutulur)
-TAM_BOSLUK = 20              # maç içinde en uzun kayıt boşluğu (sn); fazlası: tam yayın YouTube'dan
-TAM_TOPLAM = 60              # maç içinde toplam boşluk (sn)
+# 2026-12-26 (kullanıcı): kayıt boşluğu yalnız bir golün aranacağı yeri kaçırırsa tam yayın atılır
+# (_kacan_goller); eski "en uzun 20 sn / toplam 60 sn" sınırı kaldırıldı.
 BITIS_SONRA = 8 * 60         # tam kayıt maç bitince bu kadar sürer (röportaj / Kesit Al); yayın kapanırsa biter
+# 2026-12-26 (kullanıcı: "özet maçtan çok kısa süre sonra hazır olsun"): tam yayın maç bitince (yayın
+# gecikmesi + son parça payıyla) ERKEN_TAM sn sonra hazırlanır ve maç sonu işi hemen başlatılır; kayıt
+# röportaj için BITIS_SONRA'ya kadar sürer, sonunda tam yayın uzun haliyle yenilenir (saniyeler aynı).
+ERKEN_TAM = 90
+# Canlı önemli an taraması (onemli_anlar_bul_model/canli.py; LIVE_MOMENTS=0 kapatır): AN_ADIM sn yeni kayıt
+# birikince bölüm taranır (canlı uçtaki AN_UC sn sonraki bölüme kalır); maç bitince AN_SON sn sonra son bölüm.
+AN_ADIM = 10 * 60
+AN_UC = 40
+AN_SON = 75
+AN_DENEME = 3
 LAT = 20                     # YouTube canlı gecikmesi (yaklaşık; yalnız start_sec tahmini için)
 MAX_REC = 3                  # aynı anda en çok kaydedici
 GIRIS_SONRA = 150            # girişten sonrası da aranır: gol tekrarı ve skor değişimi girişten sonra gelebilir
@@ -138,25 +154,41 @@ def _canli_mi(pid):
         return False
 
 
-LIVE_SQL = """
-select coalesce(json_agg(x), '[]') from (
-  select m.id, m.status, th.name as home, ta.name as away,
-         (select mm.url from public.match_media mm
-           where mm.match_id = m.id and mm.media_type = 'Maç Yayın Linki'
-           order by mm.created_at desc limit 1) as url
-    from public.matches m
-    join public.seasons s on s.id = m.season_id
-    join public.leagues l on l.id = m.league_id
-    join public.teams th on th.id = m.home_team_id
-    join public.teams ta on ta.id = m.away_team_id
-   where m.status in ('live', 'halftime') and m.deleted_at is null
-     and m.kickoff_at > now() - interval '3 hours'
+# Maç saati (Türkiye) — match_date + match_time; saat yoksa null.
+_PLAN = ("(m.match_date + nullif(substring(m.match_time from '^[0-9]{1,2}:[0-9]{2}'), '')::time) "
+         "at time zone 'Europe/Istanbul'")
+_UYGUN = """
      and s.ai_clips_enabled is not false and not public.is_demo_league(m.league_id)
      and l.status is distinct from 'passive' and coalesce(l.is_active, true)
      -- taraması kapatılan maç ("atla" işi) canlı da kaydedilmez
      and not exists (select 1 from public.match_highlight_jobs j
-                      where j.match_id = m.id and j.mode = 'skip')) x
-"""
+                      where j.match_id = m.id and j.mode = 'skip')"""
+_MAC_SEC = """
+  select m.id, m.status, th.name as home, ta.name as away,
+         (select mm.url from public.match_media mm
+           where mm.match_id = m.id and mm.media_type = 'Maç Yayın Linki'
+           order by mm.created_at desc limit 1) as url,
+         extract(epoch from p.plan)::bigint as plan
+    from public.matches m
+    cross join lateral (select """ + _PLAN + """ as plan) p
+    join public.seasons s on s.id = m.season_id
+    join public.leagues l on l.id = m.league_id
+    join public.teams th on th.id = m.home_team_id
+    join public.teams ta on ta.id = m.away_team_id"""
+LIVE_SQL = """
+select coalesce(json_agg(x), '[]') from (""" + _MAC_SEC + f"""
+   where m.deleted_at is null
+     and ((m.status in ('live', 'halftime') and m.kickoff_at > now() - interval '3 hours')
+          -- uygulamada başlatılmasa da maç saatinden {PLAN_SONRA // 60} dk sonra kayıt başlar
+          or (m.status = 'notStarted'
+              and p.plan between now() - interval '{PLAN_BIRAK} seconds' and now() - interval '{PLAN_SONRA} seconds'))
+""" + _UYGUN + ") x"
+# Maç saatinden PLAN_UYARI sonra: başlatılmadı / link yok / yayın bulunamadı uyarısı (maç başına bir kez).
+UYARI_SQL = """
+select coalesce(json_agg(x), '[]') from (""" + _MAC_SEC + f"""
+   where m.deleted_at is null and m.status in ('notStarted', 'live', 'halftime')
+     and p.plan between now() - interval '60 minutes' and now() - interval '{PLAN_UYARI} seconds'
+""" + _UYGUN + ") x"
 
 
 def dagit():
@@ -187,7 +219,39 @@ def dagit():
         d['pid'] = p.pid
         _kaydet_durum(m['id'], d)
         calisan += 1
-        log('kaydedici başladı:', g.short(m['home']), '-', g.short(m['away']), vid)
+        log('kaydedici başladı:', g.short(m['home']), '-', g.short(m['away']), vid,
+            '(maç saatiyle; uygulamada henüz başlatılmadı)' if m.get('status') == 'notStarted' else '')
+    try:
+        _baslama_uyarisi()
+    except Exception as e:
+        log('başlama uyarısı hatası:', str(e)[-150:])
+
+
+def _baslama_uyarisi():
+    """Maç saatinden PLAN_UYARI sonra hâlâ sorun varsa adminlere Telegram (maç başına bir kez):
+    uygulamada başlatılmadı / yayın linki yok / YouTube yayını bulunamadı (kayıt başlamadı).
+    Bayrak ayrı dosyada (uyari.json): kaydedici durum.json'u kendi kopyasıyla yazar, bayrağı ezmesin."""
+    for m in json.loads(g.psql(UYARI_SQL) or '[]'):
+        p = os.path.join(_dir(m['id']), 'uyari.json')
+        if os.path.exists(p):
+            continue
+        d = _durum(m['id'])
+        vid = fs.youtube_id(m.get('url'))
+        neden = []
+        if m.get('status') == 'notStarted':
+            neden.append('Maç uygulamada hâlâ başlatılmadı (kayıt maç saatiyle sürüyor; goller girilince '
+                         'canlı gol çalışır).')
+        if not vid:
+            neden.append('Maç yayın linki girilmemiş: kayıt yapılamıyor.')
+        elif not _canli_mi(d.get('pid')) and not d.get('bitti'):
+            neden.append('YouTube yayını bulunamadı, kayıt başlamadı (yayın açılınca kendiliğinden başlar).'
+                         if not fs.youtube_blocked() else 'YouTube erişim engeli var, kayıt bekliyor.')
+        if not neden:
+            continue
+        saat = time.strftime('%H:%M', time.localtime(int(m['plan']))) if m.get('plan') else '?'
+        _bildir(f"⚠️ {m['home']} - {m['away']} (maç saati {saat})\n" + '\n'.join(f'• {x}' for x in neden))
+        json.dump({'at': int(time.time()), 'neden': neden}, open(p, 'w'))
+        log('başlama uyarısı:', g.short(m['home']), '-', g.short(m['away']), '|', ' '.join(neden))
 
 
 def _ssd_uyar():
@@ -226,8 +290,9 @@ class Kayit:
 
     def _baslangic(self, url):
         """ffmpeg -live_start_index. Tam kayıtta ilk bağlantı başlama saatinden BAS_PAY önce, yeniden
-        bağlanınca kaydın kaldığı yer (YouTube oynatma listesi yayının başından beri tüm parçaları
-        tutar; tutmuyorsa en eski parça). Liste okunamazsa / tam kayıt kapalıysa son ~10 dk (-120)."""
+        bağlanınca kaydın kaldığı yer (YouTube canlı oynatma listesi yalnız SON 60 DK'yı tutar — 2026-12-26
+        Sarıyer: yayından 65 dk sonra bağlanınca ilk 330 sn yoktu; daha eskiyse en eski parça). Liste
+        okunamazsa / tam kayıt kapalıysa son ~10 dk (-120)."""
         if not TAM_KAYIT:
             return '-120'
         try:
@@ -654,7 +719,8 @@ MATCH_SQL = """
 select row_to_json(x) from (
   select m.id, m.status, m.home_team_id, m.away_team_id, th.name as home, ta.name as away,
          s.ai_clips_auto_publish is not false as auto_publish,
-         extract(epoch from m.kickoff_at)::bigint as ko
+         extract(epoch from m.kickoff_at)::bigint as ko,
+         extract(epoch from """ + _PLAN.replace('{', '{{').replace('}', '}}') + """)::bigint as plan
     from public.matches m join public.seasons s on s.id = m.season_id
     join public.teams th on th.id = m.home_team_id join public.teams ta on ta.id = m.away_team_id
    where m.id = {mid}) x
@@ -870,6 +936,154 @@ def golu_isle(k, m, gl, log=log, kuru=None, diger=()):
     return True
 
 
+def _is_baslat(etiket):
+    """launchd işini hemen çalıştırır (com.ligmasasi.goal-clips / mac-ozeti); çalışıyorsa bir şey yapmaz."""
+    try:
+        subprocess.run(['launchctl', 'kickstart', f'gui/{os.getuid()}/{etiket}'], capture_output=True, timeout=20)
+    except Exception as e:
+        log('iş başlatılamadı:', etiket, str(e)[-120:])
+
+
+def _erken_tam(k, m, d, mid):
+    """Maç bitince tam yayın (kayıt röportaj için sürer) + maç sonu işi hemen. Dönen: tam_yayin özeti."""
+    try:
+        oz = tam_yayin(k, m)
+    except Exception as e:
+        oz = {'eksik': f'hata: {str(e)[-200:]}'}
+        log('erken tam yayın hazırlanamadı:', str(e)[-300:])
+    d['erken_tam'] = oz
+    _kaydet_durum(mid, d)
+    if oz.get('eksik'):
+        log('erken tam yayın yok:', oz['eksik'], '(kayıt bitince yeniden denenir)')
+    else:
+        log('tam yayın maç bitince hazır; maç sonu işi başlatıldı (kayıt röportaj için sürüyor)')
+        _is_baslat('com.ligmasasi.goal-clips')
+    return oz
+
+
+class AnTarayici:
+    """Canlı önemli an taraması (onemli_anlar_bul_model/canli.py) — ayrı süreç, nice 10: kayıt ve canlı
+    gol etkilenmez. Çekirdek [an_son, hedef) bölümleri sırayla; başarıda an_son ilerler. Hata: Telegram
+    (her denemede), AN_DENEME'de bölüm atlanır (maç sonu taraması kapsar)."""
+
+    def __init__(self, k, d, mid):
+        self.k, self.d, self.mid = k, d, mid
+        self.p, self.hedef, self.son_mu, self.deneme, self.sonraki = None, None, False, 0, 0
+        self.acik = None
+
+    def _acik_mi(self):
+        if self.acik is None:
+            if os.environ.get('LIVE_MOMENTS', '1') == '0':
+                self.acik = False
+            else:
+                try:
+                    self.acik = g.psql("select coalesce(s.ai_moments_enabled, false) from public.matches m "
+                                       "join public.seasons s on s.id = m.season_id "
+                                       f"where m.id = {g.q(self.mid)}").strip() == 't'
+                except Exception as e:
+                    log('önemli an ayarı okunamadı:', str(e)[-120:])
+                    return False
+        return self.acik
+
+    def _bitti_mi(self):
+        """Süren tarama bittiyse sonucunu işler. Dönen: süreç hâlâ sürüyor mu."""
+        if self.p is None:
+            return False
+        if self.p.poll() is None:
+            return True
+        rc, self.p = self.p.returncode, None
+        self.d['an_pid'] = None
+        if rc == 0:
+            self.d['an_son'], self.deneme = self.hedef, 0
+            if self.son_mu:
+                self.d['an_final'] = True
+        else:
+            self.deneme += 1
+            hata = ''
+            try:
+                hata = open(os.path.join(self.k.d, 'an_hata.txt')).read().strip()[-160:]
+            except OSError:
+                pass
+            log(f'canlı önemli an taraması hata verdi (deneme {self.deneme}/{AN_DENEME}):', hata)
+            atla = self.deneme >= AN_DENEME
+            _bildir(f"⚠️ {self.k.ad}\nCanlı önemli an taraması hata verdi "
+                    f"(deneme {self.deneme}/{AN_DENEME}): {hata or 'bilinmeyen hata'}\n"
+                    + ("Bu bölüm atlandı; maç sonu taraması kapsar." if atla else "1 dk sonra yeniden denenecek."))
+            if atla:
+                self.d['an_son'], self.deneme = self.hedef, 0
+                if self.son_mu:
+                    self.d['an_final'] = True
+            self.sonraki = time.time() + 60
+        _kaydet_durum(self.mid, self.d)
+        return False
+
+    def adim(self, m, bitis, zorla=False):
+        if not self._acik_mi() or self._bitti_mi() or self.d.get('an_final') or time.time() < self.sonraki:
+            return
+        if not self.k.rel:
+            return
+        son = self.k.tam_son()
+        if not son:
+            return
+        uc = son[1]
+        an_son = self.d.get('an_son')
+        if an_son is None:
+            ps = self.k.tum_parcalar()
+            if len(ps) < 6:
+                return
+            an_son = ps[0][1]
+            if self.k.ko:
+                an_son = max(an_son, self.k.ko - self.k.rel - 60)
+        son_mu = bool(bitis) and (zorla or time.time() - bitis > AN_SON)
+        if son_mu:
+            hedef = uc
+        elif uc - AN_UC - an_son >= AN_ADIM:
+            hedef = uc - AN_UC
+        else:
+            return
+        if hedef - an_son < 20:
+            self.d['an_son'], self.d['an_final'] = an_son, son_mu
+            return
+        bas = max(0.0, an_son - 150)
+        self.hedef, self.son_mu = hedef, son_mu
+        hp = os.path.join(self.k.d, 'an_hata.txt')
+        try:
+            os.remove(hp)
+        except OSError:
+            pass
+        cmd = ['/usr/bin/nice', '-n', '10', PY, '-W', 'ignore', '-c',
+               'import sys, traceback\n'
+               'from onemli_anlar_bul_model import canli\n'
+               'try:\n'
+               f'    canli.bolum_tara({self.mid!r}, {self.k.vid!r}, {float(self.k.rel)!r}, {bas!r}, {uc!r}, '
+               f'{float(an_son)!r}, {float(hedef)!r})\n'
+               'except Exception as e:\n'
+               '    traceback.print_exc()\n'
+               f'    open({hp!r}, "w").write(f"{{type(e).__name__}}: {{e}}")\n'
+               '    sys.exit(1)\n']
+        self.p = subprocess.Popen(cmd, cwd=os.path.dirname(os.path.abspath(__file__)))
+        self.d['an_pid'] = self.p.pid
+        _kaydet_durum(self.mid, self.d)
+        log(f"canlı önemli an taraması: {int(an_son)}-{int(hedef)} sn{' (son bölüm)' if son_mu else ''}")
+
+    def son(self, m, bitis, bekle=15 * 60):
+        """Kayıt biterken: süren tarama beklenir; son bölüm taranmadıysa taranır (parçalar silinmeden)."""
+        t = time.time()
+        for _ in range(2):
+            while self._bitti_mi() and time.time() - t < bekle:
+                time.sleep(5)
+            if self.d.get('an_final') or not bitis or time.time() - t > bekle:
+                break
+            self.sonraki = 0
+            self.adim(m, bitis, zorla=True)
+            if self.p is None:
+                break
+        while self._bitti_mi() and time.time() - t < bekle:
+            time.sleep(5)
+        if self.p is not None and self.p.poll() is None:
+            self.p.terminate()
+
+
 def kaydedici(mid):
     m = json.loads(g.psql(MATCH_SQL.format(mid=g.q(mid))) or 'null')
     url = g.psql(f"select url from public.match_media where match_id = {g.q(mid)} and media_type = 'Maç Yayın Linki' "
@@ -878,16 +1092,21 @@ def kaydedici(mid):
     d = _durum(mid)
     d['pid'] = os.getpid()
     _kaydet_durum(mid, d)
-    k = Kayit(mid, vid, ko=(m or {}).get('ko'), ad=f"{(m or {}).get('home')} - {(m or {}).get('away')}")
+    # Başlama saati: uygulamadaki başlama ile maç saatinden erken olanı (kayıt BAS_PAY öncesinden alır).
+    ref = min([x for x in ((m or {}).get('ko'), (m or {}).get('plan')) if x] or [None])
+    k = Kayit(mid, vid, ko=ref, ad=f"{(m or {}).get('home')} - {(m or {}).get('away')}")
     d['klasor'] = k.d
     if not k.baslat():
-        d.update(pid=None, sonraki=time.time() + 180)
+        # Maç saatiyle başlayan (uygulamada başlatılmamış) maçta yayın henüz açılmamış olabilir: 5 dk'da bir.
+        d.update(pid=None, sonraki=time.time() + (300 if (m or {}).get('status') == 'notStarted' else 180))
         _kaydet_durum(mid, d)
         return
     islenen = set(d.get('islenen', []))
     isleniyor, havuz = {}, ThreadPoolExecutor(max_workers=PARALEL)
     bas = time.time()
     son_deneme, bitis = 0, None
+    an = AnTarayici(k, d, mid)
+    erken = None                                     # maç bitince hazırlanan tam yayın (ERKEN_TAM)
     while time.time() - bas < 3 * 3600:
         time.sleep(10)
         k.temizle()
@@ -907,6 +1126,20 @@ def kaydedici(mid):
         except Exception as e:
             log('veritabanı okunamadı:', str(e)[-150:])
             continue
+        # Maç saatiyle başlayan kayıt: maç ertelendi / iptal ya da PLAN_BIRAK'ta hâlâ başlatılmadıysa bırakılır
+        # (bitti yazılmaz: maç sonradan başlatılırsa kayıt yeniden başlar).
+        if m.get('status') in ('postponed', 'cancelled') or (
+                m.get('status') == 'notStarted' and m.get('plan') and time.time() > int(m['plan']) + PLAN_BIRAK):
+            havuz.shutdown(wait=False)
+            k.durdur()
+            shutil.rmtree(k.d, ignore_errors=True)
+            d.update(pid=None, sonraki=time.time() + 60)
+            _kaydet_durum(mid, d)
+            neden = 'maç ertelendi / iptal' if m.get('status') != 'notStarted' else \
+                f'maç saatinden {PLAN_BIRAK // 60} dk sonra uygulamada hâlâ başlatılmadı'
+            log('kayıt bırakıldı', mid[:8], f'({neden}); parçalar silindi')
+            _bildir(f"⏹️ {k.ad}\nKayıt durduruldu: {neden}. Maç uygulamada başlatılırsa kayıt yeniden başlar.")
+            return
         # Goller paralel işlenir (en çok PARALEL): art arda girilen gol öncekini beklemez.
         for gl in goller:
             if gl['id'] in islenen or gl['id'] in isleniyor or time.time() - gl['at'] < 20:
@@ -936,6 +1169,12 @@ def kaydedici(mid):
             _kaydet_durum(mid, d)
         if m.get('status') == 'finished' and not bitis:
             bitis = time.time()
+        try:
+            an.adim(m, bitis)
+        except Exception as e:
+            log('canlı önemli an zamanlayıcı hatası:', str(e)[-200:])
+        if TAM_KAYIT and bitis and erken is None and time.time() - bitis > ERKEN_TAM:
+            erken = _erken_tam(k, m, d, mid)
         if bitis and time.time() - bitis > (BITIS_SONRA if TAM_KAYIT else 240) \
                 and all(gl['id'] in islenen for gl in goller):
             break
@@ -947,17 +1186,25 @@ def kaydedici(mid):
         except Exception as e:
             log('gol işlenemedi:', str(e)[-300:])
     k.durdur()
+    try:
+        an.son(m, bitis)                             # son bölüm (yayın erken kapandıysa) + süren tarama
+    except Exception as e:
+        log('canlı önemli an son bölüm hatası:', str(e)[-200:])
     tam = None
     if TAM_KAYIT:
         # pid durumda kalır: fast_scan (maç sonu) tam yayın hazırlanırken YouTube'a gitmez, bekler.
+        yenile = bool(erken) and not erken.get('eksik')
         d.update(islenen=sorted(islenen), tam='hazırlanıyor')
         _kaydet_durum(mid, d)
         try:
-            tam = tam_yayin(k, m)
+            tam = tam_yayin(k, m, yenile=yenile)
         except Exception as e:
             tam = {'eksik': f'hata: {str(e)[-200:]}'}
             log('tam yayın hazırlanamadı:', str(e)[-300:])
-        if tam.get('eksik'):
+        if tam.get('eksik') and yenile:
+            log('tam yayın röportajla yenilenemedi (maç bitince hazırlanan kalır):', tam['eksik'])
+            tam = dict(erken, yenilenemedi=tam['eksik'])
+        elif tam.get('eksik'):
             _bildir(f"⚠️ {k.ad}\nCanlı kayıttan tam yayın hazırlanamadı ({tam['eksik']}); "
                     "maç sonu tam yayın YouTube'dan indirilecek.")
     d.update(pid=None, bitti=True, islenen=sorted(islenen), tam=tam)
@@ -971,15 +1218,53 @@ def kaydedici(mid):
     log('kayıt bitti', mid[:8], f'{len(islenen)} gol', f'| tam yayın: {tam}' if TAM_KAYIT else '')
 
 
-def tam_yayin(k, m):
+def _kacan_goller(sec, m, rel):
+    """Kaydın kaçırdığı goller (2026-12-26 kullanıcı kuralı: kayıt yalnız gol dakikasını kaçırdıysa atılır,
+    başka boşluk kaydı bozmaz; boşlukta son kare durur). Gol penceresi = maç sonu taramasının ilk baktığı yer:
+    uygulamadaki dakika ±fs.NARROW (fs._windows, yayın saniyesi). Pencerede 1 sn'den uzun kayıtsız yer varsa
+    gol kaçmış sayılır. Dönen: ["3'", ...]; başlama saati / dakika yoksa nedeni (eski yol: YouTube)."""
+    if not (m and m.get('ko') and rel):
+        return ['başlama saati bilinmiyor']
+    ek = json.loads(g.psql(
+        "select row_to_json(x) from (select extract(epoch from m.second_half_at)::bigint as sh, "
+        "coalesce(nullif(s.match_period_duration, 0), 45) as period from public.matches m "
+        f"join public.seasons s on s.id = m.season_id where m.id = {g.q(m['id'])}) x") or 'null') or {}
+    goller = json.loads(g.psql(GOAL_SQL.format(mid=g.q(m['id']))) or '[]')
+    if any(gl.get('minute') is None for gl in goller):
+        return ['dakikasız gol']
+    period = int(ek.get('period') or 45)
+    ko = int(m['ko'])
+    sh = ek.get('sh') or ko + (period + 10) * 60     # 2. yarı saati yoksa tahmin (devre arası ~10 dk)
+    kacan = []
+    for w in fs._windows(goller, period, ko, sh, fs.NARROW):
+        a, b = max(0.0, w['start'] - rel), w['end'] - rel
+        acik, t = 0.0, a
+        for _, x, y in sec:                          # sec yayın saniyesine göre sıralı, örtüşmesiz
+            if y <= t:
+                continue
+            if x >= b:
+                break
+            if x > t + 0.5:
+                acik += x - t
+            t = max(t, y)
+        if t < b - 0.5:
+            acik += b - t
+        if acik > 1:
+            kacan += [f"{gl['minute']}'" for gl in w['goals'] if f"{gl['minute']}'" not in kacan]
+    return kacan
+
+
+def tam_yayin(k, m, yenile=False):
     """Faz D (2026-12-25): maç boyunca tutulan canlı kayıttan maçın tam yayını streams/<video>/full.mp4;
     maç sonu taraması, MP4'ler, önemli anlar, özet ve Kesit Al YouTube'a gitmeden buradan çalışır.
     Parçalar yayın saniyesiyle kayıtlı (-copyts; YouTube HLS damgası = parça no × 5 sn): dosyanın saniyesi
     YouTube'daki video saniyesiyle aynıdır (uygulamada kesit düzenleme YouTube oynatıcısıyla yapılır).
     Bağlantılar arası örtüşen parça atılır; boşlukta son kare durur, yayın başından kayda kadar ilk kare
     durur (saniye hizası korunur, ölçüm 2026-12-25: 1 kare sapma). Maç içinde (başlama − 1 dk .. kayıt
-    sonu) boşluk TAM_BOSLUK / TAM_TOPLAM'ı aşarsa, disk dolduysa ya da maç bitmeden kayıt durduysa
-    yazılmaz: maç sonu eski yoldan YouTube'dan iner. Dönen: özet (eksik: neden)."""
+    sonu) kayıt bir golün aranacağı yeri kaçırdıysa (_kacan_goller), disk dolduysa ya da maç bitmeden kayıt durduysa
+    yazılmaz: maç sonu eski yoldan YouTube'dan iner. Dönen: özet (eksik: neden).
+    yenile: maç bitince erken hazırlanan tam yayın (ERKEN_TAM) röportajla birlikte uzun haliyle yenilenir
+    (maç sonu işleri bu arada dosyayı kullanıyor olabilir: açık dosya etkilenmez, saniyeler aynı)."""
     t0 = time.time()
     if k.eksik:
         return {'eksik': k.eksik}
@@ -1009,12 +1294,14 @@ def tam_yayin(k, m):
             'bosluk': round(toplam, 1), 'en_uzun': round(en_uzun, 1), 'gb': round(boyut / 1e9, 2)}
     if (m or {}).get('status') != 'finished' and not k.yayin_bitti:
         ozet['eksik'] = 'maç bitmeden kayıt durdu'
-    elif en_uzun > TAM_BOSLUK or toplam > TAM_TOPLAM:
-        ozet['eksik'] = f'kayıtta boşluk: en uzun {round(en_uzun)} sn, toplam {round(toplam)} sn'
+    else:
+        kacan = _kacan_goller(sec, m, k.rel)
+        if kacan:
+            ozet['eksik'] = f"kayıt gol anını kaçırdı ({', '.join(kacan)}); boşluk en uzun {round(en_uzun)} sn"
     hedef = fs._dir(k.vid)
     meta = fs._meta(k.vid)
     if not ozet.get('eksik'):
-        if fs.local_source(k.vid):
+        if fs.local_source(k.vid) and not yenile:
             ozet['eksik'] = 'tam yayın zaten var'
         elif meta.get('match_id') not in (None, m['id']):
             ozet['eksik'] = 'yayın başka maçla paylaşılıyor'
@@ -1051,9 +1338,10 @@ def tam_yayin(k, m):
         return ozet
     os.replace(gecici, os.path.join(hedef, 'full.mp4'))
     ozet['hazirlama'] = round(time.time() - t0)
-    meta.update(match_id=m['id'], ko=int(m['ko']) if m.get('ko') else None,
-                info={'release_timestamp': k.rel, 'timestamp': k.ts, 'duration': int(sec[-1][2])},
-                canli_kayit=ozet)
+    meta = fs._meta(k.vid)          # taze: maç sonu işi (erken tam yayından) bu arada yazmış olabilir
+    info = dict(meta.get('info') or {})
+    info.update(release_timestamp=k.rel, timestamp=k.ts, duration=int(sec[-1][2]))
+    meta.update(match_id=m['id'], ko=int(m['ko']) if m.get('ko') else None, info=info, canli_kayit=ozet)
     fs._save_meta(k.vid, meta)
     log(f"tam yayın canlı kayıttan hazır: {k.ad} {round(sure / 60)} dk, {ozet['gb']} GB, "
         f"boşluk {ozet['bosluk']} sn, {ozet['hazirlama']} sn")

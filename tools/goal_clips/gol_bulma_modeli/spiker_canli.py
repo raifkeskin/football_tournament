@@ -104,6 +104,11 @@ def main():
             with open(os.path.join(d, f'spiker{n_aktif}.jsonl'), 'a') as f:
                 for k in yeni:
                     f.write(json.dumps(k, ensure_ascii=False) + '\n')
+        # Yazıya dökülen aralık (2026-12-26): önemli an taraması bu aralıklarda Whisper'ı yeniden
+        # çalıştırmaz (onemli_anlar_bul_model/canli.py); atlanan ses kapsamda olmaz.
+        if sinir > islenen:
+            with open(os.path.join(d, f'spiker{n_aktif}.kapsam'), 'a') as f:
+                f.write(json.dumps([round(islenen, 2), round(sinir, 2)]) + '\n')
         islenen = max(islenen + 1, sinir)
 
 
