@@ -822,6 +822,7 @@ class _PlaylistNav extends StatelessWidget {
                 ),
               if (next != null) ...[
                 const SizedBox(width: 8),
+                // "Sıradaki" yazısı yok: logolar ve › yeterli (2026-12-26).
                 _pill(
                   onTap: () => onGo(index + 1),
                   child: Row(
@@ -839,17 +840,10 @@ class _PlaylistNav extends StatelessWidget {
                         logoUrl: next.awayLogo,
                         size: 22,
                       ),
-                      const SizedBox(width: 8),
-                      const Text(
-                        'Sıradaki',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
+                      const SizedBox(width: 2),
                       const Icon(
                         Icons.chevron_right_rounded,
+                        semanticLabel: 'Sıradaki',
                         color: Colors.white,
                       ),
                     ],
@@ -1264,29 +1258,22 @@ class _FullscreenExitState extends State<_FullscreenExit> {
     super.dispose();
   }
 
+  /// Yalnız simge (kullanıcı kararı 2026-12-26: üstteki düğmeler
+  /// simgeden anlaşılıyor); ad ekran okuyucu etiketinde.
   Widget _pill(IconData icon, String label, VoidCallback onTap) {
-    return Material(
-      color: Colors.black.withValues(alpha: 0.6),
-      shape: const StadiumBorder(side: BorderSide(color: Colors.white38)),
-      child: InkWell(
-        customBorder: const StadiumBorder(),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(10, 8, 14, 8),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(icon, color: Colors.white, size: 22),
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 14,
-                ),
-              ),
-            ],
+    return Semantics(
+      label: label,
+      button: true,
+      excludeSemantics: true,
+      child: Material(
+        color: Colors.black.withValues(alpha: 0.6),
+        shape: const CircleBorder(side: BorderSide(color: Colors.white38)),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Icon(icon, color: Colors.white, size: 22),
           ),
         ),
       ),
@@ -1336,7 +1323,7 @@ class _FullscreenExitState extends State<_FullscreenExit> {
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: const Text(
-                    'Çıkmak için Kapat\'a basın ya da ekranı aşağı kaydırın',
+                    'Çıkmak için sol üstteki ✕ düğmesine basın ya da ekranı aşağı kaydırın',
                     style: TextStyle(color: Colors.white, fontSize: 13.5),
                   ),
                 ),
