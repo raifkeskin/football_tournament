@@ -281,14 +281,19 @@ class _Week {
     this.keeper = false,
     this.saves = const [],
     this.seasonSaves = 0,
+    this.seasonClean = 0,
   });
 
-  /// Kaleci (ana mevki): manşette ve şeritte kurtarışlar da sayılır.
+  /// Kaleci (ana mevki ya da sezonda esamede kaleci olarak başladı):
+  /// manşette ve şeritte kurtarışlar da sayılır.
   final bool keeper;
 
   /// Bu maçtaki onaylı kurtarış anları (yalnız kalecide dolu kullanılır).
   final List<_Goal> saves;
   final int seasonSaves;
+
+  /// Sezonda kaleci olarak başlayıp gol yemeden bitirdiği maçlar.
+  final int seasonClean;
 
   /// Manşette gösterilen kurtarış sayısı (kaleci değilse 0).
   int get saveCount => keeper ? saves.length : 0;
@@ -842,6 +847,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
       keeper: raw['keeper'] == true,
       saves: saves,
       seasonSaves: stat('saves'),
+      seasonClean: stat('clean_sheets'),
     );
   }
 
@@ -2510,6 +2516,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
     return [
       ('${d.played}', 'Maç'),
       if (d.keeper && d.seasonSaves > 0) ('${d.seasonSaves}', 'Kurtarış'),
+      if (d.keeper && d.seasonClean > 0) ('${d.seasonClean}', 'Gol Yemeden'),
       if (d.seasonGoals > 0) ('${d.seasonGoals}', 'Gol'),
       if (d.seasonAssists > 0) ('${d.seasonAssists}', 'Asist'),
       if (d.wins > 0) ('${d.wins}', 'Galibiyet'),
