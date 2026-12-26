@@ -1,4 +1,5 @@
 import '../../videos/video_sections.dart';
+import '../../videos/videos.dart' show NewsVideoBox;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -1242,6 +1243,13 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
                                 ? () => _editHeadline(article)
                                 : null,
                           ),
+                        // Haber videosu (varsa).
+                        NewsVideoBox(
+                          newsId: n.id,
+                          title: shown?.headline ?? _videoTitle(n.content),
+                          padding: const EdgeInsets.fromLTRB(12, 14, 12, 0),
+                          radius: 16,
+                        ),
                         // Tribün (tepkiler) ve kapalı duran yorumlar.
                         if (talk) ...[
                           const SizedBox(height: 14),
@@ -1369,6 +1377,13 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
   }
 
   /// Küpürle anlatılamayan haberler kendi kartıyla.
+  /// Video oynatıcı başlığı: haber metninin ilk satırı (kısaltılmış).
+  static String _videoTitle(String content) {
+    final line = content.trim().split('\n').first.trim();
+    if (line.isEmpty) return 'Haber Videosu';
+    return line.length > 60 ? '${line.substring(0, 60)}…' : line;
+  }
+
   Widget _ownCard(NewsItem n, bool loggedIn) {
     final meta = [
       newsAgo(n.createdAt),
@@ -1444,6 +1459,8 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
                 child: WebSafeImage(url: n.imageUrls.first, fit: BoxFit.cover),
               ),
             ),
+          // Uygulamada çekilen / yüklenen haber videosu (varsa).
+          NewsVideoBox(newsId: n.id, title: _videoTitle(n.content)),
           Padding(
             padding: const EdgeInsets.all(14),
             child: SelectableText(
