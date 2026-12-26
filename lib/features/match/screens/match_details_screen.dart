@@ -4053,13 +4053,13 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
               Align(
                 alignment: Alignment.centerLeft,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
-                  child: TextButton.icon(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 2),
+                  child: _photoToolButton(
                     onPressed: _bulkBusy
                         ? null
                         : () => widget.selection.value = <String>{},
-                    icon: const Icon(Icons.checklist_rounded, size: 18),
-                    label: Text('Seç ve İndir (${shown.length})'),
+                    icon: const Icon(Icons.checklist_rounded, size: 19),
+                    label: 'Seç ve İndir (${shown.length})',
                   ),
                 ),
               ),
@@ -4106,54 +4106,118 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
         if (sel.contains(m.id)) m,
     ];
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 4, 12, 0),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 2),
+      // İki düğme en çok yarı yarıya; dar ekranda / büyük yazıda yazı
+      // kısalır, satır taşmaz. Seçili sayısı İndir düğmesinde; indirme yoksa
+      // (silme seçimi) sağda yazılır.
       child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          TextButton.icon(
-            onPressed: _bulkBusy
-                ? null
-                : () => widget.selection.value = allOn
-                      ? (Set<String>.of(sel)..removeAll(ids))
-                      : {...sel, ...ids},
-            icon: Icon(
-              allOn
-                  ? Icons.check_box_rounded
-                  : Icons.check_box_outline_blank_rounded,
-              size: 20,
-            ),
-            label: Text(allOn ? 'Seçimi Kaldır' : 'Tümünü Seç'),
-          ),
-          const SizedBox(width: 4),
-          Text(
-            '${sel.length} seçili',
-            style: const TextStyle(color: Colors.white60, fontSize: 13),
-          ),
-          const Spacer(),
-          if (canDownload)
-            TextButton.icon(
-              onPressed: _bulkBusy || picked.isEmpty
+          Flexible(
+            child: _photoToolButton(
+              onPressed: _bulkBusy
                   ? null
-                  : () async {
-                      await _downloadAll(picked);
-                      if (mounted) widget.selection.value = null;
-                    },
-              icon: _bulkBusy
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white70,
-                      ),
-                    )
-                  : const Icon(Icons.download_rounded, size: 18),
-              label: Text(
-                _bulkBusy
+                  : () => widget.selection.value = allOn
+                        ? (Set<String>.of(sel)..removeAll(ids))
+                        : {...sel, ...ids},
+              icon: Icon(
+                allOn
+                    ? Icons.check_box_rounded
+                    : Icons.check_box_outline_blank_rounded,
+                size: 19,
+              ),
+              label: allOn ? 'Seçimi Kaldır' : 'Tümünü Seç',
+              tonal: false,
+            ),
+          ),
+          const SizedBox(width: 10),
+          if (!canDownload)
+            Text(
+              '${sel.length} seçili',
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 13.5,
+                fontWeight: FontWeight.w700,
+              ),
+            )
+          else
+            Flexible(
+              child: _photoToolButton(
+                filled: true,
+                onPressed: _bulkBusy || picked.isEmpty
+                    ? null
+                    : () async {
+                        await _downloadAll(picked);
+                        if (mounted) widget.selection.value = null;
+                      },
+                icon: _bulkBusy
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white70,
+                        ),
+                      )
+                    : const Icon(Icons.download_rounded, size: 19),
+                label: _bulkBusy
                     ? 'İndiriliyor $_bulkDone / ${picked.length.clamp(0, 100)}'
                     : 'İndir (${picked.length})',
               ),
             ),
         ],
+      ),
+    );
+  }
+
+  /// Fotoğraflar sekmesinin araç düğmeleri (Seç ve İndir, Tümünü Seç,
+  /// İndir): tema renginde, kalın ve 40 px yüksek; koyu zeminde okunur.
+  /// [filled]: dolu vurgu (asıl işlem); [tonal]: açık vurgu zemini; ikisi de
+  /// değilse beyaz çerçeveli.
+  Widget _photoToolButton({
+    required VoidCallback? onPressed,
+    required Widget icon,
+    required String label,
+    bool filled = false,
+    bool tonal = true,
+  }) {
+    final accent = kAdminAccent;
+    final Color fg;
+    final Color bg;
+    final Color border;
+    if (filled) {
+      fg = onPressed == null ? Colors.white54 : kAdminOnAccent;
+      bg = onPressed == null ? const Color(0xFF334155) : accent;
+      border = Colors.transparent;
+    } else if (tonal) {
+      fg = onPressed == null ? Colors.white54 : Colors.white;
+      bg = accent.withValues(alpha: 0.22);
+      border = accent.withValues(alpha: 0.7);
+    } else {
+      fg = onPressed == null ? Colors.white54 : Colors.white;
+      bg = Colors.white.withValues(alpha: 0.06);
+      border = Colors.white.withValues(alpha: 0.35);
+    }
+    return SizedBox(
+      height: 40,
+      child: OutlinedButton.icon(
+        onPressed: onPressed,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: fg,
+          disabledForegroundColor: fg,
+          backgroundColor: bg,
+          disabledBackgroundColor: bg,
+          iconColor: fg,
+          disabledIconColor: fg,
+          side: BorderSide(color: border),
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
+        ),
+        icon: icon,
+        label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
     );
   }
