@@ -406,12 +406,15 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
                       children: [
                         // Yatay paylaşım: oynayan yatay MP4 telefonun paylaş menüsüne.
                         if ((widget.storyUrl ?? '').isNotEmpty) ...[
+                          // Yalnız simge (2026-12-26): üstteki düğmeler
+                          // simgeden anlaşılıyor.
                           Builder(
-                            builder: (ctx) => FilledButton.icon(
+                            builder: (ctx) => IconButton.filledTonal(
+                              tooltip: 'Paylaş',
                               onPressed: _sharing == null
                                   ? () => _shareWide(ctx)
                                   : null,
-                              style: FilledButton.styleFrom(
+                              style: IconButton.styleFrom(
                                 backgroundColor: Colors.black54,
                                 foregroundColor: Colors.white,
                                 disabledBackgroundColor: Colors.black38,
@@ -419,8 +422,8 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
                               ),
                               icon: _sharing == 'wide'
                                   ? const SizedBox(
-                                      width: 16,
-                                      height: 16,
+                                      width: 18,
+                                      height: 18,
                                       child: CircularProgressIndicator(
                                         strokeWidth: 2,
                                         color: Colors.white,
@@ -430,12 +433,7 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
                                       isGuest(context)
                                           ? Icons.lock_rounded
                                           : Icons.ios_share_rounded,
-                                      size: 20,
                                     ),
-                              label: const Text(
-                                'Paylaş',
-                                style: TextStyle(fontWeight: FontWeight.w800),
-                              ),
                             ),
                           ),
                           const SizedBox(width: 8),
