@@ -60,7 +60,9 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>Esame kâğıdını ve kimlik kartının arka yüzünü okutmak için fotoğrafını çekebilmeniz gerekir.</string>
+	<string>Esame kâğıdını ve kimlik kartının arka yüzünü okutmak, röportaj ve haber videosu çekmek için kamera kullanılır.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Röportaj ve haber videolarında sesi kaydetmek için mikrofon kullanılır.</string>
 	<key>NFCReaderUsageDescription</key>
 	<string>Futbolcu profilini onaylamak için kimlik kartının çipi okunur.</string>
 	<key>com.apple.developer.nfc.readersession.iso7816.select-identifiers</key>

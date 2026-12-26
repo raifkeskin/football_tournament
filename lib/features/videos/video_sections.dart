@@ -130,9 +130,11 @@ class _MatchInterviewsViewState extends State<MatchInterviewsView> {
             ],
             if (widget.canManage)
               const Text(
-                'Videoya uzun basarak kaldırabilirsiniz. Her tür için ilk '
-                'video eklenince haber kendiliğinden açılır; sonrakiler aynı '
-                'habere eklenir.',
+                'Videoya uzun basarak paylaşabilir, türünü değiştirebilir ya '
+                'da kaldırabilirsiniz. Instagram bağlantısında her tür için '
+                'ilk video eklenince haber kendiliğinden açılır; sonrakiler '
+                'aynı habere eklenir. Uygulamada çekilen videolar haber '
+                'açmaz.',
                 style: TextStyle(color: Colors.white38, fontSize: 12),
               ),
           ],
