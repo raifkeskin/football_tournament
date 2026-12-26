@@ -157,7 +157,8 @@ String? broadcastTopicFor(String table, String? column, String? value) {
     ('match_rosters', 'match_id') ||
     ('match_highlights', 'match_id') => 'match:$value',
     ('matches', 'season_id') ||
-    ('match_events', 'season_id') => 'season:$value',
+    ('match_events', 'season_id') ||
+    ('playoff_brackets', 'season_id') => 'season:$value',
     ('matches', 'league_id') => 'league:$value',
     _ => null,
   };

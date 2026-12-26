@@ -59,6 +59,17 @@ class _EditMyProfileScreenState extends State<EditMyProfileScreen> {
   );
   XFile? _photo;
 
+  /// Lakap: yalnız futbolcunun kendisi girer (yayın kağıdında görünür).
+  final _nickController = TextEditingController();
+  String _nickOriginal = '';
+  bool _nickLoaded = false;
+
+  static String _cleanNick(String v) =>
+      v.trim().replaceAll(RegExp(r'\s+'), ' ');
+
+  bool get _nickChanged =>
+      _nickLoaded && _cleanNick(_nickController.text) != _nickOriginal;
+
   /// Kimliği onaylı mı: onaylıda adda yalnız Türkçe harf düzeltilir
   /// (onaysız); onaysızda ad soyad değişebilir ama onaya gider.
   late bool _verified = IdentityService.cached(widget.player.id) ?? false;
@@ -157,6 +168,13 @@ class _EditMyProfileScreenState extends State<EditMyProfileScreen> {
     _weightController.addListener(_onEdit);
     _firstController.addListener(_onEdit);
     _lastController.addListener(_onEdit);
+    _nickController.addListener(_onEdit);
+    widget.service.nickname(widget.player.id).then((v) {
+      if (!mounted || v == null) return;
+      _nickOriginal = v;
+      _nickController.text = _nickOriginal;
+      setState(() => _nickLoaded = true);
+    });
     IdentityService.isVerified(widget.player.id)
         .then((v) {
           if (mounted && v != _verified) setState(() => _verified = v);
@@ -172,6 +190,7 @@ class _EditMyProfileScreenState extends State<EditMyProfileScreen> {
     _weightController.dispose();
     _firstController.dispose();
     _lastController.dispose();
+    _nickController.dispose();
     super.dispose();
   }
 
@@ -206,7 +225,7 @@ class _EditMyProfileScreenState extends State<EditMyProfileScreen> {
         ..remove(ProfileField.subPosition)
         ..add(ProfileField.mainPosition);
     }
-    return fields.length + (_photo == null ? 0 : 1);
+    return fields.length + (_photo == null ? 0 : 1) + (_nickChanged ? 1 : 0);
   }
 
   Future<void> _pickPhoto() async {
@@ -275,7 +294,8 @@ class _EditMyProfileScreenState extends State<EditMyProfileScreen> {
 
   Future<void> _submit() async {
     final changes = _changedFields();
-    if (changes.isEmpty && _photo == null) {
+    final nickChanged = _nickChanged;
+    if (changes.isEmpty && _photo == null && !nickChanged) {
       setState(() => _error = 'Değişiklik yapmadınız.');
       return;
     }
@@ -315,7 +335,12 @@ class _EditMyProfileScreenState extends State<EditMyProfileScreen> {
         uploaded = await widget.service.uploadPendingPhoto(_photo!);
         changes[ProfileField.photoUrl] = uploaded;
       }
-      final pending = await widget.service.submit(changes);
+      final pending = changes.isEmpty
+          ? false
+          : await widget.service.submit(changes);
+      if (nickChanged) {
+        await widget.service.setMyNickname(_cleanNick(_nickController.text));
+      }
       // Yönetim kartı da futbolcu fotoğrafını gösterir.
       if (uploaded != null) session.setPhotoUrl(uploaded);
       // Yerine yenisi geçen eski fotoğraf (kendi klasöründeyse) silinir.
@@ -640,6 +665,40 @@ class _EditMyProfileScreenState extends State<EditMyProfileScreen> {
               style: const TextStyle(color: kAdminMuted, fontSize: 12),
             ),
           ),
+          // Okunamadıysa (bağlantı) alan gösterilmez; yanlışlıkla silinmesin.
+          if (_nickLoaded) ...[
+            AdminFormSection(
+              title: 'Lakap',
+              child: AdminFieldGroup(
+                children: [
+                  AdminFieldRow(
+                    icon: Icons.record_voice_over_outlined,
+                    label: 'Lakabım',
+                    child: TextField(
+                      controller: _nickController,
+                      enabled: !_busy,
+                      textCapitalization: TextCapitalization.words,
+                      inputFormatters: [LengthLimitingTextInputFormatter(24)],
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                      decoration: adminInlineInputDecoration(hint: 'Yok'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(4, 0, 4, 14),
+              child: Text(
+                'İsteğe bağlı. Maç yayınında spiker seni bu lakapla '
+                'anabilir. Lakabını yalnız sen değiştirebilirsin.',
+                style: TextStyle(color: kAdminMuted, fontSize: 12),
+              ),
+            ),
+          ],
           AdminFormSection(
             title: 'Fiziksel',
             child: AdminFieldGroup(

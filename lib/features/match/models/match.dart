@@ -202,7 +202,8 @@ class MatchModel {
   final List<String>? awayOrder;
 
   /// Eleme maçında beraberlik kuralı: null → lig maçı; 'et_pens' → uzatma
-  /// sonra penaltı; 'pens' → doğrudan penaltı.
+  /// sonra penaltı; 'pens' → doğrudan penaltı; 'agg_leg1' → rövanşın
+  /// 1. ayağı (berabere biter).
   final String? tiebreak;
   final String? cupName;
   final String? cupRound;
@@ -214,6 +215,11 @@ class MatchModel {
   final List<ShootoutKick>? shootout;
   final int? homePens;
   final int? awayPens;
+
+  /// Play-Off rövanşında (2. ayak) 1. ayakta bu maçın ev sahibi / deplasman
+  /// takımının attığı goller; eşitlik toplam skora göre değerlendirilir.
+  final int? playoffCarryH;
+  final int? playoffCarryA;
 
   /// Hızlı skorla bitirildi, olaylar sonradan girilecek ("Maç detayları
   /// işleniyor..."); bu sürede skor gollerden aşağı çekilmez.
@@ -269,11 +275,17 @@ class MatchModel {
     this.shootout,
     this.homePens,
     this.awayPens,
+    this.playoffCarryH,
+    this.playoffCarryA,
     this.detailsPending = false,
   });
 
   /// Beraberliğin olmadığı eleme maçı (puan tablosuna sayılmaz).
-  bool get isKnockout => tiebreak != null;
+  bool get isKnockout => tiebreak == 'pens' || tiebreak == 'et_pens';
+
+  /// Eleme maçında eşitlik (rövanşta toplam skor).
+  bool get knockoutLevel =>
+      homeScore + (playoffCarryH ?? 0) == awayScore + (playoffCarryA ?? 0);
 
   /// Penaltı atışlarıyla sonuçlanmış ya da atışları süren maç.
   bool get hasPens => homePens != null && awayPens != null;
@@ -562,6 +574,8 @@ class MatchModel {
       tiebreak: switch (v('tiebreak', 'tiebreak')?.toString()) {
         'pens' => 'pens',
         'et_pens' => 'et_pens',
+        // Play-Off rövanşının 1. ayağı: berabere biter, puan tablosuna girmez.
+        'agg_leg1' => 'agg_leg1',
         _ => null,
       },
       cupName: v('cupName', 'cup_name')?.toString(),
@@ -570,6 +584,8 @@ class MatchModel {
       shootout: ShootoutKick.listFrom(map['shootout']),
       homePens: readScore(v('homePens', 'home_pens')),
       awayPens: readScore(v('awayPens', 'away_pens')),
+      playoffCarryH: readScore(v('playoffCarryH', 'playoff_carry_h')),
+      playoffCarryA: readScore(v('playoffCarryA', 'playoff_carry_a')),
       detailsPending: v('detailsPending', 'details_pending') == true,
     );
   }

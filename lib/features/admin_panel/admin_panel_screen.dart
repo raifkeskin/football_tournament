@@ -33,6 +33,7 @@ import '../home/widgets/unscheduled_matches_banner.dart';
 import '../home/widgets/provisional_players_banner.dart';
 import '../fan_link/fan_link_approvals_screen.dart';
 import '../identity/ibraz_pending_screen.dart';
+import 'key_moment_pending_screen.dart';
 import 'match_summary_review_screen.dart';
 import '../news/screens/week_awards_screen.dart';
 import '../news/week_awards.dart';
@@ -206,6 +207,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
 
   /// Onay bekleyen maç özeti (Mac hazırlar; admin / kurucu / bölge onaylar).
   int _summaryPending = 0;
+  int _momentPending = 0;
 
   /// Kadro ekleme/çıkarma talepleri (takım daveti, takım sorumlusu).
   int _rosterPending = 0;
@@ -307,6 +309,10 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     try {
       sum = await MatchSummaryReviewScreen.pendingCount(s.leagueId);
     } catch (_) {}
+    var moment = 0;
+    try {
+      moment = await KeyMomentPendingScreen.pendingCount(s.leagueId);
+    } catch (_) {}
     var roster = 0;
     try {
       final me = _sb.auth.currentUser?.id;
@@ -324,6 +330,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       _newsPending = news;
       _commentPending = com;
       _summaryPending = sum;
+      _momentPending = moment;
     });
   }
 
@@ -2208,6 +2215,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
         _commentPending +
         _ibrazPending +
         _summaryPending +
+        _momentPending +
         _rosterPending +
         _fanLinkPending +
         (_alerts['referee'] ?? 0) +
@@ -2409,6 +2417,15 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                     'Maç özeti onayı',
                     _summaryPending,
                     () => MatchSummaryReviewScreen.open(context, s.leagueId),
+                  ),
+                  // 2026-12-26: önemli anlar izlenip onaylanır (otomatik
+                  // onay kapalı); onaylanmadan özet hazırlanmaz.
+                  row(
+                    Icons.star_rounded,
+                    kAdminAmber,
+                    'Önemli an onayı',
+                    _momentPending,
+                    () => KeyMomentPendingScreen.open(context, s.leagueId),
                   ),
                   row(
                     Icons.group_add_outlined,

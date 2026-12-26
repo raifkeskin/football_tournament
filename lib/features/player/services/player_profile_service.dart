@@ -340,6 +340,26 @@ class PlayerProfileService {
     });
   }
 
+  /// Lakap (yayın kağıdında görünür; yalnız girişli kullanıcı okuyabilir).
+  /// Lakap yoksa '', okunamazsa null.
+  Future<String?> nickname(String playerId) async {
+    try {
+      final rows = await _client
+          .from('players')
+          .select('nickname')
+          .eq('id', playerId)
+          .limit(1);
+      if (rows.isEmpty) return '';
+      return (rows.first['nickname'] ?? '').toString().trim();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Lakabı yalnız futbolcunun kendisi değiştirir (boş = sil).
+  Future<void> setMyNickname(String? value) =>
+      _client.rpc('set_my_nickname', params: {'p_nickname': value ?? ''});
+
   /// Fotoğraf yayın izni yokken bekleyen kendi fotoğrafı (yalnız ona
   /// görünür); yoksa null.
   Future<String?> heldPhoto() async {

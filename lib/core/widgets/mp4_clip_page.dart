@@ -23,7 +23,9 @@ import '../services/watch_log.dart';
 /// Kendi depomuzdaki (yayıncının teslim ettiği) MP4 kesiti tam ekran
 /// oynatır. [endSec] başlangıçtan büyükse o saniyede durur; değilse dosya
 /// sonuna kadar. Bitince "Tekrar İzle". [storyUrl] varsa (gol kesitinin
-/// 9:16 hâli) altta "Instagram hikâyesinde paylaş".
+/// 9:16 hâli) altta "Instagram hikâyesinde paylaş". Videonun altında 5 sn
+/// geri / oynat / 5 sn ileri. [footer] verilirse (önemli an onayı) en altta
+/// gösterilir.
 class Mp4ClipPage extends StatefulWidget {
   const Mp4ClipPage({
     super.key,
@@ -32,6 +34,7 @@ class Mp4ClipPage extends StatefulWidget {
     this.startSec = 0,
     this.endSec = 0,
     this.storyUrl,
+    this.footer,
   });
 
   final String url;
@@ -39,6 +42,7 @@ class Mp4ClipPage extends StatefulWidget {
   final String title;
   final int startSec;
   final int endSec;
+  final Widget? footer;
 
   @override
   State<Mp4ClipPage> createState() => _Mp4ClipPageState();
@@ -51,6 +55,11 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
   bool _ready = false;
   bool _ended = false;
   String? _error;
+
+  /// Sarma sürerken oynatıcı eski konumu (ör. bitiş) bir kez daha
+  /// bildirebilir; o arada bitiş sayılmaz. Yoksa Tekrar İzle katmanı geri
+  /// gelir ve ikinci kez basmak gerekir (2026-12-26 hata).
+  bool _seeking = false;
 
   /// İzlenme kaydı (admin İstatistikler).
   late final WatchSession _watch = WatchSession(
@@ -210,7 +219,7 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
         (v.duration > Duration.zero &&
             v.position >= v.duration &&
             !v.isPlaying);
-    if (atEnd) {
+    if (atEnd && !_seeking) {
       _c.pause();
       _watch.complete();
       StoreReview.videoWatched();
@@ -220,10 +229,83 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
     }
   }
 
+  Future<void> _seekAndPlay(Duration to) async {
+    _seeking = true;
+    try {
+      await _c.seekTo(to);
+      await _c.play();
+    } finally {
+      _seeking = false;
+    }
+  }
+
   Future<void> _replay() async {
     setState(() => _ended = false);
-    await _c.seekTo(_start);
-    await _c.play();
+    await _seekAndPlay(_start);
+  }
+
+  /// 5 sn geri / ileri (kesit sınırları içinde). Bitmişken geri sarınca
+  /// kalan kısım yeniden oynar.
+  Future<void> _skip(int seconds) async {
+    if (!_ready) return;
+    final v = _c.value;
+    final last = _end ?? v.duration;
+    var to = v.position + Duration(seconds: seconds);
+    if (to < _start) to = _start;
+    if (to > last) to = last;
+    if (_ended) {
+      if (seconds > 0) return;
+      setState(() => _ended = false);
+      await _seekAndPlay(to);
+      return;
+    }
+    _seeking = true;
+    try {
+      await _c.seekTo(to);
+    } finally {
+      _seeking = false;
+    }
+    if (mounted) setState(() {});
+  }
+
+  void _togglePlay() => _c.value.isPlaying
+      ? _c.pause()
+      : _ended
+      ? _replay()
+      : _c.play();
+
+  /// 5 sn geri · oynat/duraklat · 5 sn ileri.
+  Widget _controls({double size = 30, bool compact = false}) {
+    Widget b(String tip, IconData icon, VoidCallback onTap, {double? s}) =>
+        IconButton(
+          tooltip: tip,
+          onPressed: onTap,
+          iconSize: s ?? size,
+          color: Colors.white,
+          style: compact
+              ? IconButton.styleFrom(backgroundColor: Colors.black45)
+              : null,
+          icon: Icon(icon),
+        );
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        b('5 sn geri', Icons.replay_5_rounded, () => _skip(-5)),
+        SizedBox(width: compact ? 18 : 24),
+        b(
+          _c.value.isPlaying ? 'Duraklat' : 'Oynat',
+          _c.value.isPlaying
+              ? Icons.pause_rounded
+              : _ended
+              ? Icons.replay_rounded
+              : Icons.play_arrow_rounded,
+          _togglePlay,
+          s: size + 6,
+        ),
+        SizedBox(width: compact ? 18 : 24),
+        b('5 sn ileri', Icons.forward_5_rounded, () => _skip(5)),
+      ],
+    );
   }
 
   @override
@@ -244,14 +326,7 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
         Center(
           child: AspectRatio(
             aspectRatio: _c.value.aspectRatio,
-            child: ZoomableVideo(
-              onTap: () => _c.value.isPlaying
-                  ? _c.pause()
-                  : _ended
-                  ? _replay()
-                  : _c.play(),
-              child: VideoPlayer(_c),
-            ),
+            child: ZoomableVideo(onTap: _togglePlay, child: VideoPlayer(_c)),
           ),
         ),
         if (!_c.value.isPlaying)
@@ -264,6 +339,12 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
               ),
             ),
           ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 34,
+          child: Center(child: _controls(size: 24, compact: true)),
+        ),
         Positioned(
           left: 0,
           right: 0,
@@ -374,136 +455,135 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
             ? Text(_error!, style: const TextStyle(color: Colors.white70))
             : !_ready
             ? const CircularProgressIndicator()
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AspectRatio(
-                    aspectRatio: _c.value.aspectRatio,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        ZoomableVideo(
-                          onTap: () => _c.value.isPlaying
-                              ? _c.pause()
-                              : _ended
-                              ? _replay()
-                              : _c.play(),
-                          child: VideoPlayer(_c),
-                        ),
-                        if (!_c.value.isPlaying && !_ended)
-                          const IgnorePointer(
-                            child: Center(
-                              child: Icon(
-                                Icons.play_circle_fill_rounded,
-                                size: 64,
-                                color: Colors.white70,
+            : SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AspectRatio(
+                      aspectRatio: _c.value.aspectRatio,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          ZoomableVideo(
+                            onTap: _togglePlay,
+                            child: VideoPlayer(_c),
+                          ),
+                          if (!_c.value.isPlaying && !_ended)
+                            const IgnorePointer(
+                              child: Center(
+                                child: Icon(
+                                  Icons.play_circle_fill_rounded,
+                                  size: 64,
+                                  color: Colors.white70,
+                                ),
                               ),
                             ),
-                          ),
-                        if (_ended)
-                          ColoredBox(
-                            color: Colors.black87,
-                            child: Center(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  FilledButton.icon(
-                                    onPressed: _replay,
-                                    style: FilledButton.styleFrom(
-                                      backgroundColor: Colors.white.withValues(
-                                        alpha: 0.14,
+                          if (_ended)
+                            ColoredBox(
+                              color: Colors.black87,
+                              child: Center(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    FilledButton.icon(
+                                      onPressed: _replay,
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: Colors.white
+                                            .withValues(alpha: 0.14),
+                                        foregroundColor: Colors.white,
                                       ),
-                                      foregroundColor: Colors.white,
+                                      icon: const Icon(Icons.replay_rounded),
+                                      label: const Text('Tekrar İzle'),
                                     ),
-                                    icon: const Icon(Icons.replay_rounded),
-                                    label: const Text('Tekrar İzle'),
-                                  ),
-                                  const SizedBox(height: 10),
-                                  TextButton(
-                                    onPressed: () => Navigator.pop(context),
-                                    style: TextButton.styleFrom(
-                                      foregroundColor: Colors.white60,
+                                    const SizedBox(height: 10),
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(context),
+                                      style: TextButton.styleFrom(
+                                        foregroundColor: Colors.white60,
+                                      ),
+                                      child: const Text('Kapat'),
                                     ),
-                                    child: const Text('Kapat'),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                  VideoProgressIndicator(
-                    _c,
-                    allowScrubbing: true,
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    colors: VideoProgressColors(
-                      playedColor: kAdminAccent,
-                      bufferedColor: Colors.white24,
-                      backgroundColor: Colors.white12,
+                    VideoProgressIndicator(
+                      _c,
+                      allowScrubbing: true,
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      colors: VideoProgressColors(
+                        playedColor: kAdminAccent,
+                        bufferedColor: Colors.white24,
+                        backgroundColor: Colors.white12,
+                      ),
                     ),
-                  ),
-                  if ((widget.storyUrl ?? '').isNotEmpty)
-                    FutureBuilder<bool>(
-                      future: _igAvailable,
-                      builder: (context, snap) => Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                        child: Row(
-                          children: [
-                            if (snap.data == true) ...[
+                    _controls(),
+                    if ((widget.storyUrl ?? '').isNotEmpty)
+                      FutureBuilder<bool>(
+                        future: _igAvailable,
+                        builder: (context, snap) => Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                          child: Row(
+                            children: [
+                              if (snap.data == true) ...[
+                                Expanded(
+                                  child: _ShareButton(
+                                    label: 'Instagram',
+                                    icon: isGuest(context)
+                                        ? Icons.lock_rounded
+                                        : Icons.camera_alt_outlined,
+                                    color: const Color(0xFFD62976),
+                                    busy: _sharing == 'ig',
+                                    onPressed: _sharing == null
+                                        ? () => _share('ig')
+                                        : null,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                              ],
                               Expanded(
                                 child: _ShareButton(
-                                  label: 'Instagram',
+                                  label: 'WhatsApp',
                                   icon: isGuest(context)
                                       ? Icons.lock_rounded
-                                      : Icons.camera_alt_outlined,
-                                  color: const Color(0xFFD62976),
-                                  busy: _sharing == 'ig',
+                                      : Icons.chat_rounded,
+                                  color: const Color(0xFF1DA851),
+                                  busy: _sharing == 'wa',
                                   onPressed: _sharing == null
-                                      ? () => _share('ig')
+                                      ? () => _share('wa')
                                       : null,
                                 ),
                               ),
-                              const SizedBox(width: 10),
                             ],
-                            Expanded(
-                              child: _ShareButton(
-                                label: 'WhatsApp',
-                                icon: isGuest(context)
-                                    ? Icons.lock_rounded
-                                    : Icons.chat_rounded,
-                                color: const Color(0xFF1DA851),
-                                busy: _sharing == 'wa',
-                                onPressed: _sharing == null
-                                    ? () => _share('wa')
-                                    : null,
-                              ),
-                            ),
-                          ],
+                          ),
+                        ),
+                      ),
+                    // Tam ekran (yatay paylaşım tam ekrandaki Paylaş'tan).
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: OutlinedButton.icon(
+                        onPressed: () => _setFull(true),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          side: const BorderSide(color: Colors.white38),
+                          minimumSize: const Size(0, 42),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        icon: const Icon(Icons.fullscreen_rounded),
+                        label: const Text(
+                          'Tam Ekran',
+                          style: TextStyle(fontWeight: FontWeight.w800),
                         ),
                       ),
                     ),
-                  // Tam ekran (yatay paylaşım tam ekrandaki Paylaş'tan).
-                  Padding(
-                    padding: const EdgeInsets.only(top: 10),
-                    child: OutlinedButton.icon(
-                      onPressed: () => _setFull(true),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.white,
-                        side: const BorderSide(color: Colors.white38),
-                        minimumSize: const Size(0, 42),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      icon: const Icon(Icons.fullscreen_rounded),
-                      label: const Text(
-                        'Tam Ekran',
-                        style: TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                  ),
-                ],
+                    ?widget.footer,
+                  ],
+                ),
               ),
       ),
     );

@@ -24,7 +24,7 @@ import tempfile
 
 import numpy as np
 
-from . import kural, puan as puanlama
+from . import atak_sonu, kural, puan as puanlama
 
 D = os.path.dirname(os.path.abspath(__file__))
 WHISPER_PY = os.environ.get('WHISPER_PY', os.path.expanduser('~/football_tournament_model_data/vlm-venv/bin/python'))
@@ -230,42 +230,19 @@ select coalesce(json_agg(x), '[]') from (
 
 # --- tarama -------------------------------------------------------------------------
 
-def tara(match_id, log=print, dry=False):
-    """Maçı tarar; key_moments'a onay bekleyen yazar. Dönen (satırlar, maliyet=0)."""
-    import goal_clips as g
-    import fast_scan as fs
+def baglam(g, ms, m, log=print):
+    """Taramanın maça bağlı sabitleri: kadro, kaleciler, an türleri, puan modeli, sunucu ayarı."""
+    kadro, kaleci = _kadro(g, m)
+    return {'kadro': kadro, 'kaleci': kaleci, 'turler': {t['key'] for t in ms._types()},
+            'pm': puanlama.model(log), 'ayar': puanlama.ayar(log)}
+
+
+def secim(m, mac, ad, kel_hepsi, goller, bg, log=print, t0=0.0):
+    """Adaylar + spiker sözleri → (satırlar, pencereler, özellikler, ön elemeden geçen sayısı).
+    mac / ad / kel_hepsi / goller mac'in saniyesiyle; t0 eklenince yayın saniyesi (canlı bölümde
+    bölümün yayındaki başı, tam maçta 0). Tam maç (tara) ve canlı bölüm (canli.py) aynı kodu kullanır."""
     import moments_scan as ms
-    from gol_bulma_modeli import sinyal
-    from gol_bulma_modeli.model import Mac
-
-    m = ms._match(match_id)
-    if not m or not m.get('video_id'):
-        raise RuntimeError('maç ya da yayın işi bulunamadı')
-    vid = m['video_id']
-    src = fs.scan_source(vid)
-    if not src or not os.path.exists(src):
-        raise RuntimeError('tam yayın dosyası yok')
-    mac = Mac(sinyal.hazirla(src, os.path.join(fs._dir(vid), 'gol_bulma_modeli')))
     gec = sorted(mac.gec)
-    goller = json.loads(g.psql(
-        "select coalesce(json_agg(json_build_array(start_sec, end_sec)), '[]') from public.match_highlights "
-        f"where match_id = {g.q(m['id'])} and kind = 'goal' and status <> 'rejected'") or '[]')
-
-    def yakin_gol(t):   # gol kesiti [başlangıç, bitiş]: gol anı içinde; -15/+10 koruması kesite göre
-        return any(gs + GOL_KORUMA[0] + 10 <= t <= ge + GOL_KORUMA[1] for gs, ge in goller)
-
-    ad = adaylar(mac, yakin_gol)
-    kk = []                                     # kırmızı kartlar (uygulamaya girilen olay)
-    for ev in ms._events(m):
-        c = ms._clock(m, int(ev['minute'])) if ev['event_type'] == 'red_card' and ev['minute'] else None
-        if c is not None:
-            kk.append(dict(ev, c=c))
-    kk.sort(key=lambda ev: ev['c'])
-    log(f'önemli anlar (yerel): {len(ad)} aday, {len(kk)} kırmızı kart, spiker yazıya dökülüyor')
-    kel_hepsi = yaziya_dok(src, [[max(0.0, a['t'] - 20), a['t'] + 30] for a in ad]
-                           + [[max(0.0, ev['c'] + KK_ARA[0]), ev['c'] + KK_ARA[1]] for ev in kk], log)
-    kel_hepsi, kel_kk = kel_hepsi[:len(ad)], kel_hepsi[len(ad):]
-    kk = kirmizi_kartlar(kk, kel_kk, mac, log)
     sec = []
     for a, kel in zip(ad, kel_hepsi):
         t = a['t']
@@ -287,9 +264,13 @@ def tara(match_id, log=print, dry=False):
                 tek[-1] = c
             continue
         tek.append(c)
-    kadro, kaleci = _kadro(g, m)
-    turler = {t['key'] for t in ms._types()}
-    pm, ayar = puanlama.model(log), puanlama.ayar(log)      # puan modeli + sunucu ayarı (sürümsüz)
+    kadro, kaleci, turler, pm, ayar = bg['kadro'], bg['kaleci'], bg['turler'], bg['pm'], bg['ayar']
+    # Kesit (MP4 + özet) atak bitince biter (atak_sonu, 2026-12-26); karar/puan penceresi değişmez.
+    try:
+        hv = atak_sonu.goruntu(mac.vid)
+    except Exception as e:
+        hv = None
+        log('kesit görüntü sinyali atlandı:', str(e)[-120:])
     sk = puanlama.ses_tepeleri(mac.rms)
     rows, pen, oz = [], {}, {}
     for c in tek:
@@ -298,7 +279,7 @@ def tara(match_id, log=print, dry=False):
         x = puanlama.ozellik(c, c['kel'], puanlama.ses_tepe(sk, c['t']))
         skor, seviye = puanlama.puanla(pm, x)
         if ayar[seviye] == 'gizle':
-            log(f"önemli an gizlendi ({seviye}, puan {skor}): {int(c['t'])} sn")
+            log(f"önemli an gizlendi ({seviye}, puan {skor}): {int(c['t'] + t0)} sn")
             continue
         tur = kural.tur(c['kel'], c['s'], c['e'], [t for gk in kaleci.values() if gk for t in gk['tok']])
         if tur not in turler:
@@ -306,15 +287,158 @@ def tara(match_id, log=print, dry=False):
             if tur is None:
                 continue
         pid, tid = oyuncu(c['kel'], c['s'], c['e'], tur, kadro, kaleci)
-        st, en = int(c['s']), int(np.ceil(c['e']))
-        pen[str(st)] = [c['s'], c['e']]
+        try:
+            ks, ke, kn = atak_sonu.kesit(c['s'], c['t'], c['kel'], gec, mac.cerceve, goller, hv)
+        except Exception as e:
+            ks, ke, kn = c['s'], c['e'], 'eski pencere (' + str(e)[-80:] + ')'
+        ks, ke = round(ks + t0, 1), round(ke + t0, 1)
+        log(f"önemli an kesiti {int(c['t'] + t0)} sn: {ks}-{ke} ({ke - ks:.1f} sn; {kn})")
+        st, en = int(ks), int(np.ceil(ke))
+        pen[str(st)] = [ks, ke]
         oto = ayar[seviye] == 'oto'
         oz[str(st)] = {'x': x, 'puan': skor, 'seviye': seviye, 'oto': oto}
         rows.append({'match_id': m['id'], 'moment_type': tur, 'team_id': tid, 'player_id': pid,
-                     'minute': ms._minute(m, c['e'] - 3), 'video_id': vid, 'start_sec': st, 'end_sec': en,
-                     'description': ACIKLAMA.get(tur), 'confidence': puanlama.SEVIYE_DB[seviye],
-                     'status': 'pending', 'source': 'ai', 'approve_after_clip': oto,
-                     '_spiker': kural.metin(c['kel'], c['s'] - 1, c['e'] + 3).strip()[:160], '_puan': skor})
+                     'minute': ms._minute(m, c['e'] - 3 + t0), 'video_id': m['video_id'], 'start_sec': st,
+                     'end_sec': en, 'description': ACIKLAMA.get(tur), 'confidence': puanlama.SEVIYE_DB[seviye],
+                     'status': 'pending', 'source': 'ai', 'approve_after_clip': oto, 'ai_score': skor,
+                     '_spiker': kural.metin(c['kel'], c['s'] - 1, c['e'] + 3).strip()[:160], '_puan': skor,
+                     '_seviye': seviye})
+    return rows, pen, oz, len(tek)
+
+
+def kayitlari_birlestir(match_id, pen, oz):
+    """Pencere + özellik kayıtlarına ekler (canlı bölümler ve maç sonu taraması aynı dosyaya;
+    var olan anahtar korunur: o an veritabanında zaten var)."""
+    import fcntl
+    kp = kayit_yolu(match_id)
+    with open(kp + '.kilit', 'w') as kl:
+        fcntl.flock(kl, fcntl.LOCK_EX)
+        try:
+            eski = json.load(open(kp))
+        except (OSError, ValueError):
+            eski = {}
+        for k, v in pen.items():
+            eski.setdefault(k, v)
+        json.dump(eski, open(kp + '.tmp', 'w'))
+        os.replace(kp + '.tmp', kp)
+        try:
+            eoz = json.load(open(os.path.join(puanlama.OZ_DIR, f'{match_id}.json')))
+        except (OSError, ValueError):
+            eoz = {}
+        for k, v in oz.items():
+            eoz.setdefault(k, v)
+        puanlama.kaydet(match_id, eoz)
+
+
+_KOLON = """match_id, kind, team_id, player_id, minute, video_id,
+  start_sec, end_sec, description, confidence, status, source, approve_after_clip, ai_score"""
+_SEC = """select match_id, moment_type, team_id, player_id, minute, video_id, start_sec, end_sec,
+       description, confidence, status, source, approve_after_clip, ai_score
+  from json_to_recordset({veri}::json) as x(match_id uuid, moment_type text,
+       team_id uuid, player_id uuid, minute int, video_id text, start_sec int, end_sec int,
+       description text, confidence text, status text, source text, approve_after_clip boolean,
+       ai_score smallint)"""
+
+
+def ekle(g, rows):
+    """Yalnız yeni anları yazar (canlı bölüm / canlıda taranmış maçın maç sonu taraması): bekleyenler
+    silinmez; aynı atakla örtüşen (3 sn'den fazla) herhangi bir an (onaylı / bekleyen / reddedilmiş)
+    varsa yazılmaz. Dönen: yazılanlar [{id, start_sec, end_sec, ...}]."""
+    yaz = [{k: v for k, v in r.items() if not k.startswith('_')} for r in rows]
+    if not yaz:
+        return []
+    raw = g.psql(f"""
+with ins as (
+  insert into public.match_clips ({_KOLON})
+  {_SEC.format(veri=g.q(json.dumps(yaz)))}
+   where not exists (select 1 from public.match_clips c where c.match_id = x.match_id and c.kind <> 'goal'
+                      and c.start_sec < x.end_sec - 3 and x.start_sec < c.end_sec - 3)
+  returning id, start_sec, end_sec, kind, minute, player_id, approve_after_clip, confidence)
+select coalesce(json_agg(ins), '[]') from ins""")
+    return json.loads(raw or '[]')
+
+
+def an_listesi(rows):
+    """Telegram için an başına satır: dakika, tür, puan yüzdesi, seviye (2026-12-26)."""
+    sev = {'yuksek': 'yüksek', 'orta': 'orta', 'dusuk': 'düşük'}
+    return '\n'.join(f"{r.get('minute') or '?'}' {ACIKLAMA.get(r['moment_type'], 'Kırmızı kart')} · "
+                     f"%{r.get('_puan')} ({sev.get(r.get('_seviye'), 'yüksek')})"
+                     for r in sorted(rows, key=lambda r: r['start_sec']))
+
+
+def onay_notu(g, match_id):
+    """Telegram eki (2026-12-26): maçta onay bekleyen an sayısı + model doğruluğu (elle verilen son 50
+    karar, yüksek = puan ≥85). Otomatik onay kapalı; yüksek seviye ≥20 kararda %90'ı geçince sorulur.
+    Dönen (bekleyen, metin)."""
+    try:
+        r = json.loads(g.psql(f"""select json_build_object(
+  'bekleyen', (select count(*) from public.match_clips where match_id = {g.q(match_id)} and kind <> 'goal'
+                 and status = 'pending' and review_label is distinct from 'unsure'),
+  'd', (select coalesce(json_agg(x), '[]') from (
+          select ai_score >= 85 as y, status = 'approved' as o from public.match_clips
+           where kind <> 'goal' and source = 'ai' and ai_score is not null and reviewed_by is not null
+             and status in ('approved', 'rejected') and reject_reason is distinct from 'wrong_clip'
+           order by reviewed_at desc nulls last limit 50) x))""") or '{}')
+    except Exception:
+        return 0, ''
+    n = int(r.get('bekleyen') or 0)
+    d = r.get('d') or []
+    y = [x for x in d if x.get('y')]
+    sat = []
+    if n:
+        sat.append(f"⏳ {n} an onayınızı bekliyor: Yönetim Paneli › Bekleyen Onaylar › Önemli an onayı "
+                   "(İzle'de Onayla / Belirsiz / Sil). Onaylanmadan özet hazırlanmaz.")
+    if y:
+        oran = round(100 * sum(1 for x in y if x.get('o')) / len(y))
+        sat.append(f"📊 Model doğruluğu (son {len(d)} karar): yüksek seviyede %{oran} "
+                   f"({sum(1 for x in y if x.get('o'))}/{len(y)})")
+        if len(y) >= 20 and oran >= 90:
+            sat.append("✅ Yüksek seviye %90'ı geçti; otomatik onayı açmak isterseniz söyleyin.")
+    return n, '\n'.join(sat)
+
+
+def tara(match_id, log=print, dry=False):
+    """Maçı tarar; key_moments'a onay bekleyen yazar. Dönen (satırlar, maliyet=0).
+    Spiker sözleri canlı dökümden (canli.kelimeler; dökümü olmayan pencere Whisper'la). Maç canlıda
+    tarandıysa (canli.canli_tarandi) canlıda bulunan anlar silinmez, yalnız kaçan an eklenir."""
+    import goal_clips as g
+    import fast_scan as fs
+    import moments_scan as ms
+    from gol_bulma_modeli import sinyal
+    from gol_bulma_modeli.model import Mac
+    from . import canli
+
+    m = ms._match(match_id)
+    if not m or not m.get('video_id'):
+        raise RuntimeError('maç ya da yayın işi bulunamadı')
+    vid = m['video_id']
+    src = fs.scan_source(vid)
+    if not src or not os.path.exists(src):
+        raise RuntimeError('tam yayın dosyası yok')
+    mac = Mac(sinyal.hazirla(src, os.path.join(fs._dir(vid), 'gol_bulma_modeli')))
+    goller = json.loads(g.psql(
+        "select coalesce(json_agg(json_build_array(start_sec, end_sec)), '[]') from public.match_highlights "
+        f"where match_id = {g.q(m['id'])} and kind = 'goal' and status <> 'rejected'") or '[]')
+
+    def yakin_gol(t):   # gol kesiti [başlangıç, bitiş]: gol anı içinde; -15/+10 koruması kesite göre
+        return any(gs + GOL_KORUMA[0] + 10 <= t <= ge + GOL_KORUMA[1] for gs, ge in goller)
+
+    ad = adaylar(mac, yakin_gol)
+    kk = []                                     # kırmızı kartlar (uygulamaya girilen olay)
+    for ev in ms._events(m):
+        c = ms._clock(m, int(ev['minute'])) if ev['event_type'] == 'red_card' and ev['minute'] else None
+        if c is not None:
+            kk.append(dict(ev, c=c))
+    kk.sort(key=lambda ev: ev['c'])
+    log(f'önemli anlar (yerel): {len(ad)} aday, {len(kk)} kırmızı kart, spiker sözleri hazırlanıyor')
+    kel_hepsi = canli.kelimeler(src, [[max(0.0, a['t'] - 20), a['t'] + 30] for a in ad]
+                                + [[max(0.0, ev['c'] + KK_ARA[0]), ev['c'] + KK_ARA[1]] for ev in kk],
+                                m['id'], log=log)
+    kel_hepsi, kel_kk = kel_hepsi[:len(ad)], kel_hepsi[len(ad):]
+    kk = kirmizi_kartlar(kk, kel_kk, mac, log)
+    bg = baglam(g, ms, m, log)
+    rows, pen, oz, n_tek = secim(m, mac, ad, kel_hepsi, goller, bg, log)
+    ayar, turler = bg['ayar'], bg['turler']
     if kk and 'red' in turler:
         # Kırmızı kart pozisyonuyla örtüşen şut anı yazılmaz (aynı görüntü).
         rows = [r for r in rows if not any(r['start_sec'] < e - 5 and s + 5 < r['end_sec'] for _, s, e in kk)]
@@ -328,14 +452,36 @@ def tara(match_id, log=print, dry=False):
             rows.append({'match_id': m['id'], 'moment_type': 'red', 'team_id': ev['team_id'],
                          'player_id': ev['player_id'], 'minute': int(ev['minute']), 'video_id': vid,
                          'start_sec': st, 'end_sec': en, 'description': 'Kırmızı kart', 'confidence': 'high',
-                         'status': 'pending', 'source': 'ai', 'approve_after_clip': oto,
+                         'status': 'pending', 'source': 'ai', 'approve_after_clip': oto, 'ai_score': None,
                          '_spiker': ev.get('player') or '', '_puan': 100})
         rows.sort(key=lambda r: r['start_sec'])
     n_oto = sum(1 for r in rows if r['approve_after_clip'])
-    log(f"önemli anlar (yerel): {len(ad)} aday → ön eleme {len(tek)} → {len(rows)} an "
+    log(f"önemli anlar (yerel): {len(ad)} aday → ön eleme {n_tek} → {len(rows)} an "
         f"({n_oto} otomatik onay; ayar {ayar}; puanlar {[r['_puan'] for r in rows]})")
     if dry:
         return rows, 0.0
+    koru = canli.canli_tarandi(m['id'], log)
+    if koru:
+        # Canlıda taranan maç: canlıda bulunanlar (onaylanmış / bekleyen) korunur, yalnız kaçan eklenir.
+        yeni = ekle(g, rows)
+        bas = {str(r['start_sec']) for r in yeni}
+        kayitlari_birlestir(m['id'], {k: v for k, v in pen.items() if k in bas},
+                            {k: v for k, v in oz.items() if k in bas})
+        log(f'önemli anlar: maç canlıda tarandı; {len(yeni)} yeni an eklendi (diğerleri canlıda bulunmuştu)')
+        n_bek, notu = onay_notu(g, m['id'])
+        if yeni or n_bek:
+            # 2026-12-26: maç sonu taraması bitince her zaman (bekleyen varsa) özet mesaj.
+            bas_y = {r['start_sec'] for r in yeni}
+            text = (f"⭐ Önemli anlar (maç sonu)\n{m['home']} - {m['away']}\n"
+                    + (f"Canlıda kaçan {len(yeni)} an eklendi:\n"
+                       + an_listesi([r for r in rows if r['start_sec'] in bas_y]) + "\n" if yeni else "")
+                    + notu)
+            try:
+                g.psql("select public.telegram_notify(array(select user_id from public.admins "
+                       f"where user_id is not null), {g.q(text)})")
+            except Exception as e:
+                log('önemli an uyarısı gönderilemedi:', str(e)[-200:])
+        return yeni, 0.0
     with open(kayit_yolu(m['id']), 'w') as f:
         json.dump(pen, f)
     puanlama.kaydet(m['id'], oz)
@@ -345,21 +491,17 @@ def tara(match_id, log=print, dry=False):
     g.psql(f"""
 begin;
 delete from public.key_moments where match_id = {g.q(m['id'])} and source = 'ai' and status = 'pending';
-insert into public.match_clips (match_id, kind, team_id, player_id, minute, video_id,
-  start_sec, end_sec, description, confidence, status, source, approve_after_clip)
-select match_id, moment_type, team_id, player_id, minute, video_id, start_sec, end_sec,
-       description, confidence, status, source, approve_after_clip
-  from json_to_recordset({g.q(json.dumps(yaz))}::json) as x(match_id uuid, moment_type text,
-       team_id uuid, player_id uuid, minute int, video_id text, start_sec int, end_sec int,
-       description text, confidence text, status text, source text, approve_after_clip boolean)
+insert into public.match_clips ({_KOLON})
+{_SEC.format(veri=g.q(json.dumps(yaz)))}
  where not exists (select 1 from public.match_clips c where c.match_id = x.match_id and c.kind <> 'goal'
                     and c.status <> 'pending' and abs(c.start_sec - x.start_sec) < 8);
 commit;""")
     if rows:
         bekl = len(rows) - n_oto
-        text = (f"⭐ Önemli anlar\n{m['home']} - {m['away']}\n{len(rows)} an bulundu (bilgisayar, 0 TL): "
-                f"{n_oto} an video hazır olunca otomatik yayında, {bekl} an onay bekliyor. "
-                "Maç › Medya › Anlar › Önemli Anlar.")
+        _, notu = onay_notu(g, m['id'])
+        text = (f"⭐ Önemli anlar\n{m['home']} - {m['away']}\n{len(rows)} an bulundu (bilgisayar, 0 TL)"
+                + (f": {n_oto} an video hazır olunca otomatik yayında, {bekl} an onay bekliyor" if n_oto else "")
+                + ".\n" + an_listesi(rows) + ("\n" + notu if notu else ""))
         try:
             g.psql("select public.telegram_notify(array(select user_id from public.admins "
                    f"where user_id is not null), {g.q(text)})")

@@ -70,7 +70,10 @@ Future<void> showQuickScoreDialog(
       builder: (c, setDialogState) {
         final homeScore = int.tryParse(homeScoreCtrl.text) ?? 0;
         final awayScore = int.tryParse(awayScoreCtrl.text) ?? 0;
-        final needsPens = match.isKnockout && homeScore == awayScore;
+        final needsPens =
+            match.isKnockout &&
+            homeScore + (match.playoffCarryH ?? 0) ==
+                awayScore + (match.playoffCarryA ?? 0);
 
         Future<void> save() async {
           if (saving) return;
@@ -78,7 +81,10 @@ Future<void> showQuickScoreDialog(
           // burada okunur (yukarıdakiler son çizimden kalma, 0-0 olabilir).
           final homeScore = int.tryParse(homeScoreCtrl.text) ?? 0;
           final awayScore = int.tryParse(awayScoreCtrl.text) ?? 0;
-          final needsPens = match.isKnockout && homeScore == awayScore;
+          final needsPens =
+              match.isKnockout &&
+              homeScore + (match.playoffCarryH ?? 0) ==
+                  awayScore + (match.playoffCarryA ?? 0);
           final hp = int.tryParse(homePensCtrl.text);
           final ap = int.tryParse(awayPensCtrl.text);
           if (needsPens && (hp == null || ap == null || hp == ap)) {

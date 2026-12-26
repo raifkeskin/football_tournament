@@ -189,6 +189,7 @@ const _seasonTables = {
   'matches',
   'news',
   'player_penalties',
+  'playoff_brackets',
   'player_season_stats',
   'season_regions',
   'season_registrations',
