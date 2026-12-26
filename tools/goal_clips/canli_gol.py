@@ -77,6 +77,24 @@ def log(*a):
     print(time.strftime('%H:%M:%S'), 'canlı gol:', *a, flush=True)
 
 
+def kalite_logu(info):
+    """2K denemesi (2026-12-25): canlı yayının sunduğu en yüksek kaliteler log'a yazılır.
+    Ek YouTube isteği yok (baslat()'ın zaten aldığı yt-dlp -j cevabı). Kayıt değişmez."""
+    try:
+        v = [f for f in info.get('formats') or []
+             if f.get('vcodec') not in (None, 'none') and f.get('height')]
+        hls = [f for f in v if 'm3u8' in (f.get('protocol') or '')]
+
+        def ad(f):
+            return f"{f['height']}p{int(f.get('fps') or 0)} {str(f.get('vcodec')).split('.')[0]}"
+        en = max(hls, key=lambda f: (f['height'], f.get('fps') or 0), default=None)
+        ust = sorted({ad(f) for f in hls if f['height'] > 1080})
+        log('canlı kaliteler: HLS en yüksek', ad(en) if en else 'yok',
+            '| 2K/4K (HLS):', ', '.join(ust) or 'YOK', f'| {len(v)} görüntü biçimi')
+    except Exception as e:
+        log('canlı kalite listesi okunamadı:', str(e)[-120:])
+
+
 def _dir(mid):
     d = os.path.join(ROOT, mid)
     os.makedirs(d, exist_ok=True)
@@ -259,6 +277,7 @@ class Kayit:
             if info.get('live_status') in ('was_live', 'post_live'):
                 self.yayin_bitti = True
             return False
+        kalite_logu(info)
         self.rel = info.get('release_timestamp') or info.get('timestamp')
         self.ts = info.get('timestamp')
         bi = self._baslangic(vid)
