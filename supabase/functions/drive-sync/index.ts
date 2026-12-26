@@ -12,7 +12,9 @@
 // <kök> / <Turnuva Yıl [Alt Başlık]> / <N. Hafta> / <Ev - Dep | #LM…> /
 // <Takım> Takım Fotosu (her iki takım için; drive_folders). İzlenen sezonlar:
 // drive_folder_seasons + drive_folder_leagues ({lig: kendi kök klasörü|null},
-// ligin aktif sezonları otomatik). Değişen ya da silinen maçın klasörü boşsa
+// ligin aktif sezonları otomatik). drive_folder_from_week ({sezon: N}):
+// o sezonda yalnız N. hafta ve sonrası açılır (2026-12-26 Bosphorus 12. hafta
+// fotoğrafçıyla başladı). Değişen ya da silinen maçın klasörü boşsa
 // silinip güncel haliyle yeniden açılır. Takım klasöründeki fotoğraf o
 // takımın "Takım Fotosu" olur, maç klasöründeki diğerleri "Önemli An".
 //
@@ -190,7 +192,11 @@ type SyncReport = { created: number; removed: number; renamed: number; kept: str
 /// Eksikler açılır. Maçın takımı ya da haftası değiştiyse veya maç silindiyse
 /// klasörü BOŞSA silinir ve güncel haliyle yeniden açılır; içinde dosya varsa
 /// dokunulmaz. Maçı kalmayan boş hafta klasörü silinir.
-async function syncFolders(token: string, tracked: Map<string, string>): Promise<SyncReport> {
+async function syncFolders(
+  token: string,
+  tracked: Map<string, string>,
+  fromWeek: Record<string, number> = {},
+): Promise<SyncReport> {
   const rep: SyncReport = { created: 0, removed: 0, renamed: 0, kept: [] };
   if (!tracked.size) return rep;
   const { data: known } = await admin.from("drive_folders").select("key, folder_id, name, parent_id");
@@ -265,7 +271,8 @@ async function syncFolders(token: string, tracked: Map<string, string>): Promise
       .is("deleted_at", null)
       .order("week")
       .order("match_date");
-    const list = matches ?? [];
+    const min = Number(fromWeek[seasonId]);
+    const list = (matches ?? []).filter((m) => !(min > 0) || (m.week != null && m.week >= min));
     const teamIds = [...new Set(list.flatMap((m) => [m.home_team_id, m.away_team_id]).filter(Boolean))];
     const { data: teams } = teamIds.length
       ? await admin.from("teams").select("id, name").in("id", teamIds)
@@ -381,7 +388,13 @@ Deno.serve(async (req) => {
   const { data: settings } = await admin
     .from("app_private_settings")
     .select("key, value")
-    .in("key", ["drive_sync_secret", "drive_root_folder_id", "drive_folder_seasons", "drive_folder_leagues"]);
+    .in("key", [
+      "drive_sync_secret",
+      "drive_root_folder_id",
+      "drive_folder_seasons",
+      "drive_folder_leagues",
+      "drive_folder_from_week",
+    ]);
   const s = Object.fromEntries((settings ?? []).map((r) => [r.key, r.value]));
   const given = req.headers.get("x-sync-secret") ?? "";
   if (!s.drive_sync_secret || given !== s.drive_sync_secret) return json({ error: "Yetkisiz." }, 401);
@@ -422,7 +435,8 @@ Deno.serve(async (req) => {
           tracked.set(r.id as string, own || root);
         }
       }
-      const sync = await syncFolders(token, tracked);
+      const fromWeek = JSON.parse(s.drive_folder_from_week ?? "{}") as Record<string, number>;
+      const sync = await syncFolders(token, tracked, fromWeek ?? {});
       Object.assign(report, sync);
     } catch (e) {
       report.errors.push(e instanceof Error ? e.message : String(e));
@@ -528,6 +542,8 @@ Deno.serve(async (req) => {
   } catch (e) {
     report.errors.push(e instanceof Error ? e.message : String(e));
   }
-  if (report.created || report.removed || report.renamed || report.added || report.errors.length) console.log(JSON.stringify(report));
+  if (report.created || report.removed || report.renamed || report.added || report.errors.length) {
+    console.log(JSON.stringify(report));
+  }
   return json(report);
 });
