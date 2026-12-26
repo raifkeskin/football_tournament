@@ -160,27 +160,34 @@ Deno.serve(async (req) => {
   // Model Yapay Zekâ Yönetimi'nden (flash / pro); yoksa ESAME_MODEL.
   const { data: isAdminRes } = await userClient.rpc("is_admin");
   const isAdmin = isAdminRes === true;
+  // Turnuva yetkilisi (admin, kurucu başkan, bölge sorumlusu): maç + takım
+  // hakkından bağımsız okutur; yalnız aylık esame bütçesi sınırlar (2026-12-26).
+  const { data: ownsRes } = await userClient.rpc("owns_match", { p_match_id: matchId });
+  const isOfficial = isAdmin || ownsRes === true;
   let model = await aiModel(admin, "esame", ESAME_MODEL);
   const wanted = String(body?.model ?? "").trim();
   if (wanted && wanted !== model) {
     if (isAdmin && /^gemini-[a-z0-9.-]+$/.test(wanted)) model = wanted;
   }
 
-  // Aynı esame sürekli okutulmasın: maç + takım başına sınır.
+  // Aynı esame sürekli okutulmasın: maç + takım başına sınır (takım sorumlusu,
+  // gözlemci). Hak dolunca yetkiliye ya da listeden seçmeye yönlendirilir.
   const opts = await esameOptions();
   const { count: readCount } = await admin.from("ai_usage_log")
     .select("id", { count: "exact", head: true })
     .eq("purpose", "esame").eq("match_id", matchId).eq("team_id", teamId);
   const used = readCount ?? 0;
-  if (!isAdmin && used >= opts.limit) {
+  if (!isOfficial && used >= opts.limit) {
     return json({
-      error: `Bu takımın esamesi bu maç için ${opts.limit} kez okutuldu; ` +
-        "okuma hakkı doldu. Esameyi elle düzenleyebilirsiniz.",
+      error: `Takımınızın bu maç için esame okuma hakkı doldu (${opts.limit}/${opts.limit}). ` +
+        "Turnuva yetkilisinden destek alın ya da oyuncuları listeden seçerek esameyi tamamlayın.",
     }, 429);
   }
 
   if ((await spentThisMonth()) + WORST_COST > (await monthlyLimit())) {
-    return json({ error: "Esame okumanın aylık bütçesi doldu; esameyi elle girin." }, 429);
+    return json({
+      error: "Esame okumanın bu ayki bütçesi doldu. Oyuncuları listeden seçerek esameyi tamamlayın.",
+    }, 429);
   }
 
   const { data: m } = await admin.from("matches")
