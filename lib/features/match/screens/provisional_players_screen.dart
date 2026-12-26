@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
@@ -10,6 +11,7 @@ import '../../identity/identity_access.dart';
 import '../../identity/identity_service.dart';
 import '../../identity/identity_verify_screen.dart';
 import '../../identity/verified_badge.dart';
+import '../../team/screens/team_squad_screen.dart' show BirthDateInputFormatter;
 import '../services/provisional_players.dart';
 
 const _red = Color(0xFFF87171);
@@ -204,7 +206,7 @@ class _ProvisionalPlayersScreenState extends State<ProvisionalPlayersScreen> {
   }
 
   Future<void> _complete(Map<String, dynamic> r) async {
-    final saved = await showDialog<bool>(
+    final saved = await showAdminPopup<bool>(
       context: context,
       builder: (_) => _CompleteDialog(row: r),
     );
@@ -556,7 +558,10 @@ class _MergeSearchDialogState extends State<_MergeSearchDialog> {
   }
 }
 
-/// Bilgileri Tamamla: ad, soyad, doğum tarihi (zorunlu), telefon.
+/// Bilgileri Tamamla: ad, soyad, doğum tarihi (zorunlu), telefon (zorunlu).
+/// Uygulamanın standart popup'ı (2026-12-26): Futbolcu Güncelle düzeni;
+/// doğum tarihi ve telefon futbolcu formundaki (Profil) girişle aynı —
+/// GG-AA-YYYY yazılır ya da takvimden seçilir, telefon 0 (5XX) maskeli.
 class _CompleteDialog extends StatefulWidget {
   const _CompleteDialog({required this.row});
 
@@ -567,10 +572,12 @@ class _CompleteDialog extends StatefulWidget {
 }
 
 class _CompleteDialogState extends State<_CompleteDialog> {
+  static final _fmt = DateFormat('dd-MM-yyyy');
+
   late final TextEditingController _name;
   late final TextEditingController _surname;
+  final _birth = TextEditingController();
   final _phone = TextEditingController();
-  DateTime? _birth;
   bool _saving = false;
   String? _error;
 
@@ -590,35 +597,56 @@ class _CompleteDialogState extends State<_CompleteDialog> {
   void dispose() {
     _name.dispose();
     _surname.dispose();
+    _birth.dispose();
     _phone.dispose();
     super.dispose();
+  }
+
+  /// Yazılan tarih (GG-AA-YYYY); geçersiz ya da gelecekteyse null.
+  DateTime? get _birthDate {
+    final t = _birth.text.trim();
+    if (t.length != 10) return null;
+    try {
+      final d = _fmt.parseStrict(t);
+      if (d.year < 1930 || d.isAfter(DateTime.now())) return null;
+      return d;
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<void> _pickDate() async {
     final y = (widget.row['birth_year'] as num?)?.toInt();
     final d = await showAppDatePicker(
       context: context,
-      initialDate: _birth ?? DateTime(y ?? 1980, 1, 1),
+      initialDate: _birthDate ?? DateTime(y ?? 1980, 1, 1),
       firstYear: 1930,
       lastYear: DateTime.now().year,
+      title: 'Doğum Tarihi',
     );
-    if (d != null && mounted) setState(() => _birth = d);
+    if (d == null || d.isAfter(DateTime.now()) || !mounted) return;
+    setState(() => _birth.text = _fmt.format(d));
   }
 
   Future<void> _save() async {
     final name = _name.text.trim(), surname = _surname.text.trim();
-    if (name.isEmpty || surname.isEmpty || _birth == null) {
-      setState(() => _error = 'Ad, soyad ve doğum tarihi gerekli.');
+    final birth = _birthDate;
+    if (name.isEmpty || surname.isEmpty || birth == null) {
+      setState(
+        () => _error = birth == null && _birth.text.trim().isNotEmpty
+            ? 'Doğum tarihini GG-AA-YYYY biçiminde girin.'
+            : 'Ad, soyad ve doğum tarihi gerekli.',
+      );
       return;
     }
     // Telefon zorunlu: kişi sonra kayıt olunca profil bu numarayla eşleşir.
     // Uyarı pencerenin üstünde açılır (arkada kalmaz).
-    final rawPhone = normalizePhoneToRaw10(_phone.text);
-    if (!RegExp(r'^5\d{9}$').hasMatch(rawPhone)) {
+    final raw = normalizePhoneToRaw10(_phone.text);
+    if (!RegExp(r'^5\d{9}$').hasMatch(raw)) {
       await showAdminInfoDialog(
         context: context,
         title: 'Telefon bilgisi giriniz',
-        message: rawPhone.isEmpty
+        message: raw.isEmpty
             ? 'Bilgileri tamamlamak için futbolcunun cep telefonu numarası '
                   'gerekli.'
             : 'Geçerli bir cep telefonu numarası girin (5XX XXX XX XX).',
@@ -631,13 +659,12 @@ class _CompleteDialogState extends State<_CompleteDialog> {
       _error = null;
     });
     try {
-      final raw = normalizePhoneToRaw10(_phone.text);
       await ProvisionalPlayers.complete(
         playerId: '${widget.row['player_id']}',
         name: name,
         surname: surname,
-        birth: _birth!,
-        phone: raw.isEmpty ? null : raw,
+        birth: birth,
+        phone: raw,
       );
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -650,136 +677,126 @@ class _CompleteDialogState extends State<_CompleteDialog> {
     }
   }
 
-  Widget _field(
+  Widget _row(
+    IconData icon,
     String label,
     TextEditingController c, {
+    String? hint,
     TextInputType? type,
     List<TextInputFormatter>? fmt,
-    String? hint,
-  }) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
+    String? prefix,
+    Widget? trailing,
+    TextCapitalization caps = TextCapitalization.none,
+  }) => AdminFieldRow(
+    icon: icon,
+    label: label,
+    trailing: trailing,
     child: TextField(
       controller: c,
+      enabled: !_saving,
+      textInputAction: TextInputAction.next,
       keyboardType: type,
       inputFormatters: fmt,
-      textCapitalization: TextCapitalization.words,
-      style: const TextStyle(color: Colors.white),
-      decoration: InputDecoration(
-        labelText: label,
-        hintText: hint,
-        labelStyle: const TextStyle(color: _muted),
-        hintStyle: const TextStyle(color: Colors.white38),
-        filled: true,
-        fillColor: const Color(0xFF1E293B),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide.none,
-        ),
+      textCapitalization: caps,
+      style: const TextStyle(
+        color: Colors.white,
+        fontSize: 15,
+        fontWeight: FontWeight.w700,
       ),
+      decoration: adminInlineInputDecoration(hint: hint, prefixText: prefix),
     ),
   );
 
   @override
   Widget build(BuildContext context) {
-    String two(int v) => v.toString().padLeft(2, '0');
-    final b = _birth;
-    return Dialog(
-      backgroundColor: const Color(0xFF0F172A),
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 40),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 14),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            const Text(
-              'Bilgileri Tamamla',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 17,
-                fontWeight: FontWeight.w800,
+    final team = '${widget.row['team_name'] ?? ''}'.trim();
+    final read = '${widget.row['read_name'] ?? ''}'.trim();
+    return AdminDialogCloseOverlay(
+      onClose: _saving ? null : () => Navigator.pop(context, false),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: AdminDialogHeader(
+              icon: Icons.how_to_reg_rounded,
+              title: 'Bilgileri Tamamla',
+              subtitle: [
+                if (team.isNotEmpty) team,
+                if (read.isNotEmpty) 'Kağıtta: $read',
+              ].join(' · '),
+            ),
+          ),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+              child: AdminFormSection(
+                title: 'Kimlik',
+                child: AdminFieldGroup(
+                  children: [
+                    _row(
+                      Icons.person_outline_rounded,
+                      'Ad *',
+                      _name,
+                      hint: 'Ad',
+                      caps: TextCapitalization.words,
+                    ),
+                    _row(
+                      Icons.person_outline_rounded,
+                      'Soyad *',
+                      _surname,
+                      hint: 'Soyad',
+                      caps: TextCapitalization.words,
+                    ),
+                    _row(
+                      Icons.cake_outlined,
+                      'Doğum Tarihi *',
+                      _birth,
+                      hint: 'GG-AA-YYYY',
+                      type: TextInputType.number,
+                      fmt: [BirthDateInputFormatter()],
+                      trailing: IconButton(
+                        icon: const Icon(
+                          Icons.calendar_month_outlined,
+                          color: Colors.white54,
+                        ),
+                        tooltip: 'Takvimden seç',
+                        onPressed: _saving ? null : _pickDate,
+                      ),
+                    ),
+                    _row(
+                      Icons.phone_outlined,
+                      'Telefon *',
+                      _phone,
+                      hint: '(5XX) XXX XX XX',
+                      type: TextInputType.phone,
+                      fmt: [PhoneMaskFormatter()],
+                      prefix: '0 ',
+                    ),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: 4),
-            Text(
-              '${widget.row['team_name'] ?? ''} · Kağıtta: ${widget.row['read_name'] ?? ''}',
-              style: const TextStyle(color: _muted, fontSize: 12),
-            ),
-            const SizedBox(height: 14),
-            _field('Ad', _name),
-            _field('Soyad', _surname),
+          ),
+          if (_error != null)
             Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Material(
-                color: const Color(0xFF1E293B),
-                borderRadius: BorderRadius.circular(12),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(12),
-                  onTap: _pickDate,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 16,
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.cake_outlined,
-                          color: _muted,
-                          size: 20,
-                        ),
-                        const SizedBox(width: 10),
-                        Text(
-                          b == null
-                              ? 'Doğum Tarihi Seç'
-                              : '${two(b.day)}.${two(b.month)}.${b.year}',
-                          style: TextStyle(
-                            color: b == null ? _muted : Colors.white,
-                            fontSize: 15,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+              child: Text(
+                _error!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: _red),
               ),
             ),
-            _field(
-              'Telefon *',
-              _phone,
-              type: TextInputType.phone,
-              fmt: [PhoneMaskFormatter()],
-              hint: '(5XX) XXX XX XX',
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+            child: AdminPrimaryButton(
+              label: 'KAYDET',
+              busy: _saving,
+              onPressed: _saving ? null : _save,
             ),
-            if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(_error!, style: const TextStyle(color: _red)),
-              ),
-            Row(
-              children: [
-                Expanded(
-                  child: TextButton(
-                    onPressed: _saving ? null : () => Navigator.pop(context),
-                    child: const Text('Vazgeç'),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: kAdminAccent,
-                      foregroundColor: kAdminOnAccent,
-                    ),
-                    onPressed: _saving ? null : _save,
-                    child: Text(_saving ? 'Kaydediliyor…' : 'Kaydet'),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
