@@ -3137,21 +3137,53 @@ class _MyWeekCardState extends State<MyWeekCard> {
               .toLowerCase()
               .replaceAll(RegExp(r'\s+'), '_');
       setState(() => _posterBusy = false);
-      await showPosterPreview(
-        context: context,
-        title: 'Maç Günü Afişi',
-        fileName: 'mac_gunu_$slug',
-        formats: const [PosterFormat.story, PosterFormat.post],
-        imageUrls: [
-          t.leagueLogo,
-          t.homeLogo,
-          t.awayLogo,
-        ].where((u) => u.isNotEmpty).toList(),
-        photoPoster: (photo, frame) =>
-            MatchDayTicketPoster(data: data, photo: photo, frame: frame),
-        photoUrl: choices.isEmpty ? null : choices.first,
-        photoChoices: choices,
-      );
+      // Sezon sayıları satırı isteğe bağlı (anahtar yalnız satır varsa).
+      final showSeason = ValueNotifier(true);
+      try {
+        await showPosterPreview(
+          context: context,
+          title: 'Maç Günü Afişi',
+          fileName: 'mac_gunu_$slug',
+          formats: const [PosterFormat.story, PosterFormat.post],
+          imageUrls: [
+            t.leagueLogo,
+            t.homeLogo,
+            t.awayLogo,
+          ].where((u) => u.isNotEmpty).toList(),
+          controls: data.season.isEmpty
+              ? null
+              : ValueListenableBuilder<bool>(
+                  valueListenable: showSeason,
+                  builder: (_, on, _) => SwitchListTile.adaptive(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 2),
+                    value: on,
+                    activeTrackColor: kAdminAccent,
+                    onChanged: (v) => showSeason.value = v,
+                    title: const Text(
+                      'Sezon bilgisi gösterilsin',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14.5,
+                      ),
+                    ),
+                  ),
+                ),
+          photoPoster: (photo, frame) => ValueListenableBuilder<bool>(
+            valueListenable: showSeason,
+            builder: (_, on, _) => MatchDayTicketPoster(
+              data: data,
+              photo: photo,
+              frame: frame,
+              showSeason: on,
+            ),
+          ),
+          photoUrl: choices.isEmpty ? null : choices.first,
+          photoChoices: choices,
+        );
+      } finally {
+        showSeason.dispose();
+      }
     } catch (_) {
       messenger.showSnackBar(
         const SnackBar(content: Text('Afiş açılamadı, tekrar dene.')),
