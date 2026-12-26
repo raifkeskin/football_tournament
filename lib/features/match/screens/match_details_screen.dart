@@ -50,6 +50,7 @@ import '../../team/services/interfaces/i_team_service.dart';
 import '../../../core/services/service_locator.dart';
 import '../../../core/widgets/match_photo_uploads.dart';
 import 'admin_match_event_screen.dart';
+import 'broadcast_sheet_screen.dart';
 import '../../tournament/screens/formation_tab.dart';
 import '../../share/poster_background.dart';
 import '../../sponsors/sponsor.dart';
@@ -1704,6 +1705,25 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                       tooltip: 'Son adımı geri al',
                       icon: const Icon(Icons.undo_rounded, color: Colors.white),
                       onPressed: () => _runPhaseAction(m, 'undo'),
+                    ),
+                  // Canlı yayın kağıdı (spiker): admin, kurucu, bölge
+                  // sorumlusu; maç öncesi, canlı ve sonrası.
+                  if (session.canSharePosters(m.leagueId) &&
+                      m.status != MatchStatus.cancelled)
+                    IconButton(
+                      tooltip: 'Yayın Kağıdı',
+                      icon: const Icon(
+                        Icons.mic_none_rounded,
+                        color: Colors.white,
+                      ),
+                      onPressed: () => BroadcastSheetScreen.open(
+                        context,
+                        match: m,
+                        homeName: homeName,
+                        awayName: awayName,
+                        homeColor: sides.home,
+                        awayColor: sides.away,
+                      ),
                     ),
                   // Maç önü Reels videosu: admin, kurucu, bölge sorumlusu.
                   if (session.canSharePosters(m.leagueId) &&
