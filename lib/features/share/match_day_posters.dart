@@ -378,7 +378,9 @@ Widget _ticketBand(double u, {required bool isPost}) {
   return DecoratedBox(
     decoration: BoxDecoration(
       color: const Color(0xFF060A14).withValues(alpha: 0.96),
-      border: Border(top: BorderSide(color: _gold, width: 0.3 * u)),
+      border: Border(
+        top: BorderSide(color: _gold, width: 0.3 * u),
+      ),
     ),
     child: Padding(
       padding: EdgeInsets.symmetric(horizontal: 5 * u),

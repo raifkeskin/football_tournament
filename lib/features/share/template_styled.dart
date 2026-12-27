@@ -150,7 +150,7 @@ class _StyledPoster extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final st = PosterOptions.of(context);
-    final size = st.format.size;
+    final size = _posterArea(context, st.format.size);
     final u = size.width / 540;
     final pal = _SPal.of(t, d.primary, d.secondary);
     final spH = d.sponsors.isEmpty
@@ -1471,7 +1471,10 @@ class _BolmeBody extends StatelessWidget {
       _ when s.isMore => 44.0,
       _ => 34.0,
     };
-    final bandH = match ? 262.0 : (s.bandMatch != null ? 238.0 : 196.0);
+    final po = s.kind == 'playoff';
+    final bandH = match
+        ? 262.0
+        : (s.bandMatch != null ? 238.0 : (po ? 170.0 : 196.0));
     return Stack(
       children: [
         Column(
@@ -1484,7 +1487,8 @@ class _BolmeBody extends StatelessWidget {
                   32 * u,
                   (match ? 30 : 18) * u,
                   32 * u,
-                  64 * u,
+                  // Play-Off: imza alttaki Lig Masası bandında.
+                  (po ? 16 : 64) * u,
                 ),
                 child: switch (s.kind) {
                   'match' || 'result' => _match(),

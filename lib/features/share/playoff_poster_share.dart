@@ -86,9 +86,11 @@ Future<void> sharePlayoffPoster(
             ),
       poster: ValueListenableBuilder<String>(
         valueListenable: pick,
-        builder: (_, k, _) => k == PosterChoices.tplKey && tpl != null
-            ? TemplatePoster(template: tpl, layout: 'playoff', data: data)
-            : PlayoffClassicPoster(data: data),
+        builder: (_, k, _) => PlayoffPosterFrame(
+          child: k == PosterChoices.tplKey && tpl != null
+              ? TemplatePoster(template: tpl, layout: 'playoff', data: data)
+              : PlayoffClassicPoster(data: data),
+        ),
       ),
     );
   } finally {

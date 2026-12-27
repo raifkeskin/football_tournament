@@ -402,7 +402,14 @@ class _PosterBracketView extends StatelessWidget {
   /// Tek eşleşme: iki büyük arma, ortada VS.
   Widget _duel(Size area) {
     final t = b.ties.first;
-    final logo = math.min(area.height * 0.34, area.width * 0.26);
+    // Başlık, adlar ve not (~170u) sığdıktan sonra kalan yüksekliğe göre.
+    final logo = math.max(
+      40 * u,
+      math.min(
+        area.height - 170 * u,
+        math.min(area.height * 0.34, area.width * 0.26),
+      ),
+    );
     Widget side(PosterTieSide s) => Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -536,7 +543,7 @@ class PlayoffClassicPoster extends StatelessWidget {
           colors: [Color(0xFF1E293B), Color(0xFF070B14)],
         ),
       ),
-      padding: EdgeInsets.fromLTRB(24 * u, st.pick(40, 24) * u, 24 * u, 14 * u),
+      padding: EdgeInsets.fromLTRB(24 * u, st.pick(40, 24) * u, 24 * u, 18 * u),
       child: Column(
         children: [
           PosterLogo(
@@ -583,8 +590,6 @@ class PlayoffClassicPoster extends StatelessWidget {
                 ? const SizedBox.shrink()
                 : _PosterBracketView(b: b, skin: skin, u: u),
           ),
-          SizedBox(height: 10 * u),
-          const PosterAppMark(),
         ],
       ),
     );
@@ -670,4 +675,111 @@ PosterBracket posterBracketFromView(Map<String, dynamic> v) {
     third: third,
     note: waiting ? 'MAÇ TARİHLERİ BELLİ OLUNCA DUYURULACAK' : '',
   );
+}
+
+/// Alt Lig Masası bandı: ailenin kendi imzası ([_AppMark]) gizlenir, afiş
+/// bandın üstünde kalan yüksekliğe ([cut] kadar kısa) çizilir.
+class _NoAppMark extends InheritedWidget {
+  const _NoAppMark({required this.cut, required super.child});
+
+  final double cut;
+
+  @override
+  bool updateShouldNotify(_NoAppMark old) => old.cut != cut;
+}
+
+/// Afişin çizim boyutu: biçim boyutu, alt bant varsa onun üstü.
+Size _posterArea(BuildContext context, Size size) {
+  final cut = context.dependOnInheritedWidgetOfExactType<_NoAppMark>()?.cut;
+  return cut == null ? size : Size(size.width, size.height - cut);
+}
+
+/// Play-Off afişi çerçevesi: afiş üstte, en altta standart Lig Masası bandı
+/// (Bilet afişiyle aynı: arma + LİG MASASI, sağda indirme adresi). Ailenin
+/// kendi imzası gizlenir.
+class PlayoffPosterFrame extends StatelessWidget {
+  const PlayoffPosterFrame({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final st = PosterOptions.of(context);
+    final size = st.format.size;
+    final u = size.width / 100;
+    final post = st.format == PosterFormat.post;
+    final band = post ? 9 * u : 10.5 * u;
+    final k = post ? 0.86 : 1.0;
+    return SizedBox(
+      width: size.width,
+      height: size.height,
+      child: Column(
+        children: [
+          Expanded(
+            child: _NoAppMark(cut: band, child: child),
+          ),
+          SizedBox(
+            height: band,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: const Color(0xFF060A14),
+                border: Border(
+                  top: BorderSide(
+                    color: const Color(0xFFFBBF24),
+                    width: 0.3 * u,
+                  ),
+                ),
+              ),
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: 5 * u),
+                child: Row(
+                  children: [
+                    AppLogo(size: 7.2 * u * k),
+                    SizedBox(width: 2.2 * u),
+                    Expanded(
+                      child: Text(
+                        'LİG MASASI',
+                        maxLines: 1,
+                        textScaler: TextScaler.noScaling,
+                        style: _cond(
+                          5.4 * u * k,
+                          Colors.white,
+                          italic: true,
+                          ls: 0.45 * u,
+                        ),
+                      ),
+                    ),
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          'UYGULAMAYI İNDİR',
+                          textScaler: TextScaler.noScaling,
+                          style: _cond(
+                            2.5 * u * k,
+                            const Color(0xFFFBBF24),
+                            ls: 0.15 * u,
+                          ),
+                        ),
+                        SizedBox(height: 0.7 * u),
+                        Text(
+                          'ligmasasi.com/indir',
+                          textScaler: TextScaler.noScaling,
+                          style: _cond(
+                            3.3 * u * k,
+                            Colors.white.withValues(alpha: 0.9),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
