@@ -14,7 +14,6 @@ class PosterTieSide {
   const PosterTieSide({
     this.name = '',
     this.logo = '',
-    this.seed = '',
     this.hint = '',
     this.out = false,
     this.win = false,
@@ -25,8 +24,6 @@ class PosterTieSide {
   final String name;
   final String logo;
 
-  /// Lig sırası ("3").
-  final String seed;
   final String hint;
 
   /// Ligden çekildi / elendi: soluk ve bulanık.
@@ -117,8 +114,6 @@ class _BracketSkin {
     this.headInk = Colors.white,
     this.headBox,
     this.finalCard,
-    this.seedBg,
-    this.seedInk,
     this.ok = const Color(0xFF4ADE80),
     this.tagInk = const Color(0xFFF87171),
     this.onBg = Colors.white,
@@ -149,8 +144,6 @@ class _BracketSkin {
   /// Sütun başlığı rengi ve (varsa) kutusu.
   final Color headInk;
   final BoxDecoration? headBox;
-  final Color? seedBg;
-  final Color? seedInk;
   final Color ok;
   final Color tagInk;
 
@@ -184,12 +177,11 @@ class _PosterBracketView extends StatelessWidget {
     final headH = 34 * u;
     final noteH = b.note.isEmpty ? 0.0 : 30 * u;
     final rows = b.ties.fold<double>(0, (a, t) => math.max(a, t.y)) + 1;
-    final thirdH = b.third.isEmpty ? 0.0 : 40 * u;
     final avail = area.height - headH - noteH;
     // Kutu en çok 190u; ağaç alanın ortasına yerleşir.
     final unit = math.min(avail / rows, 226 * u);
     final ch = unit * 0.84;
-    final off = math.max(0.0, (avail - rows * unit - thirdH * 0.5) / 2);
+    final off = math.max(0.0, (avail - rows * unit) / 2);
     double left(int c) => c * (cw + gap);
     double top(PosterTie t) => off + headH + t.y * unit + (unit - ch) / 2;
     final narrow = cw < 170 * u;
@@ -256,7 +248,7 @@ class _PosterBracketView extends StatelessWidget {
           Positioned(
             left: 0,
             right: 0,
-            top: off + headH + rows * unit + thirdH * 0.6,
+            top: off + headH + rows * unit,
             height: noteH,
             child: Center(
               child: _FitText(
@@ -360,25 +352,6 @@ class _PosterBracketView extends StatelessWidget {
           );
     return Row(
       children: [
-        if (s.seed.isNotEmpty && !narrow) ...[
-          faded(
-            Container(
-              width: h * 0.4,
-              height: h * 0.4,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: skin.seedBg ?? skin.muted.withValues(alpha: 0.16),
-                borderRadius: BorderRadius.circular(h * 0.09),
-              ),
-              child: Text(
-                s.seed,
-                textScaler: TextScaler.noScaling,
-                style: skin.small(h * 0.24, skin.seedInk ?? skin.ink),
-              ),
-            ),
-          ),
-          SizedBox(width: h * 0.14),
-        ],
         faded(PosterLogo(url: s.logo, name: s.name, size: logo)),
         SizedBox(width: h * 0.16),
         Expanded(
@@ -434,12 +407,6 @@ class _PosterBracketView extends StatelessWidget {
             ),
           ),
         ),
-        if (s.seed.isNotEmpty)
-          Text(
-            '${s.seed}. SIRA',
-            textScaler: TextScaler.noScaling,
-            style: skin.small(14 * u, skin.onBgMuted),
-          ),
       ],
     );
     return Column(

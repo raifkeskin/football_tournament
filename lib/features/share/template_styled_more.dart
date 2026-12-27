@@ -204,8 +204,6 @@ class _StyledMore extends StatelessWidget {
                 borderRadius: BorderRadius.circular(999),
               )
             : null,
-        seedBg: _dalga ? p.base : p.accent,
-        seedInk: _dalga ? white : (_hap ? white : p.navy),
         ok: _dalga ? const Color(0xFF15803D) : const Color(0xFF4ADE80),
         tagInk: _dalga ? const Color(0xFFDC2626) : const Color(0xFFF87171),
         onBg: white,

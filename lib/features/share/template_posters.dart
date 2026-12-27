@@ -2106,8 +2106,6 @@ class _TplBracket extends StatelessWidget {
             t.style(sz, c, w: FontWeight.w700).copyWith(letterSpacing: 2 * u),
         small: (sz, c) => _cond(sz, c, w: FontWeight.w700, ls: 0.8 * u),
         headInk: pal.accent,
-        seedBg: pal.accent,
-        seedInk: pal.bg,
         onBg: pal.ink,
         onBgMuted: pal.ink.withValues(alpha: 0.7),
       ),
