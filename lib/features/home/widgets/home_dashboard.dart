@@ -2881,7 +2881,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
         'gecen_hafta': Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (lastWeekMatches.isNotEmpty)
+            // Play-Off başladıysa yalnız Play-Off kartı (lig haftası yok).
+            if (lastWeekMatches.isNotEmpty && !poMode)
               _section(
                 'GEÇEN HAFTA · $lastWeek. HAFTA',
                 'Sonuçlar',
