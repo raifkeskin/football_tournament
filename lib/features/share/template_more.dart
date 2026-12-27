@@ -76,6 +76,7 @@ class TemplateData {
     this.rows = const [],
     this.rowsAway = const [],
     this.stats = const [],
+    this.bracket,
   });
 
   final String leagueName;
@@ -96,6 +97,9 @@ class TemplateData {
   /// (değer, birim): ("2", "GOL").
   final List<(String, String)> stats;
 
+  /// Play-Off afişinin ağacı (`playoff` türü).
+  final PosterBracket? bracket;
+
   TemplateData withPicture(ImageProvider? p) => TemplateData(
     leagueName: leagueName,
     leagueLogo: leagueLogo,
@@ -110,6 +114,7 @@ class TemplateData {
     rows: rows,
     rowsAway: rowsAway,
     stats: stats,
+    bracket: bracket,
   );
 }
 
