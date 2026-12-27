@@ -115,6 +115,37 @@ List<StandingEntry> computeGroupStandings({
           ),
   };
 
+  // Sezonun kuralı: önce verilen sezon, yoksa maç satırlarındaki sezon,
+  // yoksa [leagueId] (çoğu çağıranda sezon kimliği).
+  var sid = (seasonId ?? '').trim();
+  if (sid.isEmpty) {
+    for (final m in seasonMatches) {
+      final v = '${m['season_id'] ?? m['seasonId'] ?? ''}'.trim();
+      if (v.isNotEmpty) {
+        sid = v;
+        break;
+      }
+    }
+  }
+  if (sid.isEmpty) sid = leagueId;
+
+  // Devir sayıları (turnuva ara haftadan alındıysa): tablo bunlarla başlar.
+  final base = StandingsBase.of(sid);
+  if (base.isNotEmpty) {
+    for (final e in table.values) {
+      final b = base[e.teamId];
+      if (b == null) continue;
+      e
+        ..played += b['o'] ?? 0
+        ..won += b['g'] ?? 0
+        ..drawn += b['b'] ?? 0
+        ..lost += b['m'] ?? 0
+        ..goalsFor += b['a'] ?? 0
+        ..goalsAgainst += b['y'] ?? 0
+        ..points += b['p'] ?? 0;
+    }
+  }
+
   // Form için maçlar oynanma sırasıyla (tarih, saat, hafta).
   String playedKey(Map<String, dynamic> m) =>
       '${m['match_date'] ?? m['matchDate'] ?? ''}'
@@ -187,19 +218,6 @@ List<StandingEntry> computeGroupStandings({
     e.form = [for (final r in f.skip(f.length > 5 ? f.length - 5 : 0)) r.$2];
   }
 
-  // Sezonun kuralı: önce verilen sezon, yoksa maç satırlarındaki sezon,
-  // yoksa [leagueId] (çoğu çağıranda sezon kimliği).
-  var sid = (seasonId ?? '').trim();
-  if (sid.isEmpty) {
-    for (final m in seasonMatches) {
-      final v = '${m['season_id'] ?? m['seasonId'] ?? ''}'.trim();
-      if (v.isNotEmpty) {
-        sid = v;
-        break;
-      }
-    }
-  }
-  if (sid.isEmpty) sid = leagueId;
   final counted = [
     for (final m in groupMatches)
       if (_isCompleted(m) || (includeLive && isLiveMatchRow(m))) m,
