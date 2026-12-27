@@ -19,6 +19,7 @@ import '../../team/utils/standings.dart';
 import '../models/league_format.dart';
 import '../widgets/playoff_admin.dart';
 import '../widgets/server_bracket_view.dart';
+import '../../share/playoff_poster_share.dart';
 import '../../../core/utils/string_utils.dart';
 
 import 'package:football_tournament/core/utils/db_error_text.dart';
@@ -298,9 +299,7 @@ class _PlayoffViewState extends State<PlayoffView> {
         .firstOrNull;
     final errors = widget.format.errorsOf(cupIndex, rows.length);
 
-    final children = <Widget>[
-      if (cups.length + _serverList.length > 1) _cupChips(cups),
-    ];
+    final children = <Widget>[if (_chipCount(cups) > 1) _cupChips(cups)];
     if (errors.isNotEmpty && bracket == null) {
       children.add(_note('Kupa ayarı bu grupla uyuşmuyor: ${errors.first}'));
     } else if (bracket == null &&
@@ -466,18 +465,26 @@ class _PlayoffViewState extends State<PlayoffView> {
   // Görünüm
   // ---------------------------------------------------------------------------
 
+  /// Aynı adlı sunucu ağacı kurulmuş lig formatı kupası gösterilmez
+  /// (yeni ağaç onun yerini alır).
+  bool _shadowed(FormatCup c) => _serverList.any((b) => b.name == c.name);
+
+  int _chipCount(List<FormatCup> cups) =>
+      _serverList.length + cups.where((c) => !_shadowed(c)).length;
+
   Widget _cupChips(List<FormatCup> cups) {
+    final chips = <Widget>[
+      for (final b in _serverList) _serverChip(b),
+      for (var i = 0; i < cups.length; i++)
+        if (!_shadowed(cups[i])) _cupChip(cups[i], i),
+    ];
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Row(
         children: [
-          for (final b in _serverList) ...[
-            if (b != _serverList.first) const SizedBox(width: 6),
-            Expanded(child: _serverChip(b)),
-          ],
-          for (var i = 0; i < cups.length; i++) ...[
-            if (i > 0 || _serverList.isNotEmpty) const SizedBox(width: 6),
-            Expanded(child: _cupChip(cups[i], i)),
+          for (var i = 0; i < chips.length; i++) ...[
+            if (i > 0) const SizedBox(width: 6),
+            Expanded(child: chips[i]),
           ],
         ],
       ),
@@ -538,8 +545,29 @@ class _PlayoffViewState extends State<PlayoffView> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 90),
       children: [
-        if (cups.length + _serverList.length > 1) _cupChips(cups),
+        if (_chipCount(cups) > 1) _cupChips(cups),
         if (admin != null) admin.toolbar(sel),
+        // Play-Off afişi (kupa başına): afiş paylaşabilenlere.
+        if (sel != null &&
+            !sel.isDraft &&
+            AppSession.of(context).value.canSharePosters(widget.leagueId))
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: () {
+                final v = key?.currentState?.view;
+                if (v == null) return;
+                sharePlayoffPoster(
+                  context,
+                  leagueId: widget.leagueId,
+                  seasonId: widget.seasonId,
+                  view: v,
+                );
+              },
+              icon: const Icon(Icons.image_outlined, size: 18),
+              label: const Text('Afiş'),
+            ),
+          ),
         if (sel == null && admin == null)
           _note('Bu sezonda Play-Off ağacı yok.'),
         if (sel != null)

@@ -2249,6 +2249,58 @@ class _HomeDashboardState extends State<HomeDashboard> {
         ? const <MatchModel>[]
         : sorted.where((m) => m.week == thisWeek && inGroup(m)).toList();
 
+    // Play-Off: ligin son haftası bitince (ya da bu hafta yalnız Play-Off
+    // maçlarıysa) "Bu Hafta" yerine kupa · tur başlıklı Play-Off kartı:
+    // oynanmamış eşleşmeler + son 3 günde biten maçlar.
+    bool isPo(MatchModel m) =>
+        m.isKnockout && (m.cupRound ?? '').trim().isNotEmpty;
+    final poAll = sorted.where((m) => isPo(m) && inGroup(m)).toList();
+    final regular = sorted.where((m) => !isPo(m) && inGroup(m)).toList();
+    final lastReg = regular.isEmpty
+        ? null
+        : regular.map((m) => m.week ?? 0).reduce((a, b) => a > b ? a : b);
+    final lastRegDone =
+        lastReg != null &&
+        regular
+            .where((m) => (m.week ?? 0) == lastReg)
+            .every(
+              (m) =>
+                  m.status == MatchStatus.finished ||
+                  m.status == MatchStatus.cancelled,
+            );
+    final poMode =
+        poAll.isNotEmpty &&
+        (lastRegDone ||
+            (thisWeekMatches.isNotEmpty && thisWeekMatches.every(isPo)));
+    var poMatches = const <MatchModel>[];
+    if (poMode) {
+      final since = nowUtc.subtract(const Duration(days: 3));
+      poMatches = [
+        for (final m in poAll)
+          if (m.status != MatchStatus.finished &&
+                  m.status != MatchStatus.cancelled ||
+              m.status == MatchStatus.finished &&
+                  (_kickoff(m)?.isAfter(since) ?? false))
+            m,
+      ];
+      if (poMatches.isEmpty) {
+        final last = poAll
+            .map((m) => m.week ?? 0)
+            .reduce((a, b) => a > b ? a : b);
+        poMatches = [
+          for (final m in poAll)
+            if ((m.week ?? 0) == last) m,
+        ];
+      }
+      // Tur sırası (hafta), sonra kupa; aynı tur başlığı altında.
+      poMatches = [...poMatches]
+        ..sort((a, b) {
+          final w = (a.week ?? 0).compareTo(b.week ?? 0);
+          if (w != 0) return w;
+          return (a.cupName ?? '').compareTo(b.cupName ?? '');
+        });
+    }
+
     // Geçen hafta: bu haftadan önceki, bitmiş maçı olan son hafta (bu
     // haftanın biten maçları yukarıda zaten görünür; aynı hafta iki kez
     // gösterilmez).
@@ -2281,6 +2333,21 @@ class _HomeDashboardState extends State<HomeDashboard> {
     // göre ayrı başlık altında.
     // Yeni tarihi girilmiş, henüz oynanmamış erteleme maçları da kartta
     // kalır (oynanınca çıkar); afişleri karttan alınır.
+    // Erteleme maçları kartı: yeni tarihli erteleme maçı, maç gününden 3 gün
+    // önce görünür, 1 gün sonra kalkar (canlı ve biten maç da kartta kalır).
+    final today = DateUtils.dateOnly(DateTime.now());
+    final makeUpNow = <MatchModel>[
+      for (final m in sorted)
+        if (m.wasPostponed &&
+            inGroup(m) &&
+            m.status != MatchStatus.cancelled &&
+            m.status != MatchStatus.postponed)
+          if (DateTime.tryParse(m.matchDate ?? '') case final day?)
+            if (DateUtils.dateOnly(day).difference(today).inDays
+                case >= -1 && <= 3)
+              m,
+    ];
+    final makeUpNowIds = {for (final m in makeUpNow) m.id};
     final postponedByWeek = <int, List<MatchModel>>{};
     final makeUps = <MatchModel>[];
     for (final m in sorted) {
@@ -2289,8 +2356,10 @@ class _HomeDashboardState extends State<HomeDashboard> {
         continue;
       }
       if (thisWeek != null && m.week == thisWeek) continue;
-      postponedByWeek.putIfAbsent(m.week ?? 0, () => []).add(m);
       if (makeUp && (m.matchDate ?? '').isNotEmpty) makeUps.add(m);
+      // Erteleme maçları kartındaki maç aşağıdaki listede tekrar etmez.
+      if (makeUpNowIds.contains(m.id)) continue;
+      postponedByWeek.putIfAbsent(m.week ?? 0, () => []).add(m);
     }
     final postponedWeeks = postponedByWeek.keys.toList()..sort();
 
@@ -2512,7 +2581,35 @@ class _HomeDashboardState extends State<HomeDashboard> {
         'bu_hafta': Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (thisWeekMatches.isNotEmpty)
+            if (makeUpNow.isNotEmpty)
+              _section(
+                'ERTELEME MAÇLARI',
+                'Fikstür',
+                () => openHub(TournamentHubTab.fixture, week: kMakeUpWeek),
+                [
+                  for (var i = 0; i < makeUpNow.length; i++) ...[
+                    if (i == 0 ||
+                        makeUpNow[i].matchDate != makeUpNow[i - 1].matchDate)
+                      _poGroupHead(_dayLabel(makeUpNow[i].matchDate)),
+                    _matchRow(d, makeUpNow[i], focusTeams),
+                  ],
+                ],
+              ),
+            if (poMode)
+              _section(
+                'PLAY-OFF',
+                'Ağaç',
+                () => openHub(TournamentHubTab.playoff),
+                [
+                  for (var i = 0; i < poMatches.length; i++) ...[
+                    if (i == 0 ||
+                        poMatches[i].cupLabel != poMatches[i - 1].cupLabel)
+                      _poGroupHead(poMatches[i].cupLabel ?? ''),
+                    _matchRow(d, poMatches[i], focusTeams),
+                  ],
+                ],
+              )
+            else if (thisWeekMatches.isNotEmpty)
               _section(
                 'BU HAFTA · $thisWeek. HAFTA',
                 'Fikstür',
@@ -2710,6 +2807,36 @@ class _HomeDashboardState extends State<HomeDashboard> {
 
   /// Bölüm: yeni ana sayfada başlık bandı ve içerik tek kart (boşluk yalnız
   /// kartlar arasında); eskisinde başlık + ayrı kartlar.
+  /// "Cumartesi 26 Aralık" (bugün / yarın / dün yazılır).
+  static String _dayLabel(String? date) {
+    final d = DateTime.tryParse(date ?? '');
+    if (d == null) return '';
+    final diff = DateUtils.dateOnly(
+      d,
+    ).difference(DateUtils.dateOnly(DateTime.now())).inDays;
+    final name = switch (diff) {
+      0 => 'Bugün',
+      1 => 'Yarın',
+      -1 => 'Dün',
+      _ => _daysLong[d.weekday - 1],
+    };
+    return '$name ${d.day} ${_monthsLong[d.month - 1]}';
+  }
+
+  /// Play-Off kartında kupa · tur başlığı ("ŞAMPİYONLUK KUPASI · 1. TUR").
+  Widget _poGroupHead(String label) => Padding(
+    padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
+    child: Text(
+      label.trUpper,
+      style: TextStyle(
+        color: AppAccent.band,
+        fontSize: 11,
+        fontWeight: FontWeight.w800,
+        letterSpacing: 0.6,
+      ),
+    ),
+  );
+
   Widget _section(
     String title,
     String action,

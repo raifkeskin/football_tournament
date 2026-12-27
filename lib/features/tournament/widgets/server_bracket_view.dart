@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -104,6 +105,9 @@ class ServerBracketViewState extends State<ServerBracketView> {
   static final Map<String, Map<String, dynamic>> _memory = {};
 
   Map<String, dynamic>? _view;
+
+  /// Çizilen görünüm (afiş için); yüklenmediyse null.
+  Map<String, dynamic>? get view => _view;
   String? _error;
   String _sig = '';
   Timer? _debounce;
@@ -225,7 +229,7 @@ class ServerBracketViewState extends State<ServerBracketView> {
   static const double titleH = 18;
   static const double rowLineH = 24;
   static const double footH = 16;
-  static const double boxH = titleH + rowLineH * 2 + footH + 6;
+  static const double boxH = titleH + rowLineH * 2 + footH + 10;
   static const double rowH = boxH + 14;
   static const double headH = 34;
 
@@ -366,19 +370,24 @@ class ServerBracketViewState extends State<ServerBracketView> {
       for (final n in nodes)
         n['id'].toString(): Offset(left(_num(n['x'])), top(_num(n['y']))),
     };
-    final links = <(Offset, Offset)>[];
+    // Simetrik çizgiler: kaynaklar kutu ortasından çıkar, iki kaynak
+    // aradaki boşluğun ortasında birleşip hedef kutunun ortasına girer.
+    final done = {for (final n in nodes) n['id'].toString(): n['done'] == true};
+    final bySrc = <String, List<(Offset, bool)>>{};
+    final targets = <String, Offset>{};
     for (final e in _list(v['edges'])) {
-      final a = pos[e['from']?.toString()];
-      final b = pos[e['to']?.toString()];
+      final from = e['from']?.toString();
+      final to = e['to']?.toString();
+      final a = pos[from];
+      final b = pos[to];
       if (a == null || b == null) continue;
-      final sideY = e['side'] == 'a'
-          ? titleH + rowLineH * 1.5
-          : titleH + rowLineH * 0.5;
-      links.add((
+      targets[to!] = Offset(b.dx, b.dy + boxH / 2);
+      (bySrc[to] ??= []).add((
         Offset(a.dx + boxW, a.dy + boxH / 2),
-        Offset(b.dx, b.dy + sideY + 2),
+        done[from] == true,
       ));
     }
+    final links = [for (final t in targets.entries) (bySrc[t.key]!, t.value)];
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.only(bottom: 8),
@@ -388,7 +397,7 @@ class ServerBracketViewState extends State<ServerBracketView> {
         child: Stack(
           children: [
             Positioned.fill(
-              child: CustomPaint(painter: _ElbowPainter(links, _line)),
+              child: CustomPaint(painter: _ElbowPainter(links, _line, _accent)),
             ),
             for (final c in cols)
               Positioned(
@@ -438,6 +447,8 @@ class ServerBracketViewState extends State<ServerBracketView> {
     final sides = _list(n['sides']);
     final badges = _list(n['badges']);
     final live = badges.any((b) => b['tone'] == 'live');
+    final title = (n['title'] ?? '').toString();
+    final head = title.isNotEmpty || badges.isNotEmpty;
     final box = Container(
       padding: const EdgeInsets.fromLTRB(8, 3, 8, 3),
       decoration: BoxDecoration(
@@ -450,42 +461,44 @@ class ServerBracketViewState extends State<ServerBracketView> {
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          SizedBox(
-            height: titleH,
-            child: Row(
-              children: [
-                Text(
-                  (n['title'] ?? '').toString(),
-                  style: const TextStyle(
-                    color: _muted,
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const Spacer(),
-                for (final b in badges.take(2))
-                  Container(
-                    margin: const EdgeInsets.only(left: 4),
-                    padding: const EdgeInsets.symmetric(horizontal: 5),
-                    decoration: BoxDecoration(
-                      color: _tone(
-                        b['tone']?.toString(),
-                      ).withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(5),
+          if (head)
+            SizedBox(
+              height: titleH,
+              child: Row(
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: _muted,
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
                     ),
-                    child: Text(
-                      (b['text'] ?? '').toString(),
-                      style: TextStyle(
-                        color: _tone(b['tone']?.toString()),
-                        fontSize: 9.5,
-                        fontWeight: FontWeight.w700,
+                  ),
+                  const Spacer(),
+                  for (final b in badges.take(2))
+                    Container(
+                      margin: const EdgeInsets.only(left: 4),
+                      padding: const EdgeInsets.symmetric(horizontal: 5),
+                      decoration: BoxDecoration(
+                        color: _tone(
+                          b['tone']?.toString(),
+                        ).withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(5),
+                      ),
+                      child: Text(
+                        (b['text'] ?? '').toString(),
+                        style: TextStyle(
+                          color: _tone(b['tone']?.toString()),
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
             ),
-          ),
           for (final s in sides.take(2)) _side(s),
           SizedBox(
             height: footH,
@@ -517,7 +530,22 @@ class ServerBracketViewState extends State<ServerBracketView> {
     final name = (s['short'] ?? s['name'])?.toString();
     final hint = s['hint']?.toString();
     final win = s['win'] == true;
-    final lost = s['win'] == false || s['out'] == true;
+    final out = s['out'] == true;
+    final lost = s['win'] == false || out;
+    final tag = (s['tag'] ?? '').toString();
+    // Çekilen / elenen taraf: soluk ve bulanık.
+    Widget faded(Widget w) => !out
+        ? w
+        : Opacity(
+            opacity: 0.45,
+            child: ImageFiltered(
+              imageFilter: ui.ImageFilter.blur(sigmaX: 1.2, sigmaY: 1.2),
+              child: ColorFiltered(
+                colorFilter: const ColorFilter.matrix(_kGrey),
+                child: w,
+              ),
+            ),
+          );
     final score = s['score'];
     final pens = s['pens'];
     final color = win
@@ -530,42 +558,65 @@ class ServerBracketViewState extends State<ServerBracketView> {
       child: Row(
         children: [
           if (name != null) ...[
-            TeamCrest(
-              name: name,
-              logoUrl: (s['logo'] ?? '').toString(),
-              size: 16,
+            faded(
+              TeamCrest(
+                name: name,
+                logoUrl: (s['logo'] ?? '').toString(),
+                size: 16,
+              ),
             ),
             const SizedBox(width: 6),
           ],
           Expanded(
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: name ?? hint ?? '',
-                    style: name == null
-                        ? const TextStyle(
-                            color: _muted,
-                            fontStyle: FontStyle.italic,
-                            fontSize: 11.5,
-                          )
-                        : TextStyle(
-                            color: color,
-                            fontSize: 12.5,
-                            fontWeight: win ? FontWeight.w800 : FontWeight.w600,
-                          ),
-                  ),
-                  if (name != null && s['sub'] != null)
+            child: faded(
+              Text.rich(
+                TextSpan(
+                  children: [
                     TextSpan(
-                      text: '  ${s['sub']}',
-                      style: const TextStyle(color: _muted, fontSize: 9.5),
+                      text: name ?? hint ?? '',
+                      style: name == null
+                          ? const TextStyle(
+                              color: _muted,
+                              fontStyle: FontStyle.italic,
+                              fontSize: 11.5,
+                            )
+                          : TextStyle(
+                              color: color,
+                              fontSize: 12.5,
+                              fontWeight: win
+                                  ? FontWeight.w800
+                                  : FontWeight.w600,
+                            ),
                     ),
-                ],
+                    if (name != null && s['sub'] != null)
+                      TextSpan(
+                        text: '  ${s['sub']}',
+                        style: const TextStyle(color: _muted, fontSize: 9.5),
+                      ),
+                  ],
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
             ),
           ),
+          if (tag.isNotEmpty)
+            Container(
+              margin: const EdgeInsets.only(left: 4),
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+              decoration: BoxDecoration(
+                color: _red.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(5),
+              ),
+              child: Text(
+                tag,
+                style: const TextStyle(
+                  color: _red,
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
           if (score != null)
             Text(
               pens != null ? '$score ($pens)' : '$score',
@@ -637,32 +688,48 @@ class ServerBracketViewState extends State<ServerBracketView> {
   }
 }
 
-class _ElbowPainter extends CustomPainter {
-  _ElbowPainter(this.links, this.color);
+const _kGrey = <double>[
+  0.33, 0.33, 0.33, 0, 0, //
+  0.33, 0.33, 0.33, 0, 0, //
+  0.33, 0.33, 0.33, 0, 0, //
+  0, 0, 0, 1, 0,
+];
 
-  final List<(Offset, Offset)> links;
+/// Kaynaklardan hedefe simetrik çizgiler; biten eşleşmenin kolu vurgulu.
+class _ElbowPainter extends CustomPainter {
+  _ElbowPainter(this.links, this.color, this.accent);
+
+  final List<(List<(Offset, bool)>, Offset)> links;
   final Color color;
+  final Color accent;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final p = Paint()
-      ..color = color
-      ..strokeWidth = 1.4
+    Paint pen(bool on) => Paint()
+      ..color = on ? accent.withValues(alpha: 0.85) : color
+      ..strokeWidth = on ? 1.8 : 1.4
       ..style = PaintingStyle.stroke;
-    for (final (a, b) in links) {
-      final midX = (a.dx + b.dx) / 2;
-      canvas.drawPath(
-        Path()
-          ..moveTo(a.dx, a.dy)
-          ..lineTo(midX, a.dy)
-          ..lineTo(midX, b.dy)
-          ..lineTo(b.dx, b.dy),
-        p,
-      );
+    for (final (srcs, to) in links) {
+      final right = srcs.map((e) => e.$1.dx).reduce((a, b) => a > b ? a : b);
+      final xm = (right + to.dx) / 2;
+      for (final (a, on) in srcs) {
+        if (srcs.length == 1 && (a.dy - to.dy).abs() < 0.5) {
+          canvas.drawLine(a, to, pen(on));
+          continue;
+        }
+        canvas.drawPath(
+          Path()
+            ..moveTo(a.dx, a.dy)
+            ..lineTo(xm, a.dy)
+            ..lineTo(xm, to.dy),
+          pen(on),
+        );
+      }
+      canvas.drawLine(Offset(xm, to.dy), to, pen(false));
     }
   }
 
   @override
   bool shouldRepaint(covariant _ElbowPainter old) =>
-      old.links != links || old.color != color;
+      old.links != links || old.color != color || old.accent != accent;
 }

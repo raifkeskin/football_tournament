@@ -17,6 +17,7 @@ const kStyledMoreKinds = {
   'player_season',
   'suspended',
   'poll',
+  'playoff',
 };
 
 class _StyledMore extends StatelessWidget {
@@ -114,8 +115,102 @@ class _StyledMore extends StatelessWidget {
     'lineup' => _lineup(),
     'motm' || 'player_season' => _player(),
     'poll' => _poll(),
+    'playoff' => _bracket(),
     _ => _rowsBox(s.d.more?.rows ?? const []),
   };
+
+  /// Play-Off ağacı ailenin görünümüyle: Dalga / Çapraz beyaz kart, Forma
+  /// zemin üstünde sol şeritli satır, Bölme koyu kutu + vurgu üst çizgi,
+  /// Hap yuvarlak kutu + mercan.
+  Widget _bracket() {
+    final b = s.d.more?.bracket;
+    if (b == null) return const SizedBox.shrink();
+    final forma = s.t.look == 'forma';
+    final white = Colors.white;
+    final BoxDecoration card;
+    BoxDecoration? fin;
+    if (_dalga) {
+      card = BoxDecoration(
+        color: white,
+        borderRadius: BorderRadius.circular(12 * u),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.25),
+            blurRadius: 18 * u,
+            offset: Offset(0, 6 * u),
+          ),
+        ],
+      );
+      fin = card.copyWith(
+        border: Border.all(color: p.accent, width: 3 * u),
+      );
+    } else if (_hap) {
+      card = BoxDecoration(
+        color: p.l3,
+        borderRadius: BorderRadius.circular(22 * u),
+      );
+      fin = card.copyWith(
+        border: Border.all(color: p.accent, width: 2.6 * u),
+      );
+    } else if (_bolme) {
+      card = BoxDecoration(
+        color: p.navy,
+        border: Border(
+          top: BorderSide(color: p.accent, width: 4 * u),
+        ),
+      );
+      fin = BoxDecoration(
+        color: p.navy,
+        border: Border.all(color: p.accent, width: 3 * u),
+      );
+    } else {
+      // Forma: zemin üstünde yarı saydam satır + sol vurgu şeridi.
+      card = BoxDecoration(
+        color: white.withValues(alpha: 0.07),
+        border: Border(
+          left: BorderSide(color: p.accent, width: 5 * u),
+        ),
+      );
+      fin = BoxDecoration(
+        color: p.accent.withValues(alpha: 0.16),
+        border: Border(
+          left: BorderSide(color: p.accent, width: 5 * u),
+        ),
+      );
+    }
+    return _PosterBracketView(
+      b: b,
+      u: u,
+      skin: _BracketSkin(
+        card: card,
+        finalCard: fin,
+        ink: _ink,
+        muted: _muted,
+        divider: _line,
+        line: white.withValues(alpha: 0.5),
+        lineWin: p.accent,
+        accent: p.accent,
+        name: (sz, c) => _hap
+            ? s.body(sz, c, w: FontWeight.w800, ls: 0.3 * u)
+            : s.disp(sz, c, ls: 0.3 * u),
+        head: (sz, c) => s.disp(sz, c, ls: 2 * u),
+        small: (sz, c) => s.body(sz, c, ls: 0.8 * u),
+        headInk: _bolme || _hap ? (_hap ? white : p.navy) : p.accent,
+        headBox: _bolme
+            ? BoxDecoration(color: p.accent)
+            : _hap
+            ? BoxDecoration(
+                color: p.accent,
+                borderRadius: BorderRadius.circular(999),
+              )
+            : null,
+        ok: _dalga ? const Color(0xFF15803D) : const Color(0xFF4ADE80),
+        tagInk: _dalga ? const Color(0xFFDC2626) : const Color(0xFFF87171),
+        onBg: white,
+        onBgMuted: forma || _bolme ? p.soft : white.withValues(alpha: 0.8),
+      ),
+    );
+  }
 
   // -------------------------------------------------------------------------
   // Ortak parçalar

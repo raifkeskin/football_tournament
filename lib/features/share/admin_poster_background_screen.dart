@@ -570,6 +570,7 @@ class _AdminPosterBackgroundScreenState
     PosterCategory.weekAwards => [
       for (final d in WeekAwardDesign.values) (d.name, d.label),
     ],
+    PosterCategory.playoff => const [('classic', 'Klasik')],
   };
 
   PosterCategoryPrefs get _prefs =>
@@ -888,6 +889,48 @@ class _AdminPosterBackgroundScreenState
           rows: rows(0),
           rowsAway: rows(10),
         );
+      case PosterCategory.playoff:
+        PosterTieSide side(int i, {bool win = false}) =>
+            PosterTieSide(name: _team(i).name, logo: _team(i).logo, win: win);
+        return TemplateData(
+          leagueName: name,
+          leagueLogo: logo,
+          title: 'ŞAMPİYONLUK KUPASI',
+          subtitle: [
+            _seasonName,
+            'Play-Off',
+          ].where((e) => e.isNotEmpty).join(' · '),
+          bracket: PosterBracket(
+            cupName: 'Şampiyonluk Kupası',
+            columns: const ['YARI FİNAL', 'FİNAL'],
+            third: '3.LÜK MAÇI · YARI FİNAL MAĞLUPLARI',
+            ties: [
+              PosterTie(
+                col: 0,
+                y: 0,
+                home: side(0, win: true),
+                away: side(3),
+                foot: '2 – 1',
+                footOk: true,
+              ),
+              PosterTie(
+                col: 0,
+                y: 1,
+                home: side(1),
+                away: side(2),
+                foot: 'TARİH BEKLENİYOR',
+              ),
+              PosterTie(
+                col: 1,
+                y: 0.5,
+                home: side(0),
+                away: const PosterTieSide(hint: 'Yarı Final 2 galibi'),
+                foot: 'TARİH BEKLENİYOR',
+                from: const [0, 1],
+              ),
+            ],
+          ),
+        );
       default:
         return null;
     }
@@ -1025,6 +1068,9 @@ class _AdminPosterBackgroundScreenState
             week: 4,
           ),
         );
+      case PosterCategory.playoff:
+        final d = _sampleTemplateData(league, cat);
+        return d == null ? null : PlayoffClassicPoster(data: d);
       case PosterCategory.lineup:
         final duo = sampleDuoLineup(
           leagueName: league?.name ?? '',

@@ -781,7 +781,13 @@ class _DalgaBody extends StatelessWidget {
     return Stack(
       children: [
         Padding(
-          padding: EdgeInsets.fromLTRB(32 * u, 30 * u, 32 * u, 150 * u),
+          // Play-Off ağacı alanı geniş ister: alt boşluk yalnız imza kadar.
+          padding: EdgeInsets.fromLTRB(
+            32 * u,
+            30 * u,
+            32 * u,
+            (s.kind == 'playoff' ? 64 : 150) * u,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

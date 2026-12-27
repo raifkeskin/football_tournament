@@ -534,10 +534,7 @@ class SeasonManagementScreen extends StatelessWidget {
         icon: icon,
         label: label,
         onTap: saving ? null : () => onChanged(!value),
-        trailing: Switch(
-          value: value,
-          onChanged: saving ? null : onChanged,
-        ),
+        trailing: Switch(value: value, onChanged: saving ? null : onChanged),
         child: Text(
           hint,
           style: const TextStyle(color: kAdminMuted, fontSize: 13),
@@ -1391,20 +1388,21 @@ class _SeasonGroupsScreenState extends State<SeasonGroupsScreen> {
     // Stream'ler build içinde değil burada bir kez dinlenir; aksi halde her
     // rebuild'de yeni realtime aboneliği açılıyordu.
     _groupsSub =
-        resilientStream(() => _leagueService.watchGroups(widget.seasonId))
-            .listen(
-              (groups) {
-                if (!mounted) return;
-                setState(() {
-                  _groups = groups;
-                  _groupsError = null;
-                });
-              },
-              onError: (Object e) {
-                if (!mounted) return;
-                setState(() => _groupsError = e);
-              },
-            );
+        resilientStream(
+          () => _leagueService.watchGroups(widget.seasonId),
+        ).listen(
+          (groups) {
+            if (!mounted) return;
+            setState(() {
+              _groups = groups;
+              _groupsError = null;
+            });
+          },
+          onError: (Object e) {
+            if (!mounted) return;
+            setState(() => _groupsError = e);
+          },
+        );
     _refreshTeamCounts();
     _loadRegions();
   }
@@ -1465,10 +1463,12 @@ class _SeasonGroupsScreenState extends State<SeasonGroupsScreen> {
   Future<List<_TeamOption>?> _loadTeamOptions() async {
     setState(() => _busy = true);
     try {
-      final teamsRes = await _sb.rpc(
-        'list_linkable_teams',
-        params: {'p_season_id': widget.seasonId.trim()},
-      ) as List;
+      final teamsRes =
+          await _sb.rpc(
+                'list_linkable_teams',
+                params: {'p_season_id': widget.seasonId.trim()},
+              )
+              as List;
       final linksRes = await _sb
           .from('season_teams')
           .select('team_id, group_id')
@@ -1511,8 +1511,9 @@ class _SeasonGroupsScreenState extends State<SeasonGroupsScreen> {
       return options;
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Takımlar yüklenemedi: $e')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Takımlar yüklenemedi: $e')));
       }
       return null;
     } finally {
@@ -1849,8 +1850,9 @@ class _SeasonGroupsScreenState extends State<SeasonGroupsScreen> {
           fontSize: 15,
           fontWeight: FontWeight.w700,
         ),
-        decoration: adminInlineInputDecoration(hint: 'Örn. Avrupa Yakası')
-            .copyWith(counterText: ''),
+        decoration: adminInlineInputDecoration(
+          hint: 'Örn. Avrupa Yakası',
+        ).copyWith(counterText: ''),
       ),
     );
   }
@@ -1911,8 +1913,9 @@ class _SeasonGroupsScreenState extends State<SeasonGroupsScreen> {
                 children: [
                   _groupNameRow(controller, enabled: !saving && isAdmin),
                   if (_regions.isNotEmpty &&
-                      AppSession.of(context).value
-                          .canManageLeague(widget.leagueId))
+                      AppSession.of(
+                        context,
+                      ).value.canManageLeague(widget.leagueId))
                     AdminSelectRow(
                       icon: Icons.map_outlined,
                       label: 'Bölge',

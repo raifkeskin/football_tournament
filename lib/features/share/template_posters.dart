@@ -145,7 +145,9 @@ class PosterTemplate {
     // sürümleri `layouts_v2`'deki 4 türü okur): eski sürümler okumaz, görmez.
     // Çapraz / Hap ailelerinin eksik türleri `layouts_v4`'te (APK 465 ve
     // öncesi bu görünümleri bilmez, okumaz).
+    // Play-Off afişi (`playoff`) `layouts_v5`'te: önceki sürümler okumaz.
     final raw =
+        spec['layouts_v5'] ??
         spec['layouts_v4'] ??
         spec['layouts_v3'] ??
         spec['layouts_v2'] ??
@@ -228,6 +230,7 @@ const kTemplateLayouts = [
   'player_season',
   'suspended',
   'poll',
+  'playoff',
 ];
 
 /// Yerleşik Arena tasarımı (sunucuya ulaşılamazsa da çalışsın diye; aynı
@@ -717,6 +720,36 @@ const Map<String, Object> kArenaTemplateSpec = {
         {
           'type': 'rows',
           'rect': [0.07, 0.21, 0.86, 0.67],
+        },
+        {
+          'type': 'brand',
+          'rect': [0.0, 0.89, 1.0, 0.035],
+        },
+      ],
+    },
+    'playoff': {
+      'post': [
+        {
+          'type': 'head',
+          'rect': [0.07, 0.035, 0.86, 0.17],
+        },
+        {
+          'type': 'bracket',
+          'rect': [0.05, 0.225, 0.9, 0.65],
+        },
+        {
+          'type': 'brand',
+          'rect': [0.0, 0.89, 1.0, 0.05],
+        },
+      ],
+      'story': [
+        {
+          'type': 'head',
+          'rect': [0.07, 0.05, 0.86, 0.14],
+        },
+        {
+          'type': 'bracket',
+          'rect': [0.05, 0.25, 0.9, 0.58],
         },
         {
           'type': 'brand',
@@ -1269,6 +1302,10 @@ class _TplPoster extends StatelessWidget {
       case 'table':
         if (d.table == null) return const SizedBox.shrink();
         return _TplTable(t: t, pal: pal, rows: d.table!);
+      case 'bracket':
+        final br = d.more?.bracket;
+        if (br == null) return const SizedBox.shrink();
+        return _TplBracket(t: t, pal: pal, b: br);
       case 'king':
         if (d.king == null) return const SizedBox.shrink();
         return _TplKing(t: t, pal: pal, data: d.king!);
@@ -2032,6 +2069,48 @@ class _TplList extends StatelessWidget {
         ),
         team(m.awayName, m.awayLogo, false),
       ],
+    );
+  }
+}
+
+/// Arena: Play-Off ağacı (zemin koyu, vurgu altın / turnuva rengi).
+class _TplBracket extends StatelessWidget {
+  const _TplBracket({required this.t, required this.pal, required this.b});
+
+  final PosterTemplate t;
+  final _TplPalette pal;
+  final PosterBracket b;
+
+  @override
+  Widget build(BuildContext context) {
+    final u = PosterOptions.of(context).format.size.width / 540;
+    final card = Color.lerp(pal.bg, Colors.white, 0.08)!;
+    return _PosterBracketView(
+      b: b,
+      u: u,
+      skin: _BracketSkin(
+        card: BoxDecoration(
+          color: card,
+          borderRadius: BorderRadius.circular(8 * u),
+          border: Border.all(
+            color: pal.accent.withValues(alpha: 0.35),
+            width: 1.4 * u,
+          ),
+        ),
+        ink: pal.ink,
+        muted: pal.ink.withValues(alpha: 0.6),
+        divider: pal.ink.withValues(alpha: 0.12),
+        line: pal.accent.withValues(alpha: 0.45),
+        lineWin: pal.accent,
+        accent: pal.accent,
+        name: (sz, c) => t.style(sz, c, w: FontWeight.w500),
+        head: (sz, c) =>
+            t.style(sz, c, w: FontWeight.w700).copyWith(letterSpacing: 2 * u),
+        small: (sz, c) => _cond(sz, c, w: FontWeight.w700, ls: 0.8 * u),
+        headInk: pal.accent,
+        onBg: pal.ink,
+        onBgMuted: pal.ink.withValues(alpha: 0.7),
+      ),
     );
   }
 }
