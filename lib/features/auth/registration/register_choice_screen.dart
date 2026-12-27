@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../identity/verified_badge.dart';
+import '../../../core/services/app_settings.dart';
 import '../../tournament_request/tournament_request.dart';
 import 'register_fan_screen.dart';
 import 'register_player_screen.dart';
@@ -68,17 +69,20 @@ class RegisterChoiceScreen extends StatelessWidget {
               const RegisterPlayerScreen(),
             ),
           ),
-          const SizedBox(height: 14),
-          _ChoiceCard(
-            title: 'Turnuva Kurucu / Sorumlusu',
-            text:
-                'Turnuvanı Lig Masası\'nda kurmak için talep oluştur; '
-                'seninle iletişime geçip kurulumu birlikte yapalım.',
-            icon: Icons.emoji_events_rounded,
-            colors: const [Color(0xFFF59E0B), Color(0xFF9A5B06)],
-            // Turnuva sorumlusu turnuva talebi akışından gelir.
-            onTap: () => TournamentRequestAccess.open(context),
-          ),
+          // Turnuva talebi kapalıyken kart hiç görünmez (2026-12-27).
+          if (AppSettings.tournamentRequestsEnabled.value) ...[
+            const SizedBox(height: 14),
+            _ChoiceCard(
+              title: 'Turnuva Kurucu / Sorumlusu',
+              text:
+                  'Turnuvanı Lig Masası\'nda kurmak için talep oluştur; '
+                  'seninle iletişime geçip kurulumu birlikte yapalım.',
+              icon: Icons.emoji_events_rounded,
+              colors: const [Color(0xFFF59E0B), Color(0xFF9A5B06)],
+              // Turnuva sorumlusu turnuva talebi akışından gelir.
+              onTap: () => TournamentRequestAccess.open(context),
+            ),
+          ],
         ],
       ),
     );
