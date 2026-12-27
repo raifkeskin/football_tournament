@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../../core/services/app_settings.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
+import '../../tournament_request/tournament_request.dart';
 import '../password_input.dart';
 import '../widgets/phone_input.dart';
 import 'fan_membership_terms.dart';
@@ -385,6 +386,38 @@ class _RegisterFanScreenState extends State<RegisterFanScreen> {
         busy: _busy,
         onPressed: _busy ? null : _sendCode,
       ),
+      // Sorumlu Kaydı: turnuva talebi açıksa talep de oluşturulabilir.
+      if (widget.staff)
+        ValueListenableBuilder<bool>(
+          valueListenable: AppSettings.tournamentRequestsEnabled,
+          builder: (context, on, _) => !on
+              ? const SizedBox.shrink()
+              : Padding(
+                  padding: const EdgeInsets.only(top: 22),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'Turnuvan henüz Lig Masası\'nda değil mi? Talep '
+                        'oluştur, seninle iletişime geçip kurulumu birlikte '
+                        'yapalım.',
+                        style: TextStyle(
+                          color: kAdminMuted,
+                          fontSize: 13,
+                          height: 1.4,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      AdminSecondaryButton(
+                        label: 'Turnuva Talebi Oluştur',
+                        onPressed: _busy
+                            ? null
+                            : () => TournamentRequestAccess.open(context),
+                      ),
+                    ],
+                  ),
+                ),
+        ),
     ],
   );
 
