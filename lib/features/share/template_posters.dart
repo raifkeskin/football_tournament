@@ -1239,7 +1239,7 @@ class _TplPoster extends StatelessWidget {
   Widget build(BuildContext context) {
     if (t.styled) return _StyledPoster(t: t, kind: kind, d: d);
     final st = PosterOptions.of(context);
-    final size = st.format.size;
+    final size = _posterArea(context, st.format.size);
     final pal = _TplPalette.of(t, d.primary, d.secondary);
     // Sponsor bandı altta; alanlar kalan yüksekliğe yerleşir.
     final spH = d.sponsors.isEmpty

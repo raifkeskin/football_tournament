@@ -158,6 +158,10 @@ class _AppMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Alt Lig Masası bandı olan afişte imza tekrar edilmez.
+    if (context.dependOnInheritedWidgetOfExactType<_NoAppMark>() != null) {
+      return const SizedBox.shrink();
+    }
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [

@@ -1070,7 +1070,9 @@ class _AdminPosterBackgroundScreenState
         );
       case PosterCategory.playoff:
         final d = _sampleTemplateData(league, cat);
-        return d == null ? null : PlayoffClassicPoster(data: d);
+        return d == null
+            ? null
+            : PlayoffPosterFrame(child: PlayoffClassicPoster(data: d));
       case PosterCategory.lineup:
         final duo = sampleDuoLineup(
           leagueName: league?.name ?? '',
