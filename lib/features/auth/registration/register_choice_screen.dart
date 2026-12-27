@@ -72,11 +72,11 @@ class RegisterChoiceScreen extends StatelessWidget {
           _ChoiceCard(
             title: 'Turnuva Kurucu / Sorumlusu',
             text:
-                'Turnuvanı Lig Masası\'nda kurmak için talep oluştur; '
-                'seninle iletişime geçip kurulumu birlikte yapalım.',
+                'Turnuvaya eklendiğin numara, adın ve soyadınla sorumlu '
+                'hesabını oluştur.',
             icon: Icons.emoji_events_rounded,
             colors: const [Color(0xFFF59E0B), Color(0xFF9A5B06)],
-            // Turnuva sorumlusu turnuva talebi akışından gelir.
+            // Sorumlu Kaydı (talep açıksa ekranda talep düğmesi de var).
             onTap: () => TournamentRequestAccess.openForSignup(context),
           ),
         ],

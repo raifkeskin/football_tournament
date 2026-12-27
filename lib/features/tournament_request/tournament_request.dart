@@ -17,10 +17,10 @@ class TournamentRequestAccess {
     return !s.isLeagueOwner;
   }
 
-  /// Kayıt Ol'daki "Turnuva / Takım Sorumlusu" seçeneği: talep açıksa
-  /// talep formu, kapalıysa Sorumlu Kaydı (yalnız eklenmiş numara).
+  /// Kayıt Ol'daki "Turnuva / Takım Sorumlusu" seçeneği: her zaman Sorumlu
+  /// Kaydı (ad, soyad, telefon; yalnız eklenmiş numara). Talep açıksa aynı
+  /// ekranda "Turnuva Talebi Oluştur" düğmesi de görünür.
   static Future<void> openForSignup(BuildContext context) {
-    if (AppSettings.tournamentRequestsEnabled.value) return open(context);
     return Navigator.of(context).push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 'RegisterStaffScreen'),
