@@ -471,6 +471,19 @@ class AdminPanelWidget extends StatelessWidget {
                             'seçilir (admin ekleyebilir)',
                       ),
                       _SettingSwitch(
+                        setting: AppSettings.clipManualEditEnabled,
+                        save: AppSettings.setClipManualEditEnabled,
+                        title: 'Elle Kesit Düzeltme',
+                        onIcon: Icons.content_cut_rounded,
+                        offIcon: Icons.lock_clock_outlined,
+                        onText:
+                            'Açık · yetkililer gol ve önemli an kesitini '
+                            'kaydırabilir, başlangıç / bitiş yazabilir',
+                        offText:
+                            'Kapalı · kesit zamanını yalnız admin düzeltir; '
+                            'yetkili onaylar / reddeder',
+                      ),
+                      _SettingSwitch(
                         setting: AppSettings.basketballVisible,
                         save: AppSettings.setBasketballVisible,
                         title: 'Basketbol',

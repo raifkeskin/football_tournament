@@ -15,6 +15,8 @@ import '../services/match_highlight_service.dart';
 import '../utils/minute_label.dart';
 import 'key_moment_service.dart';
 import '../../../core/services/app_style.dart';
+import '../../../core/services/app_session.dart';
+import '../../../core/services/app_settings.dart';
 
 /// Türün rengi (sunucudaki '#RRGGBB'; yoksa sarı).
 Color keyMomentColor(String? hex) =>
@@ -664,6 +666,10 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
     final desc = TextEditingController(text: m.description ?? '');
     // Kesit kaydırma (not 44): 5 sn adımlar; başlangıç 0'ın altına inmez.
     var shift = 0;
+    // Elle kesit düzeltme: admin her zaman; diğerleri uygulama ayarı açıksa.
+    final canHandEdit =
+        AppSession.of(context).value.isAdmin ||
+        AppSettings.clipManualEditEnabled.value;
     // Dakika (ör. uygulamadaki saat geç başlatıldıysa tabeladaki dakikaya göre).
     var minute = m.minute ?? 1;
     final saved = await showModalBottomSheet<String>(
@@ -959,20 +965,22 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
                           ),
                         ),
                       ),
-                      IconButton(
-                        tooltip: '5 sn geri',
-                        onPressed: m.startSec + shift - 5 < 0
-                            ? null
-                            : () => set(() => shift -= 5),
-                        icon: const Icon(Icons.replay_5_rounded),
-                        color: Colors.white,
-                      ),
-                      IconButton(
-                        tooltip: '5 sn ileri',
-                        onPressed: () => set(() => shift += 5),
-                        icon: const Icon(Icons.forward_5_rounded),
-                        color: Colors.white,
-                      ),
+                      if (canHandEdit) ...[
+                        IconButton(
+                          tooltip: '5 sn geri',
+                          onPressed: m.startSec + shift - 5 < 0
+                              ? null
+                              : () => set(() => shift -= 5),
+                          icon: const Icon(Icons.replay_5_rounded),
+                          color: Colors.white,
+                        ),
+                        IconButton(
+                          tooltip: '5 sn ileri',
+                          onPressed: () => set(() => shift += 5),
+                          icon: const Icon(Icons.forward_5_rounded),
+                          color: Colors.white,
+                        ),
+                      ],
                       IconButton(
                         tooltip: 'YouTube\'da önizle',
                         onPressed: () => openYoutubeClip(
