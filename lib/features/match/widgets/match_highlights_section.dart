@@ -23,6 +23,7 @@ import '../services/match_highlight_service.dart';
 import 'stream_moment_picker.dart';
 import '../utils/season_match_settings.dart';
 import '../../../core/services/app_session.dart';
+import '../../../core/services/app_settings.dart';
 import '../../../core/utils/realtime_signal.dart';
 import '../../../core/utils/resilient_stream.dart';
 
@@ -1598,6 +1599,11 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
   /// Yayın kaydı silindi: düzenleme kapalı, yalnız yayından kaldırma.
   bool get _locked => _job?.sourceGone ?? false;
 
+  /// Elle kesit düzeltme: admin her zaman; diğerleri ayar açıksa.
+  bool get _canHandEdit =>
+      AppSession.of(context).value.isAdmin ||
+      AppSettings.clipManualEditEnabled.value;
+
   Widget _statusCard(bool running) {
     final job = _job;
     String text;
@@ -1741,9 +1747,7 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           minimumSize: const Size(0, 64),
           side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
-          shape: RoundedRectangleBorder(
-            borderRadius: AppStyle.r(14),
-          ),
+          shape: RoundedRectangleBorder(borderRadius: AppStyle.r(14)),
           visualDensity: VisualDensity.compact,
         ),
         child: Column(
@@ -1965,8 +1969,7 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
           // Atan eksikse onay beklenir (bantta takım adı yazmasın); onaylı
           // kesitte video hazırlanıyor / yeniden hazırlanıyor bilgisi.
           if (goalClipStateLabel(h, scorerKnown: _scorers[h.id] != null)
-              case final st?
-              when !h.isPending || _scorers[h.id] == null)
+              case final st? when !h.isPending || _scorers[h.id] == null)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Row(
@@ -2034,8 +2037,8 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
               ),
             ],
           ),
-          if (!_locked) const SizedBox(height: 8),
-          if (!_locked)
+          if (!_locked && _canHandEdit) const SizedBox(height: 8),
+          if (!_locked && _canHandEdit)
             Wrap(
               spacing: 6,
               runSpacing: 6,
@@ -2438,9 +2441,7 @@ class _AnalyzeDialogState extends State<_AnalyzeDialog> {
                 style: FilledButton.styleFrom(
                   backgroundColor: kAdminAccent,
                   foregroundColor: kAdminOnAccent,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: AppStyle.r(12),
-                  ),
+                  shape: RoundedRectangleBorder(borderRadius: AppStyle.r(12)),
                 ),
                 child: const Text(
                   'ANALİZİ BAŞLAT',
