@@ -144,10 +144,21 @@ async function buildPack(matchId: string, kind: "pre" | "post") {
   const names = new Map<string, string>((teams ?? []).map((t: any) => [t.id, t.name]));
 
   const isFin = (x: any) => x.status === "finished" && x.home_score != null && x.away_score != null;
-  const before = all.filter((x) => isFin(x) && x.id !== m.id && x.week < m.week);
+  // Kronolojik sıra: ertelenmiş maç haftasından sonra oynanınca puan durumu,
+  // seri ve gol sayıları maçın OYNANDIĞI ana göre hesaplanır (hafta numarasına
+  // göre değil). Tarihi olmayan maçta hafta sırasına düşülür.
+  const playedBefore = (x: any) =>
+    x.match_date && m.match_date ? when(x) < when(m) : (x.week ?? 0) < (m.week ?? 0);
+  const before = all.filter((x) => isFin(x) && x.id !== m.id && playedBefore(x));
   const upto = kind === "post"
-    ? all.filter((x) => isFin(x) && x.week <= m.week)
+    ? all.filter((x) => isFin(x) && (x.id === m.id || playedBefore(x)))
     : before;
+  const dayNo = (d: any) => (d ? Math.floor(Date.parse(String(d).slice(0, 10)) / 86400000) : NaN);
+  const weekMates = all.filter((x) => x.id !== m.id && x.week === m.week && x.match_date);
+  const lateDays = weekMates.length && m.match_date
+    ? Math.min(...weekMates.map((x) => dayNo(m.match_date) - dayNo(x.match_date)))
+    : 0;
+  const makeUp = lateDays >= 4;
 
   // Olaylar
   const finIds = all.filter(isFin).map((x) => x.id);
@@ -165,22 +176,22 @@ async function buildPack(matchId: string, kind: "pre" | "post") {
     for (const p of ps ?? []) pname.set(p.id, `${p.name ?? ""} ${p.surname ?? ""}`.trim());
   }
   const goalsOf = (e: any) => e.event_type === "goal";
-  const matchWeek = new Map(all.map((x) => [x.id, x.week]));
+  const beforeIds = new Set(before.map((x) => x.id));
+  const uptoIds = new Set([...beforeIds, m.id]);
 
-  function tally(maxWeekIncl: number, field: "player_id" | "assist_player_id", excludeMatch?: string) {
+  function tally(ids: Set<string>, field: "player_id" | "assist_player_id") {
     const c = new Map<string, number>();
     for (const e of events) {
       if (!goalsOf(e) || (field === "player_id" && e.is_own_goal)) continue;
       const pid = e[field];
-      if (!pid || e.match_id === excludeMatch) continue;
-      if ((matchWeek.get(e.match_id) ?? 99) > maxWeekIncl) continue;
+      if (!pid || !ids.has(e.match_id)) continue;
       c.set(pid, (c.get(pid) ?? 0) + 1);
     }
     return c;
   }
-  const goalsBefore = tally(m.week - 1, "player_id");
-  const goalsAfter = tally(m.week, "player_id");
-  const assistsAfter = tally(m.week, "assist_player_id");
+  const goalsBefore = tally(beforeIds, "player_id");
+  const goalsAfter = tally(uptoIds, "player_id");
+  const assistsAfter = tally(uptoIds, "assist_player_id");
   const topScorers = (c: Map<string, number>) =>
     [...c.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id, n]) => ({ oyuncu: pname.get(id) ?? "", gol: n }));
 
@@ -202,6 +213,12 @@ async function buildPack(matchId: string, kind: "pre" | "post") {
       // yalnız skor yazımı içindir (skor: ilk takım - ikinci takım).
       takimlar: [hn, an],
       devre_suresi_dk: dur,
+      ...(makeUp
+        ? {
+          ertelenmis_mac: `Bu maç ${m.week}. haftanın ertelenmiş maçıdır; haftanın diğer maçlarından ${lateDays} gün sonra oynandı. ` +
+            "Puan durumu, seri ve gol sayıları maçın oynandığı güne göredir; haftanın diğer sonuçlarıyla aynı gün oynanmış gibi yazma.",
+        }
+        : {}),
     },
     takim_1: {
       ad: hn, puan_durumu_maci_oncesi: rowText(tableBefore.find((r) => r.id === hId)),
@@ -309,15 +326,23 @@ async function buildPack(matchId: string, kind: "pre" | "post") {
   pack.takim_2.puan_durumu_maci_sonrasi = rowText(tableAfter.find((r) => r.id === aId));
   pack.puan_durumu_ilk3_maci_sonrasi = tableAfter.slice(0, 3).map((r) => ({ sira: r.sira, takim: r.n, puan: r.p, oynanan: r.o }));
   pack.gol_krallari_maci_sonrasi = topScorers(goalsAfter);
-  pack.haftanin_diger_sonuclari = all
-    .filter((x) => isFin(x) && x.week === m.week && x.id !== m.id)
-    .map((x) => `${names.get(x.home_team_id)} ${x.home_score}-${x.away_score} ${names.get(x.away_team_id)}`);
+  const resText = (x: any) => `${names.get(x.home_team_id)} ${x.home_score}-${x.away_score} ${names.get(x.away_team_id)}`;
+  if (makeUp) {
+    // Ertelenmiş maç: haftanın eski sonuçları değil, aynı günlerde oynanan maçlar.
+    pack.ayni_gunlerde_oynanan_diger_maclar = all
+      .filter((x) => isFin(x) && x.id !== m.id && x.match_date && Math.abs(dayNo(x.match_date) - dayNo(m.match_date)) <= 1)
+      .map(resText);
+  } else {
+    pack.haftanin_diger_sonuclari = all
+      .filter((x) => isFin(x) && x.week === m.week && x.id !== m.id)
+      .map(resText);
+  }
 
   // Sonraki maçlar
   const todayStr = new Date().toISOString().slice(0, 10);
   const next = (tid: string) => {
     const x = all
-      .filter((y) => !isFin(y) && y.id !== m.id && y.week > m.week && (y.home_team_id === tid || y.away_team_id === tid) && y.match_date && y.match_date >= todayStr)
+      .filter((y) => !isFin(y) && y.id !== m.id && (y.match_date && m.match_date ? when(y) > when(m) : y.week > m.week) && (y.home_team_id === tid || y.away_team_id === tid) && y.match_date && y.match_date >= todayStr)
       .sort((a, b) => when(a).localeCompare(when(b)))[0];
     if (!x) return null;
     const opp = x.home_team_id === tid ? x.away_team_id : x.home_team_id;
