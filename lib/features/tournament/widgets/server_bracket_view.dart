@@ -226,7 +226,7 @@ class ServerBracketViewState extends State<ServerBracketView> {
   static const double titleH = 18;
   static const double rowLineH = 24;
   static const double footH = 16;
-  static const double boxH = titleH + rowLineH * 2 + footH + 6;
+  static const double boxH = titleH + rowLineH * 2 + footH + 10;
   static const double rowH = boxH + 14;
   static const double headH = 34;
 
