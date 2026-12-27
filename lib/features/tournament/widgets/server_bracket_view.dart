@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -562,17 +561,15 @@ class ServerBracketViewState extends State<ServerBracketView> {
     final out = s['out'] == true;
     final lost = s['win'] == false || out;
     final tag = (s['tag'] ?? '').toString();
-    // Çekilen / elenen taraf: soluk ve bulanık.
+    // Çekilen / elenen taraf: soluk ve gri (bulanık değil).
     Widget faded(Widget w) => !out
         ? w
         : Opacity(
-            opacity: 0.45,
-            child: ImageFiltered(
-              imageFilter: ui.ImageFilter.blur(sigmaX: 1.2, sigmaY: 1.2),
-              child: ColorFiltered(
-                colorFilter: const ColorFilter.matrix(_kGrey),
-                child: w,
-              ),
+            // Okunur kalır; yalnız soluk ve gri + "Çekildi" etiketi.
+            opacity: 0.6,
+            child: ColorFiltered(
+              colorFilter: const ColorFilter.matrix(_kGrey),
+              child: w,
             ),
           );
     final score = s['score'];
