@@ -145,7 +145,9 @@ class PosterTemplate {
     // sürümleri `layouts_v2`'deki 4 türü okur): eski sürümler okumaz, görmez.
     // Çapraz / Hap ailelerinin eksik türleri `layouts_v4`'te (APK 465 ve
     // öncesi bu görünümleri bilmez, okumaz).
+    // Play-Off afişi (`playoff`) `layouts_v5`'te: önceki sürümler okumaz.
     final raw =
+        spec['layouts_v5'] ??
         spec['layouts_v4'] ??
         spec['layouts_v3'] ??
         spec['layouts_v2'] ??

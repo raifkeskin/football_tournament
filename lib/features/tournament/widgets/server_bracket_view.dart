@@ -105,6 +105,9 @@ class ServerBracketViewState extends State<ServerBracketView> {
   static final Map<String, Map<String, dynamic>> _memory = {};
 
   Map<String, dynamic>? _view;
+
+  /// Çizilen görünüm (afiş için); yüklenmediyse null.
+  Map<String, dynamic>? get view => _view;
   String? _error;
   String _sig = '';
   Timer? _debounce;

@@ -19,6 +19,7 @@ import '../../team/utils/standings.dart';
 import '../models/league_format.dart';
 import '../widgets/playoff_admin.dart';
 import '../widgets/server_bracket_view.dart';
+import '../../share/playoff_poster_share.dart';
 import '../../../core/utils/string_utils.dart';
 
 import 'package:football_tournament/core/utils/db_error_text.dart';
@@ -298,9 +299,7 @@ class _PlayoffViewState extends State<PlayoffView> {
         .firstOrNull;
     final errors = widget.format.errorsOf(cupIndex, rows.length);
 
-    final children = <Widget>[
-      if (_chipCount(cups) > 1) _cupChips(cups),
-    ];
+    final children = <Widget>[if (_chipCount(cups) > 1) _cupChips(cups)];
     if (errors.isNotEmpty && bracket == null) {
       children.add(_note('Kupa ayarı bu grupla uyuşmuyor: ${errors.first}'));
     } else if (bracket == null &&
@@ -548,6 +547,27 @@ class _PlayoffViewState extends State<PlayoffView> {
       children: [
         if (_chipCount(cups) > 1) _cupChips(cups),
         if (admin != null) admin.toolbar(sel),
+        // Play-Off afişi (kupa başına): afiş paylaşabilenlere.
+        if (sel != null &&
+            !sel.isDraft &&
+            AppSession.of(context).value.canSharePosters(widget.leagueId))
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: () {
+                final v = key?.currentState?.view;
+                if (v == null) return;
+                sharePlayoffPoster(
+                  context,
+                  leagueId: widget.leagueId,
+                  seasonId: widget.seasonId,
+                  view: v,
+                );
+              },
+              icon: const Icon(Icons.image_outlined, size: 18),
+              label: const Text('Afiş'),
+            ),
+          ),
         if (sel == null && admin == null)
           _note('Bu sezonda Play-Off ağacı yok.'),
         if (sel != null)

@@ -17,7 +17,8 @@ enum PosterCategory {
   playerSeason('player_season', 'Bireysel Sezon'),
   suspended('suspended', 'Cezalılar'),
   poll('poll', 'Anket'),
-  weekAwards('week_awards', 'Haftanın Enleri');
+  weekAwards('week_awards', 'Haftanın Enleri'),
+  playoff('playoff', 'Play-Off');
 
   const PosterCategory(this.key, this.label);
 
@@ -41,6 +42,7 @@ enum PosterCategory {
     poll => 'poll',
     // Kodla çizilir (her ailenin kendi tasarımı); şablon yok.
     weekAwards => null,
+    playoff => 'playoff',
   };
 }
 
@@ -102,6 +104,7 @@ enum PosterFamily {
         PosterCategory.suspended => const ['photo', 'plain'],
         PosterCategory.poll => const ['winner', 'podium', 'table'],
         PosterCategory.weekAwards => const ['classic'],
+        PosterCategory.playoff => const ['classic'],
       },
       pill => switch (c) {
         PosterCategory.fixture ||

@@ -18,6 +18,7 @@ class PosterTieSide {
     this.out = false,
     this.win = false,
     this.tag = '',
+    this.score = '',
   });
 
   /// Takım adı; boşsa [hint] yazılır ("Yıldız / Aras galibi").
@@ -34,6 +35,9 @@ class PosterTieSide {
 
   /// Sağdaki küçük etiket ("ÇEKİLDİ").
   final String tag;
+
+  /// Skor ("2", rövanşta toplam; penaltıda "1 (4)").
+  final String score;
 
   bool get known => name.trim().isNotEmpty;
 }
@@ -368,6 +372,15 @@ class _PosterBracketView extends StatelessWidget {
             ),
           ),
         ),
+        if (s.score.isNotEmpty)
+          Padding(
+            padding: EdgeInsets.only(left: 4 * u),
+            child: Text(
+              s.score,
+              textScaler: TextScaler.noScaling,
+              style: skin.name(h * 0.36, s.win ? skin.accent : skin.ink),
+            ),
+          ),
         if (s.tag.isNotEmpty && !narrow)
           Container(
             margin: EdgeInsets.only(left: 4 * u),
@@ -420,7 +433,9 @@ class _PosterBracketView extends StatelessWidget {
             Padding(
               padding: EdgeInsets.only(top: logo * 0.32),
               child: Text(
-                'VS',
+                t.home.score.isNotEmpty && t.away.score.isNotEmpty
+                    ? '${t.home.score} – ${t.away.score}'
+                    : 'VS',
                 textScaler: TextScaler.noScaling,
                 style: skin.head(44 * u, skin.accent),
               ),
@@ -574,4 +589,85 @@ class PlayoffClassicPoster extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Sunucu güdümlü ağaç görünümünden (playoff_view) afiş ağacı.
+PosterBracket posterBracketFromView(Map<String, dynamic> v) {
+  List<Map<String, dynamic>> list(Object? x) => [
+    if (x is List)
+      for (final e in x)
+        if (e is Map) Map<String, dynamic>.from(e),
+  ];
+  double dbl(Object? x) =>
+      x is num ? x.toDouble() : double.tryParse('${x ?? ''}') ?? 0;
+  final nodes =
+      [
+        for (final n in list(v['nodes']))
+          if (n['type'] == 'tie' && n['third'] != true) n,
+      ]..sort((a, b) {
+        final c = dbl(a['x']).compareTo(dbl(b['x']));
+        return c != 0 ? c : dbl(a['y']).compareTo(dbl(b['y']));
+      });
+  final index = {
+    for (var i = 0; i < nodes.length; i++) nodes[i]['id'].toString(): i,
+  };
+  final from = <String, List<int>>{};
+  for (final e in list(v['edges'])) {
+    final i = index[e['from']?.toString()];
+    if (i != null) (from[e['to']?.toString() ?? ''] ??= []).add(i);
+  }
+  PosterTieSide side(Map<String, dynamic> s) {
+    final score = s['score'];
+    final pens = s['pens'];
+    return PosterTieSide(
+      name: (s['short'] ?? s['name'] ?? '').toString(),
+      logo: (s['logo'] ?? '').toString(),
+      hint: (s['hint'] ?? '').toString(),
+      out: s['out'] == true,
+      win: s['win'] == true,
+      tag: (s['tag'] ?? '').toString().trUpper,
+      score: score == null ? '' : (pens == null ? '$score' : '$score ($pens)'),
+    );
+  }
+
+  var waiting = false;
+  final ties = <PosterTie>[];
+  for (final n in nodes) {
+    final sides = list(n['sides']);
+    final foot = (n['foot'] ?? '').toString();
+    final walk = foot == 'Hükmen' || foot.startsWith('Rakipsiz');
+    if (foot == 'Tarih bekleniyor') waiting = true;
+    ties.add(
+      PosterTie(
+        col: dbl(n['x']).round(),
+        y: dbl(n['y']),
+        home: sides.isNotEmpty ? side(sides[0]) : const PosterTieSide(),
+        away: sides.length > 1 ? side(sides[1]) : const PosterTieSide(),
+        foot: walk ? 'TUR ATLADI' : foot.trUpper,
+        footOk: walk || n['done'] == true,
+        from: from[n['id']?.toString()] ?? const [],
+      ),
+    );
+  }
+  // 3.lük maçı finalin altında tek satır.
+  var third = '';
+  for (final n in list(v['nodes'])) {
+    if (n['third'] != true) continue;
+    final s = list(n['sides']);
+    String nm(int i) => i < s.length
+        ? shortTeamName((s[i]['name'] ?? '').toString()).trUpper
+        : '';
+    third = nm(0).isNotEmpty && nm(1).isNotEmpty
+        ? '3.LÜK MAÇI · ${nm(0)} – ${nm(1)}'
+        : '3.LÜK MAÇI · YARI FİNAL MAĞLUPLARI';
+  }
+  return PosterBracket(
+    cupName: (v['name'] ?? '').toString(),
+    columns: [
+      for (final c in list(v['columns'])) (c['title'] ?? '').toString().trUpper,
+    ],
+    ties: ties,
+    third: third,
+    note: waiting ? 'MAÇ TARİHLERİ BELLİ OLUNCA DUYURULACAK' : '',
+  );
 }
