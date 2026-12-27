@@ -10,6 +10,7 @@ import '../../../core/services/app_style.dart';
 import '../../../core/services/data_versions.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/style_kit.dart';
+import '../../../core/utils/team_name.dart';
 import '../../../core/widgets/team_crest.dart';
 import '../../match/models/match.dart';
 import '../../match/screens/match_details_screen.dart';
@@ -39,6 +40,33 @@ class PlayoffBracketRef {
     groupId: m['group_id']?.toString(),
     version: (m['version'] as num?)?.toInt() ?? 0,
   );
+}
+
+/// Ağaçta / ana sayfada takım adı: kısa ad, yoksa "Master(lar)" atılmış ad.
+String playoffSideName(Map<String, dynamic> s) {
+  final short = (s['short'] ?? '').toString().trim();
+  return short.isNotEmpty ? short : shortTeamName((s['name'] ?? '').toString());
+}
+
+/// Bekleyen tarafın adayları: kaynak eşleşmenin bilinen takımları
+/// ("Yıldız / Aras galibi" → Yıldız ve Aras armaları).
+List<Map<String, dynamic>> playoffSideCandidates(
+  Map<String, dynamic> view,
+  String nodeId,
+  int side,
+) {
+  final key = side == 0 ? 'h' : 'a';
+  for (final e in (view['edges'] as List? ?? const [])) {
+    if (e is! Map || e['to'] != nodeId || e['side'] != key) continue;
+    for (final n in (view['nodes'] as List? ?? const [])) {
+      if (n is! Map || n['id'] != e['from']) continue;
+      return [
+        for (final x in (n['sides'] as List? ?? const []))
+          if (x is Map && x['name'] != null) Map<String, dynamic>.from(x),
+      ];
+    }
+  }
+  return const [];
 }
 
 const playoffBracketColumns =
@@ -499,7 +527,8 @@ class ServerBracketViewState extends State<ServerBracketView> {
                 ],
               ),
             ),
-          for (final s in sides.take(2)) _side(s),
+          for (final (i, s) in sides.take(2).indexed)
+            _side(s, playoffSideCandidates(v, n['id'].toString(), i)),
           SizedBox(
             height: footH,
             child: Text(
@@ -526,8 +555,8 @@ class ServerBracketViewState extends State<ServerBracketView> {
     );
   }
 
-  Widget _side(Map<String, dynamic> s) {
-    final name = (s['short'] ?? s['name'])?.toString();
+  Widget _side(Map<String, dynamic> s, List<Map<String, dynamic>> from) {
+    final name = s['name'] == null ? null : playoffSideName(s);
     final hint = s['hint']?.toString();
     final win = s['win'] == true;
     final out = s['out'] == true;
@@ -566,6 +595,26 @@ class ServerBracketViewState extends State<ServerBracketView> {
               ),
             ),
             const SizedBox(width: 6),
+          ] else if (from.isNotEmpty) ...[
+            // Bekleyen taraf: adayların armaları üst üste.
+            SizedBox(
+              width: 16.0 + 9 * (from.length - 1),
+              height: 16,
+              child: Stack(
+                children: [
+                  for (final (i, c) in from.indexed)
+                    Positioned(
+                      left: 9.0 * i,
+                      child: TeamCrest(
+                        name: playoffSideName(c),
+                        logoUrl: (c['logo'] ?? '').toString(),
+                        size: 16,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 6),
           ],
           Expanded(
             child: faded(
@@ -574,11 +623,17 @@ class ServerBracketViewState extends State<ServerBracketView> {
                   children: [
                     TextSpan(
                       text: name ?? hint ?? '',
-                      style: name == null
+                      style: name == null && from.isEmpty
                           ? const TextStyle(
                               color: _muted,
                               fontStyle: FontStyle.italic,
                               fontSize: 11.5,
+                            )
+                          : name == null
+                          ? TextStyle(
+                              color: Colors.white.withValues(alpha: 0.75),
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
                             )
                           : TextStyle(
                               color: color,
@@ -588,11 +643,6 @@ class ServerBracketViewState extends State<ServerBracketView> {
                                   : FontWeight.w600,
                             ),
                     ),
-                    if (name != null && s['sub'] != null)
-                      TextSpan(
-                        text: '  ${s['sub']}',
-                        style: const TextStyle(color: _muted, fontSize: 9.5),
-                      ),
                   ],
                 ),
                 maxLines: 1,
