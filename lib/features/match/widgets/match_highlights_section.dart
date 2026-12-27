@@ -444,7 +444,12 @@ class _MatchHighlightsStripState extends State<MatchHighlightsStrip> {
         canRun &&
         aiClips &&
         widget.hasStream &&
-        widget.match.status == MatchStatus.finished;
+        (widget.match.status == MatchStatus.finished ||
+            // Canlı maçta bulunan gol videosu da buradan onaylanır
+            // (2026-12-27).
+            (pending > 0 &&
+                (widget.match.status == MatchStatus.live ||
+                    widget.match.status == MatchStatus.halftime)));
     final preparing = _autoStatus != null && approved.isEmpty;
     if (approved.isEmpty &&
         !showReview &&
