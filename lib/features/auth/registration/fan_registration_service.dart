@@ -9,12 +9,14 @@ class FanRegistrationService {
 
   static SupabaseClient get _client => Supabase.instance.client;
 
+  /// [staff]: Sorumlu Kaydı — yalnız admin'in eklediği numara.
   static Future<String> sendCode({
     required String phone,
     required String fullName,
+    bool staff = false,
   }) async {
     final result = await _client.rpc(
-      'fan_register_otp_send',
+      staff ? 'staff_register_otp_send' : 'fan_register_otp_send',
       params: {'p_phone': phone, 'p_name': fullName},
     );
     return (result ?? '').toString();
@@ -60,7 +62,23 @@ class FanRegistrationService {
     required String lastName,
     required bool termsAccepted,
     String? playerAnswer,
+    bool staff = false,
   }) async {
+    if (staff) {
+      final r = await _client.rpc(
+        'register_staff',
+        params: {
+          'p_phone': phone,
+          'p_code': code,
+          'p_password': password,
+          'p_first': firstName,
+          'p_last': lastName,
+          'p_terms_version': termsVersion,
+          'p_terms_accepted': termsAccepted,
+        },
+      );
+      return (r ?? '').toString();
+    }
     final result = await _client.rpc(
       'register_fan',
       params: {
@@ -83,6 +101,9 @@ class FanRegistrationService {
   static String message(String result) => switch (result) {
     'disabled' => 'Taraftar kaydı şu an kapalı. Lütfen daha sonra deneyin.',
     'invalid_phone' => 'Geçerli bir cep telefonu numarası girin.',
+    'not_invited' =>
+      'Bu numara bir turnuvaya sorumlu olarak eklenmemiş. Turnuva '
+          'yöneticinizle iletişime geçin.',
     'invalid_name' => 'Adınızı ve soyadınızı kontrol edin.',
     'terms_required' => 'Üyelik sözleşmesini kabul etmeniz gerekiyor.',
     'has_account' =>

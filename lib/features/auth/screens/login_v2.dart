@@ -496,23 +496,20 @@ class RegisterRoleScreen extends StatelessWidget {
                     const RegisterPlayerScreen(),
                   ),
                 ),
-                // Turnuva talebi kapalıyken Kulübe seçeneği görünmez.
-                if (AppSettings.tournamentRequestsEnabled.value) ...[
-                  const SizedBox(height: 12),
-                  role(
-                    colors: const [Color(0xFFF59E0B), Color(0xFF9A5B06)],
-                    icon: const Icon(
-                      Icons.assignment_ind_rounded,
-                      color: Colors.white,
-                      size: 28,
-                    ),
-                    title: 'Kulübe',
-                    subtitle: 'Turnuva / Takım Sorumlusuyum',
-                    detail: 'Takım ya da turnuva yönetiyorum',
-                    // Turnuva sorumlusu turnuva talebi akışından gelir.
-                    onTap: () => TournamentRequestAccess.open(context),
+                const SizedBox(height: 12),
+                role(
+                  colors: const [Color(0xFFF59E0B), Color(0xFF9A5B06)],
+                  icon: const Icon(
+                    Icons.assignment_ind_rounded,
+                    color: Colors.white,
+                    size: 28,
                   ),
-                ],
+                  title: 'Kulübe',
+                  subtitle: 'Turnuva / Takım Sorumlusuyum',
+                  detail: 'Takım ya da turnuva yönetiyorum',
+                  // Turnuva sorumlusu turnuva talebi akışından gelir.
+                  onTap: () => TournamentRequestAccess.openForSignup(context),
+                ),
                 const SizedBox(height: 12),
                 role(
                   colors: const [Color(0xFF2563EB), Color(0xFF172554)],
