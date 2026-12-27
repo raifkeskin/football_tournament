@@ -2595,20 +2595,28 @@ class _HomeDashboardState extends State<HomeDashboard> {
                   ],
                 ],
               ),
+            // Play-off: her kupa ayrı kartta. Kupada tek tur varsa başlık
+            // "ŞAMPİYONLUK KUPASI · 1. TUR"; birden fazla turda başlık kupa
+            // adı, turlar kart içinde ara başlık.
             if (poMode)
-              _section(
-                'PLAY-OFF',
-                'Ağaç',
-                () => openHub(TournamentHubTab.playoff),
-                [
-                  for (var i = 0; i < poMatches.length; i++) ...[
-                    if (i == 0 ||
-                        poMatches[i].cupLabel != poMatches[i - 1].cupLabel)
-                      _poGroupHead(poMatches[i].cupLabel ?? ''),
-                    _matchRow(d, poMatches[i], focusTeams),
+              for (final cup in _poByCup(poMatches))
+                _section(
+                  cup.rounds.length == 1
+                      ? '${cup.name} · ${cup.rounds.first}'.trUpper
+                      : cup.name.trUpper,
+                  'Ağaç',
+                  () => openHub(TournamentHubTab.playoff),
+                  [
+                    for (var i = 0; i < cup.matches.length; i++) ...[
+                      if (cup.rounds.length > 1 &&
+                          (i == 0 ||
+                              cup.matches[i].cupRound !=
+                                  cup.matches[i - 1].cupRound))
+                        _poGroupHead((cup.matches[i].cupRound ?? '').trim()),
+                      _matchRow(d, cup.matches[i], focusTeams),
+                    ],
                   ],
-                ],
-              )
+                )
             else if (thisWeekMatches.isNotEmpty)
               _section(
                 'BU HAFTA · $thisWeek. HAFTA',
@@ -2824,6 +2832,28 @@ class _HomeDashboardState extends State<HomeDashboard> {
   }
 
   /// Play-Off kartında kupa · tur başlığı ("ŞAMPİYONLUK KUPASI · 1. TUR").
+  /// Play-off maçlarını kupaya böler (sıra korunur: önce oynanacak tur).
+  List<({String name, List<String> rounds, List<MatchModel> matches})> _poByCup(
+    List<MatchModel> ms,
+  ) {
+    final byCup = <String, List<MatchModel>>{};
+    for (final m in ms) {
+      (byCup[(m.cupName ?? '').trim()] ??= []).add(m);
+    }
+    return [
+      for (final e in byCup.entries)
+        (
+          name: e.key.isEmpty ? 'Play-Off' : e.key,
+          rounds: [
+            for (final r
+                in e.value.map((m) => (m.cupRound ?? '').trim()).toSet())
+              r,
+          ],
+          matches: e.value,
+        ),
+    ];
+  }
+
   Widget _poGroupHead(String label) => Padding(
     padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
     child: Text(
