@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/utils/friendly_error.dart';
+
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -544,177 +546,12 @@ class _AttendanceHomeCardState extends State<AttendanceHomeCard> {
   }
 
   /// Gelen / gelemeyen / cevapsız listesi (kadrodaki herkes görebilir).
-  Future<void> _showList(Map<String, dynamic> p) async {
-    final future = Supabase.instance.client.rpc(
-      'attendance_summary',
-      params: {'p_match_id': p['match_id'], 'p_team_id': p['team_id']},
-    );
-    var tab = 'yes';
-    await showAdminPopup<void>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setPopup) => Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
-          child: FutureBuilder(
-            future: future,
-            builder: (ctx, snap) {
-              if (snap.connectionState != ConnectionState.done) {
-                return SizedBox(
-                  height: 160,
-                  child: Center(
-                    child: CircularProgressIndicator(color: kAdminAccent),
-                  ),
-                );
-              }
-              final data = snap.data is Map ? snap.data as Map : const {};
-              final players = [
-                for (final r in (data['players'] as List? ?? const []))
-                  Map<String, dynamic>.from(r as Map),
-              ];
-              final groups = {
-                'yes': players.where((x) => x['status'] == 'yes').toList(),
-                'no': players.where((x) => x['status'] == 'no').toList(),
-                'none': players.where((x) => x['status'] == null).toList(),
-              };
-              const labels = {
-                'yes': 'Geliyor',
-                'no': 'Gelemiyor',
-                'none': 'Cevapsız',
-              };
-              final colors = {
-                'yes': kAdminAccent,
-                'no': kAdminDanger,
-                'none': Colors.white70,
-              };
-              final list = groups[tab]!;
-              return Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const AdminDialogHeader(
-                    icon: Icons.how_to_reg_rounded,
-                    title: 'Katılım Listesi',
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      for (final k in ['yes', 'no', 'none']) ...[
-                        if (k != 'yes') const SizedBox(width: 6),
-                        Expanded(
-                          child: InkWell(
-                            borderRadius: AppStyle.r(10),
-                            onTap: () => setPopup(() => tab = k),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(vertical: 7),
-                              decoration: BoxDecoration(
-                                borderRadius: AppStyle.r(10),
-                                border: Border.all(
-                                  color: tab == k ? colors[k]! : Colors.white24,
-                                ),
-                              ),
-                              child: Column(
-                                children: [
-                                  Text(
-                                    '${groups[k]!.length}',
-                                    style: TextStyle(
-                                      color: tab == k
-                                          ? colors[k]
-                                          : Colors.white70,
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                  Text(
-                                    labels[k]!,
-                                    style: TextStyle(
-                                      color: tab == k ? colors[k] : kAdminMuted,
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxHeight: MediaQuery.sizeOf(ctx).height * 0.45,
-                    ),
-                    child: list.isEmpty
-                        ? const Padding(
-                            padding: EdgeInsets.all(18),
-                            child: Text(
-                              'Kimse yok.',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(color: kAdminMuted),
-                            ),
-                          )
-                        : ListView(
-                            shrinkWrap: true,
-                            children: [
-                              // İki sütun: kalabalık listede aşağı uzamasın.
-                              for (var i = 0; i < list.length; i += 2)
-                                Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 6,
-                                    horizontal: 4,
-                                  ),
-                                  child: Row(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Expanded(
-                                        child: _listName(
-                                          list[i],
-                                          p,
-                                          colors[tab]!,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 10),
-                                      Expanded(
-                                        child: i + 1 < list.length
-                                            ? _listName(
-                                                list[i + 1],
-                                                p,
-                                                colors[tab]!,
-                                              )
-                                            : const SizedBox.shrink(),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                            ],
-                          ),
-                  ),
-                ],
-              );
-            },
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Listedeki ad; kişinin kendisi renkli ve kalın.
-  Widget _listName(Map<String, dynamic> x, Map<String, dynamic> p, Color c) {
-    final me = '${x['id']}' == '${p['player_id']}';
-    return Text(
-      '${x['name'] ?? ''}',
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        color: me ? (c == Colors.white70 ? kAdminAmber : c) : Colors.white,
-        fontWeight: me ? FontWeight.w800 : FontWeight.w600,
-        fontSize: 13.5,
-        height: 1.25,
-      ),
-    );
-  }
+  Future<void> _showList(Map<String, dynamic> p) => showAttendanceList(
+    context,
+    matchId: '${p['match_id']}',
+    teamId: '${p['team_id']}',
+    playerId: '${p['player_id']}',
+  );
 
   Widget _choice(String label, Color color, bool on, VoidCallback? onTap) {
     return Material(
@@ -742,4 +579,182 @@ class _AttendanceHomeCardState extends State<AttendanceHomeCard> {
       ),
     );
   }
+}
+
+/// Gelen / gelemeyen / cevapsız listesi; yalnız görüntüleme (kadrodaki
+/// herkes görebilir, kimse burada işaretlenmez).
+Future<void> showAttendanceList(
+  BuildContext context, {
+  required String matchId,
+  required String teamId,
+  String? playerId,
+}) async {
+  final future = Supabase.instance.client.rpc(
+    'attendance_summary',
+    params: {'p_match_id': matchId, 'p_team_id': teamId},
+  );
+  var tab = 'yes';
+  await showAdminPopup<void>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setPopup) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
+        child: FutureBuilder(
+          future: future,
+          builder: (ctx, snap) {
+            if (snap.connectionState != ConnectionState.done) {
+              return SizedBox(
+                height: 160,
+                child: Center(
+                  child: CircularProgressIndicator(color: kAdminAccent),
+                ),
+              );
+            }
+            final data = snap.data is Map ? snap.data as Map : const {};
+            final players = [
+              for (final r in (data['players'] as List? ?? const []))
+                Map<String, dynamic>.from(r as Map),
+            ];
+            final groups = {
+              'yes': players.where((x) => x['status'] == 'yes').toList(),
+              'no': players.where((x) => x['status'] == 'no').toList(),
+              'none': players.where((x) => x['status'] == null).toList(),
+            };
+            const labels = {
+              'yes': 'Geliyor',
+              'no': 'Gelemiyor',
+              'none': 'Cevapsız',
+            };
+            final colors = {
+              'yes': kAdminAccent,
+              'no': kAdminDanger,
+              'none': Colors.white70,
+            };
+            final list = groups[tab]!;
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const AdminDialogHeader(
+                  icon: Icons.how_to_reg_rounded,
+                  title: 'Katılım Listesi',
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    for (final k in ['yes', 'no', 'none']) ...[
+                      if (k != 'yes') const SizedBox(width: 6),
+                      Expanded(
+                        child: InkWell(
+                          borderRadius: AppStyle.r(10),
+                          onTap: () => setPopup(() => tab = k),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 7),
+                            decoration: BoxDecoration(
+                              borderRadius: AppStyle.r(10),
+                              border: Border.all(
+                                color: tab == k ? colors[k]! : Colors.white24,
+                              ),
+                            ),
+                            child: Column(
+                              children: [
+                                Text(
+                                  '${groups[k]!.length}',
+                                  style: TextStyle(
+                                    color: tab == k
+                                        ? colors[k]
+                                        : Colors.white70,
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                                Text(
+                                  labels[k]!,
+                                  style: TextStyle(
+                                    color: tab == k ? colors[k] : kAdminMuted,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 8),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.sizeOf(ctx).height * 0.45,
+                  ),
+                  child: list.isEmpty
+                      ? const Padding(
+                          padding: EdgeInsets.all(18),
+                          child: Text(
+                            'Kimse yok.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: kAdminMuted),
+                          ),
+                        )
+                      : ListView(
+                          shrinkWrap: true,
+                          children: [
+                            // İki sütun: kalabalık listede aşağı uzamasın.
+                            for (var i = 0; i < list.length; i += 2)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 6,
+                                  horizontal: 4,
+                                ),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Expanded(
+                                      child: _attendanceListName(
+                                        list[i],
+                                        playerId,
+                                        colors[tab]!,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: i + 1 < list.length
+                                          ? _attendanceListName(
+                                              list[i + 1],
+                                              playerId,
+                                              colors[tab]!,
+                                            )
+                                          : const SizedBox.shrink(),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    ),
+  );
+}
+
+/// Listedeki ad; kişinin kendisi renkli ve kalın.
+Widget _attendanceListName(Map<String, dynamic> x, String? playerId, Color c) {
+  final me = playerId != null && '${x['id']}' == playerId;
+  return Text(
+    '${x['name'] ?? ''}',
+    maxLines: 2,
+    overflow: TextOverflow.ellipsis,
+    style: TextStyle(
+      color: me ? (c == Colors.white70 ? kAdminAmber : c) : Colors.white,
+      fontWeight: me ? FontWeight.w800 : FontWeight.w600,
+      fontSize: 13.5,
+      height: 1.25,
+    ),
+  );
 }

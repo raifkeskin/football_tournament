@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+
 import 'attendance_home_card.dart';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/services/service_locator.dart';
@@ -30,6 +32,7 @@ import '../../share/standings_poster_designs.dart'
     show PosterChoices, TemplatePoster;
 import '../../share/team_result_poster.dart';
 import '../../../core/widgets/admin_page.dart';
+import '../../../core/widgets/admin_form.dart';
 import '../../../core/services/app_accent.dart';
 import '../../../core/services/active_tournament.dart';
 import '../../../core/services/menu_v2.dart';
@@ -2494,6 +2497,8 @@ class _MyWeekCardState extends State<MyWeekCard> {
     key: ValueKey('poll-${t.pollId}'),
     pollId: t.pollId,
     playerId: _pid!,
+    matchId: t.id,
+    teamId: t.myTeam,
     initial: t.answer,
   );
 
@@ -4369,19 +4374,25 @@ class _FitName extends StatelessWidget {
   }
 }
 
-/// Sana Özel: maçın altında katılım yanıtı. Yanıt yoksa iki düğme;
-/// varsa yanıt + "Değiştir". Anket başka turnuvada olsa da turnuva
-/// değiştirmeden yanıtlanır (attendance_set).
+/// Sana Özel: maçın altında ince "Esame" düğmesi; yanıt durumu sağda.
+/// Dokununca pencere: kişi kendi yanıtını verir / değiştirir, "Listeyi Gör"
+/// ile gelen / gelemeyen listesini yalnız görüntüler (başkası adına
+/// işaretleme yok). Anket başka turnuvada olsa da turnuva değiştirmeden
+/// yanıtlanır (attendance_set).
 class _PollAnswerStrip extends StatefulWidget {
   const _PollAnswerStrip({
     super.key,
     required this.pollId,
     required this.playerId,
+    required this.matchId,
+    required this.teamId,
     required this.initial,
   });
 
   final String pollId;
   final String playerId;
+  final String matchId;
+  final String teamId;
   final String? initial;
 
   @override
@@ -4391,21 +4402,28 @@ class _PollAnswerStrip extends StatefulWidget {
 class _PollAnswerStripState extends State<_PollAnswerStrip> {
   static const _yesC = Color(0xFF10B981);
   static const _noC = Color(0xFFEF6A5B);
+  static const _waitC = Color(0xFFF5B942);
 
   // Oturum boyunca verilen yanıtlar (kart yeniden çizilince eski veriye
   // dönmesin).
   static final Map<String, String> _given = {};
 
   late String? _answer = _given[widget.pollId] ?? widget.initial;
-  bool _editing = false;
   bool _busy = false;
 
-  Future<void> _set(String status) async {
-    if (_busy) return;
-    if (status == _answer) {
-      setState(() => _editing = false);
-      return;
+  @override
+  void didUpdateWidget(covariant _PollAnswerStrip old) {
+    super.didUpdateWidget(old);
+    // Sunucudan yeni yanıt geldiyse (ör. sorumlu işaretledi) o geçerli.
+    if (widget.initial != old.initial && widget.initial != null) {
+      _given.remove(widget.pollId);
+      _answer = widget.initial;
     }
+  }
+
+  Future<bool> _set(String status) async {
+    if (_busy) return false;
+    if (status == _answer) return true;
     final messenger = ScaffoldMessenger.of(context);
     setState(() => _busy = true);
     try {
@@ -4418,13 +4436,10 @@ class _PollAnswerStripState extends State<_PollAnswerStrip> {
         },
       );
       _given[widget.pollId] = status;
-      if (!mounted) return;
-      setState(() {
-        _answer = status;
-        _editing = false;
-      });
+      if (mounted) setState(() => _answer = status);
       AttendanceHomeCard.answerSaved.value++;
       AttendanceHomeCard.refresh.value++;
+      return true;
     } catch (e) {
       messenger.showSnackBar(
         SnackBar(
@@ -4433,105 +4448,188 @@ class _PollAnswerStripState extends State<_PollAnswerStrip> {
           ),
         ),
       );
+      return false;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Widget _btn(String label, String status, Color c) => Expanded(
-    child: SizedBox(
-      height: 34,
-      child: OutlinedButton(
-        onPressed: _busy ? null : () => _set(status),
-        style: OutlinedButton.styleFrom(
-          foregroundColor: c,
-          backgroundColor: _answer == status
-              ? c.withValues(alpha: 0.18)
-              : Colors.transparent,
-          side: BorderSide(color: c.withValues(alpha: 0.8)),
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          shape: RoundedRectangleBorder(borderRadius: AppStyle.r(9)),
-        ),
-        child: Text(
-          label,
-          maxLines: 1,
-          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
-        ),
+  Future<void> _open() async {
+    await showAdminPopup<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setPopup) {
+          Widget choice(String label, String status, Color c) {
+            final on = _answer == status;
+            return Expanded(
+              child: SizedBox(
+                height: 44,
+                child: OutlinedButton.icon(
+                  onPressed: _busy
+                      ? null
+                      : () async {
+                          setPopup(() {});
+                          await _set(status);
+                          if (ctx.mounted) setPopup(() {});
+                        },
+                  icon: Icon(
+                    on
+                        ? Icons.check_circle_rounded
+                        : Icons.radio_button_unchecked_rounded,
+                    size: 18,
+                  ),
+                  label: Text(
+                    label,
+                    maxLines: 1,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: c,
+                    backgroundColor: on
+                        ? c.withValues(alpha: 0.18)
+                        : Colors.transparent,
+                    side: BorderSide(
+                      color: c.withValues(alpha: on ? 1 : 0.6),
+                      width: on ? 1.6 : 1,
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 6),
+                    shape: RoundedRectangleBorder(borderRadius: AppStyle.r(10)),
+                  ),
+                ),
+              ),
+            );
+          }
+
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const AdminDialogHeader(
+                  icon: Icons.how_to_reg_rounded,
+                  title: 'Esame',
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  _answer == null ? 'Maça geliyor musun?' : 'Yanıtın aşağıda işaretli; değiştirmek için diğerine dokun.',
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    choice('Geliyorum', 'yes', _yesC),
+                    const SizedBox(width: 8),
+                    choice('Gelemiyorum', 'no', _noC),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  height: 42,
+                  child: TextButton.icon(
+                    onPressed: () => showAttendanceList(
+                      ctx,
+                      matchId: widget.matchId,
+                      teamId: widget.teamId,
+                      playerId: widget.playerId,
+                    ),
+                    icon: const Icon(Icons.groups_rounded, size: 18),
+                    label: const Text(
+                      'Listeyi Gör',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      backgroundColor: Colors.white.withValues(alpha: 0.06),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: AppStyle.r(10),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
-    ),
-  );
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final a = _answer;
-    if (a != null && !_editing) {
-      final yes = a == 'yes';
-      return Row(
-        children: [
-          Icon(
-            yes ? Icons.check_circle_rounded : Icons.cancel_rounded,
-            size: 16,
-            color: yes ? _yesC : _noC,
+    final c = a == 'yes'
+        ? _yesC
+        : a == 'no'
+        ? _noC
+        : _waitC;
+    final label = a == 'yes'
+        ? 'Geliyorum'
+        : a == 'no'
+        ? 'Gelemiyorum'
+        : 'Yanıt bekleniyor';
+    return Material(
+      color: Colors.white.withValues(alpha: 0.05),
+      borderRadius: AppStyle.r(9),
+      child: InkWell(
+        borderRadius: AppStyle.r(9),
+        onTap: _open,
+        child: Container(
+          height: 32,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            borderRadius: AppStyle.r(9),
+            border: Border.all(color: Colors.white24),
           ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text.rich(
-              TextSpan(
-                text: 'Katılım: ',
-                children: [
-                  TextSpan(
-                    text: yes ? 'Geliyorum' : 'Gelemiyorum',
-                    style: TextStyle(
-                      color: yes ? _yesC : _noC,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ],
+          child: Row(
+            children: [
+              const Icon(
+                Icons.how_to_reg_rounded,
+                size: 16,
+                color: Colors.white70,
               ),
-              style: const TextStyle(color: Colors.white70, fontSize: 12.5),
-            ),
-          ),
-          GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => setState(() => _editing = true),
-            child: const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-              child: Text(
-                'Değiştir',
+              const SizedBox(width: 6),
+              const Text(
+                'Esame',
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 12.5,
                   fontWeight: FontWeight.w800,
-                  decoration: TextDecoration.underline,
-                  decorationColor: Colors.white54,
                 ),
               ),
-            ),
-          ),
-        ],
-      );
-    }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        const Text(
-          'Maça geliyor musun?',
-          style: TextStyle(
-            color: Colors.white70,
-            fontSize: 12.5,
-            fontWeight: FontWeight.w700,
+              const Spacer(),
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: c,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 2),
+              const Icon(
+                Icons.chevron_right_rounded,
+                size: 18,
+                color: Colors.white54,
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 6),
-        Row(
-          children: [
-            _btn('Geliyorum', 'yes', _yesC),
-            const SizedBox(width: 8),
-            _btn('Gelemiyorum', 'no', _noC),
-          ],
-        ),
-      ],
+      ),
     );
   }
 }
