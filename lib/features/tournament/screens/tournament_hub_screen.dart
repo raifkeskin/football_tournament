@@ -1,11 +1,14 @@
 import '../../basketball/posters/basket_match_posters.dart';
 import '../../basketball/screens/basket_standings_view.dart';
+
 import 'dart:async';
 import 'dart:math' as math;
 
 import '../../auth/signup_gate.dart';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+
 import '../../../core/services/season_category.dart';
 
 import '../../../core/services/app_accent.dart';
@@ -240,6 +243,7 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
 
   /// İstatistik sekmesinin Gol / Asist krallığı afişi.
   final _statsShare = ValueNotifier<VoidCallback?>(null);
+  final _playoffShare = ValueNotifier<VoidCallback?>(null);
 
   @override
   void initState() {
@@ -282,6 +286,7 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
     _fixtureShare.dispose();
     _fixtureVideo.dispose();
     _statsShare.dispose();
+    _playoffShare.dispose();
     super.dispose();
   }
 
@@ -588,11 +593,11 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
             groupId: group.id,
             groupName: group.name,
             format: _format ?? const LeagueFormat(),
-            canManage: AppSession.of(
-              context,
-            ).value.canManageLeague(widget.leagueId),
+            canManage: AppSession.of(context).value
+                .canManageLeague(widget.leagueId),
             onBracketsChanged: () => _loadPlayoff(season.id),
             serverBrackets: _server,
+            shareAction: _playoffShare,
           ),
         );
       case TournamentHubTab.fixture:
@@ -726,6 +731,11 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
               share == null ? const SizedBox.shrink() : fab(share),
         );
       case TournamentHubTab.playoff:
+        return ValueListenableBuilder<VoidCallback?>(
+          valueListenable: _playoffShare,
+          builder: (context, share, _) =>
+              share == null ? const SizedBox.shrink() : fab(share),
+        );
       case TournamentHubTab.news:
         return null;
     }
@@ -930,9 +940,8 @@ class _BandSeasonButton extends StatelessWidget {
   /// "2026 Sezonu" bantta sığmıyor: yıl üstte, "Sezonu" altında küçük ve
   /// ortalı. Yılla başlamayan ad tek satır.
   Widget _label() {
-    final m = RegExp(
-      r'^(\d{4}(?:\s*[-/]\s*\d{2,4})?)\s+(.+)$',
-    ).firstMatch(text.trim());
+    final m = RegExp(r'^(\d{4}(?:\s*[-/]\s*\d{2,4})?)\s+(.+)$')
+        .firstMatch(text.trim());
     if (m == null) {
       return Text(
         text,
