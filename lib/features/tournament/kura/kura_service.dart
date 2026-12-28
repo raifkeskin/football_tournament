@@ -1,0 +1,125 @@
+import 'dart:async';
+
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+/// Play-Off canlı kurası sunucu çağrıları
+/// (20261228200000_playoff_live_draw.sql).
+class KuraService {
+  KuraService._();
+
+  static SupabaseClient get _db => Supabase.instance.client;
+
+  static Map<String, dynamic>? _map(Object? v) =>
+      v is Map ? Map<String, dynamic>.from(v) : null;
+
+  static List<Map<String, dynamic>> _list(Object? v) => [
+    for (final x in (v is List ? v : const []))
+      if (x is Map) Map<String, dynamic>.from(x),
+  ];
+
+  /// Kuranın o anki hali (görünüm dahil); göremeyene null.
+  static Future<Map<String, dynamic>?> get(String id) async =>
+      _map(await _db.rpc('playoff_kura_get', params: {'p_id': id}));
+
+  /// Kurayı başlatır (sonuç sunucuda kilitlenir). mode: prova | real.
+  static Future<Map<String, dynamic>> start(
+    String bracketId,
+    String mode,
+  ) async => _map(
+    await _db.rpc(
+      'playoff_kura_start',
+      params: {'p_bracket': bracketId, 'p_mode': mode},
+    ),
+  )!;
+
+  /// 'fill' | 'draw' | 'cancel'. [seq]: ekranın gördüğü sürüm.
+  static Future<Map<String, dynamic>> act(
+    String id,
+    String action,
+    int? seq,
+  ) async => _map(
+    await _db.rpc(
+      'playoff_kura_act',
+      params: {'p_id': id, 'p_action': action, 'p_seq': seq},
+    ),
+  )!;
+
+  /// Sezonda süren kuralar (görebildikleri).
+  static Future<List<Map<String, dynamic>>> live(String seasonId) async {
+    try {
+      return _list(
+        await _db.rpc('playoff_kura_live', params: {'p_season': seasonId}),
+      );
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Yetkilinin kura çekilebilen ağaçları.
+  static Future<List<Map<String, dynamic>>> brackets() async =>
+      _list(await _db.rpc('playoff_kura_brackets'));
+
+  /// Başka ekrandan ilerletildi / sıra dışı adım (ekran yenilenir).
+  static bool isStale(Object e) => e is PostgrestException && e.code == 'P0409';
+
+  static String message(Object e) {
+    if (e is PostgrestException) return e.message;
+    return 'Bağlantı hatası. Tekrar deneyin.';
+  }
+
+  /// Kuranın canlı durumu: `kura:<id>` Broadcast konusu (özel kanal).
+  /// Yeniden bağlanınca `null` gelir (dinleyen taraf durumu yeniden okur).
+  static Stream<Map<String, dynamic>?> watch(String id) {
+    late StreamController<Map<String, dynamic>?> out;
+    RealtimeChannel? channel;
+    Timer? retry;
+    var closed = false;
+
+    void open() {
+      if (closed) return;
+      final c = _db.channel(
+        'kura:$id',
+        opts: const RealtimeChannelConfig(private: true),
+      );
+      channel = c;
+      c
+          .onBroadcast(
+            event: 'state',
+            callback: (m) {
+              if (out.isClosed) return;
+              final inner = m['payload'];
+              final p = inner is Map && inner.containsKey('seq')
+                  ? Map<String, dynamic>.from(inner)
+                  : Map<String, dynamic>.from(m);
+              out.add(p);
+            },
+          )
+          .subscribe((status, error) async {
+            if (out.isClosed) return;
+            if (status == RealtimeSubscribeStatus.subscribed) {
+              out.add(null);
+            } else if (status == RealtimeSubscribeStatus.channelError ||
+                status == RealtimeSubscribeStatus.timedOut) {
+              // Kanal düştü: kısa süre sonra yeniden katıl.
+              final old = channel;
+              channel = null;
+              if (old != null) await _db.removeChannel(old);
+              retry?.cancel();
+              retry = Timer(const Duration(seconds: 3), open);
+            }
+          });
+    }
+
+    out = StreamController<Map<String, dynamic>?>(
+      onListen: open,
+      onCancel: () async {
+        closed = true;
+        retry?.cancel();
+        final c = channel;
+        channel = null;
+        if (c != null) await _db.removeChannel(c);
+      },
+    );
+    return out.stream;
+  }
+}

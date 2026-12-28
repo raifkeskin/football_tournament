@@ -1,11 +1,12 @@
 <!DOCTYPE html><html><head>
   <script>
     // Uygulamanın web görünümü kapalı (2026-12-23): yonetim.ligmasasi.com'da
-    // yalnız Maç Masası (/masa) açılır; diğer adresler tanıtım sitesine,
-    // /t/ adresleri turnuva sitesine gider. Yerelde (localhost) çalışır.
+    // yalnız Maç Masası (/masa) ve canlı kura (/kura) açılır; diğer adresler
+    // tanıtım sitesine, /t/ adresleri turnuva sitesine gider. Yerelde
+    // (localhost) çalışır.
     (function () {
       var h = location.hostname, p = location.pathname;
-      if (h === 'localhost' || h === '127.0.0.1' || /^\/masa(\/|$)/.test(p)) return;
+      if (h === 'localhost' || h === '127.0.0.1' || /^\/(masa|kura)(\/|$)/.test(p)) return;
       location.replace('https://ligmasasi.com' + (/^\/t\//.test(p) ? p + location.search : '/'));
     })();
   </script>
