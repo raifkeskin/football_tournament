@@ -1,7 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/widgets/app_date_picker.dart';
 import '../../../core/widgets/app_name_band.dart';
+import 'kura_live_band.dart' show kuraCountdown, kuraWhen;
 import 'kura_screen.dart';
 import 'kura_service.dart';
 import 'kura_tree.dart';
@@ -117,6 +119,78 @@ class _KuraCenterScreenState extends State<KuraCenterScreen> {
     }
   }
 
+  /// Gerçek kurayı saate planlar (varsa saatini değiştirir).
+  Future<void> _schedule(Map<String, dynamic> b, DateTime? current) async {
+    final now = DateTime.now();
+    final day = await showAppDatePicker(
+      context: context,
+      initialDate: current ?? now,
+      firstYear: now.year,
+      lastYear: now.year + 1,
+    );
+    if (day == null || !mounted) return;
+    final time = await showAppTimeInput(
+      context: context,
+      title: 'Kura Saati',
+      initial: current == null
+          ? null
+          : TimeOfDay(hour: current.hour, minute: current.minute),
+    );
+    if (time == null || !mounted) return;
+    final at = DateTime(day.year, day.month, day.day, time.hour, time.minute);
+    if (!at.isAfter(DateTime.now())) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Kura saati ileri bir zaman olmalı.')),
+      );
+      return;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(
+          current == null ? 'Canlı Kurayı Planla' : 'Kura Saatini Değiştir',
+        ),
+        content: Text(
+          'Kura saati: ${kuraWhen(at)}\n\n'
+          '• Ana sayfada geri sayım bandı çıkar, duyuru haberi düşer.\n'
+          '• Kurayı turnuvayı gören herkes izleyebilir (web\'de girişsiz).\n'
+          '• Saatinde kura ekranından Kurayı Başlat\'a basarsınız; başlarken '
+          'turnuvanın futbolcularına bildirim gider.\n'
+          '• Eşleşmeler başlattığınız andaki lig sıralamasıyla çekilir.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(c, true),
+            child: Text(current == null ? 'Planla' : 'Saati Değiştir'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _busy = '${b['id']}');
+    try {
+      await KuraService.schedule('${b['id']}', at);
+      await _load();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Canlı kura planlandı: ${kuraWhen(at)}')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(KuraService.message(e))));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = null);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final rows = _rows;
@@ -144,8 +218,9 @@ class _KuraCenterScreenState extends State<KuraCenterScreen> {
                   const SizedBox(height: 4),
                   const Text(
                     'Play-Off kurasını buradan başlatın; toplar sizin '
-                    'tıklamanızla çekilir. Şimdilik yalnız admin ve turnuva '
-                    'sahipleri izleyebilir. Prova hiçbir yere kaydedilmez.',
+                    'tıklamanızla çekilir. Provayı yalnız yetkililer izler ve '
+                    'hiçbir yere kaydedilmez. Gerçek kurayı saate planlayın: '
+                    'turnuvayı gören herkes web\'den ve uygulamadan izler.',
                     style: TextStyle(color: kuraMuted, fontSize: 14.5),
                   ),
                   const SizedBox(height: 18),
@@ -177,6 +252,12 @@ class _KuraCenterScreenState extends State<KuraCenterScreen> {
         ? Map<String, dynamic>.from(b['kura'] as Map)
         : null;
     final live = kura?['status'] == 'live';
+    final planned = b['planned'] is Map
+        ? Map<String, dynamic>.from(b['planned'] as Map)
+        : null;
+    final plannedAt = DateTime.tryParse(
+      '${planned?['scheduled_at'] ?? ''}',
+    )?.toLocal();
     final busy = _busy == '${b['id']}';
     final ranked = b['ranked'] == true;
     final drawn = b['drawn'] == true;
@@ -186,8 +267,14 @@ class _KuraCenterScreenState extends State<KuraCenterScreen> {
       last = switch (kura['status']) {
         'live' => '$mode sürüyor · ${kura['step']}/${kura['total']} top',
         'done' => '$mode tamamlandı',
+        'scheduled' => null,
         _ => '$mode kapatıldı',
       };
+    }
+    if (planned != null) {
+      last = planned['status'] == 'live'
+          ? 'Gerçek kura sürüyor · ${planned['step']}/${planned['total']} top'
+          : 'Planlı gerçek kura: ${plannedAt == null ? '' : '${kuraWhen(plannedAt)} · ${kuraCountdown(plannedAt)}'}';
     }
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -272,7 +359,17 @@ class _KuraCenterScreenState extends State<KuraCenterScreen> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              if (live)
+              if (planned != null)
+                FilledButton.icon(
+                  onPressed: () async {
+                    await KuraScreen.open(context, '${planned['id']}');
+                    await _load();
+                  },
+                  style: FilledButton.styleFrom(backgroundColor: kuraLive),
+                  icon: const Icon(Icons.play_arrow_rounded),
+                  label: const Text('Kuraya Git'),
+                )
+              else if (live)
                 FilledButton.icon(
                   onPressed: () async {
                     await KuraScreen.open(context, '${kura!['id']}');
@@ -291,13 +388,24 @@ class _KuraCenterScreenState extends State<KuraCenterScreen> {
                 icon: const Icon(Icons.science_outlined),
                 label: Text(live ? 'Yeni Prova Başlat' : 'Prova Başlat'),
               ),
-              OutlinedButton.icon(
-                onPressed: busy || !ranked || drawn
-                    ? null
-                    : () => _start(b, 'real'),
-                icon: const Icon(Icons.sports_soccer_rounded),
-                label: const Text('Gerçek Kurayı Başlat'),
-              ),
+              if (planned == null || planned['status'] == 'scheduled')
+                OutlinedButton.icon(
+                  onPressed: busy || drawn
+                      ? null
+                      : () => _schedule(b, plannedAt),
+                  icon: const Icon(Icons.schedule_rounded),
+                  label: Text(
+                    planned == null ? 'Gerçek Kurayı Planla' : 'Saati Değiştir',
+                  ),
+                ),
+              if (planned == null)
+                OutlinedButton.icon(
+                  onPressed: busy || !ranked || drawn
+                      ? null
+                      : () => _start(b, 'real'),
+                  icon: const Icon(Icons.sports_soccer_rounded),
+                  label: const Text('Gerçek Kurayı Hemen Başlat'),
+                ),
             ],
           ),
           if (drawn)

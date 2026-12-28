@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Play-Off canlı kurası sunucu çağrıları
-/// (20261228200000_playoff_live_draw.sql).
+/// (20261228200000_playoff_live_draw.sql, 20261228210000_playoff_kura_v2.sql).
 class KuraService {
   KuraService._();
 
@@ -32,7 +32,18 @@ class KuraService {
     ),
   )!;
 
-  /// 'fill' | 'draw' | 'cancel'. [seq]: ekranın gördüğü sürüm.
+  /// Gerçek kurayı saate planlar (varsa saati değiştirir; duyuru haberi).
+  static Future<Map<String, dynamic>> schedule(
+    String bracketId,
+    DateTime at,
+  ) async => _map(
+    await _db.rpc(
+      'playoff_kura_schedule',
+      params: {'p_bracket': bracketId, 'p_at': at.toUtc().toIso8601String()},
+    ),
+  )!;
+
+  /// 'begin' | 'fill' | 'draw' | 'cancel'. [seq]: ekranın gördüğü sürüm.
   static Future<Map<String, dynamic>> act(
     String id,
     String action,
@@ -49,6 +60,17 @@ class KuraService {
     try {
       return _list(
         await _db.rpc('playoff_kura_live', params: {'p_season': seasonId}),
+      );
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// Turnuvada planlı / süren kuralar (ana sayfa bandı).
+  static Future<List<Map<String, dynamic>>> upcoming(String leagueId) async {
+    try {
+      return _list(
+        await _db.rpc('playoff_kura_upcoming', params: {'p_league': leagueId}),
       );
     } catch (_) {
       return const [];

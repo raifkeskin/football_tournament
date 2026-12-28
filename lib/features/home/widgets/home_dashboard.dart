@@ -90,6 +90,7 @@ import '../../../core/services/season_category.dart';
 import '../../match/utils/postpone_reason.dart';
 import '../../../core/services/app_style.dart';
 import '../../../core/widgets/style_kit.dart';
+import '../../tournament/kura/kura_live_band.dart';
 
 /// Yeni tasarımın renk sistemi: temel renkler sabit, turnuva yalnızca ana ve
 /// vurgu rengini getirir, durum renkleri her turnuvada aynı.
@@ -1517,6 +1518,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
         _seasonStrip(data),
         // Bandın hemen altında dönen sponsor şeridi (sponsor yoksa boş).
         SponsorStrip(leagueId: widget.league.id),
+        // Planlı / süren canlı kura: geri sayım, sonra CANLI · İzle.
+        KuraHomeBand(leagueId: widget.league.id),
         // Profesyonel lig skorları: kayan şerit (admin; açılınca herkes).
         // Menüdeki "Profesyonel Ligler" anahtarı kapanınca şerit anında kalkar.
         ListenableBuilder(

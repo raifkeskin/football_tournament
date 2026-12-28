@@ -355,7 +355,7 @@ class _MyAppState extends State<MyApp> {
       appNavigatorKey.currentState?.pushAndRemoveUntil(
         desk && _signedIn()
             ? MatchDeskScreen.rootRoute()
-            : KuraWeb.entry && _signedIn()
+            : KuraWeb.entry && (_signedIn() || KuraWeb.id != null)
             ? KuraWeb.route()
             : MaterialPageRoute<void>(
                 settings: const RouteSettings(name: 'Root'),
@@ -654,8 +654,11 @@ class _MyAppState extends State<MyApp> {
         // geçip üstteki pencereyi (ör. parmak izi sorusu) kapatıyordu.
         home: _home ??= MatchDeskScreen.webEntry
             ? (_signedIn() ? const MatchDeskScreen() : const DeskLoginScreen())
+            // Kura linki (/kura/<id>) girişsiz izlenir; kura merkezi girişli.
             : KuraWeb.entry
-            ? (_signedIn() ? KuraWeb.home() : const LoginScreen(gate: true))
+            ? (_signedIn() || KuraWeb.id != null
+                  ? KuraWeb.home()
+                  : const LoginScreen(gate: true))
             : _showLoginGate()
             ? const LoginScreen(gate: true)
             : const SplashScreen(),

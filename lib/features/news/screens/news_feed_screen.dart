@@ -19,6 +19,7 @@ import '../polls/poll.dart';
 import '../polls/poll_card.dart';
 import '../../../core/services/share_log.dart';
 import '../../../core/services/app_style.dart';
+import '../../tournament/kura/kura_screen.dart';
 
 Color get _bgDark => AppStyle.c(0xFF0F172A);
 Color get _card => AppStyle.c(0xFF1E293B);
@@ -136,6 +137,12 @@ class _NewsViewState extends State<NewsView> {
   Future<void> _openInstagram(NewsItem n) async {
     final link = n.externalLink;
     if (link == null) return;
+    // Canlı kura haberi: kura ekranı uygulamanın içinde açılır.
+    final kura = kuraIdFromLink(link);
+    if (kura != null) {
+      await KuraScreen.open(context, kura);
+      return;
+    }
     final ok = await launchUrl(
       Uri.parse(link),
       mode: LaunchMode.externalApplication,
@@ -351,9 +358,7 @@ Future<void> shareNews(NewsItem n) async {
   final title = n.leagueName.isEmpty ? '' : '${n.leagueName}\n\n';
   ShareLog.about('news', ref: n.id);
   final link = n.externalLink ?? newsLink(n);
-  await ShareLog.sheet(
-    ShareParams(text: '$title${n.content}\n\n$link'),
-  );
+  await ShareLog.sheet(ShareParams(text: '$title${n.content}\n\n$link'));
 }
 
 class _Message extends StatelessWidget {
@@ -590,7 +595,11 @@ class _NewsTile extends StatelessWidget {
                 size: 18,
               ),
               label: Text(
-                item.externalIsInstagram ? 'Instagram\'da aç' : 'Bağlantıyı aç',
+                kuraIdFromLink(item.externalLink!) != null
+                    ? 'Canlı Kurayı Aç'
+                    : item.externalIsInstagram
+                    ? 'Instagram\'da aç'
+                    : 'Bağlantıyı aç',
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 13,
