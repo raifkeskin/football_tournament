@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 import 'dart:convert';
 
@@ -399,6 +400,7 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
     required String phone,
     required String name,
     String? teamId,
+    String title = 'Takım Sorumlusu',
   }) async {
     var roster = const <Map<String, dynamic>>[];
     if ((teamId ?? '').isNotEmpty) {
@@ -484,9 +486,9 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const AdminDialogHeader(
+                        AdminDialogHeader(
                           icon: Icons.badge_outlined,
-                          title: 'Takım Sorumlusu',
+                          title: title,
                           subtitle:
                               'Önce telefonu yazın. Kayıtlı kişinin adı '
                               'kendiliğinden gelir. Kişi bu telefonla kayıt olup '
@@ -750,12 +752,13 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
     required String phone,
     required String name,
     String? playerId,
+    String rpc = 'team_manager_assign',
   }) async {
     final sb = Supabase.instance.client;
     Future<Map> call({bool confirm = false, bool skip = false}) async =>
         Map.from(
           await sb.rpc(
-                'team_manager_assign',
+                rpc,
                 params: {
                   'p_team_id': teamId,
                   'p_phone': phone.isEmpty ? null : phone,
@@ -827,8 +830,9 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
     String managerPhone = (existing?['manager_phone'] ?? '').toString().trim();
     String managerName = (existing?['manager_name'] ?? '').toString().trim();
     String? managerPlayerId;
-    final initialManagerPhone = managerPhone;
-    final initialManagerName = managerName;
+    // Ana Sorumlu yardımcıyla yer değiştirince güncellenir.
+    var initialManagerPhone = managerPhone;
+    var initialManagerName = managerName;
     String? firstColor = (existing?['first_color'] ?? '').toString().trim();
     String? secondColor = (existing?['second_color'] ?? '').toString().trim();
     if (firstColor.isEmpty) firstColor = null;
@@ -840,6 +844,35 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
     var saving = false;
     // Açık sekme: 0 Genel, 1 Görünüm.
     var tab = 0;
+    // Yardımcı sorumlular (Ana Sorumlu hariç, en çok 2). Değişiklikleri
+    // hemen kaydedilir; Ana Sorumlu ise Kaydet ile.
+    var assistants = <Map<String, dynamic>>[];
+    var assistantsLoaded = false;
+    var assistantBusy = false;
+    void Function(void Function())? sheetSetState;
+    Future<void> loadAssistants() async {
+      if (!isEdit) return;
+      try {
+        final rows = await Supabase.instance.client.rpc(
+          'team_manager_assistant_list',
+          params: {'p_team_id': teamId},
+        );
+        assistants = [
+          for (final r in rows as List) Map<String, dynamic>.from(r as Map),
+        ];
+      } catch (_) {
+        // Eski veritabanı ya da yetki yoksa yardımcı satırları görünmez.
+        assistants = [];
+      }
+      assistantsLoaded = true;
+      try {
+        sheetSetState?.call(() {});
+      } catch (_) {
+        // Pencere kapanmış.
+      }
+    }
+
+    unawaited(loadAssistants());
 
     Future<void> pickLogo(void Function(void Function()) setSheetState) async {
       final picked = await _picker.pickImage(source: ImageSource.gallery);
@@ -1018,6 +1051,123 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
                 ? existingLogoUrl
                 : '';
             final hasLogo = selectedLogo != null || showLogoUrl.isNotEmpty;
+
+            sheetSetState = setSheetState;
+
+            // Ana Sorumlu'da kaydedilmemiş değişiklik varsa yardımcı işlemi
+            // yapılmaz (sunucudaki Ana Sorumlu ile karışmasın).
+            bool primaryDirty() {
+              if (managerPlayerId != null ||
+                  managerPhone != initialManagerPhone ||
+                  managerName != initialManagerName) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'Önce Kaydet ile Takım Sorumlusu değişikliğini '
+                      'kaydedin.',
+                    ),
+                  ),
+                );
+                return true;
+              }
+              return false;
+            }
+
+            Future<void> runAssistant(Future<void> Function() job) async {
+              setSheetState(() => assistantBusy = true);
+              try {
+                await job();
+                await loadAssistants();
+              } catch (e) {
+                if (mounted) {
+                  ScaffoldMessenger.of(this.context).showSnackBar(
+                    SnackBar(content: Text('Hata: ${dbErrorText(e)}')),
+                  );
+                }
+              } finally {
+                if (sheetContext.mounted) {
+                  setSheetState(() => assistantBusy = false);
+                }
+              }
+            }
+
+            Future<void> addAssistant() async {
+              if (primaryDirty()) return;
+              final picked = await _editManager(
+                phone: '',
+                name: '',
+                teamId: teamId,
+                title: 'Yardımcı Sorumlu',
+              );
+              if (picked == null || !sheetContext.mounted) return;
+              await runAssistant(() async {
+                await _assignManager(
+                  sheetContext,
+                  teamId: teamId!,
+                  phone: picked.phone,
+                  name: picked.name,
+                  playerId: picked.playerId,
+                  rpc: 'team_manager_add',
+                );
+              });
+            }
+
+            Future<void> assistantMenu(Map<String, dynamic> a) async {
+              if (primaryDirty()) return;
+              final name = (a['full_name'] ?? '').toString();
+              final phone = (a['phone_raw10'] ?? '').toString();
+              final choice = await showAdminOptionPicker<String>(
+                context: sheetContext,
+                title: name,
+                items: const ['Ana Sorumlu Yap', 'Kaldır'],
+                labelBuilder: (s) => s,
+              );
+              if (choice == null || !sheetContext.mounted) return;
+              if (choice == 'Kaldır') {
+                final ok = await showAdminConfirmDialog(
+                  context: sheetContext,
+                  title: 'Sorumluyu Kaldır',
+                  message:
+                      '$name takım sorumluluğundan çıkarılsın mı? Takımı '
+                      'yönetme yetkisi hemen kalkar.',
+                  confirmLabel: 'KALDIR',
+                  cancelLabel: 'Vazgeç',
+                );
+                if (!ok) return;
+                await runAssistant(() async {
+                  await Supabase.instance.client.rpc(
+                    'team_manager_remove',
+                    params: {'p_team_id': teamId, 'p_phone': phone},
+                  );
+                });
+                return;
+              }
+              // Ana Sorumlu Yap: eski Ana Sorumlu yardımcı olur.
+              final oldPhone = initialManagerPhone;
+              final oldName = initialManagerName;
+              await runAssistant(() async {
+                final newName = await Supabase.instance.client.rpc(
+                  'team_manager_make_primary',
+                  params: {'p_team_id': teamId, 'p_phone': phone},
+                );
+                managerPhone = initialManagerPhone = phone;
+                managerName = initialManagerName =
+                    (newName ?? name).toString();
+                managerPlayerId = null;
+                existing?['manager_pending'] = a['pending'] == true;
+                if (mounted) {
+                  setState(() => _teamsFuture = _fetchTeamsOnce());
+                  ScaffoldMessenger.of(this.context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        '$managerName Ana Sorumlu oldu'
+                        '${oldPhone.isEmpty ? '' : ', $oldName yardımcı sorumlu'}.',
+                      ),
+                    ),
+                  );
+                }
+              });
+            }
 
             Future<void> openManagerEditor() async {
               final picked = await _editManager(
@@ -1270,7 +1420,9 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
                                   ),
                                 AdminSelectRow(
                                   icon: Icons.badge_outlined,
-                                  label: 'Takım Sorumlusu',
+                                  label: assistants.isEmpty
+                                      ? 'Takım Sorumlusu'
+                                      : 'Ana Sorumlu',
                                   value: managerName.isEmpty
                                       ? ''
                                       : managerPhone.isEmpty
@@ -1288,6 +1440,34 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
                                     managerPlayerId = null;
                                   }),
                                 ),
+                                for (final a in assistants)
+                                  AdminSelectRow(
+                                    icon: Icons.person_outline_rounded,
+                                    label: 'Yardımcı Sorumlu',
+                                    value:
+                                        '${a['full_name']} · '
+                                        '${formatPhoneRaw10((a['phone_raw10'] ?? '').toString())}'
+                                        '${a['pending'] == true ? ' · Hesap bekliyor' : ''}',
+                                    placeholder: '',
+                                    loading: assistantBusy,
+                                    onTap: saving || assistantBusy
+                                        ? null
+                                        : () => assistantMenu(a),
+                                  ),
+                                if (isEdit &&
+                                    assistantsLoaded &&
+                                    initialManagerPhone.isNotEmpty &&
+                                    assistants.length < 2)
+                                  AdminSelectRow(
+                                    icon: Icons.person_add_alt_1_outlined,
+                                    label: 'Yardımcı Sorumlu',
+                                    value: '',
+                                    placeholder: 'Sorumlu Ekle',
+                                    loading: assistantBusy,
+                                    onTap: saving || assistantBusy
+                                        ? null
+                                        : addAssistant,
+                                  ),
                                 if (isEdit)
                                   AdminSelectRow(
                                     icon: Icons.groups_outlined,
