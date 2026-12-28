@@ -145,9 +145,8 @@ class KuraPool {
     return lo == hi ? '$lo. sıradaki takım' : '$lo.–$hi. sıradaki takımlar';
   }
 
-  /// Ağaçta kısa: "1. Torba · 7.–10. sıra".
-  String hint(bool ranked) =>
-      ranked ? '$name · ${lo == hi ? '$lo.' : '$lo.–$hi.'} sıra' : name;
+  /// Ağaç kartında kısa: "1. Torba" (sıra aralığı yazılmaz).
+  String get hint => name;
 
   String get colorName => _colorNames[color.toARGB32()] ?? 'renkli';
 
@@ -506,13 +505,13 @@ class KuraState {
     return [a, b];
   }
 
-  /// Boş tarafın yazısı: "1. Torba · 7.–10. sıra", "P1 galibi".
+  /// Boş tarafın yazısı: "1. Torba", "P1 galibi".
   String hint(String tie, String side) {
     final t = config.tieOf[tie];
     if (t == null) return '';
     final s = t.src(side);
     if (s.t == 'pool') {
-      return config.poolOf[s.pool]?.hint(config.ranked) ?? 'Kura';
+      return config.poolOf[s.pool]?.hint ?? 'Kura';
     }
     if (s.t == 'win') {
       final from = config.tieOf[s.tie];
@@ -553,3 +552,13 @@ String kuraTieTitle(KuraConfig c, KuraTie t) =>
 /// Çekilen takımın yeri: "P3 · Ev sahibi".
 String kuraTarget(KuraConfig c, KuraPool p, KuraTie t, String side) =>
     '${t.label} · ${side == 'h' ? 'Ev sahibi' : 'Deplasman'}';
+
+/// Kurayı o an izleyenler (Realtime Presence): uygulama ve web.
+class KuraViewers {
+  const KuraViewers({this.app = 0, this.web = 0});
+
+  final int app;
+  final int web;
+
+  int get total => app + web;
+}

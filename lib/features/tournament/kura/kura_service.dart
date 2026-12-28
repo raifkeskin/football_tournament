@@ -1,6 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'kura_models.dart';
 
 /// Play-Off canlı kurası sunucu çağrıları
 /// (20261228200000_playoff_live_draw.sql, 20261228210000_playoff_kura_v2.sql).
@@ -91,7 +94,12 @@ class KuraService {
 
   /// Kuranın canlı durumu: `kura:<id>` Broadcast konusu (özel kanal).
   /// Yeniden bağlanınca `null` gelir (dinleyen taraf durumu yeniden okur).
-  static Stream<Map<String, dynamic>?> watch(String id) {
+  /// İzleyen her cihaz Presence ile kendini bildirir ("app" / "web");
+  /// sayılar [onViewers] ile gelir.
+  static Stream<Map<String, dynamic>?> watch(
+    String id, {
+    ValueChanged<KuraViewers>? onViewers,
+  }) {
     late StreamController<Map<String, dynamic>?> out;
     RealtimeChannel? channel;
     Timer? retry;
@@ -101,10 +109,25 @@ class KuraService {
       if (closed) return;
       final c = _db.channel(
         'kura:$id',
-        opts: const RealtimeChannelConfig(private: true),
+        opts: const RealtimeChannelConfig(private: true, enabled: true),
       );
       channel = c;
       c
+          .onPresenceSync((_) {
+            if (out.isClosed || onViewers == null) return;
+            var app = 0, web = 0;
+            for (final st in c.presenceState()) {
+              final p = st.presences.isEmpty
+                  ? null
+                  : st.presences.first.payload['p'];
+              if (p == 'web') {
+                web++;
+              } else {
+                app++;
+              }
+            }
+            onViewers(KuraViewers(app: app, web: web));
+          })
           .onBroadcast(
             event: 'state',
             callback: (m) {
@@ -120,6 +143,11 @@ class KuraService {
             if (out.isClosed) return;
             if (status == RealtimeSubscribeStatus.subscribed) {
               out.add(null);
+              unawaited(
+                c
+                    .track({'p': kIsWeb ? 'web' : 'app'})
+                    .then((_) {}, onError: (_) {}),
+              );
             } else if (status == RealtimeSubscribeStatus.channelError ||
                 status == RealtimeSubscribeStatus.timedOut) {
               // Kanal düştü: kısa süre sonra yeniden katıl.
