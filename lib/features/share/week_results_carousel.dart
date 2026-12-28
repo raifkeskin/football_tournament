@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import 'package:gal/gal.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -11,6 +12,7 @@ import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/services/app_session.dart';
+import '../../core/services/error_reporter.dart';
 import '../../core/services/instagram_share.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
@@ -1194,7 +1196,13 @@ class WeekResultsCover extends StatefulWidget {
   State<WeekResultsCover> createState() => _WeekResultsCoverState();
 }
 
-class _WeekResultsCoverState extends State<WeekResultsCover> {
+class _WeekResultsCoverState extends State<WeekResultsCover>
+    with AutomaticKeepAliveClientMixin {
+  // Ana sayfa şeridinde sayfa kayınca kart yeniden kurulup resmi baştan
+  // yüklemesin (göz kırpma, 2026-12-27).
+  @override
+  bool get wantKeepAlive => true;
+
   static const _style = PosterStyle(format: PosterFormat.post);
 
   /// Kayıtlı resim yokken afiş kartta canlı çizilmez (eski davranış için
@@ -1231,11 +1239,16 @@ class _WeekResultsCoverState extends State<WeekResultsCover> {
     }
   }
 
+  /// Telefonda diskte önbellekli (bellekten düşse de anında gelir); web'de
+  /// tarayıcı önbelleği.
+  static ImageProvider _provider(String url) =>
+      kIsWeb ? NetworkImage(url) : CachedNetworkImageProvider(url);
+
   /// Kart görseli (kart oranında çizilmiş): yazının üstündeki alanı
   /// kenardan kenara doldurur; oran tutmazsa boşluk aynı resmin bulanık
   /// hâli.
   Widget _card(String url) {
-    final img = NetworkImage(url);
+    final img = _provider(url);
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -1267,7 +1280,7 @@ class _WeekResultsCoverState extends State<WeekResultsCover> {
 
   /// Kayıtlı afiş: zemin aynı resmin bulanık hâli; afiş kırpılmadan ortada.
   Widget _image(String url) {
-    final img = NetworkImage(url);
+    final img = _provider(url);
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -1299,6 +1312,7 @@ class _WeekResultsCoverState extends State<WeekResultsCover> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final card = WeekPosterStore.card(widget.news);
     if (card != null) return _card(card);
     final stored = _stored;
@@ -1394,8 +1408,8 @@ class WeekPosterStore {
     Future<void>.delayed(const Duration(seconds: 2), () async {
       try {
         await _save(overlay, mq, n, d);
-      } catch (e) {
-        debugPrint('Hafta afişi kaydedilemedi: $e');
+      } catch (e, st) {
+        ErrorReporter.report(e, st, context: 'week_poster_store', detail: n.id);
       }
     });
   }
@@ -1507,7 +1521,15 @@ class WeekPosterStore {
       ),
       size,
     );
-    if (png == null) return;
+    if (png == null) {
+      ErrorReporter.report(
+        StateError('kart çizilemedi'),
+        StackTrace.current,
+        context: 'week_poster_store',
+        detail: n.id,
+      );
+      return;
+    }
     final jpg = await FlutterImageCompress.compressWithList(
       png,
       minWidth: 1080,

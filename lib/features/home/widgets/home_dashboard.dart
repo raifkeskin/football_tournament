@@ -62,6 +62,7 @@ import '../../match/widgets/attendance_card.dart';
 import 'my_todo.dart';
 import 'my_week_card.dart';
 import 'team_summary_home_card.dart';
+import '../../team/widgets/season_status.dart';
 import '../../follows/follow_list_screen.dart';
 import 'home_section_header.dart';
 import 'season_strip.dart';
@@ -77,6 +78,8 @@ import '../../identity/identity_access.dart';
 import '../../identity/identity_service.dart';
 import '../../identity/verify_prompt_chip.dart';
 import '../../../core/utils/team_name.dart';
+import '../../tournament/widgets/server_bracket_view.dart'
+    show playoffSideName, playoffSideCandidates;
 import '../../../core/push/notification_prefs.dart';
 import '../../../core/services/app_accent.dart';
 import '../../../core/utils/string_utils.dart';
@@ -205,6 +208,17 @@ class TeamBadge extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Maçı henüz oluşmamış Play-Off eşleşmesi (bir taraf bekleniyor):
+/// "GOP Autur – Yıldız / Aras galibi".
+class _PoTie {
+  const _PoTie(this.cup, this.round, this.sides);
+  final String cup;
+  final String round;
+
+  /// Her taraf: bilinen takım (name/short/logo) ya da {hint, from: [...]}.
+  final List<Map<String, dynamic>> sides;
 }
 
 class _TeamInfo {
@@ -357,6 +371,74 @@ class HomeDashboard extends StatefulWidget {
 }
 
 class _HomeDashboardState extends State<HomeDashboard> {
+  String? _poTiesSeason;
+  List<_PoTie> _poTies = const [];
+
+  /// Yayındaki ağaçlarda tek tarafı belli, maçı oluşmamış eşleşmeler.
+  void _loadPoTies(String seasonId) {
+    if (_poTiesSeason == seasonId) return;
+    _poTiesSeason = seasonId;
+    () async {
+      final out = <_PoTie>[];
+      try {
+        final db = Supabase.instance.client;
+        final rows = await db
+            .from('playoff_brackets')
+            .select('id, name')
+            .eq('season_id', seasonId)
+            .eq('status', 'published');
+        for (final r in rows) {
+          final res = await db.rpc('playoff_view', params: {'p_id': r['id']});
+          if (res == null) continue;
+          final v = Map<String, dynamic>.from(
+            res is String ? jsonDecode(res) as Map : res as Map,
+          );
+          final titles = <int, String>{
+            for (final c in (v['columns'] as List? ?? const []))
+              if (c is Map) (c['stage'] as num?)?.toInt() ?? -1:
+                  (c['title'] ?? '').toString(),
+          };
+          for (final n in (v['nodes'] as List? ?? const [])) {
+            if (n is! Map || n['type'] != 'tie' || n['done'] == true) continue;
+            if ((n['legs'] as List? ?? const []).isNotEmpty) continue;
+            final sides = [
+              for (final x in (n['sides'] as List? ?? const []))
+                if (x is Map) Map<String, dynamic>.from(x),
+            ];
+            if (sides.length != 2 || !sides.any((x) => x['name'] != null)) {
+              continue;
+            }
+            out.add(
+              _PoTie(
+                (r['name'] ?? '').toString().trim(),
+                (n['title'] ?? titles[(n['stage'] as num?)?.toInt()] ?? '')
+                    .toString(),
+                [
+                  for (final (i, x) in sides.indexed)
+                    x['name'] != null
+                        ? x
+                        : {
+                            ...x,
+                            'from': playoffSideCandidates(
+                              v,
+                              n['id'].toString(),
+                              i,
+                            ),
+                          },
+                ],
+              ),
+            );
+          }
+        }
+      } catch (_) {
+        return;
+      }
+      if (mounted && _poTiesSeason == seasonId) {
+        setState(() => _poTies = out);
+      }
+    }();
+  }
+
   /// Basketbol turnuvası: puan durumu / liderler basketbol sürümü, esame
   /// şeridi yok, özette "Sayı".
   bool get _basket =>
@@ -1496,6 +1578,12 @@ class _HomeDashboardState extends State<HomeDashboard> {
                       ClaimProfileCard(seasonId: data?.seasonId),
                       // Takım sorumlusuna: telefon / uygulama / kimlik özeti.
                       TeamSummaryHomeCard(seasonId: data?.seasonId),
+                      // Kurucu başkan / bölge sorumlusu / admin: sezonun
+                      // takımlarında telefon / uygulama / kimlik oranları.
+                      SeasonSummaryHomeCard(
+                        leagueId: widget.league.id,
+                        seasonId: data?.seasonId,
+                      ),
                     ],
                   ),
                 ),
@@ -2242,6 +2330,59 @@ class _HomeDashboardState extends State<HomeDashboard> {
         ? const <MatchModel>[]
         : sorted.where((m) => m.week == thisWeek && inGroup(m)).toList();
 
+    // Play-Off: ligin son haftası bitince (ya da bu hafta yalnız Play-Off
+    // maçlarıysa) "Bu Hafta" yerine kupa · tur başlıklı Play-Off kartı:
+    // oynanmamış eşleşmeler + son 3 günde biten maçlar.
+    bool isPo(MatchModel m) =>
+        m.isKnockout && (m.cupRound ?? '').trim().isNotEmpty;
+    final poAll = sorted.where((m) => isPo(m) && inGroup(m)).toList();
+    final regular = sorted.where((m) => !isPo(m) && inGroup(m)).toList();
+    final lastReg = regular.isEmpty
+        ? null
+        : regular.map((m) => m.week ?? 0).reduce((a, b) => a > b ? a : b);
+    final lastRegDone =
+        lastReg != null &&
+        regular
+            .where((m) => (m.week ?? 0) == lastReg)
+            .every(
+              (m) =>
+                  m.status == MatchStatus.finished ||
+                  m.status == MatchStatus.cancelled,
+            );
+    final poMode =
+        poAll.isNotEmpty &&
+        (lastRegDone ||
+            (thisWeekMatches.isNotEmpty && thisWeekMatches.every(isPo)));
+    var poMatches = const <MatchModel>[];
+    if (poMode) {
+      _loadPoTies(d.seasonId);
+      final since = nowUtc.subtract(const Duration(days: 3));
+      poMatches = [
+        for (final m in poAll)
+          if (m.status != MatchStatus.finished &&
+                  m.status != MatchStatus.cancelled ||
+              m.status == MatchStatus.finished &&
+                  (_kickoff(m)?.isAfter(since) ?? false))
+            m,
+      ];
+      if (poMatches.isEmpty) {
+        final last = poAll
+            .map((m) => m.week ?? 0)
+            .reduce((a, b) => a > b ? a : b);
+        poMatches = [
+          for (final m in poAll)
+            if ((m.week ?? 0) == last) m,
+        ];
+      }
+      // Tur sırası (hafta), sonra kupa; aynı tur başlığı altında.
+      poMatches = [...poMatches]
+        ..sort((a, b) {
+          final w = (a.week ?? 0).compareTo(b.week ?? 0);
+          if (w != 0) return w;
+          return (a.cupName ?? '').compareTo(b.cupName ?? '');
+        });
+    }
+
     // Geçen hafta: bu haftadan önceki, bitmiş maçı olan son hafta (bu
     // haftanın biten maçları yukarıda zaten görünür; aynı hafta iki kez
     // gösterilmez).
@@ -2274,6 +2415,21 @@ class _HomeDashboardState extends State<HomeDashboard> {
     // göre ayrı başlık altında.
     // Yeni tarihi girilmiş, henüz oynanmamış erteleme maçları da kartta
     // kalır (oynanınca çıkar); afişleri karttan alınır.
+    // Erteleme maçları kartı: yeni tarihli erteleme maçı, maç gününden 3 gün
+    // önce görünür, 1 gün sonra kalkar (canlı ve biten maç da kartta kalır).
+    final today = DateUtils.dateOnly(DateTime.now());
+    final makeUpNow = <MatchModel>[
+      for (final m in sorted)
+        if (m.wasPostponed &&
+            inGroup(m) &&
+            m.status != MatchStatus.cancelled &&
+            m.status != MatchStatus.postponed)
+          if (DateTime.tryParse(m.matchDate ?? '') case final day?)
+            if (DateUtils.dateOnly(day).difference(today).inDays
+                case >= -1 && <= 3)
+              m,
+    ];
+    final makeUpNowIds = {for (final m in makeUpNow) m.id};
     final postponedByWeek = <int, List<MatchModel>>{};
     final makeUps = <MatchModel>[];
     for (final m in sorted) {
@@ -2282,8 +2438,10 @@ class _HomeDashboardState extends State<HomeDashboard> {
         continue;
       }
       if (thisWeek != null && m.week == thisWeek) continue;
-      postponedByWeek.putIfAbsent(m.week ?? 0, () => []).add(m);
       if (makeUp && (m.matchDate ?? '').isNotEmpty) makeUps.add(m);
+      // Erteleme maçları kartındaki maç aşağıdaki listede tekrar etmez.
+      if (makeUpNowIds.contains(m.id)) continue;
+      postponedByWeek.putIfAbsent(m.week ?? 0, () => []).add(m);
     }
     final postponedWeeks = postponedByWeek.keys.toList()..sort();
 
@@ -2505,7 +2663,50 @@ class _HomeDashboardState extends State<HomeDashboard> {
         'bu_hafta': Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (thisWeekMatches.isNotEmpty)
+            if (makeUpNow.isNotEmpty)
+              _section(
+                'ERTELEME MAÇLARI',
+                'Fikstür',
+                () => openHub(TournamentHubTab.fixture, week: kMakeUpWeek),
+                [
+                  for (var i = 0; i < makeUpNow.length; i++) ...[
+                    if (i == 0 ||
+                        makeUpNow[i].matchDate != makeUpNow[i - 1].matchDate)
+                      _poGroupHead(_dayLabel(makeUpNow[i].matchDate)),
+                    _matchRow(d, makeUpNow[i], focusTeams),
+                  ],
+                ],
+              ),
+            // Play-off: her kupa ayrı kartta. Kupada tek tur varsa başlık
+            // "ŞAMPİYONLUK KUPASI · 1. TUR"; birden fazla turda başlık kupa
+            // adı, turlar kart içinde ara başlık.
+            if (poMode)
+              for (final cup in _poByCup(poMatches))
+                _section(
+                  cup.rounds.length == 1
+                      ? '${cup.name} · ${cup.rounds.first}'.trUpper
+                      : cup.name.trUpper,
+                  'Ağaç',
+                  () => openHub(TournamentHubTab.playoff),
+                  [
+                    for (var i = 0; i < cup.items.length; i++) ...[
+                      if (cup.rounds.length > 1 &&
+                          (i == 0 ||
+                              _poRound(cup.items[i]) !=
+                                  _poRound(cup.items[i - 1])))
+                        _poGroupHead(_poRound(cup.items[i])),
+                      switch (cup.items[i]) {
+                        final MatchModel m => _matchRow(d, m, focusTeams),
+                        final _PoTie t => _poTieRow(
+                          t,
+                          () => openHub(TournamentHubTab.playoff),
+                        ),
+                        _ => const SizedBox.shrink(),
+                      },
+                    ],
+                  ],
+                )
+            else if (thisWeekMatches.isNotEmpty)
               _section(
                 'BU HAFTA · $thisWeek. HAFTA',
                 'Fikstür',
@@ -2680,7 +2881,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
         'gecen_hafta': Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (lastWeekMatches.isNotEmpty)
+            // Play-Off başladıysa yalnız Play-Off kartı (lig haftası yok).
+            if (lastWeekMatches.isNotEmpty && !poMode)
               _section(
                 'GEÇEN HAFTA · $lastWeek. HAFTA',
                 'Sonuçlar',
@@ -2703,6 +2905,165 @@ class _HomeDashboardState extends State<HomeDashboard> {
 
   /// Bölüm: yeni ana sayfada başlık bandı ve içerik tek kart (boşluk yalnız
   /// kartlar arasında); eskisinde başlık + ayrı kartlar.
+  /// "Cumartesi 26 Aralık" (bugün / yarın / dün yazılır).
+  static String _dayLabel(String? date) {
+    final d = DateTime.tryParse(date ?? '');
+    if (d == null) return '';
+    final diff = DateUtils.dateOnly(
+      d,
+    ).difference(DateUtils.dateOnly(DateTime.now())).inDays;
+    final name = switch (diff) {
+      0 => 'Bugün',
+      1 => 'Yarın',
+      -1 => 'Dün',
+      _ => _daysLong[d.weekday - 1],
+    };
+    return '$name ${d.day} ${_monthsLong[d.month - 1]}';
+  }
+
+  /// Play-Off kartında kupa · tur başlığı ("ŞAMPİYONLUK KUPASI · 1. TUR").
+  /// Play-off maçlarını kupaya böler (sıra korunur: önce oynanacak tur).
+  static String _poRound(Object o) => switch (o) {
+    final MatchModel m => (m.cupRound ?? '').trim(),
+    final _PoTie t => t.round.trim(),
+    _ => '',
+  };
+
+  /// Kupa kartları: maçlar + maçı oluşmamış eşleşmeler (turunun son
+  /// maçından sonra; turu kartta yoksa sonda).
+  List<({String name, List<String> rounds, List<Object> items})> _poByCup(
+    List<MatchModel> ms,
+  ) {
+    final byCup = <String, List<Object>>{};
+    for (final m in ms) {
+      (byCup[(m.cupName ?? '').trim()] ??= []).add(m);
+    }
+    for (final t in _poTies) {
+      final list = byCup[t.cup];
+      if (list == null) continue;
+      final at = list.lastIndexWhere((o) => _poRound(o) == t.round.trim());
+      if (at < 0) {
+        list.add(t);
+      } else {
+        list.insert(at + 1, t);
+      }
+    }
+    return [
+      for (final e in byCup.entries)
+        (
+          name: e.key.isEmpty ? 'Play-Off' : e.key,
+          rounds: [for (final r in e.value.map(_poRound).toSet()) r],
+          items: e.value,
+        ),
+    ];
+  }
+
+  /// Maçı oluşmamış eşleşme satırı: maç satırıyla aynı düzen; bekleyen
+  /// tarafta adayların armaları ve "Yıldız / Aras galibi".
+  Widget _poTieRow(_PoTie t, VoidCallback onTap) {
+    Widget side(Map<String, dynamic> s, {required bool end}) {
+      final known = s['name'] != null;
+      final from = known
+          ? const <Map<String, dynamic>>[]
+          : (s['from'] as List? ?? const []).cast<Map<String, dynamic>>();
+      final Widget crest = known
+          ? TeamBadge(
+              name: playoffSideName(s),
+              logoUrl: (s['logo'] ?? '').toString(),
+            )
+          : SizedBox(
+              width: from.isEmpty ? 0 : 22.0 + 12 * (from.length - 1),
+              height: 22,
+              child: Stack(
+                children: [
+                  for (final (i, c) in from.indexed)
+                    Positioned(
+                      left: 12.0 * i,
+                      child: TeamBadge(
+                        name: playoffSideName(c),
+                        logoUrl: (c['logo'] ?? '').toString(),
+                        size: 22,
+                      ),
+                    ),
+                ],
+              ),
+            );
+      final text = Flexible(
+        child: Text(
+          known ? playoffSideName(s) : (s['hint'] ?? '').toString(),
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          textAlign: end ? TextAlign.right : TextAlign.left,
+          style: _barlow(
+            size: known ? 12 : 11,
+            weight: FontWeight.w700,
+            color: known ? DashColors.text : DashColors.muted,
+          ).copyWith(height: 1.15),
+        ),
+      );
+      return Expanded(
+        child: Row(
+          mainAxisAlignment: end
+              ? MainAxisAlignment.end
+              : MainAxisAlignment.start,
+          children: end
+              ? [text, const SizedBox(width: 8), crest]
+              : [crest, const SizedBox(width: 8), text],
+        ),
+      );
+    }
+
+    final row = Row(
+      children: [
+        side(t.sides[0], end: true),
+        SizedBox(
+          width: 68,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('–', style: _condensed(size: 20)),
+              Text(
+                'Tarih belirlenmedi',
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                style: _barlow(
+                  size: 9,
+                  weight: FontWeight.w700,
+                  color: DashColors.muted.withValues(alpha: 0.7),
+                ).copyWith(height: 1.1),
+              ),
+            ],
+          ),
+        ),
+        side(t.sides[1], end: false),
+      ],
+    );
+    return Material(
+      color: _v2 ? Colors.transparent : DashColors.surface,
+      borderRadius: _v2 ? null : AppStyle.r(16),
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: row,
+        ),
+      ),
+    );
+  }
+
+  Widget _poGroupHead(String label) => Padding(
+    padding: const EdgeInsets.fromLTRB(14, 10, 14, 4),
+    child: Text(
+      label.trUpper,
+      style: TextStyle(
+        color: AppAccent.band,
+        fontSize: 11,
+        fontWeight: FontWeight.w800,
+        letterSpacing: 0.6,
+      ),
+    ),
+  );
+
   Widget _section(
     String title,
     String action,

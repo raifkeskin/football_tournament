@@ -281,14 +281,19 @@ class _Week {
     this.keeper = false,
     this.saves = const [],
     this.seasonSaves = 0,
+    this.seasonClean = 0,
   });
 
-  /// Kaleci (ana mevki): manşette ve şeritte kurtarışlar da sayılır.
+  /// Kaleci (ana mevki ya da sezonda esamede kaleci olarak başladı):
+  /// manşette ve şeritte kurtarışlar da sayılır.
   final bool keeper;
 
   /// Bu maçtaki onaylı kurtarış anları (yalnız kalecide dolu kullanılır).
   final List<_Goal> saves;
   final int seasonSaves;
+
+  /// Sezonda kaleci olarak başlayıp gol yemeden bitirdiği maçlar.
+  final int seasonClean;
 
   /// Manşette gösterilen kurtarış sayısı (kaleci değilse 0).
   int get saveCount => keeper ? saves.length : 0;
@@ -842,6 +847,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
       keeper: raw['keeper'] == true,
       saves: saves,
       seasonSaves: stat('saves'),
+      seasonClean: stat('clean_sheets'),
     );
   }
 
@@ -2510,6 +2516,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
     return [
       ('${d.played}', 'Maç'),
       if (d.keeper && d.seasonSaves > 0) ('${d.seasonSaves}', 'Kurtarış'),
+      if (d.keeper && d.seasonClean > 0) ('${d.seasonClean}', 'Gol Yemeden'),
       if (d.seasonGoals > 0) ('${d.seasonGoals}', 'Gol'),
       if (d.seasonAssists > 0) ('${d.seasonAssists}', 'Asist'),
       if (d.wins > 0) ('${d.wins}', 'Galibiyet'),
@@ -3137,21 +3144,53 @@ class _MyWeekCardState extends State<MyWeekCard> {
               .toLowerCase()
               .replaceAll(RegExp(r'\s+'), '_');
       setState(() => _posterBusy = false);
-      await showPosterPreview(
-        context: context,
-        title: 'Maç Günü Afişi',
-        fileName: 'mac_gunu_$slug',
-        formats: const [PosterFormat.story, PosterFormat.post],
-        imageUrls: [
-          t.leagueLogo,
-          t.homeLogo,
-          t.awayLogo,
-        ].where((u) => u.isNotEmpty).toList(),
-        photoPoster: (photo, frame) =>
-            MatchDayTicketPoster(data: data, photo: photo, frame: frame),
-        photoUrl: choices.isEmpty ? null : choices.first,
-        photoChoices: choices,
-      );
+      // Sezon sayıları satırı isteğe bağlı (anahtar yalnız satır varsa).
+      final showSeason = ValueNotifier(true);
+      try {
+        await showPosterPreview(
+          context: context,
+          title: 'Maç Günü Afişi',
+          fileName: 'mac_gunu_$slug',
+          formats: const [PosterFormat.story, PosterFormat.post],
+          imageUrls: [
+            t.leagueLogo,
+            t.homeLogo,
+            t.awayLogo,
+          ].where((u) => u.isNotEmpty).toList(),
+          controls: data.season.isEmpty
+              ? null
+              : ValueListenableBuilder<bool>(
+                  valueListenable: showSeason,
+                  builder: (_, on, _) => SwitchListTile.adaptive(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 2),
+                    value: on,
+                    activeTrackColor: kAdminAccent,
+                    onChanged: (v) => showSeason.value = v,
+                    title: const Text(
+                      'Sezon bilgisi gösterilsin',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14.5,
+                      ),
+                    ),
+                  ),
+                ),
+          photoPoster: (photo, frame) => ValueListenableBuilder<bool>(
+            valueListenable: showSeason,
+            builder: (_, on, _) => MatchDayTicketPoster(
+              data: data,
+              photo: photo,
+              frame: frame,
+              showSeason: on,
+            ),
+          ),
+          photoUrl: choices.isEmpty ? null : choices.first,
+          photoChoices: choices,
+        );
+      } finally {
+        showSeason.dispose();
+      }
     } catch (_) {
       messenger.showSnackBar(
         const SnackBar(content: Text('Afiş açılamadı, tekrar dene.')),

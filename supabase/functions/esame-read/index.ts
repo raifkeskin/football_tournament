@@ -5,8 +5,10 @@
 // gösterir, kullanıcı onaylayınca esame formuna doldurur.
 //
 // Fotoğraf saklanmaz (yalnız bu istekte Gemini'ye gönderilir).
-// Her çağrının maliyeti ai_usage_log'a (purpose = 'esame') yazılır; aylık YZ
-// bütçesi (app_private_settings.ai_clip_monthly_usd) doluysa çağrı yapılmaz.
+// Her çağrının maliyeti ai_usage_log'a (purpose = 'esame') yazılır. Esamenin
+// kendi aylık bütçesi var (app_private_settings.ai_esame_monthly_usd, varsayılan
+// 2 $); yalnız esame harcaması sayılır, kesit bütçesi (ai_clip_monthly_usd)
+// esameyi durdurmaz.
 //
 // Gizli değerler: GEMINI_API_KEY; isteğe bağlı ESAME_MODEL (varsayılan
 // gemini-flash-latest; 2026-10-17 örnek kağıtta Flash ve Pro ikisi de 17/17
@@ -99,9 +101,9 @@ function sim(a: string, b: string): number {
 
 async function monthlyLimit(): Promise<number> {
   const { data } = await admin.from("app_private_settings")
-    .select("value").eq("key", "ai_clip_monthly_usd").maybeSingle();
+    .select("value").eq("key", "ai_esame_monthly_usd").maybeSingle();
   const v = Number(data?.value);
-  return Number.isFinite(v) && v > 0 ? v : 5;
+  return Number.isFinite(v) && v > 0 ? v : 2;
 }
 
 async function esameOptions(): Promise<{ thinking: string; limit: number }> {
@@ -120,7 +122,7 @@ async function spentThisMonth(): Promise<number> {
   const now = new Date();
   const monthStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
   const { data } = await admin.from("ai_usage_log")
-    .select("cost_usd").gte("created_at", monthStart.toISOString());
+    .select("cost_usd").eq("purpose", "esame").gte("created_at", monthStart.toISOString());
   return (data ?? []).reduce((a, r) => a + Number(r.cost_usd ?? 0), 0);
 }
 
@@ -158,27 +160,34 @@ Deno.serve(async (req) => {
   // Model Yapay Zekâ Yönetimi'nden (flash / pro); yoksa ESAME_MODEL.
   const { data: isAdminRes } = await userClient.rpc("is_admin");
   const isAdmin = isAdminRes === true;
+  // Turnuva yetkilisi (admin, kurucu başkan, bölge sorumlusu): maç + takım
+  // hakkından bağımsız okutur; yalnız aylık esame bütçesi sınırlar (2026-12-26).
+  const { data: ownsRes } = await userClient.rpc("owns_match", { p_match_id: matchId });
+  const isOfficial = isAdmin || ownsRes === true;
   let model = await aiModel(admin, "esame", ESAME_MODEL);
   const wanted = String(body?.model ?? "").trim();
   if (wanted && wanted !== model) {
     if (isAdmin && /^gemini-[a-z0-9.-]+$/.test(wanted)) model = wanted;
   }
 
-  // Aynı esame sürekli okutulmasın: maç + takım başına sınır.
+  // Aynı esame sürekli okutulmasın: maç + takım başına sınır (takım sorumlusu,
+  // gözlemci). Hak dolunca yetkiliye ya da listeden seçmeye yönlendirilir.
   const opts = await esameOptions();
   const { count: readCount } = await admin.from("ai_usage_log")
     .select("id", { count: "exact", head: true })
     .eq("purpose", "esame").eq("match_id", matchId).eq("team_id", teamId);
   const used = readCount ?? 0;
-  if (!isAdmin && used >= opts.limit) {
+  if (!isOfficial && used >= opts.limit) {
     return json({
-      error: `Bu takımın esamesi bu maç için ${opts.limit} kez okutuldu; ` +
-        "okuma hakkı doldu. Esameyi elle düzenleyebilirsiniz.",
+      error: `Takımınızın bu maç için esame okuma hakkı doldu (${opts.limit}/${opts.limit}). ` +
+        "Turnuva yetkilisinden destek alın ya da oyuncuları listeden seçerek esameyi tamamlayın.",
     }, 429);
   }
 
   if ((await spentThisMonth()) + WORST_COST > (await monthlyLimit())) {
-    return json({ error: "Aylık YZ bütçesi doldu; esameyi elle girin." }, 429);
+    return json({
+      error: "Esame okumanın bu ayki bütçesi doldu. Oyuncuları listeden seçerek esameyi tamamlayın.",
+    }, 429);
   }
 
   const { data: m } = await admin.from("matches")

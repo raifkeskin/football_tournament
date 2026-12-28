@@ -133,6 +133,10 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
 
   TournamentHubTab get _current => _visible[_tabs.index];
 
+  /// Play-Off sekmesiyle açıldı: sekme sonradan (ağaçlar yüklenince)
+  /// görünür; o an ona geçilir (ana sayfa "Ağaç" bağlantısı).
+  late bool _wantPlayoff = widget.initialTab == TournamentHubTab.playoff;
+
   /// Seçili sezonun lig formatı ve oluşturulmuş eşleşme var mı.
   LeagueFormat? _format;
   bool _hasBrackets = false;
@@ -197,7 +201,10 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
         if (t != TournamentHubTab.playoff || show) t,
     ];
     if (next.length == _visible.length) return;
-    final current = _current;
+    final current = _wantPlayoff && next.contains(TournamentHubTab.playoff)
+        ? TournamentHubTab.playoff
+        : _current;
+    if (current == TournamentHubTab.playoff) _wantPlayoff = false;
     final old = _tabs;
     setState(() {
       _visible = next;
@@ -316,6 +323,7 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
   }
 
   void _onTab() {
+    if (_tabs.indexIsChanging) _wantPlayoff = false;
     if (!_tabs.indexIsChanging && mounted) setState(() {});
   }
 

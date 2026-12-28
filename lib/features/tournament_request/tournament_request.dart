@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/services/app_session.dart';
 import '../../core/services/app_settings.dart';
+import '../auth/registration/register_fan_screen.dart';
 import 'tournament_request_screen.dart';
 
 /// "Turnuvanı Kur" girişlerinin ortak kuralları.
@@ -14,6 +15,18 @@ class TournamentRequestAccess {
     if (s.isAdmin) return true;
     if (!AppSettings.tournamentRequestsEnabled.value) return false;
     return !s.isLeagueOwner;
+  }
+
+  /// Kayıt Ol'daki "Turnuva / Takım Sorumlusu" seçeneği: her zaman Sorumlu
+  /// Kaydı (ad, soyad, telefon; yalnız eklenmiş numara). Talep açıksa aynı
+  /// ekranda "Turnuva Talebi Oluştur" düğmesi de görünür.
+  static Future<void> openForSignup(BuildContext context) {
+    return Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: 'RegisterStaffScreen'),
+        builder: (_) => const RegisterFanScreen(staff: true),
+      ),
+    );
   }
 
   /// [bandBack] false: giriş ekranından (üst bant yokken) açılır.

@@ -3,6 +3,7 @@ import 'core/theme/app_fonts.dart';
 import 'features/admin_panel/desk_login_screen.dart';
 import 'features/admin_panel/match_desk_screen.dart';
 import 'core/services/poster_consent.dart';
+import 'core/widgets/video_fit.dart';
 import 'core/widgets/keyboard_inset_guard.dart';
 import 'core/widgets/app_snack_messenger.dart';
 import 'core/widgets/match_photo_uploads.dart';
@@ -597,11 +598,19 @@ class _MyAppState extends State<MyApp> {
                 onPointerDown: (_) => ViewAs.touched(),
                 child: KeyboardInsetGuard(
                   child: WebResponsiveFrame(
-                    child: SafeArea(
-                      bottom: reserveAndroidNavigationSpace,
-                      minimum: reserveAndroidNavigationSpace
-                          ? const EdgeInsets.only(bottom: 24)
-                          : EdgeInsets.zero,
+                    // Yatay tam ekran video açıkken yanlarda ve altta boşluk
+                    // bırakılmaz (VideoFit.fullBleed); üst boşluk kalır.
+                    child: ValueListenableBuilder<bool>(
+                      valueListenable: VideoFit.fullBleed,
+                      builder: (context, bleed, inner) => SafeArea(
+                        left: !bleed,
+                        right: !bleed,
+                        bottom: reserveAndroidNavigationSpace && !bleed,
+                        minimum: reserveAndroidNavigationSpace && !bleed
+                            ? const EdgeInsets.only(bottom: 24)
+                            : EdgeInsets.zero,
+                        child: inner!,
+                      ),
                       // Kullanıcı Gözünden Gör: her ekranın üstünde sarı
                       // şerit (kapalıyken yer kaplamaz).
                       child: Column(

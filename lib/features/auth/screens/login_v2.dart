@@ -507,8 +507,8 @@ class RegisterRoleScreen extends StatelessWidget {
                   title: 'Kulübe',
                   subtitle: 'Turnuva / Takım Sorumlusuyum',
                   detail: 'Takım ya da turnuva yönetiyorum',
-                  // Turnuva sorumlusu turnuva talebi akışından gelir.
-                  onTap: () => TournamentRequestAccess.open(context),
+                  // Sorumlu Kaydı (talep açıksa ekranda talep düğmesi de var).
+                  onTap: () => TournamentRequestAccess.openForSignup(context),
                 ),
                 const SizedBox(height: 12),
                 role(

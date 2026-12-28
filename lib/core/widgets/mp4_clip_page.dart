@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'wide_video_share.dart';
 import 'package:video_player/video_player.dart';
 
+import 'video_fit.dart';
 import 'zoomable_video.dart';
 
 import '../services/instagram_share.dart';
@@ -92,6 +93,8 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
 
   /// Tam ekranda sistem çubukları ve uygulamanın turnuva bandı gizlenir.
   void _syncFill(bool fill) {
+    // Kök güvenli alan boşlukları kalkar: video ekranın tam ortasında.
+    if (!kIsWeb) VideoFit.setFullBleed(this, fill);
     if (!kIsWeb && _immersive != fill) {
       _immersive = fill;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -183,6 +186,8 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
   @override
   void initState() {
     super.initState();
+    VideoFit.mode.addListener(_onFitChanged);
+    VideoFit.ensureLoaded();
     // Telefon yan çevrilince yatay tam ekran (build'de yön okunur); Tam Ekran
     // düğmesiyle girilip çıkılınca dik kilitlenir (_setFull).
     if (!kIsWeb && !OrientationLock.isTablet) {
@@ -308,8 +313,14 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
     );
   }
 
+  void _onFitChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    VideoFit.mode.removeListener(_onFitChanged);
+    VideoFit.setFullBleed(this, false);
     _watch.close();
     _c.removeListener(_tick);
     _c.dispose();
@@ -318,103 +329,151 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
     super.dispose();
   }
 
-  /// Yatay tam ekran: yalnız video, sağ üstte küçült.
-  Widget _fullScreen() => Scaffold(
-    backgroundColor: Colors.black,
-    body: Stack(
-      children: [
-        Center(
-          child: AspectRatio(
-            aspectRatio: _c.value.aspectRatio,
-            child: ZoomableVideo(onTap: _togglePlay, child: VideoPlayer(_c)),
-          ),
-        ),
-        if (!_c.value.isPlaying)
-          IgnorePointer(
-            child: Center(
-              child: Icon(
-                _ended ? Icons.replay_rounded : Icons.play_circle_fill_rounded,
-                size: 64,
-                color: Colors.white70,
-              ),
-            ),
-          ),
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 34,
-          child: Center(child: _controls(size: 24, compact: true)),
-        ),
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: VideoProgressIndicator(
-            _c,
-            allowScrubbing: true,
-            padding: const EdgeInsets.fromLTRB(24, 10, 24, 12),
-            colors: VideoProgressColors(
-              playedColor: kAdminAccent,
-              bufferedColor: Colors.white24,
-              backgroundColor: Colors.white12,
-            ),
-          ),
-        ),
-        Positioned(
-          top: 12,
-          right: 12,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Yatay paylaşım: oynayan yatay MP4 telefonun paylaş menüsüne.
-              if ((widget.storyUrl ?? '').isNotEmpty) ...[
-                Builder(
-                  builder: (ctx) => FilledButton.icon(
-                    onPressed: _sharing == null ? () => _shareWide(ctx) : null,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: Colors.black54,
-                      foregroundColor: Colors.white,
-                      disabledBackgroundColor: Colors.black38,
-                      disabledForegroundColor: Colors.white70,
-                    ),
-                    icon: _sharing == 'wide'
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : Icon(
-                            isGuest(context)
-                                ? Icons.lock_rounded
-                                : Icons.ios_share_rounded,
-                            size: 20,
-                          ),
-                    label: const Text(
-                      'Paylaş',
-                      style: TextStyle(fontWeight: FontWeight.w800),
-                    ),
+  /// Yatay tam ekran: yalnız video, sağ üstte küçült. Ekran oranına göre
+  /// video ekranı doldurur ya da sığdırılır (VideoFit); çift dokunma ve
+  /// Doldur / Sığdır düğmesi değiştirir.
+  Widget _fullScreen() {
+    final screen = MediaQuery.sizeOf(context);
+    final ar = _c.value.aspectRatio;
+    final canFit =
+        !kIsWeb && screen.width > screen.height && !VideoFit.same(screen, ar);
+    final cover = canFit && VideoFit.cover(screen, ar);
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child: ZoomableVideo(
+              onTap: _togglePlay,
+              onDoubleTap: canFit ? () => VideoFit.toggle(screen, ar) : null,
+              child: SizedBox.expand(
+                child: FittedBox(
+                  fit: cover ? BoxFit.cover : BoxFit.contain,
+                  clipBehavior: Clip.hardEdge,
+                  child: SizedBox(
+                    width: ar * 100,
+                    height: 100,
+                    child: VideoPlayer(_c),
                   ),
                 ),
-                const SizedBox(width: 8),
-              ],
-              IconButton.filledTonal(
-                tooltip: 'Küçült',
-                onPressed: () => _setFull(false),
-                style: IconButton.styleFrom(
-                  backgroundColor: Colors.black54,
-                  foregroundColor: Colors.white,
-                ),
-                icon: const Icon(Icons.fullscreen_exit_rounded),
               ),
-            ],
+            ),
           ),
-        ),
-      ],
-    ),
-  );
+          if (!_c.value.isPlaying)
+            IgnorePointer(
+              child: Center(
+                child: Icon(
+                  _ended
+                      ? Icons.replay_rounded
+                      : Icons.play_circle_fill_rounded,
+                  size: 64,
+                  color: Colors.white70,
+                ),
+              ),
+            ),
+          // Düğmeler kamera çentiğinin altında kalmaz.
+          Positioned.fill(
+            child: SafeArea(
+              top: false,
+              child: Stack(
+                children: [
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 34,
+                    child: Center(child: _controls(size: 24, compact: true)),
+                  ),
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    child: VideoProgressIndicator(
+                      _c,
+                      allowScrubbing: true,
+                      padding: const EdgeInsets.fromLTRB(24, 10, 24, 12),
+                      colors: VideoProgressColors(
+                        playedColor: kAdminAccent,
+                        bufferedColor: Colors.white24,
+                        backgroundColor: Colors.white12,
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    top: 12,
+                    right: 12,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // Yatay paylaşım: oynayan yatay MP4 telefonun paylaş menüsüne.
+                        if ((widget.storyUrl ?? '').isNotEmpty) ...[
+                          // Yalnız simge (2026-12-26): üstteki düğmeler
+                          // simgeden anlaşılıyor.
+                          Builder(
+                            builder: (ctx) => IconButton.filledTonal(
+                              tooltip: 'Paylaş',
+                              onPressed: _sharing == null
+                                  ? () => _shareWide(ctx)
+                                  : null,
+                              style: IconButton.styleFrom(
+                                backgroundColor: Colors.black54,
+                                foregroundColor: Colors.white,
+                                disabledBackgroundColor: Colors.black38,
+                                disabledForegroundColor: Colors.white70,
+                              ),
+                              icon: _sharing == 'wide'
+                                  ? const SizedBox(
+                                      width: 18,
+                                      height: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : Icon(
+                                      isGuest(context)
+                                          ? Icons.lock_rounded
+                                          : Icons.ios_share_rounded,
+                                    ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        if (canFit) ...[
+                          IconButton.filledTonal(
+                            tooltip: cover ? 'Sığdır' : 'Doldur',
+                            onPressed: () => VideoFit.toggle(screen, ar),
+                            style: IconButton.styleFrom(
+                              backgroundColor: Colors.black54,
+                              foregroundColor: Colors.white,
+                            ),
+                            icon: Icon(
+                              cover
+                                  ? Icons.fit_screen_rounded
+                                  : Icons.crop_free_rounded,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
+                        IconButton.filledTonal(
+                          tooltip: 'Küçült',
+                          onPressed: () => _setFull(false),
+                          style: IconButton.styleFrom(
+                            backgroundColor: Colors.black54,
+                            foregroundColor: Colors.white,
+                          ),
+                          icon: const Icon(Icons.fullscreen_exit_rounded),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {

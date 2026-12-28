@@ -101,6 +101,7 @@ abstract final class StandingsRules {
 
   static Future<void> load() async {
     final withdrawn = WithdrawnTeams.load();
+    final base = StandingsBase.load();
     try {
       final rows = await Supabase.instance.client
           .from('seasons')
@@ -117,6 +118,7 @@ abstract final class StandingsRules {
       // Okunamazsa varsayılan (tek devre) kural.
     }
     await withdrawn;
+    await base;
   }
 
   /// Sezon formu fikstür tipini kaydedince.
@@ -166,6 +168,42 @@ abstract final class WithdrawnTeams {
       map.value = out;
     } catch (_) {
       // Okunamazsa çekilen takım yok sayılır.
+    }
+  }
+}
+
+/// Devir puan durumu (season_teams.base_stats): turnuva uygulamaya ara
+/// haftadan alındıysa takımın o ana kadarki O/G/B/M/A/Y/P sayıları. Puan
+/// durumu bunlarla başlar, girilen maçlar üstüne eklenir. Sezon → takım →
+/// sayılar ("o","g","b","m","a","y","p").
+abstract final class StandingsBase {
+  static final map = ValueNotifier<Map<String, Map<String, Map<String, int>>>>(
+    const {},
+  );
+
+  static Map<String, Map<String, int>> of(String? seasonId) =>
+      map.value[seasonId ?? ''] ?? const {};
+
+  static Future<void> load() async {
+    try {
+      final rows = await Supabase.instance.client
+          .from('season_teams')
+          .select('season_id, team_id, base_stats')
+          .not('base_stats', 'is', null);
+      final out = <String, Map<String, Map<String, int>>>{};
+      for (final r in rows) {
+        final b = r['base_stats'];
+        if (b is! Map) continue;
+        (out['${r['season_id']}'] ??= {})['${r['team_id']}'] = {
+          for (final e in b.entries)
+            '${e.key}': e.value is num
+                ? (e.value as num).toInt()
+                : int.tryParse('${e.value}') ?? 0,
+        };
+      }
+      map.value = out;
+    } catch (_) {
+      // Okunamazsa devir yok sayılır.
     }
   }
 }

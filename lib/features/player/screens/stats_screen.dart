@@ -129,11 +129,21 @@ class _StatsViewState extends State<StatsView> {
     }
   }
 
+  /// Kaleci sekmesi verisi (sezon başına önbellekli).
+  static final Map<String, _KeeperTable> _keeperCache = {};
+  _KeeperTable? _keepers;
+
   @override
   void initState() {
     super.initState();
     _teamPos = _teamPosCache[widget.seasonId] ?? const {};
     _loadTeamPos();
+    _keepers = _keeperCache[widget.seasonId];
+    _KeeperTable.load(widget.seasonId).then((k) {
+      if (k == null) return;
+      _keeperCache[widget.seasonId] = k;
+      if (mounted) setState(() => _keepers = k);
+    });
     final g = widget.groupId;
     if (g == null) return;
     _groupTeams = _groupTeamsCache[g];
@@ -259,7 +269,19 @@ class _StatsViewState extends State<StatsView> {
                 );
               }
 
-              final ids = stats.map((s) => s.playerPhone).toSet();
+              final keepers = _keepers;
+              final keeperStats = keepers == null
+                  ? const <PlayerStats>[]
+                  : keepers
+                        .stats(widget.seasonId)
+                        .where(
+                          (s) => inGroup == null || inGroup.contains(s.teamId),
+                        )
+                        .toList();
+              final ids = {
+                ...stats.map((s) => s.playerPhone),
+                ...keeperStats.map((s) => s.playerPhone),
+              };
               return FutureBuilder<Map<String, _PlayerLite>>(
                 future: _playersFor(ids),
                 initialData: ids.every(_playersKnown.containsKey)
@@ -272,6 +294,8 @@ class _StatsViewState extends State<StatsView> {
                   }
                   return _StatsTabs(
                     stats: stats,
+                    keeperStats: keeperStats,
+                    keeperCategory: keepers?.category(),
                     teamById: teamById,
                     teamPos: _teamPos,
                     players: pSnap.data!,
@@ -363,11 +387,14 @@ List<_Ranked> _rank(
   bool tieRed = false,
   Map<String, int> teamPos = const {},
   String Function(PlayerStats)? name,
+  int Function(PlayerStats)? tie,
 }) {
   final list = all.where((s) => value(s) > 0).toList()
     ..sort((a, b) {
       final c = value(b).compareTo(value(a));
       if (c != 0) return c;
+      // Kategoriye özel ikinci ölçüt (çok olan önde).
+      if (tie != null && tie(a) != tie(b)) return tie(b).compareTo(tie(a));
       // Kartlarda eşitlikte kırmızısı çok olan önde.
       if (tieRed && a.redCards != b.redCards) {
         return b.redCards.compareTo(a.redCards);
@@ -400,6 +427,7 @@ class _Category {
     required this.value,
     this.perMatch = true,
     this.detail,
+    this.tie,
   });
 
   final String label;
@@ -409,8 +437,8 @@ class _Category {
   final String crown;
   final IconData icon;
 
-  /// Kategori şeridindeki 3B ikon.
-  final Icon3DKind art;
+  /// Kategori şeridindeki 3B ikon (null: [icon] düz çizilir).
+  final Icon3DKind? art;
   final int Function(PlayerStats) value;
 
   /// Maç başı ortalama gösterilsin mi (kartlarda anlamsız).
@@ -418,6 +446,87 @@ class _Category {
 
   /// Değerin altındaki küçük yazı (ör. "2 sarı · 1 kırmızı").
   final String Function(PlayerStats)? detail;
+
+  /// Eşitlikte ikinci ölçüt (çok olan önde).
+  final int Function(PlayerStats)? tie;
+}
+
+/// Sezonun kaleci tablosu (season_keeper_table): kalede maç, gol yemeden,
+/// kurtarış. [moments] false ise sezonda video taranmıyor, kurtarış yok.
+class _KeeperTable {
+  const _KeeperTable({required this.moments, required this.rows});
+  final bool moments;
+  final List<({String player, String team, int matches, int clean, int saves})>
+  rows;
+
+  static Future<_KeeperTable?> load(String seasonId) async {
+    try {
+      final res = await Supabase.instance.client.rpc(
+        'season_keeper_table',
+        params: {'p_season_id': seasonId},
+      );
+      if (res is! Map) return null;
+      int n(Object? v) => v is num ? v.toInt() : int.tryParse('$v') ?? 0;
+      return _KeeperTable(
+        moments: res['moments'] == true,
+        rows: [
+          for (final r in (res['rows'] as List? ?? const []))
+            if (r is Map && '${r['player_id'] ?? ''}'.isNotEmpty)
+              (
+                player: '${r['player_id']}',
+                team: '${r['team_id'] ?? ''}',
+                matches: n(r['matches']),
+                clean: n(r['clean_sheets']),
+                saves: n(r['saves']),
+              ),
+        ],
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Sıralama satırları için oyuncu başına PlayerStats (maç = kalede maç).
+  List<PlayerStats> stats(String seasonId) => [
+    for (final r in rows)
+      PlayerStats(
+        id: 'gk_${r.player}',
+        playerPhone: r.player,
+        tournamentId: seasonId,
+        teamId: r.team,
+        matchesPlayed: r.matches,
+      ),
+  ];
+
+  int clean(String id) =>
+      rows.where((r) => r.player == id).firstOrNull?.clean ?? 0;
+  int saves(String id) =>
+      rows.where((r) => r.player == id).firstOrNull?.saves ?? 0;
+
+  /// Kaleci sekmesi: video taranan sezonda kurtarış, değilse gol yemeden.
+  _Category category() => moments
+      ? _Category(
+          label: 'Kaleci',
+          unit: 'kurtarış',
+          crown: 'EN ÇOK KURTARIŞ',
+          icon: Icons.sports_handball_rounded,
+          art: null,
+          value: (s) => saves(s.playerPhone),
+          tie: (s) => clean(s.playerPhone),
+          perMatch: false,
+          detail: (s) =>
+              '${clean(s.playerPhone)} gol yemeden · ${s.matchesPlayed} maç',
+        )
+      : _Category(
+          label: 'Kaleci',
+          unit: 'maç',
+          crown: 'EN ÇOK GOL YEMEDEN',
+          icon: Icons.sports_handball_rounded,
+          art: null,
+          value: (s) => clean(s.playerPhone),
+          perMatch: false,
+          detail: (s) => 'gol yemeden · ${s.matchesPlayed} maç kalede',
+        );
 }
 
 final _categories = <_Category>[
@@ -471,6 +580,8 @@ Color _teamColor(Team? team) =>
 class _StatsTabs extends StatefulWidget {
   const _StatsTabs({
     required this.stats,
+    this.keeperStats = const [],
+    this.keeperCategory,
     required this.teamById,
     required this.teamPos,
     required this.players,
@@ -484,6 +595,10 @@ class _StatsTabs extends StatefulWidget {
 
   final String? initialCategory;
   final List<PlayerStats> stats;
+
+  /// Kaleci sekmesi: kalecilerin satırları ve kategorisi (yoksa sekme yok).
+  final List<PlayerStats> keeperStats;
+  final _Category? keeperCategory;
   final Map<String, Team> teamById;
   final Map<String, int> teamPos;
   final Map<String, _PlayerLite> players;
@@ -914,6 +1029,9 @@ class _StatsTabsState extends State<_StatsTabs> {
       if (!identical(c, _categories[2]) ||
           (_motm && widget.stats.any((s) => s.manOfTheMatch > 0)))
         c,
+    // Kaleci: değeri (kurtarış / gol yemeden) olan kaleci varsa.
+    if (widget.keeperCategory case final k?)
+      if (widget.keeperStats.any((s) => k.value(s) > 0)) k,
   ];
 
   @override
@@ -926,10 +1044,12 @@ class _StatsTabsState extends State<_StatsTabs> {
     final visible = _visible;
     if (_cat >= visible.length) _cat = 0;
     final cat = visible[_cat];
+    final keeper = identical(cat, widget.keeperCategory);
     final rows = _rank(
-      widget.stats,
+      keeper ? widget.keeperStats : widget.stats,
       cat.value,
-      tieRed: !cat.perMatch,
+      tie: cat.tie,
+      tieRed: !cat.perMatch && !keeper,
       teamPos: widget.teamPos,
       name: (s) => widget.players[s.playerPhone]?.name ?? '',
     );
@@ -1022,7 +1142,10 @@ class _CategoryStrip extends StatelessWidget {
       indicatorHeight: 2,
       tabPadding: 8,
       leadingSize: 20,
-      leading: (i, _) => Icon3D(categories[i].art, size: 20, tint: accent),
+      leading: (i, _) => switch (categories[i].art) {
+        final a? => Icon3D(a, size: 20, tint: accent),
+        null => Icon(categories[i].icon, size: 20, color: accent),
+      },
     );
   }
 }

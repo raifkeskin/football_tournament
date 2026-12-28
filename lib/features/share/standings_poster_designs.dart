@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -20,6 +21,7 @@ import 'poster_share.dart';
 
 part 'fixture_poster_designs.dart';
 part 'match_photo_posters.dart';
+part 'playoff_poster.dart';
 part 'template_more.dart';
 part 'template_posters.dart';
 part 'template_styled.dart';
@@ -156,6 +158,10 @@ class _AppMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Alt Lig Masası bandı olan afişte imza tekrar edilmez.
+    if (context.dependOnInheritedWidgetOfExactType<_NoAppMark>() != null) {
+      return const SizedBox.shrink();
+    }
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [

@@ -48,6 +48,7 @@ class AppSettings {
   static const _kStandingsPosterDesigns = 'standings_poster_designs_enabled';
   static const _kMatchCrossPoster = 'match_cross_poster_enabled';
   static const _kBulkAssign = 'bulk_assign_enabled';
+  static const _kClipManualEdit = 'clip_manual_edit_enabled';
   static const _kWeekCarousel = 'week_carousel_enabled';
   static const _kMyWeekMulti = 'my_week_multi_enabled';
   static const _kMyWeekUpcoming = 'my_week_upcoming_enabled';
@@ -264,6 +265,10 @@ class AppSettings {
   /// Toplu hakem / saha atama ve sezonda "Hakem Bilgisi" / "Tüm Maçlar Aynı
   /// Sahada" ayarları herkese açık mı (kapalıyken yalnız admin).
   static final bulkAssignEnabled = ValueNotifier<bool>(false);
+
+  /// Gol / önemli an kesitinde elle düzeltme (Kaydır ±5 sn, başlangıç /
+  /// bitiş yazma) yetkililere açık mı (kapalıyken yalnız admin).
+  static final clipManualEditEnabled = ValueNotifier<bool>(true);
 
   /// Hafta özeti haberinden Instagram çoklu gönderisi (haftanın sonuçları +
   /// her maçın Çapraz sonuç afişi) herkese açık mı (kapalıyken yalnız admin).
@@ -652,6 +657,8 @@ class AppSettings {
           matchCrossPosterEnabled.value = r['value'] == true;
         } else if (r['key'] == _kBulkAssign) {
           bulkAssignEnabled.value = r['value'] == true;
+        } else if (r['key'] == _kClipManualEdit) {
+          clipManualEditEnabled.value = r['value'] == true;
         } else if (r['key'] == _kWeekCarousel) {
           weekCarouselEnabled.value = r['value'] == true;
         } else if (r['key'] == _kMyWeekMulti) {
@@ -965,6 +972,16 @@ class AppSettings {
       'updated_at': DateTime.now().toUtc().toIso8601String(),
     });
     standingsPosterDesignsEnabled.value = enabled;
+  }
+
+  /// Yalnızca admin.
+  static Future<void> setClipManualEditEnabled(bool enabled) async {
+    await _sb.from('app_settings').upsert({
+      'key': _kClipManualEdit,
+      'value': enabled,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    });
+    clipManualEditEnabled.value = enabled;
   }
 
   /// Yalnızca admin.

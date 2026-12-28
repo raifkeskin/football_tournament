@@ -194,7 +194,7 @@ def _anilanlar(kel, a, b, kadro):
 
 def oyuncu(kel, s, e, tur, kadro, kaleci):
     """-> (player_id, team_id) ya da (None, None)."""
-    an = _anilanlar(kel, s - 2, e + 6, kadro)
+    an = _anilanlar(kel, s - 2, e + 6 + kural.SPK_EK, kadro)
     if tur == 'save':
         for x, p, once in an:
             if p['kaleci'] or once == 'kaleci':
@@ -211,17 +211,20 @@ def oyuncu(kel, s, e, tur, kadro, kaleci):
 def _kadro(g, m):
     raw = g.psql(f"""
 select coalesce(json_agg(x), '[]') from (
-  select r.player_id, r.team_id, r.jersey_number as no, p.name, p.surname, coalesce(p.main_position, '') as pos
+  select r.player_id, r.team_id, r.jersey_number as no, p.name, p.surname, coalesce(p.main_position, '') as pos,
+         (r.is_starting and r.pos_x = 0) as esame_kaleci
     from public.match_rosters r join public.players p on p.id = r.player_id
    where r.match_id = {g.q(m['id'])}) x""")
     kadro = json.loads(raw or '[]')
     for p in kadro:
         p['tok'] = [t for t in (_n(x) for x in f"{p.get('name') or ''} {p.get('surname') or ''}".split()) if len(t) >= 3]
-        p['kaleci'] = 'kaleci' in _n(p['pos']) or p['pos'].lower().startswith('gk')
+        # Esamede kaleci olarak girilen (ilk 11, pos_x = 0) da kaleci (2026-12-27 BMR: mevkii boştu)
+        p['kaleci'] = bool(p.get('esame_kaleci')) or 'kaleci' in _n(p['pos']) or p['pos'].lower().startswith('gk')
     kaleci = {}
     for tid in (m['home_team_id'], m['away_team_id']):
         t = [p for p in kadro if p['team_id'] == tid]
-        gk = [p for p in t if p['kaleci']] or [p for p in t if p.get('no') == 1]
+        gk = ([p for p in t if p.get('esame_kaleci')] or [p for p in t if p['kaleci']]
+              or [p for p in t if p.get('no') == 1])
         kaleci[tid] = gk[0] if len(gk) == 1 else None
         if kaleci[tid]:
             kaleci[tid]['kaleci'] = True

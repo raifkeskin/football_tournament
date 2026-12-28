@@ -7,6 +7,7 @@ class LeagueFormat {
   const LeagueFormat({
     this.cups = const [],
     this.restOut = true,
+    this.restExcluded = false,
     this.showIfNow = false,
     this.template,
   });
@@ -15,6 +16,10 @@ class LeagueFormat {
 
   /// Kupaya girmeyen sıralar "Lige veda" (kırmızı) mı, işaretsiz mi.
   final bool restOut;
+
+  /// Kupaya girmeyen sıralar gri "Play-Off Dışı" (küme düşme yok; rest:
+  /// 'excluded'). Eski sürüm bunu işaretsiz gösterir.
+  final bool restExcluded;
 
   /// Puan tablosunun altındaki "Bugün bitse" eşleşme kartı açık mı (açıkken
   /// hemen görünür; varsayılan kapalı).
@@ -30,6 +35,7 @@ class LeagueFormat {
     Color(0xFFFBBF24),
   ];
   static const outColor = Color(0xFFF87171);
+  static const excludedColor = Color(0xFF64748B);
 
   static LeagueFormat? fromJson(dynamic raw) {
     if (raw is! Map) return null;
@@ -40,6 +46,7 @@ class LeagueFormat {
     return LeagueFormat(
       cups: cups,
       restOut: (raw['rest'] ?? 'out') == 'out',
+      restExcluded: raw['rest'] == 'excluded',
       showIfNow: raw['show_if_now'] == true,
       template: raw['template']?.toString(),
     );
@@ -47,7 +54,7 @@ class LeagueFormat {
 
   Map<String, dynamic> toJson() => {
     'cups': [for (final c in cups) c.toJson()],
-    'rest': restOut ? 'out' : 'none',
+    'rest': restExcluded ? 'excluded' : (restOut ? 'out' : 'none'),
     'show_if_now': showIfNow,
     'template': ?template,
   };
@@ -61,6 +68,8 @@ class LeagueFormat {
   }) => LeagueFormat(
     cups: cups ?? this.cups,
     restOut: restOut ?? this.restOut,
+    // Durum düğmesi değişince "Play-Off Dışı" kalkar.
+    restExcluded: restOut == null && restExcluded,
     showIfNow: showIfNow ?? this.showIfNow,
     template: clearTemplate ? null : (template ?? this.template),
   );
@@ -129,6 +138,9 @@ class LeagueFormat {
       if (rank >= c.from && rank <= c.to) {
         return (name: c.name, color: colors[i % colors.length]);
       }
+    }
+    if (restExcluded && rank <= teamCount) {
+      return (name: 'Play-Off Dışı', color: excludedColor);
     }
     if (restOut && rank <= teamCount) {
       return (name: 'Lige veda', color: outColor);

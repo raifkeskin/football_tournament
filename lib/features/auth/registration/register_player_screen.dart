@@ -135,7 +135,8 @@ class _RegisterPlayerScreenState extends State<RegisterPlayerScreen> {
     }
     String? err;
     if (tc.length != 11 || !tcValid(tc)) {
-      err = 'TC kimlik numarası geçersiz. Kimliğindeki gibi 11 haneyi kontrol et.';
+      err =
+          'TC kimlik numarası geçersiz. Kimliğindeki gibi 11 haneyi kontrol et.';
     } else if (first.length < 2 || last.length < 2) {
       err = 'Ad ve soyadı kimliğindeki gibi eksiksiz yaz.';
     } else if (birth == null ||

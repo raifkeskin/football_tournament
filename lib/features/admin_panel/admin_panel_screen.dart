@@ -4,7 +4,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/services/app_session.dart';
@@ -201,8 +200,6 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
   /// Profil bağlama onayı bekleyen talep sayısı (Futbolcu Ol).
   int _fanLinkPending = 0;
 
-  /// Bekleyen onaylar kartı: kapanır/açılır (son durum cihazda hatırlanır).
-  bool _apOpen = false;
   int _penPending = 0, _newsPending = 0, _commentPending = 0;
 
   /// Onay bekleyen maç özeti (Mac hazırlar; admin / kurucu / bölge onaylar).
@@ -213,22 +210,6 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
   int _rosterPending = 0;
   String _apKey = '';
   DateTime? _apAt;
-
-  Future<void> _loadApprovalPref() async {
-    try {
-      final p = await SharedPreferences.getInstance();
-      final v = p.getBool('panel_approvals_open') ?? false;
-      if (mounted && v != _apOpen) setState(() => _apOpen = v);
-    } catch (_) {}
-  }
-
-  Future<void> _toggleApprovals() async {
-    setState(() => _apOpen = !_apOpen);
-    try {
-      final p = await SharedPreferences.getInstance();
-      await p.setBool('panel_approvals_open', _apOpen);
-    } catch (_) {}
-  }
 
   /// Ceza, haber, yorum bekleyen sayıları (seçili turnuva ve bölge).
   /// Sık sorgulanmaz: anahtar değişince ya da 3 dakikada bir.
@@ -342,7 +323,6 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _loadApprovalPref();
     _loadScope();
     // Canlı skor ve durumlar için ara ara yenilenir.
     _timer = Timer.periodic(const Duration(seconds: 45), (_) => _loadMatches());
@@ -1206,9 +1186,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     if (saved != null) {
       _loadEnler(force: true);
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(saved)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(saved)));
       }
     }
   }
@@ -1277,9 +1256,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       if (mounted) _loadMatches();
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Haber açılamadı.')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Haber açılamadı.')));
       }
     }
   }
@@ -2306,57 +2284,11 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
         clipBehavior: Clip.antiAlias,
         child: Column(
           children: [
-            InkWell(
-              onTap: _toggleApprovals,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 12,
-                ),
-                child: Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'BEKLEYEN ONAYLAR',
-                        style: TextStyle(
-                          color: _mid,
-                          fontSize: 12,
-                          letterSpacing: 1.2,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    Container(
-                      constraints: const BoxConstraints(minWidth: 24),
-                      height: 24,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFEF4444),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        '$total',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Icon(
-                      _apOpen
-                          ? Icons.expand_less_rounded
-                          : Icons.expand_more_rounded,
-                      color: _mid,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            Offstage(
-              offstage: !_apOpen,
+            // 2026-12-26: ⚠ sekmesindeki her satır zaten bekleyen iş;
+            // "Bekleyen Onaylar" başlığı / aç-kapa kaldırıldı, satırlar hep açık.
+            // İlk satırın üst çizgisi kart çerçevesiyle çakışmasın diye 1 px yukarı.
+            Transform.translate(
+              offset: const Offset(0, -1),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [

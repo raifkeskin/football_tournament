@@ -11,7 +11,11 @@ import '../../core/widgets/admin_page.dart';
 import '../../core/widgets/app_name_band.dart';
 import '../../core/widgets/picked_image.dart';
 import '../../core/widgets/web_safe_image.dart';
+import '../../core/widgets/mp4_clip_page.dart';
+import '../../core/widgets/wide_video_share.dart';
 import 'instagram_embed.dart';
+import 'local_video.dart' show canRecordVideo;
+import 'video_files.dart';
 import '../../core/services/app_style.dart';
 
 /// Turnuva videoları ve maç röportajları: Instagram gönderisi / Reels
@@ -76,9 +80,24 @@ class VideoItem {
     this.teamId,
     this.players = const [],
     this.createdAt,
+    this.fileKey = '',
+    this.durationSec = 0,
   });
 
   final String? teamId;
+
+  /// Uygulamada çekilen / yüklenen MP4 (video_files): depo anahtarı; boşsa
+  /// Instagram videosu.
+  final String fileKey;
+
+  /// MP4 süresi (saniye).
+  final int durationSec;
+
+  bool get isFile => fileKey.isNotEmpty;
+
+  /// Kutucuktaki süre ("1:42").
+  String get durationLabel =>
+      '${durationSec ~/ 60}:${(durationSec % 60).toString().padLeft(2, '0')}';
 
   /// Eklenme zamanı (kutucukta tarih olarak gösterilir).
   final DateTime? createdAt;
@@ -148,6 +167,30 @@ class VideoItem {
     );
   }
 
+  /// Uygulamada çekilen video satırından (video_files).
+  factory VideoItem.fromFileRow(Map<String, dynamic> r) {
+    final base = VideoItem.fromRow(r);
+    final kind = (r['kind'] ?? '').toString();
+    return VideoItem(
+      id: base.id,
+      url: base.url,
+      kind: kind == 'news' ? VideoKind.tournament : base.kind,
+      seasonId: base.seasonId,
+      matchId: base.matchId,
+      title: base.title,
+      teamName: base.teamName,
+      teamLogo: base.teamLogo,
+      matchLabel: base.matchLabel,
+      week: base.week,
+      coverUrl: base.coverUrl,
+      logoUrl: base.logoUrl,
+      teamId: base.teamId,
+      createdAt: base.createdAt,
+      fileKey: (r['storage_key'] ?? '').toString(),
+      durationSec: (r['duration_sec'] as num?)?.toInt() ?? 0,
+    );
+  }
+
   /// Haberdeki video listesinden (news.auto_data.videos).
   factory VideoItem.fromNews(Map v, VideoKind kind, {String logo = ''}) =>
       VideoItem(
@@ -196,33 +239,83 @@ class VideoService {
       'created_at, teams(name, logo_url), seasons(leagues(logo_url)), '
       'matches(week, home:teams!home_team_id(name), away:teams!away_team_id(name))';
 
+  /// Uygulamada çekilen videolar (tablo yoksa / okunamazsa boş: Instagram
+  /// videoları yine listelenir).
+  static Future<List<VideoItem>> _files({
+    String? seasonId,
+    String? teamId,
+    String? matchId,
+  }) async {
+    try {
+      final rows = await VideoFiles.rows(
+        seasonId: seasonId,
+        teamId: teamId,
+        matchId: matchId,
+      );
+      return [for (final r in rows) VideoItem.fromFileRow(r)];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  /// İki kaynağı eklenme zamanına göre birleştirir.
+  static List<VideoItem> _merge(
+    List<VideoItem> a,
+    List<VideoItem> b, {
+    required bool newestFirst,
+  }) {
+    final all = [...a, ...b];
+    if (b.isEmpty) return all;
+    final epoch = DateTime.fromMillisecondsSinceEpoch(0);
+    all.sort((x, y) {
+      final c = (x.createdAt ?? epoch).compareTo(y.createdAt ?? epoch);
+      return newestFirst ? -c : c;
+    });
+    return all;
+  }
+
   static Future<List<VideoItem>> forSeason(String seasonId) async {
+    final files = _files(seasonId: seasonId);
     final rows = await _db
         .from('videos')
         .select(_select)
         .eq('season_id', seasonId)
         .order('created_at', ascending: false);
-    return [for (final r in rows) VideoItem.fromRow(r)];
+    return _merge(
+      [for (final r in rows) VideoItem.fromRow(r)],
+      await files,
+      newestFirst: true,
+    );
   }
 
   /// Takımın röportajları (video eklerken seçilen takım).
   static Future<List<VideoItem>> forTeam(String seasonId, String teamId) async {
+    final files = _files(seasonId: seasonId, teamId: teamId);
     final rows = await _db
         .from('videos')
         .select(_select)
         .eq('season_id', seasonId)
         .eq('team_id', teamId)
         .order('created_at', ascending: false);
-    return [for (final r in rows) VideoItem.fromRow(r)];
+    return _merge(
+      [for (final r in rows) VideoItem.fromRow(r)],
+      await files,
+      newestFirst: true,
+    );
   }
 
   static Future<List<VideoItem>> forMatch(String matchId) async {
+    final files = _files(matchId: matchId);
     final rows = await _db
         .from('videos')
         .select(_select)
         .eq('match_id', matchId)
         .order('created_at', ascending: true);
-    return [for (final r in rows) VideoItem.fromRow(r)];
+    return _merge(
+      [for (final r in rows) VideoItem.fromRow(r)],
+      await files,
+      newestFirst: false,
+    );
   }
 
   /// Ekler ve yeni videonun kimliğini döner.
@@ -394,25 +487,28 @@ class VideoTile extends StatelessWidget {
                 Positioned.fill(
                   child: WebSafeImage(url: item.coverUrl, fit: BoxFit.cover),
                 ),
-              Positioned(
-                right: 6,
-                top: 6,
-                child: Container(
-                  width: 16,
-                  height: 16,
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFFF58529), Color(0xFFDD2A7B)],
+              if (item.isFile)
+                Positioned(right: 6, top: 6, child: _durationPill(true))
+              else
+                Positioned(
+                  right: 6,
+                  top: 6,
+                  child: Container(
+                    width: 16,
+                    height: 16,
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFFF58529), Color(0xFFDD2A7B)],
+                      ),
+                      borderRadius: AppStyle.r(5),
                     ),
-                    borderRadius: AppStyle.r(5),
-                  ),
-                  child: const Icon(
-                    Icons.camera_alt_rounded,
-                    size: 10,
-                    color: Colors.white,
+                    child: const Icon(
+                      Icons.camera_alt_rounded,
+                      size: 10,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
-              ),
               if (item.pinned)
                 const Positioned(
                   right: 26,
@@ -554,25 +650,28 @@ class VideoTile extends StatelessWidget {
                     fit: BoxFit.contain,
                   ),
                 ),
-              Positioned(
-                right: 7,
-                top: 7,
-                child: Container(
-                  width: 18,
-                  height: 18,
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFFF58529), Color(0xFFDD2A7B)],
+              if (item.isFile)
+                Positioned(right: 7, top: 7, child: _durationPill(false))
+              else
+                Positioned(
+                  right: 7,
+                  top: 7,
+                  child: Container(
+                    width: 18,
+                    height: 18,
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFFF58529), Color(0xFFDD2A7B)],
+                      ),
+                      borderRadius: AppStyle.r(5),
                     ),
-                    borderRadius: AppStyle.r(5),
-                  ),
-                  child: const Icon(
-                    Icons.camera_alt_rounded,
-                    size: 11,
-                    color: Colors.white,
+                    child: const Icon(
+                      Icons.camera_alt_rounded,
+                      size: 11,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
-              ),
               if (item.pinned)
                 const Positioned(
                   right: 30,
@@ -657,6 +756,37 @@ class VideoTile extends StatelessWidget {
     );
   }
 
+  /// Uygulamada çekilen videonun süresi (Instagram rozeti yerine).
+  Widget _durationPill(bool small) => Container(
+    padding: EdgeInsets.symmetric(horizontal: small ? 5 : 6, vertical: 2),
+    decoration: BoxDecoration(
+      color: const Color(0xB3000000),
+      borderRadius: AppStyle.r(6),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          Icons.videocam_rounded,
+          size: small ? 10 : 12,
+          color: Colors.white,
+        ),
+        if (item.durationSec > 0) ...[
+          const SizedBox(width: 3),
+          Text(
+            item.durationLabel,
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: small ? 9.5 : 11,
+              fontWeight: FontWeight.w800,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ],
+    ),
+  );
+
   static String _dmy(DateTime d) =>
       '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
 }
@@ -667,6 +797,30 @@ Future<void> openVideoPlayer(
   List<VideoItem> items,
   int index,
 ) {
+  // Uygulamada çekilen video: tam ekran MP4 (Instagram hikâyesi / WhatsApp
+  // paylaşımı ile). Instagram videoları kendi aralarında kaydırılır.
+  final cur = items[index];
+  if (cur.isFile) {
+    return Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: 'VideoFilePage'),
+        builder: (_) => Mp4ClipPage(
+          url: cur.url,
+          storyUrl: cur.url,
+          title: [
+            cur.label,
+            if (cur.matchLabel.isNotEmpty) cur.matchLabel,
+          ].join(' · '),
+        ),
+      ),
+    );
+  }
+  final ig = [
+    for (final v in items)
+      if (!v.isFile) v,
+  ];
+  items = ig;
+  index = ig.indexOf(cur).clamp(0, ig.length - 1);
   return Navigator.of(context).push(
     MaterialPageRoute<void>(
       settings: const RouteSettings(name: 'VideoPlayerPage'),
@@ -778,6 +932,7 @@ Future<void> showVideoActions(
   VideoItem v, {
   bool canPin = false,
 }) async {
+  if (v.isFile) return _showFileVideoActions(context, v);
   final messenger = ScaffoldMessenger.of(context);
   final action = await showModalBottomSheet<String>(
     context: context,
@@ -940,6 +1095,139 @@ Future<void> showVideoActions(
   }
 }
 
+/// Uygulamada çekilen video: paylaş (Instagram Reels / Hikâye, WhatsApp,
+/// diğer), tür, kapak, sil (dosya da silinir).
+Future<void> _showFileVideoActions(BuildContext context, VideoItem v) async {
+  final messenger = ScaffoldMessenger.of(context);
+  Widget row(
+    BuildContext ctx,
+    String key,
+    IconData icon,
+    String label, {
+    Color color = Colors.white,
+    Color iconColor = Colors.white70,
+  }) => ListTile(
+    leading: Icon(icon, color: iconColor),
+    title: Text(label, style: TextStyle(color: color)),
+    onTap: () => Navigator.pop(ctx, key),
+  );
+  final action = await showModalBottomSheet<String>(
+    context: context,
+    backgroundColor: const Color(0xFF16213A),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: AppStyle.rad(20)),
+    ),
+    builder: (ctx) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
+            child: Text(
+              v.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w800,
+                fontSize: 15,
+              ),
+            ),
+          ),
+          row(
+            ctx,
+            'share',
+            Icons.ios_share_rounded,
+            'Paylaş (Instagram, WhatsApp…)',
+            iconColor: const Color(0xFFD62976),
+          ),
+          if (v.matchId != null)
+            row(
+              ctx,
+              'kind',
+              Icons.swap_horiz_rounded,
+              'Türünü değiştir (şu an: ${v.kind.label})',
+            ),
+          row(
+            ctx,
+            'cover',
+            Icons.image_outlined,
+            v.coverUrl.isEmpty
+                ? 'Kapak fotoğrafı seç'
+                : 'Kapak fotoğrafını değiştir',
+          ),
+          if (v.coverUrl.isNotEmpty)
+            row(ctx, 'uncover', Icons.hide_image_outlined, 'Kapağı kaldır'),
+          row(
+            ctx,
+            'delete',
+            Icons.delete_outline_rounded,
+            'Videoyu sil',
+            color: kAdminDanger,
+            iconColor: kAdminDanger,
+          ),
+          const SizedBox(height: 8),
+        ],
+      ),
+    ),
+  );
+  if (action == null || !context.mounted) return;
+  try {
+    switch (action) {
+      case 'share':
+        await shareWideVideo(
+          context,
+          url: v.url,
+          fallbackUrl: v.url,
+          ref: v.id,
+        );
+      case 'kind':
+        final picked = await showAdminOptionPicker<VideoKind>(
+          context: context,
+          title: 'Röportaj Türü',
+          items: VideoKind.interviews,
+          selected: v.kind,
+          labelBuilder: (k) => k.label,
+        );
+        if (picked == null || picked == v.kind) return;
+        await VideoFiles.setKind(v.id, picked.code);
+        VideoService.changed.value++;
+        messenger.showSnackBar(
+          SnackBar(content: Text('Tür "${picked.label}" olarak değiştirildi.')),
+        );
+      case 'cover':
+        final picked = await ImagePicker().pickImage(
+          source: ImageSource.gallery,
+        );
+        if (picked == null) return;
+        final url = await uploadVideoCover(picked);
+        await VideoFiles.setCover(v.id, url);
+        VideoService.changed.value++;
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Kapak fotoğrafı güncellendi.')),
+        );
+      case 'uncover':
+        await VideoFiles.setCover(v.id, null);
+        VideoService.changed.value++;
+      case 'delete':
+        final yes = await showAdminConfirmDialog(
+          context: context,
+          title: 'Videoyu Sil',
+          message:
+              'Video uygulamadan ve depodan silinsin mi? Bu işlem geri '
+              'alınamaz. (Telefonunuzun galerisindeki kopya durur.)',
+          confirmLabel: 'SİL',
+          destructive: true,
+        );
+        if (!yes) return;
+        await VideoFiles.delete(v.id);
+        VideoService.changed.value++;
+    }
+  } catch (e) {
+    messenger.showSnackBar(SnackBar(content: Text(VideoService.errorText(e))));
+  }
+}
+
 /// Kapak fotoğrafını yükler (news/videos klasörü) ve linkini döner.
 Future<String> uploadVideoCover(XFile file) async {
   final url = (await SupabaseImageUploadService().uploadImage(
@@ -1014,6 +1302,154 @@ class _AddVideoDialogState extends State<_AddVideoDialog> {
   /// Seçilen kapak fotoğrafı (isteğe bağlı).
   XFile? _cover;
 
+  /// true: uygulamada çekilen / seçilen video; false: Instagram bağlantısı.
+  bool _fileMode = true;
+
+  /// Çekilen / seçilen video (yüklenmeden önce).
+  PickedVideo? _video;
+
+  Future<void> _pickVideo(bool camera) async {
+    final v = await VideoFiles.pick(context, camera: camera);
+    if (v != null && mounted) {
+      setState(() {
+        _video = v;
+        _error = null;
+      });
+    }
+  }
+
+  /// Uygulamada çekilen videoyu yükler ve kaydeder.
+  Future<void> _submitFile() async {
+    final v = _video;
+    if (v == null) {
+      setState(() => _error = 'Önce videoyu çekin ya da seçin.');
+      return;
+    }
+    final m = widget.match;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      var season = widget.seasonId;
+      if ((season ?? '').isEmpty && m != null) {
+        final row = await Supabase.instance.client
+            .from('matches')
+            .select('season_id')
+            .eq('id', m.id)
+            .single();
+        season = row['season_id']?.toString();
+      }
+      final cover = _cover == null ? null : await uploadVideoCover(_cover!);
+      await VideoFiles.upload(
+        v,
+        seasonId: season,
+        matchId: m?.id,
+        kind: m == null ? 'tournament' : _kind.code,
+        teamId: _teamId,
+        title: m == null ? _title.text.trim() : null,
+        coverUrl: cover,
+      );
+      VideoService.changed.value++;
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = VideoService.errorText(e);
+        });
+      }
+    }
+  }
+
+  /// Video çek / seç alanı ya da seçilen videonun özeti.
+  Widget _videoPicker() {
+    final v = _video;
+    Widget button(IconData icon, String label, VoidCallback onTap) => Expanded(
+      child: SizedBox(
+        height: 46,
+        child: OutlinedButton.icon(
+          onPressed: _busy ? null : onTap,
+          style: OutlinedButton.styleFrom(
+            foregroundColor: Colors.white,
+            backgroundColor: kAdminAccent.withValues(alpha: 0.18),
+            side: BorderSide(color: kAdminAccent.withValues(alpha: 0.7)),
+            shape: RoundedRectangleBorder(borderRadius: AppStyle.r(12)),
+            textStyle: const TextStyle(
+              fontWeight: FontWeight.w800,
+              fontSize: 13.5,
+            ),
+          ),
+          icon: Icon(icon, size: 20),
+          label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+        ),
+      ),
+    );
+    if (v == null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              if (canRecordVideo) ...[
+                button(
+                  Icons.videocam_rounded,
+                  'Video Çek',
+                  () => _pickVideo(true),
+                ),
+                const SizedBox(width: 10),
+              ],
+              button(
+                Icons.video_library_rounded,
+                canRecordVideo ? 'Galeriden Seç' : 'Video Seç',
+                () => _pickVideo(false),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'En çok 2 dakika. Çekilen video telefonunuzun galerisine de '
+            'kaydedilir.',
+            style: TextStyle(color: Colors.white54, fontSize: 12),
+          ),
+        ],
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+      decoration: BoxDecoration(
+        color: AppStyle.c(0xFF0B1220),
+        borderRadius: AppStyle.r(12),
+        border: Border.all(color: kAdminAccent.withValues(alpha: 0.6)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.movie_rounded, color: kAdminAccent),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Video hazır · ${v.durationLabel} · ${v.sizeLabel}',
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          TextButton(
+            onPressed: _busy ? null : () => setState(() => _video = null),
+            child: Text(
+              'Değiştir',
+              style: TextStyle(
+                color: kAdminAccent,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   /// Röportaj yapılan futbolcular (en çok 3).
   final _tags = <String>{};
   late final Future<List<VideoTagCandidate>>? _cands = widget.match == null
@@ -1050,6 +1486,7 @@ class _AddVideoDialogState extends State<_AddVideoDialog> {
   }
 
   Future<void> _submit() async {
+    if (_fileMode) return _submitFile();
     final url = _url.text.trim();
     if (url.contains('/stories/')) {
       setState(
@@ -1184,6 +1621,21 @@ class _AddVideoDialogState extends State<_AddVideoDialog> {
                   subtitle: m == null ? null : '${m.homeName} – ${m.awayName}',
                 ),
                 const SizedBox(height: 16),
+                _chips<bool>(
+                  [
+                    (
+                      true,
+                      canRecordVideo ? 'Video Çek / Yükle' : 'Video Yükle',
+                    ),
+                    (false, 'Instagram Bağlantısı'),
+                  ],
+                  _fileMode,
+                  (v) {
+                    _fileMode = v;
+                    _error = null;
+                  },
+                ),
+                const SizedBox(height: 14),
                 if (m != null) ...[
                   const Text('TÜR', style: labelStyle),
                   const SizedBox(height: 6),
@@ -1208,32 +1660,34 @@ class _AddVideoDialogState extends State<_AddVideoDialog> {
                     },
                   ),
                   const SizedBox(height: 14),
-                  const Text(
-                    'RÖPORTAJ YAPILAN (İSTEĞE BAĞLI, EN ÇOK 3)',
-                    style: labelStyle,
-                  ),
-                  const SizedBox(height: 6),
-                  FutureBuilder<List<VideoTagCandidate>>(
-                    future: _cands,
-                    builder: (context, snap) {
-                      if (!snap.hasData) {
-                        return Padding(
-                          padding: EdgeInsets.all(8),
-                          child: LinearProgressIndicator(color: kAdminAccent),
+                  if (!_fileMode) ...[
+                    const Text(
+                      'RÖPORTAJ YAPILAN (İSTEĞE BAĞLI, EN ÇOK 3)',
+                      style: labelStyle,
+                    ),
+                    const SizedBox(height: 6),
+                    FutureBuilder<List<VideoTagCandidate>>(
+                      future: _cands,
+                      builder: (context, snap) {
+                        if (!snap.hasData) {
+                          return Padding(
+                            padding: EdgeInsets.all(8),
+                            child: LinearProgressIndicator(color: kAdminAccent),
+                          );
+                        }
+                        final team = _teamId;
+                        return VideoTagPicker(
+                          candidates: [
+                            for (final c in snap.data!)
+                              if (team == null || c.teamId == team) c,
+                          ],
+                          selected: _tags,
+                          onChanged: () => setState(() {}),
                         );
-                      }
-                      final team = _teamId;
-                      return VideoTagPicker(
-                        candidates: [
-                          for (final c in snap.data!)
-                            if (team == null || c.teamId == team) c,
-                        ],
-                        selected: _tags,
-                        onChanged: () => setState(() {}),
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 14),
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                  ],
                 ] else ...[
                   const Text('BAŞLIK', style: labelStyle),
                   const SizedBox(height: 6),
@@ -1249,38 +1703,45 @@ class _AddVideoDialogState extends State<_AddVideoDialog> {
                   ),
                   const SizedBox(height: 14),
                 ],
-                const Text('INSTAGRAM BAĞLANTISI', style: labelStyle),
-                const SizedBox(height: 6),
-                TextField(
-                  controller: _url,
-                  keyboardType: TextInputType.url,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w700,
-                  ),
-                  decoration: _inputDecoration('instagram.com/reel/…').copyWith(
-                    suffixIcon: TextButton(
-                      onPressed: _paste,
-                      child: Text(
-                        'Yapıştır',
-                        style: TextStyle(
-                          color: kAdminAccent,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
+                if (_fileMode) ...[
+                  const Text('VİDEO', style: labelStyle),
+                  const SizedBox(height: 6),
+                  _videoPicker(),
+                ] else ...[
+                  const Text('INSTAGRAM BAĞLANTISI', style: labelStyle),
+                  const SizedBox(height: 6),
+                  TextField(
+                    controller: _url,
+                    keyboardType: TextInputType.url,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
                     ),
+                    decoration: _inputDecoration('instagram.com/reel/…')
+                        .copyWith(
+                          suffixIcon: TextButton(
+                            onPressed: _paste,
+                            child: Text(
+                              'Yapıştır',
+                              style: TextStyle(
+                                color: kAdminAccent,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ),
                   ),
-                ),
-                const SizedBox(height: 6),
-                const Text(
-                  'Gönderi ya da Reels bağlantısı. Hikâyeler eklenemez.',
-                  style: TextStyle(color: Colors.white54, fontSize: 12),
-                ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Gönderi ya da Reels bağlantısı. Hikâyeler eklenemez.',
+                    style: TextStyle(color: Colors.white54, fontSize: 12),
+                  ),
+                ],
                 const SizedBox(height: 14),
                 const Text('KAPAK FOTOĞRAFI (İSTEĞE BAĞLI)', style: labelStyle),
                 const SizedBox(height: 6),
                 _coverPicker(m == null),
-                if (m == null) ...[
+                if (m == null && !_fileMode) ...[
                   const SizedBox(height: 10),
                   _check('En üstte sabitle', _pinned, (v) => _pinned = v),
                   _check(
@@ -1300,9 +1761,21 @@ class _AddVideoDialogState extends State<_AddVideoDialog> {
                     ),
                   ),
                 ],
+                if (_busy && _fileMode && _video != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    'Video yükleniyor (${_video!.sizeLabel}), lütfen '
+                    'bekleyin…',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 18),
                 AdminPrimaryButton(
-                  label: 'EKLE',
+                  label: _fileMode ? 'YÜKLE' : 'EKLE',
                   busy: _busy,
                   onPressed: _busy ? null : _submit,
                 ),
@@ -1609,9 +2082,7 @@ class _VideoTagPickerState extends State<VideoTagPicker> {
                   vertical: 12,
                 ),
                 textStyle: const TextStyle(fontWeight: FontWeight.w800),
-                shape: RoundedRectangleBorder(
-                  borderRadius: AppStyle.r(12),
-                ),
+                shape: RoundedRectangleBorder(borderRadius: AppStyle.r(12)),
               ),
             ),
           ],
@@ -1955,6 +2426,145 @@ class VideoTagsRow extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// Haber detayında haberin videosu (uygulamada çekilen / yüklenen MP4).
+/// Video yoksa hiçbir şey çizmez. Dokununca tam ekran oynatıcı açılır.
+class NewsVideoBox extends StatefulWidget {
+  const NewsVideoBox({
+    super.key,
+    required this.newsId,
+    required this.title,
+    this.padding = EdgeInsets.zero,
+    this.radius = 0,
+  });
+
+  final String newsId;
+  final String title;
+
+  /// Video varsa çevresindeki boşluk (yoksa boşluk da çizilmez).
+  final EdgeInsets padding;
+  final double radius;
+
+  @override
+  State<NewsVideoBox> createState() => _NewsVideoBoxState();
+}
+
+class _NewsVideoBoxState extends State<NewsVideoBox> {
+  static final Map<String, VideoItem?> _cache = {};
+
+  late VideoItem? _item = _cache[widget.newsId];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final r = await VideoFiles.forNews(widget.newsId);
+      final item = r == null ? null : VideoItem.fromFileRow(r);
+      _cache[widget.newsId] = item;
+      if (mounted) setState(() => _item = item);
+    } catch (_) {
+      // Tablo yoksa / ağ hatası: video kutusu gösterilmez.
+    }
+  }
+
+  void _open(VideoItem v) => Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      settings: const RouteSettings(name: 'NewsVideoPage'),
+      builder: (_) =>
+          Mp4ClipPage(url: v.url, storyUrl: v.url, title: widget.title),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final v = _item;
+    if (v == null) return const SizedBox.shrink();
+    return Padding(
+      padding: widget.padding,
+      child: ClipRRect(borderRadius: AppStyle.r(widget.radius), child: _box(v)),
+    );
+  }
+
+  Widget _box(VideoItem v) {
+    return GestureDetector(
+      onTap: () => _open(v),
+      child: AspectRatio(
+        aspectRatio: 16 / 9,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (v.coverUrl.isNotEmpty)
+              WebSafeImage(url: v.coverUrl, fit: BoxFit.cover)
+            else
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFF1E293B), Color(0xFF0B1220)],
+                  ),
+                ),
+              ),
+            ColoredBox(color: Colors.black.withValues(alpha: 0.25)),
+            Center(
+              child: Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.55),
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white70, width: 2),
+                ),
+                child: const Icon(
+                  Icons.play_arrow_rounded,
+                  size: 40,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+            Positioned(
+              right: 10,
+              bottom: 10,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xB3000000),
+                  borderRadius: AppStyle.r(6),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.videocam_rounded,
+                      size: 13,
+                      color: Colors.white,
+                    ),
+                    if (v.durationSec > 0) ...[
+                      const SizedBox(width: 4),
+                      Text(
+                        v.durationLabel,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -202,7 +202,7 @@ Widget _eyebrow(LineupPosterData d, String title) => Column(
         Flexible(
           child: Text(
             [
-              d.leagueName,
+              d.leagueName.trim().trUpper,
               if (d.week != null) '${d.week}. Hafta',
             ].where((e) => e.isNotEmpty).join(' · '),
             maxLines: 1,

@@ -31,6 +31,9 @@ import '../team/screens/groups_screen.dart';
 import '../team/screens/tournament_teams_screen.dart';
 import '../tournament/screens/formation_tab.dart';
 import 'admin_panel_screen.dart';
+import 'goal_clip_pending_screen.dart';
+import 'key_moment_pending_screen.dart';
+import 'match_summary_review_screen.dart';
 import '../../core/widgets/style_kit.dart';
 
 const _page = Color(0xFF0A1426);
@@ -164,6 +167,14 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
   /// Turnuvanın bekleyen talepleri (sağda kutu, Onaylar sekmesinde sayı).
   final _approvals = ApprovalService();
   List<PendingAction> _pending = const [];
+
+  /// Video onayları (2026-12-27): onay bekleyen gol videosu, önemli an,
+  /// maç özeti sayıları (Onaylar sekmesinin üstünde satırlar).
+  ({int goal, int moment, int summary}) _videoPend = (
+    goal: 0,
+    moment: 0,
+    summary: 0,
+  );
   Map<String, String> _pendNames = const {};
   bool _pendBusy = false;
 
@@ -332,6 +343,7 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
         _select(_defaultSelection());
       }
       unawaited(_loadPending());
+      unawaited(_loadVideoPending());
       if (_seasonsFor != id) unawaited(_loadSeasons());
     } catch (_) {
       if (mounted) {
@@ -341,6 +353,19 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
         });
       }
     }
+  }
+
+  Future<void> _loadVideoPending() async {
+    final id = _leagueId;
+    if (id == null) return;
+    Future<int> safe(Future<int> f) => f.catchError((Object _) => 0);
+    final r = await Future.wait([
+      safe(GoalClipPendingScreen.pendingCount(id)),
+      safe(KeyMomentPendingScreen.pendingCount(id)),
+      safe(MatchSummaryReviewScreen.pendingCount(id)),
+    ]);
+    if (!mounted || id != _leagueId) return;
+    setState(() => _videoPend = (goal: r[0], moment: r[1], summary: r[2]));
   }
 
   Future<void> _loadPending() async {
@@ -507,6 +532,7 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
       _upcoming = const [];
       _lastPlayedId = null;
       _pending = const [];
+      _videoPend = (goal: 0, moment: 0, summary: 0);
       _seasons = const [];
       _seasonId = null;
       _groups = const [];
@@ -621,11 +647,13 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 'MatchDetailsScreen'),
-        builder: (_) => StyleScope(child: MatchDetailsScreen(
-          match: m,
-          isAdmin: isAdmin,
-          initialTabIndex: tab,
-        )),
+        builder: (_) => StyleScope(
+          child: MatchDetailsScreen(
+            match: m,
+            isAdmin: isAdmin,
+            initialTabIndex: tab,
+          ),
+        ),
       ),
     );
     _loadMatches();
@@ -1008,7 +1036,16 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
                   _tabBtn(1, 'Fikstür', fg),
                   _tabBtn(2, 'Puan Durumu', fg),
                   _tabBtn(3, 'Takımlar', fg),
-                  _tabBtn(4, 'Onaylar', fg, badge: _pending.length),
+                  _tabBtn(
+                    4,
+                    'Onaylar',
+                    fg,
+                    badge:
+                        _pending.length +
+                        _videoPend.goal +
+                        _videoPend.moment +
+                        _videoPend.summary,
+                  ),
                 ],
               ),
             ),
@@ -1197,8 +1234,102 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
           TournamentTeamsScreen(key: ValueKey('tm|$id'), leagueId: id),
         );
       default:
-        return framed(const AdminPendingActionsScreen());
+        return framed(
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _videoApprovals(id),
+              const Expanded(child: AdminPendingActionsScreen()),
+            ],
+          ),
+        );
     }
+  }
+
+  /// Onaylar sekmesinin üstü (2026-12-27): gol videosu, önemli an ve maç
+  /// özeti onayları; uygulamadaki ekranlar açılır, dönünce sayılar tazelenir.
+  Widget _videoApprovals(String leagueId) {
+    Widget row(
+      IconData icon,
+      Color color,
+      String label,
+      int count,
+      Future<void> Function() open,
+    ) => InkWell(
+      onTap: () async {
+        await open();
+        if (mounted) unawaited(_loadVideoPending());
+      },
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+        decoration: const BoxDecoration(
+          border: Border(bottom: BorderSide(color: _line)),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, color: color, size: 20),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                label,
+                style: const TextStyle(
+                  color: _txt,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            Text(
+              count > 0 ? '$count bekliyor' : 'Bekleyen yok',
+              style: TextStyle(
+                color: count > 0 ? _amber : _mut,
+                fontWeight: count > 0 ? FontWeight.w800 : FontWeight.w500,
+                fontSize: 13,
+              ),
+            ),
+            const Icon(Icons.chevron_right_rounded, color: _mut),
+          ],
+        ),
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 14, 16, 6),
+          child: Text(
+            'VİDEO ONAYLARI',
+            style: TextStyle(
+              color: _mut,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.6,
+            ),
+          ),
+        ),
+        row(
+          Icons.sports_soccer_rounded,
+          const Color(0xFF22C55E),
+          'Gol Videosu Onayı',
+          _videoPend.goal,
+          () => GoalClipPendingScreen.open(context, leagueId),
+        ),
+        row(
+          Icons.star_rounded,
+          _amber,
+          'Önemli An Onayı',
+          _videoPend.moment,
+          () => KeyMomentPendingScreen.open(context, leagueId),
+        ),
+        row(
+          Icons.movie_filter_outlined,
+          const Color(0xFFF5B700),
+          'Maç Özeti Onayı',
+          _videoPend.summary,
+          () => MatchSummaryReviewScreen.open(context, leagueId),
+        ),
+      ],
+    );
   }
 
   /// Birden çok sezon (kategori) ya da grup varsa seçim satırı.

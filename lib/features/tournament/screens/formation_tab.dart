@@ -34,6 +34,7 @@ import '../../match/widgets/minute_input_dialog.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/team_crest.dart';
 import '../../../core/services/app_accent.dart';
+import '../../../core/services/app_session.dart';
 import '../../../core/utils/string_utils.dart';
 
 part 'live_pitch_screen.dart';
@@ -124,6 +125,9 @@ bool _isWide(String? main, String? sub) {
 }
 
 int _jersey(String? n) => int.tryParse((n ?? '').trim()) ?? 999;
+
+/// İlk 11 düzeltmesinde seçilen oyuncunun rengi.
+const _fixColor = Color(0xFFF97316);
 
 class _PitchPlayer {
   const _PitchPlayer({
@@ -784,6 +788,207 @@ class _FormationTabState extends State<FormationTab>
   /// Dokunarak yer değiştirmede ilk seçilen oyuncu.
   String? _picked;
 
+  /// İlk 11 düzeltmesi: uzun basılan (yanlış girilen) ilk 11 oyuncusu.
+  String? _fixing;
+
+  /// Maç başladıktan sonra düzenleme yetkisi olan uzun basarak ilk 11
+  /// düzeltmesi yapar (oyuncu değişikliği sayılmaz).
+  bool get _canFix =>
+      _canEdit &&
+      const {
+        MatchStatus.live,
+        MatchStatus.halftime,
+        MatchStatus.finished,
+      }.contains(widget.match.status);
+
+  /// Yalnız admin ve kurucu başkan görür (RLS); diğerlerinde sorgu yok.
+  Future<List<Map<String, dynamic>>>? _fixNotes;
+
+  Future<List<Map<String, dynamic>>> _loadFixNotes() async {
+    try {
+      final rows = await Supabase.instance.client
+          .from('match_lineup_fixes')
+          .select('team_id, out_player_id, in_player_id, status, created_at')
+          .eq('match_id', widget.match.id)
+          .neq('status', 'rejected')
+          .order('created_at');
+      return [for (final r in rows) Map<String, dynamic>.from(r)];
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> _startFix(
+    _PitchPlayer p,
+    List<MatchRosterModel> roster,
+    Map<String, PlayerModel> players,
+  ) async {
+    final bench = roster.where((r) => !r.isStarting).toList();
+    if (bench.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Esamede yedek oyuncu yok.')),
+      );
+      return;
+    }
+    HapticFeedback.mediumImpact();
+    setState(() => _fixing = p.id);
+    String label(MatchRosterModel r) {
+      final pl = players[r.playerId];
+      final no = (r.jerseyNumber ?? pl?.number ?? '').trim();
+      final name = (pl?.name ?? r.playerInfo?.name ?? 'Oyuncu').trim();
+      return no.isEmpty ? name : '$no · $name';
+    }
+
+    final picked = await showModalBottomSheet<MatchRosterModel>(
+      context: context,
+      backgroundColor: const Color(0xFF0F172A),
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(ctx).size.height * 0.7,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 18, 20, 6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'İlk 11 Düzeltmesi',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Yanlış girilen oyuncu: ${p.name}. Yerine ilk 11\'e '
+                      'çıkacak yedeği seçin. Oyuncu değişikliği sayılmaz; '
+                      '${p.name} oyuncusuna girilen gol ve kartlar seçtiğiniz '
+                      'oyuncuya taşınır.',
+                      style: const TextStyle(
+                        color: _midText,
+                        fontSize: 13,
+                        height: 1.4,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final r in bench)
+                      ListTile(
+                        leading: const Icon(
+                          Icons.swap_vert_rounded,
+                          color: _fixColor,
+                        ),
+                        title: Text(
+                          label(r),
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        onTap: () => Navigator.of(ctx).pop(r),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (picked == null) {
+      setState(() => _fixing = null);
+      return;
+    }
+    final inName = label(picked);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1E293B),
+        title: const Text(
+          'İlk 11 Düzeltmesi',
+          style: TextStyle(color: Colors.white),
+        ),
+        content: Text(
+          '${p.name} yedeğe iner, $inName ilk 11\'e çıkar. '
+          'Oyuncu değişikliği sayılmaz.',
+          style: const TextStyle(color: Colors.white70, height: 1.4),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Vazgeç'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: _fixColor),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Düzelt'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (ok != true) {
+      setState(() => _fixing = null);
+      return;
+    }
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final res = await Supabase.instance.client.rpc(
+        'lineup_fix',
+        params: {
+          'p_match': widget.match.id,
+          'p_team': _teamId,
+          'p_out': p.id,
+          'p_in': picked.playerId,
+        },
+      );
+      final pending = res is Map && res['status'] == 'pending';
+      SupabaseMatchService.notifyLocalChange(widget.match.id);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            pending
+                ? 'İlk 10 dakika geçtiği için düzeltme talebi admin\'e '
+                      'gönderildi; onaylanınca uygulanır.'
+                : 'İlk 11 düzeltildi.',
+          ),
+        ),
+      );
+      if (mounted) {
+        setState(() {
+          _order.remove(_selected);
+          _fixNotes = _loadFixNotes();
+        });
+      }
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(friendlyErrorText(e)),
+          backgroundColor: Colors.redAccent,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _fixing = null);
+    }
+  }
+
   /// Canlı maçta "Dizilişi Düzenle" açık: dokunuş olay yerine yer değiştirir.
   bool _arrange = false;
 
@@ -1138,6 +1343,14 @@ class _FormationTabState extends State<FormationTab>
                                               _swap(currentIds, from, to)
                                         : null,
                                     picked: _picked,
+                                    fixing: _fixing,
+                                    onLongPressPlayer: _canFix && !_arranging
+                                        ? (p) => _startFix(
+                                            p,
+                                            rosterSnap.data!,
+                                            players,
+                                          )
+                                        : null,
                                     onPick: _arranging
                                         ? (id) => _pick(currentIds, id)
                                         : null,
@@ -1178,6 +1391,39 @@ class _FormationTabState extends State<FormationTab>
                           textAlign: TextAlign.center,
                           style: TextStyle(color: _midText, fontSize: 11),
                         ),
+                      ),
+                    if (_canFix &&
+                        AppSession.of(
+                          context,
+                        ).value.canManageLeague(widget.match.leagueId))
+                      FutureBuilder<List<Map<String, dynamic>>>(
+                        future: _fixNotes ??= _loadFixNotes(),
+                        builder: (context, snap) {
+                          final notes = [
+                            for (final n in snap.data ?? const [])
+                              if (n['team_id'] == _teamId) n,
+                          ];
+                          if (notes.isEmpty) return const SizedBox.shrink();
+                          String nm(Object? id) =>
+                              (players['$id']?.name ?? 'Oyuncu').trim();
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                for (final n in notes)
+                                  Text(
+                                    '${n['status'] == 'pending' ? 'Onay bekleyen ilk 11 düzeltmesi' : 'İlk 11 düzeltmesi'}: '
+                                    '${nm(n['out_player_id'])} → ${nm(n['in_player_id'])}',
+                                    style: const TextStyle(
+                                      color: _midText,
+                                      fontSize: 11.5,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          );
+                        },
                       ),
                     if (insights != null)
                       _SubsInRow(
@@ -1644,7 +1890,15 @@ class _Pitch extends StatelessWidget {
     this.insights,
     this.cutouts = const {},
     this.onTapPlayer,
+    this.onLongPressPlayer,
+    this.fixing,
   });
+
+  /// İlk 11 düzeltmesi: uzun basınca (yer değiştirme kapalıyken).
+  final void Function(_PitchPlayer p)? onLongPressPlayer;
+
+  /// Düzeltilen (uzun basılan) oyuncu farklı renkte.
+  final String? fixing;
 
   /// Profil görünümünde dekupe fotoğraflar (asıl adres → dekupe adresi).
   final Map<String, String> cutouts;
@@ -1755,7 +2009,11 @@ class _Pitch extends StatelessWidget {
     final token = _PlayerToken(
       player: p,
       teamId: teamId,
-      color: selected ? const Color(0xFFFACC15) : color,
+      color: fixing == p.id
+          ? _fixColor
+          : selected
+          ? const Color(0xFFFACC15)
+          : color,
       style: style,
       marks: insights?.of(p.id),
       cutoutUrl: style == PitchTokenStyle.photo
@@ -1765,12 +2023,18 @@ class _Pitch extends StatelessWidget {
       compact: fit.compact,
     );
     final tap = onTapPlayer;
+    final hold = onLongPressPlayer;
     if (swap == null) {
-      if (tap == null) return token;
+      if (tap == null && hold == null) return token;
       return GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => tap(p),
-        child: token,
+        onTap: tap == null ? null : () => tap(p),
+        onLongPress: hold == null ? null : () => hold(p),
+        child: AnimatedScale(
+          scale: fixing == p.id ? 1.15 : 1,
+          duration: const Duration(milliseconds: 120),
+          child: token,
+        ),
       );
     }
     final pick = tap == null ? onPick : (String _) => tap(p);

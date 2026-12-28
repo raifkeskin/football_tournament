@@ -123,7 +123,10 @@ class _FixtureViewState extends State<FixtureView> {
   String? _weekKey;
 
   /// Filtre (turnuva|sezon|grup) başına hafta bilgisi önbelleği.
-  final Map<String, Future<({int? maxWeek, int? nextWeek, bool makeUp})>>
+  final Map<
+    String,
+    Future<({int? maxWeek, int? nextWeek, bool makeUp, Map<int, String> names})>
+  >
   _weekInfo = {};
 
   /// En büyük hafta ve varsayılan (güncel) hafta: en son oynanan haftadan
@@ -131,11 +134,8 @@ class _FixtureViewState extends State<FixtureView> {
   /// sürüyorsa aynı hafta); hepsi oynandıysa son oynanan hafta. Ertelenmiş
   /// eski maçlar (ör. 5. hafta oynanırken bekleyen 3. hafta maçı) seçimi
   /// geriye çekmez.
-  Future<({int? maxWeek, int? nextWeek, bool makeUp})> _loadWeekInfo(
-    String leagueId,
-    String? seasonId,
-    String? groupId,
-  ) async {
+  Future<({int? maxWeek, int? nextWeek, bool makeUp, Map<int, String> names})>
+  _loadWeekInfo(String leagueId, String? seasonId, String? groupId) async {
     // Son hafta seçili sezon/grubun (bölgenin) kendi maçlarından: bölgelerin
     // hafta sayısı farklı olabilir; olmayan hafta listede görünmez.
     int? maxWeek;
@@ -143,15 +143,21 @@ class _FixtureViewState extends State<FixtureView> {
     // Yeni tarihli, oynanmamış erteleme maçı varsa "Erteleme Maçları"
     // sayfası eklenir.
     var makeUp = false;
+    // Play-Off haftaları tur adıyla ("1. Tur", "Yarı Final"): haftanın bütün
+    // maçları eleme maçıysa ana kupanın (en çok haftası olan) tur adı.
+    final names = <int, String>{};
     try {
       var q = Supabase.instance.client
           .from('matches')
-          .select('week, status, was_postponed')
+          .select('week, status, was_postponed, tiebreak, cup_name, cup_round')
           .eq('league_id', leagueId);
       if (seasonId != null) q = q.eq('season_id', seasonId);
       if (groupId != null) q = q.eq('group_id', groupId);
       final rows = await q;
 
+      final cupWeeks = <String, Set<int>>{};
+      final rounds = <int, Map<String, String>>{};
+      final plain = <int>{};
       int? lastPlayed;
       int? firstAny;
       final unplayed = <int>[];
@@ -160,6 +166,15 @@ class _FixtureViewState extends State<FixtureView> {
         final week = w is num ? w.toInt() : int.tryParse('${w ?? ''}');
         if (week == null) continue;
         if (firstAny == null || week < firstAny) firstAny = week;
+        final cup = (r['cup_name'] ?? '').toString().trim();
+        final round = (r['cup_round'] ?? '').toString().trim();
+        final tb = (r['tiebreak'] ?? '').toString();
+        if ((tb == 'pens' || tb == 'et_pens') && round.isNotEmpty) {
+          (cupWeeks[cup] ??= {}).add(week);
+          (rounds[week] ??= {})[cup] = round;
+        } else {
+          plain.add(week);
+        }
         if (maxWeek == null || week > maxWeek) maxWeek = week;
         final status = (r['status'] ?? '').toString().trim();
         if (r['was_postponed'] == true &&
@@ -172,6 +187,13 @@ class _FixtureViewState extends State<FixtureView> {
           unplayed.add(week);
         }
       }
+      final cups = cupWeeks.keys.toList()
+        ..sort((a, b) => cupWeeks[b]!.length.compareTo(cupWeeks[a]!.length));
+      for (final e in rounds.entries) {
+        if (plain.contains(e.key)) continue;
+        final main = cups.firstWhere(e.value.containsKey);
+        names[e.key] = e.value[main]!;
+      }
       final pending = unplayed
           .where((w) => lastPlayed == null || w >= lastPlayed)
           .toList();
@@ -182,7 +204,7 @@ class _FixtureViewState extends State<FixtureView> {
           ? kMakeUpWeek
           : (lastPlayed ?? firstAny);
     } catch (_) {}
-    return (maxWeek: maxWeek, nextWeek: nextWeek, makeUp: makeUp);
+    return (maxWeek: maxWeek, nextWeek: nextWeek, makeUp: makeUp, names: names);
   }
 
   Stream<List<Team>>? _teamsStream;
@@ -282,6 +304,7 @@ class _FixtureViewState extends State<FixtureView> {
     required BuildContext context,
     required League? league,
     required List<int> weeks,
+    required Map<int, String> weekNames,
     required int week,
     required String groupName,
     required List<MatchModel> matches,
@@ -349,6 +372,7 @@ class _FixtureViewState extends State<FixtureView> {
         children: [
           _WeekHeader(
             weeks: weeks,
+            names: weekNames,
             week: week,
             accent: widget.accent,
             onSelect: _selectWeek,
@@ -411,7 +435,12 @@ class _FixtureViewState extends State<FixtureView> {
                     : '';
                 final weekKey = '$_leagueId|$_seasonId|${widget.groupId}';
                 return FutureBuilder<
-                  ({int? maxWeek, int? nextWeek, bool makeUp})
+                  ({
+                    int? maxWeek,
+                    int? nextWeek,
+                    bool makeUp,
+                    Map<int, String> names,
+                  })
                 >(
                   key: ValueKey(weekKey),
                   future: _weekInfo.putIfAbsent(
@@ -485,6 +514,7 @@ class _FixtureViewState extends State<FixtureView> {
                           context: context,
                           league: league,
                           weeks: weeks,
+                          weekNames: info.names,
                           week: displayWeek ?? 1,
                           groupName: groupName,
                           matches: matches,
@@ -987,8 +1017,9 @@ class _MatchCard extends StatelessWidget {
   /// Planlanan saatten 2 saat geçti mi (saat yoksa hayır).
   static bool _isOverdue(MatchModel m) {
     final d = DateTime.tryParse((m.matchDate ?? '').trim());
-    final t = RegExp(r'^(\d{1,2}):(\d{2})')
-        .firstMatch((m.matchTime ?? '').trim());
+    final t = RegExp(
+      r'^(\d{1,2}):(\d{2})',
+    ).firstMatch((m.matchTime ?? '').trim());
     if (d == null || t == null) return false;
     final start = DateTime(
       d.year,
@@ -1300,12 +1331,14 @@ class _MatchCard extends StatelessWidget {
                                   vertical: 6,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFEF4444)
-                                      .withValues(alpha: 0.12),
+                                  color: const Color(
+                                    0xFFEF4444,
+                                  ).withValues(alpha: 0.12),
                                   borderRadius: AppStyle.r(8),
                                   border: Border.all(
-                                    color: const Color(0xFFEF4444)
-                                        .withValues(alpha: 0.4),
+                                    color: const Color(
+                                      0xFFEF4444,
+                                    ).withValues(alpha: 0.4),
                                   ),
                                 ),
                                 child: Text(
@@ -1517,12 +1550,17 @@ class _MatchCard extends StatelessWidget {
 class _WeekHeader extends StatelessWidget {
   const _WeekHeader({
     required this.weeks,
+    this.names = const {},
     required this.week,
     required this.accent,
     required this.onSelect,
   });
 
   final List<int> weeks;
+
+  /// Play-Off haftalarının tur adı (yoksa "N. Hafta").
+  final Map<int, String> names;
+  String _label(int w) => names[w] ?? weekLabel(w);
   final int week;
   final Color accent;
   final ValueChanged<int> onSelect;
@@ -1567,7 +1605,7 @@ class _WeekHeader extends StatelessWidget {
                         title: 'Hafta Seç',
                         items: sorted,
                         selected: week,
-                        labelBuilder: weekLabel,
+                        labelBuilder: _label,
                       );
                       if (w != null) onSelect(w);
                     },
@@ -1585,7 +1623,7 @@ class _WeekHeader extends StatelessWidget {
                       const SizedBox(width: 10),
                     ],
                     Text(
-                      weekLabel(week).toUpperCase(),
+                      _label(week).trUpper,
                       style: const TextStyle(
                         color: Colors.white,
                         fontSize: 20,

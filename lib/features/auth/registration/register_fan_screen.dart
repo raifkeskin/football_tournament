@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../../../core/services/app_settings.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
+import '../../tournament_request/tournament_request.dart';
 import '../password_input.dart';
 import '../widgets/phone_input.dart';
 import 'fan_membership_terms.dart';
@@ -18,7 +19,11 @@ import 'registration_service.dart';
 enum _FanRegistrationStep { details, code, password }
 
 class RegisterFanScreen extends StatefulWidget {
-  const RegisterFanScreen({super.key});
+  const RegisterFanScreen({super.key, this.staff = false});
+
+  /// Sorumlu Kaydı: aynı adımlar; futbolcu sorusu yok, yalnız admin'in
+  /// turnuvaya eklediği numara kayıt olur (2026-12-27).
+  final bool staff;
 
   @override
   State<RegisterFanScreen> createState() => _RegisterFanScreenState();
@@ -90,7 +95,10 @@ class _RegisterFanScreenState extends State<RegisterFanScreen> {
       setState(() => _error = 'Üyelik koşullarını kabul etmeniz gerekiyor.');
       return;
     }
-    if (!await _askIfPlayer(phone, first, last) || !mounted) return;
+    if (!widget.staff &&
+        (!await _askIfPlayer(phone, first, last) || !mounted)) {
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -99,6 +107,7 @@ class _RegisterFanScreenState extends State<RegisterFanScreen> {
       final result = await FanRegistrationService.sendCode(
         phone: phone,
         fullName: '$first $last',
+        staff: widget.staff,
       );
       if (!mounted) return;
       if (result != 'sent') {
@@ -244,6 +253,7 @@ class _RegisterFanScreenState extends State<RegisterFanScreen> {
                     '${_lastName.text.trim().toLowerCase()}'
             ? _playerAnswer
             : null,
+        staff: widget.staff,
       );
       if (!mounted) return;
       if (result != 'ok') {
@@ -261,7 +271,9 @@ class _RegisterFanScreenState extends State<RegisterFanScreen> {
         context,
         raw10: phone,
         password: password,
-        message: 'Taraftar hesabınız oluşturuldu.',
+        message: widget.staff
+            ? 'Sorumlu hesabınız oluşturuldu.'
+            : 'Taraftar hesabınız oluşturuldu.',
       );
     } catch (e) {
       if (mounted) {
@@ -335,17 +347,20 @@ class _RegisterFanScreenState extends State<RegisterFanScreen> {
   Widget _detailsStep() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      const Text(
-        'Taraftar hesabı oluştur',
-        style: TextStyle(
+      Text(
+        widget.staff ? 'Sorumlu hesabı oluştur' : 'Taraftar hesabı oluştur',
+        style: const TextStyle(
           color: Colors.white,
           fontSize: 22,
           fontWeight: FontWeight.w900,
         ),
       ),
       const SizedBox(height: 6),
-      const Text(
-        'Ücretsiz hesabınla turnuva haberlerini, videoları, fikstürü ve puan durumunu takip et.',
+      Text(
+        widget.staff
+            ? 'Turnuva yöneticinin seni eklediği cep telefonu numarasıyla '
+                  'kayıt ol; yetkilerin hesabına otomatik bağlanır.'
+            : 'Ücretsiz hesabınla turnuva haberlerini, videoları, fikstürü ve puan durumunu takip et.',
         style: TextStyle(color: kAdminMuted, fontSize: 14, height: 1.4),
       ),
       const SizedBox(height: 18),
@@ -371,6 +386,38 @@ class _RegisterFanScreenState extends State<RegisterFanScreen> {
         busy: _busy,
         onPressed: _busy ? null : _sendCode,
       ),
+      // Sorumlu Kaydı: turnuva talebi açıksa talep de oluşturulabilir.
+      if (widget.staff)
+        ValueListenableBuilder<bool>(
+          valueListenable: AppSettings.tournamentRequestsEnabled,
+          builder: (context, on, _) => !on
+              ? const SizedBox.shrink()
+              : Padding(
+                  padding: const EdgeInsets.only(top: 22),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'Turnuvan henüz Lig Masası\'nda değil mi? Talep '
+                        'oluştur, seninle iletişime geçip kurulumu birlikte '
+                        'yapalım.',
+                        style: TextStyle(
+                          color: kAdminMuted,
+                          fontSize: 13,
+                          height: 1.4,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      AdminSecondaryButton(
+                        label: 'Turnuva Talebi Oluştur',
+                        onPressed: _busy
+                            ? null
+                            : () => TournamentRequestAccess.open(context),
+                      ),
+                    ],
+                  ),
+                ),
+        ),
     ],
   );
 
@@ -492,7 +539,7 @@ class _RegisterFanScreenState extends State<RegisterFanScreen> {
       _FanRegistrationStep.password => _passwordStep(),
     };
     return AdminPageScaffold(
-      title: 'Taraftar Kaydı',
+      title: widget.staff ? 'Sorumlu Kaydı' : 'Taraftar Kaydı',
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
         children: [

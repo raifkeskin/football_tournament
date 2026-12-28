@@ -26,6 +26,8 @@ import '../polls/poll.dart';
 import '../polls/poll_editor_screen.dart';
 import 'package:football_tournament/core/utils/db_error_text.dart';
 import '../../../core/widgets/style_kit.dart';
+import '../../videos/local_video.dart' show canRecordVideo;
+import '../../videos/video_files.dart';
 
 class AdminManageNewsScreen extends StatefulWidget {
   const AdminManageNewsScreen({
@@ -254,6 +256,16 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
     const maxPhotos = 5;
     final existingUrls = [...?item?.imageUrls];
     final photos = <Object>[...existingUrls]; // String (adres) | XFile
+    // Video (en çok 1): kayıtlı video (düzenlemede) ve yeni çekilen / seçilen.
+    Map<String, dynamic>? existingVideo;
+    if (isEdit) {
+      try {
+        existingVideo = await VideoFiles.forNews(item.id);
+      } catch (_) {}
+      if (!mounted) return;
+    }
+    PickedVideo? newVideo;
+    var removeVideo = false;
     var publishNow = true;
     var saving = false;
     // Ekleme: filtredeki turnuva önerilir ama popup'ta değiştirilebilir.
@@ -396,6 +408,7 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
       }
       setLocal(() => saving = true);
       if (isEdit) setState(() => _busyIds.add(item.id));
+      String? savedId = isEdit ? item.id : null;
       try {
         // Yeni dosyalar sırası korunarak yüklenir.
         final urls = <String>[];
@@ -444,10 +457,31 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
             kicker: kicker,
             sponsorId: sponsored ? sponsorId : null,
           );
+          savedId = newId;
           if (sponsored && sponsorPin && newId != null) {
             await Supabase.instance.client.rpc(
               'news_sponsor_pin',
               params: {'p_news': newId, 'p_pinned': true},
+            );
+          }
+        }
+        // Video: kaldırılan / değiştirilen silinir, yeni yüklenir.
+        if (savedId != null) {
+          final oldVideoId = existingVideo?['id']?.toString();
+          if (oldVideoId != null && (removeVideo || newVideo != null)) {
+            await VideoFiles.delete(oldVideoId);
+          }
+          if (newVideo != null) {
+            final row = await Supabase.instance.client
+                .from('news')
+                .select('season_id')
+                .eq('id', savedId)
+                .single();
+            await VideoFiles.upload(
+              newVideo!,
+              seasonId: row['season_id']?.toString(),
+              newsId: savedId,
+              kind: 'news',
             );
           }
         }
@@ -573,6 +607,95 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
       );
     }
 
+    Widget videoField(StateSetter setLocal) {
+      final hasOld = existingVideo != null && !removeVideo;
+      final nv = newVideo;
+      Widget button(IconData icon, String label, bool camera) => Expanded(
+        child: SizedBox(
+          height: 44,
+          child: OutlinedButton.icon(
+            onPressed: saving
+                ? null
+                : () async {
+                    final v = await VideoFiles.pick(context, camera: camera);
+                    if (v != null) setLocal(() => newVideo = v);
+                  },
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Colors.white,
+              backgroundColor: kAdminAccent.withValues(alpha: 0.16),
+              side: BorderSide(color: kAdminAccent.withValues(alpha: 0.6)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              textStyle: const TextStyle(
+                fontWeight: FontWeight.w800,
+                fontSize: 13.5,
+              ),
+            ),
+            icon: Icon(icon, size: 19),
+            label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+        ),
+      );
+      if (nv == null && !hasOld) {
+        return Row(
+          children: [
+            if (canRecordVideo) ...[
+              button(Icons.videocam_rounded, 'Video Çek', true),
+              const SizedBox(width: 10),
+            ],
+            button(
+              Icons.video_library_rounded,
+              canRecordVideo ? 'Galeriden Seç' : 'Video Seç',
+              false,
+            ),
+          ],
+        );
+      }
+      final secs =
+          nv?.seconds ??
+          ((existingVideo?['duration_sec'] as num?)?.toInt() ?? 0);
+      final label = nv != null
+          ? 'Yeni video · ${nv.durationLabel} · ${nv.sizeLabel}'
+          : 'Haberin videosu · ${secs ~/ 60}:${(secs % 60).toString().padLeft(2, '0')}';
+      return Container(
+        padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.3),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: kAdminAccent.withValues(alpha: 0.6)),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.movie_rounded, color: kAdminAccent),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                label,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Videoyu kaldır',
+              onPressed: saving
+                  ? null
+                  : () => setLocal(() {
+                      if (nv != null) {
+                        newVideo = null;
+                      } else {
+                        removeVideo = true;
+                      }
+                    }),
+              icon: const Icon(Icons.close_rounded, color: kAdminDanger),
+            ),
+          ],
+        ),
+      );
+    }
+
     await showDialog<void>(
       context: context,
       // Boşluğa dokununca kapanır (kayıt sürerken değil).
@@ -683,6 +806,37 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
                           const SizedBox(height: 6),
                           const Text(
                             'En fazla 5 fotoğraf · ilki kapak · otomatik küçültülür',
+                            style: TextStyle(
+                              color: Color(0xFF94A3B8),
+                              fontSize: 12,
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+                          const Text.rich(
+                            TextSpan(
+                              text: 'Video ',
+                              style: TextStyle(
+                                color: Color(0xFFCBD5E1),
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                              ),
+                              children: [
+                                TextSpan(
+                                  text: '(isteğe bağlı)',
+                                  style: TextStyle(
+                                    color: Color(0xFF94A3B8),
+                                    fontWeight: FontWeight.w400,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          videoField(setLocal),
+                          const SizedBox(height: 6),
+                          const Text(
+                            'En çok 2 dakika · haberin içinde oynar · eski '
+                            'uygulama sürümlerinde görünmez',
                             style: TextStyle(
                               color: Color(0xFF94A3B8),
                               fontSize: 12,
@@ -1037,6 +1191,11 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
 
     setState(() => _busyIds.add(newsId));
     try {
+      // Haberin videosu depodan da silinir (kayıt haberle birlikte gider).
+      try {
+        final v = await VideoFiles.forNews(newsId);
+        if (v != null) await VideoFiles.delete(v['id'].toString());
+      } catch (_) {}
       await _leagueService.deleteNews(newsId: newsId);
       if (mounted) setState(() => _deletedIds.add(newsId));
       for (final url in imageUrls) {
@@ -1244,12 +1403,14 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
                         settings: const RouteSettings(name: 'WeekAwardsScreen'),
-                        builder: (_) => StyleScope(child: WeekAwardsScreen(
-                          tournaments: _tournaments,
-                          initialLeagueId: doc.tournamentId,
-                          initialRegionId: doc.regionId,
-                          initialWeek: doc.week,
-                        )),
+                        builder: (_) => StyleScope(
+                          child: WeekAwardsScreen(
+                            tournaments: _tournaments,
+                            initialLeagueId: doc.tournamentId,
+                            initialRegionId: doc.regionId,
+                            initialWeek: doc.week,
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -1318,7 +1479,9 @@ class _AdminManageNewsScreenState extends State<AdminManageNewsScreen> {
             onPressed: () => Navigator.of(context).push(
               MaterialPageRoute<void>(
                 settings: const RouteSettings(name: 'WeekAwardsScreen'),
-                builder: (_) => StyleScope(child: WeekAwardsScreen(tournaments: _tournaments)),
+                builder: (_) => StyleScope(
+                  child: WeekAwardsScreen(tournaments: _tournaments),
+                ),
               ),
             ),
           ),
