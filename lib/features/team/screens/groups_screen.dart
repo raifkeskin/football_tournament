@@ -904,36 +904,40 @@ class _ZoneBand extends StatelessWidget {
         quarterTurns: 3,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8),
-          // Ad sığdığı kadar yazılır (kısa bölgede kısaltılır), kalan yere çizgi.
+          // Ad tam sığarsa yazılır, kalan yere çizgi; sığmazsa (kısa bölge)
+          // yalnız renkli çizgi: tam ad tablonun altındaki açıklamada.
           child: LayoutBuilder(
-            builder: (context, box) => Row(
-              children: [
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: (box.maxWidth - 16).clamp(0, double.infinity),
-                  ),
-                  child: Text(
-                    name.trUpper,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: color,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1.1,
+            builder: (context, box) {
+              final style = TextStyle(
+                color: color,
+                fontSize: 10,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 1.1,
+              );
+              final label = name.trUpper;
+              final tp = TextPainter(
+                text: TextSpan(text: label, style: style),
+                maxLines: 1,
+                textDirection: TextDirection.ltr,
+                textScaler: MediaQuery.textScalerOf(context),
+              )..layout();
+              final fits = tp.width <= box.maxWidth - 16;
+              tp.dispose();
+              return Row(
+                children: [
+                  if (fits) ...[
+                    Text(label, maxLines: 1, softWrap: false, style: style),
+                    const SizedBox(width: 8),
+                  ],
+                  Expanded(
+                    child: Container(
+                      height: 1,
+                      color: color.withValues(alpha: 0.35),
                     ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Container(
-                    height: 1,
-                    color: color.withValues(alpha: 0.35),
-                  ),
-                ),
-              ],
-            ),
+                ],
+              );
+            },
           ),
         ),
       ),
