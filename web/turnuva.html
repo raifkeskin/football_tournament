@@ -360,6 +360,11 @@ a:hover .sn{color:var(--tx)}
 .modal .nv{position:fixed;top:50%;right:auto;width:54px;height:54px;margin-top:-27px;border-radius:50%;border:0;background:rgba(248,250,252,.92);color:#0B1324;font:700 28px/1 Barlow,sans-serif;z-index:3;cursor:pointer}
 .modal .nv.l{left:18px}.modal .nv.r{right:18px;left:auto}
 .modal .nv[disabled]{opacity:.25;cursor:default}
+/* Fotoğraf penceresi: ileri/geri, sayaç, indir */
+.modal.ph img.big{max-width:min(94vw,1400px);max-height:calc(100vh - 130px);object-fit:contain;border-radius:10px;display:block;user-select:none;-webkit-user-drag:none}
+.modal .phbar{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;z-index:3}
+.modal .phbar span{color:#E2E8F0;font:600 14px Barlow,sans-serif;white-space:nowrap}
+.modal .phbar a{height:42px;padding:0 18px;border-radius:21px;background:#F8FAFC;color:#0B1324;font:700 15px Barlow,sans-serif;display:inline-flex;align-items:center;gap:8px;text-decoration:none;cursor:pointer;white-space:nowrap}
 .gal2{display:flex;flex-direction:column;align-items:center;gap:12px;max-width:100%}
 .gal2 video{width:min(92vw,1280px);max-height:80vh;object-fit:contain}
 .gal2 .cap{color:#F1F5F9;font:600 16px Barlow,sans-serif;text-align:center}
@@ -1635,6 +1640,14 @@ a:hover .sn{color:var(--tx)}
   }
 
   app.addEventListener('click', function (e) {
+    // Medya fotoğrafları yeni sekmede değil, sayfanın üstünde açılır.
+    var ga = e.target.closest('.gal a');
+    if (ga) {
+      e.preventDefault();
+      var all = [].slice.call(ga.parentNode.querySelectorAll('a'));
+      openPhotos(all.map(function (a) { return a.getAttribute('href'); }), all.indexOf(ga));
+      return;
+    }
     var t = e.target.closest('#theme');
     if (t) {
       var light = document.documentElement.getAttribute('data-theme') !== 'light';
@@ -1850,6 +1863,53 @@ a:hover .sn{color:var(--tx)}
     d.addEventListener('click', function (e) { if (e.target === d || e.target === x) close(); });
     document.addEventListener('keydown', key);
     document.body.appendChild(d);
+    show();
+  }
+  // Fotoğraf penceresi: ‹ › / ok tuşları / kaydırma ile geçiş, sayaç, İndir.
+  function openPhotos(list, idx) {
+    list = (list || []).filter(Boolean);
+    if (!list.length) return;
+    idx = Math.max(0, Math.min(idx || 0, list.length - 1));
+    var d = document.createElement('div');
+    d.className = 'modal ph';
+    d.innerHTML = '<img class="big" alt=""><div class="phbar"><span></span><a role="button" tabindex="0">↓ İndir</a></div><button class="x" aria-label="Kapat">×</button>';
+    var img = d.querySelector('img.big'), cnt = d.querySelector('.phbar span'), dl = d.querySelector('.phbar a'), x = d.querySelector('button.x');
+    var show = function () {
+      img.src = list[idx];
+      cnt.textContent = list.length > 1 ? (idx + 1) + ' / ' + list.length : '';
+      sync();
+      // Sonraki / önceki önceden yüklenir: geçiş beklemesiz.
+      [idx + 1, idx - 1].forEach(function (i) { if (i >= 0 && i < list.length) { var p = new Image(); p.src = list[i]; } });
+    };
+    var go = function (st) { var n = idx + st; if (n < 0 || n >= list.length) return; idx = n; show(); };
+    var sync = navButtons(d, list.length, function () { return idx; }, go);
+    var close = function () { d.remove(); document.body.style.overflow = ''; document.removeEventListener('keydown', key); };
+    var key = function (e) { if (e.key === 'Escape') close(); else if (e.key === 'ArrowLeft') go(-1); else if (e.key === 'ArrowRight') go(1); };
+    // İndir: dosya başka alan adında, <a download> yetmez; blob olarak
+    // indirilir, olmazsa yeni sekmede açılır.
+    var save = function (e) {
+      e.preventDefault(); e.stopPropagation();
+      var u = list[idx], m = /\.(png|webp)(?:$|\?)/i.exec(u), name = 'lig-masasi-' + (idx + 1) + (m ? '.' + m[1].toLowerCase() : '.jpg');
+      fetch(u).then(function (r) { if (!r.ok) throw 0; return r.blob(); }).then(function (b) {
+        var o = URL.createObjectURL(b), a = document.createElement('a');
+        a.href = o; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(function () { URL.revokeObjectURL(o); }, 4000);
+      }).catch(function () { window.open(u, '_blank', 'noopener'); });
+    };
+    dl.addEventListener('click', save);
+    dl.addEventListener('keydown', function (e) { if (e.key === 'Enter') save(e); });
+    d.addEventListener('click', function (e) { if (e.target === d || e.target === x) close(); });
+    // Telefonda parmakla kaydırma.
+    var sx = null;
+    d.addEventListener('touchstart', function (e) { sx = e.touches.length === 1 ? e.touches[0].clientX : null; }, {passive: true});
+    d.addEventListener('touchend', function (e) {
+      if (sx == null) return;
+      var dx = e.changedTouches[0].clientX - sx; sx = null;
+      if (Math.abs(dx) > 50) go(dx < 0 ? 1 : -1);
+    }, {passive: true});
+    document.addEventListener('keydown', key);
+    document.body.appendChild(d);
+    document.body.style.overflow = 'hidden';
     show();
   }
   function openVideo(src) {
