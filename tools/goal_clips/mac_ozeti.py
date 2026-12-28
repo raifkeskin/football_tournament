@@ -110,9 +110,11 @@ def bant(k, sp, logos, out):
     ew = d.textlength('ASİST', font=f_at) + 20
     if ast:
         yw = max(yw, ew + 12 + d.textlength(ast, font=f_as))
-    x0, h1, h2 = 70, (124 if ast else 96), (62 if alt else 0)
+    # Güvenli alan (2026-12-26): uygulama yatayda ekranı doldurunca üstten/alttan %10, tablette yanlardan
+    # %5 kesilebilir; bant bu sınırların içinde kalır.
+    x0, h1, h2 = 120, (124 if ast else 96), (62 if alt else 0)
     h = h1 + h2
-    y0 = H - 110 - h
+    y0 = H - 120 - h
     sol = int(tw + 56)
     bw = int(sol + 24 + max(dkw + 24 + (86 if lg else 0) + yw, aw) + 40)
     im.alpha_composite(Image.new('RGBA', (bw, h), (11, 18, 32, 215)), (x0, y0))
@@ -163,7 +165,7 @@ def filigran(out):
     lm, fo = _logo(APP_LOGO, 76), font('BarlowCondensed-ExtraBold.ttf', 44)
     t = 'LİG MASASI'
     tw = d.textlength(t, font=fo)
-    x = int(W - 56 - tw - 14 - lm.width); y = H - 52 - lm.height
+    x = int(W - 120 - tw - 14 - lm.width); y = H - 124 - lm.height   # güvenli alan (bant gibi)
     pill = Image.new('RGBA', (int(lm.width + 14 + tw + 34), lm.height + 12), (0, 0, 0, 0))
     ImageDraw.Draw(pill).rounded_rectangle((0, 0, pill.width - 1, pill.height - 1), radius=(lm.height + 12) // 2,
                                            fill=(8, 12, 24, 150))
@@ -192,39 +194,40 @@ def kart(sp, logos, out, tip, arka=None, katmanlar=None):
         alt = 'MAÇ ÖZETİNİ SUNAR'
         w1, w2 = du.textlength('LİG MASASI', font=f1), du.textlength(alt, font=f2) + 4 * (len(alt) - 1)
         x = int((W - (lm.width + 32 + max(w1, w2))) / 2); tx = x + lm.width + 32
-        u.alpha_composite(lm, (x, 40))
-        du.text((tx, 34), 'LİG MASASI', font=f1, fill=ALTIN + (255,))
+        # Güvenli alan: üst grup 80 px aşağıda, alt grup sıkıştırıldı (üstten/alttan %10 kesimde görünür kalır).
+        u.alpha_composite(lm, (x, 120))
+        du.text((tx, 114), 'LİG MASASI', font=f1, fill=ALTIN + (255,))
         cx = tx
         for ch in alt:                                   # harf aralıklı
-            du.text((cx, 146), ch, font=f2, fill=(255, 255, 255, 235)); cx += du.textlength(ch, font=f2) + 4
-        u.alpha_composite(Image.new('RGBA', (560, 3), ALTIN + (200,)), ((W - 560) // 2, 222))
+            du.text((cx, 226), ch, font=f2, fill=(255, 255, 255, 235)); cx += du.textlength(ch, font=f2) + 4
+        u.alpha_composite(Image.new('RGBA', (560, 3), ALTIN + (200,)), ((W - 560) // 2, 300))
         yy = sp.get('yayinci') or {}
         if yy.get('ad'):                                 # sağ üst: maçın yayıncısı (logo + "CANLI YAYIN" + ad)
             ya, fy1, fy2 = logos.get('yayinci'), font('Barlow-SemiBold.ttf', 30), font('BarlowCondensed-ExtraBold.ttf', 50)
             ad = yy['ad'].upper()
             lw = (ya.width + 20) if ya else 0
-            yx = int(W - 60 - lw - max(du.textlength('CANLI YAYIN', font=fy1), du.textlength(ad, font=fy2)))
+            yx = int(W - 120 - lw - max(du.textlength('CANLI YAYIN', font=fy1), du.textlength(ad, font=fy2)))
             if ya:
-                u.alpha_composite(ya, (yx, 60))
-            du.text((yx + lw, 58), 'CANLI YAYIN', font=fy1, fill=(200, 210, 225, 255))
-            du.text((yx + lw, 86), ad, font=fy2, fill=(255, 255, 255, 255))
+                u.alpha_composite(ya, (yx, 140))
+            du.text((yx + lw, 138), 'CANLI YAYIN', font=fy1, fill=(200, 210, 225, 255))
+            du.text((yx + lw, 166), ad, font=fy2, fill=(255, 255, 255, 255))
         if logos.get('league'):
             l = logos['league'].copy(); l.thumbnail((96, 96), Image.LANCZOS)
             lw = l.width + 20 + da.textlength((sp.get('league') or '').upper(), font=font('Barlow-SemiBold.ttf', 40))
-            a.alpha_composite(l, (int((W - lw) / 2), 244))
-            da.text((int((W - lw) / 2) + l.width + 20, 244 + (l.height - 48) // 2), (sp.get('league') or '').upper(),
+            a.alpha_composite(l, (int((W - lw) / 2), 322))
+            da.text((int((W - lw) / 2) + l.width + 20, 322 + (l.height - 48) // 2), (sp.get('league') or '').upper(),
                     font=font('Barlow-SemiBold.ttf', 40), fill=(200, 210, 225, 255))
         else:
-            _ctext(da, 264, (sp.get('league') or '').upper(), font('Barlow-SemiBold.ttf', 40), (200, 210, 225, 255))
+            _ctext(da, 342, (sp.get('league') or '').upper(), font('Barlow-SemiBold.ttf', 40), (200, 210, 225, 255))
         for side, cx in (('home', W / 2 - 520), ('away', W / 2 + 520)):
             if logos.get(side):
-                l = logos[side]; a.alpha_composite(l, (int(cx - l.width / 2), 420))
-            _ctext(da, 712, sp[side].upper(), font('BarlowCondensed-ExtraBold.ttf', 70), (255, 255, 255, 255), cx)
-        _ctext(da, 440, f"{sp['score'][0]}  -  {sp['score'][1]}", font('BarlowCondensed-ExtraBold.ttf', 220), (255, 255, 255, 255))
-        _ctext(da, 848, 'MAÇ ÖZETİ', font('BarlowCondensed-ExtraBold.ttf', 76), (245, 183, 0, 255))
+                l = logos[side]; a.alpha_composite(l, (int(cx - l.width / 2), 440))
+            _ctext(da, 716, sp[side].upper(), font('BarlowCondensed-ExtraBold.ttf', 70), (255, 255, 255, 255), cx)
+        _ctext(da, 460, f"{sp['score'][0]}  -  {sp['score'][1]}", font('BarlowCondensed-ExtraBold.ttf', 220), (255, 255, 255, 255))
+        _ctext(da, 812, 'MAÇ ÖZETİ', font('BarlowCondensed-ExtraBold.ttf', 76), (245, 183, 0, 255))
         zaman = '  ·  '.join(x for x in (sp.get('date'), sp.get('saat')) if x)
         if zaman:                                        # tarih · saat başlığın altında
-            _ctext(da, 948, zaman, font('Barlow-SemiBold.ttf', 44), (200, 210, 225, 255))
+            _ctext(da, 896, zaman, font('Barlow-SemiBold.ttf', 44), (200, 210, 225, 255))
         im.alpha_composite(u); im.alpha_composite(a)
         if katmanlar is not None:
             for k, x in (('arka', arka_im.convert('RGB')), ('ust', u), ('alt', a)):
@@ -235,16 +238,16 @@ def kart(sp, logos, out, tip, arka=None, katmanlar=None):
     else:
         # Kapanış: üstte Lig Masası logosu + adı; altta sonuç — takım logoları, altlarında adları, ortada skor.
         lm = _logo(APP_LOGO, 200)
-        im.alpha_composite(lm, ((W - lm.width) // 2, 90))
-        _ctext(d, 300, 'LİG MASASI', font('BarlowCondensed-ExtraBold.ttf', 96), ALTIN + (255,))
-        im.alpha_composite(Image.new('RGBA', (560, 3), ALTIN + (200,)), ((W - 560) // 2, 430))
-        _ctext(d, 462, 'MAÇ SONUCU', font('Barlow-SemiBold.ttf', 38), (200, 210, 225, 255))
+        im.alpha_composite(lm, ((W - lm.width) // 2, 130))   # güvenli alan
+        _ctext(d, 340, 'LİG MASASI', font('BarlowCondensed-ExtraBold.ttf', 96), ALTIN + (255,))
+        im.alpha_composite(Image.new('RGBA', (560, 3), ALTIN + (200,)), ((W - 560) // 2, 452))
+        _ctext(d, 480, 'MAÇ SONUCU', font('Barlow-SemiBold.ttf', 38), (200, 210, 225, 255))
         for side, cx in (('home', W / 2 - 480), ('away', W / 2 + 480)):
             if logos.get(side):
                 l = logos[side].copy(); l.thumbnail((220, 220), Image.LANCZOS)
-                im.alpha_composite(l, (int(cx - l.width / 2), 560 + (220 - l.height) // 2))
-            _ctext(d, 800, sp[side].upper(), font('BarlowCondensed-ExtraBold.ttf', 62), (255, 255, 255, 255), cx)
-        _ctext(d, 560, f"{sp['score'][0]}  -  {sp['score'][1]}", font('BarlowCondensed-ExtraBold.ttf', 200),
+                im.alpha_composite(l, (int(cx - l.width / 2), 580 + (220 - l.height) // 2))
+            _ctext(d, 812, sp[side].upper(), font('BarlowCondensed-ExtraBold.ttf', 62), (255, 255, 255, 255), cx)
+        _ctext(d, 580, f"{sp['score'][0]}  -  {sp['score'][1]}", font('BarlowCondensed-ExtraBold.ttf', 200),
                (255, 255, 255, 255))
     im.convert('RGB').save(out)
 
@@ -481,6 +484,16 @@ select coalesce(json_agg(x order by x.start_sec), '[]') from (
 # (admin, kurucu başkan, bölge sorumlusu). Yönetim Paneli'nde onaylanır ya da çıkarılan anlarla
 # 'regenerate' → burada yeniden hazırlanır. launchd com.ligmasasi.mac-ozeti (10 dk), tek iş.
 OZET_DIR = os.path.expanduser('~/Library/Application Support/LigMasasi/ozetler')
+OZET_YOK = os.path.join(OZET_DIR, 'ozet_yok.txt')   # özeti çıkarılmayacak maçlar (satır başına kimlik, '#' açıklama)
+
+
+def _ozet_yok():
+    try:
+        return {x.split('#', 1)[0].strip() for x in open(OZET_YOK)} - {''}
+    except OSError:
+        return set()
+
+
 BEKLE_SAAT = 12            # önemli an taraması en çok bu kadar beklenir (takılırsa özet anlarsız; 2026-12-26)
 DENEME = 3
 ADAY_SQL = """
@@ -489,7 +502,11 @@ select coalesce(json_agg(x), '[]') from (
          (select count(*) from public.match_clips c where c.match_id = m.id and c.kind <> 'goal'
              and c.source = 'ai' and c.status = 'pending'
              -- 2026-12-26: Belirsiz işaretlenen an özeti bekletmez (yayına / özete girmez)
-             and c.review_label is distinct from 'unsure') as bekleyen
+             and c.review_label is distinct from 'unsure')
+         -- 2026-12-27 (kullanıcı): admin / yetkili onayı olmadan özet başlamaz. Onay bekleyen
+         -- GOL kesiti de bekletir (GOP-BMR özeti 01:14'te goller onaysızken golsüz hazırlanmıştı).
+         + (select count(*) from public.match_clips c where c.match_id = m.id and c.kind = 'goal'
+             and c.status = 'pending') as bekleyen
     from public.match_highlight_jobs j
     join public.matches m on m.id = j.match_id
     left join public.match_summaries s on s.match_id = m.id
@@ -646,8 +663,11 @@ def isle(log=print):
         yukle_onaylilar(log)
     except Exception as e:
         log('onaylı özet yüklemesi hata:', str(e)[-200:])
+    yok = _ozet_yok()
     for c in json.loads(g.psql(ADAY_SQL) or '[]'):
         mid = c['id']
+        if mid in yok:
+            continue                                   # 2026-12-27 (kullanıcı): bu maçın özeti çıkarılmaz
         hp = os.path.join(OZET_DIR, f'{mid}.hata')
         if c['ozet'] is None and os.path.exists(hp) and int(open(hp).read() or 0) >= DENEME:
             continue

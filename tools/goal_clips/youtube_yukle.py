@@ -19,7 +19,8 @@ CFG = os.path.expanduser('~/.config/football_tournament')
 ISTEMCI = os.path.join(CFG, 'youtube_client.json')
 BELIRTEC = os.path.join(CFG, 'youtube_token.json')
 KAPSAM = ['https://www.googleapis.com/auth/youtube.upload',
-          'https://www.googleapis.com/auth/youtube.readonly']
+          'https://www.googleapis.com/auth/youtube.readonly',
+          'https://www.googleapis.com/auth/youtube']
 
 
 def _kaydet(cred):

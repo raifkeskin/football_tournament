@@ -23,17 +23,25 @@ sol üst); skorbord okunamayan yayında None döner (Gemini yoluna düşülür).
 """
 import os
 
+import numpy as np
+
 from . import sinyal
 from .model import Mac
 
 MIN_GIRIS = 5.0      # gol öncesi en kısa giriş (sn)
+S_FPS = sinyal.FPS
 MIN_SURE = 6.0       # en kısa kesit (sn)
 
 
-def golleri_bul(src, goller, klasor, onek='', log=print):
-    """goller: [{'dk': skorbord dakikası, 'taraf': 'ev'|'dep'}] (kendi kalesine gol
-    için taraf golün yazıldığı takım). -> aynı sırada [{'t', 'kanit', 's', 'e'}]
-    ya da None (bu yayında model kullanılamaz)."""
+def golleri_bul(src, goller, klasor, onek='', log=print, isaret=True):
+    """goller: [{'dk': uygulama dakikası, 'taraf': 'ev'|'dep'[, 'yari', 'devre', 'beklenen', 'ad',
+    'digerleri']}] (kendi kalesine gol için taraf golün yazıldığı takım). -> aynı sırada
+    [{'t', 'kanit', 's', 'e', 'puan', 'isaret'}]; bulunamayan golde {'t': None, 'neden'}.
+    Hiçbiri bulunamazsa ya da yayın tanınmazsa None (bu yayında model kullanılamaz).
+
+    2026-12-27 (kullanıcı "uygula"): 2. yarı dakikası skorbordun 2. yarı başlangıcına göre; skorbordsuz /
+    kesik bölümde ya da işaretlerle doğrulanamayan golde kesit üretilmez (eski: en yakın görüntü seçilirdi);
+    isaret=True: canlı yoldaki işaret puanlaması (spiker, GOAL yazısı, tekrar, santra, skorbord) maç sonunda da."""
     k = sinyal.hazirla(src, klasor, onek)
     try:
         mac = Mac(k)
@@ -44,12 +52,143 @@ def golleri_bul(src, goller, klasor, onek='', log=print):
     if oran < 0.4 or len(mac.canli) < 120:
         log(f'gol bulma modeli: skorbord okunamıyor (%{round(100 * oran)}); bu yayın düzeni tanınmıyor')
         return None
+    if mac.yari2:
+        y = mac.yari2
+        log(f"gol bulma modeli: 2. yarı videonun {round(y['v'])}. sn'sinde, skorbord {int(y['saat'] // 60)}:00'dan başlıyor")
     sonuc = mac.bul_hepsi(goller)
-    if any(r.get('t') is None for r in sonuc):
-        log('gol bulma modeli: bulunamayan gol var:', [g['dk'] for g, r in zip(goller, sonuc) if r.get('t') is None])
+    for r in sonuc:
+        # tekrarla doğrulanan an canlı görüntüde var demektir (skorbord yalnız gizli olabilir)
+        if r.get('t') is not None and r.get('kanit') != 'tekrar' and mac.skorbord_yok(r['t']):
+            r.update(t=None, neden='yayın kesik (skorbord yok)', model_t=r['t'])
+    if isaret:
+        isaretle(mac, k, src, goller, sonuc, log)
+    eksik = [g['dk'] for g, r in zip(goller, sonuc) if r.get('t') is None]
+    if eksik:
+        log('gol bulma modeli: bulunamayan gol:', ', '.join(
+            f"{g['dk']}' ({r.get('neden') or '?'})" for g, r in zip(goller, sonuc) if r.get('t') is None))
+    bulunan = [r for r in sonuc if r.get('t') is not None]
+    if not bulunan:
         return None
-    pencereler(mac, sonuc, src, log)
+    pencereler(mac, bulunan, src, log)
     return sonuc
+
+
+def isaretle(mac, k, src, goller, sonuc, log=print):
+    """Maç sonu işaret puanlaması (canlı yolla aynı: isaretler.degerlendir). Her golün arama aralığı
+    (skor değişimi varsa ondan önceki 150 sn, yoksa dakika penceresi ±60 sn) yazıya dökülür; adaylar
+    (model, spiker sözü, GOAL yazısı) puanlanır, en yükseği seçilir. Puanı ESIK_MAC_SONU altında ya da
+    elenen golde kesit yok. sonuc yerinde güncellenir ('puan', 'isaret', 'kesin')."""
+    from . import isaretler as I
+    try:
+        yakin = I.yakin_cekim(k)
+    except Exception:
+        yakin = None
+    for i, (g, r) in enumerate(zip(goller, sonuc)):
+        ar = r.get('aralik')
+        if not ar:
+            continue
+        tsc = r.get('tsc')
+        lo, hi = (tsc - 180, tsc) if tsc is not None else (ar[0] - 60, ar[1] + 60)   # gol95 v1: 150 -> 180 (C70 41': skorbord 149 sn geç)
+        try:
+            kel = I.spiker_dosyadan(src, lo - 5, hi + 45)
+        except Exception as e:
+            log('spiker yazıya dökülemedi:', str(e)[-120:])
+            kel = []
+        baska = [x['t'] for j, x in enumerate(sonuc) if j != i and x.get('t') is not None]
+        mt = r.get('t')
+        bek, adp = g.get('beklenen'), I.ad_parcalari(g.get('ad'))
+        dig = set().union(*[I.ad_parcalari(x) for x in g.get('digerleri') or ()]) - adp
+        # Adaylar: spiker sözü + GOAL yazısı (aralıkta, başka golün anından uzak, yayın kesik değil) +
+        # modelin kendi anı (her zaman).
+        ad = [(t, s) for t, s in I.adaylar(mac, {}, kel, bek, a=lo, b=hi)
+              if all(abs(t - u) > 20 for u in baska) and not mac.skorbord_yok(t)]
+        if mt is not None:
+            ad.append((mt, r.get('kanit') or 'model'))
+        tekrar_t = mt if r.get('kanit') == 'tekrar' else None
+        en = I.sec(mac, ad, kel, bek, g['taraf'], tekrar_t, yakin, ad=adp, digerleri=dig)
+        if tekrar_t is not None:
+            # Tekrarla doğrulanmış an (ölçüm 40/41) ancak çok daha güçlü bir aday varsa değişir
+            # (GOP-BMR 7' 12-26: yanlış tekrar; doğru anda spiker + skorbord + GOAL yazısı).
+            evm = I.degerlendir(mac, mt, kel, bek, g['taraf'], tekrar_t, yakin, ad=adp, digerleri=dig)
+            if not (en and abs(en[0] - mt) > 8 and not en[2]['veto']
+                    and (evm['veto'] or en[2]['puan'] >= evm['puan'] + 1.5)):
+                en = (mt, 'tekrar', evm)
+        esik = 1.5 if en and en[1] == 'tekrar' else I.ESIK_MAC_SONU    # tekrar tek başına yeter
+        ard = r.get('aralik_dk')
+        if ard is not None and tsc is not None:
+            # gol95 v6 (m): beklenen skora giden değişim dakika penceresinin dışındaydı, arama ona taşındı (v1 g).
+            # Skorbord golü dakikalarca geç yazmış olabilir (12-27 Dinamo Tonya 47': 3-3 golden 11.5 dk sonra;
+            # taşınan aralıkta "3-3'lük beraberlik var" sözü seçilmişti). Dakika penceresi de puanlanır; oradaki
+            # aday kesinse, elenmemişse ve daha yüksek puanlıysa (ya da taşınan aday kabul edilemiyorsa) o seçilir.
+            lo3, hi3 = ard[0] - 60, ard[1] + 60
+            try:
+                kel3 = I.spiker_dosyadan(src, lo3 - 5, hi3 + 45)
+            except Exception as e:
+                log('spiker yazıya dökülemedi:', str(e)[-120:])
+                kel3 = []
+            ad3 = [(t, s) for t, s in I.adaylar(mac, {}, kel3, bek, a=lo3, b=hi3)
+                   if all(abs(t - u) > 20 for u in baska) and not mac.skorbord_yok(t)]
+            tekrarlar3 = [x for x in (e[2] + 7 if (e[0] - e[3] <= 2 and e[3] - e[2] > 12) else e[3] - 2
+                                      for e in mac.eslesme if lo3 <= e[3] <= hi3 and e[3] - e[2] <= 30)
+                          if all(abs(x - u) > 20 for u in baska)]
+            en3 = None
+            for tt in [None] + tekrarlar3:
+                x = I.sec(mac, ad3 + ([(tt, 'tekrar')] if tt is not None else []), kel3, bek, g['taraf'], tt,
+                          yakin, ad=adp, digerleri=dig)
+                if x and not x[2]['veto'] and (en3 is None or x[2]['puan'] > en3[2]['puan']):
+                    en3 = x
+            kabul = en is not None and not en[2]['veto'] and en[2]['puan'] >= esik
+            if en3 and en3[2]['kesin'] and (not kabul or en3[2]['puan'] > en[2]['puan']):
+                log(f"gol bulma modeli: {g['dk']}' dakika penceresinde daha güçlü an "
+                    f"({round(en3[0])}, {en3[2]['puan']:g} > {en[2]['puan'] if en else 0:g}); skorbord geç yazmış")
+                en, kel = en3, kel3
+                r['_aralik_ara'] = (lo3, hi3); r['_dk_secildi'] = True
+                esik = I.ESIK_MAC_SONU
+        if (en is None or en[2]['veto'] or en[2]['puan'] < esik) and tsc is None:
+            # gol95 v5 (k): skorbord beklenen skoru hiç göstermedi (yayından kalktı) ve dakika penceresinde
+            # kabul edilir aday yok -> yayın saati uygulama dakikasından kaymış olabilir (8. hafta Autur 54':
+            # saat 9 dk ileride, skorbord son 2 dk'da yok). Önceki ve sonraki golün arasındaki boşlukta ara;
+            # yalnız spiker gol sözü + en az bir başka işaret (puan >= 3.5) ve elenmeden kabul.
+            once = [x['t'] for x, h in zip(sonuc, goller) if x.get('t') is not None and h['dk'] < g['dk']]
+            sonra = [x['t'] for x, h in zip(sonuc, goller) if x.get('t') is not None and h['dk'] > g['dk']]
+            lo2 = max(once) + 20 if once else 0.0
+            hi2 = min(sonra) - 20 if sonra else len(mac.ok) / sinyal.FPS - 5
+            if hi2 - lo2 >= 30 and (hi2 - lo2) <= 1200 and not (lo2 >= lo and hi2 <= hi):
+                try:
+                    kel2 = I.spiker_dosyadan(src, lo2 - 5, hi2 + 45)
+                except Exception as e:
+                    log('spiker yazıya dökülemedi:', str(e)[-120:])
+                    kel2 = []
+                ad2 = [(t, s) for t, s in I.adaylar(mac, {}, kel2, bek, a=lo2, b=hi2)
+                       if all(abs(t - u) > 20 for u in baska) and not mac.skorbord_yok(t)]
+                # boşluktaki doğrulanmış tekrarlar da aday (gösterdiği canlı an) ve T işareti için tekrar_t
+                tekrarlar = [e[2] + 7 if (e[0] - e[3] <= 2 and e[3] - e[2] > 12) else e[3] - 2
+                             for e in mac.eslesme if lo2 <= e[3] <= hi2 and e[3] - e[2] <= 30]
+                en2 = None
+                for tt in [None] + tekrarlar:
+                    x = I.sec(mac, ad2 + ([(tt, 'tekrar')] if tt is not None else []), kel2, bek, g['taraf'], tt,
+                              yakin, ad=adp, digerleri=dig)
+                    if x and not x[2]['veto'] and (en2 is None or x[2]['puan'] > en2[2]['puan']):
+                        en2 = x
+                if en2 and not en2[2]['veto'] and 'S' in en2[2]['isaret'] and en2[2]['puan'] >= 3.5:
+                    log(f"gol bulma modeli: {g['dk']}' skorbordsuz boşlukta bulundu ({round(lo2)}-{round(hi2)})")
+                    en, kel = en2, kel2
+                    r['_aralik_ara'] = (lo2, hi2); r['_bosluk'] = True
+                    esik = I.ESIK_MAC_SONU
+        if en is None or en[2]['veto'] or en[2]['puan'] < esik:
+            neden = 'işaret yetersiz (' + (I.metin(en[2]) if en else 'aday yok') + ')'
+            # Yayının sesi kesikse spiker işareti olamaz (Aras-Yıldız 12-27 42': 2.5 dk ses yok)
+            ses = mac.rms[max(0, int(lo * S_FPS)):max(0, int(hi * S_FPS))]
+            if len(ses) and float(np.median(ses)) < 1.0:
+                neden = 'yayında ses yok; ' + neden
+            log(f"gol bulma modeli: {g['dk']}' {neden}")
+            r.update(t=None, neden=neden, model_t=mt)
+            continue
+        t, kay, ev = en
+        if mt is None or abs(t - mt) > 0.5:
+            log(f"gol bulma modeli: {g['dk']}' an işaretlerle değişti {mt and round(mt)} -> {round(t)} ({kay})")
+            r.update(t=t, kanit=kay)
+        r.update(puan=ev['puan'], kesin=ev['kesin'], isaret=I.metin(ev))
 
 
 def _skorbord_var(mac, t):
