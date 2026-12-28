@@ -1538,41 +1538,68 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     );
   }
 
-  /// Galip tarafı: iki aday "A ya da B", fazlası düz yazı.
+  /// Galip tarafı: iki aday "A / B", fazlası düz yazı.
   Widget _opponent(KuraState s, KuraTie t, String sd, {bool small = false}) {
     final cands = s.candidates(t.code, sd);
     final hint = s.hint(t.code, sd);
     if (cands != null) {
-      final a = s.team(cands[0]), b = s.team(cands[1]);
-      Widget pc(KuraTeam? x) => x == null
-          ? const SizedBox.shrink()
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TeamCrest(
-                  name: x.display,
-                  logoUrl: x.logoUrl,
-                  size: small ? 22 : 26,
-                  circle: true,
-                ),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    x.display,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: kuraInk,
-                      fontWeight: FontWeight.w800,
-                      fontSize: small ? 13 : 14,
-                    ),
-                  ),
-                ),
-              ],
-            );
+      // İki aday: üst üste binen iki arma, altında "A / B", en altta
+      // "P1 GALİBİ" (sol taraftaki takım düzeniyle aynı).
+      final pair = [s.team(cands[0]), s.team(cands[1])].whereType<KuraTeam>();
+      final cs = small ? 30.0 : 48.0;
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          SizedBox(
+            width: cs * 1.6,
+            height: cs,
+            child: Stack(
+              children: [
+                for (final (i, x) in pair.indexed)
+                  Positioned(
+                    left: i * cs * 0.6,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(color: kuraCard, width: 2),
+                      ),
+                      child: TeamCrest(
+                        name: x.display,
+                        logoUrl: x.logoUrl,
+                        size: cs - 4,
+                        circle: true,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text.rich(
+            TextSpan(
+              children: [
+                for (final (i, x) in pair.indexed) ...[
+                  if (i > 0)
+                    const TextSpan(
+                      text: ' / ',
+                      style: TextStyle(color: kuraGold),
+                    ),
+                  TextSpan(text: x.display),
+                ],
+              ],
+            ),
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontFamily: 'BarlowCondensed',
+              fontWeight: FontWeight.w800,
+              fontSize: small ? 15 : 19,
+              color: kuraInk,
+              height: 1.15,
+            ),
+          ),
+          const SizedBox(height: 3),
           Text(
             hint.trUpper,
             style: const TextStyle(
@@ -1582,20 +1609,6 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
               letterSpacing: 0.5,
             ),
           ),
-          const SizedBox(height: 4),
-          pc(a),
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 1),
-            child: Text(
-              'ya da',
-              style: TextStyle(
-                color: kuraMuted,
-                fontSize: 12,
-                fontStyle: FontStyle.italic,
-              ),
-            ),
-          ),
-          pc(b),
         ],
       );
     }
