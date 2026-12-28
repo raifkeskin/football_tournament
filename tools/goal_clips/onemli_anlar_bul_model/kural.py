@@ -31,7 +31,13 @@ def on_eleme(kaynak, metin):
 # --- karar: zamana duyarlı şut sözü / olumsuz söz ---
 SUT = ['şut', 'şunu yaptı', 'vuruşunu yaptı', 'buluşunu yaptı', 'vurdu', 'kafa vuruş', 'kafa buruş', 'kafaburuş', 'kafayı denedi',
        'gol pozisyonu', 'karşı karşıya', 'çizgi üzerinde', 'çizgiden', 'kaleye doğru', 'kurtar', 'uzandı', 'uzanıyor', 'direk',
-       'kaçtı', 'kokladı', 'az farkla']
+       'kaçtı', 'kokladı', 'az farkla',
+       # 2026-12-27 GOP Autur-BMR 64' frikik: "kullanıldı atış … son anda kaleci … çeldi … kalesini gole
+       # kapattı" şut sözü sayılmıyordu ("taç atışı" sayılmaz: karar()).
+       'son anda', 'çeldi', 'kullanıldı atış', 'atış kullanıldı', 'gole kapattı', 'kalesini kapattı']
+# Spiker pozisyonu çoğu kez birkaç saniye sonra anlatır ("Bu şutta…"): şut sözü kesit bitişinden
+# bu kadar sn sonrasına kadar aranır (2026-12-27; ret sözleri de aynı kadar uzun pencerede).
+SPK_EK = 7
 # Kesit girişi hizalaması için yalnız vuruş anını söyleyen sözler.
 SUT_AN = ['şut', 'vurdu', 'kafa vuruş', 'kafa buruş', 'kafaburuş', 'şunu yaptı', 'vuruşunu yaptı',
           'buluşunu yaptı', 'kafayı denedi', 'kaleye doğru']
@@ -63,9 +69,10 @@ def zamanlar(kel, a, b, kaliplar):
 def karar(r, kel):
     """r: {'s','e','kaynak'} -> (0/1, neden). Olumsuz sözden SONRA şut sözü gelirse kabul;
     şuttan sonra ofsayt/gol/penaltı/duran top/durma gelirse ret. Tekrar adayı şut sözü istemez."""
-    a, b_ic, b_gen = r['s'] - 1, r['e'] + 3, r['e'] + 8
+    a, b_ic, b_gen = r['s'] - 1, r['e'] + 3 + SPK_EK, r['e'] + 8 + SPK_EK
     ic = metin(kel, a, b_ic)
-    sut = zamanlar(kel, a, b_ic, SUT)
+    sut = [x for x in zamanlar(kel, a, b_ic, SUT)       # "taç atışı kullanıldı" şut değil
+           if not any((k or '').lower().startswith('taç') for (y, _, k) in kel if x - 3 <= y < x)]
     son_sut = max(sut) if sut else -1
     for ad, ws in RED.items():
         z = zamanlar(kel, a, b_gen, ws)
@@ -85,7 +92,7 @@ def karar(r, kel):
 # (Whisper: "kerecide"), "Mehmet dokundu dışarı".
 KURTARIS = ('kurtar', 'uzandı', 'uzanıyor', 'çıkardı', 'çizgiden', 'çizgi üzerinde', 'karşıladı', 'parmak',
             'yumruk', 'kalecide', 'kerecide', 'kaleciden', 'kalecinin elinde', 'bloke', 'kucakla',
-            'kontrol etti kaleci', 'çeldi', 'eldiven')
+            'kontrol etti kaleci', 'çeldi', 'eldiven', 'gole kapattı', 'kalesini kapattı')
 KALECI_EYLEM = ('dokun', 'yumruk', 'çeldi', 'tuttu', 'kurtar', 'çıkardı', 'uzan', 'bloke', 'kucak', 'sektirdi',
                 # 2026-12-26 Sarıyer 31': "şunu yaptı ama kaleci Selçuk için çok rahat bir top" (Whisper: "Kareci")
                 'rahat', 'yakala', 'elinde', 'kontrol')
@@ -97,7 +104,7 @@ def tur(kel, s, e, kaleci_adlari=()):
     """Spiker sözünden an türü (moment_types anahtarı): post / save / miss.
     kaleci_adlari: iki takımın kalecisinin ad/soyad parçaları (küçük harf); ad + 2 kelime
     içinde dokunma/çelme sözü = kurtarış."""
-    m = metin(kel, s - 1, e + 6)
+    m = metin(kel, s - 1, e + 6 + SPK_EK)
     if ' direk' in m:
         return 'post'
     if any(k in m for k in KURTARIS):

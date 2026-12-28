@@ -55,10 +55,13 @@ SEG = 10                     # parça süresi (sn)
 KEEP = 20 * 60               # tam kayıt kapalı / bırakıldıysa saklanan son süre
 TAM_KAYIT = os.environ.get('LIVE_FULL_RECORD', '1') != '0'   # maç boyunca sakla → tam yayın (Faz D)
 BAS_PAY = 5 * 60             # tam kayıt başlama saatinden (uygulama / maç saati, erken olanı) bu kadar önceden
-# 2026-12-26 (kullanıcı): YouTube canlı HLS listesi yalnız SON 60 DK'yı tutar (playlist_duration 3600). Kayıt
-# uygulamada "başladı" beklemeden maç saatinden PLAN_SONRA sonra kendiliğinden başlar (geriye BAS_PAY alır);
-# PLAN_UYARI'da sorun varsa Telegram; maç PLAN_BIRAK'ta hâlâ başlatılmadıysa / ertelendiyse kayıt bırakılır.
-PLAN_SONRA = 5 * 60
+# 2026-12-26 (kullanıcı): YouTube canlı HLS listesi yalnız SON 60 DK'yı tutar (playlist_duration 3600).
+# 2026-12-27 (kullanıcı): kayıt maç detayındaki BAŞLAMA DÜDÜĞÜNÜ bekler (maç saatiyle kendiliğinden başlama
+# kaldırıldı: amatör maçlar geç başlıyor, "yayın başladı mı" yoklamaları YouTube bot engeline takıldı).
+# Düdükten sonra yayın bulunamazsa YAYIN_ARALIK'ta bir, en çok YAYIN_DENEME kez sorulur; sonra canlı kayıt
+# bırakılır (goller maç sonunda tam yayından). PLAN_UYARI'da maç hâlâ başlatılmadıysa Telegram hatırlatır.
+YAYIN_DENEME = 4
+YAYIN_ARALIK = 5 * 60
 PLAN_UYARI = 15 * 60
 PLAN_BIRAK = 46 * 60
 DISK_MIN = 6e9               # boş yer bunun altına inerse tam kayıt bırakılır (son 20 dk tutulur)
@@ -178,10 +181,8 @@ _MAC_SEC = """
 LIVE_SQL = """
 select coalesce(json_agg(x), '[]') from (""" + _MAC_SEC + f"""
    where m.deleted_at is null
-     and ((m.status in ('live', 'halftime') and m.kickoff_at > now() - interval '3 hours')
-          -- uygulamada başlatılmasa da maç saatinden {PLAN_SONRA // 60} dk sonra kayıt başlar
-          or (m.status = 'notStarted'
-              and p.plan between now() - interval '{PLAN_BIRAK} seconds' and now() - interval '{PLAN_SONRA} seconds'))
+     -- yalnız başlama düdüğü çalınmış maç (2026-12-27): öncesinde YouTube'a hiç gidilmez
+     and m.status in ('live', 'halftime') and m.kickoff_at > now() - interval '3 hours'
 """ + _UYGUN + ") x"
 # Maç saatinden PLAN_UYARI sonra: başlatılmadı / link yok / yayın bulunamadı uyarısı (maç başına bir kez).
 UYARI_SQL = """
@@ -209,7 +210,7 @@ def dagit():
     for m in maclar:
         vid = fs.youtube_id(m.get('url'))
         d = _durum(m['id'])
-        if not vid or _canli_mi(d.get('pid')) or d.get('bitti'):
+        if not vid or _canli_mi(d.get('pid')) or d.get('bitti') or d.get('vazgec'):
             continue
         if calisan >= MAX_REC or fs.youtube_blocked() or time.time() < d.get('sonraki', 0):
             continue
@@ -219,8 +220,7 @@ def dagit():
         d['pid'] = p.pid
         _kaydet_durum(m['id'], d)
         calisan += 1
-        log('kaydedici başladı:', g.short(m['home']), '-', g.short(m['away']), vid,
-            '(maç saatiyle; uygulamada henüz başlatılmadı)' if m.get('status') == 'notStarted' else '')
+        log('kaydedici başladı:', g.short(m['home']), '-', g.short(m['away']), vid)
     try:
         _baslama_uyarisi()
     except Exception as e:
@@ -239,12 +239,13 @@ def _baslama_uyarisi():
         vid = fs.youtube_id(m.get('url'))
         neden = []
         if m.get('status') == 'notStarted':
-            neden.append('Maç uygulamada hâlâ başlatılmadı (kayıt maç saatiyle sürüyor; goller girilince '
-                         'canlı gol çalışır).')
+            neden.append('Maç uygulamada hâlâ başlatılmadı: canlı kayıt başlama düdüğünü bekliyor.')
         if not vid:
             neden.append('Maç yayın linki girilmemiş: kayıt yapılamıyor.')
-        elif not _canli_mi(d.get('pid')) and not d.get('bitti'):
-            neden.append('YouTube yayını bulunamadı, kayıt başlamadı (yayın açılınca kendiliğinden başlar).'
+        elif m.get('status') != 'notStarted' and not _canli_mi(d.get('pid')) and not d.get('bitti') \
+                and not d.get('vazgec'):
+            neden.append('YouTube yayını bulunamadı, kayıt başlamadı (en çok '
+                         f'{YAYIN_DENEME} kez denenir).'
                          if not fs.youtube_blocked() else 'YouTube erişim engeli var, kayıt bekliyor.')
         if not neden:
             continue
@@ -588,19 +589,31 @@ def _isaret_karari(mac, res, src, sk, dur, kel, beklenen, taraf, giris_x, dakika
         ad = [(r0['t'], r0.get('kanit'))] if r0.get('t') is not None else []
     # Birlikte aranan diğer gollerin bulunan anları (±20 sn) bu gole verilmez.
     baska = [x['t'] for x in res[1:] if x.get('t') is not None]
+    # gol95 v6 (r): bul_hepsi tekrarı gole UYGULAMA DAKİKASIYLA atar; dakika yayın saatinden kayıksa (8. hafta
+    # 6gCg 2. yarı ~9 dk, 7. hafta Qg2 ~5 dk) golün tekrarı bu gole verilmiyor, canlıda T işareti kayboluyordu.
+    # Girişe göre aranan penceredeki her doğrulanmış tekrarın gösterdiği an da aday; T en yakın tekrara göre.
+    a0 = max(0.0, giris_x - dakika * 60)
+    tekrarlar = []
+    for e in getattr(mac, 'eslesme', ()):
+        if e[3] - e[2] > 30:
+            continue
+        x = e[2] + 7 if (e[0] - e[3] <= 2 and e[3] - e[2] > 12) else e[3] - 2
+        if a0 <= x <= giris_x + GIRIS_PAY and all(abs(x - u) > 20 for u in baska):
+            tekrarlar.append(float(x))
+    ad = list(ad) + [(x, 'tekrar') for x in tekrarlar]
     ad = sorted((t, kay) for t, kay in ad if all(abs(t - u) > 20 for u in baska))
     if not ad:
         return None
     kume = []                                         # ±8 sn içindeki adaylar tek an
     for t, kay in ad:
-        if kume and t - kume[-1][-1][0] <= 8:
+        if kume and t - kume[-1][-1][0] <= 8 and t - kume[-1][0][0] <= 15:
             kume[-1].append((t, kay))
         else:
             kume.append([(t, kay)])
     temsil = []
     for kk in kume:
         tk = [x for x in kk if x[1] == 'tekrar']
-        sp = [x for x in kk if x[1] == 'spiker']
+        sp = [x for x in kk if x[1] in ('spiker', 'goal yazısı')]     # gol95 v1: en erken spiker / GOAL yazısı
         temsil.append((tk or sp or kk)[0] + (sorted({x[1] for x in kk}),))
     try:
         yakin = I.yakin_cekim(sk)
@@ -615,7 +628,9 @@ def _isaret_karari(mac, res, src, sk, dur, kel, beklenen, taraf, giris_x, dakika
     digerleri -= adp
     en = None
     for t, kay, kaynaklar in temsil:
-        ev = I.degerlendir(mac, t, kel, beklenen, taraf, tekrar_t, yakin, ad=adp, digerleri=digerleri)
+        tt = tekrar_t if (tekrar_t is not None and abs(t - tekrar_t) <= 6) else \
+            min((x for x in tekrarlar if abs(t - x) <= 6), key=lambda x: abs(t - x), default=None)
+        ev = I.degerlendir(mac, t, kel, beklenen, taraf, tt, yakin, ad=adp, digerleri=digerleri)
         ev['t'], ev['kaynak'] = round(t, 1), kaynaklar
         if t > giris_x + GIRIS_PAY:
             # Gol girilmeden önce olur; girişten çok sonraki an başka bir olaydır (giriş saati koşul
@@ -1092,15 +1107,26 @@ def kaydedici(mid):
     d = _durum(mid)
     d['pid'] = os.getpid()
     _kaydet_durum(mid, d)
-    # Başlama saati: uygulamadaki başlama ile maç saatinden erken olanı (kayıt BAS_PAY öncesinden alır).
-    ref = min([x for x in ((m or {}).get('ko'), (m or {}).get('plan')) if x] or [None])
+    # Başlama saati: uygulamadaki başlama düdüğü (kayıt BAS_PAY öncesinden alır); yoksa maç saati.
+    ref = (m or {}).get('ko') or (m or {}).get('plan')
     k = Kayit(mid, vid, ko=ref, ad=f"{(m or {}).get('home')} - {(m or {}).get('away')}")
     d['klasor'] = k.d
     if not k.baslat():
-        # Maç saatiyle başlayan (uygulamada başlatılmamış) maçta yayın henüz açılmamış olabilir: 5 dk'da bir.
-        d.update(pid=None, sonraki=time.time() + (300 if (m or {}).get('status') == 'notStarted' else 180))
+        # Düdükten sonra yayın bulunamadı: YAYIN_ARALIK'ta bir, en çok YAYIN_DENEME kez (engel sayılmaz:
+        # engelde dagit zaten beklemez, baslat istek atmadan döner).
+        if not fs.youtube_blocked():
+            d['deneme'] = d.get('deneme', 0) + 1
+        if d.get('deneme', 0) >= YAYIN_DENEME:
+            d.update(pid=None, vazgec=True)
+            _kaydet_durum(mid, d)
+            log('kayıt bırakıldı', mid[:8], f'(YouTube yayını {YAYIN_DENEME} denemede bulunamadı)')
+            _bildir(f"⏹️ {k.ad}\nYouTube yayını {YAYIN_DENEME} denemede bulunamadı: canlı kayıt yok. "
+                    "Goller maç sonunda tam yayından bulunur.")
+            return
+        d.update(pid=None, sonraki=time.time() + YAYIN_ARALIK)
         _kaydet_durum(mid, d)
         return
+    d.pop('deneme', None)
     islenen = set(d.get('islenen', []))
     isleniyor, havuz = {}, ThreadPoolExecutor(max_workers=PARALEL)
     bas = time.time()

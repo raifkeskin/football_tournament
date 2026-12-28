@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+.DS_Store
+_silinecek/
+r2_worker/node_modules/
+r2_worker/.wrangler/

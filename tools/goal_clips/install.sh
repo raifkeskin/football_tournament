@@ -2,7 +2,10 @@
 # Gol kesiti MP4 betiğini Mac'e kurar: Python ortamı (Pillow), yt-dlp ve
 # 10 dakikada bir çalışan launchd görevi. Tekrar çalıştırmak güvenlidir.
 set -euo pipefail
-DIR="$(cd "$(dirname "$0")" && pwd)"
+# 2026-12-28: launchd işleri ~/ligmasasi-uretim/guncel'den çalışır (uretime_al.sh) ve plist'te ek ortam
+# değişkenleri var (LOCAL_GOAL_SCAN, LOCAL_MOMENTS_SCAN...). Bu betik plist'i sıfırdan yazar: yalnız yeni Mac kurulumunda.
+[ "${ILK_KURULUM:-}" = 1 ] || { echo "Eski kurulum betiği. Yeni Mac'te ILK_KURULUM=1 ile çalıştırın; kod güncellemek için uretime_al.sh."; exit 1; }
+DIR="$HOME/ligmasasi-uretim/guncel/tools/goal_clips"
 APP="$HOME/Library/Application Support/LigMasasi"
 VENV="$APP/goal-clips-venv"
 PLIST="$HOME/Library/LaunchAgents/com.ligmasasi.goal-clips.plist"

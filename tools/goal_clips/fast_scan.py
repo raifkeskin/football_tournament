@@ -707,8 +707,22 @@ def scan_match_local(m):
     def side_home(gl):
         return (gl['team_id'] == m['home_team_id']) != bool(gl['own'])
 
-    girdi = [{'dk': int(gl['minute']) + int(gl['added'] or 0),
-              'taraf': 'ev' if side_home(gl) else 'dep'} for gl in goals]
+    # 2026-12-27: 2. yarı golü skorbordun 2. yarı başlangıcına göre aranır (yari/devre); işaret puanlaması
+    # için golle gelen skor (beklenen), golü atanın ve diğer golleri atanların adları.
+    period = int(m.get('period') or 0)
+    ev = dep = 0
+    girdi = []
+    for gl in goals:
+        if side_home(gl):
+            ev += 1
+        else:
+            dep += 1
+        girdi.append({'dk': int(gl['minute']) + int(gl['added'] or 0),
+                      'taraf': 'ev' if side_home(gl) else 'dep',
+                      'yari': 2 if period and int(gl['minute']) > period else 1, 'devre': period or None,
+                      'beklenen': (ev, dep), 'ad': gl.get('player'),
+                      'digerleri': [x.get('player') for x in goals
+                                    if x['id'] != gl['id'] and x.get('player_id') != gl.get('player_id')]})
     sonuc = gbm.golleri_bul(src, girdi, os.path.join(_dir(vid), 'gol_bulma_modeli'), log=g.log)
     if sonuc is None:
         raise ModelKullanilamaz('skorbord okunamadı ya da gol bulunamadı')
@@ -726,6 +740,11 @@ on conflict (match_id) do update set status = 'running', video_id = excluded.vid
 
     rows, used, pencere = [], set(), {}
     for gl, r in zip(goals, sonuc):
+        if r.get('t') is None:
+            gl['neden'] = r.get('neden')
+            g.log(f"gol bulunamadı: {gl['minute']}' {gl.get('player') or ''} — {r.get('neden') or '?'}")
+            continue                                   # kesit yok; eksik uyarısı aşağıda
+        g.log(f"gol: {gl['minute']}' {gl.get('player') or ''} → {round(r['t'])} sn · {r.get('isaret') or r.get('kanit')}")
         st, en = int(r['s']), int(math.ceil(r['e']))
         pencere[str(st)] = [r['s'], r['e']]
         used.add(gl['id'])
@@ -736,7 +755,9 @@ on conflict (match_id) do update set status = 'running', video_id = excluded.vid
             'minute': gl['minute'], 'added_minute': gl['added'], 'video_id': vid,
             'start_sec': st, 'end_sec': en,
             'description': None,
-            'confidence': 'high' if r['kanit'] == 'tekrar' else 'medium',
+            # işaret puanı: kesin = yüksek, 3+ = orta, altı = düşük (puan yoksa eski kural)
+            'confidence': ('high' if r.get('kesin') else 'medium' if r['puan'] >= 3 else 'low')
+                          if r.get('puan') is not None else ('high' if r['kanit'] == 'tekrar' else 'medium'),
             'status': 'approved' if m['auto_publish'] else 'pending',
             'source': 'ai',
         })
@@ -744,6 +765,8 @@ on conflict (match_id) do update set status = 'running', video_id = excluded.vid
         json.dump(pencere, f)
     missing = [x for x in goals if x['id'] not in used]
     needs_review = bool(goals) and (len(goals) - len(missing)) * 2 < len(goals)
+    if missing:
+        _missing_alert(m, missing, len(goals))
     g.psql(f"""
 begin;
 delete from public.match_highlights where match_id = {g.q(mid)} and source = 'ai' and reviewed_by is null;
@@ -965,7 +988,8 @@ def _missing_alert(m, missing, total):
     lines = []
     for x in missing:
         mn = f"{x['minute']}+{x['added']}" if x['added'] else f"{x['minute']}"
-        lines.append(f"{mn}' {x.get('player') or '?'} ({x.get('team_name') or '?'})")
+        lines.append(f"{mn}' {x.get('player') or '?'} ({x.get('team_name') or '?'})"
+                     + (f" — {x['neden']}" if x.get('neden') else ''))
     text = (f"⚠️ Gol kesiti bulunamadı\n{m['home']} - {m['away']}\n"
             f"{total} golden {total - len(missing)} tanesi bulundu. Eksik:\n"
             + '\n'.join(lines)
@@ -1003,6 +1027,18 @@ def _settings():
                    'monthly': num('ai_clip_monthly_usd', 5)}
 
 
+ONAY_BEKLET = os.path.expanduser('~/Library/Application Support/LigMasasi/gol_onay_beklet.txt')
+
+
+def _onay_beklet():
+    """Golleri otomatik yayınlanmayacak maçlar (satır başına bir maç kimliği; '#' açıklama).
+    Turnuva otomatik yayında olsa da bu maçların gol kesitleri 'pending' yazılır."""
+    try:
+        return {s.split('#', 1)[0].strip() for s in open(ONAY_BEKLET)} - {''}
+    except OSError:
+        return set()
+
+
 def run_all():
     """Uygun maçları indirir ve analiz eder (goal_clips.py çağırır). Dönen:
     işlenmeyi bekleyen maç sayısı (bilgisayar uyumasın diye)."""
@@ -1015,7 +1051,10 @@ def run_all():
         g.log('hızlı yol: adaylar okunamadı:', str(e)[-200:])
         return 0
     waiting = 0
+    beklet = _onay_beklet()
     for m in cands:
+        if m['id'] in beklet:          # 2026-12-27 (kullanıcı): bu maçın golleri onayına kadar beklesin
+            m['auto_publish'] = False
         vid = youtube_id(m.get('url'))
         if not vid:
             continue
