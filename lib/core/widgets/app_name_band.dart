@@ -1,7 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart' show SystemUiOverlayStyle, rootBundle;
 import 'package:flutter/scheduler.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -101,7 +101,10 @@ class AppNameBand extends StatelessWidget {
                     // Bandı gizleyen sayfa (Maç Masası girişi, tam ekran
                     // saha) giriş bandından önce gelir.
                     if (LeagueSwitchScope.bandHidden.value) {
-                      return SizedBox(height: top);
+                      return _BandInk.wrap(
+                        ink: null,
+                        child: SizedBox(height: top),
+                      );
                     }
                     if (genericScreens.value > 0 && page == null) {
                       return _loginBand(top);
@@ -251,7 +254,10 @@ class AppNameBand extends StatelessWidget {
     );
   }
 
-  Widget _loginBand(double top) => _LoginBand(top: top);
+  // Koyu bantlar telefonun üst çubuğunu açık simgeli bırakır (beyaz banttan
+  // dönünce koyu simge kalmasın).
+  Widget _loginBand(double top) =>
+      _BandInk.wrap(ink: null, child: _LoginBand(top: top));
 
   Widget _tvlBand(
     double top,
@@ -266,123 +272,140 @@ class AppNameBand extends StatelessWidget {
     // Admin Paneli (ve oradan açılan ekranlar): turnuvadan bağımsız
     // Lig Masası yeşili.
     if (AppAccent.standard.value) theme = null;
-    return Column(
-      children: [
-        // Ortada uygulama logosu. Renk: seçili turnuvanın teması (turnuva
-        // bandıyla aynı), yoksa yeşil. Yazı tipi uygulamaya gömülü.
-        Container(
-          padding: EdgeInsets.only(top: top),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: theme == null
-                  ? const [
-                      Color(0xFF064E3B),
-                      Color(0xFF10B981),
-                      Color(0xFF064E3B),
-                    ]
-                  : [theme.primaryDark, theme.primary, theme.primaryDark],
-            ),
-            border: Border(
-              bottom: theme == null
-                  ? const BorderSide(color: Colors.white, width: 1.5)
-                  : BorderSide(color: theme.secondary, width: 2),
-            ),
-          ),
-          child: SizedBox(
-            height: 50,
-            child: Stack(
-              children: [
-                // Sayfanın kendi orta içeriği: geri düğmesinin sağında, sağda
-                // sayfanın düğmeleri.
-                // Orta içerik bandın tam ortasında; iki yan eşit pay alır
-                // (solda geri düğmesinin yeri, sağda sayfanın düğmeleri).
-                if (center != null)
-                  Positioned.fill(
-                    child: Row(
-                      children: [
-                        const Expanded(child: SizedBox()),
-                        // Bant Scaffold dışında: Material yoksa yazılar sarı
-                        // çift alt çizgi ve yedek yazı tipiyle çıkar.
-                        Material(
-                          type: MaterialType.transparency,
-                          child: center,
-                        ),
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.centerRight,
-                            child: Padding(
-                              padding: const EdgeInsets.only(right: 6),
-                              child: trailing,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
+    final ink = _whiteBandFor(theme) ? _whiteBandInk(theme!) : null;
+    return _BandInk.wrap(
+      ink: ink,
+      child: Column(
+        children: [
+          // Ortada uygulama logosu. Renk: seçili turnuvanın teması (turnuva
+          // bandıyla aynı), yoksa yeşil. Yazı tipi uygulamaya gömülü.
+          Container(
+            padding: EdgeInsets.only(top: top),
+            decoration: ink != null
+                ? BoxDecoration(
+                    color: Colors.white,
+                    border: Border(bottom: BorderSide(color: ink, width: 3)),
                   )
-                else
-                  Center(
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        const AppLogo(size: 40),
-                        if (named) const SizedBox(width: 12),
-                        if (named)
-                          Column(
-                            mainAxisSize: MainAxisSize.min,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'LİG MASASI',
-                                maxLines: 1,
-                                style: TextStyle(
-                                  fontFamily: 'BarlowCondensed',
-                                  fontStyle: FontStyle.italic,
-                                  fontWeight: FontWeight.w800,
-                                  color: Colors.white,
-                                  fontSize: 18,
-                                  height: 1.1,
-                                  letterSpacing: 2.6,
-                                  decoration: TextDecoration.none,
-                                  shadows: [
-                                    Shadow(
-                                      color: Color(0x66000000),
-                                      blurRadius: 4,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              // Sayfa adı (ör. yönetim ekranları): bilgi amaçlı,
-                              // küçük ve soluk.
-                              if (sub.isNotEmpty)
-                                ConstrainedBox(
-                                  constraints: const BoxConstraints(
-                                    maxWidth: 190,
-                                  ),
-                                  child: Text(
-                                    sub,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Color(0xCCFFFFFF),
-                                      fontSize: 11.5,
-                                      height: 1.2,
-                                      fontWeight: FontWeight.w600,
-                                      letterSpacing: 0.3,
-                                      decoration: TextDecoration.none,
-                                    ),
-                                  ),
-                                ),
+                : BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: theme == null
+                          ? const [
+                              Color(0xFF064E3B),
+                              Color(0xFF10B981),
+                              Color(0xFF064E3B),
+                            ]
+                          : [
+                              theme.primaryDark,
+                              theme.primary,
+                              theme.primaryDark,
                             ],
-                          ),
-                      ],
+                    ),
+                    border: Border(
+                      bottom: theme == null
+                          ? const BorderSide(color: Colors.white, width: 1.5)
+                          : BorderSide(color: theme.secondary, width: 2),
                     ),
                   ),
-              ],
+            child: SizedBox(
+              height: 50,
+              child: Stack(
+                children: [
+                  // Sayfanın kendi orta içeriği: geri düğmesinin sağında, sağda
+                  // sayfanın düğmeleri.
+                  // Orta içerik bandın tam ortasında; iki yan eşit pay alır
+                  // (solda geri düğmesinin yeri, sağda sayfanın düğmeleri).
+                  if (center != null)
+                    Positioned.fill(
+                      child: Row(
+                        children: [
+                          const Expanded(child: SizedBox()),
+                          // Bant Scaffold dışında: Material yoksa yazılar sarı
+                          // çift alt çizgi ve yedek yazı tipiyle çıkar.
+                          Material(
+                            type: MaterialType.transparency,
+                            child: center,
+                          ),
+                          Expanded(
+                            child: Align(
+                              alignment: Alignment.centerRight,
+                              child: Padding(
+                                padding: const EdgeInsets.only(right: 6),
+                                child: trailing,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    Center(
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          const AppLogo(size: 40),
+                          if (named) const SizedBox(width: 12),
+                          if (named)
+                            Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'LİG MASASI',
+                                  maxLines: 1,
+                                  style: TextStyle(
+                                    fontFamily: 'BarlowCondensed',
+                                    fontStyle: FontStyle.italic,
+                                    fontWeight: FontWeight.w800,
+                                    color: ink ?? Colors.white,
+                                    fontSize: 18,
+                                    height: 1.1,
+                                    letterSpacing: 2.6,
+                                    decoration: TextDecoration.none,
+                                    shadows: ink != null
+                                        ? const <Shadow>[]
+                                        : const [
+                                            Shadow(
+                                              color: Color(0x66000000),
+                                              blurRadius: 4,
+                                            ),
+                                          ],
+                                  ),
+                                ),
+                                // Sayfa adı (ör. yönetim ekranları): bilgi amaçlı,
+                                // küçük ve soluk.
+                                if (sub.isNotEmpty)
+                                  ConstrainedBox(
+                                    constraints: const BoxConstraints(
+                                      maxWidth: 190,
+                                    ),
+                                    child: Text(
+                                      sub,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: ink != null
+                                            ? _whiteBandMuted
+                                            : const Color(0xCCFFFFFF),
+                                        fontSize: 11.5,
+                                        height: 1.2,
+                                        fontWeight: FontWeight.w600,
+                                        letterSpacing: 0.3,
+                                        decoration: TextDecoration.none,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -844,7 +867,7 @@ class _BandBackButton extends StatelessWidget {
         onPressed: onTap,
         icon: Icon(
           home ? Icons.home_rounded : Icons.arrow_back_ios_new_rounded,
-          color: Colors.white,
+          color: _BandInk.of(context) ?? Colors.white,
           size: home ? 26 : 22,
           semanticLabel: home ? 'Ana Sayfa' : 'Geri',
         ),
@@ -1873,14 +1896,23 @@ class _PanelBand extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sub = (page.subtitle ?? '').trim();
-    return Container(
+    final ink = _whiteBandFor(theme) ? _whiteBandInk(theme) : null;
+    final fg = ink ?? Colors.white;
+    final band = Container(
       padding: EdgeInsets.only(top: top),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [theme.primaryDark, theme.primary, theme.primaryDark],
-        ),
-        border: Border(bottom: BorderSide(color: theme.secondary, width: 2)),
-      ),
+      decoration: ink != null
+          ? BoxDecoration(
+              color: Colors.white,
+              border: Border(bottom: BorderSide(color: ink, width: 3)),
+            )
+          : BoxDecoration(
+              gradient: LinearGradient(
+                colors: [theme.primaryDark, theme.primary, theme.primaryDark],
+              ),
+              border: Border(
+                bottom: BorderSide(color: theme.secondary, width: 2),
+              ),
+            ),
       child: SizedBox(
         height: 56,
         child: Row(
@@ -1913,11 +1945,12 @@ class _PanelBand extends StatelessWidget {
                               child: Text(
                                 _trUpper(theme.name),
                                 maxLines: 1,
-                                style: _BandTitle._style.copyWith(
-                                  fontSize: 15,
-                                  letterSpacing: 0.8,
-                                  height: 1.1,
-                                ),
+                                style: _BandTitle.styleFor(false, ink: ink)
+                                    .copyWith(
+                                      fontSize: 15,
+                                      letterSpacing: 0.8,
+                                      height: 1.1,
+                                    ),
                               ),
                             ),
                             if (sub.isNotEmpty) ...[
@@ -1926,8 +1959,10 @@ class _PanelBand extends StatelessWidget {
                                 sub,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Colors.white70,
+                                style: TextStyle(
+                                  color: ink != null
+                                      ? _whiteBandMuted
+                                      : Colors.white70,
                                   fontSize: 11,
                                   fontWeight: FontWeight.w600,
                                   height: 1.1,
@@ -1939,11 +1974,11 @@ class _PanelBand extends StatelessWidget {
                         ),
                       ),
                       if (page.onTitleTap != null)
-                        const Padding(
-                          padding: EdgeInsets.only(left: 2),
+                        Padding(
+                          padding: const EdgeInsets.only(left: 2),
                           child: Icon(
                             Icons.expand_more_rounded,
-                            color: Colors.white,
+                            color: ink != null ? _whiteBandNavy : Colors.white,
                             size: 24,
                           ),
                         ),
@@ -1956,21 +1991,24 @@ class _PanelBand extends StatelessWidget {
               type: MaterialType.transparency,
               child: InkWell(
                 onTap: page.onBack,
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 4,
+                  ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
                         Icons.home_rounded,
-                        color: Colors.white,
+                        color: fg,
                         size: 26,
                         semanticLabel: 'Ana Sayfa',
                       ),
                       Text(
                         'Ana sayfa',
                         style: TextStyle(
-                          color: Colors.white,
+                          color: fg,
                           fontSize: 10,
                           fontWeight: FontWeight.w700,
                           height: 1.1,
@@ -1986,6 +2024,7 @@ class _PanelBand extends StatelessWidget {
         ),
       ),
     );
+    return _BandInk.wrap(ink: ink, child: band);
   }
 }
 
@@ -2063,9 +2102,16 @@ class _TournamentBand extends StatelessWidget {
         !LeagueSwitchScope.panel.value &&
         !AppStyle.isKlasik &&
         theme.leagueId == ActiveTournament.theme.value?.leagueId;
-    return Container(
+    // Beyaz Bant: düz beyaz zemin, kalın turnuva rengi alt çizgi.
+    final ink = !std && _whiteBandFor(theme) ? _whiteBandInk(theme) : null;
+    final band = Container(
       padding: EdgeInsets.only(top: top),
-      decoration: styled
+      decoration: ink != null
+          ? BoxDecoration(
+              color: Colors.white,
+              border: Border(bottom: BorderSide(color: ink, width: 3)),
+            )
+          : styled
           ? _styledBandDecoration(theme)
           : BoxDecoration(
               gradient: LinearGradient(
@@ -2127,6 +2173,7 @@ class _TournamentBand extends StatelessWidget {
                                   ? _BandTitle(
                                       _trUpper(theme.name),
                                       styled: styled,
+                                      ink: ink,
                                     )
                                   : Column(
                                       mainAxisSize: MainAxisSize.min,
@@ -2136,8 +2183,11 @@ class _TournamentBand extends StatelessWidget {
                                           child: Text(
                                             _trUpper(theme.name),
                                             maxLines: 1,
-                                            style: _BandTitle.styleFor(styled)
-                                                .copyWith(
+                                            style:
+                                                _BandTitle.styleFor(
+                                                  styled,
+                                                  ink: ink,
+                                                ).copyWith(
                                                   fontSize: 14,
                                                   letterSpacing: 0.8,
                                                   height: 1.1,
@@ -2159,11 +2209,12 @@ class _TournamentBand extends StatelessWidget {
                                   child: Text(
                                     _trUpper(theme.name),
                                     maxLines: 1,
-                                    style: _BandTitle.styleFor(styled).copyWith(
-                                      fontSize: 14,
-                                      letterSpacing: 0.8,
-                                      height: 1.1,
-                                    ),
+                                    style: _BandTitle.styleFor(styled, ink: ink)
+                                        .copyWith(
+                                          fontSize: 14,
+                                          letterSpacing: 0.8,
+                                          height: 1.1,
+                                        ),
                                   ),
                                 ),
                                 const SizedBox(height: 2),
@@ -2171,8 +2222,10 @@ class _TournamentBand extends StatelessWidget {
                                   subtitle!.trim(),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: Colors.white70,
+                                  style: TextStyle(
+                                    color: ink != null
+                                        ? _whiteBandMuted
+                                        : Colors.white70,
                                     fontSize: 11,
                                     fontWeight: FontWeight.w600,
                                     height: 1.1,
@@ -2184,7 +2237,11 @@ class _TournamentBand extends StatelessWidget {
                     ),
                     if (leading == null)
                       LeagueSwitchButton(
-                        color: std ? Colors.white : theme.secondary,
+                        color: ink != null
+                            ? _whiteBandNavy
+                            : std
+                            ? Colors.white
+                            : theme.secondary,
                       ),
                   ],
                 ),
@@ -2196,6 +2253,7 @@ class _TournamentBand extends StatelessWidget {
         ),
       ),
     );
+    return _BandInk.wrap(ink: ink, child: band);
   }
 }
 
@@ -2232,9 +2290,12 @@ BoxDecoration _styledBandDecoration(TournamentTheme theme) {
 /// Bant ortasındaki turnuva adı: tek satıra sığarsa 16 punto; sığmazsa
 /// 13 puntoya iner ve iki satıra bölünür (son kelimeler alt satırda).
 class _BandTitle extends StatelessWidget {
-  const _BandTitle(this.text, {this.styled = false});
+  const _BandTitle(this.text, {this.styled = false, this.ink});
 
   final String text;
+
+  /// Beyaz Bant: ad bu renkte, gölgesiz.
+  final Color? ink;
 
   /// Turnuva Kimliği bandı (adın yazı tipi ailenin başlık yazısı).
   final bool styled;
@@ -2252,7 +2313,14 @@ class _BandTitle extends StatelessWidget {
 
   /// Turnuva Kimliği: kullanıcı ekranlarında adın yazı tipi ailenin
   /// başlık yazısı (Keskin bugünküyle aynı eğik dar yazı).
-  static TextStyle styleFor(bool styled) {
+  static TextStyle styleFor(bool styled, {Color? ink}) {
+    final base = _baseFor(styled);
+    return ink == null
+        ? base
+        : base.copyWith(color: ink, shadows: const <Shadow>[]);
+  }
+
+  static TextStyle _baseFor(bool styled) {
     final t = AppStyle.t;
     if (!styled || t.isKlasik || t.family == StyleFamily.keskin) {
       return _style;
@@ -2267,7 +2335,7 @@ class _BandTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final style = styleFor(styled);
+    final style = styleFor(styled, ink: ink);
     return LayoutBuilder(
       builder: (context, c) {
         final painter = TextPainter(
@@ -2353,14 +2421,15 @@ class _BandMenuButtonState extends State<BandMenuButton>
     // Turnuva Teması açıkken saha çizgili yuvarlak düğme (çerçeve turnuva
     // renginde); kapalıyken (orijinal renkler) top. Tema değişince bütün
     // ağaç yeniden çizilir (AppAccent).
-    final ring = _themedBandRing();
+    final ink = _BandInk.of(context);
+    final ring = ink ?? _themedBandRing();
     _controller.duration = Duration(milliseconds: ring != null ? 380 : 560);
     // Okunmamış bildirim sayısı yalnız menüdeki zilde (menü düğmesinde
     // kapsül yok).
-    return _button(isOpen, ring);
+    return _button(isOpen, ring, solid: ink != null);
   }
 
-  Widget _button(bool isOpen, Color? ring) {
+  Widget _button(bool isOpen, Color? ring, {bool solid = false}) {
     return Material(
       type: MaterialType.transparency,
       child: InkWell(
@@ -2376,7 +2445,11 @@ class _BandMenuButtonState extends State<BandMenuButton>
               animation: _controller,
               builder: (context, _) => CustomPaint(
                 painter: ring != null
-                    ? _PitchMenuPainter(progress: _controller.value, ring: ring)
+                    ? _PitchMenuPainter(
+                        progress: _controller.value,
+                        ring: ring,
+                        solid: solid,
+                      )
                     : _BallMenuPainter(
                         progress: _controller.value,
                         ballImage: _ballImage,
@@ -2409,6 +2482,7 @@ class BandIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ring = _themedBandRing();
+    final ink = _BandInk.of(context);
     final button = Material(
       type: MaterialType.transparency,
       child: InkWell(
@@ -2421,26 +2495,28 @@ class BandIconButton extends StatelessWidget {
           width: size,
           height: size,
           alignment: Alignment.center,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: Colors.white.withValues(alpha: 0.08),
-            // Turnuva Teması açıkken kenar turnuva renginde (menü düğmesiyle
-            // aynı); kapalıyken yeşil.
-            border: Border.all(
-              color: ring != null
-                  ? ring.withValues(alpha: 0.85)
-                  : _BallMenuPainter.glow.withValues(alpha: 0.55),
-              width: 1.2,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: (ring ?? _BallMenuPainter.glow).withValues(
-                  alpha: ring != null ? 0.3 : 0.25,
+          decoration: ink != null
+              ? _whiteBandButton(ink)
+              : BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withValues(alpha: 0.08),
+                  // Turnuva Teması açıkken kenar turnuva renginde (menü düğmesiyle
+                  // aynı); kapalıyken yeşil.
+                  border: Border.all(
+                    color: ring != null
+                        ? ring.withValues(alpha: 0.85)
+                        : _BallMenuPainter.glow.withValues(alpha: 0.55),
+                    width: 1.2,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: (ring ?? _BallMenuPainter.glow).withValues(
+                        alpha: ring != null ? 0.3 : 0.25,
+                      ),
+                      blurRadius: 8,
+                    ),
+                  ],
                 ),
-                blurRadius: 8,
-              ),
-            ],
-          ),
           child: Icon(icon, color: Colors.white, size: size * 0.5),
         ),
       ),
@@ -2455,6 +2531,57 @@ class BandIconButton extends StatelessWidget {
   }
 }
 
+/// Beyaz Bant (leagues.band_white): bu turnuvanın bandı beyaz zeminli mi.
+/// Yönetim panelinde, Lig Masası yeşilinde ve Turnuva Teması kapalıyken
+/// değil.
+bool _whiteBandFor(TournamentTheme? th) =>
+    th != null &&
+    th.bandWhite &&
+    AppAccent.active &&
+    !AppAccent.standard.value &&
+    !LeagueSwitchScope.panel.value;
+
+/// Seçili turnuvanın bandı şu an beyaz mı (bandın altındaki şeritler
+/// renk geçişini buna göre bırakır).
+bool whiteBandActive() => _whiteBandFor(ActiveTournament.theme.value);
+
+/// Beyaz bantta ad, alt çizgi ve düğme rengi (beyazda okunur turnuva rengi).
+Color _whiteBandInk(TournamentTheme th) =>
+    StyleTokens.inkOnWhite(th.primary, th.secondary);
+
+/// Beyaz bantta seçici oku ve ikincil yazılar.
+const _whiteBandNavy = Color(0xFF0F2A44);
+const _whiteBandMuted = Color(0xFF475569);
+
+/// Bandın içeriğine beyaz bant rengini verir ([ink] null: koyu bant) ve
+/// telefonun üst çubuk simgelerini zemine göre (beyazda koyu) ayarlar.
+class _BandInk extends InheritedWidget {
+  const _BandInk({required this.ink, required super.child});
+
+  final Color? ink;
+
+  static Color? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_BandInk>()?.ink;
+
+  static Widget wrap({required Color? ink, required Widget child}) =>
+      AnnotatedRegion<SystemUiOverlayStyle>(
+        value: ink != null
+            ? SystemUiOverlayStyle.dark
+            : SystemUiOverlayStyle.light,
+        child: _BandInk(ink: ink, child: child),
+      );
+
+  @override
+  bool updateShouldNotify(_BandInk old) => ink != old.ink;
+}
+
+/// Beyaz bantta yuvarlak düğme: dolu turnuva rengi, beyaz ikon.
+BoxDecoration _whiteBandButton(Color ink) => BoxDecoration(
+  shape: BoxShape.circle,
+  color: ink,
+  boxShadow: [BoxShadow(color: ink.withValues(alpha: 0.25), blurRadius: 6)],
+);
+
 /// Turnuva Teması açıkken bant düğmelerinin çerçeve rengi: seçili
 /// turnuvanın ikinci rengi (bandın alt çizgisiyle aynı). Tema kapalıysa null
 /// (eski yeşil görünüm, menüde top).
@@ -2468,10 +2595,17 @@ Color? _themedBandRing() {
 /// üst ve alt çizgi X olur, orta çizgi kaybolur, yuvarlak santra noktasına
 /// küçülür.
 class _PitchMenuPainter extends CustomPainter {
-  const _PitchMenuPainter({required this.progress, required this.ring});
+  const _PitchMenuPainter({
+    required this.progress,
+    required this.ring,
+    this.solid = false,
+  });
 
   final double progress;
   final Color ring;
+
+  /// Beyaz Bant: yuvarlak [ring] renginde dolu, çizgiler beyaz.
+  final bool solid;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -2482,7 +2616,7 @@ class _PitchMenuPainter extends CustomPainter {
     canvas.drawCircle(
       c,
       r,
-      Paint()..color = Colors.black.withValues(alpha: 0.22),
+      Paint()..color = solid ? ring : Colors.black.withValues(alpha: 0.22),
     );
     canvas.drawCircle(
       c,
@@ -2531,13 +2665,19 @@ class _PitchMenuPainter extends CustomPainter {
         3.3 * k,
         Paint()..color = Colors.black.withValues(alpha: 0.4 * t),
       );
-      canvas.drawCircle(c, 2.6 * k, Paint()..color = ring.withValues(alpha: t));
+      canvas.drawCircle(
+        c,
+        2.6 * k,
+        Paint()..color = (solid ? Colors.white : ring).withValues(alpha: t),
+      );
     }
   }
 
   @override
   bool shouldRepaint(covariant _PitchMenuPainter oldDelegate) =>
-      progress != oldDelegate.progress || ring != oldDelegate.ring;
+      progress != oldDelegate.progress ||
+      ring != oldDelegate.ring ||
+      solid != oldDelegate.solid;
 }
 
 /// Topun dilimleri: üst kapak, orta kuşak, alt kapak. [progress] 0: top

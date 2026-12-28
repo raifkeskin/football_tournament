@@ -306,6 +306,8 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
     // Turnuva Kimliği: kullanıcı ekranlarının görünümü (null = Klasik).
     var styleFamily = StyleFamily.parse(league?.styleFamily).orKlasik;
     var styleWatermark = league?.styleWatermark ?? true;
+    // Beyaz Bant: bant beyaz zemin, ad ve düğmeler turnuva renginde.
+    var bandWhite = league?.bandWhite ?? false;
     // Gol / önemli an MP4 bandı (B tasarımı sezonlarında).
     var clipBand = ClipBand.parse(league?.clipBand);
     // Esame: takım sorumlusu kadroyu maçtan kaç saat önce girebilir.
@@ -393,6 +395,7 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
           'theme_secondary': themePrimary == null ? null : themeSecondary,
           if (stylePick) 'style_family': styleFamily.dbValue,
           if (stylePick) 'style_watermark': styleWatermark,
+          if (stylePick) 'band_white': bandWhite,
           if (stylePick) 'clip_band': clipBand.db,
           'short_name': shortNameController.text.trim().isEmpty
               ? null
@@ -884,6 +887,34 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
                                                   ? 'Klasik\'te yok'
                                                   : styleWatermark
                                                   ? 'Bandın altında soluk logo'
+                                                  : 'Kapalı',
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 15,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                          ),
+                                          AdminFieldRow(
+                                            icon: Icons.web_asset_rounded,
+                                            label: 'Beyaz Bant',
+                                            enabled: !saving,
+                                            onTap: () => setPopupState(
+                                              () => bandWhite = !bandWhite,
+                                            ),
+                                            trailing: Switch.adaptive(
+                                              value: bandWhite,
+                                              activeTrackColor: kAdminAccent,
+                                              onChanged: saving
+                                                  ? null
+                                                  : (v) => setPopupState(
+                                                      () => bandWhite = v,
+                                                    ),
+                                            ),
+                                            child: Text(
+                                              bandWhite
+                                                  ? 'Beyaz zemin, turnuva '
+                                                        'renginde ad ve düğmeler'
                                                   : 'Kapalı',
                                               style: const TextStyle(
                                                 color: Colors.white,
