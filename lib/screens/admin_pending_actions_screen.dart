@@ -140,7 +140,9 @@ class _AdminPendingActionsScreenState extends State<AdminPendingActionsScreen> {
       );
       await _reload();
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
+      messenger.showSnackBar(
+        SnackBar(content: Text('Hata: ${dbErrorText(e)}')),
+      );
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -207,7 +209,9 @@ class _AdminPendingActionsScreenState extends State<AdminPendingActionsScreen> {
       );
       await _reload();
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
+      messenger.showSnackBar(
+        SnackBar(content: Text('Hata: ${dbErrorText(e)}')),
+      );
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -378,7 +382,10 @@ class _AdminPendingActionsScreenState extends State<AdminPendingActionsScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Hata: ${dbErrorText(e)}'), backgroundColor: Colors.red),
+        SnackBar(
+          content: Text('Hata: ${dbErrorText(e)}'),
+          backgroundColor: Colors.red,
+        ),
       );
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -420,7 +427,10 @@ class _AdminPendingActionsScreenState extends State<AdminPendingActionsScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Hata: ${dbErrorText(e)}'), backgroundColor: Colors.red),
+        SnackBar(
+          content: Text('Hata: ${dbErrorText(e)}'),
+          backgroundColor: Colors.red,
+        ),
       );
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -831,9 +841,18 @@ class _AdminPendingActionsScreenState extends State<AdminPendingActionsScreen> {
           ),
           const SizedBox(height: 6),
           info('Takım', _teamNames[a.teamId] ?? '-'),
-          info('Oyuncu', _playerLabel(a)),
-          if (a.type != PendingActionType.rosterRemove)
-            info('Forma', jersey?.toString() ?? '-'),
+          if (a.type == PendingActionType.rosterCarry) ...[
+            info('Kaynak', '${a.payload['source_label'] ?? '-'}'),
+            info(
+              'Futbolcular',
+              '${a.payload['count'] ?? '?'} kişi: '
+                  '${((a.payload['player_names'] as List?) ?? const []).join(', ')}',
+            ),
+          ] else ...[
+            info('Oyuncu', _playerLabel(a)),
+            if (a.type != PendingActionType.rosterRemove)
+              info('Forma', jersey?.toString() ?? '-'),
+          ],
           info('Talep eden', a.submitterLabel ?? '-'),
           const SizedBox(height: 6),
           Text(

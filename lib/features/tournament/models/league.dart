@@ -12,6 +12,7 @@ class League {
     this.season,
     this.isActive = true,
     this.transferEnabled = false,
+    this.teamRosterMode = 'approval',
     this.autoResultNews = true,
     this.autoPreviewNews = true,
     this.youtubeLive = false,
@@ -57,6 +58,11 @@ class League {
   final String? season;
   final bool isActive;
   final bool transferEnabled;
+
+  /// Takım sorumlusunun kadro yetkisi: 'off' (yalnız turnuva yetkilileri),
+  /// 'approval' (talep → onay), 'direct' (onaysız). Lig başladıktan sonra
+  /// ekleme/çıkarma yalnız transfer döneminde.
+  final String teamRosterMode;
 
   /// Maç bitince / hafta tamamlanınca otomatik sonuç haberi (yalnız admin).
   final bool autoResultNews;
@@ -175,6 +181,8 @@ class League {
         v('transferEnabled', 'transfer_enabled'),
         fallback: false,
       ),
+      teamRosterMode:
+          (v('teamRosterMode', 'team_roster_mode') as String?) ?? 'approval',
       autoResultNews: boolFrom(
         v('autoResultNews', 'auto_result_news'),
         fallback: true,
