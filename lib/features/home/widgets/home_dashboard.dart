@@ -395,8 +395,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
           );
           final titles = <int, String>{
             for (final c in (v['columns'] as List? ?? const []))
-              if (c is Map) (c['stage'] as num?)?.toInt() ?? -1:
-                  (c['title'] ?? '').toString(),
+              if (c is Map)
+                (c['stage'] as num?)?.toInt() ?? -1: (c['title'] ?? '')
+                    .toString(),
           };
           for (final n in (v['nodes'] as List? ?? const [])) {
             if (n is! Map || n['type'] != 'tie' || n['done'] == true) continue;
@@ -1614,7 +1615,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
                   leagueId: widget.league.id,
                   leagueName: widget.league.name,
                 ),
-                AttendanceHomeCard(leagueId: widget.league.id),
+                // Katılım kartı kaldırıldı: anket Sana Özel'deki Anket
+                // düğmesinden yanıtlanır.
                 // Uyarılar (ceza, onay bekleyenler) sabit: kartların üstünde.
                 if (parts != null && parts.fixed.isNotEmpty)
                   pad(
@@ -5341,18 +5343,27 @@ class _HomePollButtonState extends State<_HomePollButton>
     final active = _active;
     // Anket kapandıysa (ya da hiç açılmadan süresi geçtiyse) düğme gösterilmez.
     if (_closed || _expired) return const SizedBox.shrink();
+    // Anketi Başlat: yeşil onay rengi.
+    const startC = Color(0xFF10B981);
+    final start = active == false;
     final style = FilledButton.styleFrom(
       backgroundColor: active == true
           ? Colors.transparent
+          : start
+          ? startC
           : Colors.white.withValues(alpha: 0.10),
-      foregroundColor: DashColors.text,
+      foregroundColor: start ? Colors.white : DashColors.text,
       disabledBackgroundColor: Colors.white.withValues(alpha: 0.06),
       disabledForegroundColor: DashColors.muted,
       padding: const EdgeInsets.symmetric(horizontal: 10),
       shape: RoundedRectangleBorder(
         borderRadius: AppStyle.r(10),
         side: BorderSide(
-          color: active == true ? widget.accent : Colors.white24,
+          color: active == true
+              ? widget.accent
+              : start
+              ? startC
+              : Colors.white24,
         ),
       ),
     );
