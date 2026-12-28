@@ -118,7 +118,7 @@ td.l,th.l{text-align:left}
 .news .ph{position:relative;aspect-ratio:4/3;border-radius:18px;overflow:hidden;background:var(--card)}
 .news .ph i{position:absolute;inset:-24px;background-size:cover;background-position:center;filter:blur(22px) brightness(.65)}
 .news .ph img{position:relative;width:100%;height:100%;object-fit:contain;display:block}
-.news b{font-weight:600;font-size:17px;line-height:1.3;color:var(--tx)}
+.news b{font-weight:600;font-size:17px;line-height:1.3;color:var(--tx);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .dl{padding:32px 36px;display:flex;flex-wrap:wrap;align-items:center;gap:24px;justify-content:space-between;border-color:var(--line)}
 .store{height:52px;padding:0 22px;border-radius:14px;background:var(--tx);color:var(--bg);font-weight:700;display:flex;align-items:center}
 .store:hover{color:var(--bg)}
@@ -1089,7 +1089,18 @@ a:hover .sn{color:var(--tx)}
   // Hafta sonuçları haberi: "9. Hafta Sonuçları" → "9. Haftanın Maç Sonuçları".
   function ntitle(n) {
     var t = String(n.title || '');
-    return n.kind === 'week_results' ? t.replace(/^(\d+)\. Hafta Sonuçları$/, '$1. Haftanın Maç Sonuçları') : t;
+    return n.kind === 'week_results' ? t.replace(/^(\d+)\. Hafta Sonuçları$/, '$1. Haftanın Maç Sonuçları') : shortTitle(t);
+  }
+  // Başlığı boş haberde ilk paragraf başlık yerine gelir: kartta yalnız ilk
+  // cümlesi (en çok ~110 harf), o da uzunsa kelime sınırında "…" ile kısalır.
+  // "12. hafta", "30+1. dakika" gibi sayıdan sonraki nokta cümle sonu sayılmaz.
+  function shortTitle(t) {
+    t = String(t || '').trim();
+    if (t.length <= 90) return t;
+    var m = /^(.{20,}?[^\d\s.][.!?])(?=\s|$)/.exec(t);
+    if (m && m[1].length <= 110) return m[1];
+    var c = t.slice(0, 90), sp = c.lastIndexOf(' ');
+    return (sp > 40 ? c.slice(0, sp) : c).replace(/[\s,;:.\u2013-]+$/, '') + '…';
   }
   function newsCard(n) {
     var L = D.league;
@@ -1781,7 +1792,13 @@ a:hover .sn{color:var(--tx)}
         var text = String(n.article || n.content || '').trim();
         var lines = text.split(/\n+/).map(function (l) { return l.trim(); }).filter(Boolean);
         var head = String(n.headline || '').trim();
-        if (!head) head = isWeek ? (wk ? wk + '. Haftanın Maç Sonuçları' : 'Haftanın Maç Sonuçları') : (lines.shift() || '');
+        if (!head && isWeek) head = wk ? wk + '. Haftanın Maç Sonuçları' : 'Haftanın Maç Sonuçları';
+        else if (!head) {
+          // Başlık yoksa ilk paragraf: kısaysa başlık olur; uzunsa başlığa ilk
+          // cümlesi çıkar, paragrafın tamamı metinde kalır.
+          head = shortTitle(lines[0] || '');
+          if (head === lines[0]) lines.shift();
+        }
         else if (!n.article && lines[0] === head) lines.shift();
         var imgs = n.image_urls || [];
         var kc = isWeek ? 'Hafta Özeti' : n.auto_kind === 'match_result' ? 'Maç Sonucu' : n.auto_kind === 'match_preview' ? 'Maç Önü' : n.auto_kind === 'day_preview' ? 'Günün Maçları' : 'Haber';
