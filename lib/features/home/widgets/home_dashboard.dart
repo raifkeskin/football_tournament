@@ -22,6 +22,7 @@ import '../../../core/services/global_filter.dart';
 import '../../../core/services/app_session.dart';
 import '../../../core/services/photo_cutouts.dart';
 import '../../../core/widgets/admin_page.dart';
+import '../../../core/widgets/app_name_band.dart' show whiteBandActive;
 import '../../../core/widgets/web_safe_image.dart';
 import '../../match/widgets/match_weather.dart';
 import '../../match/models/match.dart';
@@ -1911,16 +1912,19 @@ class _HomeDashboardState extends State<HomeDashboard> {
     // Yalnız bilgi satırı: ad ve sezon tek satırda, dar.
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 7, 16, 7),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            DashColors.primary(),
-            DashColors.ground.withValues(alpha: 0),
-          ],
-        ),
-      ),
+      // Beyaz Bant: altında turnuva rengi geçişi yok (düz zemin).
+      decoration: whiteBandActive()
+          ? null
+          : BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  DashColors.primary(),
+                  DashColors.ground.withValues(alpha: 0),
+                ],
+              ),
+            ),
       child: Row(
         children: [
           Expanded(

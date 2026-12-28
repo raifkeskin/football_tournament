@@ -271,6 +271,11 @@ class StyleTokens {
     }
   }
 
+  /// Beyaz zeminde okunur turnuva rengi (Açık ailesinin vurgusu; Beyaz
+  /// Bant'ta ad, alt çizgi ve düğmeler).
+  static Color inkOnWhite(Color primary, Color secondary) =>
+      _onWhite(_grayish(primary) ? secondary : primary);
+
   // ---- renk yardımcıları ----
 
   static bool _grayish(Color c) {

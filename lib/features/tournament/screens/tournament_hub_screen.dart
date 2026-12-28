@@ -303,6 +303,7 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
       'logo_url': league.logoUrl,
       'theme_primary': league.themePrimary,
       'theme_secondary': league.themeSecondary,
+      'band_white': league.bandWhite,
     });
     if (theme == null) return;
     LeagueSwitchScope.setPageBand(

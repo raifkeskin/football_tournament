@@ -36,6 +36,7 @@ class League {
     this.themeSecondary,
     this.styleFamily,
     this.styleWatermark = true,
+    this.bandWhite = false,
     this.clipBand,
     this.shortName,
     this.rosterOpenHours = 1,
@@ -99,6 +100,9 @@ class League {
 
   /// Bandın altında soluk turnuva logosu (Klasik dışında).
   final bool styleWatermark;
+
+  /// Beyaz Bant (leagues.band_white).
+  final bool bandWhite;
 
   /// Gol / önemli an MP4 bandı (leagues.clip_band): null = mevcut B.
   final String? clipBand;
@@ -233,6 +237,7 @@ class League {
         v('styleWatermark', 'style_watermark'),
         fallback: true,
       ),
+      bandWhite: boolFrom(v('bandWhite', 'band_white'), fallback: false),
       clipBand: nullableTrimmed(v('clipBand', 'clip_band')),
       shortName: nullableTrimmed(v('shortName', 'short_name')),
       facebookUrl: nullableTrimmed(v('facebookUrl', 'facebook_url')),
