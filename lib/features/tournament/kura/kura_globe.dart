@@ -24,37 +24,49 @@ class GlobeSim extends ChangeNotifier {
 
   int get count => _balls.length;
 
-  /// Toplar dipte, dinlenir halde.
-  void rest(int n) {
+  /// Toplar dipte, dinlenir halde. [labels]: kart topları ("P1").
+  void rest(int n, {List<String>? labels}) {
     _balls.clear();
-    for (var i = 0; i < n; i++) {
-      final x = (i - (n - 1) / 2) * 0.42;
+    final count = labels?.length ?? n;
+    for (var i = 0; i < count; i++) {
+      final x = (i - (count - 1) / 2) * 0.42;
       _balls.add(
-        _Ball(x, math.sqrt(math.max(0, lim * lim - x * x)) - 0.03, 0, 0),
+        _Ball(
+          x,
+          math.sqrt(math.max(0, lim * lim - x * x)) - 0.03,
+          0,
+          0,
+          labels?[i],
+        ),
       );
     }
     notifyListeners();
   }
 
   /// Boğazdan düşen top (torba doldurma).
-  void drop() {
+  void drop({String? label}) {
     _balls.add(
       _Ball(
         (_rnd.nextDouble() - 0.5) * 0.12,
         -lim + 0.02,
         (_rnd.nextDouble() - 0.5) * 1.6,
         3.5,
+        label,
       ),
     );
     notifyListeners();
   }
 
-  /// En üstteki topu çıkarır; yerini (küre koordinatı) döner.
-  Offset? take() {
+  /// Topu çıkarır (kart torbasında [label] etiketli top, yoksa en üstteki);
+  /// yerini (küre koordinatı) döner.
+  Offset? take({String? label}) {
     if (_balls.isEmpty) return null;
-    var k = 0;
-    for (var i = 1; i < _balls.length; i++) {
-      if (_balls[i].y < _balls[k].y) k = i;
+    var k = label == null ? -1 : _balls.indexWhere((b) => b.label == label);
+    if (k < 0) {
+      k = 0;
+      for (var i = 1; i < _balls.length; i++) {
+        if (_balls[i].y < _balls[k].y) k = i;
+      }
     }
     final b = _balls.removeAt(k);
     notifyListeners();
@@ -147,12 +159,13 @@ class GlobeSim extends ChangeNotifier {
 }
 
 class _Ball {
-  _Ball(this.x, this.y, this.vx, this.vy);
+  _Ball(this.x, this.y, this.vx, this.vy, [this.label]);
 
   double x;
   double y;
   double vx;
   double vy;
+  final String? label;
 }
 
 /// Toplu cam küre + ayak + etiket.
@@ -164,12 +177,16 @@ class KuraGlobe extends StatelessWidget {
     required this.title,
     required this.sub,
     this.globeKey,
+    this.cards = false,
   });
 
   final GlobeSim sim;
   final double size;
   final String title;
   final String sub;
+
+  /// Kart Torbası: sayaç "kart" diye yazılır.
+  final bool cards;
 
   /// Kürenin kendisi (top çıkış / düşüş noktası için).
   final Key? globeKey;
@@ -220,7 +237,9 @@ class KuraGlobe extends StatelessWidget {
                       ),
                       const SizedBox(width: 5),
                       Text(
-                        sim.count == 0 ? '· boş' : '· ${sim.count} top',
+                        sim.count == 0
+                            ? '· boş'
+                            : '· ${sim.count} ${cards ? 'kart' : 'top'}',
                         style: const TextStyle(
                           color: Color(0xFF94A3B8),
                           fontSize: 13,
@@ -388,7 +407,9 @@ class _GlobePainter extends CustomPainter {
     // Toplar.
     final br = GlobeSim.rb * r;
     for (final b in sim._balls) {
-      paintBall(canvas, c + Offset(b.x * r, b.y * r), br, sim.color);
+      final p = c + Offset(b.x * r, b.y * r);
+      paintBall(canvas, p, br, sim.color);
+      if (b.label != null) paintBallLabel(canvas, p, br, b.label!);
     }
     canvas.restore();
 
@@ -460,6 +481,56 @@ void paintBall(Canvas canvas, Offset c, double r, Color color) {
         stops: const [0, 0.35, 1],
       ).createShader(rect),
   );
+}
+
+/// Kart topunun üstündeki yazı ("P3").
+void paintBallLabel(Canvas canvas, Offset c, double r, String label) {
+  final tp = TextPainter(
+    text: TextSpan(
+      text: label,
+      style: TextStyle(
+        fontFamily: 'BarlowCondensed',
+        fontWeight: FontWeight.w800,
+        fontSize: r * (label.length > 3 ? 0.72 : 0.95),
+        height: 1,
+        color: const Color(0xFF0B1220),
+      ),
+    ),
+    textDirection: TextDirection.ltr,
+    maxLines: 1,
+  )..layout(maxWidth: r * 2.2);
+  tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));
+}
+
+/// Kart Torbası'nın top rengi.
+const kuraCardBallColor = Color(0xFFF1F5F9);
+
+/// Etiketli kart topu (uçan).
+class KuraCardBall extends StatelessWidget {
+  const KuraCardBall({super.key, required this.label, required this.size});
+
+  final String label;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) =>
+      CustomPaint(size: Size.square(size), painter: _CardBallPainter(label));
+}
+
+class _CardBallPainter extends CustomPainter {
+  _CardBallPainter(this.label);
+
+  final String label;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    paintBall(canvas, c, size.width / 2, kuraCardBallColor);
+    paintBallLabel(canvas, c, size.width / 2, label);
+  }
+
+  @override
+  bool shouldRepaint(covariant _CardBallPainter old) => old.label != label;
 }
 
 /// Küçük top (etiket, liste, ağaç).

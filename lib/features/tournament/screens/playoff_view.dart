@@ -572,7 +572,8 @@ class _PlayoffViewState extends State<PlayoffView> {
         if (sel == null && admin == null)
           _note('Bu sezonda Play-Off ağacı yok.'),
         // Süren canlı kura (şimdilik yalnız yetkililere).
-        if (sel != null && widget.canManage)
+        // Planlı / süren canlı kura (prova yalnız yetkiliye; sunucu süzer).
+        if (sel != null)
           KuraLiveBand(seasonId: widget.seasonId, bracketId: sel.id),
         if (sel != null)
           ServerBracketView(

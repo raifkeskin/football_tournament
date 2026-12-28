@@ -467,9 +467,19 @@ a:hover .sn{color:var(--tx)}
  .side .ssel{width:100%}
  body.hasside header .brand,body.hasside header .pill.hide-sm{display:none}
 }
+/* Canlı kura bandı (planlı: geri sayım, canlı: İzle) */
+.kband{display:flex;align-items:center;gap:12px;padding:10px 16px;background:#3B0D12;border-bottom:1px solid #EF444499;color:#fff;font:700 15px Barlow,sans-serif;text-decoration:none}
+.kband.plan{background:#2A2109;border-bottom-color:#F5B82E99}
+.kband .k{background:#EF4444;color:#fff;border-radius:7px;padding:3px 8px;font-size:12px;letter-spacing:.5px;font-weight:800;white-space:nowrap}
+.kband.plan .k{background:#F5B82E;color:#1F1500}
+.kband .t{flex:1;min-width:0}
+.kband .go{font-weight:800;white-space:nowrap}
+.kband .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#fff;margin-right:5px;animation:kb 1s infinite alternate}
+@keyframes kb{from{opacity:.25}to{opacity:1}}
 </style>
 </head>
 <body>
+<div id="kura"></div>
 <div class="page" id="app"><div class="msg">Yükleniyor…</div></div>
 <noscript><div class="msg">Turnuvanın fikstürü, puan durumu ve istatistikleri için JavaScript gerekir. Uygulama: https://ligmasasi.com/indir</div></noscript>
 <script>
@@ -1987,6 +1997,40 @@ a:hover .sn{color:var(--tx)}
       render(true);
     }).catch(function () { newsBusy = false; if (!NW) { NW = D.news || []; newsEnd = true; render(true); } });
   }
+  // Canlı kura bandı: planlı (geri sayım) ya da süren gerçek kura.
+  function kuraWhen(at) {
+    var M = ['Oca','Şub','Mar','Nis','May','Haz','Tem','Ağu','Eyl','Eki','Kas','Ara'];
+    var n = new Date(), d0 = new Date(n.getFullYear(), n.getMonth(), n.getDate());
+    var d1 = new Date(at.getFullYear(), at.getMonth(), at.getDate());
+    var diff = Math.round((d1 - d0) / 864e5);
+    var hm = ('0' + at.getHours()).slice(-2) + ':' + ('0' + at.getMinutes()).slice(-2);
+    return diff === 0 ? 'Bugün ' + hm : diff === 1 ? 'Yarın ' + hm : at.getDate() + ' ' + M[at.getMonth()] + ' ' + hm;
+  }
+  function kuraLeft(at) {
+    var m = Math.floor((at - new Date()) / 6e4);
+    if (m < 1) return 'birazdan başlıyor';
+    var h = Math.floor(m / 60), dd = Math.floor(h / 24);
+    if (dd > 0) return dd + ' gün ' + (h % 24 ? (h % 24) + ' sa ' : '') + 'sonra';
+    if (h > 0) return h + ' sa ' + (m % 60 ? (m % 60) + ' dk ' : '') + 'sonra';
+    return m + ' dk sonra';
+  }
+  function loadKura() {
+    rpc('playoff_kura_public', {p_slug: slug}).then(function (list) {
+      var el = document.getElementById('kura');
+      list = list || [];
+      el.innerHTML = list.slice(0, 2).map(function (k) {
+        var live = k.status === 'live';
+        var at = k.scheduled_at ? new Date(k.scheduled_at) : null;
+        var t = esc(k.name || 'Play-Off') + ' · ' + (live
+          ? (k.step ? k.step + '/' + k.total + ' top çekildi' : 'kura başladı')
+          : (at ? kuraWhen(at) + ' · ' + kuraLeft(at) : 'yakında'));
+        return '<a class="kband' + (live ? '' : ' plan') + '" href="https://yonetim.ligmasasi.com/kura/' + esc(k.id) + '">' +
+          '<span class="k">' + (live ? '<span class="dot"></span>' : '') + 'CANLI KURA</span>' +
+          '<span class="t">' + t + '</span><span class="go">' + (live ? 'İzle ›' : 'Aç ›') + '</span></a>';
+      }).join('');
+      setTimeout(loadKura, list.length ? 30000 : 300000);
+    }).catch(function () { setTimeout(loadKura, 300000); });
+  }
   function fail(text) {
     document.title = 'Lig Masası';
     app.innerHTML = '<div class="wrap"><div class="card msg" style="margin-top:80px">' + esc(text) +
@@ -2034,7 +2078,7 @@ a:hover .sn{color:var(--tx)}
     window.addEventListener('hashchange', show);
     show();
   } else if (!slug) fail('Turnuva adresi eksik.');
-  else load(true);
+  else { load(true); loadKura(); }
 })();
 </script>
 </body>

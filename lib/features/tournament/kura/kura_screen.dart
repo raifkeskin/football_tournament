@@ -6,12 +6,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import '../../../core/utils/string_utils.dart';
+import '../../auth/screens/login_screen.dart';
 import '../../../core/widgets/app_name_band.dart';
 import '../../../core/widgets/team_crest.dart';
 import 'kura_globe.dart';
+import 'kura_live_band.dart' show kuraCountdown, kuraWhen;
 import 'kura_models.dart';
 import 'kura_service.dart';
 import 'kura_sounds.dart';
@@ -24,6 +27,15 @@ import 'kura_tree.dart';
 /// Her top: küre karışır → top boğazdan çıkar, ekranın ortasında ikiye
 /// açılır (alkış) → takım ~2 sn ortada → kart belli olduysa maç kartı
 /// gösterilip ağaca geçer, değilse arma ağaçtaki yerine uçar.
+/// Kura linkinden kuranın kimliği (`yonetim.ligmasasi.com/kura/<id>`).
+String? kuraIdFromLink(String link) {
+  final u = Uri.tryParse(link);
+  if (u == null || !u.host.endsWith('ligmasasi.com')) return null;
+  final seg = u.pathSegments;
+  if (seg.length < 2 || seg.first != 'kura') return null;
+  return RegExp(r'^[0-9a-f-]{36}$').hasMatch(seg[1]) ? seg[1] : null;
+}
+
 class KuraScreen extends StatefulWidget {
   const KuraScreen({super.key, required this.kuraId, this.initial});
 
@@ -47,7 +59,7 @@ class KuraScreen extends StatefulWidget {
         : Navigator.of(context).push(route);
   }
 
-  /// Paylaşılan web adresi (yetkililer arasında).
+  /// Paylaşılan web adresi.
   static String link(String id) => 'https://yonetim.ligmasasi.com/kura/$id';
 
   @override
@@ -78,6 +90,17 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
   // Küreler.
   final Map<String, GlobeSim> _sims = {};
   final Map<String, GlobalKey> _globeKeys = {};
+
+  // Kart Torbası (sıradaki torbanın kartları: P1, P2, ...).
+  final _cardSim = GlobeSim(kuraCardBallColor);
+  final _cardGlobeKey = GlobalKey();
+  final _pillKey = GlobalKey();
+
+  /// Çekilmekte olan takım (topu küreden çıktı; listeden düşer).
+  int? _takenIdx;
+
+  /// Planlı kurada geri sayım yenilemesi.
+  Timer? _clock;
   late final Ticker _ticker;
   Duration _lastTick = Duration.zero;
 
@@ -165,6 +188,11 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
       }
       final cur = _target;
       if (cur == null) return;
+      // Planlı kura başladı: görünüm (güncel sıralama) yeniden okunur.
+      if (cur.isScheduled && m['status'] != 'scheduled') {
+        unawaited(_load());
+        return;
+      }
       try {
         _receive(
           KuraState.fromMap(m, config: cur.config, canControl: cur.canControl),
@@ -179,6 +207,14 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
         unawaited(_load());
       }
     });
+    // Planlı kura: geri sayım yazısı ve (yayın kaçarsa) başlama kontrolü.
+    _clock = Timer.periodic(const Duration(seconds: 20), (_) {
+      final t = _target;
+      if (t == null || !t.isScheduled || !mounted) return;
+      setState(() {});
+      final at = t.scheduledAt;
+      if (at != null && DateTime.now().isAfter(at)) unawaited(_load());
+    });
   }
 
   @override
@@ -187,6 +223,8 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     _ticker.dispose();
     _sub?.cancel();
     _poll?.cancel();
+    _clock?.cancel();
+    _cardSim.dispose();
     for (final c in _ctls) {
       c.dispose();
     }
@@ -210,6 +248,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     for (final s in _sims.values) {
       if (s.moving) s.tick(dt);
     }
+    if (_cardSim.moving) _cardSim.tick(dt);
   }
 
   // ------------------------------------------------------------ durum
@@ -250,6 +289,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     _hidden.clear();
     _scene = null;
     _dim = false;
+    _takenIdx = null;
     _syncSims(s);
     if (mounted) setState(() {});
   }
@@ -260,16 +300,18 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
       sim.mixT = 0;
       sim.rest(s.left(p.code));
     }
+    final cp = s.curPool;
+    _cardSim.mixT = 0;
+    _cardSim.rest(0, labels: cp == null ? const [] : s.cardsLeft(cp.code));
     _markActive(s);
   }
 
   void _markActive(KuraState s) {
-    final next = s.nextStep;
+    final cp = s.curPool;
     for (final e in _sims.entries) {
-      e.value.active = s.ready && next != null
-          ? e.key == next.pool
-          : s.phase != null && s.config.poolOf[e.key]?.stage == s.phase;
+      e.value.active = e.key == cp?.code;
     }
+    _cardSim.active = cp != null && s.ready;
   }
 
   void _receive(KuraState s) {
@@ -299,13 +341,12 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
           _apply(t);
           break;
         }
-        final ph = cur.phase;
-        final phasePools = ph == null
-            ? const <String>[]
-            : [for (final p in cur.config.poolsOf(ph)) p.code];
+        // Torba, sırası gelince (gösterilen adımın torbası) doldurulur;
+        // geride kalan izleyicide önce önceki toplar çekilir.
+        final cp = cur.curPool?.code;
         final add = [
-          for (final p in phasePools)
-            if (t.filled.contains(p) && !cur.filled.contains(p)) p,
+          if (cp != null && t.filled.contains(cp) && !cur.filled.contains(cp))
+            cp,
         ];
         if (add.isNotEmpty) {
           await _fillAnim(cur, add);
@@ -412,7 +453,9 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
       await _waitIdle();
       if (!mounted || !_auto) break;
       final s = _target;
-      if (s == null || !s.isLive || s.nextAct == 'done') break;
+      if (s == null || !(s.isLive || s.isScheduled) || s.nextAct == 'done') {
+        break;
+      }
       if (!first) {
         // Toplar arası bekleme (durdurulabilir).
         final end = DateTime.now().add(Duration(seconds: _gap));
@@ -505,20 +548,19 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
 
   Future<void> _fillAnim(KuraState cur, List<String> pools) async {
     _busy = true;
-    final all = cur.config.poolsOf(cur.phase ?? 0);
-    if (all.isNotEmpty) {
-      await _reveal(_globeKeys[all.first.code]);
-    }
-    for (final s in _sims.values) {
-      s.active = all.any((p) => _sims[p.code] == s);
-    }
     for (final code in pools) {
       final pool = cur.config.poolOf[code]!;
       final sim = _sims.putIfAbsent(code, () => GlobeSim(pool.color));
+      await _reveal(_globeKeys[code]);
+      for (final e in _sims.entries) {
+        e.value.active = e.key == code;
+      }
+      _cardSim.active = true;
       sim.rest(0);
+      _cardSim.rest(0);
       _introPool = code;
       _introMoved.clear();
-      _note = all.length > 1 ? 'Torbalar dolduruluyor' : 'Torba dolduruluyor';
+      _note = '${pool.name} dolduruluyor';
       if (mounted) setState(() {});
       await _wait(1500);
       for (final m in pool.members) {
@@ -527,18 +569,32 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
         unawaited(_dropIn(cur, pool, m, sim));
         await _wait(430);
       }
-      await _wait(900);
+      await _wait(700);
+      // Kart Torbası: bu torbanın kartları (P1, P2, ...) küreye atılır.
+      _note = 'Kartlar Kart Torbası\'na atılıyor';
+      if (mounted) setState(() {});
+      final cards = cur.at(filled: {...cur.filled, code}).cardsLeft(code);
+      for (final l in cards) {
+        if (!mounted) return;
+        _cardSim.drop(label: l);
+        unawaited(_sounds.play('drop'));
+        await _wait(320);
+      }
+      await _wait(600);
     }
     _introPool = null;
     _note = 'Toplar karıştırılıyor';
     if (mounted) setState(() {});
-    final sims = [for (final p in all) _sims[p.code]].whereType<GlobeSim>();
-    for (final s in sims) {
+    final mix = [
+      for (final c in pools) _sims[c],
+      _cardSim,
+    ].whereType<GlobeSim>();
+    for (final s in mix) {
       s.mixT = 1;
     }
     unawaited(_sounds.startMix());
     await _wait(1800);
-    for (final s in sims) {
+    for (final s in mix) {
       s.mixT = 0;
     }
     unawaited(_sounds.stopMix());
@@ -618,6 +674,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     // 2) En üstteki top boğazdan çıkar.
     final g = _rectOf(_globeKeys[pool.code]) ?? g0;
     final bp = sim.take() ?? const Offset(0, -0.5);
+    _takenIdx = r.idx;
     sim.mixT = 0;
     unawaited(_sounds.stopMix());
     unawaited(_sounds.play('whoosh'));
@@ -630,12 +687,6 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
       math.max(cd / 2 + 70, math.min(size.height / 2 - 40, size.height - 260)),
     );
     final gr = g.width / 2;
-    final rolls = pool.randomCard
-        ? [
-            for (final s in pool.slots)
-              if (cur.teamAt(s.tie, s.side) == null) cfg.tieOf[s.tie]!.label,
-          ]
-        : const <String>[];
     _hidden.add(slotKey);
     _scene = _Scene(
       ballFrom: Offset(g.center.dx + bp.dx * gr, g.center.dy + bp.dy * gr),
@@ -650,7 +701,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
       tie: tie,
       side: r.side,
       target: kuraTarget(cfg, pool, tie, r.side),
-      rolls: rolls.length > 1 ? rolls : const [],
+      cardLabel: pool.cardLabel(cfg, r.tie, r.side),
       sparks: _Spark.make(pool.color),
     );
     for (final c in _ctls) {
@@ -668,15 +719,32 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     unawaited(_crestIn.forward());
     unawaited(_rays.forward());
     unawaited(_texts.forward());
-    if (_scene!.rolls.isNotEmpty) {
-      // Kart da kurayla: kart adları döner, çekilen kartta durur.
-      await _wait(500);
-      unawaited(_rollTicks());
-      await _roll.forward();
-      await _wait(1700);
-    } else {
-      await _wait(2200);
-    }
+    await _wait(1300);
+    // Kart Torbası'ndan takımın kartı çekilir: top ortaya uçar, kart açılır.
+    final sc = _scene!;
+    _cardSim.mixT = 1;
+    unawaited(_sounds.startMix());
+    await _wait(1000);
+    final cg = _rectOf(_cardGlobeKey);
+    final cp = _cardSim.take(label: sc.cardLabel) ?? const Offset(0, -0.5);
+    _cardSim.mixT = 0;
+    unawaited(_sounds.stopMix());
+    unawaited(_sounds.play('whoosh'));
+    await _frame();
+    final pill = _rectOf(_pillKey);
+    final cgr = (cg?.width ?? 100) / 2;
+    sc.cardFrom = cg == null
+        ? Offset(size.width - 40, center.dy)
+        : Offset(cg.center.dx + cp.dx * cgr, cg.center.dy + cp.dy * cgr);
+    sc.cardTo = pill?.center ?? center + Offset(0, cd / 2 + 96);
+    sc.cardFromSize = 2 * GlobeSim.rb * cgr;
+    if (mounted) setState(() {});
+    unawaited(_rollTicks());
+    await _roll.forward();
+    if (!mounted) return;
+    setState(() => sc.cardLanded = true);
+    unawaited(_sounds.play('thud'));
+    await _wait(1900);
     // 5) Yazılar söner.
     await _textOut.forward();
 
@@ -724,15 +792,14 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     _hidden.remove(slotKey);
     _flash = slotKey;
     _scene = null;
+    _takenIdx = null;
     if (mounted) setState(() {});
   }
 
   Future<void> _rollTicks() async {
-    final n = _scene?.rolls.length ?? 0;
-    if (n == 0) return;
-    for (var i = 0; i < 9 && mounted && _scene != null; i++) {
-      unawaited(_sounds.play('tick', volume: 0.7));
-      await _wait(70 + i * 12);
+    for (var i = 0; i < 7 && mounted && _scene != null; i++) {
+      unawaited(_sounds.play('tick', volume: 0.6));
+      await _wait(90 + i * 14);
     }
   }
 
@@ -788,6 +855,17 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
                 style: const TextStyle(color: kuraMuted, fontSize: 15),
               ),
               const SizedBox(height: 16),
+              // Web'de girişsiz açılan prova linki: yetkili girişi.
+              if (kIsWeb &&
+                  Supabase.instance.client.auth.currentSession == null)
+                FilledButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const LoginScreen(gate: true),
+                    ),
+                  ),
+                  child: const Text('Giriş Yap'),
+                ),
               if (Navigator.of(context).canPop())
                 OutlinedButton(
                   onPressed: () => Navigator.of(context).pop(),
@@ -896,6 +974,10 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
         ),
         const SizedBox(width: 8),
         if (s.isLive) const _LiveBadge(),
+        if (s.isScheduled) ...[
+          const SizedBox(width: 6),
+          _badge('PLANLI', kuraGold.withValues(alpha: 0.16), kuraGold),
+        ],
         if (s.isProva) ...[
           const SizedBox(width: 6),
           _badge('PROVA', kuraGold.withValues(alpha: 0.16), kuraGold),
@@ -950,6 +1032,8 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
             'Kura kapatıldı',
             'Bu kura yarıda bırakıldı.',
           )
+        : s.isScheduled
+        ? _waiting(s)
         : s.isDone
         ? _endNote(
             Icons.check_rounded,
@@ -1014,34 +1098,42 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
   }
 
   Widget _live(KuraState s, bool wide) {
-    final ph = s.phase;
     final cfg = s.config;
-    final pools = ph == null ? const <KuraPool>[] : cfg.poolsOf(ph);
-    final desc = _note ?? _phaseDesc(s, pools);
+    final pool = s.curPool;
+    if (pool == null) return const SizedBox.shrink();
+    final ph = pool.stage;
+    final desc = _note ?? _phaseDesc(s, pool);
+    final gs = wide ? 128.0 : 112.0;
     final globes = Row(
       mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        for (final (i, p) in pools.indexed) ...[
-          if (i > 0) const SizedBox(width: 14),
-          KuraGlobe(
-            sim: _sims.putIfAbsent(p.code, () => GlobeSim(p.color)),
-            size: wide ? 128 : 112,
-            title: p.name,
-            sub: p.range(cfg.ranked),
-            globeKey: _globeKeys.putIfAbsent(p.code, GlobalKey.new),
-          ),
-        ],
+        KuraGlobe(
+          key: ValueKey('globe-${pool.code}'),
+          sim: _sims.putIfAbsent(pool.code, () => GlobeSim(pool.color)),
+          size: gs,
+          title: pool.name,
+          sub: pool.range(cfg.ranked),
+          globeKey: _globeKeys.putIfAbsent(pool.code, GlobalKey.new),
+        ),
+        const SizedBox(width: 14),
+        KuraGlobe(
+          sim: _cardSim,
+          size: gs,
+          title: 'Kart Torbası',
+          sub: _cardsSub(s, pool),
+          globeKey: _cardGlobeKey,
+          cards: true,
+        ),
       ],
     );
     final side = _introPool != null
         ? _introPanel(s, cfg.poolOf[_introPool]!)
-        : wide
-        ? _nextPanel(s)
-        : _nextLine(s);
+        : _leftPanel(s, pool, wide);
     return Column(
       children: [
         Text(
-          ph == null ? '' : cfg.phaseTitle(ph),
+          cfg.phaseTitle(ph),
           textAlign: TextAlign.center,
           style: const TextStyle(
             fontFamily: 'BarlowCondensed',
@@ -1081,26 +1173,230 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     );
   }
 
-  String _phaseDesc(KuraState s, List<KuraPool> pools) {
-    if (pools.isEmpty) return '';
+  /// Kart Torbası'nın alt yazısı: "P1–P4 kartları".
+  String _cardsSub(KuraState s, KuraPool pool) {
+    final labels =
+        [for (final sl in pool.slots) pool.cardLabel(s.config, sl.tie, sl.side)]
+          ..sort((a, b) {
+            final l = a.length.compareTo(b.length);
+            return l != 0 ? l : a.compareTo(b);
+          });
+    if (labels.isEmpty) return '';
+    if (labels.length <= 2) return '${labels.join(' · ')} kartları';
+    return '${labels.first}–${labels.last} kartları';
+  }
+
+  String _phaseDesc(KuraState s, KuraPool pool) {
     if (!s.ready) {
-      return pools.length > 1
-          ? '${pools.map((p) => p.name).join(' ve ')} doldurulacak · kura başlamak üzere'
-          : '${pools.first.name} doldurulacak';
+      return '${pool.name} doldurulacak · ${pool.range(s.config.ranked)}';
     }
-    if (pools.every((p) => p.randomCard) && pools.length > 1) {
-      return 'Önce ${pools.first.name}, sonra ${pools.last.name} çekilir · '
-          'her topla takımın kartı da kurayla belli olur';
-    }
-    final p = pools.first;
-    if (p.randomCard) {
-      return '${p.name} çekilir · her topla takımın kartı da belli olur';
-    }
-    final labels = [
-      for (final st in s.config.steps)
-        if (st.pool == p.code && st.tie != null) s.config.tieOf[st.tie]!.label,
+    return '${pool.name}\'dan takım, Kart Torbası\'ndan kartı çekilir';
+  }
+
+  /// Torbada kalan takımlar (çekilen listeden düşer).
+  Widget _leftPanel(KuraState s, KuraPool pool, bool wide) {
+    final left = [
+      for (final m in s.leftMembers(pool.code))
+        if (m.idx != _takenIdx) m,
     ];
-    return 'Çekilen takım sırayla ${labels.join(', ')} kartına yerleşir';
+    final filled = s.filled.contains(pool.code);
+    final title = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        KuraBall(color: pool.color, size: 14),
+        const SizedBox(width: 7),
+        Text(
+          filled
+              ? 'TORBADA KALAN · ${left.length}'
+              : '${pool.name.trUpper} TAKIMLARI',
+          style: const TextStyle(
+            color: kuraGold,
+            fontWeight: FontWeight.w800,
+            fontSize: 13,
+            letterSpacing: 0.5,
+          ),
+        ),
+      ],
+    );
+    final shown = filled ? left : pool.members;
+    if (!wide) {
+      return Column(
+        children: [
+          title,
+          const SizedBox(height: 8),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 6,
+            runSpacing: 6,
+            children: [for (final m in shown) _leftChip(s, m)],
+          ),
+        ],
+      );
+    }
+    return Container(
+      constraints: const BoxConstraints(maxWidth: 460),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+      decoration: BoxDecoration(
+        color: const Color(0xBF0F172A),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: kuraLine),
+      ),
+      child: AnimatedSize(
+        duration: const Duration(milliseconds: 300),
+        alignment: Alignment.topCenter,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            title,
+            const SizedBox(height: 8),
+            for (final m in shown) _leftRow(s, m),
+            if (filled && left.isEmpty)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 6),
+                child: Text(
+                  'Torba boşaldı',
+                  style: TextStyle(color: kuraMuted, fontSize: 13.5),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _leftRow(KuraState s, KuraMember m) {
+    final team = s.team(m.teamId);
+    final name = team?.display ?? 'Takım';
+    return Padding(
+      key: ValueKey('left-${m.idx}'),
+      padding: const EdgeInsets.only(bottom: 5),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 30,
+            child: Text(
+              s.config.ranked ? '${m.seed}.' : '',
+              style: const TextStyle(
+                fontFamily: 'BarlowCondensed',
+                fontWeight: FontWeight.w800,
+                fontSize: 17,
+                color: kuraMuted,
+              ),
+            ),
+          ),
+          TeamCrest(
+            name: name,
+            logoUrl: team?.logoUrl ?? '',
+            size: 26,
+            circle: true,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: 15,
+                color: kuraInk,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _leftChip(KuraState s, KuraMember m) {
+    final team = s.team(m.teamId);
+    final name = team?.display ?? 'Takım';
+    return Container(
+      key: ValueKey('chip-${m.idx}'),
+      padding: const EdgeInsets.fromLTRB(4, 4, 10, 4),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: kuraLine),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TeamCrest(
+            name: name,
+            logoUrl: team?.logoUrl ?? '',
+            size: 22,
+            circle: true,
+          ),
+          const SizedBox(width: 6),
+          Text(
+            s.config.ranked ? '${m.seed}. $name' : name,
+            style: const TextStyle(
+              color: kuraInk,
+              fontWeight: FontWeight.w700,
+              fontSize: 13,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Planlı kura: saat ve geri sayım (başlayınca ekran kendiliğinden canlıya
+  /// geçer).
+  Widget _waiting(KuraState s) {
+    final at = s.scheduledAt;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 18),
+      child: Column(
+        children: [
+          Container(
+            width: 58,
+            height: 58,
+            decoration: BoxDecoration(
+              color: kuraGold.withValues(alpha: 0.16),
+              shape: BoxShape.circle,
+              border: Border.all(color: kuraGold.withValues(alpha: 0.6)),
+            ),
+            child: const Icon(
+              Icons.schedule_rounded,
+              color: kuraGold,
+              size: 32,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            at == null ? 'Canlı kura yakında' : 'Canlı kura ${kuraWhen(at)}',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontFamily: 'BarlowCondensed',
+              fontWeight: FontWeight.w800,
+              fontSize: 30,
+              color: kuraInk,
+              height: 1.1,
+            ),
+          ),
+          if (at != null) ...[
+            const SizedBox(height: 4),
+            Text(
+              kuraCountdown(at),
+              style: const TextStyle(
+                color: kuraGold,
+                fontWeight: FontWeight.w800,
+                fontSize: 17,
+              ),
+            ),
+          ],
+          const SizedBox(height: 8),
+          const Text(
+            'Kura başlayınca bu ekran kendiliğinden canlıya geçer.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: kuraMuted, fontSize: 14),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _introPanel(KuraState s, KuraPool p) {
@@ -1240,304 +1536,6 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     );
   }
 
-  /// Sıradaki top (geniş ekran): kart sırayla doluyorsa maç kartı, kurayla
-  /// belirleniyorsa torbanın kartları.
-  Widget _nextPanel(KuraState s) {
-    final st = s.nextStep;
-    if (st == null) return const SizedBox.shrink();
-    final pool = s.config.poolOf[st.pool]!;
-    if (!s.ready) {
-      return const Center(
-        child: Text(
-          'Torbalar boş · kura başlamak üzere',
-          style: TextStyle(color: kuraMuted, fontSize: 14),
-        ),
-      );
-    }
-    if (st.tie == null) return _cardsBoard(s, pool);
-    return _tieCard(s, s.config.tieOf[st.tie]!, st.side ?? 'h');
-  }
-
-  Widget _nextLine(KuraState s) {
-    final st = s.nextStep;
-    if (st == null) return const SizedBox.shrink();
-    final pool = s.config.poolOf[st.pool]!;
-    final text = !s.ready
-        ? 'Torbalar boş · kura başlamak üzere'
-        : st.tie == null
-        ? 'Sırada: ${pool.name} · takım ve kartı çekilecek'
-        : 'Sırada: ${kuraTarget(s.config, pool, s.config.tieOf[st.tie]!, st.side ?? 'h')} · ${pool.name}';
-    return Text(
-      text,
-      textAlign: TextAlign.center,
-      style: const TextStyle(
-        color: kuraMuted,
-        fontSize: 13.5,
-        fontWeight: FontWeight.w600,
-      ),
-    );
-  }
-
-  /// Kurayla dolacak kartlar (P1..P4): dolanlar armalı.
-  Widget _cardsBoard(KuraState s, KuraPool pool) {
-    final cfg = s.config;
-    final ties = <KuraTie>[for (final sl in pool.slots) cfg.tieOf[sl.tie]!]
-      ..sort((a, b) {
-        final l = a.label.length.compareTo(b.label.length);
-        return l != 0 ? l : a.label.compareTo(b.label);
-      });
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          'SIRADAKİ TOP · ${pool.name.trUpper}',
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            color: kuraGold,
-            fontWeight: FontWeight.w800,
-            fontSize: 13.5,
-            letterSpacing: 0.5,
-          ),
-        ),
-        const SizedBox(height: 2),
-        const Text(
-          'Takım ve kartı birlikte çekilir',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: kuraMuted, fontSize: 12.5),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          alignment: WrapAlignment.center,
-          children: [for (final t in ties) _boardChip(s, t)],
-        ),
-      ],
-    );
-  }
-
-  Widget _boardChip(KuraState s, KuraTie t) {
-    Widget side(String sd) {
-      final team = s.team(s.teamAt(t.code, sd));
-      if (team == null) {
-        return Container(
-          width: 30,
-          height: 30,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(color: Colors.white24, width: 1.5),
-          ),
-          child: const Center(
-            child: Text(
-              '?',
-              style: TextStyle(color: kuraMuted, fontWeight: FontWeight.w800),
-            ),
-          ),
-        );
-      }
-      return Tooltip(
-        message: team.display,
-        child: TeamCrest(
-          name: team.display,
-          logoUrl: team.logoUrl,
-          size: 30,
-          circle: true,
-        ),
-      );
-    }
-
-    return Container(
-      width: 150,
-      padding: const EdgeInsets.fromLTRB(10, 7, 10, 9),
-      decoration: BoxDecoration(
-        color: kuraCard2,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: kuraLine),
-      ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Text(
-                t.label,
-                style: const TextStyle(
-                  color: kuraInk,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 13,
-                ),
-              ),
-              const Spacer(),
-              Text(
-                t.dateShort ?? '',
-                style: const TextStyle(color: kuraMuted, fontSize: 11.5),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              side('h'),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 8),
-                child: Text(
-                  'VS',
-                  style: TextStyle(
-                    fontFamily: 'BarlowCondensed',
-                    fontStyle: FontStyle.italic,
-                    fontWeight: FontWeight.w800,
-                    color: kuraGold,
-                    fontSize: 15,
-                  ),
-                ),
-              ),
-              side('a'),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _tieCard(KuraState s, KuraTie t, String side) {
-    final cfg = s.config;
-    Widget slot(String sd) {
-      final team = s.team(s.teamAt(t.code, sd));
-      final pool = s.poolAt(t.code, sd);
-      final top = pool != null && pool.randomCard
-          ? (sd == 'h' ? 'EV SAHİBİ' : 'DEPLASMAN')
-          : sd == side
-          ? t.label
-          : (s.hint(t.code, sd)).trUpper;
-      Widget inner;
-      if (team != null) {
-        inner = Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TeamCrest(
-              name: team.display,
-              logoUrl: team.logoUrl,
-              size: 46,
-              circle: true,
-            ),
-            const SizedBox(height: 4),
-            Text(
-              team.display,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              style: const TextStyle(
-                color: kuraInk,
-                fontWeight: FontWeight.w800,
-                fontSize: 14.5,
-                height: 1.15,
-              ),
-            ),
-          ],
-        );
-      } else if (pool != null) {
-        inner = Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 46,
-              height: 46,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(color: Colors.white24, width: 1.5),
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              s.hint(t.code, sd),
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: kuraMuted,
-                fontStyle: FontStyle.italic,
-                fontSize: 13,
-              ),
-            ),
-          ],
-        );
-      } else {
-        inner = _opponent(s, t, sd, small: true);
-      }
-      return Container(
-        height: 122,
-        padding: const EdgeInsets.all(6),
-        decoration: BoxDecoration(
-          color: team != null
-              ? kuraCard2
-              : Colors.white.withValues(alpha: 0.04),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(
-            color: team != null
-                ? Colors.white.withValues(alpha: 0.16)
-                : Colors.transparent,
-            width: 1.5,
-          ),
-        ),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            if (team != null || pool != null)
-              Text(
-                top,
-                style: const TextStyle(
-                  color: kuraMuted,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 12,
-                  letterSpacing: 0.5,
-                ),
-              ),
-            const SizedBox(height: 4),
-            inner,
-          ],
-        ),
-      );
-    }
-
-    return Column(
-      children: [
-        Text(
-          kuraTieTitle(cfg, t),
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            color: kuraGold,
-            fontWeight: FontWeight.w800,
-            fontSize: 13.5,
-            letterSpacing: 0.5,
-          ),
-        ),
-        if (t.dateLong != null)
-          Text(
-            t.dateLong!,
-            style: const TextStyle(color: kuraMuted, fontSize: 12.5),
-          ),
-        const SizedBox(height: 8),
-        Row(
-          children: [
-            Expanded(child: slot('h')),
-            const SizedBox(
-              width: 34,
-              child: Text(
-                'VS',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontFamily: 'BarlowCondensed',
-                  fontStyle: FontStyle.italic,
-                  fontWeight: FontWeight.w800,
-                  color: kuraGold,
-                  fontSize: 20,
-                ),
-              ),
-            ),
-            Expanded(child: slot('a')),
-          ],
-        ),
-      ],
-    );
-  }
-
   /// Galip tarafı: iki aday "A / B", fazlası düz yazı.
   Widget _opponent(KuraState s, KuraTie t, String sd, {bool small = false}) {
     final cands = s.candidates(t.code, sd);
@@ -1670,24 +1668,24 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
   Widget _controls(KuraState s) {
     final t = _target ?? s;
     final act = t.nextAct;
-    final live = t.isLive;
+    final live = t.isLive || t.isScheduled;
     final idle = !_busy && !_acting && !_pumping;
     String label;
     if (_auto) {
       label = 'OTOMATİK OYNUYOR';
+    } else if (act == 'begin') {
+      label = 'KURAYI BAŞLAT';
     } else if (act == 'fill') {
-      final ph = t.phase;
-      final pools = ph == null ? const <KuraPool>[] : t.config.poolsOf(ph);
-      label = t.step == 0
-          ? 'KURAYI BAŞLAT'
-          : pools.length == 1
-          ? '${pools.first.name.trUpper}YI DOLDUR'
-          : 'TORBALARI DOLDUR';
+      final p = t.curPool;
+      label = t.step == 0 && !t.isScheduled && t.filled.isEmpty
+          ? 'KURAYI BAŞLAT · ${p?.name.trUpper ?? ''}'
+          : '${p?.name.trUpper ?? 'TORBA'}YI DOLDUR';
     } else {
-      final nextPh = t.step + 1 < t.config.steps.length
-          ? t.config.poolOf[t.config.steps[t.step + 1].pool]?.stage
+      final cur = t.curPool?.code;
+      final nextPool = t.step + 1 < t.config.steps.length
+          ? t.config.steps[t.step + 1].pool
           : null;
-      label = nextPh != t.phase ? 'SON TOP' : 'SIRADAKİ TOP';
+      label = nextPool != cur ? 'SON TOP' : 'SIRADAKİ TOP';
     }
     final canGo = live && idle && !_auto && act != 'done';
     return Column(
@@ -1811,7 +1809,11 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
                   ClipboardData(text: KuraScreen.link(t.id)),
                 );
                 if (mounted) {
-                  _snack('Kura linki kopyalandı (yalnız yetkililer açabilir).');
+                  _snack(
+                    t.isProva
+                        ? 'Kura linki kopyalandı (prova: yalnız yetkililer açabilir).'
+                        : 'Kura linki kopyalandı.',
+                  );
                 }
               },
               icon: const Icon(Icons.link_rounded, size: 18, color: kuraMuted),
@@ -1828,9 +1830,9 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
                   size: 18,
                   color: kuraMuted,
                 ),
-                label: const Text(
-                  'Kurayı Kapat',
-                  style: TextStyle(color: kuraMuted),
+                label: Text(
+                  t.isScheduled ? 'Kurayı İptal Et' : 'Kurayı Kapat',
+                  style: const TextStyle(color: kuraMuted),
                 ),
               ),
             if (!live && t.isProva || t.isCancelled)
@@ -1877,6 +1879,8 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
         Text(
           s.isLive
               ? 'Canlı · kurayı yetkili çekiyor'
+              : s.isScheduled
+              ? 'Kura başlayınca toplar burada çekilecek'
               : s.isDone
               ? 'Kura bitti'
               : 'Kura kapatıldı',
@@ -1892,23 +1896,18 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
 
   Widget _progress(KuraState s) {
     final total = math.max(1, s.total);
-    final st = s.nextStep;
+    final p = s.curPool;
     String right;
     if (s.isDone) {
       right = 'tamamlandı';
     } else if (s.isCancelled) {
       right = 'kapatıldı';
-    } else if (st == null) {
+    } else if (s.isScheduled) {
+      right = 'başlamadı';
+    } else if (p == null) {
       right = '';
-    } else if (st.tie == null) {
-      right = '${s.config.poolOf[st.pool]?.name} · kart kurayla';
     } else {
-      right = kuraTarget(
-        s.config,
-        s.config.poolOf[st.pool]!,
-        s.config.tieOf[st.tie]!,
-        st.side ?? 'h',
-      );
+      right = '${p.name} · kart Kart Torbası\'ndan';
     }
     return Column(
       children: [
@@ -2023,7 +2022,37 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
         animation: merged,
         builder: (context, _) => _textLayer(sc),
       ),
+      AnimatedBuilder(
+        animation: merged,
+        builder: (context, _) => _cardBallLayer(sc),
+      ),
     ];
+  }
+
+  /// Kart Torbası'ndan çıkan top: dönerek ortadaki yazıya uçar, açılır.
+  Widget _cardBallLayer(_Scene sc) {
+    final from = sc.cardFrom, to = sc.cardTo;
+    final v = _roll.value;
+    if (from == null || to == null || v == 0 || sc.cardLanded) {
+      return const SizedBox.shrink();
+    }
+    final t = const Cubic(0.4, 0, 0.2, 1).transform(v);
+    final d = to - from;
+    final mid = Offset(d.dx * 0.5, math.min(d.dy, 0) * 0.5 - 70);
+    final c = from + _quad(Offset.zero, mid, d, t);
+    final size = _lerp(sc.cardFromSize, 58, t);
+    return Positioned(
+      left: c.dx - size / 2,
+      top: c.dy - size / 2,
+      width: size,
+      height: size,
+      child: IgnorePointer(
+        child: Transform.rotate(
+          angle: (1 - t) * math.pi * 2,
+          child: KuraCardBall(label: sc.cardLabel, size: size),
+        ),
+      ),
+    );
   }
 
   Widget _crestLayer(_Scene sc) {
@@ -2093,18 +2122,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
 
     final size = _fxSize;
     final wide = size.width >= 600;
-    String target = sc.target;
-    if (sc.rolls.isNotEmpty && _roll.value < 1) {
-      final n = sc.rolls.length;
-      // Yavaşlayarak döner.
-      final k = (Curves.easeOut.transform(_roll.value) * (n * 3 + 2)).floor();
-      final label = sc.rolls[k % n];
-      target = '$label · ${sc.side == 'h' ? 'Ev sahibi' : 'Deplasman'}';
-      if (_roll.value == 0) {
-        target = '? · ${sc.side == 'h' ? 'Ev sahibi' : 'Deplasman'}';
-      }
-    }
-    final landed = sc.rolls.isEmpty || _roll.value >= 1;
+    final landed = sc.cardLanded;
     return Positioned(
       left: 0,
       right: 0,
@@ -2148,9 +2166,11 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
             line(
               2,
               AnimatedScale(
-                duration: const Duration(milliseconds: 220),
-                scale: landed && sc.rolls.isNotEmpty ? 1.12 : 1,
+                duration: const Duration(milliseconds: 260),
+                curve: Curves.easeOutBack,
+                scale: landed ? 1.14 : 1,
                 child: Container(
+                  key: _pillKey,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
                     vertical: 5,
@@ -2163,11 +2183,13 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
                     ),
                   ),
                   child: Text(
-                    '→ $target',
-                    style: const TextStyle(
-                      color: kuraGold,
+                    landed
+                        ? '→ ${sc.target}'
+                        : 'Kart Torbası\'ndan kartı çekiliyor…',
+                    style: TextStyle(
+                      color: landed ? kuraGold : kuraMuted,
                       fontWeight: FontWeight.w800,
-                      fontSize: 15,
+                      fontSize: landed ? 17 : 14,
                     ),
                   ),
                 ),
@@ -2429,7 +2451,7 @@ class _Scene {
     required this.tie,
     required this.side,
     required this.target,
-    required this.rolls,
+    required this.cardLabel,
     required this.sparks,
   });
 
@@ -2445,8 +2467,16 @@ class _Scene {
   final KuraTie tie;
   final String side;
   final String target;
-  final List<String> rolls;
+
+  /// Kart Torbası'ndan çekilen kart topu ("P3").
+  final String cardLabel;
   final List<_Spark> sparks;
+
+  /// Kart topunun uçuşu (Kart Torbası → ortadaki yazı) ve açılması.
+  Offset? cardFrom;
+  Offset? cardTo;
+  double cardFromSize = 20;
+  bool cardLanded = false;
 
   /// Maç kartı (eşleşme belli olunca) ve uçuş hedefleri.
   KuraState? card;

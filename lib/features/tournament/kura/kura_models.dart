@@ -132,7 +132,7 @@ class KuraPool {
   final int lo;
   final int hi;
 
-  /// Torba 1 / Torba 2: kart da kurayla belirlenir.
+  /// Kart da kurayla (Kart Torbası) belirlenir.
   final bool randomCard;
   final List<KuraMember> members;
   final List<KuraSlot> slots;
@@ -152,6 +152,13 @@ class KuraPool {
   String get colorName => _colorNames[color.toARGB32()] ?? 'renkli';
 
   KuraMember? member(int idx) => members.where((m) => m.idx == idx).firstOrNull;
+
+  /// Kart topunun yazısı: "P3"; aynı kartta iki yuva varsa "P3 E" / "P3 D".
+  String cardLabel(KuraConfig c, String tie, String side) {
+    final l = c.tieOf[tie]?.label ?? tie;
+    final twice = slots.where((s) => s.tie == tie).length > 1;
+    return twice ? '$l ${side == 'h' ? 'E' : 'D'}' : l;
+  }
 }
 
 /// Bir tarafın kaynağı: sıradaki takım, havuzdan çekilen ya da galip.
@@ -324,6 +331,7 @@ class KuraState {
     required this.revealed,
     required this.config,
     required this.canControl,
+    this.scheduledAt,
   });
 
   factory KuraState.fromMap(
@@ -350,6 +358,7 @@ class KuraState {
       revealed: [for (final r in _maps(m['revealed'])) KuraReveal.fromMap(r)],
       config: cfg,
       canControl: m['can_control'] == true || (canControl ?? false),
+      scheduledAt: DateTime.tryParse('${m['scheduled_at'] ?? ''}')?.toLocal(),
     );
   }
 
@@ -366,7 +375,11 @@ class KuraState {
   final KuraConfig config;
   final bool canControl;
 
+  /// Planlı kuranın saati.
+  final DateTime? scheduledAt;
+
   bool get isProva => mode == 'prova';
+  bool get isScheduled => status == 'scheduled';
   bool get isLive => status == 'live';
   bool get isDone => status == 'done';
   bool get isCancelled => status == 'cancelled';
@@ -385,6 +398,7 @@ class KuraState {
     revealed: revealed,
     config: config,
     canControl: canControl,
+    scheduledAt: scheduledAt,
   );
 
   /// Açılmış toplar (bu ana kadar).
@@ -396,19 +410,46 @@ class KuraState {
     return config.poolOf[config.steps[step].pool]?.stage;
   }
 
-  /// Sıradaki turun torbaları doldu mu.
-  bool get ready {
-    final ph = phase;
-    if (ph == null) return true;
-    return config.poolsOf(ph).every((p) => filled.contains(p.code));
+  /// Sıradaki topun torbası (bittiyse null). Torbalar tek tek çekilir.
+  KuraPool? get curPool {
+    if (step >= config.steps.length) return null;
+    return config.poolOf[config.steps[step].pool];
   }
 
-  /// 'fill' | 'draw' | 'done'
-  String get nextAct => step >= total
+  /// Sıradaki topun torbası doldu mu.
+  bool get ready {
+    final p = curPool;
+    return p == null || filled.contains(p.code);
+  }
+
+  /// 'begin' | 'fill' | 'draw' | 'done'
+  String get nextAct => isScheduled
+      ? 'begin'
+      : step >= total
       ? 'done'
       : ready
       ? 'draw'
       : 'fill';
+
+  /// Kart Torbası'nda kalan kartlar (torba doluysa), kart sırasıyla.
+  List<String> cardsLeft(String pool) {
+    final p = config.poolOf[pool];
+    if (p == null || !filled.contains(pool)) return const [];
+    final used = {
+      for (final r in shown)
+        if (r.pool == pool) '${r.tie}:${r.side}',
+    };
+    final out = [
+      for (final sl in p.slots)
+        if (!used.contains('${sl.tie}:${sl.side}'))
+          p.cardLabel(config, sl.tie, sl.side),
+    ];
+    out.sort((a, b) {
+      final l = a.length.compareTo(b.length);
+      return l != 0 ? l : a.compareTo(b);
+    });
+    return out;
+  }
 
   /// Torbada kalan top sayısı.
   int left(String pool) {
@@ -509,8 +550,6 @@ class KuraState {
 String kuraTieTitle(KuraConfig c, KuraTie t) =>
     '${c.stageName(t.stage).trUpper} · ${t.label}';
 
-/// Çekilen takımın yeri: "P3 · Ev sahibi" / "Çeyrek Final 1. Tur · Ç1".
+/// Çekilen takımın yeri: "P3 · Ev sahibi".
 String kuraTarget(KuraConfig c, KuraPool p, KuraTie t, String side) =>
-    p.randomCard
-    ? '${t.label} · ${side == 'h' ? 'Ev sahibi' : 'Deplasman'}'
-    : '${c.stageName(t.stage)} · ${t.label}';
+    '${t.label} · ${side == 'h' ? 'Ev sahibi' : 'Deplasman'}';

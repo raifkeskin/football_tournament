@@ -32,6 +32,7 @@ import '../player/widgets/player_card.dart';
 import '../fan_link/fan_match_invite_screen.dart';
 import '../user_clips/my_clips_screen.dart';
 import '../../core/widgets/style_kit.dart';
+import '../tournament/kura/kura_screen.dart';
 
 /// Bildirimin açtığı ekran: maç bildirimleri maç detayını, haber Turnuva
 /// Sayfası'nın Haberler sekmesini, onay bekleyen ceza ceza onaylarını açar.
@@ -190,6 +191,9 @@ class NotificationRouter {
       // Kişiye özel davet linki: golü varsa gol videosu, yoksa futbolcu kartı.
       case 'invite':
         if (ref != null) await _openInvite(context, ref);
+      // Canlı kura başladı (kura-<id>): kura ekranı.
+      case 'kura':
+        if (ref != null) await KuraScreen.open(context, ref);
       // Habere yorum / tepki (newsreact-…) bildirimi: haberin detayı.
       case 'news':
       case 'newsreact':
