@@ -1864,6 +1864,8 @@ class _MyWeekCardState extends State<MyWeekCard> {
     final actions = _upcoming
         ? widget.nextActions?.call(sel.id, sel.homeId, sel.awayId)
         : null;
+    // Sorumlunun Anket düğmesi varsa ayrıca yanıt düğmesi çıkmaz.
+    _mgrMatchId = actions == null ? null : sel.id;
     // Birden fazla maçta düğmeler seçili maçın hemen altında (hangi maça
     // ait olduğu belli olsun).
     if (many) return _todayList(list, actions: actions);
@@ -2023,7 +2025,10 @@ class _MyWeekCardState extends State<MyWeekCard> {
             center: center,
           ),
           if (selected && _tagToday && _posterDay(t)) _posterTag(),
-          if (_pollFor(t)) ...[const SizedBox(height: 8), _pollStrip(t)],
+          if (_pollFor(t) && actions == null) ...[
+            const SizedBox(height: 8),
+            _pollStrip(t),
+          ],
           // Seçili maçın esame / anket düğmeleri sarı çerçevenin içinde
           // (hangi maça ait olduğu belli olsun).
           if (actions != null) ...[const SizedBox(height: 10), actions],
@@ -2484,11 +2489,17 @@ class _MyWeekCardState extends State<MyWeekCard> {
             ],
           ),
           // Anket hangi turnuvada olursa olsun burada yanıtlanır.
-          if (_pollFor(t)) ...[const SizedBox(height: 8), _pollStrip(t)],
+          if (_pollFor(t) && t.id != _mgrMatchId) ...[
+            const SizedBox(height: 8),
+            _pollStrip(t),
+          ],
         ],
       ),
     );
   }
+
+  /// Sorumlunun Esame / Anket düğmelerinin gösterildiği maç.
+  String? _mgrMatchId;
 
   bool _pollFor(_Today t) =>
       t.pollOpen && t.pollId.isNotEmpty && (_pid ?? '').isNotEmpty;
@@ -4374,7 +4385,7 @@ class _FitName extends StatelessWidget {
   }
 }
 
-/// Sana Özel: maçın altında ince "Esame" düğmesi; yanıt durumu sağda.
+/// Sana Özel: maçın altında ince "Anket" düğmesi; yanıt durumu sağda.
 /// Dokununca pencere: kişi kendi yanıtını verir / değiştirir, "Listeyi Gör"
 /// ile gelen / gelemeyen listesini yalnız görüntüler (başkası adına
 /// işaretleme yok). Anket başka turnuvada olsa da turnuva değiştirmeden
@@ -4511,7 +4522,7 @@ class _PollAnswerStripState extends State<_PollAnswerStrip> {
               children: [
                 const AdminDialogHeader(
                   icon: Icons.how_to_reg_rounded,
-                  title: 'Esame',
+                  title: 'Anket',
                 ),
                 const SizedBox(height: 14),
                 Text(
@@ -4600,7 +4611,7 @@ class _PollAnswerStripState extends State<_PollAnswerStrip> {
               ),
               const SizedBox(width: 6),
               const Text(
-                'Esame',
+                'Anket',
                 style: TextStyle(
                   color: Colors.white,
                   fontSize: 12.5,
