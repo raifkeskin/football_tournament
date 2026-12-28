@@ -12,6 +12,8 @@
 set -euo pipefail
 U="$HOME/ligmasasi-uretim"; SURUM="$U/surumler"
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
+# üretim kopyasından çalıştırılınca (git deposu değil) ana proje klasörü; tüm worktree'ler aynı depoyu paylaşır
+git -C "$REPO" rev-parse --git-dir >/dev/null 2>&1 || REPO="$HOME/football_tournament"
 YOLLAR=(tools/goal_clips assets/fonts assets/images/app_logo.png lib/core/config/app_config.dart)
 ZORLA=0; GERI=0; REF=release/1.0.0
 for a in "$@"; do case "$a" in --zorla) ZORLA=1 ;; --geri) GERI=1 ;; *) REF="$a" ;; esac; done
