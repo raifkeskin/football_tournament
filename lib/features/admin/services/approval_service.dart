@@ -11,10 +11,13 @@ enum PendingActionStatus { pending, approved, rejected, cancelled }
 ///                  veya yeni oyuncu için {"player": {...}, "jersey_number": int?}
 /// - rosterRemove : {"player_id": uuid}
 /// - jerseyChange : {"player_id": uuid, "jersey_number": int | null}
+/// - rosterCarry  : {"source_season_id", "player_ids": [...], "count",
+///                   "source_label", "player_names"} (roster_carry RPC açar)
 enum PendingActionType {
   rosterAdd('roster_add', 'Kadroya ekleme'),
   rosterRemove('roster_remove', 'Kadrodan çıkarma'),
-  jerseyChange('jersey_change', 'Forma numarası değişikliği');
+  jerseyChange('jersey_change', 'Forma numarası değişikliği'),
+  rosterCarry('roster_carry', 'Kadro taşıma');
 
   const PendingActionType(this.code, this.label);
 

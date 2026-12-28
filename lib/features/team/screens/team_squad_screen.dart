@@ -51,6 +51,7 @@ import '../widgets/team_status_screen.dart';
 import '../../../core/widgets/list_filter.dart';
 import '../../../core/services/image_upload_service.dart';
 import '../photos/roster_photo_screen.dart';
+import 'roster_carry_screen.dart';
 import '../models/team.dart';
 import '../services/interfaces/i_team_service.dart';
 import '../../../core/services/service_locator.dart';
@@ -1068,6 +1069,16 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
   bool _directRoster = false;
   bool get _needsApproval => _isTeamManager && !_directRoster;
 
+  /// Turnuvanın takım sorumlusu kadro yetkisi (leagues.team_roster_mode):
+  /// 'off' / 'approval' / 'direct'. Yalnız yetkili olmayan sorumlu için okunur.
+  String _rosterMode = 'approval';
+
+  /// Takım sorumlusu bu turnuvada kadroya dokunamaz (ayar Kapalı).
+  bool get _managerLocked => _needsApproval && _rosterMode == 'off';
+
+  /// Talep eklenirken sunucu işler (ayar Onaysız).
+  bool get _managerDirect => _needsApproval && _rosterMode == 'direct';
+
   final _approval = ApprovalService();
 
   /// Bu takım için kişinin onay bekleyen talepleri (yalnız takım sorumlusu).
@@ -1360,7 +1371,7 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
     final ok = await showAdminConfirmDialog(
       context: context,
       title: 'Futbolcu Sil',
-      message: _needsApproval
+      message: _needsApproval && !_managerDirect
           ? '${p.name} oyuncusunu kadrodan çıkarma talebi bölge sorumlusunun '
                 'onayına gönderilsin mi?'
           : '${p.name} oyuncusunu bu takımdan kaldırmak istiyor musunuz?',
@@ -1369,7 +1380,7 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
     if (ok != true || !mounted) return;
     if (_needsApproval) {
       try {
-        await _approval.submit(
+        final a = await _approval.submit(
           type: PendingActionType.rosterRemove,
           seasonId: tId,
           teamId: widget.teamId,
@@ -1377,6 +1388,14 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
         );
         _reloadPending();
         if (!mounted) return;
+        if (a.status == PendingActionStatus.approved) {
+          // Onaysız turnuva: sunucu talebi eklerken işledi.
+          _refreshPlayersStreamForTournament(tId);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('${p.name} kadrodan çıkarıldı.')),
+          );
+          return;
+        }
         await _showRequestSent('Kadrodan çıkarma');
       } catch (e) {
         if (!mounted) return;
@@ -1477,7 +1496,7 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
       ),
     );
     if (added != true || !mounted) return;
-    if (_needsApproval) {
+    if (_needsApproval && !_managerDirect) {
       _reloadPending();
       await _showRequestSent('Kadroya ekleme');
       return;
@@ -2119,10 +2138,24 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
         direct = false;
       }
     }
+    var mode = 'approval';
+    if (manages && !direct) {
+      try {
+        mode =
+            (await Supabase.instance.client.rpc(
+              'team_roster_mode',
+              params: {'p_season_id': seasonId},
+            ))?.toString() ??
+            'approval';
+      } catch (_) {
+        mode = 'approval';
+      }
+    }
     if (!mounted) return;
     setState(() {
       _isTeamManager = manages || direct;
       _directRoster = direct;
+      _rosterMode = mode;
     });
   }
 
@@ -2344,6 +2377,19 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                         teamId: widget.teamId,
                         canEditName: isAdmin || _directRoster,
                       );
+                    case _TeamAction.carry:
+                      RosterCarryScreen.open(
+                        context,
+                        seasonId: effectiveTournamentId,
+                        teamId: widget.teamId,
+                        teamName: titleTeam,
+                      ).then((done) {
+                        if (done != true || !mounted) return;
+                        _reloadPending();
+                        _refreshPlayersStreamForTournament(
+                          effectiveTournamentId,
+                        );
+                      });
                     case _TeamAction.withdraw:
                       // Takımı sezondan çek / geri al (hükmen yetkisiyle aynı).
                       showTeamWithdrawDialog(
@@ -2357,8 +2403,10 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                 actions: [
                   if (GuidedPhoto.on(isAdmin: isAdmin)) _TeamAction.photo,
                   _TeamAction.status,
-                  _TeamAction.invite,
-                  _TeamAction.add,
+                  // Ayar Kapalı: takım sorumlusu kadroya oyuncu getiremez.
+                  if (!_managerLocked) _TeamAction.invite,
+                  if (!_managerLocked) _TeamAction.add,
+                  if (!_managerLocked) _TeamAction.carry,
                   _TeamAction.settings,
                   // Admin, kurucu başkan, takımın bölge sorumlusu.
                   if (isAdmin || _directRoster) _TeamAction.withdraw,
@@ -2637,14 +2685,51 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                                                 padding: const EdgeInsets.only(
                                                   top: 32,
                                                 ),
-                                                child: Text(
-                                                  allPlayers.isEmpty
-                                                      ? 'Henüz kadro girişi yapılmamış.'
-                                                      : 'Aramanıza uygun futbolcu bulunamadı.',
-                                                  textAlign: TextAlign.center,
-                                                  style: TextStyle(
-                                                    color: _squadMuted,
-                                                  ),
+                                                child: Column(
+                                                  children: [
+                                                    Text(
+                                                      allPlayers.isEmpty
+                                                          ? 'Henüz kadro girişi yapılmamış.'
+                                                          : 'Aramanıza uygun futbolcu bulunamadı.',
+                                                      textAlign:
+                                                          TextAlign.center,
+                                                      style: TextStyle(
+                                                        color: _squadMuted,
+                                                      ),
+                                                    ),
+                                                    // Boş kadro: önceki
+                                                    // sezondan tek seferde.
+                                                    if (allPlayers.isEmpty &&
+                                                        canAdd &&
+                                                        !_managerLocked) ...[
+                                                      const SizedBox(
+                                                        height: 14,
+                                                      ),
+                                                      AdminSecondaryButton(
+                                                        label: 'Kadro Taşı',
+                                                        onPressed: () =>
+                                                            RosterCarryScreen.open(
+                                                              context,
+                                                              seasonId:
+                                                                  effectiveTournamentId,
+                                                              teamId:
+                                                                  widget.teamId,
+                                                              teamName:
+                                                                  titleTeam,
+                                                            ).then((done) {
+                                                              if (done !=
+                                                                      true ||
+                                                                  !mounted) {
+                                                                return;
+                                                              }
+                                                              _reloadPending();
+                                                              _refreshPlayersStreamForTournament(
+                                                                effectiveTournamentId,
+                                                              );
+                                                            }),
+                                                      ),
+                                                    ],
+                                                  ],
                                                 ),
                                               )
                                             else
@@ -6291,7 +6376,7 @@ class _SquadSummaryCard extends StatelessWidget {
   }
 }
 
-enum _TeamAction { photo, status, invite, add, settings, withdraw }
+enum _TeamAction { photo, status, invite, add, carry, settings, withdraw }
 
 /// Bantta "İşlemler" düğmesi: dokununca altında kısa adlı işlem listesi.
 class _TeamActionsButton extends StatelessWidget {
@@ -6305,6 +6390,7 @@ class _TeamActionsButton extends StatelessWidget {
     _TeamAction.status => (Icons.fact_check_rounded, 'Takım Durumu'),
     _TeamAction.invite => (Icons.group_add_rounded, 'Takıma Davet Et'),
     _TeamAction.add => (Icons.person_add_alt_1_rounded, 'Futbolcu Ekle'),
+    _TeamAction.carry => (Icons.drive_file_move_rounded, 'Kadro Taşı'),
     _TeamAction.settings => (Icons.tune_rounded, 'Ayarlar'),
     _TeamAction.withdraw => (Icons.logout_rounded, 'Ligden Çekildi'),
   };
