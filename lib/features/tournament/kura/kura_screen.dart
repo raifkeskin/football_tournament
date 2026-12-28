@@ -302,7 +302,10 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     }
     final cp = s.curPool;
     _cardSim.mixT = 0;
-    _cardSim.rest(0, labels: cp == null ? const [] : s.cardsLeft(cp.code));
+    _cardSim.rest(
+      0,
+      labels: cp == null || !cp.randomCard ? const [] : s.cardsLeft(cp.code),
+    );
     _markActive(s);
   }
 
@@ -311,7 +314,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     for (final e in _sims.entries) {
       e.value.active = e.key == cp?.code;
     }
-    _cardSim.active = cp != null && s.ready;
+    _cardSim.active = cp != null && cp.randomCard && s.ready;
   }
 
   void _receive(KuraState s) {
@@ -555,7 +558,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
       for (final e in _sims.entries) {
         e.value.active = e.key == code;
       }
-      _cardSim.active = true;
+      _cardSim.active = pool.randomCard;
       sim.rest(0);
       _cardSim.rest(0);
       _introPool = code;
@@ -570,24 +573,26 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
         await _wait(430);
       }
       await _wait(700);
-      // Kart Torbası: bu torbanın kartları (P1, P2, ...) küreye atılır.
-      _note = 'Kartlar Kart Torbası\'na atılıyor';
-      if (mounted) setState(() {});
-      final cards = cur.at(filled: {...cur.filled, code}).cardsLeft(code);
-      for (final l in cards) {
-        if (!mounted) return;
-        _cardSim.drop(label: l);
-        unawaited(_sounds.play('drop'));
-        await _wait(320);
+      if (pool.randomCard) {
+        // Kart Torbası (eski kuralar): kartlar (P1, P2, ...) küreye atılır.
+        _note = 'Kartlar Kart Torbası\'na atılıyor';
+        if (mounted) setState(() {});
+        final cards = cur.at(filled: {...cur.filled, code}).cardsLeft(code);
+        for (final l in cards) {
+          if (!mounted) return;
+          _cardSim.drop(label: l);
+          unawaited(_sounds.play('drop'));
+          await _wait(320);
+        }
+        await _wait(600);
       }
-      await _wait(600);
     }
     _introPool = null;
     _note = 'Toplar karıştırılıyor';
     if (mounted) setState(() {});
     final mix = [
       for (final c in pools) _sims[c],
-      _cardSim,
+      if (pools.any((c) => cur.config.poolOf[c]?.randomCard == true)) _cardSim,
     ].whereType<GlobeSim>();
     for (final s in mix) {
       s.mixT = 1;
@@ -719,32 +724,14 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     unawaited(_crestIn.forward());
     unawaited(_rays.forward());
     unawaited(_texts.forward());
-    await _wait(1300);
-    // Kart Torbası'ndan takımın kartı çekilir: top ortaya uçar, kart açılır.
     final sc = _scene!;
-    _cardSim.mixT = 1;
-    unawaited(_sounds.startMix());
-    await _wait(1000);
-    final cg = _rectOf(_cardGlobeKey);
-    final cp = _cardSim.take(label: sc.cardLabel) ?? const Offset(0, -0.5);
-    _cardSim.mixT = 0;
-    unawaited(_sounds.stopMix());
-    unawaited(_sounds.play('whoosh'));
-    await _frame();
-    final pill = _rectOf(_pillKey);
-    final cgr = (cg?.width ?? 100) / 2;
-    sc.cardFrom = cg == null
-        ? Offset(size.width - 40, center.dy)
-        : Offset(cg.center.dx + cp.dx * cgr, cg.center.dy + cp.dy * cgr);
-    sc.cardTo = pill?.center ?? center + Offset(0, cd / 2 + 96);
-    sc.cardFromSize = 2 * GlobeSim.rb * cgr;
-    if (mounted) setState(() {});
-    unawaited(_rollTicks());
-    await _roll.forward();
-    if (!mounted) return;
-    setState(() => sc.cardLanded = true);
-    unawaited(_sounds.play('thud'));
-    await _wait(1900);
+    if (!pool.randomCard) {
+      // Kart sırayla: takım ve gideceği kart (P1, P2, ...) birlikte görünür.
+      sc.cardLanded = true;
+      await _wait(2400);
+    } else {
+      await _cardDraw(sc, size, center, cd);
+    }
     // 5) Yazılar söner.
     await _textOut.forward();
 
@@ -794,6 +781,34 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     _scene = null;
     _takenIdx = null;
     if (mounted) setState(() {});
+  }
+
+  /// Kart Torbası'ndan takımın kartı çekilir: top ortaya uçar, kart açılır.
+  Future<void> _cardDraw(_Scene sc, Size size, Offset center, double cd) async {
+    await _wait(1300);
+    _cardSim.mixT = 1;
+    unawaited(_sounds.startMix());
+    await _wait(1000);
+    final cg = _rectOf(_cardGlobeKey);
+    final cp = _cardSim.take(label: sc.cardLabel) ?? const Offset(0, -0.5);
+    _cardSim.mixT = 0;
+    unawaited(_sounds.stopMix());
+    unawaited(_sounds.play('whoosh'));
+    await _frame();
+    final pill = _rectOf(_pillKey);
+    final cgr = (cg?.width ?? 100) / 2;
+    sc.cardFrom = cg == null
+        ? Offset(size.width - 40, center.dy)
+        : Offset(cg.center.dx + cp.dx * cgr, cg.center.dy + cp.dy * cgr);
+    sc.cardTo = pill?.center ?? center + Offset(0, cd / 2 + 96);
+    sc.cardFromSize = 2 * GlobeSim.rb * cgr;
+    if (mounted) setState(() {});
+    unawaited(_rollTicks());
+    await _roll.forward();
+    if (!mounted) return;
+    setState(() => sc.cardLanded = true);
+    unawaited(_sounds.play('thud'));
+    await _wait(1900);
   }
 
   Future<void> _rollTicks() async {
@@ -1116,15 +1131,17 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
           sub: pool.range(cfg.ranked),
           globeKey: _globeKeys.putIfAbsent(pool.code, GlobalKey.new),
         ),
-        const SizedBox(width: 14),
-        KuraGlobe(
-          sim: _cardSim,
-          size: gs,
-          title: 'Kart Torbası',
-          sub: _cardsSub(s, pool),
-          globeKey: _cardGlobeKey,
-          cards: true,
-        ),
+        if (pool.randomCard) ...[
+          const SizedBox(width: 14),
+          KuraGlobe(
+            sim: _cardSim,
+            size: gs,
+            title: 'Kart Torbası',
+            sub: _cardsSub(s, pool),
+            globeKey: _cardGlobeKey,
+            cards: true,
+          ),
+        ],
       ],
     );
     final side = _introPool != null
@@ -1190,7 +1207,20 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     if (!s.ready) {
       return '${pool.name} doldurulacak · ${pool.range(s.config.ranked)}';
     }
-    return '${pool.name}\'dan takım, Kart Torbası\'ndan kartı çekilir';
+    if (pool.randomCard) {
+      return '${pool.name}\'dan takım, Kart Torbası\'ndan kartı çekilir';
+    }
+    return 'Çekilen takım sırayla ${_cardsSub(s, pool).replaceAll(' kartları', '')} '
+        'kartına yerleşir';
+  }
+
+  /// Sıradaki takımın gideceği kart (kartlar sırayla doluyorsa).
+  String? _nextCard(KuraState s) {
+    final st = s.nextStep;
+    final p = s.curPool;
+    if (st == null || p == null || p.randomCard || st.tie == null) return null;
+    final t = s.config.tieOf[st.tie];
+    return t == null ? null : kuraTarget(s.config, p, t, st.side ?? 'h');
   }
 
   /// Torbada kalan takımlar (çekilen listeden düşer).
@@ -1219,9 +1249,31 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
       ],
     );
     final shown = filled ? left : pool.members;
+    final next = filled ? _nextCard(s) : null;
+    final nextLine = next == null
+        ? null
+        : Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  const TextSpan(
+                    text: 'Sıradaki takım → ',
+                    style: TextStyle(color: kuraMuted),
+                  ),
+                  TextSpan(
+                    text: next,
+                    style: const TextStyle(color: kuraGold),
+                  ),
+                ],
+              ),
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+            ),
+          );
     if (!wide) {
       return Column(
         children: [
+          ?nextLine,
           title,
           const SizedBox(height: 8),
           Wrap(
@@ -1248,6 +1300,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
+            ?nextLine,
             title,
             const SizedBox(height: 8),
             for (final m in shown) _leftRow(s, m),
@@ -1907,7 +1960,9 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     } else if (p == null) {
       right = '';
     } else {
-      right = '${p.name} · kart Kart Torbası\'ndan';
+      right = p.randomCard
+          ? '${p.name} · kart Kart Torbası\'ndan'
+          : 'Sırada: ${_nextCard(s) ?? p.name}';
     }
     return Column(
       children: [
