@@ -70,6 +70,9 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
   static const _bg = Color(0xFF0B1220);
 
   final _sounds = KuraSounds.instance;
+
+  /// Şu an izleyenler (uygulama / web).
+  final _viewers = ValueNotifier(const KuraViewers());
   KuraState? _target;
   KuraState? _shown;
   String? _error;
@@ -179,26 +182,36 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     } else {
       unawaited(_load());
     }
-    _sub = KuraService.watch(widget.kuraId).listen((m) {
-      _lastMsg = DateTime.now();
-      if (m == null) {
-        // (Yeniden) bağlandı: kaçırılan adımlar için durumu oku.
-        unawaited(_load());
-        return;
-      }
-      final cur = _target;
-      if (cur == null) return;
-      // Planlı kura başladı: görünüm (güncel sıralama) yeniden okunur.
-      if (cur.isScheduled && m['status'] != 'scheduled') {
-        unawaited(_load());
-        return;
-      }
-      try {
-        _receive(
-          KuraState.fromMap(m, config: cur.config, canControl: cur.canControl),
-        );
-      } catch (_) {}
-    });
+    _sub =
+        KuraService.watch(
+          widget.kuraId,
+          onViewers: (v) {
+            if (mounted) _viewers.value = v;
+          },
+        ).listen((m) {
+          _lastMsg = DateTime.now();
+          if (m == null) {
+            // (Yeniden) bağlandı: kaçırılan adımlar için durumu oku.
+            unawaited(_load());
+            return;
+          }
+          final cur = _target;
+          if (cur == null) return;
+          // Planlı kura başladı: görünüm (güncel sıralama) yeniden okunur.
+          if (cur.isScheduled && m['status'] != 'scheduled') {
+            unawaited(_load());
+            return;
+          }
+          try {
+            _receive(
+              KuraState.fromMap(
+                m,
+                config: cur.config,
+                canControl: cur.canControl,
+              ),
+            );
+          } catch (_) {}
+        });
     // Yayın kaçarsa: canlı kurada sessizlik uzarsa durum yeniden okunur.
     _poll = Timer.periodic(const Duration(seconds: 10), (_) {
       final t = _target;
@@ -225,6 +238,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     _poll?.cancel();
     _clock?.cancel();
     _cardSim.dispose();
+    _viewers.dispose();
     for (final c in _ctls) {
       c.dispose();
     }
@@ -825,29 +839,42 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     final s = _shown;
     return Scaffold(
       backgroundColor: _bg,
-      body: SafeArea(
-        child: Stack(
-          key: _fxKey,
-          children: [
-            Positioned.fill(child: _page(s)),
-            Positioned.fill(
-              child: IgnorePointer(
-                child: AnimatedOpacity(
-                  duration: const Duration(milliseconds: 400),
-                  opacity: _dim ? 1 : 0,
-                  child: const DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: RadialGradient(
-                        colors: [Color(0xED080E20), Color(0xF7020610)],
+      // Ses düğmesi yok: telefonda ses açık; web'de tarayıcı ilk dokunuşu
+      // bekler, ilk dokunuşta açılır.
+      body: Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (_) {
+          if (kIsWeb && !_sounds.on.value && !_sounds.chosen) {
+            unawaited(_sounds.setOn(true, byUser: false));
+          }
+        },
+        child: SafeArea(
+          // expand: gösteri katmanları boşken (SizedBox.shrink) yığın sıfır
+          // boyuta düşmesin; düşerse açılan top, arma ve sayfa kırpılır.
+          child: Stack(
+            key: _fxKey,
+            fit: StackFit.expand,
+            children: [
+              Positioned.fill(child: _page(s)),
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: AnimatedOpacity(
+                    duration: const Duration(milliseconds: 400),
+                    opacity: _dim ? 1 : 0,
+                    child: const DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: RadialGradient(
+                          colors: [Color(0xED080E20), Color(0xF7020610)],
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-            for (final f in _flyers) _flyer(f),
-            if (_scene != null) ..._sceneLayers(_scene!),
-          ],
+              for (final f in _flyers) _flyer(f),
+              if (_scene != null) ..._sceneLayers(_scene!),
+            ],
+          ),
         ),
       ),
     );
@@ -934,7 +961,10 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
 
   Widget _header(KuraState s, bool wide) {
     final cfg = s.config;
+    // Başlık tüm genişliği alır; durum etiketleri ve izleyici sayısı alt
+    // satırda (telefonda ad kesilmesin).
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (Navigator.of(context).canPop())
           IconButton(
@@ -944,16 +974,17 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
           ),
         if (cfg.leagueLogo.isNotEmpty)
           Container(
-            height: 38,
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            height: 44,
+            width: 44,
+            padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(11),
             ),
             child: Image.network(
               cfg.leagueLogo,
-              height: 32,
-              errorBuilder: (_, _, _) => const SizedBox(width: 32),
+              fit: BoxFit.contain,
+              errorBuilder: (_, _, _) => const SizedBox.shrink(),
             ),
           ),
         const SizedBox(width: 10),
@@ -963,62 +994,96 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
             children: [
               Text(
                 cfg.name,
-                maxLines: 1,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
+                style: TextStyle(
                   color: kuraInk,
+                  fontFamily: 'BarlowCondensed',
                   fontWeight: FontWeight.w800,
-                  fontSize: 17,
-                  height: 1.1,
+                  fontSize: wide ? 24 : 21,
+                  height: 1.05,
                 ),
               ),
-              Text(
-                cfg.leagueName.isEmpty
-                    ? 'Canlı Play-Off kurası'
-                    : '${cfg.leagueName} · Canlı Play-Off kurası',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: kuraMuted,
-                  fontWeight: FontWeight.w600,
-                  fontSize: 12.5,
+              if (cfg.leagueName.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    cfg.leagueName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: kuraMuted,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                    ),
+                  ),
                 ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  if (s.isLive) const _LiveBadge(),
+                  if (s.isScheduled)
+                    _badge(
+                      'PLANLI',
+                      kuraGold.withValues(alpha: 0.16),
+                      kuraGold,
+                    ),
+                  if (s.isProva)
+                    _badge('PROVA', kuraGold.withValues(alpha: 0.16), kuraGold),
+                  if (s.isDone)
+                    _badge(
+                      'BİTTİ',
+                      const Color(0x2922C55E),
+                      const Color(0xFF22C55E),
+                    ),
+                  ValueListenableBuilder<KuraViewers>(
+                    valueListenable: _viewers,
+                    builder: (context, v, _) =>
+                        v.total == 0 ? const SizedBox.shrink() : _viewerChip(v),
+                  ),
+                ],
               ),
             ],
-          ),
-        ),
-        const SizedBox(width: 8),
-        if (s.isLive) const _LiveBadge(),
-        if (s.isScheduled) ...[
-          const SizedBox(width: 6),
-          _badge('PLANLI', kuraGold.withValues(alpha: 0.16), kuraGold),
-        ],
-        if (s.isProva) ...[
-          const SizedBox(width: 6),
-          _badge('PROVA', kuraGold.withValues(alpha: 0.16), kuraGold),
-        ],
-        if (s.isDone) ...[
-          const SizedBox(width: 6),
-          _badge('BİTTİ', const Color(0x2922C55E), const Color(0xFF22C55E)),
-        ],
-        const SizedBox(width: 6),
-        ValueListenableBuilder<bool>(
-          valueListenable: _sounds.on,
-          builder: (context, on, _) => IconButton(
-            tooltip: on ? 'Sesi Kapat' : 'Sesi Aç',
-            onPressed: () => _sounds.setOn(!on, byUser: true),
-            style: IconButton.styleFrom(
-              backgroundColor: on ? kuraCard : kuraGold.withValues(alpha: 0.18),
-            ),
-            icon: Icon(
-              on ? Icons.volume_up_rounded : Icons.volume_off_rounded,
-              color: on ? kuraInk : kuraGold,
-            ),
           ),
         ),
       ],
     );
   }
+
+  /// "12 izliyor · 8 mobil · 4 web".
+  Widget _viewerChip(KuraViewers v) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    decoration: BoxDecoration(
+      color: Colors.white.withValues(alpha: 0.07),
+      borderRadius: BorderRadius.circular(7),
+    ),
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.visibility_outlined, size: 15, color: kuraInk),
+        const SizedBox(width: 5),
+        Text(
+          '${v.total} izliyor',
+          style: const TextStyle(
+            color: kuraInk,
+            fontWeight: FontWeight.w800,
+            fontSize: 12.5,
+          ),
+        ),
+        Text(
+          ' · ${v.app} mobil · ${v.web} web',
+          style: const TextStyle(
+            color: kuraMuted,
+            fontWeight: FontWeight.w600,
+            fontSize: 12.5,
+          ),
+        ),
+      ],
+    ),
+  );
 
   Widget _badge(String text, Color bg, Color fg) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
