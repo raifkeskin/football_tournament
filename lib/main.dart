@@ -2,6 +2,7 @@ import 'core/services/app_text_size.dart';
 import 'core/theme/app_fonts.dart';
 import 'features/admin_panel/desk_login_screen.dart';
 import 'features/admin_panel/match_desk_screen.dart';
+import 'features/tournament/kura/kura_center_screen.dart';
 import 'core/services/poster_consent.dart';
 import 'core/widgets/video_fit.dart';
 import 'core/widgets/keyboard_inset_guard.dart';
@@ -331,6 +332,8 @@ class _MyAppState extends State<MyApp> {
     // açık ekran misafir yetkisiyle kalmasın, giriş ekranı açılır.
     // yonetim.ligmasasi.com/masa: girişten sonra masa.
     final desk = MatchDeskScreen.webEntry;
+    // yonetim.ligmasasi.com/kura: girişten sonra canlı kura.
+    if (KuraWeb.entry) LoginScreen.homeRoute = KuraWeb.route;
     if (desk) {
       LoginScreen.homeRoute = MatchDeskScreen.rootRoute;
       // Uygulamanın web görünümü kapalı: masadan "Uygulamaya geç" yok
@@ -352,11 +355,13 @@ class _MyAppState extends State<MyApp> {
       appNavigatorKey.currentState?.pushAndRemoveUntil(
         desk && _signedIn()
             ? MatchDeskScreen.rootRoute()
+            : KuraWeb.entry && _signedIn()
+            ? KuraWeb.route()
             : MaterialPageRoute<void>(
                 settings: const RouteSettings(name: 'Root'),
                 builder: (_) => desk
                     ? const DeskLoginScreen()
-                    : _showLoginGate()
+                    : KuraWeb.entry || _showLoginGate()
                     ? const LoginScreen(gate: true)
                     : const MainNavigator(),
               ),
@@ -649,6 +654,8 @@ class _MyAppState extends State<MyApp> {
         // geçip üstteki pencereyi (ör. parmak izi sorusu) kapatıyordu.
         home: _home ??= MatchDeskScreen.webEntry
             ? (_signedIn() ? const MatchDeskScreen() : const DeskLoginScreen())
+            : KuraWeb.entry
+            ? (_signedIn() ? KuraWeb.home() : const LoginScreen(gate: true))
             : _showLoginGate()
             ? const LoginScreen(gate: true)
             : const SplashScreen(),

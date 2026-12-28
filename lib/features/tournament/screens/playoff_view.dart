@@ -19,6 +19,7 @@ import '../../team/utils/standings.dart';
 import '../models/league_format.dart';
 import '../widgets/playoff_admin.dart';
 import '../widgets/server_bracket_view.dart';
+import '../kura/kura_live_band.dart';
 import '../../share/playoff_poster_share.dart';
 import '../../../core/utils/string_utils.dart';
 
@@ -570,6 +571,9 @@ class _PlayoffViewState extends State<PlayoffView> {
           ),
         if (sel == null && admin == null)
           _note('Bu sezonda Play-Off ağacı yok.'),
+        // Süren canlı kura (şimdilik yalnız yetkililere).
+        if (sel != null && widget.canManage)
+          KuraLiveBand(seasonId: widget.seasonId, bracketId: sel.id),
         if (sel != null)
           ServerBracketView(
             key: key,
