@@ -331,6 +331,7 @@ class KuraState {
     required this.config,
     required this.canControl,
     this.scheduledAt,
+    this.auto = false,
   });
 
   factory KuraState.fromMap(
@@ -358,6 +359,7 @@ class KuraState {
       config: cfg,
       canControl: m['can_control'] == true || (canControl ?? false),
       scheduledAt: DateTime.tryParse('${m['scheduled_at'] ?? ''}')?.toLocal(),
+      auto: m['auto'] == true,
     );
   }
 
@@ -376,6 +378,9 @@ class KuraState {
 
   /// Planlı kuranın saati.
   final DateTime? scheduledAt;
+
+  /// Sunucu otomatik yürütüyor (adımlar arası ~18 sn); ekrandan ilerletilmez.
+  final bool auto;
 
   bool get isProva => mode == 'prova';
   bool get isScheduled => status == 'scheduled';
@@ -398,6 +403,7 @@ class KuraState {
     config: config,
     canControl: canControl,
     scheduledAt: scheduledAt,
+    auto: auto,
   );
 
   /// Açılmış toplar (bu ana kadar).
