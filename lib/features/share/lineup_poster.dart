@@ -37,7 +37,21 @@ class LineupPosterData {
     required this.subs,
     this.tokenStyle = PitchTokenStyle.circle,
     this.jerseyPattern = JerseyPattern.plain,
+    this.opponentPalette,
   });
+
+  /// Rakibin forma renkleri: kaleci forması iki takımdan da ayrı olsun.
+  final TeamPalette? opponentPalette;
+
+  /// Kaleci forması: düz, iki takımın renklerinden ayrı (iki takımlı afişte
+  /// deplasman kalecisi ev sahibi kalecisinden de ayrı).
+  Color get keeperColor {
+    final mine = [palette.primary, palette.secondary];
+    final opp = [opponentPalette?.primary, opponentPalette?.secondary];
+    return isHome
+        ? keeperKitPair(mine, opp).home
+        : keeperKitPair(opp, mine).away;
+  }
 
   /// Takımın forma deseni (Düz / Çizgili / Parçalı); ikinci renk paletten.
   final JerseyPattern jerseyPattern;
@@ -634,19 +648,28 @@ class LineupPitchPoster extends StatelessWidget {
     );
   }
 
-  Widget _token(PosterPlayer pl, {required double cutH, bool compact = false}) {
+  Widget _token(
+    PosterPlayer pl, {
+    required double cutH,
+    bool compact = false,
+    bool keeper = false,
+  }) {
     final p = data.palette;
+    // Kaleci: düz, iki takımdan ayrı renkte forma.
+    final gk = keeper ? data.keeperColor : null;
     final number = Text(
       (pl.number ?? '').isEmpty ? '–' : pl.number!,
       style:
           _cond(
-            color: p.primary.computeLuminance() > 0.5
+            color: gk != null
+                ? keeperNumberColor(gk)
+                : p.primary.computeLuminance() > 0.5
                 ? const Color(0xFF0B1220)
                 : Colors.white,
             fontSize: 15,
             fontWeight: FontWeight.w800,
           ).copyWith(
-            shadows: data.jerseyPattern == JerseyPattern.plain
+            shadows: gk != null || data.jerseyPattern == JerseyPattern.plain
                 ? null
                 : [
                     Shadow(
@@ -664,10 +687,11 @@ class LineupPitchPoster extends StatelessWidget {
         : data.tokenStyle != PitchTokenStyle.circle
         ? JerseyShape(
             width: 36,
-            color: p.primary,
-            borderColor: p.secondary,
+            color: gk ?? p.primary,
+            borderColor: gk != null ? keeperBorderColor(gk) : p.secondary,
             kit:
-                data.jerseyPattern == JerseyPattern.plain ||
+                gk != null ||
+                    data.jerseyPattern == JerseyPattern.plain ||
                     p.secondary.toARGB32() == p.primary.toARGB32()
                 ? null
                 : (stripe: p.secondary, pattern: data.jerseyPattern),
@@ -678,9 +702,12 @@ class LineupPitchPoster extends StatelessWidget {
             height: 30,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: p.primary,
+              color: gk ?? p.primary,
               shape: BoxShape.circle,
-              border: Border.all(color: p.secondary, width: 2),
+              border: Border.all(
+                color: gk != null ? keeperBorderColor(gk) : p.secondary,
+                width: 2,
+              ),
               boxShadow: const [
                 BoxShadow(color: Colors.black45, blurRadius: 4),
               ],
@@ -825,6 +852,7 @@ class LineupPitchPoster extends StatelessWidget {
                                     pl,
                                     cutH: cutH,
                                     compact: compact,
+                                    keeper: li == 0,
                                   ),
                                 );
                               }(),

@@ -1336,6 +1336,14 @@ class _FormationTabState extends State<FormationTab>
                                     teamId: _selected == 0
                                         ? widget.match.homeTeamId
                                         : widget.match.awayTeamId,
+                                    opponentId: _selected == 0
+                                        ? widget.match.awayTeamId
+                                        : widget.match.homeTeamId,
+                                    opponentColor: _selected == 0
+                                        ? (widget.awayColor ??
+                                              const Color(0xFF3B82F6))
+                                        : (widget.homeColor ?? _accent),
+                                    isHome: _selected == 0,
                                     style: style,
                                     insights: insights,
                                     onSwap: _arranging
@@ -1883,6 +1891,9 @@ class _Pitch extends StatelessWidget {
     required this.lines,
     required this.teamColor,
     this.teamId,
+    this.opponentId,
+    this.opponentColor,
+    this.isHome = true,
     this.style = PitchTokenStyle.circle,
     this.onSwap,
     this.picked,
@@ -1911,6 +1922,11 @@ class _Pitch extends StatelessWidget {
   final List<List<_PitchPlayer>> lines;
   final Color teamColor;
   final String? teamId;
+
+  /// Rakip ve ev sahibi mi: kaleci forması iki takımdan da ayrı renkte.
+  final String? opponentId;
+  final Color? opponentColor;
+  final bool isHome;
   final PitchTokenStyle style;
 
   /// Verilirse işaretlerin köşelerinde gol/asist/çıkış/kart ikonları.
@@ -1924,8 +1940,27 @@ class _Pitch extends StatelessWidget {
   final String? picked;
   final void Function(String id)? onPick;
 
+  /// Kaleci forması: düz, iki takımın renklerinden ayrı (bkz. [TeamKits.keepers]).
+  Color _keeperColor() {
+    final k = TeamKits.keepers(
+      isHome ? teamId : opponentId,
+      isHome ? opponentId : teamId,
+      homeColor: isHome ? teamColor : opponentColor,
+      awayColor: isHome ? opponentColor : teamColor,
+    );
+    return isHome ? k.home : k.away;
+  }
+
   @override
   Widget build(BuildContext context) {
+    // Takım renkleri sonradan gelirse kaleci rengi yeniden seçilir.
+    return ValueListenableBuilder<int>(
+      valueListenable: TeamKits.version,
+      builder: (context, _, _) => _build(context, _keeperColor()),
+    );
+  }
+
+  Widget _build(BuildContext context, Color keeperColor) {
     final n = lines.length - 1; // saha oyuncusu hat sayısı
 
     return ClipRRect(
@@ -1966,11 +2001,7 @@ class _Pitch extends StatelessWidget {
                   ),
                   top: pos.dy * c.maxHeight - 26,
                   width: tokenW,
-                  child: _slot(
-                    line[i],
-                    li == 0 ? const Color(0xFFF59E0B) : teamColor,
-                    fit,
-                  ),
+                  child: _slot(line[i], li == 0 ? keeperColor : teamColor, fit),
                 ),
               );
             }
@@ -2768,6 +2799,34 @@ class VsFormationPitch extends StatelessWidget {
     PitchTokenStyle style,
     Map<String, String> cutouts,
   ) {
+    // Kaleci formaları: düz, iki takımın renklerinden (ve birbirinden) ayrı;
+    // takım renkleri sonradan gelirse yeniden seçilir.
+    return ValueListenableBuilder<int>(
+      valueListenable: TeamKits.version,
+      builder: (context, _, _) => _pitchBody(
+        home,
+        away,
+        insights,
+        style,
+        cutouts,
+        TeamKits.keepers(
+          match.homeTeamId,
+          match.awayTeamId,
+          homeColor: homeColor ?? _accent,
+          awayColor: awayColor ?? const Color(0xFF3B82F6),
+        ),
+      ),
+    );
+  }
+
+  Widget _pitchBody(
+    _Layout? home,
+    _Layout? away,
+    MatchInsights? insights,
+    PitchTokenStyle style,
+    Map<String, String> cutouts,
+    ({Color home, Color away}) keepers,
+  ) {
     return ClipRRect(
       borderRadius: BorderRadius.circular(20),
       child: LayoutBuilder(
@@ -2809,7 +2868,7 @@ class VsFormationPitch extends StatelessWidget {
                 final token = _PlayerToken(
                   player: p,
                   teamId: teamId,
-                  color: li == 0 ? const Color(0xFFF59E0B) : color,
+                  color: li == 0 ? (top ? keepers.home : keepers.away) : color,
                   style: style,
                   marks: insights?.of(p.id),
                   cutoutUrl: style == PitchTokenStyle.photo
