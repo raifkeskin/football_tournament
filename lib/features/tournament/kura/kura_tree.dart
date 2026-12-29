@@ -2,55 +2,444 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../core/utils/string_utils.dart';
 import '../../../core/widgets/team_crest.dart';
-import 'kura_globe.dart';
 import 'kura_models.dart';
 
-const kuraCard = Color(0xFF131C2E);
-const kuraCard2 = Color(0xFF1A2438);
+const kuraBg = Color(0xFF070B16);
+const kuraCard = Color(0xFF0F1729);
+const kuraCard2 = Color(0xFF151F33);
 const kuraLine = Color(0x1AFFFFFF);
-const kuraInk = Color(0xFFF8FAFC);
-const kuraMuted = Color(0xFF94A3B8);
-const kuraGold = Color(0xFFFBBF24);
-const kuraLive = Color(0xFFEF4444);
+const kuraInk = Color(0xFFF4F6FB);
+const kuraMuted = Color(0xFF94A0BC);
+const kuraMuted2 = Color(0xFFC9D3EA);
+const kuraGold = Color(0xFFF5B82E);
+const kuraOnGold = Color(0xFF1F1500);
+const kuraLive = Color(0xFFE5393A);
+
+const _faint = Color(0xFF8E9AB6);
+
+/// Arma açık zemin dairede (koyu armalar lacivert zeminde kaybolmasın).
+class KuraCrest extends StatelessWidget {
+  const KuraCrest({super.key, required this.team, required this.size});
+
+  final KuraTeam? team;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    alignment: Alignment.center,
+    decoration: const BoxDecoration(
+      color: Color(0xFFF2F5FB),
+      shape: BoxShape.circle,
+    ),
+    child: TeamCrest(
+      name: team?.display ?? 'Takım',
+      logoUrl: team?.logoUrl ?? '',
+      size: size * 0.78,
+      circle: true,
+    ),
+  );
+}
+
+/// "YENİ" rozeti (az önce dolan kart).
+class KuraNewBadge extends StatelessWidget {
+  const KuraNewBadge({super.key});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+    decoration: BoxDecoration(
+      color: kuraGold,
+      borderRadius: BorderRadius.circular(6),
+    ),
+    child: const Text(
+      'YENİ',
+      style: TextStyle(
+        color: kuraOnGold,
+        fontWeight: FontWeight.w800,
+        fontSize: 11,
+        letterSpacing: 0.4,
+      ),
+    ),
+  );
+}
+
+/// Boş yuva halkası: kesikli (kurayla dolacak) ya da düz (galip bekleniyor);
+/// ortada torbanın renginde nokta.
+class KuraRing extends StatelessWidget {
+  const KuraRing({
+    super.key,
+    required this.size,
+    this.color = const Color(0x3DFFFFFF),
+    this.dot,
+    this.solid = false,
+  });
+
+  final double size;
+  final Color color;
+  final Color? dot;
+  final bool solid;
+
+  @override
+  Widget build(BuildContext context) => SizedBox.square(
+    dimension: size,
+    child: CustomPaint(
+      painter: _RingPainter(color, solid),
+      child: dot == null
+          ? null
+          : Center(
+              child: Container(
+                width: size * 0.32,
+                height: size * 0.32,
+                decoration: BoxDecoration(color: dot, shape: BoxShape.circle),
+              ),
+            ),
+    ),
+  );
+}
+
+class _RingPainter extends CustomPainter {
+  _RingPainter(this.color, this.solid);
+
+  final Color color;
+  final bool solid;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = size.width / 2 - 1;
+    final c = size.center(Offset.zero);
+    final p = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = solid ? 1.6 : 2;
+    if (solid) {
+      canvas.drawCircle(c, r, p);
+      return;
+    }
+    const n = 14;
+    for (var i = 0; i < n; i++) {
+      canvas.drawArc(
+        Rect.fromCircle(center: c, radius: r),
+        i * 2 * math.pi / n,
+        math.pi / n,
+        false,
+        p,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _RingPainter old) =>
+      old.color != color || old.solid != solid;
+}
+
+/// Kartın bir tarafı: belli takım armasıyla; galip tarafında iki aday
+/// belliyse iki küçük arma + "P1 galibi"; boşsa halka + "1. Torba".
+/// Uzun adlar iki satıra iner (kesilmez).
+class KuraSlotRow extends StatelessWidget {
+  const KuraSlotRow({
+    super.key,
+    required this.state,
+    required this.tie,
+    required this.side,
+    this.big = false,
+    this.slotKey,
+    this.hidden = false,
+    this.next = false,
+    this.highlight = false,
+    this.flash = false,
+  });
+
+  final KuraState state;
+  final KuraTie tie;
+  final String side;
+  final bool big;
+
+  /// Uçan armanın hedefi (arma kutusu).
+  final Key? slotKey;
+
+  /// Arma uçarken boş görünür.
+  final bool hidden;
+
+  /// Sıradaki topun gideceği taraf.
+  final bool next;
+
+  /// Az önce dolan taraf (altın zemin).
+  final bool highlight;
+
+  /// Kısa parlama (yerine oturunca).
+  final bool flash;
+
+  static double crestSize(bool big) => big ? 28 : 26;
+  static double rowHeight(bool big) => big ? 40 : 38;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = crestSize(big);
+    final fs = big ? 14.0 : 13.0;
+    TextStyle st(Color c, FontWeight w) =>
+        TextStyle(color: c, fontWeight: w, fontSize: fs, height: 1.12);
+    final team = hidden ? null : state.team(state.teamAt(tie.code, side));
+    final cands = hidden ? null : state.candidates(tie.code, side);
+    final pool = state.poolAt(tie.code, side);
+    Widget lead;
+    Widget text;
+    if (team != null) {
+      lead = KuraCrest(team: team, size: cs);
+      text = Text(
+        team.display,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: st(kuraInk, FontWeight.w600),
+      );
+    } else if (cands != null) {
+      final a = state.team(cands[0]), b = state.team(cands[1]);
+      final m = (cs * 0.72).roundToDouble();
+      Widget mini(KuraTeam? x) => x == null
+          ? SizedBox.square(dimension: m)
+          : Container(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: kuraCard, width: 2),
+              ),
+              child: KuraCrest(team: x, size: m - 4),
+            );
+      lead = Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(left: -1, top: -1, child: mini(a)),
+          Positioned(right: -1, bottom: -1, child: mini(b)),
+        ],
+      );
+      text = Text(
+        state.hint(tie.code, side),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: st(kuraMuted2, FontWeight.w600),
+      );
+    } else if (next) {
+      lead = KuraRing(size: cs, color: kuraGold, dot: kuraGold);
+      text = Text(
+        'Sıradaki',
+        maxLines: 1,
+        style: st(kuraGold, FontWeight.w700),
+      );
+    } else if (pool != null) {
+      lead = KuraRing(size: cs, dot: pool.color);
+      text = Text(
+        pool.hint,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: st(_faint, FontWeight.w500),
+      );
+    } else {
+      lead = KuraRing(size: cs, solid: true, color: const Color(0x2EFFFFFF));
+      text = Text(
+        state.hint(tie.code, side),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: st(_faint, FontWeight.w500),
+      );
+    }
+    Widget row = ConstrainedBox(
+      constraints: BoxConstraints(minHeight: rowHeight(big)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Row(
+          children: [
+            SizedBox(key: slotKey, width: cs, height: cs, child: lead),
+            const SizedBox(width: 8),
+            Expanded(child: text),
+          ],
+        ),
+      ),
+    );
+    if (highlight) {
+      row = DecoratedBox(
+        decoration: BoxDecoration(
+          color: kuraGold.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: row,
+      );
+    }
+    if (!flash) return row;
+    return TweenAnimationBuilder<double>(
+      key: ValueKey('flash-${tie.code}:$side-${state.step}'),
+      tween: Tween(begin: 1, end: 0),
+      duration: const Duration(milliseconds: 1300),
+      curve: Curves.easeOut,
+      builder: (context, v, child) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: kuraGold.withValues(alpha: 0.45 * v),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: child,
+      ),
+      child: row,
+    );
+  }
+}
+
+/// Maç kartı (ekrandaki tur kartları ve ağaç): kod + iki taraf. Tarih yok
+/// (fikstürde gösterilir).
+class KuraTieCard extends StatelessWidget {
+  const KuraTieCard({
+    super.key,
+    required this.state,
+    required this.tie,
+    this.big = false,
+    this.slotKeys,
+    this.hidden = const {},
+    this.flash,
+    this.isNew = false,
+    this.newSide,
+    this.nextSide,
+  });
+
+  final KuraState state;
+  final KuraTie tie;
+  final bool big;
+  final Map<String, GlobalKey>? slotKeys;
+  final Set<String> hidden;
+  final String? flash;
+
+  /// Son çekilen top bu karta geldi.
+  final bool isNew;
+  final String? newSide;
+
+  /// Sıradaki top bu kartın bu tarafına gelecek.
+  final String? nextSide;
+
+  static double padV(bool big) => big ? 9 : 7;
+  static double headH(bool big) => big ? 26 : 24;
+
+  /// Ağaçtaki sabit yükseklik (çerçeve kalınlığı dahil: Container çerçeveyi
+  /// iç boşluğa ekler).
+  static double height(bool big) =>
+      padV(big) * 2 + headH(big) + KuraSlotRow.rowHeight(big) * 2 + 2 + 4;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget side(String sd) {
+      final key = '${tie.code}:$sd';
+      return KuraSlotRow(
+        state: state,
+        tie: tie,
+        side: sd,
+        big: big,
+        slotKey: slotKeys?.putIfAbsent(key, GlobalKey.new),
+        hidden: hidden.contains(key),
+        next: nextSide == sd,
+        highlight: isNew && newSide == sd,
+        flash: flash == key,
+      );
+    }
+
+    final glow = isNew && big;
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: big ? 10 : 9,
+        vertical: padV(big),
+      ),
+      decoration: BoxDecoration(
+        color: glow ? null : (big ? const Color(0x0DFFFFFF) : kuraCard),
+        gradient: glow
+            ? LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  kuraGold.withValues(alpha: 0.10),
+                  kuraGold.withValues(alpha: 0.02),
+                ],
+              )
+            : null,
+        borderRadius: BorderRadius.circular(big ? 16 : 14),
+        border: Border.all(
+          color: isNew ? kuraGold.withValues(alpha: 0.78) : kuraLine,
+          width: isNew ? 1.4 : 1,
+        ),
+        boxShadow: isNew && !big
+            ? [
+                BoxShadow(
+                  color: kuraGold.withValues(alpha: 0.14),
+                  spreadRadius: 3,
+                ),
+              ]
+            : null,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SizedBox(
+            height: headH(big),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    tie.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: 'BarlowCondensed',
+                      fontWeight: FontWeight.w800,
+                      fontSize: big ? 20 : 17,
+                      height: 1,
+                      color: isNew ? kuraGold : kuraInk,
+                    ),
+                  ),
+                ),
+                if (isNew) const KuraNewBadge(),
+              ],
+            ),
+          ),
+          side('h'),
+          const SizedBox(height: 2),
+          side('a'),
+        ],
+      ),
+    );
+  }
+}
 
 /// Kuranın ağacı: turlar sütun, kartlar sunucunun satır düzeninde (y).
-/// Belli takım armasıyla; rakibi iki takımdan biri olan taraf "A / B";
-/// ikiden fazla aday varsa düz yazı ("Ç1 galibi").
+/// Çizgiler kartların arasındaki boşluktan geçer (kartın üstüne binmez).
 class KuraTree extends StatelessWidget {
   const KuraTree({
     super.key,
     required this.state,
-    required this.boxKeys,
-    required this.slotKeys,
-    this.currentTie,
+    this.newTie,
+    this.newSide,
+    this.nextTie,
+    this.nextSide,
     this.currentStage,
-    this.flash,
-    this.hidden = const {},
     this.scroll,
+    this.padding = 16,
   });
 
   final KuraState state;
-  final Map<String, GlobalKey> boxKeys;
-  final Map<String, GlobalKey> slotKeys;
-  final String? currentTie;
+  final String? newTie;
+  final String? newSide;
+  final String? nextTie;
+  final String? nextSide;
   final int? currentStage;
-
-  /// Az önce dolan taraf ("M1:h"): kısa parlama.
-  final String? flash;
-
-  /// Uçuş sürerken boş görünecek taraflar.
-  final Set<String> hidden;
   final ScrollController? scroll;
+  final double padding;
 
-  static const rowUnit = 42.0;
-  static const headH = 24.0;
-  static const boxHead = 20.0;
-  static const rowH = 28.0;
-  static const gap = 22.0;
-  static const minCol = 150.0;
+  static const rowUnit = 68.0;
+  static const headH = 30.0;
+  static const gap = 30.0;
+  static const minCol = 156.0;
 
-  static const double boxH = boxHead + rowH * 2 + 2;
+  static double get boxH => KuraTieCard.height(false);
+
+  /// Sütun genişliği (sekmeden kaydırma da bunu kullanır).
+  static double colWidth(double avail, int cols) =>
+      math.max(minCol, (avail - gap * (cols - 1)) / cols);
 
   @override
   Widget build(BuildContext context) {
@@ -58,295 +447,67 @@ class KuraTree extends StatelessWidget {
     final cols = math.max(1, cfg.stages);
     return LayoutBuilder(
       builder: (context, k) {
-        final avail = k.maxWidth - 24;
-        final colW = math.max(minCol, (avail - gap * (cols - 1)) / cols);
+        final colW = colWidth(k.maxWidth - padding * 2, cols);
         final width = colW * cols + gap * (cols - 1);
         final height = headH + cfg.rows * 2 * rowUnit;
         double left(KuraTie t) => (t.stage - 1) * (colW + gap);
         double top(KuraTie t) => headH + (2 * t.y + 1) * rowUnit - boxH / 2;
-        return Container(
-          decoration: BoxDecoration(
-            color: kuraCard,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: kuraLine),
-          ),
-          padding: const EdgeInsets.fromLTRB(0, 10, 0, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                child: Text(
-                  '${cfg.name} · ağaç',
-                  style: const TextStyle(
-                    color: kuraMuted,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 14,
-                  ),
-                ),
-              ),
-              SingleChildScrollView(
-                controller: scroll,
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: SizedBox(
-                  width: width,
-                  height: height,
-                  child: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      for (var s = 1; s <= cols; s++)
-                        Positioned(
-                          left: (s - 1) * (colW + gap),
-                          top: 0,
-                          width: colW,
-                          child: Text(
-                            cfg.stageName(s),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: s == currentStage ? kuraGold : kuraMuted,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 12.5,
-                              letterSpacing: 0.3,
-                            ),
-                          ),
-                        ),
-                      Positioned.fill(
-                        child: CustomPaint(
-                          painter: _LinesPainter(
-                            cfg: cfg,
-                            left: left,
-                            top: top,
-                            colW: colW,
-                          ),
-                        ),
+        return SingleChildScrollView(
+          controller: scroll,
+          scrollDirection: Axis.horizontal,
+          padding: EdgeInsets.symmetric(horizontal: padding),
+          child: SizedBox(
+            width: width,
+            height: height,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                for (var s = 1; s <= cols; s++)
+                  Positioned(
+                    left: (s - 1) * (colW + gap),
+                    top: 0,
+                    width: colW,
+                    child: Text(
+                      cfg.stageName(s).trUpper,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: s == currentStage ? kuraGold : kuraMuted2,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12.5,
+                        letterSpacing: 0.3,
                       ),
-                      for (final t in cfg.ties)
-                        Positioned(
-                          left: left(t),
-                          top: top(t),
-                          width: colW,
-                          height: boxH,
-                          child: _box(t),
-                        ),
-                    ],
+                    ),
+                  ),
+                Positioned.fill(
+                  child: CustomPaint(
+                    painter: _LinesPainter(
+                      cfg: cfg,
+                      left: left,
+                      top: top,
+                      colW: colW,
+                    ),
                   ),
                 ),
-              ),
-            ],
+                for (final t in cfg.ties)
+                  Positioned(
+                    left: left(t),
+                    top: top(t),
+                    width: colW,
+                    height: boxH,
+                    child: KuraTieCard(
+                      state: state,
+                      tie: t,
+                      isNew: t.code == newTie,
+                      newSide: newSide,
+                      nextSide: t.code == nextTie ? nextSide : null,
+                    ),
+                  ),
+              ],
+            ),
           ),
         );
       },
-    );
-  }
-
-  Widget _box(KuraTie t) {
-    final cur = t.code == currentTie;
-    return Container(
-      key: boxKeys.putIfAbsent(t.code, GlobalKey.new),
-      decoration: BoxDecoration(
-        color: kuraCard2,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: cur ? kuraGold : kuraLine),
-        boxShadow: cur
-            ? [
-                BoxShadow(
-                  color: kuraGold.withValues(alpha: 0.25),
-                  spreadRadius: 2,
-                ),
-              ]
-            : null,
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          Container(
-            height: boxHead,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            color: Colors.white.withValues(alpha: 0.04),
-            child: Row(
-              children: [
-                Text(
-                  t.label,
-                  style: TextStyle(
-                    color: cur ? kuraGold : kuraInk,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 12,
-                  ),
-                ),
-                const Spacer(),
-                if (t.dateShort != null)
-                  Text(
-                    t.dateShort!,
-                    style: const TextStyle(color: kuraMuted, fontSize: 11.5),
-                  ),
-              ],
-            ),
-          ),
-          const Divider(height: 1, thickness: 1, color: kuraLine),
-          _side(t, 'h'),
-          const Divider(height: 1, thickness: 1, color: kuraLine),
-          _side(t, 'a'),
-        ],
-      ),
-    );
-  }
-
-  Widget _side(KuraTie t, String side) {
-    final key = '${t.code}:$side';
-    final hide = hidden.contains(key);
-    final teamId = hide ? null : state.teamAt(t.code, side);
-    final team = state.team(teamId);
-    final cands = hide ? null : state.candidates(t.code, side);
-    final pool = state.poolAt(t.code, side);
-    final slotKey = slotKeys.putIfAbsent(key, GlobalKey.new);
-    Widget row;
-    if (team != null) {
-      final seed = state.config.seedOf(team.id);
-      row = Row(
-        children: [
-          SizedBox(
-            key: slotKey,
-            width: 20,
-            height: 20,
-            child: TeamCrest(
-              name: team.display,
-              logoUrl: team.logoUrl,
-              size: 20,
-              circle: true,
-            ),
-          ),
-          const SizedBox(width: 7),
-          Expanded(
-            child: Text(
-              team.display,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: kuraInk,
-                fontWeight: FontWeight.w700,
-                fontSize: 12.5,
-                height: 1.1,
-              ),
-            ),
-          ),
-          if (seed != null && state.config.ranked)
-            Text(
-              '$seed.',
-              style: const TextStyle(
-                color: kuraMuted,
-                fontWeight: FontWeight.w700,
-                fontSize: 12,
-              ),
-            ),
-        ],
-      );
-    } else if (cands != null) {
-      final a = state.team(cands[0]), b = state.team(cands[1]);
-      row = Row(
-        children: [
-          SizedBox(
-            key: slotKey,
-            width: 32,
-            height: 20,
-            child: Stack(
-              children: [
-                for (final (i, x) in [a, b].indexed)
-                  if (x != null)
-                    Positioned(
-                      left: i * 12.0,
-                      child: Container(
-                        decoration: const BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: kuraCard2,
-                        ),
-                        padding: const EdgeInsets.all(1),
-                        child: TeamCrest(
-                          name: x.display,
-                          logoUrl: x.logoUrl,
-                          size: 18,
-                          circle: true,
-                        ),
-                      ),
-                    ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 5),
-          Expanded(
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(text: a?.display ?? ''),
-                  const TextSpan(
-                    text: ' / ',
-                    style: TextStyle(
-                      color: kuraGold,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  TextSpan(text: b?.display ?? ''),
-                ],
-              ),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: Color(0xFFDBE3EE),
-                fontWeight: FontWeight.w700,
-                fontSize: 11.5,
-                height: 1.1,
-              ),
-            ),
-          ),
-        ],
-      );
-    } else {
-      row = Row(
-        children: [
-          SizedBox(
-            key: slotKey,
-            width: 20,
-            height: 20,
-            child: pool == null
-                ? null
-                : Center(child: KuraBall(color: pool.color, size: 9)),
-          ),
-          const SizedBox(width: 7),
-          Expanded(
-            child: Text(
-              state.hint(t.code, side),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                color: kuraMuted,
-                fontStyle: FontStyle.italic,
-                fontWeight: FontWeight.w600,
-                fontSize: 12,
-              ),
-            ),
-          ),
-        ],
-      );
-    }
-    final body = SizedBox(
-      height: rowH - 1,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        child: row,
-      ),
-    );
-    if (flash != key) return body;
-    return TweenAnimationBuilder<double>(
-      key: ValueKey('flash-$key-${state.step}'),
-      tween: Tween(begin: 1, end: 0),
-      duration: const Duration(milliseconds: 1300),
-      curve: Curves.easeOut,
-      builder: (context, v, child) => DecoratedBox(
-        decoration: BoxDecoration(color: kuraGold.withValues(alpha: 0.5 * v)),
-        child: child,
-      ),
-      child: body,
     );
   }
 }
@@ -367,21 +528,19 @@ class _LinesPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final p = Paint()
-      ..color = Colors.white.withValues(alpha: 0.22)
+      ..color = const Color(0x57A0B0D2)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5;
-    for (final (from, to, side) in cfg.edges) {
+      ..strokeWidth = 1.6
+      ..strokeJoin = StrokeJoin.round;
+    final h = KuraTree.boxH / 2;
+    for (final (from, to, _) in cfg.edges) {
       final a = cfg.tieOf[from], b = cfg.tieOf[to];
       if (a == null || b == null) continue;
       final x1 = left(a) + colW;
-      final y1 = top(a) + KuraTree.boxH / 2 + KuraTree.boxHead / 2;
+      final y1 = top(a) + h;
       final x2 = left(b);
-      final y2 =
-          top(b) +
-          KuraTree.boxHead +
-          1 +
-          KuraTree.rowH * (side == 'h' ? 0.5 : 1.5);
-      final xm = (x1 + x2) / 2;
+      final y2 = top(b) + h;
+      final xm = ((x1 + x2) / 2).roundToDouble();
       canvas.drawPath(
         Path()
           ..moveTo(x1, y1)
