@@ -9590,6 +9590,12 @@ Future<(LineupPosterData, String)?> _lineupPosterData({
       subs: [for (final r in subs) toPoster(r)],
       tokenStyle: PitchTokenStylePref.notifier.value,
       jerseyPattern: jerseyPatternOf(team?['jersey_style']?.toString()),
+      opponentPalette: opp == null
+          ? null
+          : TeamPalette.of(
+              opp['first_color']?.toString(),
+              opp['second_color']?.toString(),
+            ),
     );
   } catch (e) {
     messenger.showSnackBar(

@@ -48,7 +48,6 @@ TextStyle _cond({
 const _kGold = Color(0xFFE8C468);
 const _kGoldDeep = Color(0xFFD4A843);
 const _kNavy = Color(0xFF0A0F1C);
-const _kKeeper = Color(0xFFF59E0B);
 
 /// Hat etiketi: kaleci, ilk hat defans, son hat forvet, aradakiler orta saha.
 String _lineLabel(int i, int count) {
@@ -68,7 +67,7 @@ JerseyKit? _kitOf(LineupPosterData d) {
   return (stripe: p.secondary, pattern: d.jerseyPattern);
 }
 
-/// Forma içinde numara; kaleci sarı düz forma.
+/// Forma içinde numara; kaleci düz, iki takımdan ayrı renkte forma.
 Widget _jersey(
   LineupPosterData d,
   PosterPlayer pl, {
@@ -76,13 +75,13 @@ Widget _jersey(
   bool keeper = false,
 }) {
   final p = d.palette;
-  final color = keeper ? _kKeeper : p.primary;
+  final color = keeper ? d.keeperColor : p.primary;
   final light = color.computeLuminance() > 0.5;
   final kit = keeper ? null : _kitOf(d);
   return JerseyShape(
     width: width,
     color: color,
-    borderColor: keeper ? const Color(0xFFB45309) : p.secondary,
+    borderColor: keeper ? keeperBorderColor(color) : p.secondary,
     kit: kit,
     child: Text(
       (pl.number ?? '').isEmpty ? '–' : pl.number!,
@@ -979,6 +978,7 @@ DuoLineupData sampleDuoLineup({
     required List<List<PosterPlayer>> lines,
     required List<PosterPlayer> subs,
     required bool home,
+    required TeamPalette opponent,
   }) => LineupPosterData(
     teamName: name,
     teamLogo: '',
@@ -997,13 +997,17 @@ DuoLineupData sampleDuoLineup({
     subs: subs,
     tokenStyle: PitchTokenStyle.shirt,
     jerseyPattern: pattern,
+    opponentPalette: opponent,
   );
+  final homePalette = TeamPalette.of('#16A34A', '#FFFFFF');
+  final awayPalette = TeamPalette.of('#B91C1C', '#111827');
   return DuoLineupData(
     seasonName: seasonName,
     home: side(
       name: 'Yeşil FK',
       home: true,
-      palette: TeamPalette.of('#16A34A', '#FFFFFF'),
+      palette: homePalette,
+      opponent: awayPalette,
       pattern: JerseyPattern.stripes,
       formation: '4-4-2',
       lines: [
@@ -1027,7 +1031,8 @@ DuoLineupData sampleDuoLineup({
     away: side(
       name: 'Kızıltepe SK',
       home: false,
-      palette: TeamPalette.of('#B91C1C', '#111827'),
+      palette: awayPalette,
+      opponent: homePalette,
       pattern: JerseyPattern.half,
       formation: '4-3-3',
       lines: [

@@ -1668,6 +1668,13 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
             _PitchPlayer? hoverP;
             final cmdMarks = _cmdMarks;
             final hov = _hover;
+            // Kaleci formaları: düz, iki takımın renklerinden ayrı.
+            final keepers = TeamKits.keepers(
+              _m.homeTeamId,
+              _m.awayTeamId,
+              homeColor: widget.homeColor,
+              awayColor: widget.awayColor,
+            );
             for (final (side, left) in [(home, true), (away, false)]) {
               final layout = side.layout;
               if (layout == null) continue;
@@ -1722,7 +1729,9 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
                         };
                   Widget token = _PlayerToken(
                     player: p,
-                    color: li == 0 ? const Color(0xFFF59E0B) : color,
+                    color: li == 0
+                        ? (left ? keepers.home : keepers.away)
+                        : color,
                     marks: k,
                     compact: true,
                     nameSize: nameSize,
