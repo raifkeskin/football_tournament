@@ -178,9 +178,13 @@ class KuraGlobe extends StatelessWidget {
     required this.sub,
     this.globeKey,
     this.cards = false,
+    this.labels = true,
   });
 
   final GlobeSim sim;
+
+  /// Kürenin altındaki ad / sayaç yazıları (yeni ekranda başlıkta yazar).
+  final bool labels;
   final double size;
   final String title;
   final String sub;
@@ -219,44 +223,46 @@ class KuraGlobe extends StatelessWidget {
                     size: const Size(52, 15),
                     painter: _StandPainter(),
                   ),
-                  const SizedBox(height: 6),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      KuraBall(color: sim.color, size: 13),
-                      const SizedBox(width: 6),
-                      Text(
-                        title,
-                        style: const TextStyle(
-                          fontFamily: 'BarlowCondensed',
-                          fontWeight: FontWeight.w800,
-                          fontSize: 18,
-                          height: 1.2,
-                          color: Colors.white,
+                  if (labels) ...[
+                    const SizedBox(height: 6),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        KuraBall(color: sim.color, size: 13),
+                        const SizedBox(width: 6),
+                        Text(
+                          title,
+                          style: const TextStyle(
+                            fontFamily: 'BarlowCondensed',
+                            fontWeight: FontWeight.w800,
+                            fontSize: 18,
+                            height: 1.2,
+                            color: Colors.white,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        sim.count == 0
-                            ? '· boş'
-                            : '· ${sim.count} ${cards ? 'kart' : 'top'}',
-                        style: const TextStyle(
-                          color: Color(0xFF94A3B8),
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
+                        const SizedBox(width: 5),
+                        Text(
+                          sim.count == 0
+                              ? '· boş'
+                              : '· ${sim.count} ${cards ? 'kart' : 'top'}',
+                          style: const TextStyle(
+                            color: Color(0xFF94A3B8),
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                  Text(
-                    sub,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: Color(0xFF94A3B8),
-                      fontSize: 13,
-                      height: 1.25,
+                      ],
                     ),
-                  ),
+                    Text(
+                      sub,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Color(0xFF94A3B8),
+                        fontSize: 13,
+                        height: 1.25,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

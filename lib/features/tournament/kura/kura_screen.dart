@@ -12,7 +12,6 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../../../core/utils/string_utils.dart';
 import '../../auth/screens/login_screen.dart';
 import '../../../core/widgets/app_name_band.dart';
-import '../../../core/widgets/team_crest.dart';
 import 'kura_globe.dart';
 import 'kura_live_band.dart' show kuraCountdown, kuraWhen;
 import 'kura_models.dart';
@@ -67,14 +66,23 @@ class KuraScreen extends StatefulWidget {
 }
 
 class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
-  static const _bg = Color(0xFF0B1220);
+  static const _bg = kuraBg;
 
   final _sounds = KuraSounds.instance;
 
   /// Şu an izleyenler (uygulama / web).
   final _viewers = ValueNotifier(const KuraViewers());
   KuraState? _target;
-  KuraState? _shown;
+  KuraState? _shownS;
+
+  /// Ağaç penceresi gösterilen durumu buradan izler.
+  final _shownVN = ValueNotifier<KuraState?>(null);
+  KuraState? get _shown => _shownS;
+  set _shown(KuraState? v) {
+    _shownS = v;
+    _shownVN.value = v;
+  }
+
   String? _error;
   bool _loading = true;
   bool _pumping = false;
@@ -99,8 +107,6 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
   final _cardGlobeKey = GlobalKey();
   final _pillKey = GlobalKey();
 
-  /// Çekilmekte olan takım (topu küreden çıktı; listeden düşer).
-  int? _takenIdx;
 
   /// Planlı kurada geri sayım yenilemesi.
   Timer? _clock;
@@ -239,6 +245,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     _clock?.cancel();
     _cardSim.dispose();
     _viewers.dispose();
+    _shownVN.dispose();
     for (final c in _ctls) {
       c.dispose();
     }
@@ -303,7 +310,6 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     _hidden.clear();
     _scene = null;
     _dim = false;
-    _takenIdx = null;
     _syncSims(s);
     if (mounted) setState(() {});
   }
@@ -693,7 +699,6 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     // 2) En üstteki top boğazdan çıkar.
     final g = _rectOf(_globeKeys[pool.code]) ?? g0;
     final bp = sim.take() ?? const Offset(0, -0.5);
-    _takenIdx = r.idx;
     sim.mixT = 0;
     unawaited(_sounds.stopMix());
     unawaited(_sounds.play('whoosh'));
@@ -793,7 +798,6 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     _hidden.remove(slotKey);
     _flash = slotKey;
     _scene = null;
-    _takenIdx = null;
     if (mounted) setState(() {});
   }
 
@@ -921,65 +925,161 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     final width = MediaQuery.sizeOf(context).width;
     final wide = width >= 900;
     final showCtl = s.canControl && (_controlsOpen ?? wide);
-    return Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 1240),
-        child: ListView(
-          controller: _pageScroll,
-          // Kısa sayfa: hepsi kurulu kalsın (uçuşlar konum ölçer).
-          scrollCacheExtent: const ScrollCacheExtent.pixels(4000),
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 28),
-          children: [
-            _header(s, wide),
-            const SizedBox(height: 12),
-            _stage(s, wide),
-            if (s.canControl) ...[
-              const SizedBox(height: 10),
-              if (showCtl) _controls(s) else _controlsToggle(),
-            ] else ...[
-              const SizedBox(height: 10),
-              _watchLine(s),
-            ],
-            const SizedBox(height: 12),
-            _progress(s),
-            const SizedBox(height: 12),
-            KuraTree(
-              state: s,
-              boxKeys: _boxKeys,
-              slotKeys: _slotKeys,
-              currentTie: s.isLive && s.ready ? s.nextStep?.tie : null,
-              currentStage: s.isLive ? s.phase : null,
-              flash: _flash,
-              hidden: _hidden,
-              scroll: _treeScroll,
-            ),
-          ],
+    final ctl = !s.canControl
+        ? null
+        : showCtl
+        ? _controls(s)
+        : _controlsToggle();
+    // Bitince (ya da kapatılınca) ağaç sayfada; sürerken "Ağaç" düğmesinde.
+    final over = s.isDone || s.isCancelled;
+    List<Widget> children;
+    if (!wide) {
+      const pad = EdgeInsets.symmetric(horizontal: 14);
+      children = [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 8, 14, 4),
+          child: _header(s, false),
         ),
-      ),
+        _stage(s, false),
+        if (ctl != null) Padding(padding: pad, child: ctl),
+        if (over)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
+            child: _inlineTree(s),
+          )
+        else ...[
+          if (!s.isScheduled)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
+              child: _potStrip(s, false),
+            ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 20, 14, 0),
+            child: _roundCards(s, false),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 20, 14, 0),
+            child: _otherPots(s, false),
+          ),
+        ],
+      ];
+    } else {
+      children = [
+        _header(s, true),
+        const SizedBox(height: 16),
+        if (over) ...[
+          _stage(s, true),
+          if (ctl != null) ...[const SizedBox(height: 10), ctl],
+          const SizedBox(height: 16),
+          _inlineTree(s),
+        ] else
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 470,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _stage(s, true),
+                    if (ctl != null) ...[const SizedBox(height: 10), ctl],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 26),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (!s.isScheduled) ...[
+                      _potStrip(s, true),
+                      const SizedBox(height: 20),
+                    ],
+                    _roundCards(s, true),
+                    const SizedBox(height: 20),
+                    _otherPots(s, true),
+                  ],
+                ),
+              ),
+            ],
+          ),
+      ];
+    }
+    return Column(
+      children: [
+        if (s.isProva)
+          Container(
+            width: double.infinity,
+            color: kuraGold,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            child: const Text(
+              'Prova · yalnız yetkililer görüyor',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: kuraOnGold,
+                fontWeight: FontWeight.w700,
+                fontSize: 13,
+              ),
+            ),
+          ),
+        Expanded(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1280),
+              child: ListView(
+                controller: _pageScroll,
+                // Kısa sayfa: hepsi kurulu kalsın (uçuşlar konum ölçer).
+                scrollCacheExtent: const ScrollCacheExtent.pixels(4000),
+                padding: wide
+                    ? const EdgeInsets.fromLTRB(26, 14, 26, 32)
+                    : const EdgeInsets.only(bottom: 32),
+                children: children,
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
   Widget _header(KuraState s, bool wide) {
     final cfg = s.config;
-    // Başlık tüm genişliği alır; durum etiketleri ve izleyici sayısı alt
-    // satırda (telefonda ad kesilmesin).
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    final chips = <Widget>[
+      if (s.isLive) const _LiveBadge(),
+      if (s.isScheduled)
+        _badge('PLANLI', kuraGold.withValues(alpha: 0.16), kuraGold),
+      if (s.isDone)
+        _badge('BİTTİ', const Color(0x2922C55E), const Color(0xFF22C55E)),
+      if (s.isCancelled)
+        _badge('KAPATILDI', const Color(0x2964748B), const Color(0xFFCBD5E1)),
+      ValueListenableBuilder<KuraViewers>(
+        valueListenable: _viewers,
+        builder: (context, v, _) => v.total == 0
+            ? const SizedBox.shrink()
+            : _viewerChip(v, s.canControl),
+      ),
+    ];
+    final over = s.isDone || s.isCancelled;
+    final top = Row(
       children: [
         if (Navigator.of(context).canPop())
           IconButton(
             onPressed: () => Navigator.of(context).maybePop(),
-            icon: const Icon(Icons.arrow_back, color: kuraInk),
+            icon: const Icon(Icons.arrow_back_rounded, color: kuraInk),
+            style: IconButton.styleFrom(
+              backgroundColor: Colors.white.withValues(alpha: 0.08),
+            ),
             tooltip: 'Geri',
           ),
-        if (cfg.leagueLogo.isNotEmpty)
+        if (cfg.leagueLogo.isNotEmpty) ...[
+          const SizedBox(width: 6),
           Container(
-            height: 44,
-            width: 44,
+            height: wide ? 52 : 44,
+            width: wide ? 52 : 44,
             padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(11),
+              borderRadius: BorderRadius.circular(wide ? 14 : 12),
             ),
             child: Image.network(
               cfg.leagueLogo,
@@ -987,6 +1087,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
               errorBuilder: (_, _, _) => const SizedBox.shrink(),
             ),
           ),
+        ],
         const SizedBox(width: 10),
         Expanded(
           child: Column(
@@ -1000,65 +1101,119 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
                   color: kuraInk,
                   fontFamily: 'BarlowCondensed',
                   fontWeight: FontWeight.w800,
-                  fontSize: wide ? 24 : 21,
+                  fontSize: wide ? 30 : 22,
                   height: 1.05,
                 ),
               ),
               if (cfg.leagueName.isNotEmpty)
                 Padding(
-                  padding: const EdgeInsets.only(top: 2),
+                  padding: const EdgeInsets.only(top: 3),
                   child: Text(
                     cfg.leagueName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: kuraMuted,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      fontSize: wide ? 14 : 13,
                     ),
                   ),
                 ),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  if (s.isLive) const _LiveBadge(),
-                  if (s.isScheduled)
-                    _badge(
-                      'PLANLI',
-                      kuraGold.withValues(alpha: 0.16),
-                      kuraGold,
-                    ),
-                  if (s.isProva)
-                    _badge('PROVA', kuraGold.withValues(alpha: 0.16), kuraGold),
-                  if (s.isDone)
-                    _badge(
-                      'BİTTİ',
-                      const Color(0x2922C55E),
-                      const Color(0xFF22C55E),
-                    ),
-                  ValueListenableBuilder<KuraViewers>(
-                    valueListenable: _viewers,
-                    builder: (context, v, _) =>
-                        v.total == 0 ? const SizedBox.shrink() : _viewerChip(v),
-                  ),
-                ],
-              ),
             ],
+          ),
+        ),
+        if (wide)
+          for (final c in chips) ...[const SizedBox(width: 8), c],
+        if (!over) ...[const SizedBox(width: 10), _treeButton(wide)],
+      ],
+    );
+    if (wide) return top;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        top,
+        Padding(
+          padding: const EdgeInsets.fromLTRB(10, 8, 0, 0),
+          child: Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: chips,
           ),
         ),
       ],
     );
   }
 
-  /// "12 izliyor · 8 mobil · 4 web".
-  Widget _viewerChip(KuraViewers v) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+  /// Ağacın o anki hali: telefonda alt pencere, web'de ortada pencere.
+  /// Kura arkada sürer; gösteri pencerenin önüne çıkmaz.
+  Widget _treeButton(bool wide) => OutlinedButton.icon(
+    onPressed: _openTree,
+    icon: const Icon(Icons.account_tree_outlined, size: 18),
+    label: Text(wide ? 'Ağacı Gör' : 'Ağaç'),
+    style: OutlinedButton.styleFrom(
+      foregroundColor: kuraGold,
+      backgroundColor: kuraGold.withValues(alpha: 0.08),
+      side: BorderSide(color: kuraGold.withValues(alpha: 0.7), width: 1.5),
+      shape: const StadiumBorder(),
+      padding: EdgeInsets.symmetric(horizontal: wide ? 16 : 12),
+      minimumSize: Size(0, wide ? 44 : 40),
+      textStyle: TextStyle(
+        fontWeight: FontWeight.w700,
+        fontSize: wide ? 15 : 14,
+      ),
+    ),
+  );
+
+  void _openTree() {
+    final wide = MediaQuery.sizeOf(context).width >= 900;
+    final sheet = _KuraTreeSheet(state: _shownVN, wide: wide);
+    if (wide) {
+      unawaited(
+        showDialog<void>(
+          context: context,
+          barrierColor: const Color(0xC403060E),
+          builder: (c) => Dialog(
+            backgroundColor: const Color(0xFF0B1222),
+            insetPadding: const EdgeInsets.symmetric(
+              horizontal: 32,
+              vertical: 28,
+            ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(24),
+              side: const BorderSide(color: kuraLine),
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1240, maxHeight: 820),
+              child: sheet,
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+    unawaited(
+      showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        backgroundColor: const Color(0xFF0B1222),
+        barrierColor: const Color(0xBB03060E),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        ),
+        builder: (c) => FractionallySizedBox(heightFactor: 0.94, child: sheet),
+      ),
+    );
+  }
+
+  /// İzleyici sayısı: yetkili "12 izliyor · 8 mobil · 4 web", diğerleri
+  /// yalnız toplam.
+  Widget _viewerChip(KuraViewers v, bool staff) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
     decoration: BoxDecoration(
-      color: Colors.white.withValues(alpha: 0.07),
-      borderRadius: BorderRadius.circular(7),
+      color: Colors.white.withValues(alpha: 0.08),
+      borderRadius: BorderRadius.circular(999),
     ),
     child: Row(
       mainAxisSize: MainAxisSize.min,
@@ -1069,27 +1224,28 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
           '${v.total} izliyor',
           style: const TextStyle(
             color: kuraInk,
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w700,
             fontSize: 12.5,
           ),
         ),
-        Text(
-          ' · ${v.app} mobil · ${v.web} web',
-          style: const TextStyle(
-            color: kuraMuted,
-            fontWeight: FontWeight.w600,
-            fontSize: 12.5,
+        if (staff)
+          Text(
+            ' · ${v.app} mobil · ${v.web} web',
+            style: const TextStyle(
+              color: kuraMuted,
+              fontWeight: FontWeight.w500,
+              fontSize: 12.5,
+            ),
           ),
-        ),
       ],
     ),
   );
 
   Widget _badge(String text, Color bg, Color fg) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
     decoration: BoxDecoration(
       color: bg,
-      borderRadius: BorderRadius.circular(7),
+      borderRadius: BorderRadius.circular(999),
     ),
     child: Text(
       text,
@@ -1124,28 +1280,36 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
                 : 'Eşleşmeler Play-Off ağacına işlendi',
           )
         : _live(s, wide);
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF0D1F3A), Color(0xFF070B18)],
+    if (wide) {
+      return Container(
+        padding: const EdgeInsets.fromLTRB(22, 20, 22, 22),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(24),
+          gradient: const RadialGradient(
+            center: Alignment(0, -1),
+            radius: 1.2,
+            colors: [Color(0xFF1C2F5C), Color(0xFF0C1328)],
+          ),
+          border: Border.all(color: const Color(0x12FFFFFF)),
         ),
-        border: Border.all(color: kuraLine),
+        child: body,
+      );
+    }
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 16),
+      decoration: const BoxDecoration(
+        gradient: RadialGradient(
+          center: Alignment(0, -1),
+          radius: 1.15,
+          colors: [Color(0xFF1C2F5C), Color(0x00070B16)],
+        ),
       ),
       child: body,
     );
   }
 
   Widget _endNote(IconData icon, Color color, String title, String sub) {
-    final first = _target?.config.ties
-        .where((t) => t.date != null)
-        .fold<KuraTie?>(
-          null,
-          (a, t) => a == null || t.date!.isBefore(a.date!) ? t : a,
-        );
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 18),
       child: Column(
@@ -1159,6 +1323,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
           const SizedBox(height: 8),
           Text(
             title,
+            textAlign: TextAlign.center,
             style: const TextStyle(
               fontFamily: 'BarlowCondensed',
               fontWeight: FontWeight.w800,
@@ -1166,12 +1331,11 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
               color: kuraInk,
             ),
           ),
-          if (first != null && title == 'Kura tamamlandı')
-            Text(
-              'İlk maç: ${first.dateLong} · ${first.label}',
-              style: const TextStyle(color: kuraMuted, fontSize: 14),
-            ),
-          Text(sub, style: const TextStyle(color: kuraMuted, fontSize: 14)),
+          Text(
+            sub,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: kuraMuted, fontSize: 14),
+          ),
         ],
       ),
     );
@@ -1181,77 +1345,296 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     final cfg = s.config;
     final pool = s.curPool;
     if (pool == null) return const SizedBox.shrink();
-    final ph = pool.stage;
-    final desc = _note ?? _phaseDesc(s, pool);
-    final gs = wide ? 128.0 : 112.0;
-    final globes = Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        KuraGlobe(
-          key: ValueKey('globe-${pool.code}'),
-          sim: _sims.putIfAbsent(pool.code, () => GlobeSim(pool.color)),
-          size: gs,
-          title: pool.name,
-          sub: pool.range(cfg.ranked),
-          globeKey: _globeKeys.putIfAbsent(pool.code, GlobalKey.new),
-        ),
-        if (pool.randomCard) ...[
-          const SizedBox(width: 14),
-          KuraGlobe(
-            sim: _cardSim,
+    final sim = _sims.putIfAbsent(pool.code, () => GlobeSim(pool.color));
+    final gKey = _globeKeys.putIfAbsent(pool.code, GlobalKey.new);
+    final gs = wide ? 172.0 : 150.0;
+    final Widget globe = pool.randomCard
+        // Eski (Kart Torbalı) provalar: iki küre yan yana.
+        ? FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                KuraGlobe(
+                  key: ValueKey('globe-${pool.code}'),
+                  sim: sim,
+                  size: 120,
+                  title: pool.name,
+                  sub: '',
+                  globeKey: gKey,
+                ),
+                const SizedBox(width: 14),
+                KuraGlobe(
+                  sim: _cardSim,
+                  size: 120,
+                  title: 'Kart Torbası',
+                  sub: _cardsSub(s, pool),
+                  globeKey: _cardGlobeKey,
+                  cards: true,
+                ),
+              ],
+            ),
+          )
+        : KuraGlobe(
+            key: ValueKey('globe-${pool.code}'),
+            sim: sim,
             size: gs,
-            title: 'Kart Torbası',
-            sub: _cardsSub(s, pool),
-            globeKey: _cardGlobeKey,
-            cards: true,
-          ),
-        ],
-      ],
-    );
-    final side = _introPool != null
-        ? _introPanel(s, cfg.poolOf[_introPool]!)
-        : _leftPanel(s, pool, wide);
+            title: pool.name,
+            sub: '',
+            labels: false,
+            globeKey: gKey,
+          );
     return Column(
       children: [
         Text(
-          cfg.phaseTitle(ph),
+          '${cfg.stageName(pool.stage)} Kurası',
           textAlign: TextAlign.center,
-          style: const TextStyle(
+          maxLines: 2,
+          style: TextStyle(
             fontFamily: 'BarlowCondensed',
             fontWeight: FontWeight.w800,
-            fontSize: 22,
-            letterSpacing: 0.4,
+            fontSize: wide ? 34 : 28,
             color: kuraInk,
-            height: 1.1,
+            height: 1.05,
           ),
         ),
-        const SizedBox(height: 3),
-        Text(
-          desc,
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            color: kuraMuted,
-            fontSize: 13.5,
-            height: 1.35,
-          ),
+        const SizedBox(height: 5),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            KuraBall(color: pool.color, size: 12),
+            const SizedBox(width: 7),
+            Flexible(
+              child: Text(
+                _note == null
+                    ? pool.name
+                    : _note!.startsWith(pool.name)
+                    ? _note!
+                    : '${pool.name} · $_note',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: kuraMuted2,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
+              ),
+            ),
+          ],
         ),
-        const SizedBox(height: 8),
-        if (wide)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              globes,
-              const SizedBox(width: 22),
-              Expanded(child: side),
-            ],
-          )
-        else ...[
-          FittedBox(fit: BoxFit.scaleDown, child: globes),
-          const SizedBox(height: 12),
-          side,
-        ],
+        globe,
+        const SizedBox(height: 12),
+        _lastCard(s, wide),
       ],
+    );
+  }
+
+  /// Son çekilen top: takım ve gittiği kart; kart tamamlandıysa iki takım.
+  Widget _lastCard(KuraState s, bool wide) {
+    final cfg = s.config;
+    final r = s.step > 0 && s.step <= s.revealed.length
+        ? s.revealed[s.step - 1]
+        : null;
+    final pool = r == null ? null : cfg.poolOf[r.pool];
+    final tie = r == null ? null : cfg.tieOf[r.tie];
+    final team = s.team(pool?.member(r!.idx)?.teamId);
+    if (r == null || pool == null || tie == null || team == null) {
+      final nx = s.ready ? _nextCard(s) : null;
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.04),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: kuraLine),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            KuraRing(
+              size: 34,
+              color: kuraGold.withValues(alpha: 0.8),
+              dot: kuraGold,
+            ),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Text(
+                nx == null ? 'İlk top birazdan çekilecek' : 'İlk top → $nx',
+                style: const TextStyle(
+                  color: kuraMuted2,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 15,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    final deco = BoxDecoration(
+      borderRadius: BorderRadius.circular(22),
+      gradient: LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          kuraGold.withValues(alpha: 0.15),
+          kuraGold.withValues(alpha: 0.04),
+        ],
+      ),
+      border: Border.all(color: kuraGold.withValues(alpha: 0.5)),
+    );
+    final h = s.team(s.teamAt(tie.code, 'h'));
+    final a = s.team(s.teamAt(tie.code, 'a'));
+    if (h != null && a != null) {
+      Widget side(KuraTeam x) => Expanded(
+        child: Column(
+          children: [
+            KuraCrest(team: x, size: wide ? 84 : 66),
+            const SizedBox(height: 8),
+            Text(
+              x.display,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: 'BarlowCondensed',
+                fontWeight: FontWeight.w800,
+                fontSize: wide ? 26 : 21,
+                height: 1.05,
+                color: kuraInk,
+              ),
+            ),
+          ],
+        ),
+      );
+      return Container(
+        width: double.infinity,
+        padding: wide
+            ? const EdgeInsets.fromLTRB(20, 16, 20, 20)
+            : const EdgeInsets.fromLTRB(14, 12, 14, 16),
+        decoration: deco,
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    kuraTieTitle(cfg, tie),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: kuraGold,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                ),
+                const KuraNewBadge(),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                side(h),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(6, wide ? 24 : 18, 6, 0),
+                  child: Text(
+                    'VS',
+                    style: TextStyle(
+                      fontFamily: 'BarlowCondensed',
+                      fontWeight: FontWeight.w800,
+                      fontStyle: FontStyle.italic,
+                      color: kuraGold,
+                      fontSize: wide ? 30 : 24,
+                    ),
+                  ),
+                ),
+                side(a),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+    final crest = Container(
+      padding: const EdgeInsets.all(3),
+      decoration: const BoxDecoration(color: kuraGold, shape: BoxShape.circle),
+      child: KuraCrest(team: team, size: wide ? 96 : 84),
+    );
+    final name = Text(
+      team.display,
+      textAlign: wide ? TextAlign.start : TextAlign.center,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontFamily: 'BarlowCondensed',
+        fontWeight: FontWeight.w800,
+        fontSize: wide ? 40 : 32,
+        height: 1.02,
+        color: kuraInk,
+      ),
+    );
+    final pill = Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+      decoration: BoxDecoration(
+        color: kuraGold,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.arrow_forward_rounded, size: 17, color: kuraOnGold),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              kuraTarget(cfg, pool, tie, r.side),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: kuraOnGold,
+                fontWeight: FontWeight.w800,
+                fontSize: wide ? 17 : 15,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (wide) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(18),
+        decoration: deco,
+        child: Row(
+          children: [
+            crest,
+            const SizedBox(width: 18),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [name, const SizedBox(height: 10), pill],
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
+      decoration: deco,
+      child: Column(
+        children: [
+          crest,
+          const SizedBox(height: 10),
+          name,
+          const SizedBox(height: 10),
+          pill,
+        ],
+      ),
     );
   }
 
@@ -1268,17 +1651,6 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     return '${labels.first}–${labels.last} kartları';
   }
 
-  String _phaseDesc(KuraState s, KuraPool pool) {
-    if (!s.ready) {
-      return '${pool.name} doldurulacak · ${pool.range(s.config.ranked)}';
-    }
-    if (pool.randomCard) {
-      return '${pool.name}\'dan takım, Kart Torbası\'ndan kartı çekilir';
-    }
-    return 'Çekilen takım sırayla ${_cardsSub(s, pool).replaceAll(' kartları', '')} '
-        'kartına yerleşir';
-  }
-
   /// Sıradaki takımın gideceği kart (kartlar sırayla doluyorsa).
   String? _nextCard(KuraState s) {
     final st = s.nextStep;
@@ -1288,178 +1660,441 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     return t == null ? null : kuraTarget(s.config, p, t, st.side ?? 'h');
   }
 
-  /// Torbada kalan takımlar (çekilen listeden düşer).
-  Widget _leftPanel(KuraState s, KuraPool pool, bool wide) {
-    final left = [
-      for (final m in s.leftMembers(pool.code))
-        if (m.idx != _takenIdx) m,
-    ];
+  /// Çekilmekte olan torba: takımlar ve gittikleri kart. Torba dolarken
+  /// armalar buradan küreye uçar.
+  Widget _potStrip(KuraState s, bool wide) {
+    final pool = s.curPool;
+    if (pool == null) return const SizedBox.shrink();
+    final cfg = s.config;
+    final intro = _introPool == pool.code;
     final filled = s.filled.contains(pool.code);
-    final title = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        KuraBall(color: pool.color, size: 14),
-        const SizedBox(width: 7),
-        Text(
-          filled
-              ? 'TORBADA KALAN · ${left.length}'
-              : '${pool.name.trUpper} TAKIMLARI',
-          style: const TextStyle(
-            color: kuraGold,
-            fontWeight: FontWeight.w800,
-            fontSize: 13,
-            letterSpacing: 0.5,
+    final drawn = {
+      for (final r in s.shown)
+        if (r.pool == pool.code) r.idx: r,
+    };
+    final last = s.step > 0 && s.step <= s.revealed.length
+        ? s.revealed[s.step - 1]
+        : null;
+    final leftN = pool.members.length - drawn.length;
+    final right = intro
+        ? 'Torbaya giriyor'
+        : !filled
+        ? '${pool.members.length} takım'
+        : leftN == 0
+        ? 'Torba boşaldı'
+        : '$leftN takım kaldı';
+
+    Widget item(KuraMember m, int i) {
+      final team = s.team(m.teamId);
+      final name = team?.display ?? 'Takım';
+      final r = drawn[m.idx];
+      final now = r != null && last != null && r.i == last.i;
+      final moved = intro && _introMoved.contains(m.idx);
+      String? tag;
+      var tagBg = Colors.white.withValues(alpha: 0.08);
+      var tagFg = kuraMuted;
+      if (r != null) {
+        tag = cfg.tieOf[r.tie]?.label ?? r.tie;
+        tagBg = now ? kuraGold : kuraGold.withValues(alpha: 0.14);
+        tagFg = now ? kuraOnGold : kuraGold;
+      } else if (filled || moved) {
+        tag = 'Torbada';
+      }
+      final crest = AnimatedOpacity(
+        duration: const Duration(milliseconds: 200),
+        opacity: moved ? 0.35 : 1,
+        child: Container(
+          key: _introKeys.putIfAbsent(m.idx, GlobalKey.new),
+          padding: now ? const EdgeInsets.all(2.5) : EdgeInsets.zero,
+          decoration: now
+              ? const BoxDecoration(color: kuraGold, shape: BoxShape.circle)
+              : null,
+          child: KuraCrest(
+            team: team,
+            size: now ? (wide ? 39 : 41) : (wide ? 44 : 46),
           ),
         ),
-      ],
-    );
-    final shown = filled ? left : pool.members;
-    final next = filled ? _nextCard(s) : null;
-    final nextLine = next == null
-        ? null
-        : Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  const TextSpan(
-                    text: 'Sıradaki takım → ',
-                    style: TextStyle(color: kuraMuted),
-                  ),
-                  TextSpan(
-                    text: next,
-                    style: const TextStyle(color: kuraGold),
-                  ),
-                ],
+      );
+      final tagW = tag == null
+          ? const SizedBox(height: 20)
+          : Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 2),
+              decoration: BoxDecoration(
+                color: tagBg,
+                borderRadius: BorderRadius.circular(999),
               ),
-              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
-            ),
-          );
-    if (!wide) {
-      return Column(
-        children: [
-          ?nextLine,
-          title,
-          const SizedBox(height: 8),
-          Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 6,
-            runSpacing: 6,
-            children: [for (final m in shown) _leftChip(s, m)],
+              child: Text(
+                tag,
+                maxLines: 1,
+                style: TextStyle(
+                  color: tagFg,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12,
+                ),
+              ),
+            );
+      final nameW = Text(
+        name,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        textAlign: wide ? TextAlign.start : TextAlign.center,
+        style: const TextStyle(
+          color: kuraInk,
+          fontWeight: FontWeight.w600,
+          fontSize: 13.5,
+          height: 1.15,
+        ),
+      );
+      Widget body = wide
+          ? Row(
+              children: [
+                crest,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [nameW, const SizedBox(height: 4), tagW],
+                  ),
+                ),
+              ],
+            )
+          : Column(
+              children: [
+                crest,
+                const SizedBox(height: 6),
+                SizedBox(height: 32, child: Center(child: nameW)),
+                const SizedBox(height: 4),
+                tagW,
+              ],
+            );
+      body = Opacity(opacity: r != null && !now ? 0.6 : 1, child: body);
+      if (!intro) return body;
+      return TweenAnimationBuilder<double>(
+        key: ValueKey('intro-${pool.code}-${m.idx}'),
+        tween: Tween(begin: 0, end: 1),
+        duration: Duration(milliseconds: 450 + i * 120),
+        curve: Interval(i * 120 / (450 + i * 120), 1, curve: Curves.easeOut),
+        builder: (context, v, child) => Opacity(
+          opacity: v,
+          child: Transform.translate(
+            offset: Offset(0, 12 * (1 - v)),
+            child: child,
           ),
-        ],
+        ),
+        child: body,
       );
     }
+
     return Container(
-      constraints: const BoxConstraints(maxWidth: 460),
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
       decoration: BoxDecoration(
-        color: const Color(0xBF0F172A),
-        borderRadius: BorderRadius.circular(14),
+        color: Colors.white.withValues(alpha: 0.045),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(color: kuraLine),
       ),
-      child: AnimatedSize(
-        duration: const Duration(milliseconds: 300),
-        alignment: Alignment.topCenter,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ?nextLine,
-            title,
-            const SizedBox(height: 8),
-            for (final m in shown) _leftRow(s, m),
-            if (filled && left.isEmpty)
-              const Padding(
-                padding: EdgeInsets.only(bottom: 6),
-                child: Text(
-                  'Torba boşaldı',
-                  style: TextStyle(color: kuraMuted, fontSize: 13.5),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              KuraBall(color: pool.color, size: 12),
+              const SizedBox(width: 8),
+              Text(
+                pool.name,
+                style: const TextStyle(
+                  color: kuraInk,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 16,
                 ),
+              ),
+              const Spacer(),
+              Text(
+                right,
+                style: const TextStyle(color: kuraMuted, fontSize: 13),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          LayoutBuilder(
+            builder: (context, k) {
+              final n = pool.members.length;
+              final per = wide ? n.clamp(1, 4) : 4;
+              final gap = wide ? 12.0 : 6.0;
+              final w = (k.maxWidth - gap * (per - 1)) / per;
+              return Wrap(
+                spacing: gap,
+                runSpacing: 12,
+                children: [
+                  for (final (i, m) in pool.members.indexed)
+                    SizedBox(width: w, child: item(m, i)),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Bu turun maç kartları (P1, P2, ...): çekilen takım buraya oturur.
+  Widget _roundCards(KuraState s, bool wide) {
+    final cfg = s.config;
+    final stage = s.phase ?? s.curPool?.stage;
+    if (stage == null) return const SizedBox.shrink();
+    int byLabel(KuraTie a, KuraTie b) {
+      final l = a.label.length.compareTo(b.label.length);
+      return l != 0 ? l : a.label.compareTo(b.label);
+    }
+
+    final ties = [
+      for (final t in cfg.ties)
+        if (t.stage == stage) t,
+    ]..sort(byLabel);
+    if (ties.isEmpty) return const SizedBox.shrink();
+    final last = s.step > 0 && s.step <= s.revealed.length
+        ? s.revealed[s.step - 1]
+        : null;
+    final nxt = s.isLive && s.ready ? s.nextStep : null;
+    final per = wide ? ties.length.clamp(1, 4) : 2;
+    final gap = wide ? 12.0 : 10.0;
+    Widget card(KuraTie t) => KeyedSubtree(
+      key: _boxKeys.putIfAbsent(t.code, GlobalKey.new),
+      child: KuraTieCard(
+        state: s,
+        tie: t,
+        big: true,
+        slotKeys: _slotKeys,
+        hidden: _hidden,
+        flash: _flash,
+        isNew:
+            last?.tie == t.code && !_hidden.contains('${t.code}:${last?.side}'),
+        newSide: last?.side,
+        nextSide: nxt?.tie == t.code ? nxt?.side : null,
+      ),
+    );
+    final rows = <Widget>[];
+    for (var i = 0; i < ties.length; i += per) {
+      final chunk = ties.skip(i).take(per).toList();
+      rows.add(
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var j = 0; j < per; j++) ...[
+                if (j > 0) SizedBox(width: gap),
+                Expanded(
+                  child: j < chunk.length ? card(chunk[j]) : const SizedBox(),
+                ),
+              ],
+            ],
+          ),
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          '${cfg.stageName(stage)} eşleşmeleri',
+          style: const TextStyle(
+            color: kuraInk,
+            fontWeight: FontWeight.w700,
+            fontSize: 17,
+          ),
+        ),
+        const SizedBox(height: 10),
+        for (final (i, r) in rows.indexed) ...[
+          if (i > 0) SizedBox(height: gap),
+          r,
+        ],
+      ],
+    );
+  }
+
+  /// Diğer torbalar: bitenler armalarıyla, sıradakiler takım adlarıyla.
+  Widget _otherPots(KuraState s, bool wide) {
+    final cfg = s.config;
+    final cur = s.isScheduled ? null : s.curPool?.code;
+    final pools = [
+      for (final p in cfg.pools)
+        if (p.code != cur) p,
+    ];
+    if (pools.isEmpty) return const SizedBox.shrink();
+    bool done(KuraPool p) =>
+        p.members.isNotEmpty &&
+        s.shown.where((r) => r.pool == p.code).length >= p.members.length;
+
+    Widget box(KuraPool p) {
+      final fin = done(p);
+      final target = _cardsSub(s, p).replaceAll(' kartları', '');
+      return Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.045),
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: kuraLine),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                KuraBall(color: p.color, size: 11),
+                const SizedBox(width: 8),
+                Text(
+                  p.name,
+                  style: const TextStyle(
+                    color: kuraInk,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 15,
+                  ),
+                ),
+                const Spacer(),
+                if (fin) ...[
+                  const Icon(
+                    Icons.check_rounded,
+                    size: 16,
+                    color: Color(0xFF8FD49A),
+                  ),
+                  const SizedBox(width: 4),
+                  const Text(
+                    'Tamamlandı',
+                    style: TextStyle(
+                      color: Color(0xFF8FD49A),
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                    ),
+                  ),
+                ] else if (target.isNotEmpty)
+                  Text(
+                    target,
+                    style: const TextStyle(color: kuraMuted, fontSize: 13),
+                  ),
+              ],
+            ),
+            SizedBox(height: fin ? 8 : 10),
+            if (fin)
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final m in p.members)
+                    Opacity(
+                      opacity: 0.85,
+                      child: KuraCrest(team: s.team(m.teamId), size: 26),
+                    ),
+                ],
+              )
+            else
+              LayoutBuilder(
+                builder: (context, k) {
+                  final per = wide ? 1 : 2;
+                  final w = (k.maxWidth - 10 * (per - 1)) / per;
+                  return Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
+                    children: [
+                      for (final m in p.members)
+                        SizedBox(
+                          width: w,
+                          child: Row(
+                            children: [
+                              KuraCrest(team: s.team(m.teamId), size: 26),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  s.team(m.teamId)?.display ?? 'Takım',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: kuraMuted2,
+                                    fontSize: 14,
+                                    height: 1.15,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  );
+                },
               ),
           ],
         ),
-      ),
-    );
-  }
+      );
+    }
 
-  Widget _leftRow(KuraState s, KuraMember m) {
-    final team = s.team(m.teamId);
-    final name = team?.display ?? 'Takım';
-    return Padding(
-      key: ValueKey('left-${m.idx}'),
-      padding: const EdgeInsets.only(bottom: 5),
-      child: Row(
+    Widget grid;
+    if (!wide) {
+      grid = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(
-            width: 30,
-            child: Text(
-              s.config.ranked ? '${m.seed}.' : '',
-              style: const TextStyle(
-                fontFamily: 'BarlowCondensed',
-                fontWeight: FontWeight.w800,
-                fontSize: 17,
-                color: kuraMuted,
-              ),
-            ),
-          ),
-          TeamCrest(
-            name: name,
-            logoUrl: team?.logoUrl ?? '',
-            size: 26,
-            circle: true,
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontWeight: FontWeight.w700,
-                fontSize: 15,
-                color: kuraInk,
-              ),
-            ),
-          ),
+          for (final (i, p) in pools.indexed) ...[
+            if (i > 0) const SizedBox(height: 10),
+            box(p),
+          ],
         ],
-      ),
+      );
+    } else {
+      grid = LayoutBuilder(
+        builder: (context, k) {
+          final per = pools.length.clamp(1, 3);
+          final w = (k.maxWidth - 12 * (per - 1)) / per;
+          return Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            children: [
+              for (final p in pools) SizedBox(width: w, child: box(p)),
+            ],
+          );
+        },
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Text(
+          'Torbalar',
+          style: TextStyle(
+            color: kuraInk,
+            fontWeight: FontWeight.w700,
+            fontSize: 17,
+          ),
+        ),
+        const SizedBox(height: 10),
+        grid,
+      ],
     );
   }
 
-  Widget _leftChip(KuraState s, KuraMember m) {
-    final team = s.team(m.teamId);
-    final name = team?.display ?? 'Takım';
-    return Container(
-      key: ValueKey('chip-${m.idx}'),
-      padding: const EdgeInsets.fromLTRB(4, 4, 10, 4),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.06),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: kuraLine),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TeamCrest(
-            name: name,
-            logoUrl: team?.logoUrl ?? '',
-            size: 22,
-            circle: true,
-          ),
-          const SizedBox(width: 6),
-          Text(
-            s.config.ranked ? '${m.seed}. $name' : name,
-            style: const TextStyle(
+  /// Kura bitince ağaç sayfada.
+  Widget _inlineTree(KuraState s) => Container(
+    padding: const EdgeInsets.only(top: 14, bottom: 10),
+    decoration: BoxDecoration(
+      color: Colors.white.withValues(alpha: 0.03),
+      borderRadius: BorderRadius.circular(18),
+      border: Border.all(color: kuraLine),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Padding(
+          padding: EdgeInsets.fromLTRB(16, 0, 16, 10),
+          child: Text(
+            'Kura ağacı',
+            style: TextStyle(
+              fontFamily: 'BarlowCondensed',
+              fontWeight: FontWeight.w800,
+              fontSize: 22,
               color: kuraInk,
-              fontWeight: FontWeight.w700,
-              fontSize: 13,
             ),
           ),
-        ],
-      ),
-    );
-  }
+        ),
+        KuraTree(state: s, padding: 16),
+      ],
+    ),
+  );
 
   /// Planlı kura: saat ve geri sayım (başlayınca ekran kendiliğinden canlıya
   /// geçer).
@@ -1517,143 +2152,6 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     );
   }
 
-  Widget _introPanel(KuraState s, KuraPool p) {
-    final cfg = s.config;
-    return Container(
-      constraints: const BoxConstraints(maxWidth: 460),
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      decoration: BoxDecoration(
-        color: const Color(0xBF0F172A),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: kuraLine),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
-            children: [
-              KuraBall(color: p.color, size: 20),
-              const SizedBox(width: 8),
-              Text(
-                p.name,
-                style: const TextStyle(
-                  fontFamily: 'BarlowCondensed',
-                  fontWeight: FontWeight.w800,
-                  fontSize: 25,
-                  height: 1,
-                  color: kuraInk,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            cfg.ranked
-                ? 'Lig sıralamasında ${p.range(true)} · ${p.colorName} toplar'
-                : 'Kurada ${p.members.length} takım · ${p.colorName} toplar',
-            style: const TextStyle(color: kuraMuted, fontSize: 13.5),
-          ),
-          const SizedBox(height: 8),
-          for (final (i, m) in p.members.indexed) _introRow(s, m, i),
-        ],
-      ),
-    );
-  }
-
-  Widget _introRow(KuraState s, KuraMember m, int i) {
-    final team = s.team(m.teamId);
-    final moved = _introMoved.contains(m.idx);
-    final name = team?.display ?? 'Takım';
-    return TweenAnimationBuilder<double>(
-      key: ValueKey('intro-$_introPool-${m.idx}'),
-      tween: Tween(begin: 0, end: 1),
-      duration: Duration(milliseconds: 450 + i * 120),
-      curve: Interval(i * 120 / (450 + i * 120), 1, curve: Curves.easeOut),
-      builder: (context, v, child) => Opacity(
-        opacity: v,
-        child: Transform.translate(
-          offset: Offset(18 * (1 - v), 0),
-          child: child,
-        ),
-      ),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 300),
-        margin: const EdgeInsets.only(bottom: 5),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        constraints: const BoxConstraints(minHeight: 38),
-        decoration: BoxDecoration(
-          color: moved
-              ? Colors.transparent
-              : Colors.white.withValues(alpha: 0.05),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Row(
-          children: [
-            SizedBox(
-              width: 30,
-              child: Text(
-                s.config.ranked ? '${m.seed}.' : '',
-                style: TextStyle(
-                  fontFamily: 'BarlowCondensed',
-                  fontWeight: FontWeight.w800,
-                  fontSize: 17,
-                  color: moved ? const Color(0xFF64748B) : kuraMuted,
-                ),
-              ),
-            ),
-            AnimatedOpacity(
-              duration: const Duration(milliseconds: 200),
-              opacity: moved ? 0 : 1,
-              child: SizedBox(
-                key: _introKeys.putIfAbsent(m.idx, GlobalKey.new),
-                width: 28,
-                height: 28,
-                child: TeamCrest(
-                  name: name,
-                  logoUrl: team?.logoUrl ?? '',
-                  size: 28,
-                  circle: true,
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  fontSize: 15,
-                  color: moved ? const Color(0xFF64748B) : kuraInk,
-                ),
-              ),
-            ),
-            AnimatedOpacity(
-              duration: const Duration(milliseconds: 300),
-              opacity: moved ? 1 : 0,
-              child: const Row(
-                children: [
-                  Icon(Icons.check_rounded, size: 15, color: kuraMuted),
-                  SizedBox(width: 3),
-                  Text(
-                    'torbada',
-                    style: TextStyle(
-                      color: kuraMuted,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 12.5,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   /// Galip tarafı: iki aday "A / B", fazlası düz yazı.
   Widget _opponent(KuraState s, KuraTie t, String sd, {bool small = false}) {
     final cands = s.candidates(t.code, sd);
@@ -1679,12 +2177,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
                         shape: BoxShape.circle,
                         border: Border.all(color: kuraCard, width: 2),
                       ),
-                      child: TeamCrest(
-                        name: x.display,
-                        logoUrl: x.logoUrl,
-                        size: cs - 4,
-                        circle: true,
-                      ),
+                      child: KuraCrest(team: x, size: cs - 4),
                     ),
                   ),
               ],
@@ -1984,88 +2477,6 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     );
   }
 
-  Widget _watchLine(KuraState s) => Container(
-    padding: const EdgeInsets.only(top: 10),
-    decoration: const BoxDecoration(
-      border: Border(top: BorderSide(color: kuraLine)),
-    ),
-    child: Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        if (s.isLive) const _Blink(),
-        const SizedBox(width: 8),
-        Text(
-          s.isLive
-              ? 'Canlı · kurayı yetkili çekiyor'
-              : s.isScheduled
-              ? 'Kura başlayınca toplar burada çekilecek'
-              : s.isDone
-              ? 'Kura bitti'
-              : 'Kura kapatıldı',
-          style: const TextStyle(
-            color: kuraMuted,
-            fontSize: 13.5,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
-      ],
-    ),
-  );
-
-  Widget _progress(KuraState s) {
-    final total = math.max(1, s.total);
-    final p = s.curPool;
-    String right;
-    if (s.isDone) {
-      right = 'tamamlandı';
-    } else if (s.isCancelled) {
-      right = 'kapatıldı';
-    } else if (s.isScheduled) {
-      right = 'başlamadı';
-    } else if (p == null) {
-      right = '';
-    } else {
-      right = p.randomCard
-          ? '${p.name} · kart Kart Torbası\'ndan'
-          : 'Sırada: ${_nextCard(s) ?? p.name}';
-    }
-    return Column(
-      children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(3),
-          child: TweenAnimationBuilder<double>(
-            tween: Tween(end: s.step / total),
-            duration: const Duration(milliseconds: 400),
-            builder: (context, v, _) => LinearProgressIndicator(
-              value: v,
-              minHeight: 6,
-              backgroundColor: Colors.white.withValues(alpha: 0.08),
-              color: kuraLive,
-            ),
-          ),
-        ),
-        const SizedBox(height: 5),
-        Row(
-          children: [
-            Text(
-              '${s.step} / ${s.total} top çekildi',
-              style: const TextStyle(color: kuraMuted, fontSize: 12.5),
-            ),
-            const Spacer(),
-            Flexible(
-              child: Text(
-                right,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: kuraMuted, fontSize: 12.5),
-              ),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
   // ------------------------------------------------------------ gösteri
 
   Widget _flyer(_Flyer f) {
@@ -2094,12 +2505,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
                 if (morph < 1 && f.team != null)
                   Opacity(
                     opacity: 1 - morph,
-                    child: TeamCrest(
-                      name: f.team!.display,
-                      logoUrl: f.team!.logoUrl,
-                      size: size,
-                      circle: true,
-                    ),
+                    child: KuraCrest(team: f.team!, size: size),
                   ),
                 Opacity(
                   opacity: morph,
@@ -2207,12 +2613,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
       child: IgnorePointer(
         child: Opacity(
           opacity: inV.clamp(0.0, 1.0),
-          child: TeamCrest(
-            name: sc.team.display,
-            logoUrl: sc.team.logoUrl,
-            size: size,
-            circle: true,
-          ),
+          child: KuraCrest(team: sc.team, size: size),
         ),
       ),
     );
@@ -2343,12 +2744,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
             width: 64,
             height: 64,
             child: !mine || sc.crestInCard
-                ? TeamCrest(
-                    name: x.display,
-                    logoUrl: x.logoUrl,
-                    size: 64,
-                    circle: true,
-                  )
+                ? KuraCrest(team: x, size: 64)
                 : null,
           ),
           const SizedBox(height: 6),
@@ -2458,6 +2854,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
               Expanded(
                 child: Text(
                   kuraTieTitle(cfg, t),
+                  textAlign: TextAlign.center,
                   style: const TextStyle(
                     color: kuraGold,
                     fontWeight: FontWeight.w800,
@@ -2466,15 +2863,6 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
                   ),
                 ),
               ),
-              if (t.dateLong != null)
-                Text(
-                  t.dateLong!,
-                  style: const TextStyle(
-                    color: kuraMuted,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
             ],
           ),
           const SizedBox(height: 10),
@@ -2880,4 +3268,299 @@ class _BlinkState extends State<_Blink> with SingleTickerProviderStateMixin {
       ),
     ),
   );
+}
+
+/// Ağaç penceresi: kuranın o anki hali, kura sürerken canlı güncellenir.
+/// Telefonda alt pencere (tur sekmeleri ile sağa-sola), web'de ortada.
+class _KuraTreeSheet extends StatefulWidget {
+  const _KuraTreeSheet({required this.state, required this.wide});
+
+  final ValueListenable<KuraState?> state;
+  final bool wide;
+
+  @override
+  State<_KuraTreeSheet> createState() => _KuraTreeSheetState();
+}
+
+class _KuraTreeSheetState extends State<_KuraTreeSheet> {
+  final _h = ScrollController();
+  bool _placed = false;
+
+  @override
+  void dispose() {
+    _h.dispose();
+    super.dispose();
+  }
+
+  void _goTo(int stage, double step, {bool animate = true}) {
+    if (!_h.hasClients) return;
+    final x = ((stage - 1) * step).clamp(0.0, _h.position.maxScrollExtent);
+    if (animate) {
+      unawaited(
+        _h.animateTo(
+          x,
+          duration: const Duration(milliseconds: 320),
+          curve: Curves.easeInOut,
+        ),
+      );
+    } else {
+      _h.jumpTo(x);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final wide = widget.wide;
+    final pad = wide ? 28.0 : 16.0;
+    return ValueListenableBuilder<KuraState?>(
+      valueListenable: widget.state,
+      builder: (context, s, _) {
+        if (s == null) return const SizedBox.shrink();
+        final cfg = s.config;
+        final live = s.isLive;
+        final r = live && s.step > 0 && s.step <= s.revealed.length
+            ? s.revealed[s.step - 1]
+            : null;
+        String? lastText;
+        if (r != null) {
+          final pool = cfg.poolOf[r.pool];
+          final tie = cfg.tieOf[r.tie];
+          final team = s.team(pool?.member(r.idx)?.teamId);
+          if (pool != null && tie != null && team != null) {
+            lastText =
+                '${team.display} → ${kuraTarget(cfg, pool, tie, r.side)}';
+          }
+        }
+        final nxt = live && s.ready ? s.nextStep : null;
+        final sub = live
+            ? 'kura devam ediyor'
+            : s.isDone
+            ? 'kura tamamlandı'
+            : s.isScheduled
+            ? 'kura başlamadı'
+            : 'kura kapatıldı';
+        final liveBar = lastText == null
+            ? null
+            : Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: kuraLive.withValues(alpha: 0.12),
+                  border: Border.all(color: kuraLive.withValues(alpha: 0.35)),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  mainAxisSize: wide ? MainAxisSize.min : MainAxisSize.max,
+                  children: [
+                    const _Blink(),
+                    const SizedBox(width: 8),
+                    const Text(
+                      'Son çekilen',
+                      style: TextStyle(
+                        color: kuraInk,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        lastText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: kuraMuted2,
+                          fontSize: 13.5,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+        final header = Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Kura ağacı',
+                    style: TextStyle(
+                      fontFamily: 'BarlowCondensed',
+                      fontWeight: FontWeight.w800,
+                      fontSize: wide ? 28 : 22,
+                      height: 1.1,
+                      color: kuraInk,
+                    ),
+                  ),
+                  Text(
+                    '${cfg.name} · $sub',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: kuraMuted,
+                      fontSize: wide ? 14 : 13,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (wide && liveBar != null) ...[
+              Flexible(child: liveBar),
+              const SizedBox(width: 12),
+            ],
+            IconButton(
+              onPressed: () => Navigator.of(context).maybePop(),
+              icon: const Icon(Icons.close_rounded, color: kuraInk),
+              style: IconButton.styleFrom(
+                backgroundColor: Colors.white.withValues(alpha: 0.08),
+              ),
+              tooltip: 'Kapat',
+            ),
+          ],
+        );
+        return LayoutBuilder(
+          builder: (context, k) {
+            final cols = math.max(1, cfg.stages);
+            final colW = KuraTree.colWidth(k.maxWidth - pad * 2, cols);
+            final step = colW + KuraTree.gap;
+            if (!_placed) {
+              _placed = true;
+              final st = s.phase ?? 1;
+              WidgetsBinding.instance.addPostFrameCallback(
+                (_) => _goTo(st, step, animate: false),
+              );
+            }
+            final tabs = wide || cols < 2
+                ? null
+                : AnimatedBuilder(
+                    animation: _h,
+                    builder: (context, _) {
+                      final at = _h.hasClients
+                          ? (_h.offset / step).round() + 1
+                          : (s.phase ?? 1);
+                      return SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        padding: EdgeInsets.symmetric(horizontal: pad),
+                        child: Row(
+                          children: [
+                            for (var i = 1; i <= cols; i++) ...[
+                              if (i > 1) const SizedBox(width: 6),
+                              ChoiceChip(
+                                label: Text(cfg.stageName(i)),
+                                selected: i == at,
+                                showCheckmark: false,
+                                onSelected: (_) => _goTo(i, step),
+                                labelStyle: TextStyle(
+                                  color: i == at
+                                      ? const Color(0xFF0B1222)
+                                      : kuraMuted2,
+                                  fontWeight: i == at
+                                      ? FontWeight.w700
+                                      : FontWeight.w600,
+                                  fontSize: 13,
+                                ),
+                                backgroundColor: Colors.white.withValues(
+                                  alpha: 0.06,
+                                ),
+                                selectedColor: kuraInk,
+                                side: BorderSide.none,
+                                shape: const StadiumBorder(),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                            ],
+                          ],
+                        ),
+                      );
+                    },
+                  );
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (!wide)
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 5,
+                      margin: const EdgeInsets.only(top: 8),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.22),
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    ),
+                  ),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(pad, wide ? 20 : 8, pad - 4, 0),
+                  child: header,
+                ),
+                if (!wide && liveBar != null)
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(pad, 12, pad, 0),
+                    child: liveBar,
+                  ),
+                if (tabs != null)
+                  Padding(padding: const EdgeInsets.only(top: 12), child: tabs),
+                const SizedBox(height: 10),
+                Expanded(
+                  child: Stack(
+                    children: [
+                      Positioned.fill(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.only(bottom: 24),
+                          child: KuraTree(
+                            state: s,
+                            newTie: r?.tie,
+                            newSide: r?.side,
+                            nextTie: nxt?.tie,
+                            nextSide: nxt?.side,
+                            currentStage: live ? s.phase : null,
+                            scroll: _h,
+                            padding: pad,
+                          ),
+                        ),
+                      ),
+                      // Sağda devamı varsa hafif solma.
+                      Positioned(
+                        top: 0,
+                        bottom: 0,
+                        right: 0,
+                        width: 36,
+                        child: IgnorePointer(
+                          child: AnimatedBuilder(
+                            animation: _h,
+                            builder: (context, _) {
+                              final more =
+                                  _h.hasClients &&
+                                  _h.position.hasContentDimensions &&
+                                  _h.offset < _h.position.maxScrollExtent - 4;
+                              return AnimatedOpacity(
+                                duration: const Duration(milliseconds: 200),
+                                opacity: more ? 1 : 0,
+                                child: const DecoratedBox(
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      colors: [
+                                        Color(0x000B1222),
+                                        Color(0xFF0B1222),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
 }
