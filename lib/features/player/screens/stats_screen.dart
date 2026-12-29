@@ -1,3 +1,4 @@
+import '../../../core/services/league_photos.dart';
 import '../../match/utils/season_match_settings.dart';
 import 'dart:async';
 
@@ -168,8 +169,12 @@ class _StatsViewState extends State<StatsView> {
   Future<Map<String, _PlayerLite>>? _playersFuture;
 
   /// Şimdiye kadar okunan oyuncular (ekran yeniden çizilince isimler
-  /// bir an kaybolup geri gelmesin).
-  static final Map<String, _PlayerLite> _playersKnown = {};
+  /// bir an kaybolup geri gelmesin). Sezon başına: fotoğraf turnuvaya göre
+  /// seçilir (bkz. [LeaguePhotos]).
+  static final Map<String, Map<String, _PlayerLite>> _knownBySeason = {};
+  static Map<String, _PlayerLite> knownFor(String seasonId) =>
+      _knownBySeason.putIfAbsent(seasonId, () => {});
+  Map<String, _PlayerLite> get _playersKnown => knownFor(widget.seasonId);
 
   Future<Map<String, _PlayerLite>> _playersFor(Set<String> ids) {
     final key = (ids.toList()..sort()).join(',');
@@ -184,13 +189,16 @@ class _StatsViewState extends State<StatsView> {
       );
       final byId = ids.where(uuid.hasMatch).toList();
       final client = Supabase.instance.client;
+      // Turnuvanın fotoğraf haritası oyuncularla aynı anda.
+      final leagueF = LeaguePhotos.ensureSeason(widget.seasonId);
       final rows = [
         if (byId.isNotEmpty)
           ...await client
               .from('players')
-              .select('id, name, surname, photo_url')
+              .select('id, name, surname, photo_url, photo_league_id')
               .inFilter('id', byId),
       ];
+      final leagueId = await leagueF;
       final out = <String, _PlayerLite>{};
       for (final r in rows) {
         final p = _PlayerLite(
@@ -198,7 +206,9 @@ class _StatsViewState extends State<StatsView> {
             (r['name'] ?? '').toString().trim(),
             (r['surname'] ?? '').toString().trim(),
           ].where((e) => e.isNotEmpty).join(' '),
-          photoUrl: (r['photo_url'] ?? '').toString().trim(),
+          photoUrl:
+              LeaguePhotos.applyToRow(r, leagueId)['photo_url']?.toString() ??
+              '',
         );
         final key = (r['id'] ?? '').toString().trim();
         if (key.isNotEmpty) out[key] = p;
@@ -659,11 +669,12 @@ class _StatsTabsState extends State<_StatsTabs> {
       for (final s in widget.stats)
         if (ids.contains(s.playerPhone)) s.playerPhone: s.teamId,
     };
-    final known = _StatsViewState._playersKnown;
+    final known = _StatsViewState.knownFor(widget.seasonId);
     final missingTeam = ids.where((id) => !teamOf.containsKey(id)).toList();
     final missingName = ids.where((id) => !known.containsKey(id)).toList();
     final client = Supabase.instance.client;
     try {
+      final leagueF = LeaguePhotos.ensureSeason(widget.seasonId);
       final (roster, people) = await (
         missingTeam.isEmpty
             ? Future.value(const <Map<String, dynamic>>[])
@@ -676,9 +687,10 @@ class _StatsTabsState extends State<_StatsTabs> {
             ? Future.value(const <Map<String, dynamic>>[])
             : client
                   .from('players')
-                  .select('id, name, surname, photo_url')
+                  .select('id, name, surname, photo_url, photo_league_id')
                   .inFilter('id', missingName),
       ).wait;
+      final leagueId = await leagueF;
       for (final r in roster) {
         final pid = (r['player_id'] ?? '').toString();
         // Aktif kadro kaydı öncelikli.
@@ -691,7 +703,9 @@ class _StatsTabsState extends State<_StatsTabs> {
             (r['name'] ?? '').toString().trim(),
             (r['surname'] ?? '').toString().trim(),
           ].where((e) => e.isNotEmpty).join(' '),
-          photoUrl: (r['photo_url'] ?? '').toString().trim(),
+          photoUrl:
+              LeaguePhotos.applyToRow(r, leagueId)['photo_url']?.toString() ??
+              '',
         );
       }
     } catch (_) {

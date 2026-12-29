@@ -1,3 +1,4 @@
+import '../../core/services/league_photos.dart';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -66,6 +67,8 @@ class _FollowListScreenState extends State<FollowListScreen> {
       ?session.teamId,
     };
     final teamIds = {...Follows.teams.value, ...ownIds}.toList();
+    // Fotoğraflar seçili turnuvaya göre (turnuva fotoğrafı, yoksa kendi).
+    final leagueId = LeaguePhotos.selectedLeagueId;
     try {
       final res = await Future.wait([
         Follows.leagues.value.isEmpty
@@ -84,8 +87,9 @@ class _FollowListScreenState extends State<FollowListScreen> {
             ? Future.value(const <Map<String, dynamic>>[])
             : _sb
                   .from('players')
-                  .select('id, name, surname, photo_url')
+                  .select('id, name, surname, photo_url, photo_league_id')
                   .inFilter('id', Follows.players.value.toList()),
+        LeaguePhotos.ensure(leagueId).then((_) => const <Map>[]),
       ]);
       String s(Object? v) => (v ?? '').toString().trim();
       _leagues
@@ -111,7 +115,12 @@ class _FollowListScreenState extends State<FollowListScreen> {
             s(r['id']): _Item(
               s(r['id']),
               '${s(r['name'])} ${s(r['surname'])}'.trim(),
-              s(r['photo_url']),
+              s(
+                LeaguePhotos.applyToRow(
+                  Map<String, dynamic>.from(r),
+                  leagueId,
+                )['photo_url'],
+              ),
             ),
         });
     } catch (_) {}

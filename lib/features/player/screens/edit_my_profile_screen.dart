@@ -581,6 +581,14 @@ class _EditMyProfileScreenState extends State<EditMyProfileScreen> {
             ),
           ),
         ],
+        // Kendi fotoğrafı ile turnuva fotoğrafı ayrı (bkz. LeaguePhotos).
+        const SizedBox(height: 8),
+        const Text(
+          'Kendi fotoğrafın. Turnuva fotoğrafını turnuva sorumluları çeker; '
+          'turnuva fotoğrafın yoksa bu fotoğraf görünür.',
+          textAlign: TextAlign.center,
+          style: TextStyle(color: Colors.white54, fontSize: 12, height: 1.3),
+        ),
       ],
     );
   }

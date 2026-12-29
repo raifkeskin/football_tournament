@@ -591,7 +591,8 @@ class _StaffHeaderCardState extends State<_StaffHeaderCard> {
         'set_my_photo',
         params: {'p_url': url},
       );
-      final old = widget.session.photoUrl;
+      // Yalnız kişinin kendi eski fotoğrafı silinir (turnuva fotoğrafı kalır).
+      final old = widget.session.ownPhotoUrl;
       controller.setPhotoUrl(url);
       if ((old ?? '').isNotEmpty) await upload.deleteImageByUrl(old);
     } catch (e) {

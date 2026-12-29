@@ -1,3 +1,4 @@
+import '../../../core/services/league_photos.dart';
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -614,6 +615,10 @@ class MatchHighlightService {
     required String seasonId,
     required List<String> teamIds,
   }) async {
+    // Turnuva fotoğrafı: bu turnuvanın fotoğrafı, yoksa kişinin kendi
+    // fotoğrafı (harita oyuncularla aynı anda).
+    final leagueF = LeaguePhotos.ensureSeason(seasonId);
+    String? leagueId;
     List<HighlightRosterPlayer> read(List rows, {Set<String>? playedIds}) => [
       for (final r in rows)
         if (r['player_id'] != null)
@@ -627,14 +632,22 @@ class MatchHighlightService {
             jersey: r['jersey_number'] is num
                 ? (r['jersey_number'] as num).toInt()
                 : null,
-            photoUrl: (r['players']?['photo_url'] ?? '').toString(),
+            photoUrl:
+                LeaguePhotos.pick(
+                  r['player_id'].toString(),
+                  url: r['players']?['photo_url']?.toString(),
+                  urlLeagueId: r['players']?['photo_league_id']?.toString(),
+                  leagueId: leagueId,
+                ) ??
+                '',
             played:
                 playedIds == null ||
                 playedIds.contains(r['player_id'].toString()),
           ),
     ];
     const cols =
-        'player_id, team_id, jersey_number, players(name, surname, photo_url)';
+        'player_id, team_id, jersey_number, '
+        'players(name, surname, photo_url, photo_league_id)';
     final r = await Future.wait([
       _db
           .from('match_rosters')
@@ -647,6 +660,7 @@ class MatchHighlightService {
           .eq('match_id', matchId),
     ]);
     final esameRows = r[0] as List;
+    leagueId = await leagueF;
     // Süre alanlar: ilk 11 + oyuna girenler + olayı olanlar (gol, kart…).
     Set<String>? playedIds;
     if (esameRows.any((x) => x['is_starting'] == true)) {

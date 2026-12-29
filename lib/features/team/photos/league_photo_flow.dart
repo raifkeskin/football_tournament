@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'dart:math';
 import 'dart:typed_data';
 
@@ -5,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/services/league_photos.dart';
 import '../../../core/services/app_session.dart';
 import '../../../core/services/app_settings.dart';
 import '../../../core/services/image_upload_service.dart';
@@ -50,9 +53,9 @@ class LeaguePhotoFlow {
   /// basınca yetkili turnuva yoksa söylenir).
   static bool mayShow(AppSessionState s, String playerId) {
     if (playerId.isEmpty) return false;
-    if (s.playerId == playerId) {
-      return AppSettings.selfGuidedPhotoEnabled.value;
-    }
+    // Turnuva fotoğrafını yalnız turnuva yetkilileri ekler (futbolcu kendi
+    // turnuva fotoğrafını çekmez; kendi fotoğrafı Bilgilerim'de).
+    if (s.playerId == playerId && !s.isAdmin) return false;
     final staff =
         s.isAdmin || s.hasManagementPanel || s.managedTeams.isNotEmpty;
     return staff && (s.isAdmin || AppSettings.guidedPhotoEnabled.value);
@@ -405,10 +408,12 @@ class LeaguePhotoFlow {
     if (cutoutUrl != null && res is Map && res['cutout'] == true) {
       PhotoCutouts.put(url, cutoutUrl);
     }
-    // Kendi fotoğrafıysa üstteki kartlar da güncellensin.
-    if (visible && session.value.playerId == playerId) {
-      session.setPhotoUrl(url);
-    }
+    // Turnuvanın fotoğraf haritası tazelenir: kadro, istatistik ve kendi
+    // kartı yeni fotoğrafı gösterir (turnuva fotoğrafı kişinin kendi
+    // fotoğrafının yerine geçmez; bkz. [LeaguePhotos]).
+    unawaited(
+      LeaguePhotos.leagueOfSeason(seasonId).then(LeaguePhotos.refresh),
+    );
     messenger.showSnackBar(
       SnackBar(
         content: Text(

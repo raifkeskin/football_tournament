@@ -1,3 +1,4 @@
+import 'package:football_tournament/core/services/league_photos.dart';
 import 'package:football_tournament/core/services/season_category.dart';
 import 'dart:async';
 import 'dart:math' show Random;
@@ -440,7 +441,9 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
         for (final g in goals)
           if (g['player_id'] != null) g['player_id'].toString(),
       };
-      final (teams, people) = await (
+      // Turnuva fotoğrafı: bu turnuvanın fotoğrafı, yoksa kendi fotoğrafı.
+      final leagueId = _leagueId;
+      final (teams, people, _) = await (
         _sb
             .from('teams')
             .select('id, name, logo_url, first_color')
@@ -449,8 +452,9 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
             ? Future.value(const <Map<String, dynamic>>[])
             : _sb
                   .from('players')
-                  .select('id, name, surname, photo_url')
+                  .select('id, name, surname, photo_url, photo_league_id')
                   .inFilter('id', personIds.toList()),
+        LeaguePhotos.ensure(leagueId),
       ).wait;
       if (!mounted || _week != week) return;
 
@@ -551,7 +555,10 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
                 (p['name'] ?? '').toString().trim(),
                 (p['surname'] ?? '').toString().trim(),
               ].where((e) => e.isNotEmpty).join(' '),
-              photo: (p['photo_url'] ?? '').toString().trim(),
+              photo:
+                  LeaguePhotos.applyToRow(p, leagueId)['photo_url']
+                      ?.toString() ??
+                  '',
             ),
         };
         _goals = [
