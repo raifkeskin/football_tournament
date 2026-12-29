@@ -419,9 +419,13 @@ class KuraTree extends StatelessWidget {
     this.currentStage,
     this.scroll,
     this.padding = 16,
+    this.hidden = const {},
   });
 
   final KuraState state;
+
+  /// Uçuşu süren yuvalar ("TIE:side"); konunca görünür.
+  final Set<String> hidden;
   final String? newTie;
   final String? newSide;
   final String? nextTie;
@@ -498,6 +502,7 @@ class KuraTree extends StatelessWidget {
                     child: KuraTieCard(
                       state: state,
                       tie: t,
+                      hidden: hidden,
                       isNew: t.code == newTie,
                       newSide: newSide,
                       nextSide: t.code == nextTie ? nextSide : null,
