@@ -151,12 +151,16 @@ class KuraSlotRow extends StatelessWidget {
     this.next = false,
     this.highlight = false,
     this.flash = false,
+    this.end = false,
   });
 
   final KuraState state;
   final KuraTie tie;
   final String side;
   final bool big;
+
+  /// Sağa hizalı (fikstür satırında VS'nin sağı): ad solda, arma sağda.
+  final bool end;
 
   /// Uçan armanın hedefi (arma kutusu).
   final Key? slotKey;
@@ -250,9 +254,22 @@ class KuraSlotRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 4),
         child: Row(
           children: [
-            SizedBox(key: slotKey, width: cs, height: cs, child: lead),
-            const SizedBox(width: 8),
-            Expanded(child: text),
+            if (!end) ...[
+              SizedBox(key: slotKey, width: cs, height: cs, child: lead),
+              const SizedBox(width: 8),
+            ],
+            Expanded(
+              child: end
+                  ? DefaultTextStyle.merge(
+                      textAlign: TextAlign.end,
+                      child: text,
+                    )
+                  : text,
+            ),
+            if (end) ...[
+              const SizedBox(width: 8),
+              SizedBox(key: slotKey, width: cs, height: cs, child: lead),
+            ],
           ],
         ),
       ),
@@ -406,7 +423,8 @@ class KuraTieCard extends StatelessWidget {
   }
 }
 
-/// Web'de bu turun eşleşmesi tek satır: "P1  Ev sahibi  VS  Deplasman".
+/// Web'de bu turun eşleşmesi tek satır: "P1  A takımı  VS  B takımı" (sağdaki
+/// sağa hizalı).
 /// Yuvalar KuraSlotRow (uçuş hedefi, Sıradaki, YENİ zemin) — kartla aynı.
 class KuraTieLine extends StatelessWidget {
   const KuraTieLine({
@@ -444,6 +462,7 @@ class KuraTieLine extends StatelessWidget {
         next: nextSide == sd,
         highlight: isNew && newSide == sd,
         flash: flash == key,
+        end: sd == 'a',
       );
     }
 
