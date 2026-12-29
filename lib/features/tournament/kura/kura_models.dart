@@ -549,9 +549,9 @@ class KuraState {
 String kuraTieTitle(KuraConfig c, KuraTie t) =>
     '${c.stageName(t.stage)} - ${t.label}';
 
-/// Çekilen takımın yeri: "P3 · Ev sahibi".
-String kuraTarget(KuraConfig c, KuraPool p, KuraTie t, String side) =>
-    '${t.label} · ${side == 'h' ? 'Ev sahibi' : 'Deplasman'}';
+/// Çekilen takımın gideceği kart: "P3". Ev sahibi / deplasman yazılmaz
+/// (eşleşmeler aynı sahalarda oynanır; böyle bir ayar yok).
+String kuraTarget(KuraConfig c, KuraPool p, KuraTie t, String side) => t.label;
 
 /// Kurayı o an izleyenler (Realtime Presence): uygulama ve web.
 class KuraViewers {

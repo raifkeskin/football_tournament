@@ -27,6 +27,7 @@ class GlobeSim extends ChangeNotifier {
   /// Toplar dipte, dinlenir halde. [labels]: kart topları ("P1").
   void rest(int n, {List<String>? labels}) {
     _balls.clear();
+    _aimed = null;
     final count = labels?.length ?? n;
     for (var i = 0; i < count; i++) {
       final x = (i - (count - 1) / 2) * 0.42;
@@ -57,10 +58,7 @@ class GlobeSim extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Topu çıkarır (kart torbasında [label] etiketli top, yoksa en üstteki);
-  /// yerini (küre koordinatı) döner.
-  Offset? take({String? label}) {
-    if (_balls.isEmpty) return null;
+  int _pick(String? label) {
     var k = label == null ? -1 : _balls.indexWhere((b) => b.label == label);
     if (k < 0) {
       k = 0;
@@ -68,6 +66,30 @@ class GlobeSim extends ChangeNotifier {
         if (_balls[i].y < _balls[k].y) k = i;
       }
     }
+    return k;
+  }
+
+  _Ball? _aimed;
+
+  /// Çekilecek top (ilk çağrıda en üstteki seçilir, sonra hep o): şu anki
+  /// yeri. El ona uzanır; [take] bu topu çıkarır.
+  Offset? aim() {
+    if (_balls.isEmpty) return null;
+    if (_aimed == null || !_balls.contains(_aimed)) {
+      _aimed = _balls[_pick(null)];
+    }
+    return Offset(_aimed!.x, _aimed!.y);
+  }
+
+  /// Topu çıkarır (kart torbasında [label] etiketli top; [aim] ile seçilen;
+  /// yoksa en üstteki); yerini (küre koordinatı) döner.
+  Offset? take({String? label}) {
+    if (_balls.isEmpty) return null;
+    final a = _aimed;
+    _aimed = null;
+    final k = label == null && a != null && _balls.contains(a)
+        ? _balls.indexOf(a)
+        : _pick(label);
     final b = _balls.removeAt(k);
     notifyListeners();
     return Offset(b.x, b.y);
@@ -89,7 +111,7 @@ class GlobeSim extends ChangeNotifier {
   void _step(double dt) {
     mix += (mixT - mix) * math.min(1, dt * 5);
     spin +=
-        ((mixT > 0 ? 6 : 0) - spin) * math.min(1, dt * (mixT > 0 ? 3 : 1.3));
+        ((mixT > 0 ? 6 : 0) - spin) * math.min(1, dt * (mixT > 0 ? 3 : 2.6));
     ang += spin * dt;
     final m = mix;
     for (final q in _balls) {

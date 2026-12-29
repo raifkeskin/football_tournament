@@ -130,6 +130,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
   bool _dim = false;
   final List<_Flyer> _flyers = [];
   _Scene? _scene;
+  _Hand? _hand;
   final _cardKey = GlobalKey();
   final Map<String, GlobalKey> _cardSlotKeys = {};
 
@@ -146,6 +147,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
   late final AnimationController _pulse = _ctl(900);
   late final AnimationController _cardFly = _ctl(800);
   late final AnimationController _crestFly = _ctl(820);
+  late final AnimationController _handCtl = _ctl(1700);
 
   AnimationController _ctl(int ms) => AnimationController(
     vsync: this,
@@ -166,6 +168,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     _pulse,
     _cardFly,
     _crestFly,
+    _handCtl,
   ];
 
   @override
@@ -308,6 +311,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     _introPool = null;
     _hidden.clear();
     _scene = null;
+    _hand = null;
     _dim = false;
     _syncSims(s);
     if (mounted) setState(() {});
@@ -691,15 +695,49 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
       return;
     }
 
-    // 1) Küre döner, toplar karışır.
+    // 1) Küre döner, toplar karışır; sonra durur.
     sim.mixT = 1;
     unawaited(_sounds.startMix());
     await _wait(1700);
-    // 2) En üstteki top boğazdan çıkar.
-    final g = _rectOf(_globeKeys[pool.code]) ?? g0;
-    final bp = sim.take() ?? const Offset(0, -0.5);
     sim.mixT = 0;
     unawaited(_sounds.stopMix());
+    await _wait(1000);
+    if (!mounted) return;
+    // 2) El küreye uzanır, en üstteki topu alıp boğazdan çıkarır.
+    final g = _rectOf(_globeKeys[pool.code]) ?? g0;
+    final gr = g.width / 2;
+    final ballSize = 2 * GlobeSim.rb * gr;
+    final neck = Offset(g.center.dx, g.top - 24);
+    final h = _Hand(
+      from: Offset(g.center.dx, g.top - g.width * 0.55),
+      // Seçilen top hâlâ yuvarlanıyor olabilir: el onu canlı izler.
+      target: () {
+        final b = sim.aim() ?? const Offset(0, 0.5);
+        return Offset(g.center.dx + b.dx * gr, g.center.dy + b.dy * gr);
+      },
+      out: neck,
+      ballSize: ballSize,
+      size: g.width * 0.42,
+      color: pool.color,
+    );
+    var taken = false;
+    void onHand() {
+      if (!taken && _handCtl.value >= _Hand.gripAt) {
+        taken = true;
+        h.grabbed = h.target();
+        sim.take();
+        setState(() => h.holding = true);
+      }
+    }
+
+    _handCtl
+      ..value = 0
+      ..addListener(onHand);
+    setState(() => _hand = h);
+    await _handCtl.forward();
+    _handCtl.removeListener(onHand);
+    if (!taken) sim.take();
+    if (!mounted) return;
     unawaited(_sounds.play('whoosh'));
 
     final size = _fxSize;
@@ -709,12 +747,12 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
       size.width / 2,
       math.max(cd / 2 + 70, math.min(size.height / 2 - 40, size.height - 260)),
     );
-    final gr = g.width / 2;
     _hidden.add(slotKey);
+    _hand = null;
     _scene = _Scene(
-      ballFrom: Offset(g.center.dx + bp.dx * gr, g.center.dy + bp.dy * gr),
-      ballSize: 2 * GlobeSim.rb * gr,
-      neck: Offset(g.center.dx, g.top - 24),
+      ballFrom: neck,
+      ballSize: ballSize,
+      neck: neck,
       center: center,
       cd: cd,
       color: pool.color,
@@ -875,6 +913,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
                 ),
               ),
               for (final f in _flyers) _flyer(f),
+              if (_hand != null) _handLayer(_hand!),
               if (_scene != null) ..._sceneLayers(_scene!),
             ],
           ),
@@ -1866,7 +1905,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     );
   }
 
-  /// "Sıradaki top → P2 · Ev sahibi": çekilecek topun gideceği kart.
+  /// "Sıradaki top → P2": çekilecek topun gideceği kart.
   Widget _nextLine(String target) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
     decoration: BoxDecoration(
@@ -1966,9 +2005,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
         final now = r != null && last != null && r.i == last.i;
         final moved = intro && _introMoved.contains(m.idx);
         final tie = r == null ? null : cfg.tieOf[r.tie];
-        final tag = tie == null
-            ? null
-            : '${tie.label} · ${r!.side == 'h' ? 'Ev' : 'Dep'}';
+        final tag = tie?.label;
         Widget crest = KuraCrest(team: team, size: 28);
         if (isCur) {
           crest = AnimatedOpacity(
@@ -2800,6 +2837,73 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
 
   // ------------------------------------------------------------ gösteri
 
+  /// Topu çeken el: yukarıdan küreye iner, topu kavrar, boğazdan çıkarır.
+  Widget _handLayer(_Hand h) => Positioned.fill(
+    child: IgnorePointer(
+      child: AnimatedBuilder(
+        animation: _handCtl,
+        builder: (context, _) {
+          final v = _handCtl.value;
+          final p = h.at(v);
+          // Belirir, sonda topu bırakıp söner.
+          final op = v < 0.12
+              ? v / 0.12
+              : v > 0.82
+              ? (1 - (v - 0.82) / 0.18)
+              : 1.0;
+          // Kavrarken hafif küçülür (parmaklar kapanır).
+          final grip = v < _Hand.downEnd
+              ? 1.0
+              : v < _Hand.upStart
+              ? 1 -
+                    0.1 *
+                        math.sin(
+                          math.pi *
+                              (v - _Hand.downEnd) /
+                              (_Hand.upStart - _Hand.downEnd),
+                        )
+              : 0.95;
+          final s = h.size;
+          return Stack(
+            clipBehavior: Clip.none,
+            children: [
+              if (h.holding)
+                Positioned(
+                  left: p.dx - h.ballSize / 2,
+                  top: p.dy - h.ballSize / 2,
+                  child: KuraBall(color: h.color, size: h.ballSize),
+                ),
+              Positioned(
+                left: p.dx - s / 2,
+                top: p.dy - s * 0.86,
+                width: s,
+                height: s,
+                child: Opacity(
+                  opacity: op.clamp(0.0, 1.0),
+                  child: Transform.scale(
+                    scale: grip,
+                    alignment: Alignment.bottomCenter,
+                    child: Transform.rotate(
+                      angle: math.pi,
+                      child: Icon(
+                        Icons.front_hand_rounded,
+                        size: s,
+                        color: const Color(0xFFF4F6FB),
+                        shadows: const [
+                          Shadow(color: Color(0x99000000), blurRadius: 10),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
+
   Widget _flyer(_Flyer f) {
     return AnimatedBuilder(
       animation: f.ctl,
@@ -3222,6 +3326,53 @@ double _lerp(double a, double b, double t) => a + (b - a) * t;
 Offset _quad(Offset a, Offset m, Offset b, double t) {
   final u = 1 - t;
   return a * (u * u) + m * (2 * u * t) + b * (t * t);
+}
+
+/// Topu çeken el (ekran koordinatı): [from] → [target] (topu kavrar) → [out]
+/// (boğazın üstü; top oradan ortaya uçar).
+class _Hand {
+  _Hand({
+    required this.from,
+    required this.target,
+    required this.out,
+    required this.ballSize,
+    required this.size,
+    required this.color,
+  });
+
+  final Offset from;
+
+  /// Seçilen topun o anki yeri (yuvarlanırken de izlenir).
+  final Offset Function() target;
+
+  /// Kavrandığı yer.
+  Offset? grabbed;
+  final Offset out;
+  final double ballSize;
+  final double size;
+  final Color color;
+  bool holding = false;
+
+  static const downEnd = 0.40;
+  static const gripAt = 0.47;
+  static const upStart = 0.55;
+
+  /// Parmak uçlarının (topun) yeri.
+  Offset at(double v) {
+    final grab = grabbed ?? target();
+    if (v < downEnd) {
+      return Offset.lerp(
+        from,
+        grab,
+        Curves.easeOutCubic.transform(v / downEnd),
+      )!;
+    }
+    if (v < upStart) return grab;
+    final k = Curves.easeInOutCubic.transform(
+      ((v - upStart) / (0.88 - upStart)).clamp(0.0, 1.0),
+    );
+    return Offset.lerp(grab, out, k)!;
+  }
 }
 
 class _Flyer {
