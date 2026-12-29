@@ -547,7 +547,7 @@ class KuraState {
 
 /// Kart başlığı: "PLAY-OFF · P3".
 String kuraTieTitle(KuraConfig c, KuraTie t) =>
-    '${c.stageName(t.stage).trUpper} · ${t.label}';
+    '${c.stageName(t.stage)} - ${t.label}';
 
 /// Çekilen takımın yeri: "P3 · Ev sahibi".
 String kuraTarget(KuraConfig c, KuraPool p, KuraTie t, String side) =>

@@ -406,6 +406,110 @@ class KuraTieCard extends StatelessWidget {
   }
 }
 
+/// Web'de bu turun eşleşmesi tek satır: "P1  Ev sahibi  VS  Deplasman".
+/// Yuvalar KuraSlotRow (uçuş hedefi, Sıradaki, YENİ zemin) — kartla aynı.
+class KuraTieLine extends StatelessWidget {
+  const KuraTieLine({
+    super.key,
+    required this.state,
+    required this.tie,
+    this.slotKeys,
+    this.hidden = const {},
+    this.flash,
+    this.isNew = false,
+    this.newSide,
+    this.nextSide,
+  });
+
+  final KuraState state;
+  final KuraTie tie;
+  final Map<String, GlobalKey>? slotKeys;
+  final Set<String> hidden;
+  final String? flash;
+  final bool isNew;
+  final String? newSide;
+  final String? nextSide;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget side(String sd) {
+      final key = '${tie.code}:$sd';
+      return KuraSlotRow(
+        state: state,
+        tie: tie,
+        side: sd,
+        big: true,
+        slotKey: slotKeys?.putIfAbsent(key, GlobalKey.new),
+        hidden: hidden.contains(key),
+        next: nextSide == sd,
+        highlight: isNew && newSide == sd,
+        flash: flash == key,
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 7, 10, 7),
+      decoration: BoxDecoration(
+        color: isNew ? null : const Color(0x0DFFFFFF),
+        gradient: isNew
+            ? LinearGradient(
+                colors: [
+                  kuraGold.withValues(alpha: 0.10),
+                  kuraGold.withValues(alpha: 0.02),
+                ],
+              )
+            : null,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isNew ? kuraGold.withValues(alpha: 0.78) : kuraLine,
+          width: isNew ? 1.4 : 1,
+        ),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 46,
+            child: Text(
+              tie.label,
+              maxLines: 1,
+              style: TextStyle(
+                fontFamily: 'BarlowCondensed',
+                fontWeight: FontWeight.w800,
+                fontSize: 21,
+                height: 1,
+                color: isNew ? kuraGold : kuraInk,
+              ),
+            ),
+          ),
+          Expanded(child: side('h')),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 12),
+            child: Text(
+              'VS',
+              style: TextStyle(
+                fontFamily: 'BarlowCondensed',
+                fontWeight: FontWeight.w800,
+                fontSize: 16,
+                color: kuraMuted,
+              ),
+            ),
+          ),
+          Expanded(child: side('a')),
+          SizedBox(
+            width: 52,
+            child: isNew
+                ? const Align(
+                    alignment: Alignment.centerRight,
+                    child: KuraNewBadge(),
+                  )
+                : null,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Kuranın ağacı: turlar sütun, kartlar sunucunun satır düzeninde (y).
 /// Çizgiler kartların arasındaki boşluktan geçer (kartın üstüne binmez).
 class KuraTree extends StatelessWidget {
