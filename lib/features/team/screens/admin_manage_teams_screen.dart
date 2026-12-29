@@ -33,6 +33,7 @@ import '../../auth/widgets/phone_input.dart';
 import '../../../core/services/app_accent.dart';
 
 import 'package:football_tournament/core/utils/db_error_text.dart';
+
 import '../../../core/widgets/style_kit.dart';
 
 class AdminManageTeamsScreen extends StatefulWidget {
@@ -74,10 +75,15 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
   ) {
     final mem = _mem;
     if (mem == null) return const [];
+    // Takım başka turnuvada da oynuyorsa o turnuva filtrede çıkmaz:
+    // kurucu / bölge sorumlusu yalnız kendi turnuvalarını ve sezonlarını
+    // görür.
+    final session = AppSession.of(context).value;
+    final allowed = session.panelLeagueIds;
     final leagueIds =
         <String>{
           for (final t in all) ...mem.leaguesOf(mem.teams[t['id'].toString()]),
-        }.toList()..sort(
+        }.where((id) => allowed == null || allowed.contains(id)).toList()..sort(
           (a, b) => (mem.leagues[a] ?? '').compareTo(mem.leagues[b] ?? ''),
         );
     // Tek turnuva varsa (ör. kurucu başkan) sezonlar o turnuvadan.
@@ -88,6 +94,7 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
     final seasonIds = [
       for (final e in mem.seasons.entries)
         if (e.value.league == league &&
+            _seasonInScope(session, e.key, e.value.league) &&
             all.any(
               (t) => mem.teams[t['id'].toString()]?.contains(e.key) ?? false,
             ))
@@ -296,6 +303,16 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
     return s;
   }
 
+  /// Sezon kullanıcının kapsamında mı: admin hepsi; kurucu kendi
+  /// turnuvalarının, bölge sorumlusu bölgesinin bulunduğu sezonlar.
+  static bool _seasonInScope(
+    AppSessionState s,
+    String seasonId,
+    String leagueId,
+  ) =>
+      s.canManageLeague(leagueId) ||
+      s.ownedRegions.any((r) => r.seasonId == seasonId);
+
   /// Takımın kadro ekranı (sezona bağlı); sezon sorulmadan açılır.
   Future<void> _openSquad(
     BuildContext ctx, {
@@ -334,8 +351,21 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
               .trim();
         }
       }
-      seasons = [
+      // Kurucu / bölge sorumlusu: kadro kendi turnuvasının sezonunda açılır
+      // (takım başka turnuvada da oynuyor olabilir).
+      final session = ctx.mounted ? AppSession.of(ctx).value : null;
+      final scoped = [
         for (final r in rows)
+          if (session == null ||
+              _seasonInScope(
+                session,
+                (r['id'] ?? '').toString(),
+                (r['league_id'] ?? '').toString(),
+              ))
+            r,
+      ];
+      seasons = [
+        for (final r in scoped.isEmpty ? rows : scoped)
           _SquadSeason(
             id: (r['id'] ?? '').toString(),
             name: (r['name'] ?? '').toString().trim(),
@@ -348,9 +378,8 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
       ];
     } catch (e) {
       if (ctx.mounted) {
-        ScaffoldMessenger.of(
-          ctx,
-        ).showSnackBar(SnackBar(content: Text('Sezonlar okunamadı: $e')));
+        ScaffoldMessenger.of(ctx)
+            .showSnackBar(SnackBar(content: Text('Sezonlar okunamadı: $e')));
       }
       return;
     }
@@ -758,17 +787,16 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
     Future<Map> call({bool confirm = false, bool skip = false}) async =>
         Map.from(
           await sb.rpc(
-                rpc,
-                params: {
-                  'p_team_id': teamId,
-                  'p_phone': phone.isEmpty ? null : phone,
-                  'p_full_name': name.isEmpty ? null : name,
-                  'p_player_id': playerId,
-                  'p_confirm': confirm,
-                  'p_skip_link': skip,
-                },
-              )
-              as Map,
+            rpc,
+            params: {
+              'p_team_id': teamId,
+              'p_phone': phone.isEmpty ? null : phone,
+              'p_full_name': name.isEmpty ? null : name,
+              'p_player_id': playerId,
+              'p_confirm': confirm,
+              'p_skip_link': skip,
+            },
+          ) as Map,
         );
     var res = await call();
     String? note;
@@ -1035,9 +1063,8 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
         );
       } catch (e) {
         if (!mounted) return;
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
         if (sheetContext.mounted) setSheetState(() => saving = false);
       }
     }
@@ -1151,8 +1178,7 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
                   params: {'p_team_id': teamId, 'p_phone': phone},
                 );
                 managerPhone = initialManagerPhone = phone;
-                managerName = initialManagerName =
-                    (newName ?? name).toString();
+                managerName = initialManagerName = (newName ?? name).toString();
                 managerPlayerId = null;
                 existing?['manager_pending'] = a['pending'] == true;
                 if (mounted) {
@@ -1775,9 +1801,8 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
       matchCount = r[1].length;
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Kontrol edilemedi: $e')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Kontrol edilemedi: $e')));
       return;
     }
     if (!mounted) return;
@@ -1814,17 +1839,15 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
       );
       await _imageUploadService.deleteImageByUrl(logoUrl);
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Takım silindi.')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Takım silindi.')));
       setState(() {
         _teamsFuture = _fetchTeamsOnce();
       });
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     }
   }
 
@@ -2334,9 +2357,8 @@ class _EditTeamScreenState extends State<EditTeamScreen> {
       if (!mounted) return;
       Navigator.pop(context);
     } catch (e) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
