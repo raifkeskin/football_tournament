@@ -375,7 +375,8 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
             cp,
         ];
         if (add.isNotEmpty) {
-          await _fillAnim(cur, add);
+          // Sonrası da bekliyorsa (geride): kısa animasyonla yetiş.
+          await _fillAnim(cur, add, fast: t.step > cur.step);
           _shown = t.at(
             step: cur.step,
             filled: {...cur.filled, ...add},
@@ -393,7 +394,9 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
             filled: cur.filled,
             status: cur.step + 1 == t.step ? t.status : 'live',
           );
-          await _drawAnim(cur, next, r);
+          // Bir adım daha bekliyorsa (geride kaldı): kısa animasyon; ekranlar
+          // birbirinden kopmaz (çok gerideyse yukarıda animasyonsuz atlanır).
+          await _drawAnim(cur, next, r, fast: t.step - cur.step >= 2);
           _shown = next;
           _markActive(next);
           if (mounted) setState(() {});
@@ -479,7 +482,10 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
       await _waitIdle();
       if (!mounted || !_auto) break;
       final s = _target;
-      if (s == null || !(s.isLive || s.isScheduled) || s.nextAct == 'done') {
+      if (s == null ||
+          !(s.isLive || s.isScheduled) ||
+          s.nextAct == 'done' ||
+          (s.auto && s.isLive)) {
         break;
       }
       if (!first) {
@@ -572,7 +578,11 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
 
   // ------------------------------------------------------------ doldurma
 
-  Future<void> _fillAnim(KuraState cur, List<String> pools) async {
+  Future<void> _fillAnim(
+    KuraState cur,
+    List<String> pools, {
+    bool fast = false,
+  }) async {
     _busy = true;
     for (final code in pools) {
       final pool = cur.config.poolOf[code]!;
@@ -588,14 +598,14 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
       _introMoved.clear();
       _note = '${pool.name} dolduruluyor';
       if (mounted) setState(() {});
-      await _wait(1500);
+      await _wait(fast ? 500 : 1500);
       for (final m in pool.members) {
         if (!mounted) return;
         setState(() => _introMoved.add(m.idx));
         unawaited(_dropIn(cur, pool, m, sim));
-        await _wait(430);
+        await _wait(fast ? 180 : 430);
       }
-      await _wait(700);
+      await _wait(fast ? 300 : 700);
       if (pool.randomCard) {
         // Kart Torbası (eski kuralar): kartlar (P1, P2, ...) küreye atılır.
         _note = 'Kartlar Kart Torbası\'na atılıyor';
@@ -621,12 +631,12 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
       s.mixT = 1;
     }
     unawaited(_sounds.startMix());
-    await _wait(1800);
+    await _wait(fast ? 800 : 1800);
     for (final s in mix) {
       s.mixT = 0;
     }
     unawaited(_sounds.stopMix());
-    await _wait(450);
+    await _wait(fast ? 200 : 450);
     _note = null;
   }
 
@@ -669,7 +679,14 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
 
   // ------------------------------------------------------------ top çekme
 
-  Future<void> _drawAnim(KuraState cur, KuraState next, KuraReveal r) async {
+  /// [fast]: ekran geride (sonraki adım da gelmiş) → karıştırma ve el yok,
+  /// beklemeler kısa.
+  Future<void> _drawAnim(
+    KuraState cur,
+    KuraState next,
+    KuraReveal r, {
+    bool fast = false,
+  }) async {
     _busy = true;
     final cfg = cur.config;
     final pool = cfg.poolOf[r.pool]!;
@@ -696,8 +713,10 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     }
 
     // 1) Küre döner, toplar karışır; sonra durur. Kürede tek top kaldıysa
-    // karıştırılmaz: el doğrudan alır.
-    if (sim.count > 1) {
+    // karıştırılmaz: el doğrudan alır. Geride kalan ekranda ikisi de yok.
+    if (fast) {
+      await _frame();
+    } else if (sim.count > 1) {
       sim.mixT = 1;
       unawaited(_sounds.startMix());
       await _wait(1700);
@@ -713,35 +732,41 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     final gr = g.width / 2;
     final ballSize = 2 * GlobeSim.rb * gr;
     final neck = Offset(g.center.dx, g.top - 24);
-    final h = _Hand(
-      from: Offset(g.center.dx, g.top - g.width * 0.55),
-      // Seçilen top hâlâ yuvarlanıyor olabilir: el onu canlı izler.
-      target: () {
-        final b = sim.aim() ?? const Offset(0, 0.5);
-        return Offset(g.center.dx + b.dx * gr, g.center.dy + b.dy * gr);
-      },
-      out: neck,
-      ballSize: ballSize,
-      size: g.width * 0.42,
-      color: pool.color,
-    );
-    var taken = false;
-    void onHand() {
-      if (!taken && _handCtl.value >= _Hand.gripAt) {
-        taken = true;
-        h.grabbed = h.target();
-        sim.take();
-        setState(() => h.holding = true);
+    var ballFrom = neck;
+    if (fast) {
+      final bp = sim.take() ?? const Offset(0, -0.5);
+      ballFrom = Offset(g.center.dx + bp.dx * gr, g.center.dy + bp.dy * gr);
+    } else {
+      final h = _Hand(
+        from: Offset(g.center.dx, g.top - g.width * 0.55),
+        // Seçilen top hâlâ yuvarlanıyor olabilir: el onu canlı izler.
+        target: () {
+          final b = sim.aim() ?? const Offset(0, 0.5);
+          return Offset(g.center.dx + b.dx * gr, g.center.dy + b.dy * gr);
+        },
+        out: neck,
+        ballSize: ballSize,
+        size: g.width * 0.42,
+        color: pool.color,
+      );
+      var taken = false;
+      void onHand() {
+        if (!taken && _handCtl.value >= _Hand.gripAt) {
+          taken = true;
+          h.grabbed = h.target();
+          sim.take();
+          setState(() => h.holding = true);
+        }
       }
-    }
 
-    _handCtl
-      ..value = 0
-      ..addListener(onHand);
-    setState(() => _hand = h);
-    await _handCtl.forward();
-    _handCtl.removeListener(onHand);
-    if (!taken) sim.take();
+      _handCtl
+        ..value = 0
+        ..addListener(onHand);
+      setState(() => _hand = h);
+      await _handCtl.forward();
+      _handCtl.removeListener(onHand);
+      if (!taken) sim.take();
+    }
     if (!mounted) return;
     unawaited(_sounds.play('whoosh'));
 
@@ -755,7 +780,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     _hidden.add(slotKey);
     _hand = null;
     _scene = _Scene(
-      ballFrom: neck,
+      ballFrom: ballFrom,
       ballSize: ballSize,
       neck: neck,
       center: center,
@@ -778,7 +803,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     // 3) Top dönerek ekranın ortasına gelir.
     await _capFly.forward();
     unawaited(_sounds.play('roll'));
-    await _wobble.forward();
+    if (!fast) await _wobble.forward();
     // 4) Top ikiye açılır; alkış.
     unawaited(_sounds.play('reveal'));
     unawaited(_split.forward());
@@ -789,7 +814,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     if (!pool.randomCard) {
       // Kart sırayla: takım ve gideceği kart (P1, P2, ...) birlikte görünür.
       sc.cardLanded = true;
-      await _wait(2400);
+      await _wait(fast ? 1100 : 2400);
     } else {
       await _cardDraw(sc, size, center, cd);
     }
@@ -819,7 +844,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
       setState(() => _scene!.crestInCard = true);
       unawaited(_sounds.play('thud'));
       unawaited(_pulse.forward());
-      await _wait(1600);
+      await _wait(fast ? 700 : 1600);
       setState(() => _dim = false);
       await _reveal(_boxKeys[tie.code]);
       await _frame();
@@ -2654,8 +2679,11 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     final act = t.nextAct;
     final live = t.isLive || t.isScheduled;
     final idle = !_busy && !_acting && !_pumping;
+    // Sunucu yürütüyor (otomatik kura): ekrandan ilerletilmez; planlıysa
+    // erken başlatılabilir.
+    final server = t.auto && t.isLive;
     String label;
-    if (_auto) {
+    if (_auto || server) {
       label = 'OTOMATİK OYNUYOR';
     } else if (act == 'begin') {
       label = 'KURAYI BAŞLAT';
@@ -2671,7 +2699,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
           : null;
       label = nextPool != cur ? 'SON TOP' : 'SIRADAKİ TOP';
     }
-    final canGo = live && idle && !_auto && act != 'done';
+    final canGo = live && idle && !_auto && !server && act != 'done';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -2697,7 +2725,27 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
               child: Text(label),
             ),
           ),
-        if (live) ...[
+        if (live && t.auto)
+          const Padding(
+            padding: EdgeInsets.fromLTRB(4, 10, 4, 0),
+            child: Row(
+              children: [
+                Icon(Icons.schedule_rounded, size: 16, color: kuraMuted),
+                SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Kura otomatik ilerliyor · toplar arası 18 sn',
+                    style: TextStyle(
+                      color: kuraMuted,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          )
+        else if (live) ...[
           const SizedBox(height: 8),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
