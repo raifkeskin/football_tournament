@@ -27,20 +27,11 @@ class KuraCrest extends StatelessWidget {
   final double size;
 
   @override
-  Widget build(BuildContext context) => Container(
-    width: size,
-    height: size,
-    alignment: Alignment.center,
-    decoration: const BoxDecoration(
-      color: Color(0xFFF2F5FB),
-      shape: BoxShape.circle,
-    ),
-    child: TeamCrest(
-      name: team?.display ?? 'Takım',
-      logoUrl: team?.logoUrl ?? '',
-      size: size * 0.78,
-      circle: true,
-    ),
+  Widget build(BuildContext context) => TeamCrest(
+    name: team?.display ?? 'Takım',
+    logoUrl: team?.logoUrl ?? '',
+    size: size,
+    circle: true,
   );
 }
 
@@ -152,6 +143,7 @@ class KuraSlotRow extends StatelessWidget {
     this.highlight = false,
     this.flash = false,
     this.end = false,
+    this.both = false,
   });
 
   final KuraState state;
@@ -161,6 +153,10 @@ class KuraSlotRow extends StatelessWidget {
 
   /// Sağa hizalı (fikstür satırında VS'nin sağı): ad solda, arma sağda.
   final bool end;
+
+  /// Galibi belli olmayan yuvada iki aday takım ad ve armasıyla (fikstür
+  /// satırı); yoksa üst üste mini armalar + "P1 galibi".
+  final bool both;
 
   /// Uçan armanın hedefi (arma kutusu).
   final Key? slotKey;
@@ -206,11 +202,63 @@ class KuraSlotRow extends StatelessWidget {
           ? SizedBox.square(dimension: m)
           : Container(
               decoration: BoxDecoration(
+                color: kuraCard,
                 shape: BoxShape.circle,
                 border: Border.all(color: kuraCard, width: 2),
               ),
               child: KuraCrest(team: x, size: m - 4),
             );
+      if (both) {
+        // Fikstür satırı: "P1 galibi" ve iki aday takım (arma + ad).
+        Widget line(KuraTeam? x) {
+          final crest = x == null
+              ? SizedBox.square(dimension: 22)
+              : KuraCrest(team: x, size: 22);
+          final name = Flexible(
+            child: Text(
+              x?.display ?? 'Takım',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: st(kuraMuted2, FontWeight.w600).copyWith(fontSize: 13),
+            ),
+          );
+          return Padding(
+            padding: const EdgeInsets.only(top: 3),
+            child: Row(
+              mainAxisAlignment: end
+                  ? MainAxisAlignment.end
+                  : MainAxisAlignment.start,
+              children: end
+                  ? [name, const SizedBox(width: 7), crest]
+                  : [crest, const SizedBox(width: 7), name],
+            ),
+          );
+        }
+
+        return Padding(
+          key: slotKey,
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+          child: Column(
+            crossAxisAlignment: end
+                ? CrossAxisAlignment.end
+                : CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                state.hint(tie.code, side),
+                maxLines: 1,
+                style: const TextStyle(
+                  color: kuraMuted,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 11.5,
+                ),
+              ),
+              line(a),
+              line(b),
+            ],
+          ),
+        );
+      }
       lead = Stack(
         clipBehavior: Clip.none,
         children: [
@@ -463,6 +511,7 @@ class KuraTieLine extends StatelessWidget {
         highlight: isNew && newSide == sd,
         flash: flash == key,
         end: sd == 'a',
+        both: true,
       );
     }
 
