@@ -3,10 +3,23 @@ import '../models/team.dart';
 
 /// Puan tablosunda bir takımın satırı.
 class StandingEntry {
-  StandingEntry({required this.teamId, required this.name, required this.logo});
+  StandingEntry({
+    required this.teamId,
+    required this.baseName,
+    required this.logo,
+    this.withdrawn = false,
+  });
 
   final String teamId;
-  final String name;
+
+  /// Takımın yalın adı.
+  final String baseName;
+
+  /// Ligden çekildi ('keep'): tabloda en altta, adın yanında "- Çekildi -".
+  final bool withdrawn;
+
+  /// Düz metin ad (afişler vb.); çekilen takımda "- Çekildi -" eki.
+  String get name => withdrawn ? '$baseName - Çekildi -' : baseName;
   final String logo;
   int played = 0;
   int won = 0;
@@ -110,7 +123,8 @@ List<StandingEntry> computeGroupStandings({
         if (withdrawn[t.id] != 'annul')
           t.id: StandingEntry(
             teamId: t.id,
-            name: withdrawn.containsKey(t.id) ? '${t.name} (Çekildi)' : t.name,
+            baseName: t.name,
+            withdrawn: withdrawn.containsKey(t.id),
             logo: t.logoUrl,
           ),
   };

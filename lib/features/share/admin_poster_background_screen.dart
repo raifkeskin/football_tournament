@@ -390,7 +390,7 @@ class _AdminPosterBackgroundScreenState
   StandingEntry _sampleStanding(int i, int count) {
     final won = (3 - i * 4 ~/ count).clamp(0, 3);
     final drawn = i.isOdd && won < 3 ? 1 : 0;
-    return StandingEntry(teamId: '$i', name: _team(i).name, logo: _team(i).logo)
+    return StandingEntry(teamId: '$i', baseName: _team(i).name, logo: _team(i).logo)
       ..played = 3
       ..won = won
       ..drawn = drawn

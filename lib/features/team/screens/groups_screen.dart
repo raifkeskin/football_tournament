@@ -592,7 +592,7 @@ class _GroupStandingsTableState extends State<_GroupStandingsTable> {
                         child: TeamSquadScreen(
                           teamId: rows[i].teamId,
                           tournamentId: widget.leagueId,
-                          teamName: rows[i].name,
+                          teamName: rows[i].baseName,
                           teamLogoUrl: rows[i].logo,
                         ),
                       ),
@@ -1096,8 +1096,17 @@ class _StandingsRow extends StatelessWidget {
                       TextSpan(
                         text: (shortName ?? '').trim().isNotEmpty
                             ? shortName!.trim()
-                            : shortTeamName(entry.name),
+                            : shortTeamName(entry.baseName),
                         children: [
+                          if (entry.withdrawn)
+                            const TextSpan(
+                              text: '  - Çekildi -',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w800,
+                                color: negative,
+                              ),
+                            ),
                           if (rankDelta != 0)
                             TextSpan(
                               text: rankDelta > 0
