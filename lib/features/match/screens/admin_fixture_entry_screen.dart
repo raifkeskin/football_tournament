@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+
 import '../services/live_draw_service.dart';
 import 'live_draw_screen.dart';
+
 import 'package:flutter/services.dart';
+
 import '../../tournament/models/league.dart';
 import '../../tournament/models/league_extras.dart';
 import '../models/match.dart';
@@ -311,9 +314,8 @@ class _AdminFixtureEntryScreenState extends State<AdminFixtureEntryScreen> {
   }
 
   void _showError(String message) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   static String? _nameOf(List<AdminOption> options, String? id) {
@@ -539,7 +541,12 @@ class _AdminFixtureEntryScreenState extends State<AdminFixtureEntryScreen> {
                       // kuraların yönetimi (iptal / geri alma) yalnız admin.
                       // Turnuva/sezon/grup seçilmeden ve grupta maç varken
                       // kura seçenekleri görünmez.
-                      if (_tab == 0 && groupChosen && _groupHasMatches == false)
+                      // Kura yalnız admin; kurucu ve bölge sorumlusu maçları
+                      // elle girer.
+                      if (session.isAdmin &&
+                          _tab == 0 &&
+                          groupChosen &&
+                          _groupHasMatches == false)
                         AdminFormSection(
                           title: 'Kura',
                           child: AdminFieldGroup(
@@ -1003,7 +1010,10 @@ class _AdminFixtureEntryScreenState extends State<AdminFixtureEntryScreen> {
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Hata: ${dbErrorText(e)}'), backgroundColor: Colors.red),
+        SnackBar(
+          content: Text('Hata: ${dbErrorText(e)}'),
+          backgroundColor: Colors.red,
+        ),
       );
     } finally {
       if (mounted) setState(() => _isLoading = false);
