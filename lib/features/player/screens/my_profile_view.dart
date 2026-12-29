@@ -1,3 +1,4 @@
+import '../../../core/services/league_photos.dart';
 import '../../identity/id_card_reader.dart';
 import '../../identity/identity_access.dart';
 import '../../identity/identity_service.dart';
@@ -573,7 +574,15 @@ class _MyProfileViewState extends State<MyProfileView> {
       if (position.isNotEmpty) position,
       if (p.age != null) '${p.age} yaş',
     ].join(' · ');
-    final ownPhoto = (p.photoUrl ?? '').trim();
+    // Seçili turnuvanın fotoğrafı, yoksa kendi fotoğrafı (bkz. [LeaguePhotos]).
+    final ownPhoto =
+        LeaguePhotos.pick(
+          p.id,
+          url: p.generalPhotoUrl,
+          urlLeagueId: p.photoLeagueId,
+          leagueId: LeaguePhotos.selectedLeagueId,
+        ) ??
+        '';
     final photo = ownPhoto.isEmpty ? (_heldPhoto ?? '') : ownPhoto;
     final year = _shownYear;
     final newest = year == null || year == _years.firstOrNull;

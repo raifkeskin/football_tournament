@@ -7,6 +7,7 @@ import '../../basketball/screens/basket_player_screen.dart';
 import '../../basketball/widgets/basket_team_season_stats.dart';
 
 import 'package:football_tournament/core/services/season_category.dart';
+import 'package:football_tournament/core/services/league_photos.dart';
 
 import '../../identity/id_card_reader.dart';
 import '../../../core/utils/friendly_error.dart';
@@ -3602,6 +3603,25 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
   String _preferredFoot = '';
   String? _existingPhotoUrl;
 
+  /// Kadro bağlamında oyuncunun bu turnuva için çekilmiş fotoğrafı (yoksa
+  /// null; formda görünen fotoğraf o zaman kişinin kendi fotoğrafıdır).
+  String? _leaguePhotoUrl;
+
+  /// Fotoğrafın yazılacağı kadro (sezon, takım): kadrodan açılan formda
+  /// formun takımı, lisanstan eklemede seçilen kadro. Kadro varsa fotoğraf
+  /// o turnuvanın fotoğrafı olur; yoksa (lisans listesi) kişinin genel
+  /// fotoğrafı.
+  (String, String)? get _photoRoster {
+    if (!widget.standalone) {
+      final s = (widget.tournamentId ?? '').trim();
+      final t = (widget.teamId ?? '').trim();
+      return s.isEmpty || t.isEmpty ? null : (s, t);
+    }
+    final s = _rosterSeasonId, t = _rosterTeamId;
+    if (widget.editing == null && s != null && t != null) return (s, t);
+    return null;
+  }
+
   /// Düzenlemede oyuncunun kayıtlı numarası (yetkiliye `player_phones` ile
   /// gelir; telefon tablodan okunmaz). Yüklenene kadar alan kapalı.
   String? _loadedPhone;
@@ -3815,6 +3835,29 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
     if (_removePhoto) return;
     final id = (widget.editing?.id ?? '').trim();
     if (id.isEmpty) return;
+    // Kadro bağlamında bu turnuvanın fotoğrafı, yoksa kişinin kendi
+    // fotoğrafı (başka turnuvanın fotoğrafı gösterilmez).
+    final roster = _photoRoster;
+    if (roster != null) {
+      final row = await Supabase.instance.client
+          .from('players')
+          .select('photo_url, photo_league_id')
+          .eq('id', id)
+          .maybeSingle();
+      final lid = await LeaguePhotos.ensureSeason(roster.$1);
+      if (!mounted || _pickedPhoto != null || _removePhoto) return;
+      final url = LeaguePhotos.pick(
+        id,
+        url: row?['photo_url']?.toString(),
+        urlLeagueId: row?['photo_league_id']?.toString(),
+        leagueId: lid,
+      );
+      setState(() {
+        _leaguePhotoUrl = LeaguePhotos.leaguePhotoOf(id, lid);
+        _existingPhotoUrl = (url ?? '').trim().isEmpty ? null : url;
+      });
+      return;
+    }
     final player = await _teamService.getPlayerByPhoneOnce(id);
     final url = (player?.photoUrl ?? '').trim();
     if (!mounted) return;
@@ -3964,10 +4007,12 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
       }
     }
     final isEditing = widget.editing != null;
+    // Kadro bağlamında fotoğraf turnuva fotoğrafıdır: oyuncu kaydına
+    // yazılmaz, aşağıda set_player_league_photo ile kaydedilir.
+    final photoRoster = _photoRoster;
     final identityChanged =
         !isEditing ||
-        _pickedPhoto != null ||
-        _removePhoto ||
+        (photoRoster == null && (_pickedPhoto != null || _removePhoto)) ||
         _identitySnapshot() != _initialIdentity;
     if (!_phoneReady) return;
     // Numara yalnız değiştiyse yazılır (tablodan okunmadığı için).
@@ -4055,7 +4100,7 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
               birthDate: resolvedBirthDate,
               mainPosition: resolvedMainPosition,
               subPosition: resolvedSubPosition,
-              photoUrl: finalPhotoUrl,
+              photoUrl: photoRoster == null ? finalPhotoUrl : null,
               preferredFoot: _preferredFoot.trim().isEmpty
                   ? null
                   : _preferredFoot.trim(),
@@ -4087,7 +4132,7 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
                 : _preferredFoot.trim(),
             'main_position': resolvedMainPosition,
             'sub_position': resolvedSubPosition,
-            'photo_url': finalPhotoUrl,
+            if (photoRoster == null) 'photo_url': finalPhotoUrl,
             if (isEditing && phoneChanged)
               'phone': rawPhone.isEmpty ? null : rawPhone,
             'height': int.tryParse(
@@ -4155,26 +4200,63 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
             'Futbolcu eklendi ve $_rosterTeamName kadrosuna alındı.';
       }
 
+      // Turnuva fotoğrafı (kadro kaydından sonra: oyuncu kadroda olmalı).
+      // Kişinin kendi fotoğrafına dokunulmaz; kendi fotoğrafı yoksa sunucu
+      // bunu genel fotoğraf da yapar (eski sürümler için).
+      bool? leagueVisible;
+      if (photoRoster != null &&
+          uploadedPhotoUrl != null &&
+          playerId.isNotEmpty) {
+        final res = await Supabase.instance.client.rpc(
+          'set_player_league_photo',
+          params: {
+            'p_player_id': playerId,
+            'p_season_id': photoRoster.$1,
+            'p_team_id': photoRoster.$2,
+            'p_photo_url': uploadedPhotoUrl,
+          },
+        );
+        leagueVisible = res is Map && res['visible'] == true;
+        unawaited(
+          LeaguePhotos.leagueOfSeason(
+            photoRoster.$1,
+          ).then(LeaguePhotos.refresh),
+        );
+      }
+
       // Basketbol mevkisi (kadro kaydından sonra: yetki kadroya bağlı).
       if (_basket && playerId.isNotEmpty && _basketPos != _basketPosLoaded) {
         await BasketballService.saveBasketPosition(playerId, _basketPos);
       }
 
       // Fotoğraf değiştiyse ya da kaldırıldıysa eski dosyayı sil.
+      // Kadro bağlamında yalnız değişen turnuva fotoğrafının dosyası silinir;
+      // görünen kişinin kendi fotoğrafıysa dosyası kalır.
       final oldPhoto = (_existingPhotoUrl ?? '').trim();
-      if (isEditing && oldPhoto.isNotEmpty && oldPhoto != finalPhotoUrl) {
+      final ownsOld =
+          photoRoster == null || oldPhoto == (_leaguePhotoUrl ?? '').trim();
+      if (isEditing &&
+          ownsOld &&
+          oldPhoto.isNotEmpty &&
+          oldPhoto != finalPhotoUrl) {
         await _imageUploadService.deleteImageByUrl(oldPhoto);
       }
 
       // Fotoğraf yayın izni olmayan futbolcunun fotoğrafını sunucu gizli
       // bekletir (players.photo_url boş kalır); sessiz kalmasın.
       if (uploadedPhotoUrl != null && playerId.isNotEmpty) {
-        final row = await Supabase.instance.client
-            .from('players')
-            .select('photo_url')
-            .eq('id', playerId)
-            .maybeSingle();
-        if ((row?['photo_url'] ?? '').toString().trim().isEmpty && mounted) {
+        final hidden =
+            leagueVisible == null &&
+            ((await Supabase.instance.client
+                        .from('players')
+                        .select('photo_url')
+                        .eq('id', playerId)
+                        .maybeSingle())?['photo_url'] ??
+                    '')
+                .toString()
+                .trim()
+                .isEmpty;
+        if ((hidden || leagueVisible == false) && mounted) {
           await showAdminConfirmDialog(
             context: context,
             title: 'Fotoğraf izin bekliyor',
@@ -4460,7 +4542,9 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
             label: const Text('Kadrajı düzenle'),
             style: TextButton.styleFrom(foregroundColor: kAdminAccent),
           ),
-        if (hasPhoto)
+        // Kadro bağlamında turnuva fotoğrafı yalnız değiştirilir; kişinin
+        // kendi fotoğrafı buradan kaldırılmaz.
+        if (hasPhoto && _photoRoster == null)
           TextButton.icon(
             onPressed: _saving
                 ? null
@@ -4473,7 +4557,7 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
             label: const Text('Fotoğrafı Kaldır'),
             style: TextButton.styleFrom(foregroundColor: kAdminDanger),
           )
-        else
+        else if (!hasPhoto)
           const Text(
             'Fotoğraf eklemek için dokunun',
             style: TextStyle(color: kAdminMuted, fontSize: 12),

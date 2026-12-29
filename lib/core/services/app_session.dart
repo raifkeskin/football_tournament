@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'active_tournament.dart';
 import 'app_settings.dart';
+import 'league_photos.dart';
 import 'data_versions.dart';
 import 'league_access.dart';
 import 'league_scope.dart';
@@ -51,9 +52,10 @@ class AppSessionState {
     this.ownedLeagueIds = const <String>{},
     this.managedTeams = const <ManagedTeam>[],
     this.ownedRegions = const <OwnedRegion>[],
-    this.photoUrl,
+    String? photoUrl,
+    this.photoLeagueId,
     this.refereeId,
-  });
+  }) : _photoUrl = photoUrl;
 
   static const _unset = Object();
 
@@ -78,8 +80,30 @@ class AppSessionState {
   /// Sorumlu olduğu bölgeler (`region_owners`).
   final List<OwnedRegion> ownedRegions;
 
-  /// Profil fotoğrafı (`app_users.photo_url`; yönetici kartında).
-  final String? photoUrl;
+  /// Genel profil fotoğrafı (futbolcuda `players.photo_url`, değilse
+  /// `app_users.photo_url`).
+  final String? _photoUrl;
+
+  /// Genel fotoğraf bir turnuvanın fotoğrafıysa o turnuva (null = kişinin
+  /// kendi fotoğrafı; bkz. [LeaguePhotos]).
+  final String? photoLeagueId;
+
+  /// Kişinin kendi yüklediği fotoğraf (turnuva fotoğrafı değil).
+  String? get ownPhotoUrl =>
+      (photoLeagueId ?? '').isEmpty ? _photoUrl : null;
+
+  /// Gösterilen profil fotoğrafı: futbolcuda seçili turnuvanın fotoğrafı,
+  /// yoksa kişinin kendi fotoğrafı; başka turnuvada çekilen gösterilmez.
+  String? get photoUrl {
+    final pid = playerId;
+    if (pid == null || pid.isEmpty) return _photoUrl;
+    return LeaguePhotos.pick(
+      pid,
+      url: _photoUrl,
+      urlLeagueId: photoLeagueId,
+      leagueId: LeaguePhotos.selectedLeagueId,
+    );
+  }
 
   /// Hesabın hakem kaydı (`referees`; giriş telefonu hakem telefonu).
   final String? refereeId;
@@ -138,6 +162,7 @@ class AppSessionState {
     List<ManagedTeam>? managedTeams,
     List<OwnedRegion>? ownedRegions,
     Object? photoUrl = _unset,
+    Object? photoLeagueId = _unset,
     Object? refereeId = _unset,
   }) {
     return AppSessionState(
@@ -157,8 +182,11 @@ class AppSessionState {
       managedTeams: managedTeams ?? this.managedTeams,
       ownedRegions: ownedRegions ?? this.ownedRegions,
       photoUrl: identical(photoUrl, _unset)
-          ? this.photoUrl
+          ? _photoUrl
           : photoUrl as String?,
+      photoLeagueId: identical(photoLeagueId, _unset)
+          ? this.photoLeagueId
+          : photoLeagueId as String?,
       refereeId: identical(refereeId, _unset)
           ? this.refereeId
           : refereeId as String?,
@@ -215,6 +243,9 @@ class AppSessionController extends ValueNotifier<AppSessionState> {
     ViewAs.target.addListener(_onViewAsChanged);
     AppActivity.foreground.addListener(_onForegroundChanged);
     DataVersions.accessEpoch.addListener(_onAccessChanged);
+    // Profil fotoğrafı seçili turnuvaya göre (bkz. [LeaguePhotos]).
+    ActiveTournament.currentLeagueId.addListener(_onPhotoContext);
+    LeaguePhotos.version.addListener(_onPhotoContext);
 
     // İlk açılışta mevcut kullanıcıyı kontrol et
     _onAuthChanged(_supabase.auth.currentUser);
@@ -473,8 +504,20 @@ class AppSessionController extends ValueNotifier<AppSessionState> {
     return false;
   }
 
+  /// Kişi kendi fotoğrafını değiştirdi (turnuva fotoğrafı değil).
   void setPhotoUrl(String? url) {
-    value = value.copyWith(photoUrl: url);
+    value = value.copyWith(photoUrl: url, photoLeagueId: null);
+  }
+
+  /// Seçili turnuva ya da fotoğraf haritası değişince gösterilen profil
+  /// fotoğrafı değiştiyse ekranlar yeniden çizilir.
+  String? _shownPhoto;
+  void _onPhotoContext() {
+    unawaited(LeaguePhotos.ensure(LeaguePhotos.selectedLeagueId));
+    final p = value.photoUrl;
+    if (p == _shownPhoto) return;
+    _shownPhoto = p;
+    if ((value.playerId ?? '').isNotEmpty) value = value.copyWith();
   }
 
   void setAdmin(bool isAdmin) {
@@ -675,6 +718,7 @@ class AppSessionController extends ValueNotifier<AppSessionState> {
     String? teamId;
     String? playerId;
     String? photoUrl;
+    String? photoLeagueId;
     String? accountRole;
 
     final ownedLeagueIds = await _loadOwnedLeagues(user.id);
@@ -745,7 +789,7 @@ class AppSessionController extends ValueNotifier<AppSessionState> {
     try {
       var res = await _supabase
           .from('players')
-          .select('id, name, surname, photo_url')
+          .select('id, name, surname, photo_url, photo_league_id')
           .eq('auth_uid', user.id)
           .limit(1);
       // Eşleşmemişse hesabın numarasıyla sunucu bulur (telefon tablodan
@@ -756,7 +800,7 @@ class AppSessionController extends ValueNotifier<AppSessionState> {
         if (id.isNotEmpty) {
           res = await _supabase
               .from('players')
-              .select('id, name, surname, photo_url')
+              .select('id, name, surname, photo_url, photo_league_id')
               .eq('id', id)
               .limit(1);
         }
@@ -772,7 +816,11 @@ class AppSessionController extends ValueNotifier<AppSessionState> {
         // Futbolcu kaydı olan hesapta tek fotoğraf: futbolcu fotoğrafı
         // (Futbolcu ve Yönetim kartı aynı fotoğrafı gösterir).
         final pp = (r['photo_url'] ?? '').toString().trim();
-        if (pp.isNotEmpty) photoUrl = pp;
+        if (pp.isNotEmpty) {
+          photoUrl = pp;
+          final pl = (r['photo_league_id'] ?? '').toString().trim();
+          photoLeagueId = pl.isEmpty ? null : pl;
+        }
       }
     } catch (_) {}
 
@@ -804,6 +852,7 @@ class AppSessionController extends ValueNotifier<AppSessionState> {
       managedTeams: managedTeams,
       ownedRegions: ownedRegions,
       photoUrl: photoUrl,
+      photoLeagueId: photoLeagueId,
       refereeId: refereeId,
       isLoading: false,
     );

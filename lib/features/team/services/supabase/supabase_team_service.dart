@@ -9,6 +9,7 @@ import '../../../tournament/models/league.dart';
 import '../../../match/models/match.dart';
 import '../../../match/services/match_detail_bundle.dart';
 import '../../../player/player_columns.dart';
+import '../../../../core/services/league_photos.dart';
 import '../../models/team.dart';
 
 /// Aynı kişi (ad + soyad + doğum tarihi) ikinci kez kaydedilmek istendiğinde.
@@ -608,15 +609,21 @@ class SupabaseTeamService implements ITeamService {
       return (squad, played);
     }
 
+    // Turnuva fotoğrafı: kadroda yalnız bu turnuvanın fotoğrafı, yoksa
+    // kişinin kendi fotoğrafı (bkz. [LeaguePhotos]).
     List<PlayerModel> build(
       List<Map<String, dynamic>> squad,
       List<Map<String, dynamic>> played,
+      String? leagueId,
     ) {
       final list = <PlayerModel>[];
       for (final r in squad) {
         final p = r['players'];
         if (p is! Map) continue;
-        final row = _withDisplayName(Map<String, dynamic>.from(p));
+        final row = LeaguePhotos.applyToRow(
+          _withDisplayName(Map<String, dynamic>.from(p)),
+          leagueId,
+        );
         final pid = (row['id'] ?? '').toString().trim();
         if (pid.isEmpty) continue;
         final merged = <String, dynamic>{
@@ -631,7 +638,10 @@ class SupabaseTeamService implements ITeamService {
       for (final r in played) {
         final p = r['players'];
         if (p is! Map) continue;
-        final row = _withDisplayName(Map<String, dynamic>.from(p));
+        final row = LeaguePhotos.applyToRow(
+          _withDisplayName(Map<String, dynamic>.from(p)),
+          leagueId,
+        );
         final pid = (row['id'] ?? '').toString().trim();
         if (pid.isEmpty || !known.add(pid)) continue;
         list.add(
@@ -666,9 +676,14 @@ class SupabaseTeamService implements ITeamService {
         method: 'watchPlayers',
         filters: 'team_id=$team, season_id=$tId | select=jersey_number,players',
       );
+      // Turnuvanın fotoğraf haritası kadroyla aynı anda (cihaz kopyası varsa
+      // sorgusuz).
+      final leagueF = LeaguePhotos.ensureSeason(tId);
+      String? leagueId;
       try {
         (squad, played) = await readRows();
-        yield build(squad, played);
+        leagueId = await leagueF;
+        yield build(squad, played, leagueId);
       } catch (e) {
         AppConfig.sqlLogResult(
           table: 'season_team_players',
@@ -692,10 +707,11 @@ class SupabaseTeamService implements ITeamService {
           yield build(
             _withPlayerDetails(squad, details),
             _withPlayerDetails(played, details),
+            leagueId,
           );
         } else {
           final (s, p) = await readRows();
-          yield build(s, p);
+          yield build(s, p, leagueId);
         }
       } catch (_) {
         // Tamamlanamadı (ör. bağlantı yok): görünen alanlarla kalır.
@@ -1273,7 +1289,6 @@ class SupabaseTeamService implements ITeamService {
           'preferred_foot',
           'main_position',
           'sub_position',
-          'photo_url',
           'height',
           'weight',
         ];
@@ -1306,7 +1321,10 @@ class SupabaseTeamService implements ITeamService {
             'preferred_foot': cleanStr(data['preferred_foot']),
             'main_position': cleanStr(data['main_position']),
             'sub_position': cleanStr(data['sub_position']),
-            'photo_url': cleanStr(data['photo_url']),
+            // Kadro formunda fotoğraf turnuva fotoğrafıdır (ayrı yazılır);
+            // anahtar yoksa oyuncunun fotoğrafına dokunulmaz.
+            if (data.containsKey('photo_url'))
+              'photo_url': cleanStr(data['photo_url']),
             if (data.containsKey('phone')) 'phone': normalizedPhone,
             'height': cleanInt(data['height']),
             'weight': cleanInt(data['weight']),

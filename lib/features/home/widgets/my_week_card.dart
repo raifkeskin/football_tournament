@@ -6,6 +6,7 @@ import 'attendance_home_card.dart';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/services/league_photos.dart';
 import '../../../core/services/service_locator.dart';
 import '../../match/models/match.dart';
 import '../../match/utils/match_clock.dart';
@@ -3136,15 +3137,25 @@ class _MyWeekCardState extends State<MyWeekCard> {
     setState(() => _posterBusy = true);
     try {
       Map? player;
+      // Turnuva fotoğrafı: bu turnuvanın fotoğrafı, yoksa kendi fotoğrafı.
+      final photosF = LeaguePhotos.ensure(t.leagueId);
       try {
         player = await _sb
             .from('players')
-            .select('surname, photo_url')
+            .select('surname, photo_url, photo_league_id')
             .eq('id', pid)
             .maybeSingle();
       } catch (_) {}
+      await photosF;
       if (!mounted) return;
-      final profileRaw = (player?['photo_url'] ?? '').toString().trim();
+      final profileRaw =
+          LeaguePhotos.pick(
+            pid,
+            url: player?['photo_url']?.toString(),
+            urlLeagueId: player?['photo_league_id']?.toString(),
+            leagueId: t.leagueId,
+          ) ??
+          '';
       final choices = <String>[
         if (profileRaw.isNotEmpty) SupabaseImageUploadService.hdUrl(profileRaw),
         if (t.teamPhoto.isNotEmpty) t.teamPhoto,
@@ -3288,7 +3299,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
         safe(
           _sb
               .from('players')
-              .select('name, surname, photo_url')
+              .select('name, surname, photo_url, photo_league_id')
               .eq('id', pid)
               .maybeSingle(),
         ),
@@ -3306,6 +3317,8 @@ class _MyWeekCardState extends State<MyWeekCard> {
               .select('media_id')
               .eq('player_id', pid),
         ),
+        // Turnuva fotoğrafı haritası (cihaz kopyası varsa sorgusuz).
+        LeaguePhotos.ensure(_leagueOf(d)),
       ]);
       if (!mounted) return;
       final league = r[0] as Map?;
@@ -3336,7 +3349,14 @@ class _MyWeekCardState extends State<MyWeekCard> {
         rosterTeam: (roster?['team_id'] ?? '').toString(),
       );
 
-      final profileRaw = (player?['photo_url'] ?? '').toString().trim();
+      final profileRaw =
+          LeaguePhotos.pick(
+            pid,
+            url: player?['photo_url']?.toString(),
+            urlLeagueId: player?['photo_league_id']?.toString(),
+            leagueId: _leagueOf(d),
+          ) ??
+          '';
       final profile = profileRaw.isEmpty
           ? ''
           : SupabaseImageUploadService.hdUrl(profileRaw);

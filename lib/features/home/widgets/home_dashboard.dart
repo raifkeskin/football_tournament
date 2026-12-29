@@ -15,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/push/push_prompt.dart';
+import '../../../core/services/league_photos.dart';
 import '../../../core/services/data_versions.dart';
 
 import '../../../core/services/active_tournament.dart';
@@ -887,6 +888,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
         session.isAdmin || session.ownedLeagueIds.contains(leagueId);
 
     Future<List<dynamic>> none() async => const [];
+    // Turnuvanın fotoğraf haritası verilerle aynı anda (cihaz kopyası varsa
+    // sorgusuz).
+    final photosF = LeaguePhotos.ensure(leagueId);
     final r = await Future.wait<dynamic>([
       _sb
           .from('season_teams')
@@ -901,8 +905,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
           .from('match_events')
           .select(
             'match_id, player_id, assist_player_id, team_id, is_own_goal, '
-            'scorer:players!match_events_player_id_fkey(name, surname, photo_url), '
-            'assister:players!match_events_assist_player_id_fkey(name, surname, photo_url)',
+            'scorer:players!match_events_player_id_fkey(name, surname, photo_url, photo_league_id), '
+            'assister:players!match_events_assist_player_id_fkey(name, surname, photo_url, photo_league_id)',
           )
           .eq('season_id', seasonId)
           .eq('event_type', 'goal'),
@@ -940,13 +944,34 @@ class _HomeDashboardState extends State<HomeDashboard> {
           .from('player_penalties')
           .select(
             'player_id, remaining_matches, match_count, '
-            'players(name, surname, photo_url)',
+            'players(name, surname, photo_url, photo_league_id)',
           )
           .eq('season_id', seasonId)
           .eq('status', 'approved')
           .eq('is_active', true),
     ]);
     final suspended = (r[8] as List?) ?? const [];
+    // Turnuva fotoğrafı: gol/asist liderlerinde ve cezalılarda yalnız bu
+    // turnuvanın fotoğrafı, yoksa kişinin kendi fotoğrafı.
+    await photosF;
+    void leaguePhoto(Object? m, Object? playerId) {
+      if (m is! Map) return;
+      m['photo_url'] = LeaguePhotos.pick(
+        (playerId ?? '').toString(),
+        url: m['photo_url']?.toString(),
+        urlLeagueId: m['photo_league_id']?.toString(),
+        leagueId: leagueId,
+      );
+    }
+
+    for (final e in (r[3] as List?) ?? const []) {
+      if (e is! Map) continue;
+      leaguePhoto(e['scorer'], e['player_id']);
+      leaguePhoto(e['assister'], e['assist_player_id']);
+    }
+    for (final x in suspended) {
+      if (x is Map) leaguePhoto(x['players'], x['player_id']);
+    }
     // Cezalıların ve gol/asist liderlerinin bugünkü (aktif) takımı: transfer
     // olan oyuncu eski takımıyla görünmesin.
     final rosterIds = <String>{
