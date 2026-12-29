@@ -1550,8 +1550,8 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
                     style: const TextStyle(
                       color: kuraGold,
                       fontWeight: FontWeight.w800,
-                      fontSize: 13,
-                      letterSpacing: 0.5,
+                      fontSize: 14,
+                      letterSpacing: 0.2,
                     ),
                   ),
                 ),
@@ -2178,7 +2178,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          '${cfg.stageName(stage)} eşleşmeleri',
+          'Play-Off Eşleşmeleri - ${cfg.stageName(stage)}',
           style: const TextStyle(
             color: kuraInk,
             fontWeight: FontWeight.w700,
@@ -2189,18 +2189,26 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
         if (!wide)
           grid(2)
         else
-          LayoutBuilder(
-            builder: (context, k) {
-              final fit = ((k.maxWidth + gap) / (220 + gap)).floor();
-              // 4 sığmıyorsa 2'li (3 + 1 dağınık durur).
-              final per = fit >= ties.length
-                  ? ties.length
-                  : fit >= 4
-                  ? 4
-                  : math.min(2, ties.length);
-              return grid(math.max(1, per));
-            },
-          ),
+          // Web: her eşleşme tek satır, iki takım yan yana (kartlar altta
+          // ağaçta).
+          for (final (i, t) in ties.indexed) ...[
+            if (i > 0) const SizedBox(height: 8),
+            KeyedSubtree(
+              key: _boxKeys.putIfAbsent(t.code, GlobalKey.new),
+              child: KuraTieLine(
+                state: s,
+                tie: t,
+                slotKeys: _slotKeys,
+                hidden: _hidden,
+                flash: _flash,
+                isNew:
+                    last?.tie == t.code &&
+                    !_hidden.contains('${t.code}:${last?.side}'),
+                newSide: last?.side,
+                nextSide: nxt?.tie == t.code ? nxt?.side : null,
+              ),
+            ),
+          ],
       ],
     );
   }
@@ -3171,8 +3179,8 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
                   style: const TextStyle(
                     color: kuraGold,
                     fontWeight: FontWeight.w800,
-                    fontSize: 15,
-                    letterSpacing: 0.6,
+                    fontSize: 16,
+                    letterSpacing: 0.2,
                   ),
                 ),
               ),
