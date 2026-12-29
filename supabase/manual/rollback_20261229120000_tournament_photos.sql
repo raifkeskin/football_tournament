@@ -1,8 +1,11 @@
 -- Geri alma: 20261229120000_tournament_photos (turnuva bazlı profil fotoğrafı).
 -- Çalıştır: psql "$(cat ~/.config/football_tournament/db.env)" -1 -f supabase/manual/rollback_20261229120000_tournament_photos.sql
--- Fonksiyonlar göçten önceki canlı hallerine döner; yeni sütun / tetikleyici /
--- fonksiyonlar kalkar; düzeltilen 6 maç haberinin fotoğrafı eski haline döner.
--- Not: göçten sonra çekilen turnuva fotoğrafları player_league_photos'ta kalır.
+-- Fonksiyonlar göçten önceki canlı hallerine döner; düzeltilen 6 maç
+-- haberinin fotoğrafı eski haline döner.
+-- Yeni uygulama sürümü bozulmasın diye: players.photo_league_id sütunu
+-- KALIR ama boşaltılır (her fotoğraf "kendi fotoğrafı" sayılır) ve
+-- league_player_photos boş harita döner -> uygulama eski davranışa döner.
+-- Göçten sonra çekilen turnuva fotoğrafları player_league_photos'ta kalır.
 
 drop trigger if exists players_photo_league_mark on public.players;
 drop function if exists public.players_photo_league_mark();
@@ -2012,6 +2015,25 @@ AS $function$
   )
 $function$;
 
+CREATE OR REPLACE FUNCTION public.media_file_in_use(p_name text)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  with k as (
+    select '%/media/' || regexp_replace(p_name, '(\.(sd|hd))?\.[A-Za-z0-9]+$', '') as pat
+  )
+  select exists (
+           select 1 from public.match_media mm, k
+            where mm.url like k.pat || '.%')
+      or exists (
+           select 1 from public.news n, k
+            where n.image_url like k.pat || '.%'
+               or exists (select 1 from unnest(n.image_urls) u
+                           where u like k.pat || '.%'));
+$function$;
+
 CREATE OR REPLACE FUNCTION public.result_news_photos(p_match_id uuid)
  RETURNS text[]
  LANGUAGE sql
@@ -2272,7 +2294,17 @@ update public.news set image_urls = '{https://qxdjebzszikeslobrozf.supabase.co/s
 update public.news set image_urls = '{https://qxdjebzszikeslobrozf.supabase.co/storage/v1/object/public/media/matches/1793614316745_1321a520.jpg}'::text[] where id = '590f62fa-19b5-4fb7-be02-7bfeaa05b713';
 update public.news set image_urls = '{}'::text[] where id = 'f365c350-cd16-4c71-a944-01316d9e5a68';
 
-drop function if exists public.league_player_photos(uuid);
+update public.players set photo_league_id = null where photo_league_id is not null;
+
+create or replace function public.league_player_photos(p_league_id uuid)
+returns jsonb
+language sql
+stable
+security definer
+set search_path to ''
+as $function$
+  select '{}'::jsonb
+$function$;
+
 drop function if exists public.player_photo_in(uuid, uuid);
 drop function if exists public.league_photo_visible(uuid, uuid);
-alter table public.players drop column if exists photo_league_id;

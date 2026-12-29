@@ -335,6 +335,7 @@ $function$;
 -- web sitesi, maç özeti, gol/rekor listeleri, yayın kağıdı, katılım, videolar,
 -- Dev Randevu, transferler, Maç Masası, arama: seçili turnuvaya göre).
 -- Haber / Bugün kartı: yedek takım fotoğrafı yalnız aynı turnuvadan.
+-- Kullanımdaki turnuva fotoğrafının dosyası depodan silinemez (media_file_in_use).
 CREATE OR REPLACE FUNCTION public.match_detail_bundle(p_match_id uuid)
  RETURNS jsonb
  LANGUAGE sql
@@ -2128,7 +2129,10 @@ AS $function$
   ),
   player_hits as (
     select pm.id, pm.name, pm.surname,
-      public.player_photo_in(pm.id, p_league) as photo_url, pm.starts,
+      -- Seçili turnuva gelmezse (eski sürüm) genel fotoğraf.
+      case when p_league is null then pm.photo_url
+           else public.player_photo_in(pm.id, p_league) end as photo_url,
+      pm.starts,
       r.jersey_number, r.team_id, r.team_name, r.season_id,
       r.league_name
     from player_match pm
@@ -2157,6 +2161,29 @@ AS $function$
       from player_hits x
     ), '[]'::jsonb)
   )
+$function$;
+
+CREATE OR REPLACE FUNCTION public.media_file_in_use(p_name text)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  with k as (
+    select '%/media/' || regexp_replace(p_name, '(\.(sd|hd))?\.[A-Za-z0-9]+$', '') as pat
+  )
+  select exists (
+           select 1 from public.match_media mm, k
+            where mm.url like k.pat || '.%')
+      or exists (
+           select 1 from public.news n, k
+            where n.image_url like k.pat || '.%'
+               or exists (select 1 from unnest(n.image_urls) u
+                           where u like k.pat || '.%'))
+      -- Turnuva fotoğrafı (kişinin genel fotoğrafı değişince dosyası silinmesin).
+      or exists (
+           select 1 from public.player_league_photos lp, k
+            where lp.photo_url like k.pat || '.%');
 $function$;
 
 CREATE OR REPLACE FUNCTION public.result_news_photos(p_match_id uuid)
