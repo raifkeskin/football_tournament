@@ -695,13 +695,18 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
       return;
     }
 
-    // 1) Küre döner, toplar karışır; sonra durur.
-    sim.mixT = 1;
-    unawaited(_sounds.startMix());
-    await _wait(1700);
-    sim.mixT = 0;
-    unawaited(_sounds.stopMix());
-    await _wait(1000);
+    // 1) Küre döner, toplar karışır; sonra durur. Kürede tek top kaldıysa
+    // karıştırılmaz: el doğrudan alır.
+    if (sim.count > 1) {
+      sim.mixT = 1;
+      unawaited(_sounds.startMix());
+      await _wait(1700);
+      sim.mixT = 0;
+      unawaited(_sounds.stopMix());
+      await _wait(1000);
+    } else {
+      await _wait(400);
+    }
     if (!mounted) return;
     // 2) El küreye uzanır, en üstteki topu alıp boğazdan çıkarır.
     final g = _rectOf(_globeKeys[pool.code]) ?? g0;
@@ -1623,9 +1628,12 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
       );
     }
     final crest = Container(
-      padding: const EdgeInsets.all(3),
-      decoration: const BoxDecoration(color: kuraGold, shape: BoxShape.circle),
-      child: KuraCrest(team: team, size: wide ? 96 : 84),
+      padding: const EdgeInsets.all(5),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: kuraGold, width: 2.5),
+      ),
+      child: KuraCrest(team: team, size: wide ? 90 : 78),
     );
     final name = Text(
       team.display,
@@ -1772,7 +1780,10 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
           key: _introKeys.putIfAbsent(m.idx, GlobalKey.new),
           padding: now ? const EdgeInsets.all(2.5) : EdgeInsets.zero,
           decoration: now
-              ? const BoxDecoration(color: kuraGold, shape: BoxShape.circle)
+              ? BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: kuraGold, width: 2),
+                )
               : null,
           child: KuraCrest(
             team: team,
@@ -2015,7 +2026,10 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
               key: _introKeys.putIfAbsent(m.idx, GlobalKey.new),
               padding: now ? const EdgeInsets.all(2) : EdgeInsets.zero,
               decoration: now
-                  ? const BoxDecoration(color: kuraGold, shape: BoxShape.circle)
+                  ? BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: kuraGold, width: 2),
+                    )
                   : null,
               child: KuraCrest(team: team, size: now ? 24 : 28),
             ),
@@ -2532,6 +2546,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
                     left: i * cs * 0.6,
                     child: Container(
                       decoration: BoxDecoration(
+                        color: kuraCard,
                         shape: BoxShape.circle,
                         border: Border.all(color: kuraCard, width: 2),
                       ),
