@@ -22,6 +22,7 @@ class PlayoffBracketRef {
     required this.status,
     required this.groupId,
     required this.version,
+    this.third = false,
   });
 
   final String id;
@@ -29,6 +30,9 @@ class PlayoffBracketRef {
   final String status;
   final String? groupId;
   final int version;
+
+  /// 3.lük maçı var mı (answers.third).
+  final bool third;
 
   bool get isDraft => status != 'published';
 
@@ -38,6 +42,7 @@ class PlayoffBracketRef {
     status: (m['status'] ?? '').toString(),
     groupId: m['group_id']?.toString(),
     version: (m['version'] as num?)?.toInt() ?? 0,
+    third: (m['answers'] is Map) && (m['answers'] as Map)['third'] == true,
   );
 }
 
@@ -69,7 +74,7 @@ List<Map<String, dynamic>> playoffSideCandidates(
 }
 
 const playoffBracketColumns =
-    'id,name,status,group_id,version,season_id,created_at';
+    'id,name,status,group_id,version,season_id,created_at,answers';
 
 /// Sezonun Play-Off ağaçları (tablo yoksa boş).
 Future<List<PlayoffBracketRef>> loadPlayoffBrackets(String seasonId) async {
