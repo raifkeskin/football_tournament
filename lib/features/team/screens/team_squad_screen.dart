@@ -6550,31 +6550,39 @@ class _TeamActionsButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Beyaz bantta yazı, ikon ve çerçeve turnuva renginde.
+    final fg = bandFg(context);
+    final white = bandIsWhite(context);
     return Material(
-      color: Colors.white.withValues(alpha: 0.08),
-      shape: StadiumBorder(side: BorderSide(color: _squadAccent)),
+      color: fg.withValues(alpha: 0.08),
+      shape: StadiumBorder(
+        side: BorderSide(
+          color: white ? fg : _squadAccent,
+          width: white ? 1.5 : 1,
+        ),
+      ),
       child: InkWell(
         customBorder: const StadiumBorder(),
         onTap: () => _open(context),
-        child: const SizedBox(
+        child: SizedBox(
           height: 34,
           child: Padding(
-            padding: EdgeInsets.fromLTRB(10, 0, 8, 0),
+            padding: const EdgeInsets.fromLTRB(10, 0, 8, 0),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.menu_rounded, size: 16, color: Colors.white),
-                SizedBox(width: 6),
+                Icon(Icons.menu_rounded, size: 16, color: fg),
+                const SizedBox(width: 6),
                 Text(
                   'İşlemler',
                   style: TextStyle(
-                    color: Colors.white,
+                    color: fg,
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                SizedBox(width: 2),
-                Icon(Icons.expand_more_rounded, size: 18, color: Colors.white),
+                const SizedBox(width: 2),
+                Icon(Icons.expand_more_rounded, size: 18, color: fg),
               ],
             ),
           ),
@@ -7287,6 +7295,8 @@ class _BandSeason extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Bandın yazı rengi (beyaz bantta turnuva rengi).
+    final fg = bandFg(context);
     final text = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -7295,16 +7305,15 @@ class _BandSeason extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Colors.white,
+            style: TextStyle(
+              color: fg,
               fontSize: 16,
               fontWeight: FontWeight.w800,
               decoration: TextDecoration.none,
             ),
           ),
         ),
-        if (onTap != null)
-          const Icon(Icons.expand_more_rounded, color: Colors.white, size: 22),
+        if (onTap != null) Icon(Icons.expand_more_rounded, color: fg, size: 22),
       ],
     );
     if (onTap == null) return text;

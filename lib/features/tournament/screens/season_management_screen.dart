@@ -2121,9 +2121,8 @@ class _SeasonGroupsScreenState extends State<SeasonGroupsScreen> {
             AppSession.of(context).value.canManageLeague(widget.leagueId))
           IconButton(
             onPressed: _busy ? null : _openRegionOwners,
-            icon: const Icon(
+            icon: const BandIcon(
               Icons.manage_accounts_outlined,
-              color: Colors.white,
               size: 24,
               semanticLabel: 'Bölge Sorumluları',
             ),

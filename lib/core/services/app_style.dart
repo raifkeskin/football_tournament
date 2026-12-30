@@ -276,6 +276,25 @@ class StyleTokens {
   static Color inkOnWhite(Color primary, Color secondary) =>
       _onWhite(_grayish(primary) ? secondary : primary);
 
+  /// Açık zeminde ([bg]) yazı için okunur turnuva rengi: en az [min]
+  /// okunurluk (4.5:1, küçük yazı ölçütü) olana kadar koyulaştırılır.
+  /// Beyaz Bant'ta ad, düğmeler ve sayfaların banta koyduğu yazılar.
+  static Color inkOnLight(
+    Color primary,
+    Color secondary,
+    Color bg, {
+    double min = 4.5,
+  }) {
+    final c = _grayish(primary) ? secondary : primary;
+    var h = HSLColor.fromColor(c);
+    var out = c;
+    for (var i = 0; i < 60 && _contrast(out, bg) < min; i++) {
+      h = h.withLightness((h.lightness - 0.02).clamp(0.0, 1.0));
+      out = h.toColor();
+    }
+    return out;
+  }
+
   // ---- renk yardımcıları ----
 
   static bool _grayish(Color c) {
