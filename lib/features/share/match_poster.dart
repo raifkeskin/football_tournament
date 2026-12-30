@@ -6,6 +6,7 @@ import '../../core/utils/team_name.dart';
 import '../sponsors/sponsor.dart';
 import 'poster_share.dart';
 import 'poster_background.dart';
+import 'poster_round.dart';
 import 'standings_poster_designs.dart' show PosterSponsorBand;
 
 /// Tek maç afişi ("2. Hafta Maçı"): turnuva logosu, grup, hafta, takımlar,
@@ -27,7 +28,14 @@ class MatchPoster extends StatelessWidget {
     required this.dateText,
     required this.timeText,
     this.sponsors = const [],
+    this.cupName,
+    this.cupRound,
   });
+
+  /// Eleme maçında kupa adı başlıkta (grup / turnuva yerine), tur adı kırmızı
+  /// kurdelede ("YARI FİNAL"); lig maçında null.
+  final String? cupName;
+  final String? cupRound;
 
   /// Bilgi kutusunun altında (Lig Masası imzasının üstünde) beyaz bantta
   /// gösterilecek sponsorlar; boşsa bant çizilmez.
@@ -186,10 +194,17 @@ class MatchPoster extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final title = groupName.trim().isEmpty
+    final cup = posterCupText(cupName: cupName, cupRound: cupRound);
+    final title = cup.isNotEmpty
+        ? cup
+        : groupName.trim().isEmpty
         ? leagueName.trim().trUpper
         : groupName.trim().trUpper;
-    final weekText = week == null ? 'MAÇ GÜNÜ' : '$week. HAFTA MAÇI';
+    final weekText = posterIsCup(cupRound)
+        ? posterRoundText(cupRound: cupRound)
+        : week == null
+        ? 'MAÇ GÜNÜ'
+        : '$week. HAFTA MAÇI';
     final hasDate = dateText.trim().isNotEmpty;
     final st = PosterOptions.of(context);
 

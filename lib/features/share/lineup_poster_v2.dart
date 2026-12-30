@@ -144,7 +144,7 @@ Widget _leagueCaps(
         child: Text(
           [
             d.leagueName,
-            if (d.week != null) '${d.week}. Hafta',
+            d.weekLabel,
           ].where((e) => e.isNotEmpty).join(' · ').trUpper,
           maxLines: 1,
           style: _cond(

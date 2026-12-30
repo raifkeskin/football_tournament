@@ -9,6 +9,7 @@ import '../../../core/utils/db_error_text.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/team_crest.dart';
 import '../../team/models/team.dart';
+import '../../share/poster_round.dart' show kCupNameMax;
 import '../../team/utils/standings.dart';
 import '../widgets/server_bracket_view.dart';
 
@@ -764,7 +765,8 @@ class _PlayoffWizardScreenState extends State<PlayoffWizardScreen> {
     return _card2(6, 'Özet', [
       TextField(
         controller: _name,
-        maxLength: 40,
+        // Afişlerde "KUPA · TUR" satırı taşmasın (sunucu da reddeder).
+        maxLength: kCupNameMax,
         onChanged: (_) => _schedule(),
         style: const TextStyle(color: Colors.white),
         decoration: const InputDecoration(

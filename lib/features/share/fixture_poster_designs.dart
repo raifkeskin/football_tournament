@@ -591,10 +591,17 @@ class MatchCrossData {
     this.week,
     this.homeScore,
     this.awayScore,
+    this.cupName,
+    this.cupRound,
   });
 
   /// Hafta (fotoğraflı afişlerde "4. HAFTA").
   final int? week;
+
+  /// Eleme maçında kupa ve tur adı (fotoğraflı afişlerde hafta yerine
+  /// "ŞAMPİYONLUK KUPASI · 1. TUR"); lig maçında null.
+  final String? cupName;
+  final String? cupRound;
 
   /// Skor rakamları (fotoğraflı afişler ayrı çizer).
   final int? homeScore;
@@ -645,6 +652,8 @@ class MatchCrossData {
     week: week,
     homeScore: homeScore,
     awayScore: awayScore,
+    cupName: cupName,
+    cupRound: cupRound,
   );
 }
 

@@ -303,12 +303,17 @@ class DuoStackPoster extends StatelessWidget {
                         mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            [
-                              week,
-                              'MAÇ GÜNÜ',
-                            ].where((e) => e.isNotEmpty).join(' · '),
-                            style: _rubik(8.5, _gold, ls: 2),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              [
+                                week,
+                                'MAÇ GÜNÜ',
+                              ].where((e) => e.isNotEmpty).join(' · '),
+                              maxLines: 1,
+                              style: _rubik(8.5, _gold, ls: 2),
+                            ),
                           ),
                           const SizedBox(height: 3),
                           Text(
@@ -488,12 +493,17 @@ class DuoSplitPoster extends StatelessWidget {
                             ).copyWith(shadows: _shadow),
                           ),
                           const SizedBox(height: 2),
-                          Text(
-                            [
-                              info.weekText,
-                              'MAÇ GÜNÜ',
-                            ].where((e) => e.isNotEmpty).join(' · '),
-                            style: _rubik(8, _gold, ls: 1.6),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              [
+                                info.weekText,
+                                'MAÇ GÜNÜ',
+                              ].where((e) => e.isNotEmpty).join(' · '),
+                              maxLines: 1,
+                              style: _rubik(8, _gold, ls: 1.6),
+                            ),
                           ),
                         ],
                       ),
