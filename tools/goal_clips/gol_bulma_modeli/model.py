@@ -16,6 +16,9 @@ SKOR_BOSLUK = 150.0   # eski skorun son okunuşuyla yenisi arasında bundan uzun
 SKORBORD_YOK = 120.0  # aday anından önceki son canlı saat okuması bundan eskiyse yayın kesik sayılır
                       # (tekrar + yakın çekimle ~100 sn skorbordsuz kalan gerçek gol var: YmMYz 14')
 YARI_SICRAMA = 90.0   # ikinci yarı: saat ofsetindeki (video - saat) en az sıçrama
+GIRIS_ONCE = 240.0    # girişe bağlı arama: gol girişten en çok bu kadar önce (sn)
+GIRIS_SONRA = 60.0    # ... ya da yayın gecikmesiyle bu kadar sonra (video sn'si giriş saatinin önüne geçebilir)
+GIRIS_CELISKI = 300.0 # dakika penceresi girişten bu kadar uzaksa dakika yayın saatine oturmuyor sayılır
 
 
 class Mac:
@@ -135,17 +138,41 @@ class Mac:
         if n < 60:
             return None
         off = a[:, 0] - a[:, 1]
-        lo, hi = int(n * 0.2), int(n * 0.8)
-        if hi - lo < 2:
-            return None
         d = np.diff(off)
-        j = lo + int(np.argmax(d[lo:hi]))
-        if d[j] < YARI_SICRAMA:
+        # 2026-12-31 Boğaziçi-Kuzeyin Aslanları + GOP-Sivas: skorbord saati yer yer 6 dk yanlış okunuyor (30:03 -> 36:03
+        # gibi, onlarca okumalık küme); kümenin dönüşü (+360) en büyük sıçrama sayılıp 2. yarı 40:00'ta (Boğaziçi) /
+        # 20:00'de (GOP) sanılmıştı (Boğaziçi'nde gerçek devre sıçraması okumaların %20'sindeydi: skorbord 27. dk'ya
+        # kadar yoktu). Sıçrama ancak KALICIYSA aday: sonraki 120 sn'nin medyan ofseti önceki 60 sn'ninkinden
+        # YARI_SICRAMA kadar büyük olmalı ve önceki 600 sn'nin düzeyine DÖNÜŞ olmamalı (okuma hatası kümesi eski düzeye
+        # döner, devre yeni düzeye çıkar; 6gCg'de saat devre sonunda 35:00'e itilmiş: yeni düzey eskiden 80 sn aşağıda).
+        # Tüm okumalar aranır (eski: %20-80 dilimi), en büyük kalıcı sıçrama seçilir; 2. yarının başladığı saat de tek
+        # okumadan değil sonraki okumaların medyan ofsetinden (ilk okuma 36:05 diye yanlış okunabiliyor).
+        v = a[:, 0]
+        en = None
+        for j in np.nonzero(d >= YARI_SICRAMA)[0]:
+            v1 = float(v[j + 1])
+            once = off[(v >= float(v[j]) - 60) & (v <= float(v[j]))]
+            uzun = off[(v >= float(v[j]) - 600) & (v <= float(v[j]))]
+            sonra = off[(v >= v1) & (v <= v1 + 120)]
+            if len(once) < 3 or len(sonra) < 5:
+                continue
+            kalici = float(np.median(sonra) - np.median(once))
+            if kalici < YARI_SICRAMA or abs(float(np.median(sonra) - np.median(uzun))) <= 30:
+                continue
+            # 2. yarının saati: medyan ofsete uyan ilk okuma (ilk okuma yanlış okunmuş olabilir; skorbord başlama
+            # öncesinde 30:00'da bekliyorsa ofsetten hesap 29:xx verir)
+            ic = np.nonzero((v >= v1) & (v <= v1 + 120) & (np.abs(off - np.median(sonra)) <= 3))[0]
+            if not len(ic):
+                continue
+            c1 = float(a[ic[0], 1])
+            bas = (int(c1) // 300) * 300                  # 30:00 / 35:00 / 45:00 ... (5 dk katı)
+            if bas < 15 * 60 or c1 - bas > 300:
+                continue
+            if en is None or kalici > en[0]:
+                en = (kalici, int(j), v1, bas)
+        if en is None:
             return None
-        v1, c1 = float(a[j + 1, 0]), float(a[j + 1, 1])
-        bas = (int(c1) // 300) * 300                      # 30:00 / 35:00 / 45:00 ... (5 dk katı)
-        if bas < 15 * 60 or c1 - bas > 300:
-            return None
+        _, j, v1, bas = en
         return {'j': j + 1, 'v': v1, 'saat': float(bas)}
 
     def skorbord_yok(self, t, pay=SKORBORD_YOK):
@@ -193,21 +220,46 @@ class Mac:
                     son = t
         return ch
 
+    def _giris_penceresi(self, g, a, b):
+        """2026-12-31 Boğaziçi-Kuzeyin Aslanları: uygulamada 2. yarı 25 dk geç başlatıldı; 2. yarı golleri 30+17'..30+29'
+        ve 31' diye kaydedildi, maç sonu taraması 2. yarının başında (golsüz) 4 kesit çıkardı. Uygulamanın önerdiği
+        dakikayla canlı girilmiş golde (g['oto']; düzenlenmemiş) dakika yalnız giriş saatinin bir hesabıdır; dakika
+        penceresi giriş anından GIRIS_CELISKI'den uzaksa (ya da skorbord saatine hiç oturmuyorsa) dakika yanlıştır ve
+        arama giriş anına bağlanır: (a, b, mer) ya da None (eski yol). g['giris'] = girişin video sn'si."""
+        gi = g.get('giris')
+        if gi is None or not g.get('oto'):
+            return None
+        if a is not None and b is not None and b >= gi - GIRIS_ONCE - GIRIS_CELISKI and a <= gi + GIRIS_CELISKI:
+            return None
+        return gi - GIRIS_ONCE, gi + GIRIS_SONRA, gi - 45
+
     def bul_hepsi(self, goller):
         """Maçın tüm golleri birlikte: her tekrar tek gole; en düşük toplam ceza (açgözlü).
         goller: [{'dk','taraf'[, 'yari', 'devre']}] -> sonuç listesi aynı sırada.
         yari=2 ve devre (sezonun devre süresi) verilirse uygulama dakikası (devre + 2. yarıda geçen dk)
         skorbordun 2. yarıya başladığı saate göre çevrilir ve yalnız o yarının okumalarında aranır."""
-        sira = sorted(range(len(goller)), key=lambda i: goller[i]['dk'])
-        bilgi, dk_ar = {}, {}
-        for i in sira:
-            g = goller[i]
+        pen0 = {}
+        for i, g in enumerate(goller):
             dk, yari = g['dk'], g.get('yari')
             if yari == 2 and self.yari2 and g.get('devre'):
                 dk = self.yari2['saat'] / 60 + (g['dk'] - g['devre'])
             a = self.saatten_video((dk - 2) * 60, yari)
             b = self.saatten_video((dk + 1) * 60, yari)
             mer = self.saatten_video((dk - 0.5) * 60, yari)
+            gp = self._giris_penceresi(g, a, b)
+            if gp is not None:
+                a, b, mer = gp
+            pen0[i] = (a, b, mer, gp is not None)
+        self.girise_bagli = {i for i, x in pen0.items() if x[3]}
+        sira = sorted(range(len(goller)), key=lambda i: goller[i]['dk'])
+        if self.girise_bagli:
+            # girişe bağlanan golün sırası dakikasından değil arama anından (uygulama 2. yarıyı geç başlattıysa
+            # 30+18' (gerçekte 41') 31'den (gerçekte 56') önce gelir); yalnız böyle maçlarda değişir.
+            sira = sorted(range(len(goller)), key=lambda i: (pen0[i][2] is None, pen0[i][2] or 0, goller[i]['dk']))
+        bilgi, dk_ar = {}, {}
+        for i in sira:
+            g = goller[i]
+            a, b, mer, _ = pen0[i]
             if a is None or b is None:
                 bilgi[i] = None
                 continue
@@ -276,6 +328,8 @@ class Mac:
                 sonuc[i]['aralik'] = (x[0], x[1])            # arama aralığı (maç sonu işaret puanlaması)
                 if i in dk_ar:
                     sonuc[i]['aralik_dk'] = dk_ar[i]
+        for i in self.girise_bagli:
+            sonuc[i]['giris_bagli'] = True                # arama dakikadan değil giriş anından
         return [sonuc[i] for i in range(len(goller))]
 
     def _ses_ile(self, a, b, mer, tsc, kullanilan):

@@ -83,6 +83,9 @@ def isaretle(mac, k, src, goller, sonuc, log=print):
         yakin = I.yakin_cekim(k)
     except Exception:
         yakin = None
+    # 12-31 Boğaziçi: maçta gerçekten oluşan skorlar; spiker/skorbord bunların dışında bir skor söylüyorsa
+    # (başka maçtan söz, okuma hatası) o skor golü elemez (isaretler.degerlendir).
+    mac.skorlar = {(0, 0)} | {tuple(g['beklenen']) for g in goller if g.get('beklenen') is not None}
     for i, (g, r) in enumerate(zip(goller, sonuc)):
         ar = r.get('aralik')
         if not ar:
