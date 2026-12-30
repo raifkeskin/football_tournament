@@ -1544,8 +1544,6 @@ class _HomeDashboardState extends State<HomeDashboard> {
         _seasonStrip(data),
         // Bandın hemen altında dönen sponsor şeridi (sponsor yoksa boş).
         SponsorStrip(leagueId: widget.league.id),
-        // Planlı / süren canlı kura: geri sayım, sonra CANLI · İzle.
-        KuraHomeBand(leagueId: widget.league.id),
         // Profesyonel lig skorları: kayan şerit (admin; açılınca herkes).
         // Menüdeki "Profesyonel Ligler" anahtarı kapanınca şerit anında kalkar.
         ListenableBuilder(
@@ -1585,6 +1583,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
               padding: const EdgeInsets.only(bottom: 24),
               children: [
                 _greetingFor(session, data),
+                // Planlı / süren canlı kura: selamlamanın hemen altında
+                // (geri sayım, sonra yanıp sönen CANLI · İzle).
+                KuraHomeBand(leagueId: widget.league.id),
                 // Bugünün maçları: selamlamanın altında yana kaydırılan
                 // kartlar (maç yoksa yer kaplamaz).
                 if (data != null) _todayStrip(data),
