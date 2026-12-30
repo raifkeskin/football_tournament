@@ -2660,9 +2660,14 @@ class VsFormationPitch extends StatelessWidget {
     this.onToggleCollapsed,
     this.onFullscreen,
     this.showSubs = false,
+    this.horizontal = false,
   });
 
   final MatchModel match;
+
+  /// Yatay saha: ev sahibi solda, deplasman sağda; verilen alanı doldurur
+  /// (en/boy 1.5-2.2). Yayın kağıdında kullanılır.
+  final bool horizontal;
 
   /// Canlı maçta yetkiliye: giren oyuncu sahada (bkz. FormationTab).
   final bool showSubs;
@@ -2752,9 +2757,20 @@ class VsFormationPitch extends StatelessWidget {
               onFullscreen: onFullscreen,
             );
           }
-          final pitch = AspectRatio(
-            aspectRatio: 0.55,
-            child: ValueListenableBuilder<PitchTokenStyle>(
+          final Widget Function(Widget) frame = horizontal
+              ? (child) => LayoutBuilder(
+                  builder: (context, c) {
+                    var h = c.maxHeight;
+                    final w = math.min(c.maxWidth, h * 2.2);
+                    if (w / h < 1.5) h = w / 1.5;
+                    return Center(
+                      child: SizedBox(width: w, height: h, child: child),
+                    );
+                  },
+                )
+              : (child) => AspectRatio(aspectRatio: 0.55, child: child);
+          final pitch = frame(
+            ValueListenableBuilder<PitchTokenStyle>(
               valueListenable: PitchTokenStylePref.notifier,
               builder: (context, style, _) =>
                   ValueListenableBuilder<Map<String, String>>(
@@ -2831,14 +2847,34 @@ class VsFormationPitch extends StatelessWidget {
       borderRadius: BorderRadius.circular(20),
       child: LayoutBuilder(
         builder: (context, c) {
-          const tokenW = 78.0;
+          // Yatayda hatlar sütun olur: dekupe genişliği hat aralığına göre
+          // daralır, ad soyad küçülerek sığar (üst üste binmez).
+          final lineCount = math.max(
+            4,
+            math.max(home?.lines.length ?? 0, away?.lines.length ?? 0),
+          );
+          final tokenW = horizontal
+              ? (c.maxWidth * 0.45 / lineCount).clamp(58.0, 78.0)
+              : 78.0;
           // Yarım sahadaki konum (0-1) tam sahaya: ev sahibi ters çevrilip
-          // üst yarıya, deplasman alt yarıya.
-          Offset place(Offset o, bool top) => top
-              ? Offset(1 - o.dx, 0.03 + (1 - o.dy) * 0.45)
-              : Offset(o.dx, 0.52 + o.dy * 0.45);
+          // üst yarıya, deplasman alt yarıya. Yatayda saha sola döner: ev
+          // sahibi solda, deplasman sağda.
+          Offset place(Offset o, bool top) {
+            final v = top
+                ? Offset(1 - o.dx, 0.03 + (1 - o.dy) * 0.45)
+                : Offset(o.dx, 0.52 + o.dy * 0.45);
+            return horizontal ? Offset(v.dy, 1 - v.dx) : v;
+          }
+
           final children = <Widget>[
-            Positioned.fill(child: CustomPaint(painter: _FullPitchPainter())),
+            Positioned.fill(
+              child: horizontal
+                  ? RotatedBox(
+                      quarterTurns: 3,
+                      child: CustomPaint(painter: _FullPitchPainter()),
+                    )
+                  : CustomPaint(painter: _FullPitchPainter()),
+            ),
           ];
           for (final (layout, top) in [(home, true), (away, false)]) {
             if (layout == null) continue;
@@ -2884,7 +2920,12 @@ class VsFormationPitch extends StatelessWidget {
                       0.0,
                       c.maxWidth - tokenW,
                     ),
-                    top: pos.dy * c.maxHeight - 26,
+                    top: horizontal
+                        ? (pos.dy * c.maxHeight - 26).clamp(
+                            0.0,
+                            math.max(0.0, c.maxHeight - fit.cutH - 34),
+                          )
+                        : pos.dy * c.maxHeight - 26,
                     width: tokenW,
                     child: tap == null || p.isEmpty
                         ? token
