@@ -17,6 +17,7 @@ import 'kura_live_band.dart' show kuraCountdownClock, kuraWhen;
 import 'kura_models.dart';
 import 'kura_service.dart';
 import 'kura_sounds.dart';
+import 'kura_voice.dart';
 import 'kura_tree.dart';
 
 /// Play-Off canlı kurası ekranı (web + mobil, aynı ekran).
@@ -69,6 +70,9 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
   static const _bg = kuraBg;
 
   final _sounds = KuraSounds.instance;
+
+  /// Spiker (ağacın sesleri üretildiyse; yoksa sessiz).
+  KuraVoice? _voice;
 
   /// Şu an izleyenler (uygulama / web).
   final _viewers = ValueNotifier(const KuraViewers());
@@ -176,6 +180,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     super.initState();
     _ticker = createTicker(_onTick)..start();
     unawaited(_sounds.init());
+    _sounds.on.addListener(_onSoundToggle);
     if (!kIsWeb) unawaited(WakelockPlus.enable().catchError((_) {}));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -261,6 +266,8 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     _gapCtl.dispose();
     _treeScroll.dispose();
     _pageScroll.dispose();
+    _sounds.on.removeListener(_onSoundToggle);
+    _voice?.dispose();
     unawaited(_sounds.stopAll());
     if (!kIsWeb) unawaited(WakelockPlus.disable().catchError((_) {}));
     LeagueSwitchScope.setBandHidden(_route, false);
@@ -310,6 +317,8 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
 
   /// İlk durum / geride kalınca doğrudan atlama (animasyonsuz).
   void _apply(KuraState s) {
+    _voice?.stop();
+    _voiceFor(s);
     _target = s;
     _shown = s;
     _introPool = null;
@@ -319,6 +328,23 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     _dim = false;
     _syncSims(s);
     if (mounted) setState(() {});
+  }
+
+  /// Spiker sesleri: kura sürüyorsa ve ses açıksa önceden indirilir.
+  void _voiceFor(KuraState s) {
+    if (_voice != null || s.isDone || s.isCancelled) return;
+    _voice = KuraVoice(s.bracketId);
+    if (_sounds.on.value) unawaited(_voice!.load());
+  }
+
+  void _onSoundToggle() {
+    final v = _voice;
+    if (v == null) return;
+    if (_sounds.on.value) {
+      unawaited(v.load());
+    } else {
+      v.stop();
+    }
   }
 
   void _syncSims(KuraState s) {
@@ -608,6 +634,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
       _introMoved.clear();
       _note = '${pool.name} dolduruluyor';
       if (mounted) setState(() {});
+      if (!fast) _voice?.say(['fill:$code']);
       await _wait(fast ? 500 : 1500);
       for (final m in pool.members) {
         if (!mounted) return;
@@ -732,8 +759,11 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
       await _wait(1700);
       sim.mixT = 0;
       unawaited(_sounds.stopMix());
+      // Spiker: "Birinci torbadan çıkan takım..." (el uzanırken).
+      _voice?.say(['pool:${pool.code}']);
       await _wait(1000);
     } else {
+      _voice?.say(['pool:${pool.code}']);
       await _wait(400);
     }
     if (!mounted) return;
@@ -814,8 +844,17 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     await _capFly.forward();
     unawaited(_sounds.play('roll'));
     if (!fast) await _wobble.forward();
-    // 4) Top ikiye açılır; alkış.
-    unawaited(_sounds.play('reveal'));
+    // 4) Top ikiye açılır; alkış. Spiker takımı (ve kartı) söyler: alkış
+    // kısılır.
+    final teamLine = 'team:${team.id}';
+    final voiced = !fast && (_voice?.has(teamLine) ?? false);
+    unawaited(_sounds.play('reveal', volume: voiced ? 0.5 : 1));
+    if (voiced) {
+      _voice!.say([
+        teamLine,
+        if (!pool.randomCard) 'card:${tie.code}',
+      ], delay: const Duration(milliseconds: 250));
+    }
     unawaited(_split.forward());
     unawaited(_crestIn.forward());
     unawaited(_rays.forward());
@@ -826,15 +865,28 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
       sc.cardLanded = true;
       await _wait(fast ? 1100 : 2400);
     } else {
-      await _cardDraw(sc, size, center, cd);
+      await _cardDraw(
+        sc,
+        size,
+        center,
+        cd,
+        voice: voiced ? 'card:${tie.code}' : null,
+      );
     }
     // 5) Yazılar söner.
     await _textOut.forward();
 
     final drawn = next.tieDrawn(tie.code);
     if (drawn) {
-      // 6a) Maç kartı ortada, sonra ağaçtaki kutusuna.
+      // 6a) Maç kartı ortada, sonra ağaçtaki kutusuna. Spiker eşleşmeyi
+      // söyler (takım + kart sözünün arkasından).
       setState(() => _scene!.card = next);
+      if (voiced) {
+        final h = next.teamAt(tie.code, 'h'), a = next.teamAt(tie.code, 'a');
+        if (h != null && a != null) {
+          _voice!.say(['pair:$h:$a'], within: const Duration(seconds: 3));
+        }
+      }
       await _frame();
       // Kart henüz %85 ölçekte: yuvanın tam boydaki yeri hesaplanır.
       final card0 = _rectOf(_cardKey);
@@ -879,7 +931,13 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
   }
 
   /// Kart Torbası'ndan takımın kartı çekilir: top ortaya uçar, kart açılır.
-  Future<void> _cardDraw(_Scene sc, Size size, Offset center, double cd) async {
+  Future<void> _cardDraw(
+    _Scene sc,
+    Size size,
+    Offset center,
+    double cd, {
+    String? voice,
+  }) async {
     await _wait(1300);
     _cardSim.mixT = 1;
     unawaited(_sounds.startMix());
@@ -903,6 +961,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     if (!mounted) return;
     setState(() => sc.cardLanded = true);
     unawaited(_sounds.play('thud'));
+    if (voice != null) _voice?.say([voice]);
     await _wait(1900);
   }
 
