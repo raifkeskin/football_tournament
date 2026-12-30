@@ -13,7 +13,7 @@ import '../../../core/utils/string_utils.dart';
 import '../../auth/screens/login_screen.dart';
 import '../../../core/widgets/app_name_band.dart';
 import 'kura_globe.dart';
-import 'kura_live_band.dart' show kuraCountdown, kuraWhen;
+import 'kura_live_band.dart' show kuraCountdownClock, kuraWhen;
 import 'kura_models.dart';
 import 'kura_service.dart';
 import 'kura_sounds.dart';
@@ -220,21 +220,25 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
             );
           } catch (_) {}
         });
-    // Yayın kaçarsa: canlı kurada sessizlik uzarsa durum yeniden okunur.
+    // Yayın kaçarsa: canlı kurada sessizlik uzarsa durum yeniden okunur
+    // (otomatik kurada adımlar en çok ~16 sn arayla gelir).
     _poll = Timer.periodic(const Duration(seconds: 10), (_) {
       final t = _target;
       if (t == null || !t.isLive || _busy) return;
-      if (DateTime.now().difference(_lastMsg).inSeconds >= 12) {
+      if (DateTime.now().difference(_lastMsg).inSeconds >= 20) {
         unawaited(_load());
       }
     });
-    // Planlı kura: geri sayım yazısı ve (yayın kaçarsa) başlama kontrolü.
-    _clock = Timer.periodic(const Duration(seconds: 20), (_) {
+    // Planlı kura: saniye saniye geri sayım ve (yayın kaçarsa) saati
+    // geçince 3 sn'de bir başlama kontrolü.
+    _clock = Timer.periodic(const Duration(seconds: 1), (tm) {
       final t = _target;
       if (t == null || !t.isScheduled || !mounted) return;
       setState(() {});
       final at = t.scheduledAt;
-      if (at != null && DateTime.now().isAfter(at)) unawaited(_load());
+      if (at != null && DateTime.now().isAfter(at) && tm.tick % 3 == 0) {
+        unawaited(_load());
+      }
     });
   }
 
@@ -489,8 +493,14 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
         break;
       }
       if (!first) {
-        // Toplar arası bekleme (durdurulabilir).
-        final end = DateTime.now().add(Duration(seconds: _gap));
+        // Toplar arası bekleme (durdurulabilir); torbada son top kaldıysa
+        // en çok 1,5 sn (çıkacak takım belli).
+        final lastBall =
+            s.nextAct == 'draw' &&
+            (s.step + 1 >= s.config.steps.length ||
+                s.config.steps[s.step + 1].pool != s.config.steps[s.step].pool);
+        final ms = lastBall ? math.min(_gap * 1000, 1500) : _gap * 1000;
+        final end = DateTime.now().add(Duration(milliseconds: ms));
         while (mounted && _auto && DateTime.now().isBefore(end)) {
           await Future<void>.delayed(const Duration(milliseconds: 100));
         }
@@ -2530,11 +2540,12 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
           if (at != null) ...[
             const SizedBox(height: 4),
             Text(
-              kuraCountdown(at),
+              kuraCountdownClock(at),
               style: const TextStyle(
                 color: kuraGold,
                 fontWeight: FontWeight.w800,
                 fontSize: 17,
+                fontFeatures: [FontFeature.tabularFigures()],
               ),
             ),
           ],
@@ -2734,7 +2745,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
                 SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    'Kura otomatik ilerliyor · toplar arası 18 sn',
+                    'Kura otomatik ilerliyor · toplar arası 3,5 sn',
                     style: TextStyle(
                       color: kuraMuted,
                       fontSize: 13.5,
