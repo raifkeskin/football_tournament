@@ -29,7 +29,6 @@ class _KuraLiveBandState extends State<KuraLiveBand> {
   void initState() {
     super.initState();
     _load();
-    _timer = Timer.periodic(const Duration(seconds: 30), (_) => _load());
   }
 
   @override
@@ -45,12 +44,14 @@ class _KuraLiveBandState extends State<KuraLiveBand> {
   }
 
   Future<void> _load() async {
+    _timer?.cancel();
     final list = await KuraService.live(widget.seasonId);
     if (!mounted) return;
     final k = list
         .where((m) => '${m['bracket_id']}' == widget.bracketId)
         .firstOrNull;
     setState(() => _kura = k);
+    _timer = Timer(kuraBandRefresh([?k]), _load);
   }
 
   @override
@@ -120,7 +121,10 @@ class _KuraHomeBandState extends State<KuraHomeBand>
     if (!mounted || league != widget.leagueId) return;
     setState(() => _list = list);
     // Kura varken sık (geri sayım / canlı adım), yokken seyrek bakılır.
-    _timer = Timer(Duration(seconds: list.isEmpty ? 300 : 30), _load);
+    _timer = Timer(
+      list.isEmpty ? const Duration(minutes: 5) : kuraBandRefresh(list),
+      _load,
+    );
   }
 
   @override
@@ -162,6 +166,35 @@ String kuraCountdown(DateTime at, [DateTime? now]) {
 
 String _two(int n) => n.toString().padLeft(2, '0');
 
+/// Bantta geri sayım: "04:32 kaldı" (1 saatten az), "5 sa 12 dk kaldı",
+/// "3 gün 4 sa kaldı"; saati geldiyse "başlıyor".
+String kuraCountdownClock(DateTime at, [DateTime? now]) {
+  final d = at.difference(now ?? DateTime.now());
+  if (d.inSeconds <= 0) return 'başlıyor';
+  if (d.inHours < 1) {
+    return '${_two(d.inMinutes)}:${_two(d.inSeconds % 60)} kaldı';
+  }
+  final h = d.inHours % 24;
+  if (d.inDays > 0) return '${d.inDays} gün${h > 0 ? ' $h sa' : ''} kaldı';
+  final m = d.inMinutes % 60;
+  return '${d.inHours} sa${m > 0 ? ' $m dk' : ''} kaldı';
+}
+
+/// Bandın yeniden bakma aralığı: kura başlamak üzereyse saatinde (geçtiyse
+/// 3 sn'de bir, canlıya geçişi kaçırmamak için), yoksa 30 sn.
+Duration kuraBandRefresh(Iterable<Map<String, dynamic>> list) {
+  var wait = const Duration(seconds: 30);
+  for (final k in list) {
+    if (k['status'] == 'live') continue;
+    final at = DateTime.tryParse('${k['scheduled_at'] ?? ''}')?.toLocal();
+    if (at == null) continue;
+    final d = at.difference(DateTime.now()) + const Duration(seconds: 1);
+    final w = d.inSeconds < 3 ? const Duration(seconds: 3) : d;
+    if (w < wait) wait = w;
+  }
+  return wait;
+}
+
 /// "Bugün 17:45" / "Yarın 17:45" / "3 Oca 17:45".
 String kuraWhen(DateTime at, [DateTime? now]) {
   const months = [
@@ -188,9 +221,10 @@ String kuraWhen(DateTime at, [DateTime? now]) {
   return '${at.day} ${months[at.month - 1]} $hm';
 }
 
-/// Tek kura satırı: canlıysa kırmızı "CANLI KURA · İzle", planlıysa saat ve
-/// geri sayım.
-class KuraBandTile extends StatelessWidget {
+/// Tek kura satırı: üstte "CANLI KURA" + ağacın adı (bütün; uzunsa iki
+/// satır), altta küçük yazıyla durum: canlıysa "Prova · 5/14 top çekildi",
+/// planlıysa "Bugün 17:40 · 04:32 kaldı" (saniye saniye geri sayım).
+class KuraBandTile extends StatefulWidget {
   const KuraBandTile({
     super.key,
     required this.kura,
@@ -201,27 +235,67 @@ class KuraBandTile extends StatelessWidget {
   final Map<String, dynamic> kura;
   final VoidCallback onTap;
 
-  /// Ağacın adı da yazılır (ana sayfa).
+  /// Ağacın adı başlıkta (ana sayfa); yoksa "Kura provası" / "Play-Off kurası".
   final bool showName;
 
   @override
+  State<KuraBandTile> createState() => _KuraBandTileState();
+}
+
+class _KuraBandTileState extends State<KuraBandTile> {
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(covariant KuraBandTile old) {
+    super.didUpdateWidget(old);
+    _sync();
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  /// Planlıyken saniyede bir yenilenir (geri sayım).
+  void _sync() {
+    final scheduled = widget.kura['status'] != 'live';
+    if (scheduled && _tick == null) {
+      _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+        if (mounted) setState(() {});
+      });
+    } else if (!scheduled) {
+      _tick?.cancel();
+      _tick = null;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final k = kura;
+    final k = widget.kura;
     final live = k['status'] == 'live';
     final prova = k['mode'] != 'real';
     final at = DateTime.tryParse('${k['scheduled_at'] ?? ''}')?.toLocal();
-    final name = '${k['name'] ?? 'Play-Off'}';
+    final title = widget.showName
+        ? '${k['name'] ?? 'Play-Off'}'
+        : (prova ? 'Kura provası' : 'Play-Off kurası');
     final String line;
     if (live) {
       final step = k['step'] ?? 0;
       final total = k['total'] ?? 0;
       line =
-          '${prova ? 'Prova · ' : ''}${showName ? '$name · ' : ''}'
+          '${prova ? 'Prova · ' : ''}'
           '${step == 0 ? 'kura başladı' : '$step/$total top çekildi'}';
     } else {
       line =
-          '${showName ? '$name · ' : ''}'
-          '${at == null ? 'yakında' : '${kuraWhen(at)} · ${kuraCountdown(at)}'}';
+          '${prova ? 'Prova · ' : ''}'
+          '${at == null ? 'yakında' : '${kuraWhen(at)} · ${kuraCountdownClock(at)}'}';
     }
     final accent = live ? const Color(0xFFEF4444) : const Color(0xFFF5B82E);
     return Material(
@@ -229,49 +303,83 @@ class KuraBandTile extends StatelessWidget {
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
+        onTap: widget.onTap,
         child: Container(
-          padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+          padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: accent.withValues(alpha: 0.6)),
           ),
           child: Row(
             children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: accent,
-                  borderRadius: BorderRadius.circular(7),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (live) ...[const _Dot(), const SizedBox(width: 5)],
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          margin: const EdgeInsets.only(top: 1),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: accent,
+                            borderRadius: BorderRadius.circular(7),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (live) ...[
+                                const _Dot(),
+                                const SizedBox(width: 5),
+                              ],
+                              Text(
+                                'CANLI KURA',
+                                style: TextStyle(
+                                  color: live
+                                      ? Colors.white
+                                      : const Color(0xFF1F1500),
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 11.5,
+                                  letterSpacing: 0.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 9),
+                        Expanded(
+                          child: Text(
+                            title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 15.5,
+                              height: 1.2,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 5),
                     Text(
-                      'CANLI KURA',
+                      line,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        color: live ? Colors.white : const Color(0xFF1F1500),
-                        fontWeight: FontWeight.w800,
-                        fontSize: 12,
-                        letterSpacing: 0.5,
+                        color: Colors.white.withValues(alpha: 0.78),
+                        fontWeight: FontWeight.w600,
+                        fontSize: 12.5,
+                        height: 1.2,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ],
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  line,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 14,
-                    height: 1.2,
-                  ),
                 ),
               ),
               const SizedBox(width: 6),
