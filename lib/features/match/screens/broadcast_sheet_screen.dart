@@ -1,8 +1,16 @@
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import '../../../core/services/photo_cutouts.dart';
 import '../../../core/services/service_locator.dart';
+import '../../../core/utils/orientation_lock.dart';
+import '../../../core/utils/string_utils.dart';
+import '../../../core/widgets/app_name_band.dart' show LeagueSwitchScope;
 import '../../../core/utils/friendly_error.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
@@ -216,21 +224,52 @@ class _BroadcastSheetScreenState extends State<BroadcastSheetScreen> {
       .matchService
       .watchInlineMatchEvents(widget.match.id);
   _View _view = _View.list;
+  ModalRoute<dynamic>? _route;
 
-  /// Dar ekranda gösterilen takım (geniş ekranda iki takım yan yana).
-  bool _showHome = true;
+  /// Telefonda Diziliş yatay açılır (yön kilidi bu ekrandan çıkınca kalkar).
+  bool _landscape = false;
+
+  bool get _phone => !kIsWeb && !OrientationLock.isTablet;
 
   @override
   void initState() {
     super.initState();
     // Anlatım boyunca tablet/telefon ekranı kararmasın.
     WakelockPlus.enable().catchError((_) {});
+    PhotoCutouts.ensureLoaded();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _route = ModalRoute.of(context);
+    });
   }
 
   @override
   void dispose() {
     WakelockPlus.disable().catchError((_) {});
+    if (_landscape) {
+      LeagueSwitchScope.setBandHidden(_route, false);
+      OrientationLock.backToPortrait();
+    }
     super.dispose();
+  }
+
+  /// Liste / Diziliş. Telefonda Diziliş yataya döner (üst bant gizlenir),
+  /// Liste'ye dönünce dik.
+  void _setView(_View v) {
+    if (v == _view) return;
+    setState(() => _view = v);
+    if (!_phone) return;
+    final land = v == _View.pitch;
+    if (land == _landscape) return;
+    _landscape = land;
+    LeagueSwitchScope.setBandHidden(_route, land);
+    if (land) {
+      SystemChrome.setPreferredOrientations(const [
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+    } else {
+      OrientationLock.backToPortrait();
+    }
   }
 
   Future<_Sheet> _load() async {
@@ -383,6 +422,21 @@ class _BroadcastSheetScreenState extends State<BroadcastSheetScreen> {
     return LayoutBuilder(
       builder: (context, c) {
         final wide = c.maxWidth >= 820;
+        // Yatay telefonda Diziliş: üstte ince çubuk, saha ekranı doldurur.
+        if (_view == _View.pitch &&
+            c.maxWidth > c.maxHeight * 1.3 &&
+            c.maxHeight < 560) {
+          return SafeArea(
+            top: false,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _compactBar(m),
+                Expanded(child: _pitch(m, byId, facts)),
+              ],
+            ),
+          );
+        }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -395,80 +449,117 @@ class _BroadcastSheetScreenState extends State<BroadcastSheetScreen> {
                   _segment(
                     'Liste',
                     _view == _View.list,
-                    () => setState(() => _view = _View.list),
+                    () => _setView(_View.list),
                   ),
                   const SizedBox(width: 6),
                   _segment(
                     'Diziliş',
                     _view == _View.pitch,
-                    () => setState(() => _view = _View.pitch),
+                    () => _setView(_View.pitch),
                   ),
-                  const Spacer(),
-                  if (!wide && _view == _View.list) ...[
-                    _teamTab(
-                      widget.homeName,
-                      _homeColor,
-                      _showHome,
-                      () => setState(() => _showHome = true),
-                    ),
-                    const SizedBox(width: 6),
-                    _teamTab(
-                      widget.awayName,
-                      _awayColor,
-                      !_showHome,
-                      () => setState(() => _showHome = false),
-                    ),
-                  ],
                 ],
               ),
             ),
             Expanded(
               child: _view == _View.pitch
                   ? _pitch(m, byId, facts)
-                  : wide
-                  ? Row(
+                  : Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: _teamList(
-                            widget.homeName,
-                            _homeColor,
-                            home,
-                            sheet.esameHome,
-                            facts,
+                        // Sütunlar üstteki takım adlarıyla aynı sırada:
+                        // ev sahibi solda, deplasman sağda.
+                        for (final (i, side) in [
+                          (home, _homeColor, sheet.esameHome),
+                          (away, _awayColor, sheet.esameAway),
+                        ].indexed) ...[
+                          if (i == 1) Container(width: 1, color: _line),
+                          Expanded(
+                            child: wide
+                                ? _teamList(side.$2, side.$1, side.$3, facts)
+                                : _compactList(
+                                    side.$1,
+                                    side.$2,
+                                    side.$3,
+                                    facts,
+                                  ),
                           ),
-                        ),
-                        Container(width: 1, color: _line),
-                        Expanded(
-                          child: _teamList(
-                            widget.awayName,
-                            _awayColor,
-                            away,
-                            sheet.esameAway,
-                            facts,
-                          ),
-                        ),
+                        ],
                       ],
-                    )
-                  : _showHome
-                  ? _teamList(
-                      widget.homeName,
-                      _homeColor,
-                      home,
-                      sheet.esameHome,
-                      facts,
-                    )
-                  : _teamList(
-                      widget.awayName,
-                      _awayColor,
-                      away,
-                      sheet.esameAway,
-                      facts,
                     ),
             ),
           ],
         );
       },
+    );
+  }
+
+  /// Yatay telefonda üst çubuk: Liste / Diziliş ve skor.
+  Widget _compactBar(MatchModel m) {
+    final started =
+        m.status == MatchStatus.live ||
+        m.status == MatchStatus.halftime ||
+        m.status == MatchStatus.finished;
+    Widget name(String t, Color color, bool right) => Flexible(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (!right) ...[
+            Container(width: 3, height: 16, color: color),
+            const SizedBox(width: 6),
+          ],
+          Flexible(
+            child: Text(
+              t,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+          if (right) ...[
+            const SizedBox(width: 6),
+            Container(width: 3, height: 16, color: color),
+          ],
+        ],
+      ),
+    );
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+      decoration: const BoxDecoration(
+        color: _card,
+        border: Border(bottom: BorderSide(color: _line)),
+      ),
+      child: Row(
+        children: [
+          _segment('Liste', false, () => _setView(_View.list)),
+          const SizedBox(width: 6),
+          _segment('Diziliş', true, () {}),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                name(widget.homeName, _homeColor, true),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Text(
+                    started ? '${m.homeScore} - ${m.awayScore}' : '-',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+                name(widget.awayName, _awayColor, false),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -673,34 +764,7 @@ class _BroadcastSheetScreenState extends State<BroadcastSheetScreen> {
     ),
   );
 
-  Widget _teamTab(String name, Color color, bool on, VoidCallback onTap) =>
-      Flexible(
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(20),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-            decoration: BoxDecoration(
-              color: on ? color.withValues(alpha: 0.18) : _card,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: on ? color : _line),
-            ),
-            child: Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: on ? Colors.white : Colors.white60,
-                fontSize: 12,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-        ),
-      );
-
   Widget _teamList(
-    String teamName,
     Color color,
     List<_SheetPlayer> players,
     bool esame,
@@ -737,6 +801,178 @@ class _BroadcastSheetScreenState extends State<BroadcastSheetScreen> {
           for (final p in rest) _row(p, color, facts[p.id]),
         ],
       ],
+    );
+  }
+
+  /// Dar ekranda bir takımın listesi (iki takım yan yana): satır yüksekliği
+  /// İlk 11'in tek seferde görüneceği kadar; ayrıntı oyuncuya dokununca.
+  Widget _compactList(
+    List<_SheetPlayer> players,
+    Color color,
+    bool esame,
+    Map<String, _LiveFacts> facts,
+  ) {
+    if (players.isEmpty) {
+      return const Center(
+        child: Text('Kadro bilgisi yok.', style: TextStyle(color: kAdminMuted)),
+      );
+    }
+    final starters = players.where((p) => p.starter).toList();
+    final rest = players.where((p) => !p.starter).toList();
+    return LayoutBuilder(
+      builder: (context, c) {
+        final n = math.max(11, starters.length);
+        final rowH = ((c.maxHeight - 34 - (esame ? 0 : 30)) / n)
+            .clamp(46.0, 66.0)
+            .floorToDouble();
+        return ValueListenableBuilder<Map<String, String>>(
+          valueListenable: PhotoCutouts.map,
+          builder: (context, cutouts, _) {
+            final cut = PhotoCutouts.visible(context)
+                ? cutouts
+                : const <String, String>{};
+            Widget row(_SheetPlayer p) =>
+                _compactRow(p, color, facts[p.id], rowH, cut);
+            return ListView(
+              padding: const EdgeInsets.only(bottom: 24),
+              children: [
+                if (!esame)
+                  const Padding(
+                    padding: EdgeInsets.fromLTRB(8, 8, 8, 0),
+                    child: Text(
+                      'Esame yok: sezon kadrosu.',
+                      style: TextStyle(
+                        color: kAdminAmber,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                if (starters.isNotEmpty) ...[
+                  _sectionTitle('İLK 11'),
+                  for (final p in starters) row(p),
+                ],
+                if (rest.isNotEmpty) ...[
+                  _sectionTitle(esame ? 'YEDEKLER' : 'KADRO'),
+                  for (final p in rest) row(p),
+                ],
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _compactRow(
+    _SheetPlayer p,
+    Color color,
+    _LiveFacts? live,
+    double rowH,
+    Map<String, String> cutouts,
+  ) {
+    final f = live ?? _LiveFacts();
+    final hasNotes = p.notes(f).isNotEmpty;
+    final face = rowH - 6;
+    final cutout = cutouts[(p.photo ?? '').trim()] ?? '';
+    return InkWell(
+      onTap: () => _openPlayer(p, color, f),
+      child: Container(
+        height: rowH,
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        decoration: const BoxDecoration(
+          border: Border(bottom: BorderSide(color: _line)),
+        ),
+        child: Row(
+          children: [
+            _numberBox(p.number, color, p.isKeeper, size: 26),
+            const SizedBox(width: 5),
+            SizedBox(
+              width: face,
+              height: face,
+              child: cutout.isNotEmpty
+                  ? Image.network(
+                      cutout,
+                      fit: BoxFit.contain,
+                      alignment: Alignment.bottomCenter,
+                      errorBuilder: (_, _, _) => _avatar(p.photo, face),
+                    )
+                  : Center(child: _avatar(p.photo, face - 4)),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Ad kalın, soyad ince.
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(text: p.name),
+                        if (p.captain)
+                          TextSpan(
+                            text: ' (K)',
+                            style: TextStyle(color: kAdminAccent, fontSize: 11),
+                          ),
+                      ],
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      height: 1.15,
+                    ),
+                  ),
+                  Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(text: p.surname.trUpper),
+                        if (p.nickname != null)
+                          TextSpan(
+                            text: '  “${p.nickname}”',
+                            style: const TextStyle(
+                              color: kAdminAmber,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                      ],
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w400,
+                      height: 1.15,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (f.pills.isNotEmpty)
+              Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (final x in f.pills.take(3))
+                    Icon(x.icon, size: 12, color: x.color),
+                ],
+              ),
+            if (hasNotes)
+              Container(
+                width: 6,
+                height: 6,
+                margin: const EdgeInsets.only(left: 4),
+                decoration: BoxDecoration(
+                  color: kAdminAccent,
+                  shape: BoxShape.circle,
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -826,7 +1062,7 @@ class _BroadcastSheetScreenState extends State<BroadcastSheetScreen> {
     TextSpan(
       children: [
         TextSpan(
-          text: p.surname.toUpperCase(),
+          text: p.surname.trUpper,
           style: TextStyle(fontWeight: FontWeight.w900, fontSize: size),
         ),
         TextSpan(
@@ -858,9 +1094,14 @@ class _BroadcastSheetScreenState extends State<BroadcastSheetScreen> {
     style: const TextStyle(color: Colors.white, height: 1.2),
   );
 
-  Widget _numberBox(String? number, Color color, bool keeper) => Container(
-    width: 34,
-    height: 34,
+  Widget _numberBox(
+    String? number,
+    Color color,
+    bool keeper, {
+    double size = 34,
+  }) => Container(
+    width: size,
+    height: size,
     alignment: Alignment.center,
     decoration: BoxDecoration(
       color: keeper ? const Color(0xFFF59E0B) : color,
@@ -873,7 +1114,7 @@ class _BroadcastSheetScreenState extends State<BroadcastSheetScreen> {
             (keeper ? const Color(0xFFF59E0B) : color).computeLuminance() > 0.5
             ? Colors.black
             : Colors.white,
-        fontSize: 15,
+        fontSize: size * 0.44,
         fontWeight: FontWeight.w900,
       ),
     ),
@@ -933,33 +1174,36 @@ class _BroadcastSheetScreenState extends State<BroadcastSheetScreen> {
         ),
       );
     }
+    // Yatay saha (ev sahibi solda, deplasman sağda) alanı doldurur; dik ve
+    // dar alanda (ör. telefon tarayıcısı) dikey saha, adlar binmesin diye.
     return LayoutBuilder(
-      builder: (context, c) {
-        // Saha dikey (en/boy 0.55): ekranın yüksekliğine sığdırılır.
-        final w = (c.maxHeight - 16) * 0.55;
-        return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
-          child: Center(
-            child: SizedBox(
-              width: w > c.maxWidth - 24
-                  ? c.maxWidth - 24
-                  : (w < 260 ? 260 : w),
-              child: VsFormationPitch(
-                match: m,
-                homeColor: _homeColor,
-                awayColor: _awayColor,
-                onPlayerTap: (teamId, playerId, name, number) {
-                  final p = byId[playerId];
-                  if (p == null) return;
-                  _openPlayer(
-                    p,
-                    teamId == m.homeTeamId ? _homeColor : _awayColor,
-                    facts[playerId] ?? _LiveFacts(),
-                  );
-                },
-              ),
-            ),
-          ),
+      builder: (context, c) => Padding(
+        padding: const EdgeInsets.fromLTRB(10, 6, 10, 10),
+        child: Center(
+          child: _pitchOf(m, byId, facts, c.maxWidth >= c.maxHeight * 1.2),
+        ),
+      ),
+    );
+  }
+
+  Widget _pitchOf(
+    MatchModel m,
+    Map<String, _SheetPlayer> byId,
+    Map<String, _LiveFacts> facts,
+    bool horizontal,
+  ) {
+    return VsFormationPitch(
+      match: m,
+      horizontal: horizontal,
+      homeColor: _homeColor,
+      awayColor: _awayColor,
+      onPlayerTap: (teamId, playerId, name, number) {
+        final p = byId[playerId];
+        if (p == null) return;
+        _openPlayer(
+          p,
+          teamId == m.homeTeamId ? _homeColor : _awayColor,
+          facts[playerId] ?? _LiveFacts(),
         );
       },
     );
