@@ -21,6 +21,7 @@ import 'poster_share.dart';
 import 'standings_poster_designs.dart' show PosterSponsorBand;
 import 'standings_poster_picker.dart' show PosterSponsorField;
 import 'poster_design_prefs.dart';
+import 'poster_round.dart';
 
 /// Takımın forma deseni (`teams.jersey_style`); afişlerde forma bununla
 /// çizilir. Seçilmemişse düz.
@@ -103,6 +104,8 @@ class MatchPosterInfo {
     this.homeManager,
     this.awayManager,
     this.longDateText = '',
+    this.cupName,
+    this.cupRound,
   });
 
   /// "22 Kasım Pazar" (iki fotoğraflı afişler).
@@ -121,7 +124,13 @@ class MatchPosterInfo {
   final String dateText;
   final String timeText;
 
-  String get weekText => week == null ? '' : '$week. HAFTA';
+  /// Eleme maçında kupa ve tur adı; lig maçında null.
+  final String? cupName;
+  final String? cupRound;
+
+  /// "10. HAFTA" ya da eleme maçında "ŞAMPİYONLUK KUPASI · 1. TUR".
+  String get weekText =>
+      posterRoundLine(week: week, cupName: cupName, cupRound: cupRound);
 }
 
 /// Maç afişi tasarımları (paylaşım penceresinin ilk adımı).
@@ -556,15 +565,29 @@ class _RuleText extends StatelessWidget {
     Widget line() => Expanded(
       child: Container(height: 1.2, color: _gold.withValues(alpha: 0.9)),
     );
-    return Row(
-      children: [
-        line(),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          child: Text(text, maxLines: 1, style: _cond(size, color: _gold)),
-        ),
-        line(),
-      ],
+    // Uzun satır (turnuva · kupa · tur) taşmaz: yazı genişliğin en çok
+    // %84'ü, sığmazsa tek satırda küçülür; çizgiler kalan yeri doldurur.
+    return LayoutBuilder(
+      builder: (context, c) => Row(
+        children: [
+          line(),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: c.maxWidth * 0.84),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  text,
+                  maxLines: 1,
+                  style: _cond(size, color: _gold),
+                ),
+              ),
+            ),
+          ),
+          line(),
+        ],
+      ),
     );
   }
 }
@@ -650,9 +673,14 @@ class _LeagueHead extends StatelessWidget {
               ),
               if (info.weekText.isNotEmpty) ...[
                 const SizedBox(height: 3),
-                Text(
-                  info.weekText,
-                  style: _cond(st.pick(11, 10), color: _gold),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    info.weekText,
+                    maxLines: 1,
+                    style: _cond(st.pick(11, 10), color: _gold),
+                  ),
                 ),
               ],
             ],
@@ -894,12 +922,16 @@ class SplitPoster extends StatelessWidget {
                         style: _cond(st.pick(14, 12)),
                       ),
                       const SizedBox(height: 3),
-                      Text(
-                        [
-                          info.weekText,
-                          'MAÇ GÜNÜ',
-                        ].where((e) => e.isNotEmpty).join(' · '),
-                        style: _cond(st.pick(13, 11), color: _gold),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          [
+                            info.weekText,
+                            'MAÇ GÜNÜ',
+                          ].where((e) => e.isNotEmpty).join(' · '),
+                          maxLines: 1,
+                          style: _cond(st.pick(13, 11), color: _gold),
+                        ),
                       ),
                     ],
                   ),
@@ -1080,12 +1112,21 @@ class ManagersPoster extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        [
-                          info.weekText,
-                          'MAÇ GÜNÜ',
-                        ].where((e) => e.isNotEmpty).join(' · '),
-                        style: _cond(st.pick(11, 10), color: _gold, spacing: 2),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          [
+                            info.weekText,
+                            'MAÇ GÜNÜ',
+                          ].where((e) => e.isNotEmpty).join(' · '),
+                          maxLines: 1,
+                          style: _cond(
+                            st.pick(11, 10),
+                            color: _gold,
+                            spacing: 2,
+                          ),
+                        ),
                       ),
                       SizedBox(height: st.pick(4, 2)),
                       Text(time, style: _cond(st.pick(34, 26))),

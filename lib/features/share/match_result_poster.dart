@@ -5,6 +5,7 @@ import '../../core/utils/string_utils.dart';
 import '../../core/utils/team_name.dart';
 import '../sponsors/sponsor.dart';
 import 'poster_background.dart';
+import 'poster_round.dart';
 import 'poster_share.dart';
 import 'standings_poster_designs.dart' show PosterSponsorBand;
 
@@ -85,7 +86,12 @@ class MatchResultPoster extends StatelessWidget {
     this.homeScorers = const [],
     this.awayScorers = const [],
     this.sponsors = const [],
+    this.cupRound,
   });
+
+  /// Eleme maçında tur adı: kırmızı bantta hafta yerine yazılır ("1. TUR");
+  /// kupa adı [subtitle] satırında.
+  final String? cupRound;
 
   /// İmzanın üstünde beyaz bantta gösterilecek turnuva sponsorları.
   final List<Sponsor> sponsors;
@@ -240,7 +246,8 @@ class MatchResultPoster extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final st = PosterOptions.of(context);
-    final weekText = week == null ? 'MAÇ SONU' : '$week. HAFTA';
+    final round = posterRoundText(week: week, cupRound: cupRound);
+    final weekText = round.isEmpty ? 'MAÇ SONU' : round;
     final digits = GoogleFonts.barlow(
       fontSize: st.pick(104, 72),
       fontWeight: FontWeight.w800,
@@ -324,6 +331,7 @@ class MatchResultPoster extends StatelessWidget {
                   ),
                   child: Text(
                     weekText,
+                    maxLines: 1,
                     style: _cond(st.pick(20, 15), italic: true, spacing: 1),
                   ),
                 ),

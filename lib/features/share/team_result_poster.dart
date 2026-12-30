@@ -10,6 +10,7 @@ import '../../core/widgets/app_logo.dart';
 import '../team/models/team.dart';
 import '../team/utils/standings.dart';
 import 'poster_background.dart';
+import 'poster_round.dart';
 import 'poster_share.dart';
 import '../../core/utils/string_utils.dart';
 import 'fixture_poster.dart' show PosterTeam;
@@ -60,11 +61,20 @@ class TeamResultPosterData {
     this.goalsFor = 0,
     this.form = const [],
     this.next = '',
+    this.cupName,
+    this.cupRound,
   });
 
   final String leagueName;
   final String leagueLogo;
   final int? week;
+
+  /// Eleme maçında kupa ve tur adı; lig maçında null ([posterRoundText]).
+  final String? cupName;
+  final String? cupRound;
+
+  /// "1. TUR" / "10. HAFTA" / ''.
+  String get roundText => posterRoundText(week: week, cupRound: cupRound);
   final String teamName;
   final String teamLogo;
 
@@ -276,10 +286,12 @@ class TeamResultPoster extends StatelessWidget {
                           style: _cond(3 * u, spacing: 0.1 * u),
                         ),
                       ),
-                      if (data.week != null) ...[
+                      if (data.roundText.isNotEmpty) ...[
                         SizedBox(height: 0.6 * u),
                         Text(
-                          '${data.week}. HAFTA',
+                          data.roundText,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: _cond(
                             2.3 * u,
                             color: _gold,
@@ -725,7 +737,7 @@ class TeamResultPoster extends StatelessWidget {
                         child: Text(
                           [
                             data.leagueName.trUpper,
-                            if (data.week != null) '${data.week}. HAFTA',
+                            if (data.roundText.isNotEmpty) data.roundText,
                           ].join(' · '),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -1247,7 +1259,8 @@ Future<bool> openTeamResultPoster(
                 .from('matches')
                 .select(
                   'id, group_id, home_team_id, away_team_id, home_score, '
-                  'away_score, status, tiebreak, match_date, match_time, week',
+                  'away_score, status, tiebreak, match_date, match_time, week, '
+                  'cup_name, cup_round',
                 )
                 .eq('season_id', seasonId),
           ),
@@ -1393,7 +1406,14 @@ Future<bool> openTeamResultPoster(
   }
 
   final mineHome = homeId == teamId;
+  // Eleme maçı: hafta yerine kupa turu.
+  final thisMatch = seasonMatches.firstWhere(
+    (m) => m['id'].toString() == matchId,
+    orElse: () => const {},
+  );
   final data = TeamResultPosterData(
+    cupName: (thisMatch['cup_name'] ?? '').toString(),
+    cupRound: (thisMatch['cup_round'] ?? '').toString(),
     leagueName: (league?['name'] ?? '').toString(),
     leagueLogo: (league?['logo_url'] ?? '').toString(),
     week: week,
@@ -1502,7 +1522,11 @@ TemplateData teamResultTemplateData(TeamResultPosterData d) => TemplateData(
   leagueName: d.leagueName,
   leagueLogo: d.leagueLogo,
   title: 'MAÇ SONUCU',
-  subtitle: d.week == null ? '' : '${d.week}. HAFTA',
+  subtitle: posterSubtitle(
+    week: d.week,
+    cupName: d.cupName,
+    cupRound: d.cupRound,
+  ).trUpper,
   match: MatchCrossData(
     leagueName: d.leagueName,
     leagueLogo: d.leagueLogo,

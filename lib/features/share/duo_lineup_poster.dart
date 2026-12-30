@@ -8,6 +8,7 @@ import '../../core/widgets/app_logo.dart';
 import '../../core/widgets/pitch_token_style.dart';
 import 'lineup_poster.dart';
 import 'poster_background.dart';
+import 'poster_round.dart';
 import 'poster_share.dart';
 import 'squad_poster.dart';
 
@@ -115,10 +116,13 @@ class _TournamentBand extends StatelessWidget {
     final d = data;
     const fg = Colors.white;
     const muted = Color(0xFF94A3B8);
-    final sub = [
-      d.seasonName,
-      if (d.home.week != null) '${d.home.week}. Hafta',
-    ].where((e) => e.trim().isNotEmpty).join(' · ');
+    // Eleme maçında "Şampiyonluk Kupası · 1. Tur" (sezon yazılmaz).
+    final sub = posterSubtitle(
+      season: d.seasonName,
+      week: d.home.week,
+      cupName: d.home.cupName,
+      cupRound: d.home.cupRound,
+    );
     final logo = st.pick(30, 25);
     return Container(
       padding: EdgeInsets.fromLTRB(16, st.pick(12, 10), 16, st.pick(9, 7)),

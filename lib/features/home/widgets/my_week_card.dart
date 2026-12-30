@@ -149,6 +149,8 @@ class _Today {
     required this.goals,
     required this.assists,
     required this.teamPhoto,
+    this.cupName = '',
+    this.cupRound = '',
   });
 
   final String id;
@@ -156,6 +158,10 @@ class _Today {
   final String leagueName;
   final String leagueLogo;
   final int? week;
+
+  /// Eleme maçında kupa ve tur adı (afişte hafta yerine tur); lig maçında ''.
+  final String cupName;
+  final String cupRound;
   final DateTime date;
 
   /// "22:15" (boş olabilir).
@@ -218,6 +224,8 @@ class _Today {
       leagueName: (j['league_name'] ?? '').toString(),
       leagueLogo: (j['league_logo'] ?? '').toString(),
       week: (j['week'] as num?)?.toInt(),
+      cupName: (j['cup_name'] ?? '').toString(),
+      cupRound: (j['cup_round'] ?? '').toString(),
       date: date,
       time: (j['match_time'] ?? '').toString().trim(),
       pitch: (j['pitch'] ?? '').toString(),
@@ -256,6 +264,8 @@ class _Week {
     this.awayShort = '',
     required this.id,
     required this.week,
+    this.cupName = '',
+    this.cupRound = '',
     required this.mineHome,
     required this.homeName,
     required this.awayName,
@@ -327,6 +337,10 @@ class _Week {
   /// Maç kimliği (karta dokununca maç detayı açılır).
   final String id;
   final int? week;
+
+  /// Eleme maçında kupa ve tur adı (afişte hafta yerine tur); lig maçında ''.
+  final String cupName;
+  final String cupRound;
 
   /// Futbolcunun takımı ev sahibi mi (bilinmiyorsa null).
   final bool? mineHome;
@@ -817,6 +831,8 @@ class _MyWeekCardState extends State<MyWeekCard> {
       ].join(' · '),
       id: (m['id'] ?? '').toString(),
       week: wk,
+      cupName: (m['cup_name'] ?? '').toString(),
+      cupRound: (m['cup_round'] ?? '').toString(),
       mineHome: myTeam == null
           ? null
           : myTeam == m['home_team_id']?.toString()
@@ -2575,6 +2591,8 @@ class _MyWeekCardState extends State<MyWeekCard> {
       leagueName: leagueName,
       leagueLogo: leagueLogo,
       week: d.week,
+      cupName: d.cupName,
+      cupRound: d.cupRound,
       home: PosterTeam(
         name: full(d.homeFull),
         logo: d.homeLogo,
@@ -2969,6 +2987,8 @@ class _MyWeekCardState extends State<MyWeekCard> {
       leagueName: t.leagueName,
       leagueLogo: t.leagueLogo,
       week: t.week,
+      cupName: t.cupName,
+      cupRound: t.cupRound,
       dateLabel: matchDayDateLabel(t.date),
       dayLabel: matchDayName(t.date),
       time: t.time,
@@ -4546,7 +4566,9 @@ class _PollAnswerStripState extends State<_PollAnswerStrip> {
                 ),
                 const SizedBox(height: 14),
                 Text(
-                  _answer == null ? 'Maça geliyor musun?' : 'Yanıtın aşağıda işaretli; değiştirmek için diğerine dokun.',
+                  _answer == null
+                      ? 'Maça geliyor musun?'
+                      : 'Yanıtın aşağıda işaretli; değiştirmek için diğerine dokun.',
                   style: const TextStyle(
                     color: Colors.white70,
                     fontSize: 13,

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../../../core/utils/friendly_error.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
+import '../../share/poster_round.dart' show kCupNameMax;
 import '../models/league_format.dart';
 
 /// Sezonun lig formatını açar (admin ve kurucu başkan). Takım sayısı
@@ -110,7 +112,13 @@ class _LeagueFormatScreenState extends State<LeagueFormatScreen> {
       label: 'AD',
       fieldIcon: Icons.short_text_rounded,
       initialValue: _f.cups[i].name,
-      validator: (v) => v.trim().isEmpty ? 'Ad boş olamaz.' : null,
+      // Afişlerde "KUPA · TUR" satırı taşmasın.
+      inputFormatters: [LengthLimitingTextInputFormatter(kCupNameMax)],
+      validator: (v) => v.trim().isEmpty
+          ? 'Ad boş olamaz.'
+          : v.trim().length > kCupNameMax
+          ? 'Ad en çok $kCupNameMax karakter olabilir.'
+          : null,
     );
     if (name == null) return;
     _setCup(i, _f.cups[i].copyWith(name: name.trim()));

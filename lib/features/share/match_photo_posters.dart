@@ -117,7 +117,16 @@ abstract class _PhotoPoster extends StatelessWidget {
   final ImageProvider? photo;
   final PhotoFrame frame;
 
-  String get weekText => data.week == null ? '' : '${data.week}. HAFTA';
+  /// "4. HAFTA" ya da eleme maçında "ŞAMPİYONLUK KUPASI · 1. TUR".
+  String get weekText => posterRoundLine(
+    week: data.week,
+    cupName: data.cupName,
+    cupRound: data.cupRound,
+  );
+
+  /// Dar kapsül için yalnız tur ("1. TUR") ya da hafta.
+  String get roundText =>
+      posterRoundText(week: data.week, cupRound: data.cupRound);
 
   bool goalsOn(PosterStyle st) =>
       st.showScorers &&
@@ -233,6 +242,7 @@ class PhotoBandPoster extends _PhotoPoster {
                         data.dateText.trUpper,
                       ].where((e) => e.trim().isNotEmpty).join(' · '),
                       maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: _rubik(
                         st.pick(8.5, 8),
                         pal.sub,
@@ -452,9 +462,14 @@ class PhotoPanelPoster extends _PhotoPoster {
                 ),
                 const SizedBox(height: 10),
                 if (weekText.isNotEmpty)
-                  Text(
-                    weekText,
-                    style: _rubik(8, _kPhotoGold, FontWeight.w800, ls: 2),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      weekText,
+                      maxLines: 1,
+                      style: _rubik(8, _kPhotoGold, FontWeight.w800, ls: 2),
+                    ),
                   ),
                 const SizedBox(height: 3),
                 Text(
@@ -652,8 +667,9 @@ class PhotoBugPoster extends _PhotoPoster {
                       child: Text(
                         [
                           'MAÇ SONUCU',
-                          weekText,
+                          roundText,
                         ].where((e) => e.isNotEmpty).join(' · '),
+                        maxLines: 1,
                         style: _rubik(
                           7.5,
                           Colors.white,

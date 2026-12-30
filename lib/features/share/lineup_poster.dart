@@ -11,6 +11,7 @@ import '../../core/utils/team_colors.dart';
 import '../../core/utils/team_kits.dart';
 import '../../core/widgets/pitch_token_style.dart';
 import '../tournament/utils/pitch_layout.dart';
+import 'poster_round.dart';
 import 'poster_share.dart';
 import 'squad_poster.dart';
 import 'poster_background.dart';
@@ -38,7 +39,17 @@ class LineupPosterData {
     this.tokenStyle = PitchTokenStyle.circle,
     this.jerseyPattern = JerseyPattern.plain,
     this.opponentPalette,
+    this.cupName,
+    this.cupRound,
   });
+
+  /// Eleme maçında kupa ve tur adı; lig maçında null.
+  final String? cupName;
+  final String? cupRound;
+
+  /// "10. Hafta" ya da eleme maçında "Şampiyonluk Kupası · 1. Tur".
+  String get weekLabel =>
+      posterSubtitle(week: week, cupName: cupName, cupRound: cupRound);
 
   /// Rakibin forma renkleri: kaleci forması iki takımdan da ayrı olsun.
   final TeamPalette? opponentPalette;
@@ -217,7 +228,7 @@ Widget _eyebrow(LineupPosterData d, String title) => Column(
           child: Text(
             [
               d.leagueName.trim().trUpper,
-              if (d.week != null) '${d.week}. Hafta',
+              d.weekLabel,
             ].where((e) => e.isNotEmpty).join(' · '),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,

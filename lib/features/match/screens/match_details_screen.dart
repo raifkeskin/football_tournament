@@ -119,6 +119,7 @@ import '../utils/postpone_reason.dart';
 import '../../../core/services/app_style.dart';
 import '../../../core/widgets/style_kit.dart';
 import '../../share/poster_design_prefs.dart';
+import '../../share/poster_round.dart';
 
 // --- YARDIMCI WIDGETLAR ---
 
@@ -9433,10 +9434,12 @@ TemplateData _lineupTemplateData(DuoLineupData duo) {
     leagueName: h.leagueName,
     leagueLogo: h.leagueLogo,
     title: 'MAÇ KADROLARI',
-    subtitle: [
-      duo.seasonName,
-      if (h.week != null) '${h.week}. Hafta',
-    ].where((e) => e.trim().isNotEmpty).join(' · '),
+    subtitle: posterSubtitle(
+      season: duo.seasonName,
+      week: h.week,
+      cupName: h.cupName,
+      cupRound: h.cupRound,
+    ),
     match: MatchCrossData(
       leagueName: h.leagueName,
       leagueLogo: h.leagueLogo,
@@ -9572,6 +9575,8 @@ Future<(LineupPosterData, String)?> _lineupPosterData({
       leagueName: (league?['name'] ?? '').toString(),
       leagueLogo: (league?['logo_url'] ?? '').toString().trim(),
       week: m.week,
+      cupName: m.cupName,
+      cupRound: m.cupRound,
       matchDate: m.matchDate ?? '',
       timeText: (m.matchTime ?? '').trim(),
       pitchName: (m.pitchName ?? '').trim(),
@@ -9987,6 +9992,9 @@ Future<void> shareMatchPoster(
   final rawTime = (m.matchTime ?? '').trim();
   final slug = '${homeName}_$awayName'.replaceAll(RegExp(r'\s+'), '_');
   final finished = m.status == MatchStatus.finished;
+  // Eleme maçında Maç Sonucu afişinin alt satırı kupa adı ("Şampiyonluk
+  // Kupası"); tur adı kırmızı bantta hafta yerine.
+  final cupLine = posterCupTitle(cupName: m.cupName, cupRound: m.cupRound);
   // Çapraz tek maç afişi (Haftanın Maçları çerçevesi): admin ya da sunucu
   // anahtarı açık. Kapalıyken eski afişler aynen.
   final crossOn =
@@ -9999,11 +10007,14 @@ Future<void> shareMatchPoster(
     crossData = MatchCrossData(
       leagueName: leagueName,
       leagueLogo: leagueLogo,
-      subtitle: [
-        seasonName,
-        groupName,
-        if (m.week != null) '${m.week}. Hafta',
-      ].where((e) => e.trim().isNotEmpty).join(' · '),
+      // Eleme maçında "Şampiyonluk Kupası · 1. Tur" (sezon/grup yazılmaz).
+      subtitle: posterSubtitle(
+        season: seasonName,
+        group: groupName,
+        week: m.week,
+        cupName: m.cupName,
+        cupRound: m.cupRound,
+      ),
       dateText: date == null
           ? ''
           : DateFormat('d MMMM EEEE', 'tr_TR').format(date),
@@ -10017,6 +10028,8 @@ Future<void> shareMatchPoster(
       primary: themePrimary,
       secondary: themeSecondary,
       week: m.week,
+      cupName: m.cupName,
+      cupRound: m.cupRound,
       homeScore: finished ? m.homeScore : null,
       awayScore: finished ? m.awayScore : null,
     );
@@ -10119,11 +10132,11 @@ Future<void> shareMatchPoster(
         sponsors: sp,
         leagueName: leagueName,
         leagueLogo: leagueLogo,
-        subtitle: [
-          groupName,
-          seasonName,
-        ].where((e) => e.isNotEmpty).join(' · '),
+        subtitle: cupLine.isNotEmpty
+            ? cupLine
+            : [groupName, seasonName].where((e) => e.isNotEmpty).join(' · '),
         week: m.week,
+        cupRound: m.cupRound,
         homeName: homeName,
         homeLogo: homeLogo,
         awayName: awayName,
@@ -10149,11 +10162,11 @@ Future<void> shareMatchPoster(
       poster: MatchResultPoster(
         leagueName: leagueName,
         leagueLogo: leagueLogo,
-        subtitle: [
-          groupName,
-          seasonName,
-        ].where((e) => e.isNotEmpty).join(' · '),
+        subtitle: cupLine.isNotEmpty
+            ? cupLine
+            : [groupName, seasonName].where((e) => e.isNotEmpty).join(' · '),
         week: m.week,
+        cupRound: m.cupRound,
         homeName: homeName,
         homeLogo: homeLogo,
         awayName: awayName,
@@ -10276,6 +10289,8 @@ Future<void> shareMatchPoster(
       leagueName: leagueName,
       leagueLogo: leagueLogo,
       week: m.week,
+      cupName: m.cupName,
+      cupRound: m.cupRound,
       home: side(m.homeTeamId, homeName, homeLogo),
       away: side(m.awayTeamId, awayName, awayLogo),
       pitchName: pitchName,
@@ -10295,6 +10310,8 @@ Future<void> shareMatchPoster(
       leagueLogo: leagueLogo,
       groupName: groupName,
       week: m.week,
+      cupName: m.cupName,
+      cupRound: m.cupRound,
       homeName: homeName,
       homeLogo: homeLogo,
       awayName: awayName,

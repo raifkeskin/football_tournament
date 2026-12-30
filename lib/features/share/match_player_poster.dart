@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/widgets/app_logo.dart';
 import 'poster_background.dart';
+import 'poster_round.dart';
 import 'standings_poster_designs.dart' show TemplateData, TplPlayer;
 import 'poster_share.dart';
 
@@ -60,7 +61,16 @@ class MatchPosterData {
     required this.season,
     this.award = '',
     this.awardStar = false,
+    this.cupName,
+    this.cupRound,
   });
+
+  /// Eleme maçında kupa ve tur adı; lig maçında null ([posterRoundText]).
+  final String? cupName;
+  final String? cupRound;
+
+  /// "1. TUR" / "10. HAFTA" / ''.
+  String get roundText => posterRoundText(week: week, cupRound: cupRound);
 
   final String firstName;
   final String lastName;
@@ -333,12 +343,19 @@ class MatchPlayerPoster extends StatelessWidget {
                         name: data.leagueName,
                         size: 6.6 * u,
                       ),
-                      if (data.week != null) ...[
+                      if (data.roundText.isNotEmpty) ...[
                         SizedBox(height: 0.6 * u),
-                        Text(
-                          '${data.week}. HAFTA',
-                          maxLines: 1,
-                          style: _cond(1.9 * u, color: _navy, spacing: 0.2 * u),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            data.roundText,
+                            maxLines: 1,
+                            style: _cond(
+                              1.9 * u,
+                              color: _navy,
+                              spacing: 0.2 * u,
+                            ),
+                          ),
                         ),
                       ],
                     ],
@@ -663,7 +680,7 @@ TemplateData matchPlayerTemplateData(MatchPosterData d) {
     leagueLogo: d.leagueLogo,
     title: d.award.trim().isNotEmpty ? d.award.trim() : 'MAÇ AFİŞİ',
     subtitle: [
-      if (d.week != null) '${d.week}. HAFTA',
+      if (d.roundText.isNotEmpty) d.roundText,
       '${d.home.name} ${d.home.score}-${d.away.score} ${d.away.name}',
     ].join(' · '),
     player: TplPlayer(
