@@ -195,35 +195,48 @@ Duration kuraBandRefresh(Iterable<Map<String, dynamic>> list) {
   return wait;
 }
 
-/// "Bugün 17:45" / "Yarın 17:45" / "3 Oca 17:45".
+/// Kura bugün mü.
+bool kuraIsToday(DateTime at, [DateTime? now]) {
+  final n = now ?? DateTime.now();
+  return at.year == n.year && at.month == n.month && at.day == n.day;
+}
+
+/// "Bugün 17:45"; başka gün tam tarih: "31 Aralık 2026 Perşembe 22:00".
 String kuraWhen(DateTime at, [DateTime? now]) {
   const months = [
-    'Oca',
-    'Şub',
-    'Mar',
-    'Nis',
-    'May',
-    'Haz',
-    'Tem',
-    'Ağu',
-    'Eyl',
-    'Eki',
-    'Kas',
-    'Ara',
+    'Ocak',
+    'Şubat',
+    'Mart',
+    'Nisan',
+    'Mayıs',
+    'Haziran',
+    'Temmuz',
+    'Ağustos',
+    'Eylül',
+    'Ekim',
+    'Kasım',
+    'Aralık',
   ];
-  final n = now ?? DateTime.now();
-  final today = DateTime(n.year, n.month, n.day);
-  final day = DateTime(at.year, at.month, at.day);
-  final diff = day.difference(today).inDays;
+  const days = [
+    'Pazartesi',
+    'Salı',
+    'Çarşamba',
+    'Perşembe',
+    'Cuma',
+    'Cumartesi',
+    'Pazar',
+  ];
   final hm = '${_two(at.hour)}:${_two(at.minute)}';
-  if (diff == 0) return 'Bugün $hm';
-  if (diff == 1) return 'Yarın $hm';
-  return '${at.day} ${months[at.month - 1]} $hm';
+  if (kuraIsToday(at, now)) return 'Bugün $hm';
+  return '${at.day} ${months[at.month - 1]} ${at.year} '
+      '${days[at.weekday - 1]} $hm';
 }
 
 /// Tek kura satırı: üstte "CANLI KURA" + ağacın adı (bütün; uzunsa iki
-/// satır), altta küçük yazıyla durum: canlıysa "Prova · 5/14 top çekildi",
-/// planlıysa "Bugün 17:40 · 04:32 kaldı" (saniye saniye geri sayım).
+/// satır), altta küçük yazıyla durum: canlıysa "Prova · 5/14 top çekildi"
+/// (rozet yanıp söner, çerçeve parlar), planlıysa "Bugün 17:40 · 04:32
+/// kaldı" (saniye saniye geri sayım); başka gün tam tarih, geri sayım alt
+/// satırda.
 class KuraBandTile extends StatefulWidget {
   const KuraBandTile({
     super.key,
@@ -242,8 +255,15 @@ class KuraBandTile extends StatefulWidget {
   State<KuraBandTile> createState() => _KuraBandTileState();
 }
 
-class _KuraBandTileState extends State<KuraBandTile> {
+class _KuraBandTileState extends State<KuraBandTile>
+    with SingleTickerProviderStateMixin {
   Timer? _tick;
+
+  /// Canlıyken yanıp sönme (rozet + çerçeve).
+  late final AnimationController _blink = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 800),
+  );
 
   @override
   void initState() {
@@ -260,12 +280,19 @@ class _KuraBandTileState extends State<KuraBandTile> {
   @override
   void dispose() {
     _tick?.cancel();
+    _blink.dispose();
     super.dispose();
   }
 
-  /// Planlıyken saniyede bir yenilenir (geri sayım).
+  /// Planlıyken saniyede bir yenilenir (geri sayım); canlıyken yanıp söner.
   void _sync() {
     final scheduled = widget.kura['status'] != 'live';
+    if (scheduled) {
+      if (_blink.isAnimating) _blink.stop();
+      _blink.value = 1;
+    } else if (!_blink.isAnimating) {
+      _blink.repeat(reverse: true);
+    }
     if (scheduled && _tick == null) {
       _tick = Timer.periodic(const Duration(seconds: 1), (_) {
         if (mounted) setState(() {});
@@ -282,34 +309,99 @@ class _KuraBandTileState extends State<KuraBandTile> {
     final live = k['status'] == 'live';
     final prova = k['mode'] != 'real';
     final at = DateTime.tryParse('${k['scheduled_at'] ?? ''}')?.toLocal();
+    // Ana sayfa: "Şampiyonlar Yolu Kura Çekimi".
+    final name = '${k['name'] ?? 'Play-Off'}'.trim();
     final title = widget.showName
-        ? '${k['name'] ?? 'Play-Off'}'
+        ? (name.toLowerCase().contains('kura') ? name : '$name Kura Çekimi')
         : (prova ? 'Kura provası' : 'Play-Off kurası');
+    final pre = prova ? 'Prova · ' : '';
     final String line;
+    String? line2;
     if (live) {
       final step = k['step'] ?? 0;
       final total = k['total'] ?? 0;
-      line =
-          '${prova ? 'Prova · ' : ''}'
-          '${step == 0 ? 'kura başladı' : '$step/$total top çekildi'}';
+      line = '$pre${step == 0 ? 'kura başladı' : '$step/$total top çekildi'}';
+    } else if (at == null) {
+      line = '${pre}yakında';
+    } else if (kuraIsToday(at)) {
+      line = '$pre${kuraWhen(at)} · ${kuraCountdownClock(at)}';
     } else {
-      line =
-          '${prova ? 'Prova · ' : ''}'
-          '${at == null ? 'yakında' : '${kuraWhen(at)} · ${kuraCountdownClock(at)}'}';
+      // Başka gün: tam tarih bir satır, geri sayım altında.
+      line = '$pre${kuraWhen(at)}';
+      line2 = kuraCountdownClock(at);
     }
     final accent = live ? const Color(0xFFEF4444) : const Color(0xFFF5B82E);
+    final sub = TextStyle(
+      color: Colors.white.withValues(alpha: 0.78),
+      fontWeight: FontWeight.w600,
+      fontSize: 12.5,
+      height: 1.2,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final badge = Container(
+      margin: const EdgeInsets.only(top: 1),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: accent,
+        borderRadius: BorderRadius.circular(7),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (live) ...[
+            Container(
+              width: 7,
+              height: 7,
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 5),
+          ],
+          Text(
+            'CANLI',
+            style: TextStyle(
+              color: live ? Colors.white : const Color(0xFF1F1500),
+              fontWeight: FontWeight.w800,
+              fontSize: 11.5,
+              letterSpacing: 0.5,
+            ),
+          ),
+        ],
+      ),
+    );
     return Material(
       color: live ? const Color(0xFF3B0D12) : const Color(0xFF2A2109),
       borderRadius: BorderRadius.circular(14),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
         onTap: widget.onTap,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: accent.withValues(alpha: 0.6)),
-          ),
+        child: AnimatedBuilder(
+          animation: _blink,
+          builder: (context, child) {
+            // Canlı: çerçeve ve hafif kırmızı ışık nabız gibi.
+            final t = live ? Curves.easeInOut.transform(_blink.value) : 1.0;
+            return Container(
+              padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: accent.withValues(alpha: live ? 0.45 + 0.55 * t : 0.6),
+                  width: live ? 1.5 : 1,
+                ),
+                boxShadow: live
+                    ? [
+                        BoxShadow(
+                          color: accent.withValues(alpha: 0.45 * t),
+                          blurRadius: 14,
+                        ),
+                      ]
+                    : null,
+              ),
+              child: child,
+            );
+          },
           child: Row(
             children: [
               Expanded(
@@ -319,37 +411,15 @@ class _KuraBandTileState extends State<KuraBandTile> {
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Container(
-                          margin: const EdgeInsets.only(top: 1),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: accent,
-                            borderRadius: BorderRadius.circular(7),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              if (live) ...[
-                                const _Dot(),
-                                const SizedBox(width: 5),
-                              ],
-                              Text(
-                                'CANLI KURA',
-                                style: TextStyle(
-                                  color: live
-                                      ? Colors.white
-                                      : const Color(0xFF1F1500),
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 11.5,
-                                  letterSpacing: 0.5,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                        live
+                            ? FadeTransition(
+                                opacity: Tween<double>(
+                                  begin: 0.3,
+                                  end: 1,
+                                ).animate(_blink),
+                                child: badge,
+                              )
+                            : badge,
                         const SizedBox(width: 9),
                         Expanded(
                           child: Text(
@@ -371,14 +441,12 @@ class _KuraBandTileState extends State<KuraBandTile> {
                       line,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.78),
-                        fontWeight: FontWeight.w600,
-                        fontSize: 12.5,
-                        height: 1.2,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
+                      style: sub,
                     ),
+                    if (line2 != null) ...[
+                      const SizedBox(height: 2),
+                      Text(line2, maxLines: 1, style: sub),
+                    ],
                   ],
                 ),
               ),
@@ -398,38 +466,4 @@ class _KuraBandTileState extends State<KuraBandTile> {
       ),
     );
   }
-}
-
-/// Yanıp sönen beyaz nokta (canlı).
-class _Dot extends StatefulWidget {
-  const _Dot();
-
-  @override
-  State<_Dot> createState() => _DotState();
-}
-
-class _DotState extends State<_Dot> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 900),
-  )..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => FadeTransition(
-    opacity: Tween<double>(begin: 0.25, end: 1).animate(_c),
-    child: Container(
-      width: 7,
-      height: 7,
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        shape: BoxShape.circle,
-      ),
-    ),
-  );
 }
