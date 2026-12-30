@@ -971,8 +971,8 @@ class SupabaseTeamService implements ITeamService {
     final team = teamId.trim();
     final league = leagueId.trim();
     if (pid.isEmpty || team.isEmpty || league.isEmpty) return;
-    if (newNumber <= 0 || newNumber > 999) {
-      throw Exception('Forma numarası 1 ile 999 arasında olmalı.');
+    if (newNumber < 0 || newNumber > 999) {
+      throw Exception('Forma numarası 0 ile 999 arasında olmalı.');
     }
     // Yetki ve aynı numara kontrolü veritabanında: kurucu/bölge sorumlusu
     // ve takım sorumlusu (yalnız kendi takımı) değiştirebilir.
@@ -1677,8 +1677,8 @@ class SupabaseTeamService implements ITeamService {
       if (jerseyStr.isNotEmpty && jersey == null) {
         throw Exception('Forma numarası geçersiz.');
       }
-      if (jersey != null && (jersey <= 0 || jersey > 999)) {
-        throw Exception('Forma numarası 1 ile 999 arasında olmalı.');
+      if (jersey != null && (jersey < 0 || jersey > 999)) {
+        throw Exception('Forma numarası 0 ile 999 arasında olmalı.');
       }
 
       if (jersey != null) {
