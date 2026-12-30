@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../../../core/widgets/app_name_band.dart';
 import '../../../core/services/app_session.dart';
 import '../../../core/utils/realtime_signal.dart';
 import '../../../core/utils/string_utils.dart';
@@ -1672,9 +1673,9 @@ class _TournamentBandTitleState extends State<_TournamentBandTitle> {
             ),
             child: info != null && info.$2.isNotEmpty
                 ? WebSafeImage(url: info.$2, fit: BoxFit.contain)
-                : const Icon(
+                : Icon(
                     Icons.sports_basketball_rounded,
-                    color: Colors.white70,
+                    color: bandFgMuted(context),
                     size: 22,
                   ),
           ),
@@ -1688,8 +1689,8 @@ class _TournamentBandTitleState extends State<_TournamentBandTitle> {
                   (info?.$1 ?? '').trUpper,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: bandFg(context),
                     fontFamily: 'Batangas',
                     fontWeight: FontWeight.w800,
                     fontSize: 17,
@@ -1701,8 +1702,8 @@ class _TournamentBandTitleState extends State<_TournamentBandTitle> {
                     sub,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white70,
+                    style: TextStyle(
+                      color: bandFgMuted(context),
                       fontSize: 12.5,
                       fontWeight: FontWeight.w600,
                     ),

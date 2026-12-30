@@ -114,36 +114,41 @@ class AppNameBand extends StatelessWidget {
                     final pageTheme = page?.theme;
                     if (page != null && pageTheme == null) {
                       final center = page.center;
-                      return Stack(
-                        children: [
-                          _tvlBand(
-                            top,
-                            ActiveTournament.theme.value,
-                            showName: true,
-                            subtitle: page.subtitle,
-                            center: center,
-                            trailing: center == null ? null : page.trailing,
-                          ),
-                          Positioned(
-                            left: 4,
-                            bottom: 3,
-                            child: _BandBackButton(
-                              onTap: page.onBack,
-                              home: page.home,
+                      // Geri ve sağdaki düğme de bandın renginde (beyaz
+                      // bantta beyaz kalıp kayboluyordu).
+                      return _BandInk.wrap(
+                        ink: _tvlInk(ActiveTournament.theme.value),
+                        child: Stack(
+                          children: [
+                            _tvlBand(
+                              top,
+                              ActiveTournament.theme.value,
+                              showName: true,
+                              subtitle: page.subtitle,
+                              center: center,
+                              trailing: center == null ? null : page.trailing,
                             ),
-                          ),
-                          // Geri düğmesiyle (48) aynı yükseklikte ortalı: alt
-                          // çizgiye taşmaz.
-                          if (page.trailing != null && center == null)
                             Positioned(
-                              right: 4,
+                              left: 4,
                               bottom: 3,
-                              child: SizedBox(
-                                height: 48,
-                                child: Center(child: page.trailing!),
+                              child: _BandBackButton(
+                                onTap: page.onBack,
+                                home: page.home,
                               ),
                             ),
-                        ],
+                            // Geri düğmesiyle (48) aynı yükseklikte ortalı: alt
+                            // çizgiye taşmaz.
+                            if (page.trailing != null && center == null)
+                              Positioned(
+                                right: 4,
+                                bottom: 3,
+                                child: SizedBox(
+                                  height: 48,
+                                  child: Center(child: page.trailing!),
+                                ),
+                              ),
+                          ],
+                        ),
                       );
                     }
                     if (page != null && page.homeRight) {
@@ -195,41 +200,48 @@ class AppNameBand extends StatelessWidget {
                                 ],
                               ),
                             );
+                      final tInk = _tvlInk(ActiveTournament.theme.value);
                       if (actions == null) {
-                        return Stack(
-                          children: [
-                            tvlBand,
-                            ?switcher,
-                            if (LeagueSwitchScope.homeTab.value)
-                              const Positioned(
-                                left: 6,
-                                bottom: 6,
-                                child: BandMenuButton(),
-                              ),
-                          ],
+                        return _BandInk.wrap(
+                          ink: tInk,
+                          child: Stack(
+                            children: [
+                              tvlBand,
+                              ?switcher,
+                              if (LeagueSwitchScope.homeTab.value)
+                                const Positioned(
+                                  left: 6,
+                                  bottom: 6,
+                                  child: BandMenuButton(),
+                                ),
+                            ],
+                          ),
                         );
                       }
-                      return Stack(
-                        children: [
-                          tvlBand,
-                          Positioned(
-                            left: 4,
-                            bottom: 3,
-                            child: actions.menuButton(Colors.white),
-                          ),
-                          Positioned(
-                            right: 4,
-                            bottom: 3,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                // Yönetim panelinde zil yok.
-                                if (actions.onLogout != null)
-                                  actions.logoutButton(),
-                              ],
+                      return _BandInk.wrap(
+                        ink: tInk,
+                        child: Stack(
+                          children: [
+                            tvlBand,
+                            Positioned(
+                              left: 4,
+                              bottom: 3,
+                              child: actions.menuButton(tInk ?? Colors.white),
                             ),
-                          ),
-                        ],
+                            Positioned(
+                              right: 4,
+                              bottom: 3,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  // Yönetim panelinde zil yok.
+                                  if (actions.onLogout != null)
+                                    actions.logoutButton(),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
                       );
                     }
                     return _TournamentBand(
@@ -272,7 +284,7 @@ class AppNameBand extends StatelessWidget {
     // Admin Paneli (ve oradan açılan ekranlar): turnuvadan bağımsız
     // Lig Masası yeşili.
     if (AppAccent.standard.value) theme = null;
-    final ink = _whiteBandFor(theme) ? _whiteBandInk(theme!) : null;
+    final ink = _tvlInk(theme);
     return _BandInk.wrap(
       ink: ink,
       child: Column(
@@ -283,7 +295,7 @@ class AppNameBand extends StatelessWidget {
             padding: EdgeInsets.only(top: top),
             decoration: ink != null
                 ? BoxDecoration(
-                    color: Colors.white,
+                    color: _whiteBandBg,
                     border: Border(bottom: BorderSide(color: ink, width: 3)),
                   )
                 : BoxDecoration(
@@ -941,9 +953,10 @@ void closeLeagueSwitcher() {
 /// Bant seçicisi: kişinin birden fazla turnuvası varsa ▾ düğmesi; dokununca
 /// bandın altında turnuva listesi açılır. Tek turnuvada hiçbir şey çizmez.
 class LeagueSwitchButton extends StatelessWidget {
-  const LeagueSwitchButton({super.key, this.color = Colors.white});
+  const LeagueSwitchButton({super.key, this.color});
 
-  final Color color;
+  /// null: bandın yazı rengi (beyaz bantta turnuva rengi).
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
@@ -971,7 +984,7 @@ class LeagueSwitchButton extends StatelessWidget {
                 duration: const Duration(milliseconds: 200),
                 child: Icon(
                   Icons.keyboard_arrow_down_rounded,
-                  color: color,
+                  color: color ?? bandFg(context),
                   size: 26,
                   semanticLabel: 'Turnuva değiştir',
                 ),
@@ -1902,7 +1915,7 @@ class _PanelBand extends StatelessWidget {
       padding: EdgeInsets.only(top: top),
       decoration: ink != null
           ? BoxDecoration(
-              color: Colors.white,
+              color: _whiteBandBg,
               border: Border(bottom: BorderSide(color: ink, width: 3)),
             )
           : BoxDecoration(
@@ -2108,7 +2121,7 @@ class _TournamentBand extends StatelessWidget {
       padding: EdgeInsets.only(top: top),
       decoration: ink != null
           ? BoxDecoration(
-              color: Colors.white,
+              color: _whiteBandBg,
               border: Border(bottom: BorderSide(color: ink, width: 3)),
             )
           : styled
@@ -2545,9 +2558,51 @@ bool _whiteBandFor(TournamentTheme? th) =>
 /// renk geçişini buna göre bırakır).
 bool whiteBandActive() => _whiteBandFor(ActiveTournament.theme.value);
 
-/// Beyaz bantta ad, alt çizgi ve düğme rengi (beyazda okunur turnuva rengi).
+/// Beyaz bantta ad, alt çizgi ve düğme rengi (bant zemininde okunur
+/// turnuva rengi, en az 4.5:1).
 Color _whiteBandInk(TournamentTheme th) =>
-    StyleTokens.inkOnWhite(th.primary, th.secondary);
+    StyleTokens.inkOnLight(th.primary, th.secondary, _whiteBandBg);
+
+/// Beyaz Bant zemini: saf beyaz değil, bir tık koyu kırık beyaz.
+const _whiteBandBg = Color(0xFFEDF1F6);
+
+/// Uygulama (logo) bandının beyaz bant rengi: Admin Paneli yeşilinde yok.
+Color? _tvlInk(TournamentTheme? th) => AppAccent.standard.value
+    ? null
+    : _whiteBandFor(th)
+    ? _whiteBandInk(th!)
+    : null;
+
+/// Bantta yazı ve ikon rengi: beyaz bantta turnuva rengi, koyu bantta
+/// beyaz. Sayfaların banta koyduğu içerik (sezon, düğmeler) bunu kullanır;
+/// banta sabit beyaz yazılmaz.
+Color bandFg(BuildContext context) => _BandInk.of(context) ?? Colors.white;
+
+/// Bantta ikincil (soluk) yazı rengi.
+Color bandFgMuted(BuildContext context) =>
+    _BandInk.of(context) != null ? _whiteBandMuted : Colors.white70;
+
+/// Bant şu an beyaz zeminli mi (banttaki içerik için).
+bool bandIsWhite(BuildContext context) => _BandInk.of(context) != null;
+
+/// Banta konan ikon: rengi bandın yazı rengi (beyaz bantta turnuva rengi).
+/// Sayfanın kendi bağlamında `bandFg` beyaz döner; bu yüzden banta giden
+/// satır içi ikonlar bu bileşenle yazılır.
+class BandIcon extends StatelessWidget {
+  const BandIcon(this.icon, {super.key, this.size = 24, this.semanticLabel});
+
+  final IconData icon;
+  final double size;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) => Icon(
+    icon,
+    color: bandFg(context),
+    size: size,
+    semanticLabel: semanticLabel,
+  );
+}
 
 /// Beyaz bantta seçici oku ve ikincil yazılar.
 const _whiteBandNavy = Color(0xFF0F2A44);
@@ -2568,7 +2623,19 @@ class _BandInk extends InheritedWidget {
         value: ink != null
             ? SystemUiOverlayStyle.dark
             : SystemUiOverlayStyle.light,
-        child: _BandInk(ink: ink, child: child),
+        child: _BandInk(
+          ink: ink,
+          // Beyaz bantta renk yazılmamış yazı ve ikonlar turnuva renginde.
+          child: ink == null
+              ? child
+              : DefaultTextStyle.merge(
+                  style: TextStyle(color: ink),
+                  child: IconTheme.merge(
+                    data: IconThemeData(color: ink),
+                    child: child,
+                  ),
+                ),
+        ),
       );
 
   @override

@@ -593,8 +593,9 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
             groupId: group.id,
             groupName: group.name,
             format: _format ?? const LeagueFormat(),
-            canManage: AppSession.of(context).value
-                .canManageLeague(widget.leagueId),
+            canManage: AppSession.of(
+              context,
+            ).value.canManageLeague(widget.leagueId),
             onBracketsChanged: () => _loadPlayoff(season.id),
             serverBrackets: _server,
             shareAction: _playoffShare,
@@ -931,7 +932,6 @@ class _BandSeasonButton extends StatelessWidget {
   final VoidCallback onTap;
 
   static const _style = TextStyle(
-    color: Colors.white,
     fontSize: 12.5,
     fontWeight: FontWeight.w800,
     decoration: TextDecoration.none,
@@ -939,15 +939,17 @@ class _BandSeasonButton extends StatelessWidget {
 
   /// "2026 Sezonu" bantta sığmıyor: yıl üstte, "Sezonu" altında küçük ve
   /// ortalı. Yılla başlamayan ad tek satır.
-  Widget _label() {
-    final m = RegExp(r'^(\d{4}(?:\s*[-/]\s*\d{2,4})?)\s+(.+)$')
-        .firstMatch(text.trim());
+  Widget _label(Color fg, Color muted) {
+    final style = _style.copyWith(color: fg);
+    final m = RegExp(
+      r'^(\d{4}(?:\s*[-/]\s*\d{2,4})?)\s+(.+)$',
+    ).firstMatch(text.trim());
     if (m == null) {
       return Text(
         text,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: _style,
+        style: style,
       );
     }
     return Column(
@@ -956,14 +958,14 @@ class _BandSeasonButton extends StatelessWidget {
         Text(
           m.group(1)!,
           maxLines: 1,
-          style: _style.copyWith(fontSize: 14, height: 1.05),
+          style: style.copyWith(fontSize: 14, height: 1.05),
         ),
         Text(
           m.group(2)!,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: _style.copyWith(
-            color: Colors.white70,
+          style: style.copyWith(
+            color: muted,
             fontSize: 10.5,
             fontWeight: FontWeight.w600,
             height: 1.05,
@@ -985,11 +987,11 @@ class _BandSeasonButton extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Flexible(child: _label()),
+              Flexible(child: _label(bandFg(context), bandFgMuted(context))),
               if (canPick)
-                const Icon(
+                Icon(
                   Icons.keyboard_arrow_down_rounded,
-                  color: Colors.white,
+                  color: bandFg(context),
                   size: 20,
                 ),
             ],
