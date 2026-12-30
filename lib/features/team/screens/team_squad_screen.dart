@@ -70,6 +70,10 @@ import 'package:football_tournament/core/widgets/admin_form.dart';
 import '../../../core/utils/string_utils.dart';
 import '../../share/poster_share.dart';
 import '../../share/squad_poster.dart';
+import '../../share/squad_poster_designs.dart';
+import '../../share/poster_design_dropdown.dart';
+import '../../../core/utils/crest_palette.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/utils/team_colors.dart';
 import '../../videos/video_sections.dart' show TeamVideosTab;
 import '../widgets/team_page_tabs.dart';
@@ -1808,24 +1812,39 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
     return '-';
   }
 
-  /// Takım renkleriyle kadro afişi hazırlar.
+  /// Takım renkleriyle kadro afişi hazırlar (Forma Duvarı / Hız Çizgileri /
+  /// Kulüp Bülteni / Klasik). Renk girilmemişse renkler armadan çıkarılır.
   Future<void> _shareSquadPoster({
     required String teamName,
     required String tournamentId,
     required List<PlayerModel> players,
   }) async {
-    String? first, second;
+    String? first, second, jersey;
     try {
       final row = await Supabase.instance.client
           .from('teams')
-          .select('first_color, second_color')
+          .select('first_color, second_color, jersey_style')
           .eq('id', widget.teamId)
           .maybeSingle();
       first = row?['first_color']?.toString();
       second = row?['second_color']?.toString();
+      jersey = row?['jersey_style']?.toString();
     } catch (_) {
-      // Renk okunamazsa varsayılan palet kullanılır.
+      // Renk okunamazsa armadan ya da varsayılan.
     }
+    final teamLogo = widget.teamLogoUrl.trim();
+    var c1 = parseHexColor(first);
+    var c2 = parseHexColor(second);
+    if (c1 == null && teamLogo.isNotEmpty) {
+      final crest = await crestColorsFromUrl(teamLogo);
+      if (crest != null) {
+        c1 = parseHexColor(crest.first);
+        c2 ??= parseHexColor(crest.second);
+      }
+    }
+    c1 ??= const Color(0xFF10B981);
+    c2 ??= Colors.white;
+    final caps = await TeamCaptains.load(tournamentId, widget.teamId);
     if (!mounted) return;
 
     League? league;
@@ -1840,7 +1859,7 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
             : parts.first,
         lastName: parts.length > 1 ? parts.last : '',
         number: (p.number ?? '').trim(),
-        isCaptain: _captains[p.id] == 1,
+        isCaptain: caps[p.id] == 1,
       );
     }
 
@@ -1862,25 +1881,71 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
             posterPlayer(p),
         ],
     };
-    final teamLogo = widget.teamLogoUrl.trim();
     final leagueLogo = (league?.logoUrl ?? '').trim();
-
-    await showPosterPreview(
-      context: context,
-      fileName: 'kadro_${teamName.replaceAll(RegExp(r'\s+'), '_')}',
-      imageUrls: [teamLogo, leagueLogo],
-      // Sekmedeki "turnuva" sezon id'sidir.
-      seasonId: tournamentId,
-      poster: SquadPoster(
-        teamName: teamName,
-        teamLogo: teamLogo,
-        leagueName: league?.name ?? _tournamentNameById(tournamentId),
-        leagueLogo: leagueLogo,
-        seasonName: '',
-        palette: TeamPalette.of(first, second),
-        groups: groups,
-      ),
+    final info = SquadPosterInfo(
+      teamName: teamName,
+      teamLogo: teamLogo,
+      leagueName:
+          league?.name ??
+          _seasonOptions
+              .where((o) => o.id == tournamentId.trim())
+              .firstOrNull
+              ?.leagueName ??
+          _tournamentNameById(tournamentId),
+      leagueLogo: leagueLogo,
+      seasonName: _seasonNameOf(tournamentId),
+      first: c1,
+      second: c2,
+      jerseyStyle: jersey,
+      groups: groups,
     );
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    final design = ValueNotifier(
+      SquadPosterDesign.of(prefs.getString(_kPrefSquadDesign)),
+    );
+    final slug = teamName.replaceAll(RegExp(r'\s+'), '_');
+    try {
+      await showPosterPreview(
+        context: context,
+        fileName: 'kadro_$slug',
+        fileNameOf: () => 'kadro_${design.value.name}_$slug',
+        imageUrls: [teamLogo, leagueLogo],
+        // Sekmedeki "turnuva" sezon id'sidir.
+        seasonId: tournamentId,
+        backgroundWatch: design,
+        backgroundActive: () => design.value == SquadPosterDesign.classic,
+        controls: PosterDesignDropdown<SquadPosterDesign>(
+          value: design,
+          onChanged: (d) => prefs.setString(_kPrefSquadDesign, d.name),
+          items: [
+            for (final d in SquadPosterDesign.values)
+              PosterDesignItem(
+                value: d,
+                label: d.label,
+                subtitle: d.subtitle,
+                thumb: () => buildSquadPoster(d, info),
+              ),
+          ],
+        ),
+        poster: ValueListenableBuilder<SquadPosterDesign>(
+          valueListenable: design,
+          builder: (_, d, _) => buildSquadPoster(d, info),
+        ),
+      );
+    } finally {
+      design.dispose();
+    }
+  }
+
+  static const _kPrefSquadDesign = 'squad_poster_design';
+
+  /// Sezon adı ("2027 Sezonu"); bilinmiyorsa boş.
+  String _seasonNameOf(String seasonId) {
+    final opt = _seasonOptions
+        .where((o) => o.id == seasonId.trim())
+        .firstOrNull;
+    return opt == null || opt.year <= 0 ? '' : seasonYearLabel(opt.year);
   }
 
   String _tournamentNameById(String tournamentId) {

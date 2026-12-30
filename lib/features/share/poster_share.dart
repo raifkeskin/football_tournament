@@ -1372,7 +1372,10 @@ class PosterDesignTabs<T> extends StatelessWidget {
 
 /// Tüm afişlerin altındaki imza: uygulama logosu ve yanında "LİG MASASI".
 class PosterAppMark extends StatelessWidget {
-  const PosterAppMark({super.key});
+  const PosterAppMark({super.key, this.color = Colors.white70});
+
+  /// Yazı rengi (açık zeminli afişte koyu).
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
@@ -1386,7 +1389,7 @@ class PosterAppMark extends StatelessWidget {
           'LİG MASASI',
           style: GoogleFonts.barlowCondensed(
             fontSize: st.pick(14, 12),
-            color: Colors.white70,
+            color: color,
             fontWeight: FontWeight.w800,
             fontStyle: FontStyle.italic,
             letterSpacing: 2,

@@ -484,7 +484,7 @@ Future<String?> showSquadPlayerActions({
   );
 }
 
-/// Forma numarası popup'ı: yazarak ya da 1-18 (Hepsini göster: 1-99) arasından seçerek. Dolu
+/// Forma numarası popup'ı: yazarak (0-999) ya da 1-18 (Hepsini göster: 0-99) arasından seçerek. Dolu
 /// numaralar seçilemez. Boş metin = numarayı kaldır; null = vazgeçildi.
 Future<String?> showSquadJerseyPicker({
   required BuildContext context,
@@ -504,7 +504,7 @@ Future<String?> showSquadJerseyPicker({
         final picked = controller.text.trim();
         void submit() {
           final n = int.tryParse(picked);
-          if (picked.isNotEmpty && (n == null || n < 1 || n > 999)) {
+          if (picked.isNotEmpty && (n == null || n < 0 || n > 999)) {
             setState(() => error = 'Forma numarası geçersiz.');
             return;
           }
@@ -570,7 +570,7 @@ Future<String?> showSquadJerseyPicker({
             ),
             decoration: InputDecoration(
               isDense: true,
-              hintText: 'Numara yaz',
+              hintText: 'Numara yaz (0-999)',
               hintStyle: const TextStyle(color: kAdminMuted, fontSize: 15),
               filled: true,
               fillColor: AppStyle.c(0xFF0F172A).withValues(alpha: 0.7),
@@ -620,7 +620,7 @@ Future<String?> showSquadJerseyPicker({
               mainAxisSpacing: 6,
               crossAxisSpacing: 6,
               children: [
-                for (var v = 1; v <= (showAll ? 99 : 18); v++)
+                for (var v = showAll ? 0 : 1; v <= (showAll ? 99 : 18); v++)
                   _NumberCell(
                     value: v,
                     taken: taken.contains(v),

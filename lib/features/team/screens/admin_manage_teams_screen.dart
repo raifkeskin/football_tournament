@@ -21,6 +21,7 @@ import '../../../core/widgets/team_crest.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../../core/utils/team_kits.dart';
 import '../../../core/utils/team_colors.dart';
+import '../../../core/utils/crest_palette.dart';
 import '../../share/match_poster_designs.dart';
 
 import 'package:football_tournament/core/widgets/picked_image.dart';
@@ -378,8 +379,9 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
       ];
     } catch (e) {
       if (ctx.mounted) {
-        ScaffoldMessenger.of(ctx)
-            .showSnackBar(SnackBar(content: Text('Sezonlar okunamadı: $e')));
+        ScaffoldMessenger.of(
+          ctx,
+        ).showSnackBar(SnackBar(content: Text('Sezonlar okunamadı: $e')));
       }
       return;
     }
@@ -787,16 +789,17 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
     Future<Map> call({bool confirm = false, bool skip = false}) async =>
         Map.from(
           await sb.rpc(
-            rpc,
-            params: {
-              'p_team_id': teamId,
-              'p_phone': phone.isEmpty ? null : phone,
-              'p_full_name': name.isEmpty ? null : name,
-              'p_player_id': playerId,
-              'p_confirm': confirm,
-              'p_skip_link': skip,
-            },
-          ) as Map,
+                rpc,
+                params: {
+                  'p_team_id': teamId,
+                  'p_phone': phone.isEmpty ? null : phone,
+                  'p_full_name': name.isEmpty ? null : name,
+                  'p_player_id': playerId,
+                  'p_confirm': confirm,
+                  'p_skip_link': skip,
+                },
+              )
+              as Map,
         );
     var res = await call();
     String? note;
@@ -912,6 +915,19 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
         selectedLogo = logo;
         removeLogo = false;
       });
+      // Renk girilmemişse renkler logodan seçilir (Görünüm'de değiştirilebilir).
+      if (firstColor == null && secondColor == null) {
+        final colors = await crestColorsFromBytes(await logo.readAsBytes());
+        if (colors == null || firstColor != null || secondColor != null) return;
+        try {
+          setSheetState(() {
+            firstColor = colors.first;
+            secondColor = colors.second;
+          });
+        } catch (_) {
+          // Pencere kapanmış.
+        }
+      }
     }
 
     Future<void> submit(
@@ -1063,8 +1079,9 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
         );
       } catch (e) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
         if (sheetContext.mounted) setSheetState(() => saving = false);
       }
     }
@@ -1801,8 +1818,9 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
       matchCount = r[1].length;
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Kontrol edilemedi: $e')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Kontrol edilemedi: $e')));
       return;
     }
     if (!mounted) return;
@@ -1839,15 +1857,17 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
       );
       await _imageUploadService.deleteImageByUrl(logoUrl);
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('Takım silindi.')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Takım silindi.')));
       setState(() {
         _teamsFuture = _fetchTeamsOnce();
       });
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     }
   }
 
@@ -2354,11 +2374,19 @@ class _EditTeamScreenState extends State<EditTeamScreen> {
         'foundedYear': _foundedController.text.trim(),
         'managerName': _managerController.text.trim(),
       }, caller: 'EditTeamScreen');
+      // Renk girilmemişse renkler yeni logodan.
+      if (_newLogo != null) {
+        await fillTeamColorsFromLogo(
+          widget.teamId,
+          await _newLogo!.readAsBytes(),
+        );
+      }
       if (!mounted) return;
       Navigator.pop(context);
     } catch (e) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
