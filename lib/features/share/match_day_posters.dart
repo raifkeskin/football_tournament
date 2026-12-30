@@ -576,31 +576,33 @@ class MatchDayTeamPoster extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Container(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 2.4 * u,
-                          vertical: 1.4 * u,
-                        ),
-                        decoration: BoxDecoration(
-                          color: _gold,
-                          borderRadius: BorderRadius.circular(u),
-                        ),
-                        child: Text(
-                          [
-                            d.badge,
-                            if (d.roundText.isNotEmpty) d.roundText,
-                          ].join(' · '),
-                          style: _cond(
-                            4 * u * k,
-                            color: _ink,
-                            spacing: 0.5 * u,
+                    // Altın etikette yalnız hafta / tur: gün rozeti ("BUGÜN")
+                    // yazılmaz, tarih altta (kullanıcı kararı 2026-12-30).
+                    if (d.roundText.isNotEmpty) ...[
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Container(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 2.4 * u,
+                            vertical: 1.4 * u,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _gold,
+                            borderRadius: BorderRadius.circular(u),
+                          ),
+                          child: Text(
+                            d.roundText,
+                            maxLines: 1,
+                            style: _cond(
+                              4 * u * k,
+                              color: _ink,
+                              spacing: 0.5 * u,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    SizedBox(height: 1.6 * u),
+                      SizedBox(height: 1.6 * u),
+                    ],
                     Text(
                       'MAÇ GÜNÜ',
                       maxLines: 1,
