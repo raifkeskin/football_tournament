@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/services/active_tournament.dart';
@@ -862,9 +863,9 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
       return Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(width: lw, child: _queue()),
+          _side(left: true, width: lw, child: _queue()),
           Expanded(child: center),
-          SizedBox(width: rw, child: _rightPane(m)),
+          _side(left: false, width: rw, child: _rightPane(m)),
         ],
       );
     }
@@ -872,7 +873,7 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
       return Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SizedBox(width: 228, child: _queue()),
+          _side(left: true, width: 228, child: _queue()),
           Expanded(child: center),
         ],
       );
@@ -884,6 +885,124 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
         SizedBox(height: 62, child: _strip()),
         Expanded(child: center),
       ],
+    );
+  }
+
+  /// Sol (maç listesi) / sağ (maçın akışı) bölme açık mı; cihazda saklanır.
+  bool _leftOpen = true;
+  bool _rightOpen = true;
+  bool _sidesLoaded = false;
+
+  static const _kLeft = 'desk_left_open';
+  static const _kRight = 'desk_right_open';
+
+  void _loadSides() {
+    if (_sidesLoaded) return;
+    _sidesLoaded = true;
+    SharedPreferences.getInstance().then((p) {
+      if (!mounted) return;
+      setState(() {
+        _leftOpen = p.getBool(_kLeft) ?? true;
+        _rightOpen = p.getBool(_kRight) ?? true;
+      });
+    });
+  }
+
+  void _toggleSide(bool left) {
+    setState(() => left ? _leftOpen = !_leftOpen : _rightOpen = !_rightOpen);
+    final v = left ? _leftOpen : _rightOpen;
+    SharedPreferences.getInstance().then(
+      (p) => p.setBool(left ? _kLeft : _kRight, v),
+    );
+  }
+
+  /// Açılıp kapanan yan bölme: kapalıyken ince şerit + ok; açıkken
+  /// bölmenin orta kenarında küçük kapatma oku.
+  Widget _side({
+    required bool left,
+    required double width,
+    required Widget child,
+  }) {
+    _loadSides();
+    final open = left ? _leftOpen : _rightOpen;
+    final icon = (open == left)
+        ? Icons.chevron_left_rounded
+        : Icons.chevron_right_rounded;
+    final tip = left
+        ? (open ? 'Maç Listesini Kapat' : 'Maç Listesini Aç')
+        : (open ? 'Akışı Kapat' : 'Akışı Aç');
+    final toggle = Tooltip(
+      message: tip,
+      child: Material(
+        color: const Color(0xFF1B2A44),
+        shape: const CircleBorder(side: BorderSide(color: _line)),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: () => _toggleSide(left),
+          child: Padding(
+            padding: const EdgeInsets.all(4),
+            child: Icon(icon, color: _mut, size: 20),
+          ),
+        ),
+      ),
+    );
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOut,
+      width: open ? width : 34,
+      decoration: BoxDecoration(
+        border: Border(
+          left: left ? BorderSide.none : const BorderSide(color: _line),
+          right: left ? const BorderSide(color: _line) : BorderSide.none,
+        ),
+      ),
+      child: open
+          ? Stack(
+              children: [
+                // Açılırken genişlik büyürken içerik ezilmesin.
+                Positioned.fill(
+                  child: ClipRect(
+                    child: OverflowBox(
+                      alignment: left
+                          ? Alignment.centerLeft
+                          : Alignment.centerRight,
+                      minWidth: width - 1,
+                      maxWidth: width - 1,
+                      child: child,
+                    ),
+                  ),
+                ),
+                Positioned(
+                  bottom: 10,
+                  left: left ? null : 6,
+                  right: left ? 6 : null,
+                  child: toggle,
+                ),
+              ],
+            )
+          : Column(
+              children: [
+                const SizedBox(height: 10),
+                toggle,
+                const SizedBox(height: 10),
+                Expanded(
+                  child: RotatedBox(
+                    quarterTurns: left ? 3 : 1,
+                    child: Center(
+                      child: Text(
+                        left ? 'MAÇLAR' : 'AKIŞ',
+                        style: const TextStyle(
+                          color: _mut,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 2,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
     );
   }
 

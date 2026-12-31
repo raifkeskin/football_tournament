@@ -820,6 +820,12 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
         })
         .catchError((_) {});
     _teamsStream = _teamService.watchSeasonTeams(widget.match.seasonId);
+    // Maçın adamı tutulmayan sezonda (motm_tracked) yıldız/öneri gizli.
+    if (SeasonMotm.cached(widget.match.seasonId) == null) {
+      SeasonMotm.tracked(widget.match.seasonId).then((v) {
+        if (mounted && !v) setState(() {});
+      });
+    }
     _pitchesStream = _leagueService.watchPitches();
     _prefetchLineups(widget.match);
     if (widget.openRefereePicker) {
@@ -6761,7 +6767,8 @@ class _TeamLineupColumnState extends State<_TeamLineupColumn> {
 
             final ins = widget.insights;
             // Puandan otomatik yıldız: olay ikonlarını/puanı görenler.
-            final motm = ins == null
+            final motm =
+                ins == null || SeasonMotm.cached(match.seasonId) == false
                 ? null
                 : _MotmBoard.pick(match.id, ins, auto: true);
             final ratings = ins == null
@@ -7700,6 +7707,7 @@ class _DetailTabView extends StatelessWidget {
         // görenler; Onayla yalnız ligi yönetenler).
         final autoMotm =
             match.status == MatchStatus.finished &&
+            SeasonMotm.cached(match.seasonId) != false &&
             !normalized.any((e) => pickType(e) == 'man_of_the_match');
         return ListView.separated(
           // Altta sağdaki menü düğmesi son satırları örtmesin.
