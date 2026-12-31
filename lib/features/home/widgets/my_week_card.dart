@@ -24,6 +24,7 @@ import '../../news/week_awards.dart';
 import '../../referees/referee_widgets.dart';
 import '../../share/match_day_posters.dart';
 import '../../share/match_player_poster.dart';
+import '../../share/poster_v2_kit.dart';
 import '../../share/poster_background.dart';
 import '../../share/player_season_poster.dart';
 import '../../player/widgets/player_card.dart';
@@ -2569,6 +2570,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
     String leagueLogo = '',
     String pitch = '',
     String rosterTeam = '',
+    PosterPalette? palette,
   }) {
     final mineHome = rosterTeam.isNotEmpty
         ? rosterTeam == d.homeId
@@ -2634,7 +2636,16 @@ class _MyWeekCardState extends State<MyWeekCard> {
             ].take(3).toList(),
       award: a?.title ?? '',
       awardStar: a?.mark == '★',
+      palette: palette ?? _themePalette(d),
     );
+  }
+
+  /// Seçili turnuva bu maçınkiyse onun renkleri (kart küçük resmi için);
+  /// değilse null (afiş penceresi turnuvanın renklerini okur).
+  PosterPalette? _themePalette(_Week d) {
+    final t = ActiveTournament.theme.value;
+    if (t == null || t.leagueId != _leagueOf(d)) return null;
+    return PosterPalette.fromColors(t.primary, t.secondary);
   }
 
   bool _posterBusy = false;
@@ -3297,7 +3308,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
         safe(
           _sb
               .from('leagues')
-              .select('name, logo_url')
+              .select('name, logo_url, theme_primary, theme_secondary')
               .eq('id', _leagueOf(d))
               .maybeSingle(),
         ),
@@ -3326,7 +3337,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
         safe(
           _sb
               .from('match_media')
-              .select('id, url, media_type')
+              .select('id, url, media_type, team_id')
               .eq('match_id', d.id)
               .inFilter('media_type', ['Önemli An', 'Takım Fotosu'])
               .order('created_at'),
@@ -3367,6 +3378,10 @@ class _MyWeekCardState extends State<MyWeekCard> {
         leagueLogo: (league?['logo_url'] ?? '').toString(),
         pitch: ((match?['pitches'] as Map?)?['name'] ?? '').toString(),
         rosterTeam: (roster?['team_id'] ?? '').toString(),
+        palette: PosterPalette.of(
+          league?['theme_primary']?.toString(),
+          league?['theme_secondary']?.toString(),
+        ),
       );
 
       final profileRaw =
@@ -3386,16 +3401,27 @@ class _MyWeekCardState extends State<MyWeekCard> {
         if (u.isNotEmpty && !choices.contains(u)) choices.add(u);
       }
 
+      // Maç Fotoğrafı afişi: önce "Bu benim" dediği, sonra takımının bu
+      // maçtaki takım fotosu, maçtan fotoğraflar; profil fotoğrafı en sonda.
+      final myTeam = (roster?['team_id'] ?? '').toString().isNotEmpty
+          ? (roster?['team_id'] ?? '').toString()
+          : _myTeamId(d);
       for (final x in media) {
         if (stars.contains(x['id'].toString())) add(url(x));
       }
-      add(profile);
+      for (final x in media) {
+        if (x['media_type'] == 'Takım Fotosu' &&
+            (x['team_id'] ?? '').toString() == myTeam) {
+          add(url(x));
+        }
+      }
       for (final x in media) {
         if (x['media_type'] == 'Önemli An') add(url(x));
       }
       for (final x in media) {
         add(url(x));
       }
+      add(profile);
 
       final slug = [
         last,
