@@ -51,6 +51,9 @@ enum PosterCategory {
 /// sürümler bu varsayılanı zaten okur. Ailesi olmayan türde seçim
 /// değişmez. Sunucu tasarımı olan aileler (Dalga, Forma, Bölme, Arena)
 /// `poster_templates` satırı varsa seçilebilir.
+/// Maç sonucu afişinin fotoğraflı tasarımları (MatchResultDesign adları).
+const kMatchResultPhotoDesigns = ['band', 'panel', 'bug'];
+
 enum PosterFamily {
   classic('classic', 'Klasik'),
   pill('pill', 'Hap'),
@@ -83,6 +86,20 @@ enum PosterFamily {
   /// varsayılan. Boş: aile bu türü çizmiyor. [hasLayout]: ailenin sunucu
   /// tasarımı ([templateKey] ya da [moreTemplateKey]) bu türü taşıyor mu.
   List<String> designsFor(PosterCategory c, {bool hasLayout = false}) {
+    final base = _designsFor(c, hasLayout: hasLayout);
+    // Maç sonucunda fotoğraflı tasarımlar (Skor Şeridi, Yan Panel, Skor
+    // Rozeti) her ailede ailenin tasarımının ardından açık kalır.
+    if (c == PosterCategory.matchResult && base.isNotEmpty) {
+      return [
+        ...base,
+        for (final k in kMatchResultPhotoDesigns)
+          if (!base.contains(k)) k,
+      ];
+    }
+    return base;
+  }
+
+  List<String> _designsFor(PosterCategory c, {bool hasLayout = false}) {
     const tpl = 'template';
     // Haftanın Enleri: her ailenin kodla çizilen kendi tasarımı (anahtar =
     // WeekAwardDesign adı).
