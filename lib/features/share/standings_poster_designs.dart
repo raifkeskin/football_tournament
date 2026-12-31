@@ -17,6 +17,7 @@ import 'match_result_poster.dart' show PosterScorer, posterScorerTail;
 import 'poster_background.dart';
 import 'poster_design_prefs.dart';
 import 'poster_pitch_text.dart';
+import 'poster_round.dart';
 import 'poster_share.dart';
 
 part 'fixture_poster_designs.dart';

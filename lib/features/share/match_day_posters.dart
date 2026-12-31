@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/utils/string_utils.dart';
 import '../../core/widgets/app_logo.dart';
 import 'poster_background.dart';
+import 'poster_round.dart';
 import 'poster_share.dart';
 
 /// Maç günü afişleri ("Bu hafta sen" kartının BUGÜN sekmesi):
@@ -42,7 +43,21 @@ class MatchDayPosterData {
     this.teamPlayed = 0,
     this.teamPoints = 0,
     this.badge = 'BUGÜN',
+    this.cupName,
+    this.cupRound,
   });
+
+  /// Eleme maçında kupa ve tur adı ("Şampiyonluk Kupası", "1. Tur"); lig
+  /// maçında null. Tur adı hafta yerine yazılır, kupa adı turnuva adının
+  /// altında küçük satırda.
+  final String? cupName;
+  final String? cupRound;
+
+  /// "1. TUR" / "10. HAFTA" / ''.
+  String get roundText => posterRoundText(week: week, cupRound: cupRound);
+
+  /// "ŞAMPİYONLUK KUPASI" / ''.
+  String get cupText => posterCupText(cupName: cupName, cupRound: cupRound);
 
   /// Gün rozeti: maç günü "BUGÜN", bir gün önce "YARIN".
   final String badge;
@@ -121,6 +136,22 @@ Widget _leagueRow(MatchDayPosterData d, double u, {bool center = false}) {
   final logo = d.leagueLogo.isEmpty
       ? const SizedBox.shrink()
       : PosterLogo(url: d.leagueLogo, name: d.leagueName, size: 10 * u);
+  final cup = d.cupText;
+  final cupLine = cup.isEmpty
+      ? null
+      : Padding(
+          padding: EdgeInsets.only(top: 0.6 * u),
+          // Sığmazsa tek satırda küçülür (kesilmez, üst üste binmez).
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: center ? Alignment.center : Alignment.centerLeft,
+            child: Text(
+              cup,
+              maxLines: 1,
+              style: _cond(2.8 * u, color: Colors.white70, spacing: 0.5 * u),
+            ),
+          ),
+        );
   if (center) {
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -128,6 +159,7 @@ Widget _leagueRow(MatchDayPosterData d, double u, {bool center = false}) {
         logo,
         SizedBox(height: 1.4 * u),
         name,
+        ?cupLine,
       ],
     );
   }
@@ -135,7 +167,15 @@ Widget _leagueRow(MatchDayPosterData d, double u, {bool center = false}) {
     children: [
       logo,
       SizedBox(width: 1.8 * u),
-      Expanded(child: name),
+      Expanded(
+        child: cupLine == null
+            ? name
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [name, cupLine],
+              ),
+      ),
     ],
   );
 }
@@ -274,9 +314,9 @@ class MatchDayTicketPoster extends StatelessWidget {
                 children: [
                   _leagueRow(d, u, center: true),
                   SizedBox(height: st.isPost ? 1 * u : 1.6 * u),
-                  if (d.week != null)
+                  if (d.roundText.isNotEmpty)
                     Text(
-                      '${d.week}. HAFTA',
+                      d.roundText,
                       style: _cond(4.4 * u, color: _gold, spacing: 1.3 * u),
                     ),
                   SizedBox(height: 0.6 * u),
@@ -536,31 +576,33 @@ class MatchDayTeamPoster extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Container(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 2.4 * u,
-                          vertical: 1.4 * u,
-                        ),
-                        decoration: BoxDecoration(
-                          color: _gold,
-                          borderRadius: BorderRadius.circular(u),
-                        ),
-                        child: Text(
-                          [
-                            d.badge,
-                            if (d.week != null) '${d.week}. HAFTA',
-                          ].join(' · '),
-                          style: _cond(
-                            4 * u * k,
-                            color: _ink,
-                            spacing: 0.5 * u,
+                    // Altın etikette yalnız hafta / tur: gün rozeti ("BUGÜN")
+                    // yazılmaz, tarih altta (kullanıcı kararı 2026-12-30).
+                    if (d.roundText.isNotEmpty) ...[
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Container(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 2.4 * u,
+                            vertical: 1.4 * u,
+                          ),
+                          decoration: BoxDecoration(
+                            color: _gold,
+                            borderRadius: BorderRadius.circular(u),
+                          ),
+                          child: Text(
+                            d.roundText,
+                            maxLines: 1,
+                            style: _cond(
+                              4 * u * k,
+                              color: _ink,
+                              spacing: 0.5 * u,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    SizedBox(height: 1.6 * u),
+                      SizedBox(height: 1.6 * u),
+                    ],
                     Text(
                       'MAÇ GÜNÜ',
                       maxLines: 1,

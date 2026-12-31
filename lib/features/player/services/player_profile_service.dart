@@ -66,6 +66,8 @@ class MyPlayer {
     this.firstName = '',
     this.lastName = '',
     this.photoUrl,
+    this.generalPhotoUrl,
+    this.photoLeagueId,
     this.height,
     this.weight,
     this.mainPosition,
@@ -79,7 +81,15 @@ class MyPlayer {
   /// Ad ve soyad ayrı (Bilgilerim'de Türkçe harf düzeltmesi için).
   final String firstName;
   final String lastName;
+
+  /// Kişinin KENDİ fotoğrafı (Bilgilerim'de değiştirdiği; turnuva fotoğrafı
+  /// değil). Turnuva fotoğrafını turnuva yetkilileri ekler.
   final String? photoUrl;
+
+  /// Genel fotoğraf (`players.photo_url`) ve bir turnuvanın fotoğrafıysa o
+  /// turnuva (bkz. [LeaguePhotos]); gösterimde seçili turnuvaya göre seçilir.
+  final String? generalPhotoUrl;
+  final String? photoLeagueId;
   final int? height;
   final int? weight;
   final String? mainPosition;
@@ -123,7 +133,9 @@ class MyPlayer {
       name: [s('name'), s('surname')].whereType<String>().join(' '),
       firstName: s('name') ?? '',
       lastName: s('surname') ?? '',
-      photoUrl: s('photo_url'),
+      photoUrl: s('photo_league_id') == null ? s('photo_url') : null,
+      generalPhotoUrl: s('photo_url'),
+      photoLeagueId: s('photo_league_id'),
       height: (r['height'] as num?)?.toInt(),
       weight: (r['weight'] as num?)?.toInt(),
       mainPosition: s('main_position'),
@@ -316,8 +328,8 @@ class PlayerProfileService {
     final rows = await _client
         .from('players')
         .select(
-          'id, name, surname, photo_url, height, weight, main_position, '
-          'sub_position, birth_year',
+          'id, name, surname, photo_url, photo_league_id, height, weight, '
+          'main_position, sub_position, birth_year',
         )
         .eq('id', playerId)
         .limit(1);

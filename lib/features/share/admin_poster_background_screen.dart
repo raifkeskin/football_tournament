@@ -20,6 +20,7 @@ import 'match_player_poster.dart' as mp;
 import 'match_poster_designs.dart';
 import 'match_result_poster.dart';
 import 'player_season_poster.dart';
+import 'poster_v2_kit.dart';
 import 'suspended_poster.dart';
 import 'team_result_poster.dart';
 import 'week_award_posters.dart';
@@ -390,7 +391,11 @@ class _AdminPosterBackgroundScreenState
   StandingEntry _sampleStanding(int i, int count) {
     final won = (3 - i * 4 ~/ count).clamp(0, 3);
     final drawn = i.isOdd && won < 3 ? 1 : 0;
-    return StandingEntry(teamId: '$i', name: _team(i).name, logo: _team(i).logo)
+    return StandingEntry(
+        teamId: '$i',
+        baseName: _team(i).name,
+        logo: _team(i).logo,
+      )
       ..played = 3
       ..won = won
       ..drawn = drawn
@@ -759,6 +764,7 @@ class _AdminPosterBackgroundScreenState
       mp.PosterContribution(count: 1, assist: true, minutes: "33'"),
     ],
     season: const [('5', 'GOL'), ('3', 'ASİST')],
+    palette: PosterPalette.fromColors(_primary, _secondary),
   );
 
   PlayerPosterData _sampleSeason(LeagueChoice? league) => PlayerPosterData(
@@ -774,6 +780,8 @@ class _AdminPosterBackgroundScreenState
     assists: 4,
     motm: 2,
     awards: const [],
+    palette: PosterPalette.fromColors(_primary, _secondary),
+    seasonYear: '${DateTime.now().year}',
   );
 
   SuspendedPosterData _sampleSuspended(LeagueChoice? league, bool photo) =>

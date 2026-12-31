@@ -118,6 +118,133 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
     });
   }
 
+  static String _teamRosterModeLabel(String mode) => switch (mode) {
+    'off' => 'Kapalı · yalnız turnuva yetkilileri',
+    'direct' => 'Onaysız · transfer dönemine bağlı',
+    _ => 'Onaylı · transfer dönemine bağlı',
+  };
+
+  /// Takım sorumlusu kadro yetkisi seçimi: Kapalı / Onaylı / Onaysız.
+  Future<String?> _pickTeamRosterMode(BuildContext ctx, String current) {
+    const options = [
+      (
+        'off',
+        'Kapalı',
+        'Takım sorumlusu futbolcu ekleyemez, çıkaramaz, kadro taşıyamaz; '
+            'kadroyu yalnız turnuva yetkilileri düzenler.',
+      ),
+      (
+        'approval',
+        'Onaylı',
+        'Takım sorumlusunun ekleme, çıkarma ve kadro taşıma talepleri bölge '
+            'sorumlusunun onayına gider.',
+      ),
+      (
+        'direct',
+        'Onaysız',
+        'Takım sorumlusunun ekleme, çıkarma ve kadro taşıması onay beklemeden '
+            'kadroya işlenir.',
+      ),
+    ];
+    return showDialog<String>(
+      context: ctx,
+      builder: (dctx) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+        child: AdminDialogCloseOverlay(
+          onClose: () => Navigator.pop(dctx),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(18, 22, 18, 14),
+            decoration: adminDialogDecoration(),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 30),
+                  child: Text(
+                    'Takım Sorumlusu Kadro Yetkisi',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Lig başladıktan sonra ekleme ve çıkarma yalnız transfer '
+                  'döneminde yapılabilir.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.6),
+                    fontSize: 13,
+                    height: 1.3,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                for (final o in options)
+                  InkWell(
+                    onTap: () => Navigator.pop(dctx, o.$1),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      decoration: BoxDecoration(
+                        border: Border(
+                          top: BorderSide(
+                            color: Colors.white.withValues(alpha: 0.08),
+                          ),
+                        ),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            o.$1 == current
+                                ? Icons.radio_button_checked_rounded
+                                : Icons.radio_button_off_rounded,
+                            color: o.$1 == current
+                                ? kAdminAccent
+                                : Colors.white54,
+                            size: 22,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  o.$2,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  o.$3,
+                                  style: TextStyle(
+                                    color: Colors.white.withValues(alpha: 0.65),
+                                    fontSize: 13,
+                                    height: 1.3,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   /// Turnuvayı kalıcı siler: yalnız sezonu ve maç kaydı yoksa. Sebep varsa
   /// silmeden önce söylenir (pasife alma önerilir).
   Future<void> _deleteLeague(League league, BuildContext popupContext) async {
@@ -179,6 +306,8 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
     // Turnuva Kimliği: kullanıcı ekranlarının görünümü (null = Klasik).
     var styleFamily = StyleFamily.parse(league?.styleFamily).orKlasik;
     var styleWatermark = league?.styleWatermark ?? true;
+    // Beyaz Bant: bant beyaz zemin, ad ve düğmeler turnuva renginde.
+    var bandWhite = league?.bandWhite ?? false;
     // Gol / önemli an MP4 bandı (B tasarımı sezonlarında).
     var clipBand = ClipBand.parse(league?.clipBand);
     // Esame: takım sorumlusu kadroyu maçtan kaç saat önce girebilir.
@@ -209,6 +338,8 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
     var isActive = league?.isActive ?? true;
     // Transfer dönemi: kapalı gelir; tarihleri sezonda, yalnızca admin görür.
     var transferEnabled = league?.transferEnabled ?? false;
+    // Takım sorumlusunun kadro yetkisi (yalnız admin): off / approval / direct.
+    var teamRosterMode = league?.teamRosterMode ?? 'approval';
     // Maç sonucu haberi: varsayılan açık; yalnızca admin değiştirir.
     var autoResultNews = league?.autoResultNews ?? true;
     var autoPreviewNews = league?.autoPreviewNews ?? true;
@@ -264,6 +395,7 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
           'theme_secondary': themePrimary == null ? null : themeSecondary,
           if (stylePick) 'style_family': styleFamily.dbValue,
           if (stylePick) 'style_watermark': styleWatermark,
+          if (stylePick) 'band_white': bandWhite,
           if (stylePick) 'clip_band': clipBand.db,
           'short_name': shortNameController.text.trim().isEmpty
               ? null
@@ -278,6 +410,7 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
           'website_url': link(webController),
           if (isAdmin) 'status': isActive ? 'active' : 'passive',
           if (isAdmin) 'transfer_enabled': transferEnabled,
+          if (isAdmin) 'team_roster_mode': teamRosterMode,
           if (isAdmin) 'auto_result_news': autoResultNews,
           if (isAdmin) 'auto_preview_news': autoPreviewNews,
           // Basketbol: otomatik haber metinleri futbol diliyle; 2. faza dek
@@ -762,6 +895,34 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
                                               ),
                                             ),
                                           ),
+                                          AdminFieldRow(
+                                            icon: Icons.web_asset_rounded,
+                                            label: 'Beyaz Bant',
+                                            enabled: !saving,
+                                            onTap: () => setPopupState(
+                                              () => bandWhite = !bandWhite,
+                                            ),
+                                            trailing: Switch.adaptive(
+                                              value: bandWhite,
+                                              activeTrackColor: kAdminAccent,
+                                              onChanged: saving
+                                                  ? null
+                                                  : (v) => setPopupState(
+                                                      () => bandWhite = v,
+                                                    ),
+                                            ),
+                                            child: Text(
+                                              bandWhite
+                                                  ? 'Beyaz zemin, turnuva '
+                                                        'renginde ad ve düğmeler'
+                                                  : 'Kapalı',
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 15,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                            ),
+                                          ),
                                         ],
                                       ),
                                     ],
@@ -1100,6 +1261,36 @@ class _AdminManageLeaguesScreenState extends State<AdminManageLeaguesScreen> {
                                           transferEnabled
                                               ? 'Aktif · tarihler sezonda girilir'
                                               : 'Pasif',
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                      AdminFieldRow(
+                                        icon: Icons.groups_2_outlined,
+                                        label: 'Takım Sorumlusu Kadro Yetkisi',
+                                        onTap: saving
+                                            ? null
+                                            : () async {
+                                                final v =
+                                                    await _pickTeamRosterMode(
+                                                      popupContext,
+                                                      teamRosterMode,
+                                                    );
+                                                if (v != null) {
+                                                  setPopupState(
+                                                    () => teamRosterMode = v,
+                                                  );
+                                                }
+                                              },
+                                        trailing: const Icon(
+                                          Icons.chevron_right_rounded,
+                                          color: Colors.white54,
+                                        ),
+                                        child: Text(
+                                          _teamRosterModeLabel(teamRosterMode),
                                           style: const TextStyle(
                                             color: Colors.white,
                                             fontSize: 15,

@@ -495,6 +495,7 @@ def _goals(match_id, home_id, home, away):
 select coalesce(json_agg(x order by x.minute, coalesce(x.added, 0), x.created_at), '[]') from (
   select e.id, e.minute, nullif(e.added_minute, 0) as added, e.team_id, e.player_id,
          e.is_own_goal as own, e.is_penalty as pen, e.created_at,
+         extract(epoch from e.created_at) as ca_ep, extract(epoch from e.updated_at) as ua_ep,
          trim(coalesce(p.name, '') || ' ' || coalesce(p.surname, '')) as player,
          nullif(trim(coalesce(pa.name, '') || ' ' || coalesce(pa.surname, '')), '') as assist
     from public.match_events e left join public.players p on p.id = e.player_id
@@ -640,15 +641,20 @@ def _cut(src, start, end, out):
          '-c:a', 'aac', '-b:a', '64k', '-movflags', '+faststart', out])
 
 
-def _onayli_haric(mid, rows):
+def _onayli_haric(mid, rows, duzenlenen=None):
     """Sorumlunun uygulamada onayladığı / elle eklediği gol kesiti (reviewed_by dolu, reddedilmemiş)
     silinmez; o gole yeni satır da eklenmez (yoksa aynı gol iki kez görünür: canlıda gizli hazırlanıp
-    onaylanan video, 2026-12-25)."""
+    onaylanan video, 2026-12-25). duzenlenen (gol düzenlemesiyle yeniden tarama, 2026-12-31): kesiti
+    reddedilmiş gole de yeni satır açılmaz; yalnız sonradan düzenlenen gollere açılır."""
     try:
+        red = '' if duzenlenen is None else (
+            " or (status = 'rejected' and not (match_event_id::text = any("
+            f"{g.q('{' + ','.join(sorted(str(x) for x in duzenlenen)) + '}')}::text[])))")
         var = set(json.loads(g.psql(
             "select coalesce(json_agg(distinct match_event_id), '[]') from public.match_highlights "
-            f"where match_id = {g.q(mid)} and kind = 'goal' and reviewed_by is not null "
-            "and status <> 'rejected' and match_event_id is not null") or '[]'))
+            # elle eklenen (source 'manual') kesit onay beklerken de korunur (12-31: Boğaziçi/GOP elle kesitleri)
+            f"where match_id = {g.q(mid)} and kind = 'goal' and (reviewed_by is not null or source = 'manual') "
+            f"and (status <> 'rejected'{red}) and match_event_id is not null") or '[]'))
     except Exception as e:
         g.log('onaylı kesitler okunamadı:', str(e)[-150:])
         return rows
@@ -682,7 +688,55 @@ class ModelKullanilamaz(Exception):
     """GOL BULMA MODELİ bu yayında çalışamadı: Gemini yoluna düşülür."""
 
 
-def scan_match_local(m):
+def _giris_bilgisi(gl, m, period):
+    """(girişin tam yayın sn'si, oto) ya da (None, False). 2026-12-31 Boğaziçi-Kuzeyin Aslanları: uygulamada 2. yarı 25 dk
+    geç başlatıldı, 2. yarı golleri 30+17'..30+29' / 31' diye kaydedildi; dakika yanlış, giriş saati doğruydu.
+    created_at uygulamada cihazın yerel saatiyle yazılıyor (Türkiye: +3 sa), updated_at sunucu saati: düzenlenmemiş
+    satırda fark tam saattir ve gerçek giriş = updated_at. Sonradan düzenlenmiş satır (dakika/oyuncu değişti) None:
+    insanın yazdığı dakikaya güvenilir. oto: dakika, uygulamanın giriş anında önerdiği dakikanın aynısı
+    (MatchClock.liveMinuteParts; giriş penceresi açıkken geçen ≤3 dk + cihaz saati payı) -> dakika yalnız giriş
+    saatinin hesabıdır, model çelişkide girişe bağlar."""
+    ca, ua, ko = gl.get('ca_ep'), gl.get('ua_ep'), m.get('ko')
+    if ca is None or ua is None or ko is None or m.get('ko_sec') is None:
+        return None, False
+    fark = float(ca) - float(ua)
+    if abs(fark) > 14 * 3600 or abs(fark - round(fark / 3600) * 3600) > 90:
+        return None, False                              # sonradan düzenlenmiş
+    giris, ko = float(ua), int(ko)
+    if not (ko - 600 <= giris <= ko + 3 * 3600):
+        return None, False
+    sh = int(m['sh']) if m.get('sh') is not None else None
+    oneriler = set()
+    for d in range(-180, 61, 15):
+        t = giris + d
+        bas, taban = (sh, period) if sh is not None and sh <= t else (ko, 0)
+        dk = taban + max(0, int((t - bas) // 60)) + 1
+        oneriler.add((min(dk, taban + period), max(0, dk - taban - period)))
+    oto = bool(period) and (int(gl['minute']), int(gl['added'] or 0)) in oneriler
+    return giris - (ko - int(m['ko_sec'])), oto
+
+
+def _pencere_yaz(mid, pencere):
+    """Gol bulma modeli kesit penceresi dosyası. 2026-12-31: yeniden taramada onaylı / elle eklenmiş kesitlerin
+    pencereleri (satırları korunur) dosyada kalır; yalnız diğerleri yenilenir."""
+    import gol_bulma_modeli as gbm
+    yol = gbm.kayit_yolu(mid)
+    try:
+        eski = json.load(open(yol))
+        kor = set(json.loads(g.psql(
+            "select coalesce(json_agg(distinct start_sec), '[]') from public.match_highlights "
+            f"where match_id = {g.q(mid)} and kind = 'goal' and (reviewed_by is not null or source = 'manual') "
+            "and status <> 'rejected' and start_sec is not null") or '[]'))
+        kalan = {k: v for k, v in eski.items() if k.lstrip('-').isdigit() and int(k) in kor}
+    except (OSError, ValueError):
+        kalan = {}
+    yeni = dict(pencere)
+    yeni.update(kalan)                                  # aynı başlangıçta korunan kesitin penceresi geçerli
+    with open(yol, 'w') as f:
+        json.dump(yeni, f)
+
+
+def scan_match_local(m, duzenlenen=None):
     """0 TL yerel gol taraması: GOL BULMA MODELİ (gol_bulma_modeli/).
 
     Girilen her golün (dakika + takım) tam yayındaki saniyesi skorbord saati,
@@ -717,9 +771,11 @@ def scan_match_local(m):
             ev += 1
         else:
             dep += 1
+        giris, oto = _giris_bilgisi(gl, m, period)
         girdi.append({'dk': int(gl['minute']) + int(gl['added'] or 0),
                       'taraf': 'ev' if side_home(gl) else 'dep',
                       'yari': 2 if period and int(gl['minute']) > period else 1, 'devre': period or None,
+                      'giris': giris, 'oto': oto,
                       'beklenen': (ev, dep), 'ad': gl.get('player'),
                       'digerleri': [x.get('player') for x in goals
                                     if x['id'] != gl['id'] and x.get('player_id') != gl.get('player_id')]})
@@ -744,7 +800,8 @@ on conflict (match_id) do update set status = 'running', video_id = excluded.vid
             gl['neden'] = r.get('neden')
             g.log(f"gol bulunamadı: {gl['minute']}' {gl.get('player') or ''} — {r.get('neden') or '?'}")
             continue                                   # kesit yok; eksik uyarısı aşağıda
-        g.log(f"gol: {gl['minute']}' {gl.get('player') or ''} → {round(r['t'])} sn · {r.get('isaret') or r.get('kanit')}")
+        g.log(f"gol: {gl['minute']}' {gl.get('player') or ''} → {round(r['t'])} sn · {r.get('isaret') or r.get('kanit')}"
+              + (' · giriş saatine göre (dakika yayın saatine oturmadı)' if r.get('giris_bagli') else ''))
         st, en = int(r['s']), int(math.ceil(r['e']))
         pencere[str(st)] = [r['s'], r['e']]
         used.add(gl['id'])
@@ -761,8 +818,7 @@ on conflict (match_id) do update set status = 'running', video_id = excluded.vid
             'status': 'approved' if m['auto_publish'] else 'pending',
             'source': 'ai',
         })
-    with open(gbm.kayit_yolu(mid), 'w') as f:
-        json.dump(pencere, f)
+    _pencere_yaz(mid, pencere)
     missing = [x for x in goals if x['id'] not in used]
     needs_review = bool(goals) and (len(goals) - len(missing)) * 2 < len(goals)
     if missing:
@@ -776,7 +832,7 @@ insert into public.match_highlights (match_id, kind, match_event_id, team_id, pl
 select match_id, kind, match_event_id, team_id, player_id, minute, added_minute, video_id,
        start_sec, end_sec, description, confidence, status, source,
        clip_url, story_url, clip_released_at, clip_notified_at, clip_error
-  from json_to_recordset({g.q(json.dumps(_canli_tasi(mid, _onayli_haric(mid, rows))))}::json) as x(match_id uuid, kind text,
+  from json_to_recordset({g.q(json.dumps(_canli_tasi(mid, _onayli_haric(mid, rows, duzenlenen))))}::json) as x(match_id uuid, kind text,
        match_event_id uuid, team_id uuid, player_id uuid, minute int, added_minute int,
        video_id text, start_sec int, end_sec int, description text, confidence text,
        status text, source text, clip_url text, story_url text, clip_released_at timestamptz,
@@ -1137,7 +1193,7 @@ def run_all():
                    f"Yayın bilgisayara indi ({FULL_HEIGHT}p, {max(1, round(t_dl / 60))} dk). ")
                 + f"Gol taraması: {found} gol bulundu" + (f", {missing} eksik" if missing else ", eksik yok")
                 + (f"; {held} kesit tekrar/fazla olabilir, onay bekliyor" if held else "")
-                + f" ({cost:.2f} $). Gol videoları hazırlanıyor.")
+                + f" ({cost:.2f} $). Gol videoları hazırlanıyor.\n" + kesit_ozeti(m['id']))
             # Önemli anlar: gollerden sonra, aynı yerel dosyadan.
             if m.get('moments'):
                 _scan_moments(vid, meta, name)
@@ -1157,7 +1213,321 @@ def run_all():
                 g.notify_admins(f"⚠️ {m['home']} - {m['away']}\nGol taraması {MAX_TRIES} denemede "
                                 f"başarısız; videolar hazırlanamadı. Yayın bilgisayarda saklanıyor.\n"
                                 f"Son hata: {msg[-150:]}")
+    _yeniden_tara()
     return waiting + _retry_moments()
+
+
+YENIDEN_EN_COK = 3   # maç başına gol düzenlemesiyle yeniden tarama sınırı
+DUZENLENEN = """
+select coalesce(json_agg(x), '[]') from (
+  select m.id, m.home_team_id, m.away_team_id, j.video_id,
+         extract(epoch from m.kickoff_at)::bigint as ko,
+         extract(epoch from m.second_half_at)::bigint as sh,
+         coalesce(nullif(s.match_period_duration, 0), 45) as period,
+         s.ai_clips_auto_publish is not false as auto_publish,
+         th.name as home, ta.name as away,
+         (select json_agg(e.id) from public.match_events e
+           where e.match_id = m.id and e.event_type = 'goal'
+             and e.updated_at > j.finished_at + interval '1 minute') as duzenlenen
+    from public.match_highlight_jobs j
+    join public.matches m on m.id = j.match_id
+    join public.seasons s on s.id = m.season_id
+    join public.teams th on th.id = m.home_team_id
+    join public.teams ta on ta.id = m.away_team_id
+   where j.status = 'done' and j.mode = 'local_ensemble' and j.video_id is not null
+     and j.finished_at > now() - interval '3 days' and m.kickoff_at is not null
+     and exists (select 1 from public.match_events e
+                  where e.match_id = m.id and e.event_type = 'goal'
+                    and e.updated_at > j.finished_at + interval '1 minute')
+   order by j.finished_at limit 3
+) x
+"""
+
+
+def _yeniden_tara():
+    """2026-12-31 (Boğaziçi-Kuzeyin Aslanları: dakikalar maç sonu taramasından sonra düzeltildi, kesitler yanlış
+    kaldı): taramadan SONRA gol girildi ya da dakikası/oyuncusu düzenlendiyse maç yerel tam yayından bir kez daha
+    taranır. Yalnız gol bulma modeli (Gemini'ye gidilmez), önemli anlara dokunulmaz; onaylı / elle eklenmiş kesitler
+    korunur, reddedilen kesit yalnız o gol düzenlendiyse yeniden açılır. Tam yayın silindiyse, canlı kayıt sürüyorsa
+    ya da maçta YENIDEN_EN_COK kez yapıldıysa atlanır."""
+    if os.environ.get('LOCAL_GOAL_SCAN') != '1':
+        return
+    try:
+        rows = json.loads(g.psql(DUZENLENEN) or '[]')
+    except Exception as e:
+        g.log('yeniden tarama: liste okunamadı:', str(e)[-200:])
+        return
+    beklet = _onay_beklet() if rows else set()
+    for m in rows:
+        vid = m['video_id']
+        meta = _meta(vid)
+        info = meta.get('info') or {}
+        start = info.get('release_timestamp') or info.get('timestamp')
+        n = int(meta.get('yeniden', 0))
+        if not start or n >= YENIDEN_EN_COK or not scan_source(vid) or canli_kayit_suruyor(m['id']):
+            continue
+        meta['yeniden'] = n + 1                         # sayaç önce: hata döngüye girmesin
+        _save_meta(vid, meta)
+        if m['id'] in beklet:
+            m['auto_publish'] = False
+        m.update(ko_sec=int(m['ko']) - int(start),
+                 sh_sec=(int(m['sh']) - int(start)) if m.get('sh') else None)
+        name = f"{g.short(m['home'])}-{g.short(m['away'])}"
+        duz = set(m.get('duzenlenen') or [])
+        g.log(f'yeniden tarama: {name} — taramadan sonra {len(duz)} gol düzenlendi/girildi')
+        try:
+            t0 = time.time()
+            _, found, missing, _ = scan_match_local(m, duzenlenen=duz)
+            g.log(f'yeniden tarama: {name} {found} gol ({missing} eksik), {round(time.time() - t0)} sn')
+            g.notify_admins(f"🔁 {m['home']} - {m['away']}\nGoller maç sonu taramasından sonra düzenlendiği için "
+                            f"kesitler yeniden arandı: {found} gol bulundu" + (f", {missing} eksik" if missing else "")
+                            + ". Onaylı ve elle eklenen kesitlere dokunulmadı.\n" + kesit_ozeti(m['id']))
+        except ModelKullanilamaz as e:
+            g.log('yeniden tarama: gol bulma modeli kullanılamadı', name, str(e))
+            g.psql(f"update public.match_highlight_jobs set finished_at = now() where match_id = {g.q(m['id'])} "
+                   "and status = 'done'")
+        except Exception as e:
+            g.log('yeniden tarama HATA:', name, str(e)[-300:])
+            # Eski kesitler duruyor: iş 'done'a döner (uygulamada "başarısız" görünmesin), tekrar tetiklenmez.
+            try:
+                g.psql(f"update public.match_highlight_jobs set status = 'done', finished_at = now() "
+                       f"where match_id = {g.q(m['id'])} and status in ('running', 'done')")
+            except Exception:
+                pass
+
+
+def kesit_ozeti(mid):
+    """Telegram için gol videolarının gerçek durumu: '4 onaylı · 1 onay bekliyor · 1 videosuz'.
+    2026-12-31 GOP-Sivas: "5 gol bulundu" mesajı onay bekleyen 13' golünü yayında sanıldırmıştı."""
+    try:
+        r = json.loads(g.psql(f"""
+select json_build_object(
+  'onayli', (select count(*) from public.match_clips c where c.match_id = {g.q(mid)} and c.kind = 'goal'
+              and c.status = 'approved'),
+  'bekleyen', (select count(*) from public.match_clips c where c.match_id = {g.q(mid)} and c.kind = 'goal'
+                and c.status = 'pending'),
+  'videosuz', (select count(*) from public.match_events e where e.match_id = {g.q(mid)} and e.event_type = 'goal'
+                and not exists (select 1 from public.match_clips c where c.match_event_id = e.id
+                                 and c.kind = 'goal' and c.status <> 'rejected')))""") or '{}')
+    except Exception as e:
+        g.log('kesit durumu okunamadı:', str(e)[-150:])
+        return ''
+    parca = [f"{r.get('onayli', 0)} onaylı"]
+    if r.get('bekleyen'):
+        parca.append(f"{r['bekleyen']} onay bekliyor")
+    if r.get('videosuz'):
+        parca.append(f"{r['videosuz']} videosuz")
+    return 'Gol videoları: ' + ' · '.join(parca) + '.'
+
+
+# --- Eksik Golü Bul (2026-12-31, Yönetim Paneli / Maç Masası › Maç Özeti) -----------------------
+# Yetkili "Eksik Golü Bul"a basar (match_summary_find_missing) → mac_ozeti.isle (2 dk'da bir) buradan
+# çağırır. Videosu olmayan her gol, önceki ve sonraki golün kesitleri arasındaki bölümde aranır
+# (gol_bulma_modeli.eksik_bul; tüm yayın taranmaz). Bulunan gol ONAYA düşer: satır 'pending', inceleme
+# MP4'ü review_clip_url'de (yayına açılmaz, bildirim gitmez) + adminlere Telegram videosu. Sonuç
+# match_summary_requests.find_result'a yazılır (uygulamadaki özet penceresi gösterir).
+EKSIK_ISTEK_SQL = """
+select coalesce(json_agg(x), '[]') from (
+  select r.match_id from public.match_summary_requests r
+   where r.find_requested_at is not null and r.find_started_at is null and r.find_finished_at is null
+   order by r.find_requested_at limit 1) x
+"""
+EKSIK_YARIM_SQL = """
+update public.match_summary_requests
+   set find_finished_at = now(), updated_at = now(),
+       find_result = '[{"ok": false, "neden": "arama yarıda kaldı (bilgisayar kapandı ya da yeniden başladı); yeniden deneyin"}]'::jsonb
+ where find_started_at < now() - interval '45 minutes' and find_finished_at is null
+"""
+EKSIK_MAC_SQL = """
+select row_to_json(x) from (
+  select m.id, m.home_team_id, m.away_team_id, j.video_id, j.kickoff_sec,
+         coalesce(nullif(s.match_period_duration, 0), 45) as period,
+         th.name as home, ta.name as away,
+         coalesce(j.status = 'done' and j.stream_deleted_at is null, false) as stream,
+         (select coalesce(json_agg(json_build_object('ev', c.match_event_id, 's', c.start_sec, 'e', c.end_sec)), '[]')
+            from public.match_clips c
+           where c.match_id = m.id and c.kind = 'goal' and c.status <> 'rejected'
+             and c.match_event_id is not null) as kesitler
+    from public.matches m
+    join public.seasons s on s.id = m.season_id
+    join public.teams th on th.id = m.home_team_id
+    join public.teams ta on ta.id = m.away_team_id
+    left join public.match_highlight_jobs j on j.match_id = m.id
+   where m.id = {mid}) x
+"""
+
+
+def eksik_istekleri():
+    """Sıradaki tek 'Eksik Golü Bul' isteği (mac_ozeti.isle her turda çağırır). Yarıda kalan istek
+    45 dk sonra hata sonucuyla kapanır (yetkili yeniden basabilir)."""
+    if os.environ.get('LOCAL_GOAL_SCAN') == '0':
+        return
+    try:
+        g.psql(EKSIK_YARIM_SQL)
+        rows = json.loads(g.psql(EKSIK_ISTEK_SQL) or '[]')
+    except Exception as e:
+        g.log('eksik gol istekleri okunamadı:', str(e)[-200:])
+        return
+    for r in rows:
+        eksik_gol_bul(r['match_id'])
+
+
+def eksik_gol_bul(mid):
+    g.psql(f"update public.match_summary_requests set find_started_at = now(), updated_at = now() "
+           f"where match_id = {g.q(mid)}")
+    t0 = time.time()
+    try:
+        sonuc = _eksik_bul(mid)
+    except Exception as e:
+        g.log('eksik gol arama HATA:', str(e)[-300:])
+        sonuc = [{'ok': False, 'neden': 'arama hata verdi: ' + str(e)[-120:]}]
+    g.psql(f"update public.match_summary_requests set find_finished_at = now(), updated_at = now(), "
+           f"find_result = {g.q(json.dumps(sonuc, ensure_ascii=False))}::jsonb where match_id = {g.q(mid)}")
+    g.log(f'eksik gol arama: maç {mid[:8]} {sum(1 for x in sonuc if x.get("ok"))}/{len(sonuc)} bulundu, '
+          f'{round(time.time() - t0)} sn')
+    return sonuc
+
+
+def _eksik_bul(mid):
+    import gol_bulma_modeli as gbm
+    m = json.loads(g.psql(EKSIK_MAC_SQL.format(mid=g.q(mid))) or 'null')
+    if not m:
+        return [{'ok': False, 'neden': 'maç bulunamadı'}]
+    vid = m.get('video_id')
+    src = scan_source(vid) if vid else None
+    if not m.get('stream') or not src or not os.path.exists(src):
+        return [{'ok': False, 'neden': 'maçın yayın kaydı bilgisayarda yok'}]
+    if canli_kayit_suruyor(mid):
+        return [{'ok': False, 'neden': 'maçın canlı kaydı sürüyor; maç bitince yeniden deneyin'}]
+    goals = _goals(mid, m['home_team_id'], m['home'], m['away'])
+    kes = {}
+    for c in m.get('kesitler') or []:
+        kes.setdefault(c['ev'], c)
+    try:
+        pen = json.load(open(gbm.kayit_yolu(mid)))
+    except (OSError, ValueError):
+        pen = {}
+
+    def an(c):
+        # gol anı ≈ kesit başı + 12 sn (smart_cut kuralı); model penceresi varsa ondan
+        s, e = pen.get(str(c['s'])) or (c['s'], c['e'])
+        return min(float(s) + 12, float(e) - 3)
+
+    zaman = {gl['id']: an(kes[gl['id']]) for gl in goals if gl['id'] in kes}
+    if all(gl['id'] in kes for gl in goals):
+        return []
+
+    def ev_mi(gl):
+        return (gl['team_id'] == m['home_team_id']) != bool(gl['own'])
+
+    period = int(m.get('period') or 0)
+    ev = dep = 0
+    beklenen = {}
+    for gl in goals:
+        ev, dep = (ev + 1, dep) if ev_mi(gl) else (ev, dep + 1)
+        beklenen[gl['id']] = (ev, dep)
+    ko = m.get('kickoff_sec')
+    klasor = os.path.join(_dir(vid), 'gol_bulma_modeli')
+    sonuc = []
+    for i, gl in enumerate(goals):
+        if gl['id'] in kes:
+            continue
+        once = [zaman[x['id']] for x in goals[:i] if x['id'] in zaman]
+        sonra = [zaman[x['id']] for x in goals[i + 1:] if x['id'] in zaman]
+        lo = max(once) + 20 if once else max(0.0, float(ko or 0) - 60)
+        hi = min(sonra) - 20 if sonra else 10 ** 7
+        girdi = {'dk': int(gl['minute']) + int(gl['added'] or 0), 'taraf': 'ev' if ev_mi(gl) else 'dep',
+                 'yari': 2 if period and int(gl['minute']) > period else 1, 'devre': period or None,
+                 'beklenen': beklenen[gl['id']], 'ad': gl.get('player'),
+                 'digerleri': [x.get('player') for x in goals
+                               if x['id'] != gl['id'] and x.get('player_id') != gl.get('player_id')]}
+        dk = f"{gl['minute']}+{gl['added']}" if gl['added'] else f"{gl['minute']}"
+        item = {'event_id': gl['id'], 'dk': dk, 'ad': gl.get('player') or '', 'ok': False}
+        r = gbm.eksik_bul(src, klasor, girdi, lo, hi, baska=list(zaman.values()),
+                          skorlar=list(beklenen.values()), log=g.log)
+        if r is None:
+            item['neden'] = 'yayın tanınmadı (görüntü işaretleri hazırlanamadı)'
+        elif r.get('t') is None:
+            item['neden'] = r.get('neden') or 'bulunamadı'
+        else:
+            hid = _eksik_satir(m, gl, ev_mi(gl), vid, r)
+            if not hid:
+                item['neden'] = 'bu sırada gole başka bir kesit eklendi'
+            else:
+                zaman[gl['id']] = float(r['t'])
+                item.update(ok=True, clip_id=hid, sn=round(r['t']), isaret=r.get('isaret'))
+                _inceleme_videosu(m, hid, item)
+        if r is not None and r.get('aralik'):
+            item['aralik'] = [round(x) for x in r['aralik']]
+        sonuc.append(item)
+    _eksik_bildir(m, sonuc)
+    return sonuc
+
+
+def _eksik_satir(m, gl, ev_mi, vid, r):
+    """Bulunan eksik gol: onay bekleyen gol kesiti (bu sırada gole kesit eklendiyse açılmaz). -> kimlik."""
+    import gol_bulma_modeli as gbm
+    st, en = int(r['s']), int(math.ceil(r['e']))
+    guven = 'high' if r.get('kesin') else 'medium' if (r.get('puan') or 0) >= 3 else 'low'
+    hid = g.psql(f"""
+insert into public.match_clips (match_id, kind, match_event_id, team_id, player_id, minute, added_minute,
+  video_id, start_sec, end_sec, confidence, status, source)
+select {g.q(m['id'])}, 'goal', {g.q(gl['id'])}, {g.q(m['home_team_id'] if ev_mi else m['away_team_id'])},
+       {g.q(gl['player_id']) if gl.get('player_id') else 'null'}, {int(gl['minute'])},
+       {int(gl['added']) if gl.get('added') else 'null'}, {g.q(vid)}, {st}, {en}, {g.q(guven)}, 'pending', 'ai'
+ where not exists (select 1 from public.match_clips c where c.match_event_id = {g.q(gl['id'])}
+                    and c.kind = 'goal' and c.status <> 'rejected')
+returning id""")
+    # psql -At "returning" satırından sonra "INSERT 0 1" de yazar; eklenmediyse yalnız "INSERT 0 0"
+    hid = next((x for x in (hid or '').split() if re.fullmatch(r'[0-9a-f-]{36}', x)), None)
+    if not hid:
+        return None
+    # kesit penceresi (ondalıklı): goal_clips.cut_source / mac_ozeti okur; diğer pencerelere dokunulmaz
+    yol = gbm.kayit_yolu(m['id'])
+    try:
+        pen = json.load(open(yol))
+    except (OSError, ValueError):
+        pen = {}
+    pen[str(st)] = [r['s'], r['e']]
+    with open(yol, 'w') as f:
+        json.dump(pen, f)
+    return hid
+
+
+def _inceleme_videosu(m, hid, item):
+    """Onay için MP4 (bantlı yatay): depoya yüklenir, review_clip_url'e yazılır (yayına açılmaz, bildirim
+    gitmez); adminlere Telegram videosu. Hata aramayı bozmaz (onay ekranı yayını başlangıç saniyesinden açar)."""
+    import tempfile
+    import clip_b
+    import preview_b
+    try:
+        c = clip_b.enrich(g.psql, g.q, hid)
+        if not c:
+            raise RuntimeError('kesit bilgisi okunamadı')
+        c['style'] = 'b'
+        with tempfile.TemporaryDirectory() as tmp:
+            wide, _ = g.make(c, tmp)
+            url = g.upload(wide, f"goals/{m['id']}/{hid}_inceleme.mp4")
+        g.psql(f"update public.match_clips set review_clip_url = {g.q(url)} where id = {g.q(hid)}")
+        item['video'] = True
+        preview_b.send_admin_video(url, f"🔎 Eksik gol bulundu (onay bekliyor) · {item['dk']}' {item['ad']} · "
+                                        f"{m['home']} - {m['away']}")
+    except Exception as e:
+        g.log('eksik gol inceleme videosu hazırlanamadı:', str(e)[-200:])
+
+
+def _eksik_bildir(m, sonuc):
+    if not sonuc:
+        return
+    satir = []
+    for x in sonuc:
+        if x.get('ok'):
+            satir.append(f"✅ {x['dk']}' {x['ad']}: bulundu ({x.get('isaret') or ''}) → onay bekliyor")
+        else:
+            satir.append(f"❌ {x.get('dk', '?')}' {x.get('ad', '')}: {x.get('neden') or 'bulunamadı'}")
+    g.notify_admins(f"🔎 Eksik gol arandı\n{m['home']} - {m['away']}\n" + '\n'.join(satir)
+                    + ("\nBulunanlar: Yönetim Paneli › Gol onayı." if any(x.get('ok') for x in sonuc) else
+                       "\nBulunamayan gol için: dakikayı düzeltin ya da özeti 'Yine De Hazırla' ile hazırlayın."))
 
 
 def _scan_moments(vid, meta, name):

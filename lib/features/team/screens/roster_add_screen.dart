@@ -1052,6 +1052,7 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
     final jersey = await _askJersey(name);
     if (jersey == null || !mounted) return;
     final number = int.tryParse(jersey);
+    var applied = false;
     try {
       if (_direct) {
         // Bu sezon kadrodan çıkarılmış (pasif) kaydı varsa o canlanır.
@@ -1079,7 +1080,7 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
           });
         }
       } else {
-        await _approval.submit(
+        final a = await _approval.submit(
           type: PendingActionType.rosterAdd,
           seasonId: _target.seasonId,
           teamId: _target.teamId,
@@ -1089,13 +1090,15 @@ class _RosterAddScreenState extends State<RosterAddScreen> {
             'jersey_number': ?number,
           },
         );
+        // Onaysız turnuva: sunucu talebi eklerken işledi.
+        applied = a.status == PendingActionStatus.approved;
       }
       if (!mounted) return;
       setState(() => _sent.add(id));
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            _direct
+            _direct || applied
                 ? '$name ${_target.teamName} kadrosuna eklendi.'
                 : '$name için talep gönderildi. Turnuva sorumlusu '
                       'onaylayınca kadroda görünür.',

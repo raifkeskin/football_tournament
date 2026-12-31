@@ -7,6 +7,7 @@ import '../../basketball/screens/basket_player_screen.dart';
 import '../../basketball/widgets/basket_team_season_stats.dart';
 
 import 'package:football_tournament/core/services/season_category.dart';
+import 'package:football_tournament/core/services/league_photos.dart';
 
 import '../../identity/id_card_reader.dart';
 import '../../../core/utils/friendly_error.dart';
@@ -51,6 +52,7 @@ import '../widgets/team_status_screen.dart';
 import '../../../core/widgets/list_filter.dart';
 import '../../../core/services/image_upload_service.dart';
 import '../photos/roster_photo_screen.dart';
+import 'roster_carry_screen.dart';
 import '../models/team.dart';
 import '../services/interfaces/i_team_service.dart';
 import '../../../core/services/service_locator.dart';
@@ -68,6 +70,10 @@ import 'package:football_tournament/core/widgets/admin_form.dart';
 import '../../../core/utils/string_utils.dart';
 import '../../share/poster_share.dart';
 import '../../share/squad_poster.dart';
+import '../../share/squad_poster_designs.dart';
+import '../../share/poster_design_dropdown.dart';
+import '../../../core/utils/crest_palette.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/utils/team_colors.dart';
 import '../../videos/video_sections.dart' show TeamVideosTab;
 import '../widgets/team_page_tabs.dart';
@@ -1068,6 +1074,16 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
   bool _directRoster = false;
   bool get _needsApproval => _isTeamManager && !_directRoster;
 
+  /// Turnuvanın takım sorumlusu kadro yetkisi (leagues.team_roster_mode):
+  /// 'off' / 'approval' / 'direct'. Yalnız yetkili olmayan sorumlu için okunur.
+  String _rosterMode = 'approval';
+
+  /// Takım sorumlusu bu turnuvada kadroya dokunamaz (ayar Kapalı).
+  bool get _managerLocked => _needsApproval && _rosterMode == 'off';
+
+  /// Talep eklenirken sunucu işler (ayar Onaysız).
+  bool get _managerDirect => _needsApproval && _rosterMode == 'direct';
+
   final _approval = ApprovalService();
 
   /// Bu takım için kişinin onay bekleyen talepleri (yalnız takım sorumlusu).
@@ -1360,7 +1376,7 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
     final ok = await showAdminConfirmDialog(
       context: context,
       title: 'Futbolcu Sil',
-      message: _needsApproval
+      message: _needsApproval && !_managerDirect
           ? '${p.name} oyuncusunu kadrodan çıkarma talebi bölge sorumlusunun '
                 'onayına gönderilsin mi?'
           : '${p.name} oyuncusunu bu takımdan kaldırmak istiyor musunuz?',
@@ -1369,7 +1385,7 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
     if (ok != true || !mounted) return;
     if (_needsApproval) {
       try {
-        await _approval.submit(
+        final a = await _approval.submit(
           type: PendingActionType.rosterRemove,
           seasonId: tId,
           teamId: widget.teamId,
@@ -1377,6 +1393,14 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
         );
         _reloadPending();
         if (!mounted) return;
+        if (a.status == PendingActionStatus.approved) {
+          // Onaysız turnuva: sunucu talebi eklerken işledi.
+          _refreshPlayersStreamForTournament(tId);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('${p.name} kadrodan çıkarıldı.')),
+          );
+          return;
+        }
         await _showRequestSent('Kadrodan çıkarma');
       } catch (e) {
         if (!mounted) return;
@@ -1477,7 +1501,7 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
       ),
     );
     if (added != true || !mounted) return;
-    if (_needsApproval) {
+    if (_needsApproval && !_managerDirect) {
       _reloadPending();
       await _showRequestSent('Kadroya ekleme');
       return;
@@ -1788,24 +1812,39 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
     return '-';
   }
 
-  /// Takım renkleriyle kadro afişi hazırlar.
+  /// Takım renkleriyle kadro afişi hazırlar (Forma Duvarı / Hız Çizgileri /
+  /// Kulüp Bülteni / Klasik). Renk girilmemişse renkler armadan çıkarılır.
   Future<void> _shareSquadPoster({
     required String teamName,
     required String tournamentId,
     required List<PlayerModel> players,
   }) async {
-    String? first, second;
+    String? first, second, jersey;
     try {
       final row = await Supabase.instance.client
           .from('teams')
-          .select('first_color, second_color')
+          .select('first_color, second_color, jersey_style')
           .eq('id', widget.teamId)
           .maybeSingle();
       first = row?['first_color']?.toString();
       second = row?['second_color']?.toString();
+      jersey = row?['jersey_style']?.toString();
     } catch (_) {
-      // Renk okunamazsa varsayılan palet kullanılır.
+      // Renk okunamazsa armadan ya da varsayılan.
     }
+    final teamLogo = widget.teamLogoUrl.trim();
+    var c1 = parseHexColor(first);
+    var c2 = parseHexColor(second);
+    if (c1 == null && teamLogo.isNotEmpty) {
+      final crest = await crestColorsFromUrl(teamLogo);
+      if (crest != null) {
+        c1 = parseHexColor(crest.first);
+        c2 ??= parseHexColor(crest.second);
+      }
+    }
+    c1 ??= const Color(0xFF10B981);
+    c2 ??= Colors.white;
+    final caps = await TeamCaptains.load(tournamentId, widget.teamId);
     if (!mounted) return;
 
     League? league;
@@ -1820,7 +1859,7 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
             : parts.first,
         lastName: parts.length > 1 ? parts.last : '',
         number: (p.number ?? '').trim(),
-        isCaptain: _captains[p.id] == 1,
+        isCaptain: caps[p.id] == 1,
       );
     }
 
@@ -1842,25 +1881,71 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
             posterPlayer(p),
         ],
     };
-    final teamLogo = widget.teamLogoUrl.trim();
     final leagueLogo = (league?.logoUrl ?? '').trim();
-
-    await showPosterPreview(
-      context: context,
-      fileName: 'kadro_${teamName.replaceAll(RegExp(r'\s+'), '_')}',
-      imageUrls: [teamLogo, leagueLogo],
-      // Sekmedeki "turnuva" sezon id'sidir.
-      seasonId: tournamentId,
-      poster: SquadPoster(
-        teamName: teamName,
-        teamLogo: teamLogo,
-        leagueName: league?.name ?? _tournamentNameById(tournamentId),
-        leagueLogo: leagueLogo,
-        seasonName: '',
-        palette: TeamPalette.of(first, second),
-        groups: groups,
-      ),
+    final info = SquadPosterInfo(
+      teamName: teamName,
+      teamLogo: teamLogo,
+      leagueName:
+          league?.name ??
+          _seasonOptions
+              .where((o) => o.id == tournamentId.trim())
+              .firstOrNull
+              ?.leagueName ??
+          _tournamentNameById(tournamentId),
+      leagueLogo: leagueLogo,
+      seasonName: _seasonNameOf(tournamentId),
+      first: c1,
+      second: c2,
+      jerseyStyle: jersey,
+      groups: groups,
     );
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    final design = ValueNotifier(
+      SquadPosterDesign.of(prefs.getString(_kPrefSquadDesign)),
+    );
+    final slug = teamName.replaceAll(RegExp(r'\s+'), '_');
+    try {
+      await showPosterPreview(
+        context: context,
+        fileName: 'kadro_$slug',
+        fileNameOf: () => 'kadro_${design.value.name}_$slug',
+        imageUrls: [teamLogo, leagueLogo],
+        // Sekmedeki "turnuva" sezon id'sidir.
+        seasonId: tournamentId,
+        backgroundWatch: design,
+        backgroundActive: () => design.value == SquadPosterDesign.classic,
+        controls: PosterDesignDropdown<SquadPosterDesign>(
+          value: design,
+          onChanged: (d) => prefs.setString(_kPrefSquadDesign, d.name),
+          items: [
+            for (final d in SquadPosterDesign.values)
+              PosterDesignItem(
+                value: d,
+                label: d.label,
+                subtitle: d.subtitle,
+                thumb: () => buildSquadPoster(d, info),
+              ),
+          ],
+        ),
+        poster: ValueListenableBuilder<SquadPosterDesign>(
+          valueListenable: design,
+          builder: (_, d, _) => buildSquadPoster(d, info),
+        ),
+      );
+    } finally {
+      design.dispose();
+    }
+  }
+
+  static const _kPrefSquadDesign = 'squad_poster_design';
+
+  /// Sezon adı ("2027 Sezonu"); bilinmiyorsa boş.
+  String _seasonNameOf(String seasonId) {
+    final opt = _seasonOptions
+        .where((o) => o.id == seasonId.trim())
+        .firstOrNull;
+    return opt == null || opt.year <= 0 ? '' : seasonYearLabel(opt.year);
   }
 
   String _tournamentNameById(String tournamentId) {
@@ -2119,10 +2204,24 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
         direct = false;
       }
     }
+    var mode = 'approval';
+    if (manages && !direct) {
+      try {
+        mode =
+            (await Supabase.instance.client.rpc(
+              'team_roster_mode',
+              params: {'p_season_id': seasonId},
+            ))?.toString() ??
+            'approval';
+      } catch (_) {
+        mode = 'approval';
+      }
+    }
     if (!mounted) return;
     setState(() {
       _isTeamManager = manages || direct;
       _directRoster = direct;
+      _rosterMode = mode;
     });
   }
 
@@ -2344,6 +2443,19 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                         teamId: widget.teamId,
                         canEditName: isAdmin || _directRoster,
                       );
+                    case _TeamAction.carry:
+                      RosterCarryScreen.open(
+                        context,
+                        seasonId: effectiveTournamentId,
+                        teamId: widget.teamId,
+                        teamName: titleTeam,
+                      ).then((done) {
+                        if (done != true || !mounted) return;
+                        _reloadPending();
+                        _refreshPlayersStreamForTournament(
+                          effectiveTournamentId,
+                        );
+                      });
                     case _TeamAction.withdraw:
                       // Takımı sezondan çek / geri al (hükmen yetkisiyle aynı).
                       showTeamWithdrawDialog(
@@ -2357,8 +2469,10 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                 actions: [
                   if (GuidedPhoto.on(isAdmin: isAdmin)) _TeamAction.photo,
                   _TeamAction.status,
-                  _TeamAction.invite,
-                  _TeamAction.add,
+                  // Ayar Kapalı: takım sorumlusu kadroya oyuncu getiremez.
+                  if (!_managerLocked) _TeamAction.invite,
+                  if (!_managerLocked) _TeamAction.add,
+                  if (!_managerLocked) _TeamAction.carry,
                   _TeamAction.settings,
                   // Admin, kurucu başkan, takımın bölge sorumlusu.
                   if (isAdmin || _directRoster) _TeamAction.withdraw,
@@ -2637,14 +2751,51 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                                                 padding: const EdgeInsets.only(
                                                   top: 32,
                                                 ),
-                                                child: Text(
-                                                  allPlayers.isEmpty
-                                                      ? 'Henüz kadro girişi yapılmamış.'
-                                                      : 'Aramanıza uygun futbolcu bulunamadı.',
-                                                  textAlign: TextAlign.center,
-                                                  style: TextStyle(
-                                                    color: _squadMuted,
-                                                  ),
+                                                child: Column(
+                                                  children: [
+                                                    Text(
+                                                      allPlayers.isEmpty
+                                                          ? 'Henüz kadro girişi yapılmamış.'
+                                                          : 'Aramanıza uygun futbolcu bulunamadı.',
+                                                      textAlign:
+                                                          TextAlign.center,
+                                                      style: TextStyle(
+                                                        color: _squadMuted,
+                                                      ),
+                                                    ),
+                                                    // Boş kadro: önceki
+                                                    // sezondan tek seferde.
+                                                    if (allPlayers.isEmpty &&
+                                                        canAdd &&
+                                                        !_managerLocked) ...[
+                                                      const SizedBox(
+                                                        height: 14,
+                                                      ),
+                                                      AdminSecondaryButton(
+                                                        label: 'Kadro Taşı',
+                                                        onPressed: () =>
+                                                            RosterCarryScreen.open(
+                                                              context,
+                                                              seasonId:
+                                                                  effectiveTournamentId,
+                                                              teamId:
+                                                                  widget.teamId,
+                                                              teamName:
+                                                                  titleTeam,
+                                                            ).then((done) {
+                                                              if (done !=
+                                                                      true ||
+                                                                  !mounted) {
+                                                                return;
+                                                              }
+                                                              _reloadPending();
+                                                              _refreshPlayersStreamForTournament(
+                                                                effectiveTournamentId,
+                                                              );
+                                                            }),
+                                                      ),
+                                                    ],
+                                                  ],
                                                 ),
                                               )
                                             else
@@ -3517,6 +3668,25 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
   String _preferredFoot = '';
   String? _existingPhotoUrl;
 
+  /// Kadro bağlamında oyuncunun bu turnuva için çekilmiş fotoğrafı (yoksa
+  /// null; formda görünen fotoğraf o zaman kişinin kendi fotoğrafıdır).
+  String? _leaguePhotoUrl;
+
+  /// Fotoğrafın yazılacağı kadro (sezon, takım): kadrodan açılan formda
+  /// formun takımı, lisanstan eklemede seçilen kadro. Kadro varsa fotoğraf
+  /// o turnuvanın fotoğrafı olur; yoksa (lisans listesi) kişinin genel
+  /// fotoğrafı.
+  (String, String)? get _photoRoster {
+    if (!widget.standalone) {
+      final s = (widget.tournamentId ?? '').trim();
+      final t = (widget.teamId ?? '').trim();
+      return s.isEmpty || t.isEmpty ? null : (s, t);
+    }
+    final s = _rosterSeasonId, t = _rosterTeamId;
+    if (widget.editing == null && s != null && t != null) return (s, t);
+    return null;
+  }
+
   /// Düzenlemede oyuncunun kayıtlı numarası (yetkiliye `player_phones` ile
   /// gelir; telefon tablodan okunmaz). Yüklenene kadar alan kapalı.
   String? _loadedPhone;
@@ -3730,6 +3900,29 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
     if (_removePhoto) return;
     final id = (widget.editing?.id ?? '').trim();
     if (id.isEmpty) return;
+    // Kadro bağlamında bu turnuvanın fotoğrafı, yoksa kişinin kendi
+    // fotoğrafı (başka turnuvanın fotoğrafı gösterilmez).
+    final roster = _photoRoster;
+    if (roster != null) {
+      final row = await Supabase.instance.client
+          .from('players')
+          .select('photo_url, photo_league_id')
+          .eq('id', id)
+          .maybeSingle();
+      final lid = await LeaguePhotos.ensureSeason(roster.$1);
+      if (!mounted || _pickedPhoto != null || _removePhoto) return;
+      final url = LeaguePhotos.pick(
+        id,
+        url: row?['photo_url']?.toString(),
+        urlLeagueId: row?['photo_league_id']?.toString(),
+        leagueId: lid,
+      );
+      setState(() {
+        _leaguePhotoUrl = LeaguePhotos.leaguePhotoOf(id, lid);
+        _existingPhotoUrl = (url ?? '').trim().isEmpty ? null : url;
+      });
+      return;
+    }
     final player = await _teamService.getPlayerByPhoneOnce(id);
     final url = (player?.photoUrl ?? '').trim();
     if (!mounted) return;
@@ -3879,10 +4072,12 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
       }
     }
     final isEditing = widget.editing != null;
+    // Kadro bağlamında fotoğraf turnuva fotoğrafıdır: oyuncu kaydına
+    // yazılmaz, aşağıda set_player_league_photo ile kaydedilir.
+    final photoRoster = _photoRoster;
     final identityChanged =
         !isEditing ||
-        _pickedPhoto != null ||
-        _removePhoto ||
+        (photoRoster == null && (_pickedPhoto != null || _removePhoto)) ||
         _identitySnapshot() != _initialIdentity;
     if (!_phoneReady) return;
     // Numara yalnız değiştiyse yazılır (tablodan okunmadığı için).
@@ -3970,7 +4165,7 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
               birthDate: resolvedBirthDate,
               mainPosition: resolvedMainPosition,
               subPosition: resolvedSubPosition,
-              photoUrl: finalPhotoUrl,
+              photoUrl: photoRoster == null ? finalPhotoUrl : null,
               preferredFoot: _preferredFoot.trim().isEmpty
                   ? null
                   : _preferredFoot.trim(),
@@ -4002,7 +4197,7 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
                 : _preferredFoot.trim(),
             'main_position': resolvedMainPosition,
             'sub_position': resolvedSubPosition,
-            'photo_url': finalPhotoUrl,
+            if (photoRoster == null) 'photo_url': finalPhotoUrl,
             if (isEditing && phoneChanged)
               'phone': rawPhone.isEmpty ? null : rawPhone,
             'height': int.tryParse(
@@ -4070,26 +4265,63 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
             'Futbolcu eklendi ve $_rosterTeamName kadrosuna alındı.';
       }
 
+      // Turnuva fotoğrafı (kadro kaydından sonra: oyuncu kadroda olmalı).
+      // Kişinin kendi fotoğrafına dokunulmaz; kendi fotoğrafı yoksa sunucu
+      // bunu genel fotoğraf da yapar (eski sürümler için).
+      bool? leagueVisible;
+      if (photoRoster != null &&
+          uploadedPhotoUrl != null &&
+          playerId.isNotEmpty) {
+        final res = await Supabase.instance.client.rpc(
+          'set_player_league_photo',
+          params: {
+            'p_player_id': playerId,
+            'p_season_id': photoRoster.$1,
+            'p_team_id': photoRoster.$2,
+            'p_photo_url': uploadedPhotoUrl,
+          },
+        );
+        leagueVisible = res is Map && res['visible'] == true;
+        unawaited(
+          LeaguePhotos.leagueOfSeason(
+            photoRoster.$1,
+          ).then(LeaguePhotos.refresh),
+        );
+      }
+
       // Basketbol mevkisi (kadro kaydından sonra: yetki kadroya bağlı).
       if (_basket && playerId.isNotEmpty && _basketPos != _basketPosLoaded) {
         await BasketballService.saveBasketPosition(playerId, _basketPos);
       }
 
       // Fotoğraf değiştiyse ya da kaldırıldıysa eski dosyayı sil.
+      // Kadro bağlamında yalnız değişen turnuva fotoğrafının dosyası silinir;
+      // görünen kişinin kendi fotoğrafıysa dosyası kalır.
       final oldPhoto = (_existingPhotoUrl ?? '').trim();
-      if (isEditing && oldPhoto.isNotEmpty && oldPhoto != finalPhotoUrl) {
+      final ownsOld =
+          photoRoster == null || oldPhoto == (_leaguePhotoUrl ?? '').trim();
+      if (isEditing &&
+          ownsOld &&
+          oldPhoto.isNotEmpty &&
+          oldPhoto != finalPhotoUrl) {
         await _imageUploadService.deleteImageByUrl(oldPhoto);
       }
 
       // Fotoğraf yayın izni olmayan futbolcunun fotoğrafını sunucu gizli
       // bekletir (players.photo_url boş kalır); sessiz kalmasın.
       if (uploadedPhotoUrl != null && playerId.isNotEmpty) {
-        final row = await Supabase.instance.client
-            .from('players')
-            .select('photo_url')
-            .eq('id', playerId)
-            .maybeSingle();
-        if ((row?['photo_url'] ?? '').toString().trim().isEmpty && mounted) {
+        final hidden =
+            leagueVisible == null &&
+            ((await Supabase.instance.client
+                        .from('players')
+                        .select('photo_url')
+                        .eq('id', playerId)
+                        .maybeSingle())?['photo_url'] ??
+                    '')
+                .toString()
+                .trim()
+                .isEmpty;
+        if ((hidden || leagueVisible == false) && mounted) {
           await showAdminConfirmDialog(
             context: context,
             title: 'Fotoğraf izin bekliyor',
@@ -4375,7 +4607,9 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
             label: const Text('Kadrajı düzenle'),
             style: TextButton.styleFrom(foregroundColor: kAdminAccent),
           ),
-        if (hasPhoto)
+        // Kadro bağlamında turnuva fotoğrafı yalnız değiştirilir; kişinin
+        // kendi fotoğrafı buradan kaldırılmaz.
+        if (hasPhoto && _photoRoster == null)
           TextButton.icon(
             onPressed: _saving
                 ? null
@@ -4388,7 +4622,7 @@ class _PlayerFormScreenState extends State<PlayerFormScreen> {
             label: const Text('Fotoğrafı Kaldır'),
             style: TextButton.styleFrom(foregroundColor: kAdminDanger),
           )
-        else
+        else if (!hasPhoto)
           const Text(
             'Fotoğraf eklemek için dokunun',
             style: TextStyle(color: kAdminMuted, fontSize: 12),
@@ -6291,7 +6525,7 @@ class _SquadSummaryCard extends StatelessWidget {
   }
 }
 
-enum _TeamAction { photo, status, invite, add, settings, withdraw }
+enum _TeamAction { photo, status, invite, add, carry, settings, withdraw }
 
 /// Bantta "İşlemler" düğmesi: dokununca altında kısa adlı işlem listesi.
 class _TeamActionsButton extends StatelessWidget {
@@ -6305,6 +6539,7 @@ class _TeamActionsButton extends StatelessWidget {
     _TeamAction.status => (Icons.fact_check_rounded, 'Takım Durumu'),
     _TeamAction.invite => (Icons.group_add_rounded, 'Takıma Davet Et'),
     _TeamAction.add => (Icons.person_add_alt_1_rounded, 'Futbolcu Ekle'),
+    _TeamAction.carry => (Icons.drive_file_move_rounded, 'Kadro Taşı'),
     _TeamAction.settings => (Icons.tune_rounded, 'Ayarlar'),
     _TeamAction.withdraw => (Icons.logout_rounded, 'Ligden Çekildi'),
   };
@@ -6380,31 +6615,39 @@ class _TeamActionsButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Beyaz bantta yazı, ikon ve çerçeve turnuva renginde.
+    final fg = bandFg(context);
+    final white = bandIsWhite(context);
     return Material(
-      color: Colors.white.withValues(alpha: 0.08),
-      shape: StadiumBorder(side: BorderSide(color: _squadAccent)),
+      color: fg.withValues(alpha: 0.08),
+      shape: StadiumBorder(
+        side: BorderSide(
+          color: white ? fg : _squadAccent,
+          width: white ? 1.5 : 1,
+        ),
+      ),
       child: InkWell(
         customBorder: const StadiumBorder(),
         onTap: () => _open(context),
-        child: const SizedBox(
+        child: SizedBox(
           height: 34,
           child: Padding(
-            padding: EdgeInsets.fromLTRB(10, 0, 8, 0),
+            padding: const EdgeInsets.fromLTRB(10, 0, 8, 0),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.menu_rounded, size: 16, color: Colors.white),
-                SizedBox(width: 6),
+                Icon(Icons.menu_rounded, size: 16, color: fg),
+                const SizedBox(width: 6),
                 Text(
                   'İşlemler',
                   style: TextStyle(
-                    color: Colors.white,
+                    color: fg,
                     fontSize: 14,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                SizedBox(width: 2),
-                Icon(Icons.expand_more_rounded, size: 18, color: Colors.white),
+                const SizedBox(width: 2),
+                Icon(Icons.expand_more_rounded, size: 18, color: fg),
               ],
             ),
           ),
@@ -7117,6 +7360,8 @@ class _BandSeason extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Bandın yazı rengi (beyaz bantta turnuva rengi).
+    final fg = bandFg(context);
     final text = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -7125,16 +7370,15 @@ class _BandSeason extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              color: Colors.white,
+            style: TextStyle(
+              color: fg,
               fontSize: 16,
               fontWeight: FontWeight.w800,
               decoration: TextDecoration.none,
             ),
           ),
         ),
-        if (onTap != null)
-          const Icon(Icons.expand_more_rounded, color: Colors.white, size: 22),
+        if (onTap != null) Icon(Icons.expand_more_rounded, color: fg, size: 22),
       ],
     );
     if (onTap == null) return text;

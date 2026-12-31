@@ -8,6 +8,7 @@ import '../../core/widgets/app_logo.dart';
 import '../../core/widgets/pitch_token_style.dart';
 import 'lineup_poster.dart';
 import 'poster_background.dart';
+import 'poster_round.dart';
 import 'poster_share.dart';
 import 'squad_poster.dart';
 
@@ -48,7 +49,6 @@ TextStyle _cond({
 const _kGold = Color(0xFFE8C468);
 const _kGoldDeep = Color(0xFFD4A843);
 const _kNavy = Color(0xFF0A0F1C);
-const _kKeeper = Color(0xFFF59E0B);
 
 /// Hat etiketi: kaleci, ilk hat defans, son hat forvet, aradakiler orta saha.
 String _lineLabel(int i, int count) {
@@ -68,7 +68,7 @@ JerseyKit? _kitOf(LineupPosterData d) {
   return (stripe: p.secondary, pattern: d.jerseyPattern);
 }
 
-/// Forma içinde numara; kaleci sarı düz forma.
+/// Forma içinde numara; kaleci düz, iki takımdan ayrı renkte forma.
 Widget _jersey(
   LineupPosterData d,
   PosterPlayer pl, {
@@ -76,13 +76,13 @@ Widget _jersey(
   bool keeper = false,
 }) {
   final p = d.palette;
-  final color = keeper ? _kKeeper : p.primary;
+  final color = keeper ? d.keeperColor : p.primary;
   final light = color.computeLuminance() > 0.5;
   final kit = keeper ? null : _kitOf(d);
   return JerseyShape(
     width: width,
     color: color,
-    borderColor: keeper ? const Color(0xFFB45309) : p.secondary,
+    borderColor: keeper ? keeperBorderColor(color) : p.secondary,
     kit: kit,
     child: Text(
       (pl.number ?? '').isEmpty ? '–' : pl.number!,
@@ -116,10 +116,13 @@ class _TournamentBand extends StatelessWidget {
     final d = data;
     const fg = Colors.white;
     const muted = Color(0xFF94A3B8);
-    final sub = [
-      d.seasonName,
-      if (d.home.week != null) '${d.home.week}. Hafta',
-    ].where((e) => e.trim().isNotEmpty).join(' · ');
+    // Eleme maçında "Şampiyonluk Kupası · 1. Tur" (sezon yazılmaz).
+    final sub = posterSubtitle(
+      season: d.seasonName,
+      week: d.home.week,
+      cupName: d.home.cupName,
+      cupRound: d.home.cupRound,
+    );
     final logo = st.pick(30, 25);
     return Container(
       padding: EdgeInsets.fromLTRB(16, st.pick(12, 10), 16, st.pick(9, 7)),
@@ -979,6 +982,7 @@ DuoLineupData sampleDuoLineup({
     required List<List<PosterPlayer>> lines,
     required List<PosterPlayer> subs,
     required bool home,
+    required TeamPalette opponent,
   }) => LineupPosterData(
     teamName: name,
     teamLogo: '',
@@ -997,13 +1001,17 @@ DuoLineupData sampleDuoLineup({
     subs: subs,
     tokenStyle: PitchTokenStyle.shirt,
     jerseyPattern: pattern,
+    opponentPalette: opponent,
   );
+  final homePalette = TeamPalette.of('#16A34A', '#FFFFFF');
+  final awayPalette = TeamPalette.of('#B91C1C', '#111827');
   return DuoLineupData(
     seasonName: seasonName,
     home: side(
       name: 'Yeşil FK',
       home: true,
-      palette: TeamPalette.of('#16A34A', '#FFFFFF'),
+      palette: homePalette,
+      opponent: awayPalette,
       pattern: JerseyPattern.stripes,
       formation: '4-4-2',
       lines: [
@@ -1027,7 +1035,8 @@ DuoLineupData sampleDuoLineup({
     away: side(
       name: 'Kızıltepe SK',
       home: false,
-      palette: TeamPalette.of('#B91C1C', '#111827'),
+      palette: awayPalette,
+      opponent: homePalette,
       pattern: JerseyPattern.half,
       formation: '4-3-3',
       lines: [

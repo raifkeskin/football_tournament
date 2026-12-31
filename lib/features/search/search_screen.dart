@@ -1,3 +1,4 @@
+import '../../core/services/league_photos.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -150,7 +151,8 @@ class _SearchScreenState extends State<SearchScreen> {
     try {
       final res = await Supabase.instance.client.rpc(
         'search_entities',
-        params: {'p_q': q},
+        // Fotoğraflar seçili turnuvaya göre (turnuva fotoğrafı, yoksa kendi).
+        params: {'p_q': q, 'p_league': LeaguePhotos.selectedLeagueId},
       );
       if (!mounted || gen != _gen) return;
       final m = Map<String, dynamic>.from(res as Map);

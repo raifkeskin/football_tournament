@@ -15,6 +15,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/push/push_prompt.dart';
+import '../../../core/services/league_photos.dart';
 import '../../../core/services/data_versions.dart';
 
 import '../../../core/services/active_tournament.dart';
@@ -22,6 +23,7 @@ import '../../../core/services/global_filter.dart';
 import '../../../core/services/app_session.dart';
 import '../../../core/services/photo_cutouts.dart';
 import '../../../core/widgets/admin_page.dart';
+import '../../../core/widgets/app_name_band.dart' show whiteBandActive;
 import '../../../core/widgets/web_safe_image.dart';
 import '../../match/widgets/match_weather.dart';
 import '../../match/models/match.dart';
@@ -90,6 +92,7 @@ import '../../../core/services/season_category.dart';
 import '../../match/utils/postpone_reason.dart';
 import '../../../core/services/app_style.dart';
 import '../../../core/widgets/style_kit.dart';
+import '../../tournament/kura/kura_live_band.dart';
 
 /// Yeni tasarımın renk sistemi: temel renkler sabit, turnuva yalnızca ana ve
 /// vurgu rengini getirir, durum renkleri her turnuvada aynı.
@@ -395,8 +398,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
           );
           final titles = <int, String>{
             for (final c in (v['columns'] as List? ?? const []))
-              if (c is Map) (c['stage'] as num?)?.toInt() ?? -1:
-                  (c['title'] ?? '').toString(),
+              if (c is Map)
+                (c['stage'] as num?)?.toInt() ?? -1: (c['title'] ?? '')
+                    .toString(),
           };
           for (final n in (v['nodes'] as List? ?? const [])) {
             if (n is! Map || n['type'] != 'tie' || n['done'] == true) continue;
@@ -884,6 +888,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
         session.isAdmin || session.ownedLeagueIds.contains(leagueId);
 
     Future<List<dynamic>> none() async => const [];
+    // Turnuvanın fotoğraf haritası verilerle aynı anda (cihaz kopyası varsa
+    // sorgusuz).
+    final photosF = LeaguePhotos.ensure(leagueId);
     final r = await Future.wait<dynamic>([
       _sb
           .from('season_teams')
@@ -898,8 +905,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
           .from('match_events')
           .select(
             'match_id, player_id, assist_player_id, team_id, is_own_goal, '
-            'scorer:players!match_events_player_id_fkey(name, surname, photo_url), '
-            'assister:players!match_events_assist_player_id_fkey(name, surname, photo_url)',
+            'scorer:players!match_events_player_id_fkey(name, surname, photo_url, photo_league_id), '
+            'assister:players!match_events_assist_player_id_fkey(name, surname, photo_url, photo_league_id)',
           )
           .eq('season_id', seasonId)
           .eq('event_type', 'goal'),
@@ -937,13 +944,34 @@ class _HomeDashboardState extends State<HomeDashboard> {
           .from('player_penalties')
           .select(
             'player_id, remaining_matches, match_count, '
-            'players(name, surname, photo_url)',
+            'players(name, surname, photo_url, photo_league_id)',
           )
           .eq('season_id', seasonId)
           .eq('status', 'approved')
           .eq('is_active', true),
     ]);
     final suspended = (r[8] as List?) ?? const [];
+    // Turnuva fotoğrafı: gol/asist liderlerinde ve cezalılarda yalnız bu
+    // turnuvanın fotoğrafı, yoksa kişinin kendi fotoğrafı.
+    await photosF;
+    void leaguePhoto(Object? m, Object? playerId) {
+      if (m is! Map) return;
+      m['photo_url'] = LeaguePhotos.pick(
+        (playerId ?? '').toString(),
+        url: m['photo_url']?.toString(),
+        urlLeagueId: m['photo_league_id']?.toString(),
+        leagueId: leagueId,
+      );
+    }
+
+    for (final e in (r[3] as List?) ?? const []) {
+      if (e is! Map) continue;
+      leaguePhoto(e['scorer'], e['player_id']);
+      leaguePhoto(e['assister'], e['assist_player_id']);
+    }
+    for (final x in suspended) {
+      if (x is Map) leaguePhoto(x['players'], x['player_id']);
+    }
     // Cezalıların ve gol/asist liderlerinin bugünkü (aktif) takımı: transfer
     // olan oyuncu eski takımıyla görünmesin.
     final rosterIds = <String>{
@@ -1555,6 +1583,9 @@ class _HomeDashboardState extends State<HomeDashboard> {
               padding: const EdgeInsets.only(bottom: 24),
               children: [
                 _greetingFor(session, data),
+                // Planlı / süren canlı kura: selamlamanın hemen altında
+                // (geri sayım, sonra yanıp sönen CANLI · İzle).
+                KuraHomeBand(leagueId: widget.league.id),
                 // Bugünün maçları: selamlamanın altında yana kaydırılan
                 // kartlar (maç yoksa yer kaplamaz).
                 if (data != null) _todayStrip(data),
@@ -1614,7 +1645,8 @@ class _HomeDashboardState extends State<HomeDashboard> {
                   leagueId: widget.league.id,
                   leagueName: widget.league.name,
                 ),
-                AttendanceHomeCard(leagueId: widget.league.id),
+                // Katılım kartı kaldırıldı: anket Sana Özel'deki Anket
+                // düğmesinden yanıtlanır.
                 // Uyarılar (ceza, onay bekleyenler) sabit: kartların üstünde.
                 if (parts != null && parts.fixed.isNotEmpty)
                   pad(
@@ -1906,16 +1938,19 @@ class _HomeDashboardState extends State<HomeDashboard> {
     // Yalnız bilgi satırı: ad ve sezon tek satırda, dar.
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 7, 16, 7),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            DashColors.primary(),
-            DashColors.ground.withValues(alpha: 0),
-          ],
-        ),
-      ),
+      // Beyaz Bant: altında turnuva rengi geçişi yok (düz zemin).
+      decoration: whiteBandActive()
+          ? null
+          : BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  DashColors.primary(),
+                  DashColors.ground.withValues(alpha: 0),
+                ],
+              ),
+            ),
       child: Row(
         children: [
           Expanded(
@@ -5341,18 +5376,27 @@ class _HomePollButtonState extends State<_HomePollButton>
     final active = _active;
     // Anket kapandıysa (ya da hiç açılmadan süresi geçtiyse) düğme gösterilmez.
     if (_closed || _expired) return const SizedBox.shrink();
+    // Anketi Başlat: yeşil onay rengi.
+    const startC = Color(0xFF10B981);
+    final start = active == false;
     final style = FilledButton.styleFrom(
       backgroundColor: active == true
           ? Colors.transparent
+          : start
+          ? startC
           : Colors.white.withValues(alpha: 0.10),
-      foregroundColor: DashColors.text,
+      foregroundColor: start ? Colors.white : DashColors.text,
       disabledBackgroundColor: Colors.white.withValues(alpha: 0.06),
       disabledForegroundColor: DashColors.muted,
       padding: const EdgeInsets.symmetric(horizontal: 10),
       shape: RoundedRectangleBorder(
         borderRadius: AppStyle.r(10),
         side: BorderSide(
-          color: active == true ? widget.accent : Colors.white24,
+          color: active == true
+              ? widget.accent
+              : start
+              ? startC
+              : Colors.white24,
         ),
       ),
     );

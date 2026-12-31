@@ -30,6 +30,7 @@ GUCLU = ('S', 'Y', 'T', 'N')
 KESIN = 4.0
 SPK_ONCE = 3.0       # spiker sözü golden en çok bu kadar önce (kelime zamanı kaba)
 SPK_SONRA = 25.0
+SKOR_DUZELTME = 12.0  # spiker yanlış skoru bu kadar sn içinde doğru skorla düzeltirse yanlış söz sayılmaz
 YZ_SONRA = 25.0
 SANTRA = (20.0, 240.0)
 SKOR = (3.0, 180.0)
@@ -124,6 +125,12 @@ def _gol_kalibi(w, ileri):
     return False
 
 
+def _gercek_skor(mac, skor):
+    """skor maçta gerçekten oluşan skorlardan biri mi (mac.skorlar yoksa her skor sayılır: eski davranış)."""
+    sk = getattr(mac, 'skorlar', None)
+    return sk is None or tuple(skor) in sk or tuple(skor)[::-1] in sk
+
+
 def _skor_uyar(skor, beklenen):
     """Spikerin söylediği skor bu golün skoru mu (sıra ev-dep ya da tersi söylenebilir)."""
     return beklenen is not None and skor in (tuple(beklenen), tuple(beklenen)[::-1])
@@ -211,6 +218,12 @@ def degerlendir(mac, t, kelimeler=(), beklenen=None, taraf=None, tekrar_t=None, 
     yakin_soz = [x for x in soz if t - SPK_ONCE <= x[0] <= t + SPK_SONRA]
     for x, tur, m, sk in yakin_soz:
         if tur == 'skor' and beklenen is not None and not _skor_uyar(sk, beklenen):
+            if not _gercek_skor(mac, sk):
+                continue                                # maçta hiç oluşmamış skor (başka maç, yanlış duyum)
+            # 12-31 GOP 15': spiker yanlış skoru söyleyip hemen düzeltiyor ("skoru 2-0'a getiriyor … düzeltiyorum
+            # 3-0'a getiriyor"): ardından SKOR_DUZELTME sn içinde bu golün skoru söylendiyse yanlış söz sayılmaz.
+            if any(y[1] == 'skor' and _skor_uyar(y[3], beklenen) and x < y[0] <= x + SKOR_DUZELTME for y in soz):
+                continue
             veto.append(f'spiker başka skor: {m}')
             break
     gs = [x for x in yakin_soz if x[1] in ('gol', 'ag') or (x[1] == 'skor' and _skor_uyar(x[3], beklenen))]
@@ -258,7 +271,7 @@ def degerlendir(mac, t, kelimeler=(), beklenen=None, taraf=None, tekrar_t=None, 
                 continue
             if x in getattr(mac, 'belirsiz', ()):
                 continue                                # skorbord yalnız kesintiden döndü (2026-12-27)
-            if beklenen is not None and sum(y) < sum(beklenen):
+            if beklenen is not None and sum(y) < sum(beklenen) and _gercek_skor(mac, y):
                 veto.append(f'skorbord önce {y[0]}-{y[1]} oluyor (önceki gol)')
             elif y[k] > e[k] and (beklenen is None or tuple(y) == tuple(beklenen)):
                 isr['K'] = f'+{round(x - t)} sn'

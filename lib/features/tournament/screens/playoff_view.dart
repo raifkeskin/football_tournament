@@ -19,6 +19,7 @@ import '../../team/utils/standings.dart';
 import '../models/league_format.dart';
 import '../widgets/playoff_admin.dart';
 import '../widgets/server_bracket_view.dart';
+import '../kura/kura_live_band.dart';
 import '../../share/playoff_poster_share.dart';
 import '../../../core/utils/string_utils.dart';
 
@@ -153,6 +154,7 @@ class PlayoffView extends StatefulWidget {
     required this.canManage,
     this.onBracketsChanged,
     this.serverBrackets = const [],
+    this.shareAction,
   });
 
   final String leagueId;
@@ -169,6 +171,10 @@ class PlayoffView extends StatefulWidget {
 
   /// Sunucu güdümlü Play-Off ağaçları (`playoff_brackets`).
   final List<PlayoffBracketRef> serverBrackets;
+
+  /// Sağ alttaki yüzen afiş düğmesinin işi (puan durumu gibi); afiş yoksa
+  /// null.
+  final ValueNotifier<VoidCallback?>? shareAction;
 
   @override
   State<PlayoffView> createState() => _PlayoffViewState();
@@ -547,29 +553,32 @@ class _PlayoffViewState extends State<PlayoffView> {
       children: [
         if (_chipCount(cups) > 1) _cupChips(cups),
         if (admin != null) admin.toolbar(sel),
-        // Play-Off afişi (kupa başına): afiş paylaşabilenlere.
-        if (sel != null &&
-            !sel.isDraft &&
-            AppSession.of(context).value.canSharePosters(widget.leagueId))
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton.icon(
-              onPressed: () {
-                final v = key?.currentState?.view;
-                if (v == null) return;
-                sharePlayoffPoster(
-                  context,
-                  leagueId: widget.leagueId,
-                  seasonId: widget.seasonId,
-                  view: v,
-                );
-              },
-              icon: const Icon(Icons.image_outlined, size: 18),
-              label: const Text('Afiş'),
-            ),
-          ),
+        // Play-Off afişi (kupa başına): sağ alttaki yüzen düğme.
+        _Share(
+          notifier: widget.shareAction,
+          action:
+              sel != null &&
+                  !sel.isDraft &&
+                  AppSession.of(context).value.canSharePosters(widget.leagueId)
+              ? () {
+                  final v = key?.currentState?.view;
+                  if (v == null) return;
+                  sharePlayoffPoster(
+                    context,
+                    leagueId: widget.leagueId,
+                    seasonId: widget.seasonId,
+                    view: v,
+                  );
+                }
+              : null,
+          id: sel?.id,
+        ),
         if (sel == null && admin == null)
           _note('Bu sezonda Play-Off ağacı yok.'),
+        // Süren canlı kura (şimdilik yalnız yetkililere).
+        // Planlı / süren canlı kura (prova yalnız yetkiliye; sunucu süzer).
+        if (sel != null)
+          KuraLiveBand(seasonId: widget.seasonId, bracketId: sel.id),
         if (sel != null)
           ServerBracketView(
             key: key,
@@ -1238,4 +1247,50 @@ class _LinksPainter extends CustomPainter {
   @override
   // Kupa değişince bay düzeni de değişebilir; çizgiler ucuz, hep yeniden çiz.
   bool shouldRepaint(_LinksPainter old) => true;
+}
+
+/// Görünmez: seçili kupanın afiş işini yüzen düğmeye bildirir.
+class _Share extends StatefulWidget {
+  const _Share({required this.notifier, required this.action, this.id});
+
+  final ValueNotifier<VoidCallback?>? notifier;
+  final VoidCallback? action;
+  final String? id;
+
+  @override
+  State<_Share> createState() => _ShareState();
+}
+
+class _ShareState extends State<_Share> {
+  void _sync() {
+    final n = widget.notifier;
+    if (n == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) n.value = widget.action;
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(covariant _Share old) {
+    super.didUpdateWidget(old);
+    _sync();
+  }
+
+  @override
+  void dispose() {
+    final n = widget.notifier;
+    if (n != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => n.value = null);
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }

@@ -144,7 +144,7 @@ Widget _leagueCaps(
         child: Text(
           [
             d.leagueName,
-            if (d.week != null) '${d.week}. Hafta',
+            d.weekLabel,
           ].where((e) => e.isNotEmpty).join(' · ').trUpper,
           maxLines: 1,
           style: _cond(
@@ -512,21 +512,24 @@ class LineupSplitPoster extends StatelessWidget {
     PosterPlayer pl, {
     required double jerseyW,
     JerseyKit? kit,
+    bool keeper = false,
   }) {
-    final p = data.palette;
+    // Kaleci: düz, iki takımdan ayrı renkte forma.
+    final color = keeper ? data.keeperColor : data.palette.primary;
+    final k = keeper ? null : kit;
     return Stack(
       clipBehavior: Clip.none,
       children: [
         JerseyShape(
           width: jerseyW,
-          color: p.primary,
-          borderColor: Colors.white,
-          kit: kit,
+          color: color,
+          borderColor: keeper ? keeperBorderColor(color) : Colors.white,
+          kit: k,
           child: Text(
             (pl.number ?? '').isEmpty ? '–' : pl.number!,
             style:
                 _cond(
-                  color: p.primary.computeLuminance() > 0.5
+                  color: color.computeLuminance() > 0.5
                       ? const Color(0xFF0B1220)
                       : Colors.white,
                   fontSize: jerseyW * 0.44,
@@ -534,7 +537,7 @@ class LineupSplitPoster extends StatelessWidget {
                   fontWeight: FontWeight.w800,
                 ).copyWith(
                   // Parçalı / çizgili formada numara ikinci renkte kaybolmasın.
-                  shadows: kit == null
+                  shadows: k == null
                       ? null
                       : const [Shadow(color: Colors.black, blurRadius: 2.5)],
                 ),
@@ -586,7 +589,12 @@ class LineupSplitPoster extends StatelessWidget {
           Positioned(
             left: x - jerseyW / 2,
             top: v * h - jerseyH / 2,
-            child: _pitchPlayer(row[j], jerseyW: jerseyW, kit: kit),
+            child: _pitchPlayer(
+              row[j],
+              jerseyW: jerseyW,
+              kit: kit,
+              keeper: i == 0,
+            ),
           ),
         );
       }

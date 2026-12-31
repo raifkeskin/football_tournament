@@ -1,3 +1,4 @@
+import '../../../core/services/league_photos.dart';
 import '../../auth/signup_gate.dart';
 import '../../../core/services/active_tournament.dart';
 import '../../basketball/basketball_gate.dart';
@@ -152,17 +153,24 @@ Future<void> _showFootballPlayerCard(
     final rowsF = client
         .from('players')
         .select(
-          'id, name, surname, photo_url, birth_year, height, weight, '
-          'main_position, sub_position, is_provisional',
+          'id, name, surname, photo_url, photo_league_id, birth_year, height, '
+          'weight, main_position, sub_position, is_provisional',
         )
         .eq('id', key)
         .limit(1);
     final fullF = seesFullBirth ? playerBirthDate(key) : Future.value(null);
+    // Fotoğraf seçili turnuvaya göre: turnuva fotoğrafı, yoksa kendi.
+    final leagueId = LeaguePhotos.selectedLeagueId;
+    final photosF = LeaguePhotos.ensure(leagueId);
     final rows = await rowsF;
     final full = await fullF;
+    await photosF;
     return [
       for (final r in rows)
-        {...r, 'birth_date': full ?? (r['birth_year'] ?? '').toString()},
+        {
+          ...LeaguePhotos.applyToRow(r, leagueId),
+          'birth_date': full ?? (r['birth_year'] ?? '').toString(),
+        },
     ];
   }
 
@@ -320,6 +328,29 @@ class _PlayerCardState extends State<PlayerCard> {
   /// Kalem: kimliği doğrulanmamış futbolcunun ad/soyad/doğum tarihi (admin,
   /// kurucu başkan, bölge sorumlusu; kural veritabanında).
   late final Future<bool> _canEditBasic = _loadCanEditBasic();
+
+  /// Kamera (Turnuva Fotoğrafları): futbolcunun kendisi (yalnız görür) ve
+  /// fotoğrafını çekebilen yetkili (admin, o turnuvanın kurucu / bölge
+  /// sorumlusu, futbolcunun takım sorumlusu). Yetki sunucuda
+  /// (`photo_targets`); yalnız yetkili rolü olan hesapta tek küçük istek.
+  late final Future<bool> _canPhoto = _loadCanPhoto();
+
+  Future<bool> _loadCanPhoto() async {
+    final id = _cardPlayerId;
+    final s = AppSession.of(context).value;
+    if (id.isEmpty) return false;
+    if (s.playerId == id || s.isAdmin) return true;
+    if (!LeaguePhotoFlow.mayShow(s, id)) return false;
+    try {
+      final r = await Supabase.instance.client.rpc(
+        'photo_targets',
+        params: {'p_player_id': id},
+      );
+      return r is List && r.isNotEmpty;
+    } catch (_) {
+      return false;
+    }
+  }
 
   Future<bool> _loadCanEditBasic() async {
     final id = _cardPlayerId;
@@ -2157,32 +2188,29 @@ class _PlayerCardState extends State<PlayerCard> {
                         )
                       : const SizedBox.shrink(),
                 ),
-                // Turnuva fotoğrafı: sorumlular (kapı açıkken; admin her
-                // zaman) ve anahtar açıksa futbolcunun kendisi. Hangi
-                // turnuva için olduğu sorulur; kesin yetki sunucuda.
                 // Turnuva Fotoğrafları ekranı: turnuva başına fotoğraf ve
-                // durum; futbolcu kendi kartında da durumu görür.
-                if (LeaguePhotoFlow.mayShow(
-                      AppSession.of(context).value,
-                      _cardPlayerId,
-                    ) ||
-                    (_cardPlayerId.isNotEmpty &&
-                        AppSession.of(context).value.playerId == _cardPlayerId))
-                  _headBtn(
-                    IconButton(
-                      tooltip: 'Turnuva fotoğrafları',
-                      onPressed: () => PlayerLeaguePhotosScreen.open(
-                        context,
-                        playerId: _cardPlayerId,
-                        name: widget.name,
-                      ),
-                      icon: const Icon(
-                        Icons.photo_camera_rounded,
-                        color: Colors.white,
-                        size: 24,
-                      ),
-                    ),
-                  ),
+                // durum. Yalnız fotoğrafı çekebilen yetkiliye (bkz.
+                // [_canPhoto]); futbolcu kendi kartında durumu görür.
+                FutureBuilder<bool>(
+                  future: _canPhoto,
+                  builder: (context, snap) => snap.data == true
+                      ? _headBtn(
+                          IconButton(
+                            tooltip: 'Turnuva fotoğrafları',
+                            onPressed: () => PlayerLeaguePhotosScreen.open(
+                              context,
+                              playerId: _cardPlayerId,
+                              name: widget.name,
+                            ),
+                            icon: const Icon(
+                              Icons.photo_camera_rounded,
+                              color: Colors.white,
+                              size: 24,
+                            ),
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
               ],
             ),
           ),
@@ -2205,25 +2233,34 @@ class _PlayerCardState extends State<PlayerCard> {
       );
       return;
     }
-    final e = data.current.first;
+    // Özet'te seçili turnuva; çok turnuvada "Toplam" seçiliyse Tüm Sezon.
+    final entries = data.current;
+    final multi = entries.length > 1;
+    final selected = !multi
+        ? 0
+        : (_seasonTab >= 0 && _seasonTab < entries.length ? _seasonTab : -1);
     await showPlayerSeasonPoster(
       context,
       playerId: _cardPlayerId,
       name: widget.name,
       number: widget.number,
       photoUrl: widget.photoUrl,
-      seasonId: e.seasonId,
-      leagueName: e.leagueName,
-      leagueLogo: e.leagueLogo,
-      teamId: e.teamId,
-      teamName: e.teamName,
-      teamLogo: e.teamLogo,
-      stats: (
-        matches: e.totals.matches,
-        goals: e.totals.goals,
-        assists: e.totals.assists,
-        motm: _motmOn(e.seasonId) ? e.totals.motm : 0,
-      ),
+      selected: selected,
+      entries: [
+        for (final e in entries)
+          SeasonPosterEntry(
+            seasonId: e.seasonId,
+            leagueName: e.leagueName,
+            leagueLogo: e.leagueLogo,
+            teamId: e.teamId,
+            teamName: e.teamName,
+            teamLogo: e.teamLogo,
+            matches: e.totals.matches,
+            goals: e.totals.goals,
+            assists: e.totals.assists,
+            motm: _motmOn(e.seasonId) ? e.totals.motm : 0,
+          ),
+      ],
     );
   }
 

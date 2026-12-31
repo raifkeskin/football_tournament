@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 
 import '../../auth/signup_gate.dart';
 import '../widgets/match_summary_band.dart';
+import '../match_share.dart';
 
 import '../../player/widgets/player_card.dart';
 
@@ -85,6 +86,7 @@ import '../widgets/minute_input_dialog.dart';
 import '../services/match_detail_bundle.dart';
 import '../services/match_highlight_service.dart';
 import '../widgets/match_highlights_section.dart';
+import '../widgets/team_photo_picker.dart';
 import '../moments/key_moment_service.dart';
 import '../moments/key_moment_widgets.dart';
 import '../summary/match_summary_strip.dart';
@@ -119,6 +121,7 @@ import '../utils/postpone_reason.dart';
 import '../../../core/services/app_style.dart';
 import '../../../core/widgets/style_kit.dart';
 import '../../share/poster_design_prefs.dart';
+import '../../share/poster_round.dart';
 
 // --- YARDIMCI WIDGETLAR ---
 
@@ -905,9 +908,8 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
   static DateTime? _scheduledStart(MatchModel m) {
     final d = DateTime.tryParse((m.matchDate ?? '').trim());
     if (d == null) return null;
-    final t = RegExp(
-      r'^(\d{1,2}):(\d{2})',
-    ).firstMatch((m.matchTime ?? '').trim());
+    final t = RegExp(r'^(\d{1,2}):(\d{2})')
+        .firstMatch((m.matchTime ?? '').trim());
     if (t == null) return null;
     return DateTime(
       d.year,
@@ -1070,9 +1072,8 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
     final uri = Uri.tryParse(rawLocation);
     if (uri == null || uri.scheme.isEmpty) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Konum linki geçersiz.')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Konum linki geçersiz.')));
       return;
     }
 
@@ -1080,9 +1081,8 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
       final can = await canLaunchUrl(uri);
       if (!can) {
         if (!context.mounted) return;
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Link açılamadı.')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Link açılamadı.')));
         return;
       }
       final ok = await launchUrl(
@@ -1097,9 +1097,8 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
         await launchUrl(uri, mode: LaunchMode.externalApplication);
       } catch (_) {
         if (!context.mounted) return;
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text('Link açılamadı.')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Link açılamadı.')));
       }
     }
   }
@@ -1736,6 +1735,30 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
                       ),
                       onPressed: () => openMatchPreviewVideo(m.id),
                     ),
+                  // Maçı Paylaş (link): herkese, her maçta. Uygulaması olanda
+                  // maç detayı, olmayanda ligmasasi.com/mac sayfası açılır.
+                  IconButton(
+                    tooltip: 'Maçı Paylaş',
+                    icon: const Icon(Icons.share_rounded, color: Colors.white),
+                    onPressed: () => shareMatchLink(
+                      context,
+                      matchId: m.id,
+                      homeName: homeName,
+                      awayName: awayName,
+                      homeScore:
+                          m.status == MatchStatus.finished ||
+                              m.status == MatchStatus.live ||
+                              m.status == MatchStatus.halftime
+                          ? m.homeScore
+                          : null,
+                      awayScore:
+                          m.status == MatchStatus.finished ||
+                              m.status == MatchStatus.live ||
+                              m.status == MatchStatus.halftime
+                          ? m.awayScore
+                          : null,
+                    ),
+                  ),
                   // Ertelenen / iptal edilen maçın afişi yalnız admin.
                   // Misafir düğmeyi görür → kayıt penceresi.
                   if (posterAccess != PosterAccess.hidden &&
@@ -2572,10 +2595,9 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
       try {
         pv = Map<String, dynamic>.from(
           await Supabase.instance.client.rpc(
-                'match_undo_preview',
-                params: {'p_match_id': m.id},
-              )
-              as Map,
+            'match_undo_preview',
+            params: {'p_match_id': m.id},
+          ) as Map,
         );
       } catch (_) {}
       if (!mounted || !context.mounted) return;
@@ -3369,9 +3391,8 @@ class _MediaAdderDialogState extends State<_MediaAdderDialog> {
     final desc = _descCtrl.text.trim().isEmpty ? null : _descCtrl.text.trim();
     if (_selectedType == 'Takım Fotosu' &&
         (_isHomeTeam == null || !_freeSides.contains(_isHomeTeam))) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Takımı seçin.')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Takımı seçin.')));
       return;
     }
     final teamId = _selectedType == 'Takım Fotosu'
@@ -3390,9 +3411,8 @@ class _MediaAdderDialogState extends State<_MediaAdderDialog> {
     );
     void snack(String text, {Color? color}) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(text), backgroundColor: color));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(text), backgroundColor: color));
     }
 
     if (_isUrlType) {
@@ -3761,11 +3781,14 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
   }
 
   /// [moments]: Anlar sekmesi görünsün mü ve etiketteki sayı (onaylı an;
-  /// yalnız bekleyen varsa sayısız).
+  /// yalnız bekleyen varsa sayısız). [staff]: Goller ve Anlar sekmeleri
+  /// yalnız admin, kurucu ve bölge sorumlusuna görünür; diğerleri gollere ve
+  /// anlara Detay'daki maç özeti şeridinden ulaşır.
   Widget _sectionSwitch(
     int selected,
     int photoCount, {
     ({int approved})? moments,
+    bool staff = false,
   }) {
     final accent = ActiveTournament.theme.value?.secondary ?? kAdminAccent;
     Widget item(int i, IconData icon, String label) {
@@ -3826,8 +3849,8 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
         ),
         child: Row(
           children: [
-            item(0, Icons.movie_outlined, 'Goller'),
-            if (moments != null)
+            if (staff) item(0, Icons.movie_outlined, 'Goller'),
+            if (staff && moments != null)
               item(
                 3,
                 Icons.star_outline_rounded,
@@ -3882,10 +3905,12 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
         final canReviewMoments =
             session.canManageLeague(widget.match.leagueId) ||
             session.regionsInSeason(widget.match.seasonId).isNotEmpty;
-        // Varsayılan: yayın ya da video varsa Gol Videoları.
-        // Misafir hep Goller'de (fotoğraf / röportaj / anlar kayıt ister).
-        var section = isGuest(context)
-            ? 0
+        // Goller / Anlar sekmeleri yalnız yetkiliye (admin, kurucu, bölge
+        // sorumlusu); diğerleri Fotoğraf ve Röportaj görür.
+        final staff = canReviewMoments;
+        // Varsayılan (yetkili): yayın ya da video varsa Gol Videoları.
+        var section = !staff
+            ? (_section == 2 ? 2 : 1)
             : _section ??
                   (hasStream || videos.isNotEmpty || photos.isEmpty ? 0 : 1);
         if (section == 3 && moments.isEmpty) section = 0;
@@ -3900,7 +3925,17 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
           moments: moments.isEmpty
               ? null
               : (approved: moments.where((m) => m.isApproved).length),
+          staff: staff,
         );
+        // Misafir: fotoğraf ve röportaj kayıt ister.
+        if (isGuest(context) && (section == 1 || section == 2)) {
+          return Column(
+            children: [
+              switcher,
+              Expanded(child: _guestLock(section == 1)),
+            ],
+          );
+        }
         if (section == 3) {
           return Column(
             children: [
@@ -3966,9 +4001,20 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
             ],
           );
         }
+        // Yetkili: takım fotosu seçilmemişse kısa yol şeridi.
+        final teamPhotoOf = {
+          for (final p in photos)
+            if (p.mediaType == 'Takım Fotosu' && p.teamId != null) p.teamId!,
+        };
+        final missingTeams = [
+          for (final t in [widget.match.homeTeamId, widget.match.awayTeamId])
+            if (t.isNotEmpty && !teamPhotoOf.contains(t)) t,
+        ];
         final header = <Widget>[
           switcher,
           for (final a in albums) _albumCard(context, a),
+          if (staff && photos.isNotEmpty && missingTeams.isNotEmpty)
+            _teamPhotoBanner(missingTeams),
         ];
         final m = widget.match;
         bool isTeam(MatchMediaModel p) =>
@@ -3976,21 +4022,22 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
         final homeCount = photos.where((p) => p.teamId == m.homeTeamId).length;
         final awayCount = photos.where((p) => p.teamId == m.awayTeamId).length;
         final mixedCount = photos.length - homeCount - awayCount;
-        // Yükleyebilen her zaman görür (takım seçip Medya Ekle der);
-        // izleyen yalnız takımlı fotoğraf varsa.
-        final canAdd =
-            session.canManageLeague(m.leagueId) ||
-            session.regionsInSeason(m.seasonId).isNotEmpty ||
-            session.teamId == m.homeTeamId ||
-            session.teamId == m.awayTeamId;
-        final showFilter = homeCount > 0 || awayCount > 0 || canAdd;
-        // Süzgeçteki seçim bu maçın takımı değilse (eski kayıt) Tümü.
+        // Süzgeç yalnız takımlı fotoğraf varsa; fotoğrafı olmayan takım
+        // (ve boş Karışık) gösterilmez.
+        final showFilter = homeCount > 0 || awayCount > 0;
+        // Süzgeçteki seçim bu maçın takımı değilse (eski kayıt) ya da o
+        // seçimde fotoğraf kalmadıysa (sekmesi gizli) Tümü.
         final f = _teamFilter;
         final filter =
-            f == null ||
-                f == _kMixedPhotos ||
-                f == m.homeTeamId ||
-                f == m.awayTeamId
+            !showFilter ||
+                (f == _kMixedPhotos && mixedCount == 0) ||
+                (f == m.homeTeamId && homeCount == 0) ||
+                (f == m.awayTeamId && awayCount == 0)
+            ? null
+            : f == null ||
+                  f == _kMixedPhotos ||
+                  f == m.homeTeamId ||
+                  f == m.awayTeamId
             ? f
             : null;
         final shown = filter == null
@@ -4007,19 +4054,19 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
                   children: [
                     _filterChip('Tümü', photos.length, null),
-                    if (m.homeTeamId.isNotEmpty)
+                    if (m.homeTeamId.isNotEmpty && homeCount > 0)
                       _filterChip(
                         shortTeamName(widget.homeName),
                         homeCount,
                         m.homeTeamId,
                       ),
-                    if (m.awayTeamId.isNotEmpty)
+                    if (m.awayTeamId.isNotEmpty && awayCount > 0)
                       _filterChip(
                         shortTeamName(widget.awayName),
                         awayCount,
                         m.awayTeamId,
                       ),
-                    if (mixedCount > 0 || canAdd)
+                    if (mixedCount > 0)
                       _filterChip('Karışık', mixedCount, _kMixedPhotos),
                   ],
                 ),
@@ -4438,10 +4485,245 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
       widget.onDataChanged();
     } catch (e) {
       if (context.mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Kaldırılamadı: $e')));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('Kaldırılamadı: $e')));
       }
+    }
+  }
+
+  /// Takım fotosu seçebilir mi (sunucuda owns_match: admin, kurucu, bölge
+  /// sorumlusu).
+  bool get _canSetTeamPhoto {
+    final session = AppSession.of(context).value;
+    final m = widget.match;
+    return session.canManageLeague(m.leagueId) ||
+        session.regionsInSeason(m.seasonId).isNotEmpty;
+  }
+
+  Future<void> _openTeamPhotoPicker({String? teamId}) async {
+    final m = widget.match;
+    final changed = await showTeamPhotoPicker(
+      context,
+      matchId: m.id,
+      homeTeamId: m.homeTeamId,
+      awayTeamId: m.awayTeamId,
+      homeName: widget.homeName,
+      awayName: widget.awayName,
+      initialTeamId: teamId,
+      onUpload: () => showMatchMediaAdder(
+        context,
+        match: m,
+        initialType: 'Takım Fotosu',
+        onSuccess: widget.onDataChanged,
+      ),
+    );
+    if (changed && mounted) widget.onDataChanged();
+  }
+
+  /// Fotoğraf sekmesinin üstünde (yetkili): takım fotosu seçilmemiş takım
+  /// varsa kısa yol.
+  Widget _teamPhotoBanner(List<String> missing) {
+    final m = widget.match;
+    final accent = kAdminAccent;
+    final names = [
+      for (final t in missing)
+        shortTeamName(t == m.homeTeamId ? widget.homeName : widget.awayName),
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+      child: Material(
+        color: const Color(0xFF2A1D0B),
+        borderRadius: AppStyle.r(12),
+        child: InkWell(
+          borderRadius: AppStyle.r(12),
+          onTap: () => _openTeamPhotoPicker(
+            teamId: missing.length == 1 ? missing.first : null,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 9, 8, 9),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.groups_rounded,
+                  size: 20,
+                  color: Color(0xFFFBBF24),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Takım fotosu seçilmedi: ${names.join(', ')}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Color(0xFFFDE68A),
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 7,
+                  ),
+                  decoration: BoxDecoration(
+                    color: accent,
+                    borderRadius: AppStyle.r(9),
+                  ),
+                  child: Text(
+                    'Takım Fotosu Seç',
+                    style: TextStyle(
+                      color: onColorOf(accent),
+                      fontWeight: FontWeight.w800,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Misafir: fotoğraf / röportaj yerine kayıt çağrısı.
+  Widget _guestLock(bool photos) => Center(
+    child: Padding(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            photos ? Icons.photo_library_outlined : Icons.mic_none_rounded,
+            size: 40,
+            color: Colors.white38,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            photos
+                ? 'Maç fotoğraflarını görmek için kayıt olun.'
+                : 'Röportajları izlemek için kayıt olun.',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white70, fontSize: 14),
+          ),
+          const SizedBox(height: 14),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: kAdminAccent,
+              foregroundColor: onColorOf(kAdminAccent),
+            ),
+            onPressed: () => signupGate(context, kind: GateKind.media),
+            child: const Text('Kayıt Ol'),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  /// Uzun basma (yetkili): takım fotosu yap / kaldır, sil.
+  Future<void> _photoMenu(BuildContext context, MatchMediaModel media) async {
+    final m = widget.match;
+    final isTeam = media.mediaType == 'Takım Fotosu';
+    final motm = media.mediaType == 'Maçın Adamı';
+    final sides = [
+      if (m.homeTeamId.isNotEmpty) (m.homeTeamId, widget.homeName),
+      if (m.awayTeamId.isNotEmpty) (m.awayTeamId, widget.awayName),
+    ];
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      useSafeArea: true,
+      backgroundColor: AppStyle.c(0xFF0F172A),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: AppStyle.rad(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 8),
+            if (!motm)
+              for (final (id, name) in sides)
+                if (!(isTeam && media.teamId == id))
+                  ListTile(
+                    leading: const Icon(
+                      Icons.groups_rounded,
+                      color: Color(0xFFFBBF24),
+                    ),
+                    title: Text(
+                      '${shortTeamName(name)} Takım Fotosu Yap',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    onTap: () => Navigator.pop(ctx, 'team:$id'),
+                  ),
+            if (isTeam)
+              ListTile(
+                leading: const Icon(
+                  Icons.group_off_rounded,
+                  color: Colors.white70,
+                ),
+                title: const Text(
+                  'Takım Fotosundan Çıkar',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                onTap: () => Navigator.pop(ctx, 'clear'),
+              ),
+            if (widget.isSuperAdmin)
+              ListTile(
+                leading: const Icon(
+                  Icons.delete_outline_rounded,
+                  color: Color(0xFFFCA5A5),
+                ),
+                title: const Text(
+                  'Sil',
+                  style: TextStyle(
+                    color: Color(0xFFFCA5A5),
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                onTap: () => Navigator.pop(ctx, 'delete'),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (action == null || !context.mounted) return;
+    if (action == 'delete') {
+      await _confirmDelete(context, media);
+      return;
+    }
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      if (action == 'clear') {
+        await clearMatchTeamPhoto(media.id);
+        messenger.showSnackBar(
+          const SnackBar(content: Text('Takım fotosundan çıkarıldı.')),
+        );
+      } else {
+        final teamId = action.substring('team:'.length);
+        await setMatchTeamPhoto(
+          matchId: m.id,
+          mediaId: media.id,
+          teamId: teamId,
+        );
+        final name = teamId == m.homeTeamId ? widget.homeName : widget.awayName;
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text('${shortTeamName(name)} takım fotosu seçildi.'),
+          ),
+        );
+      }
+      if (mounted) widget.onDataChanged();
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Kaydedilemedi: $e')));
     }
   }
 
@@ -4471,7 +4753,11 @@ class _HighlightsTabViewState extends State<_HighlightsTabView> {
                 ),
               ),
             ),
-      onLongPress: widget.isSuperAdmin && selection == null
+      onLongPress: selection != null
+          ? null
+          : _canSetTeamPhoto && media.mediaType != 'Maçın Adamı'
+          ? () => _photoMenu(context, media)
+          : widget.isSuperAdmin
           ? () => _confirmDelete(context, media)
           : null,
       child: Stack(
@@ -5084,9 +5370,8 @@ int _jerseyValue(String? n) => int.tryParse((n ?? '').trim()) ?? 999;
 /// önce. Maç tarih/saati Türkiye saatidir (UTC+3). Tarih/saat yoksa null.
 DateTime? _rosterOpenAt(MatchModel m, int hours) {
   final d = DateTime.tryParse((m.matchDate ?? '').trim());
-  final t = RegExp(
-    r'^(\d{1,2}):(\d{2})',
-  ).firstMatch((m.matchTime ?? '').trim());
+  final t = RegExp(r'^(\d{1,2}):(\d{2})')
+      .firstMatch((m.matchTime ?? '').trim());
   if (d == null || t == null) return null;
   final kickoff = DateTime.utc(
     d.year,
@@ -6260,9 +6545,8 @@ class _AutoMotmTeamState extends State<_AutoMotmTeam> {
                           ),
                           const SizedBox(width: 8),
                           RatingBadge(value: rating, best: true),
-                          if (AppSession.of(
-                            context,
-                          ).value.canManageLeague(widget.match.leagueId)) ...[
+                          if (AppSession.of(context).value
+                              .canManageLeague(widget.match.leagueId)) ...[
                             const SizedBox(width: 6),
                             SizedBox(
                               height: 28,
@@ -6441,9 +6725,8 @@ class _TeamLineupColumnState extends State<_TeamLineupColumn> {
             int order(MatchRosterModel a, MatchRosterModel b) {
               final c = lineOf(a).compareTo(lineOf(b));
               if (c != 0) return c;
-              return _jerseyValue(
-                jerseyOf(a),
-              ).compareTo(_jerseyValue(jerseyOf(b)));
+              return _jerseyValue(jerseyOf(a))
+                  .compareTo(_jerseyValue(jerseyOf(b)));
             }
 
             // İlk 11: oyuncunun kayıtlı mevkisi değil, o maçın diziliş
@@ -6937,9 +7220,9 @@ class _DetailTabState extends State<_DetailTab>
     MatchHighlightService.changes.addListener(_onClipsChanged);
     KeyMomentService.changes.addListener(_onMomentsChanged);
     if (widget.match.status == MatchStatus.finished) {
-      MatchHighlightService.fetch(
-        widget.match.id,
-      ).then((_) => _onClipsChanged()).catchError((_) {});
+      MatchHighlightService.fetch(widget.match.id)
+          .then((_) => _onClipsChanged())
+          .catchError((_) {});
       KeyMomentService.fetch(widget.match.id).catchError((_) => <KeyMoment>[]);
     }
   }
@@ -8448,9 +8731,9 @@ class _DetailEventTile extends StatelessWidget {
       final s = AppSession.of(context).value;
       if (s.isAdmin || s.canManageLeague(match.leagueId) || regionOwner) {
         clipState = goalClipStateLabel(
-          MatchHighlightService.cached(
-            match.id,
-          )?.where((h) => h.matchEventId == eventId).firstOrNull,
+          MatchHighlightService.cached(match.id)
+              ?.where((h) => h.matchEventId == eventId)
+              .firstOrNull,
           scorerKnown: playerId.isNotEmpty || isOwnGoal,
         );
       }
@@ -9433,10 +9716,12 @@ TemplateData _lineupTemplateData(DuoLineupData duo) {
     leagueName: h.leagueName,
     leagueLogo: h.leagueLogo,
     title: 'MAÇ KADROLARI',
-    subtitle: [
-      duo.seasonName,
-      if (h.week != null) '${h.week}. Hafta',
-    ].where((e) => e.trim().isNotEmpty).join(' · '),
+    subtitle: posterSubtitle(
+      season: duo.seasonName,
+      week: h.week,
+      cupName: h.cupName,
+      cupRound: h.cupRound,
+    ),
     match: MatchCrossData(
       leagueName: h.leagueName,
       leagueLogo: h.leagueLogo,
@@ -9572,6 +9857,8 @@ Future<(LineupPosterData, String)?> _lineupPosterData({
       leagueName: (league?['name'] ?? '').toString(),
       leagueLogo: (league?['logo_url'] ?? '').toString().trim(),
       week: m.week,
+      cupName: m.cupName,
+      cupRound: m.cupRound,
       matchDate: m.matchDate ?? '',
       timeText: (m.matchTime ?? '').trim(),
       pitchName: (m.pitchName ?? '').trim(),
@@ -9590,6 +9877,12 @@ Future<(LineupPosterData, String)?> _lineupPosterData({
       subs: [for (final r in subs) toPoster(r)],
       tokenStyle: PitchTokenStylePref.notifier.value,
       jerseyPattern: jerseyPatternOf(team?['jersey_style']?.toString()),
+      opponentPalette: opp == null
+          ? null
+          : TeamPalette.of(
+              opp['first_color']?.toString(),
+              opp['second_color']?.toString(),
+            ),
     );
   } catch (e) {
     messenger.showSnackBar(
@@ -9981,6 +10274,9 @@ Future<void> shareMatchPoster(
   final rawTime = (m.matchTime ?? '').trim();
   final slug = '${homeName}_$awayName'.replaceAll(RegExp(r'\s+'), '_');
   final finished = m.status == MatchStatus.finished;
+  // Eleme maçında Maç Sonucu afişinin alt satırı kupa adı ("Şampiyonluk
+  // Kupası"); tur adı kırmızı bantta hafta yerine.
+  final cupLine = posterCupTitle(cupName: m.cupName, cupRound: m.cupRound);
   // Çapraz tek maç afişi (Haftanın Maçları çerçevesi): admin ya da sunucu
   // anahtarı açık. Kapalıyken eski afişler aynen.
   final crossOn =
@@ -9993,11 +10289,14 @@ Future<void> shareMatchPoster(
     crossData = MatchCrossData(
       leagueName: leagueName,
       leagueLogo: leagueLogo,
-      subtitle: [
-        seasonName,
-        groupName,
-        if (m.week != null) '${m.week}. Hafta',
-      ].where((e) => e.trim().isNotEmpty).join(' · '),
+      // Eleme maçında "Şampiyonluk Kupası · 1. Tur" (sezon/grup yazılmaz).
+      subtitle: posterSubtitle(
+        season: seasonName,
+        group: groupName,
+        week: m.week,
+        cupName: m.cupName,
+        cupRound: m.cupRound,
+      ),
       dateText: date == null
           ? ''
           : DateFormat('d MMMM EEEE', 'tr_TR').format(date),
@@ -10011,6 +10310,8 @@ Future<void> shareMatchPoster(
       primary: themePrimary,
       secondary: themeSecondary,
       week: m.week,
+      cupName: m.cupName,
+      cupRound: m.cupRound,
       homeScore: finished ? m.homeScore : null,
       awayScore: finished ? m.awayScore : null,
     );
@@ -10113,11 +10414,11 @@ Future<void> shareMatchPoster(
         sponsors: sp,
         leagueName: leagueName,
         leagueLogo: leagueLogo,
-        subtitle: [
-          groupName,
-          seasonName,
-        ].where((e) => e.isNotEmpty).join(' · '),
+        subtitle: cupLine.isNotEmpty
+            ? cupLine
+            : [groupName, seasonName].where((e) => e.isNotEmpty).join(' · '),
         week: m.week,
+        cupRound: m.cupRound,
         homeName: homeName,
         homeLogo: homeLogo,
         awayName: awayName,
@@ -10143,11 +10444,11 @@ Future<void> shareMatchPoster(
       poster: MatchResultPoster(
         leagueName: leagueName,
         leagueLogo: leagueLogo,
-        subtitle: [
-          groupName,
-          seasonName,
-        ].where((e) => e.isNotEmpty).join(' · '),
+        subtitle: cupLine.isNotEmpty
+            ? cupLine
+            : [groupName, seasonName].where((e) => e.isNotEmpty).join(' · '),
         week: m.week,
+        cupRound: m.cupRound,
         homeName: homeName,
         homeLogo: homeLogo,
         awayName: awayName,
@@ -10270,6 +10571,8 @@ Future<void> shareMatchPoster(
       leagueName: leagueName,
       leagueLogo: leagueLogo,
       week: m.week,
+      cupName: m.cupName,
+      cupRound: m.cupRound,
       home: side(m.homeTeamId, homeName, homeLogo),
       away: side(m.awayTeamId, awayName, awayLogo),
       pitchName: pitchName,
@@ -10289,6 +10592,8 @@ Future<void> shareMatchPoster(
       leagueLogo: leagueLogo,
       groupName: groupName,
       week: m.week,
+      cupName: m.cupName,
+      cupRound: m.cupRound,
       homeName: homeName,
       homeLogo: homeLogo,
       awayName: awayName,

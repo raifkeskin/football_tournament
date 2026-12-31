@@ -32,8 +32,11 @@ import '../home/widgets/unscheduled_matches_banner.dart';
 import '../home/widgets/provisional_players_banner.dart';
 import '../fan_link/fan_link_approvals_screen.dart';
 import '../identity/ibraz_pending_screen.dart';
+import 'clip_reels_screen.dart';
+import 'goal_clip_pending_screen.dart';
 import 'key_moment_pending_screen.dart';
 import 'match_summary_review_screen.dart';
+import 'summary_prep_sheet.dart';
 import '../news/screens/week_awards_screen.dart';
 import '../news/week_awards.dart';
 import '../news/polls/poll.dart';
@@ -54,6 +57,7 @@ import '../../core/services/menu_v2.dart';
 import '../../core/utils/string_utils.dart';
 import '../match/utils/postpone_reason.dart';
 import '../../core/widgets/match_photo_uploads.dart';
+import '../match/widgets/team_photo_picker.dart';
 import '../../core/widgets/style_kit.dart';
 import '../../core/widgets/team_crest.dart';
 
@@ -204,7 +208,12 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
 
   /// Onay bekleyen maç özeti (Mac hazırlar; admin / kurucu / bölge onaylar).
   int _summaryPending = 0;
+
+  /// Maç sonu özet hazırlığı (2026-12-31): maç kimliği → eksik / onaysız
+  /// gol, oylanmamış an, özet durumu (match_summary_waiting).
+  Map<String, SummaryWaiting> _sumPrep = const {};
   int _momentPending = 0;
+  int _goalPending = 0;
 
   /// Kadro ekleme/çıkarma talepleri (takım daveti, takım sorumlusu).
   int _rosterPending = 0;
@@ -226,6 +235,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     _apKey = key;
     _apAt = DateTime.now();
     final region = _regionId;
+    final isAdmin = AppSession.of(context).value.isAdmin;
     var pen = 0, news = 0, com = 0;
     try {
       final seasons = await _sb
@@ -294,6 +304,13 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     try {
       moment = await KeyMomentPendingScreen.pendingCount(s.leagueId);
     } catch (_) {}
+    var goal = 0;
+    try {
+      goal = await GoalClipPendingScreen.pendingCount(
+        s.leagueId,
+        withUnsure: isAdmin,
+      );
+    } catch (_) {}
     var roster = 0;
     try {
       final me = _sb.auth.currentUser?.id;
@@ -312,6 +329,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       _commentPending = com;
       _summaryPending = sum;
       _momentPending = moment;
+      _goalPending = goal;
     });
   }
 
@@ -774,10 +792,17 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
           _refOn = any('referees_tracked');
         }
       } catch (_) {}
+      var prep = _sumPrep;
+      try {
+        prep = {
+          for (final x in await SummaryWaiting.fetch(s.leagueId)) x.matchId: x,
+        };
+      } catch (_) {}
       if (!mounted) return;
       setState(() {
         _matches = list;
         _upcoming = up;
+        _sumPrep = prep;
         _loading = false;
         _error = null;
       });
@@ -1186,8 +1211,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     if (saved != null) {
       _loadEnler(force: true);
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(saved)));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(saved)));
       }
     }
   }
@@ -1256,8 +1282,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       if (mounted) _loadMatches();
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Haber açılamadı.')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Haber açılamadı.')));
       }
     }
   }
@@ -1341,6 +1368,24 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       initialType: type,
       onSuccess: _loadMatches,
     );
+  }
+
+  /// Takım fotosu: maçın fotoğraflarından seçim (Telefondan Yükle ile
+  /// yükleme penceresi).
+  Future<void> _teamPhoto(Map row) async {
+    final id = '${row['id']}';
+    final m = await _model(id);
+    if (m == null || !mounted) return;
+    final changed = await showTeamPhotoPicker(
+      context,
+      matchId: id,
+      homeTeamId: m.homeTeamId,
+      awayTeamId: m.awayTeamId,
+      homeName: '${row['home'] ?? ''}',
+      awayName: '${row['away'] ?? ''}',
+      onUpload: () => _media(id, type: 'Takım Fotosu'),
+    );
+    if (changed) _loadMatches();
   }
 
   Future<void> _interview(Map row) async {
@@ -2194,6 +2239,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
         _ibrazPending +
         _summaryPending +
         _momentPending +
+        _goalPending +
         _rosterPending +
         _fanLinkPending +
         (_alerts['referee'] ?? 0) +
@@ -2350,14 +2396,29 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                     _summaryPending,
                     () => MatchSummaryReviewScreen.open(context, s.leagueId),
                   ),
-                  // 2026-12-26: önemli anlar izlenip onaylanır (otomatik
-                  // onay kapalı); onaylanmadan özet hazırlanmaz.
+                  // 2026-12-31: gol ve önemli an onayı videoları sırayla
+                  // açar (Reels tipi tam ekran); onaylanmadan özet hazırlanmaz.
+                  row(
+                    Icons.sports_soccer_rounded,
+                    const Color(0xFF22C55E),
+                    'Gol onayı',
+                    _goalPending,
+                    () => ClipReelsScreen.openLeague(
+                      context,
+                      leagueId: s.leagueId,
+                      kind: ClipReelKind.goal,
+                    ),
+                  ),
                   row(
                     Icons.star_rounded,
                     kAdminAmber,
                     'Önemli an onayı',
                     _momentPending,
-                    () => KeyMomentPendingScreen.open(context, s.leagueId),
+                    () => ClipReelsScreen.openLeague(
+                      context,
+                      leagueId: s.leagueId,
+                      kind: ClipReelKind.moment,
+                    ),
                   ),
                   row(
                     Icons.group_add_outlined,
@@ -3350,6 +3411,38 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     );
   }
 
+  /// Maç özeti satırı (2026-12-31): eksik / onaysız gol ya da oylanmamış an
+  /// varken "Özeti Hazırla" (uyarı + Eksik Golü Bul + Yine De Hazırla).
+  Widget _summaryPrepRow(Map m, SummaryWaiting w) {
+    Future<void> open() async {
+      final s = _scope;
+      if (s == null) return;
+      final changed = await showSummaryPrepSheet(
+        context,
+        matchId: '${m['id']}',
+        leagueId: s.leagueId,
+        home: '${m['home'] ?? ''}',
+        away: '${m['away'] ?? ''}',
+      );
+      if (changed && mounted) _loadMatches();
+    }
+
+    final detail = _link('Ayrıntı', open);
+    return switch (w.summary) {
+      'approved' => _row('ok', 'Maç özeti onaylandı'),
+      'pending' => _row('warn', 'Maç özeti onay bekliyor', trailing: detail),
+      'regenerate' => _row('none', 'Maç özeti hazırlanıyor', trailing: detail),
+      _ when w.finding => _row('none', 'Eksik gol aranıyor…', trailing: detail),
+      _ when w.needsAction => _row(
+        'warn',
+        'Maç özeti bekliyor',
+        sub: w.issueText,
+        trailing: _link('Özeti Hazırla', open),
+      ),
+      _ => _row('none', 'Maç özeti hazırlanıyor', trailing: detail),
+    };
+  }
+
   Widget _postCard(Map m) {
     final id = '${m['id']}';
     final ph = m['photo_home'] == true, pa = m['photo_away'] == true;
@@ -3478,7 +3571,10 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                 ? 'İki takım ✓'
                 : '${ph ? '✓' : '✗'} ev · ${pa ? '✓' : '✗'} dep',
             ph && pa ? 'ok' : 'warn',
-            () => _media(id, type: 'Takım Fotosu'),
+            // Maçta fotoğraf varsa aralarından seçilir; yoksa yükleme.
+            () => moments > 0 || ph || pa
+                ? _teamPhoto(m)
+                : _media(id, type: 'Takım Fotosu'),
           ),
           tile(
             'Maçtan fotoğraflar',
@@ -3552,6 +3648,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                 ? null
                 : _link('Kontrol Ettim', () => _markChecked(m)),
           ),
+        if (hasStream && _sumPrep[id] != null)
+          _summaryPrepRow(m, _sumPrep[id]!),
         const SizedBox(height: 6),
         _row(
           news == 'published'

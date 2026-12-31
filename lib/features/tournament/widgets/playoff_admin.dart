@@ -139,6 +139,36 @@ class PlayoffAdmin {
             child: const Text('Yayınla'),
           ),
         ],
+        if (b != null && !b.isDraft)
+          OutlinedButton.icon(
+            onPressed: () async {
+              final on = !b.third;
+              if (await _confirm(
+                on ? '3.lük Maçı Ekle' : '3.lük Maçını Kaldır',
+                on
+                    ? 'Yarı finalde elenen iki takım 3.lük maçı oynar; maç '
+                          'taraflar belli olunca fikstüre eklenir.'
+                    : '3.lük maçı ağaçtan ve fikstürden kaldırılır. Maç '
+                          'başladıysa kaldırılamaz.',
+                on ? 'Ekle' : 'Kaldır',
+              )) {
+                await _run(
+                  () => _db.rpc(
+                    'playoff_set_third',
+                    params: {'p_id': b.id, 'p_on': on},
+                  ),
+                  on ? '3.lük maçı eklendi.' : '3.lük maçı kaldırıldı.',
+                );
+              }
+            },
+            icon: Icon(
+              b.third
+                  ? Icons.check_box_outlined
+                  : Icons.check_box_outline_blank,
+              size: 18,
+            ),
+            label: const Text('3.lük Maçı'),
+          ),
         if (b != null)
           OutlinedButton(
             onPressed: () async {

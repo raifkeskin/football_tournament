@@ -138,16 +138,21 @@ class SquadPoster extends StatelessWidget {
                         ),
                         const SizedBox(width: 7),
                         Expanded(
+                          // Ad önce ve kalın, soyad ince.
                           child: Text.rich(
                             TextSpan(
-                              text: '${pl.firstName} ',
                               children: [
                                 TextSpan(
-                                  text: pl.lastName.trUpper,
+                                  text: pl.firstName,
                                   style: const TextStyle(
                                     fontWeight: FontWeight.w800,
-                                    letterSpacing: 0.3,
                                   ),
+                                ),
+                                TextSpan(
+                                  text: pl.lastName.isEmpty
+                                      ? ''
+                                      : ' ${pl.lastName.trUpper}',
+                                  style: const TextStyle(letterSpacing: 0.3),
                                 ),
                               ],
                             ),
@@ -156,7 +161,7 @@ class SquadPoster extends StatelessWidget {
                             style: const TextStyle(
                               color: Color(0xFFF1F5F9),
                               fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w400,
                             ),
                           ),
                         ),

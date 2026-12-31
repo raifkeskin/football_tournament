@@ -1,3 +1,4 @@
+import '../../admin_panel/clip_reels_screen.dart';
 import 'package:flutter/material.dart';
 
 import '../../billing/premium_gate.dart';
@@ -7,7 +8,6 @@ import '../../../core/utils/team_colors.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/match_event_icons.dart';
-import '../../../core/widgets/mp4_clip_page.dart';
 import '../../../core/widgets/youtube_player_page.dart';
 import '../../team/widgets/squad_popups.dart';
 import '../models/match.dart';
@@ -1281,9 +1281,17 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
             children: [
               btn(
                 'İzle',
-                // Onay bekleyen anı izlerken karar (2026-12-26).
-                () => m.isPending && m.clipUrl != null && !_locked
-                    ? reviewKeyMomentInPlayer(context, m)
+                // Onay bekleyen anı izlerken karar: Reels tipi tam ekran
+                // (2026-12-31; sıradaki an kendiliğinden gelir).
+                () => m.isPending && !_locked
+                    ? ClipReelsScreen.openMatch(
+                        context,
+                        match: widget.match,
+                        homeName: widget.homeName,
+                        awayName: widget.awayName,
+                        kind: ClipReelKind.moment,
+                        startId: m.id,
+                      )
                     : playKeyMoment(context, m),
               ),
               if (_locked)
@@ -1355,6 +1363,36 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
                 ),
               )
             else ...[
+              if (!_locked)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 14),
+                  child: SizedBox(
+                    height: 54,
+                    child: FilledButton.icon(
+                      onPressed: () => ClipReelsScreen.openMatch(
+                        context,
+                        match: widget.match,
+                        homeName: widget.homeName,
+                        awayName: widget.awayName,
+                        kind: ClipReelKind.moment,
+                      ),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: kAdminAccent,
+                        foregroundColor: kAdminOnAccent,
+                      ),
+                      icon: const Icon(Icons.smart_display_rounded, size: 24),
+                      label: Text(
+                        pending.isEmpty
+                            ? 'Videoları Sırayla İzle'
+                            : 'Sırayla İzle ve Onayla (${pending.length})',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               if (_locked)
                 const Padding(
                   padding: EdgeInsets.only(bottom: 10),
@@ -1542,230 +1580,6 @@ Future<(String?, String)?> showMomentRejectDialog(
   // Kapanış animasyonu bitene kadar alan controller'ı kullanır.
   Future<void>.delayed(const Duration(milliseconds: 600), note.dispose);
   return res;
-}
-
-/// İzlerken karar (2026-12-26): onay bekleyen an MP4 ekranında açılır,
-/// altta Sil / Belirsiz / Onayla. Karar verilince maçın onay bekleyen bir
-/// sonraki anı aynı ekranda açılır; kalmayınca ekran kapanır.
-void reviewKeyMomentInPlayer(BuildContext context, KeyMoment m) =>
-    _openReviewPlayer(Navigator.of(context), m);
-
-void _openReviewPlayer(
-  NavigatorState nav,
-  KeyMoment m, {
-  bool replace = false,
-}) {
-  final route = MaterialPageRoute<void>(
-    settings: const RouteSettings(name: 'KeyMomentReviewPlayer'),
-    builder: (_) => Mp4ClipPage(
-      key: ValueKey('review_${m.id}'),
-      url: m.clipUrl!,
-      title: _clipTitle(m),
-      startSec: 0,
-      endSec: 0,
-      footer: _MomentDecisionBar(moment: m),
-    ),
-  );
-  if (replace) {
-    nav.pushReplacement(route);
-  } else {
-    nav.push(route);
-  }
-}
-
-/// Onay sırası: videosu hazır, onay bekleyen (Belirsiz hariç) anlar.
-List<KeyMoment> _reviewQueue(String matchId) {
-  final l = [
-    for (final x in KeyMomentService.cached(matchId) ?? const <KeyMoment>[])
-      if (x.isPending && !x.isUnsure && x.clipUrl != null) x,
-  ]..sort((a, b) => a.startSec.compareTo(b.startSec));
-  return l;
-}
-
-class _MomentDecisionBar extends StatefulWidget {
-  const _MomentDecisionBar({required this.moment});
-
-  final KeyMoment moment;
-
-  @override
-  State<_MomentDecisionBar> createState() => _MomentDecisionBarState();
-}
-
-class _MomentDecisionBarState extends State<_MomentDecisionBar> {
-  bool _busy = false;
-
-  KeyMoment get m => widget.moment;
-
-  Future<void> _decide(Future<void> Function() action) async {
-    if (_busy) return;
-    final nav = Navigator.of(context);
-    final messenger = ScaffoldMessenger.of(context);
-    setState(() => _busy = true);
-    try {
-      await action();
-    } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text(friendlyErrorText(e))));
-      if (mounted) setState(() => _busy = false);
-      return;
-    }
-    if (!mounted) return;
-    final rest = _reviewQueue(m.matchId).where((x) => x.id != m.id).toList();
-    if (rest.isEmpty) {
-      nav.pop();
-      messenger.showSnackBar(
-        const SnackBar(content: Text('Onay bekleyen an kalmadı.')),
-      );
-      return;
-    }
-    // Sıradaki: bundan sonraki ilk an; yoksa baştaki.
-    final next = rest.firstWhere(
-      (x) => x.startSec > m.startSec,
-      orElse: () => rest.first,
-    );
-    _openReviewPlayer(nav, next, replace: true);
-  }
-
-  Future<void> _reject() async {
-    final r = await showMomentRejectDialog(context, m);
-    if (r == null) return;
-    await _decide(() => KeyMomentService.reject(m, reason: r.$1, note: r.$2));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final queue = _reviewQueue(m.matchId);
-    final i = queue.indexWhere((x) => x.id == m.id);
-    final level = switch (m.confidence) {
-      'high' => 'Yüksek',
-      'medium' => 'Orta',
-      'low' => 'Düşük',
-      _ => null,
-    };
-    final info = [
-      if (m.isUnsure) 'Belirsiz',
-      ?level,
-      if (m.aiScore != null) '%${m.aiScore}',
-    ].join(' · ');
-    Widget button(
-      String label,
-      VoidCallback? onTap, {
-      Color? color,
-      bool primary = false,
-    }) {
-      final text = FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Text(
-          label,
-          maxLines: 1,
-          style: const TextStyle(fontWeight: FontWeight.w800),
-        ),
-      );
-      return Expanded(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: SizedBox(
-            height: 46,
-            child: primary
-                ? FilledButton(
-                    onPressed: _busy ? null : onTap,
-                    style: FilledButton.styleFrom(
-                      backgroundColor: kAdminAccent,
-                    ),
-                    child: text,
-                  )
-                : OutlinedButton(
-                    onPressed: _busy ? null : onTap,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: color,
-                      side: BorderSide(
-                        color: (color ?? Colors.white).withValues(alpha: 0.4),
-                      ),
-                    ),
-                    child: text,
-                  ),
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      margin: const EdgeInsets.fromLTRB(12, 16, 12, 12),
-      padding: const EdgeInsets.fromLTRB(10, 12, 10, 10),
-      decoration: BoxDecoration(
-        color: AppStyle.c(0xFF1E293B),
-        borderRadius: AppStyle.r(14),
-        border: Border.all(
-          color: (m.isUnsure ? _kUnsure : kAdminAmber).withValues(alpha: 0.45),
-        ),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  _clipTitle(m),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              if (info.isNotEmpty)
-                Text(
-                  info,
-                  style: TextStyle(
-                    color: m.isUnsure ? _kUnsure : kAdminAmber,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              button('Sil', _reject, color: const Color(0xFFF87171)),
-              if (!m.isUnsure)
-                button(
-                  'Belirsiz',
-                  () => _decide(() => KeyMomentService.unsure(m)),
-                  color: _kUnsure,
-                ),
-              button(
-                'Onayla',
-                m.regenerating
-                    ? null
-                    : () => _decide(() => KeyMomentService.approve(m)),
-                primary: true,
-              ),
-            ],
-          ),
-          if (_busy || (i >= 0 && queue.length > 1))
-            Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: _busy
-                  ? const Center(
-                      child: SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                    )
-                  : Text(
-                      '${i + 1} / ${queue.length} an',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: kAdminMuted, fontSize: 12),
-                    ),
-            ),
-        ],
-      ),
-    );
-  }
 }
 
 /// Belirsiz işaretli an rengi (2026-12-26).

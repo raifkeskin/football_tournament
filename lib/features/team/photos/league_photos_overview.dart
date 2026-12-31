@@ -105,13 +105,18 @@ class _PlayerLeaguePhotosScreenState extends State<PlayerLeaguePhotosScreen> {
                   : CircularProgressIndicator(color: kAdminAccent),
             )
           : rows.isEmpty
-          ? const Center(
+          ? Center(
               child: Padding(
-                padding: EdgeInsets.all(24),
+                padding: const EdgeInsets.all(24),
                 child: Text(
-                  'Aktif bir turnuva kadrosu yok.',
+                  AppSession.of(context).value.playerId == widget.playerId
+                      ? 'Aktif bir turnuva kadron yok.'
+                      : 'Bu futbolcunun fotoğrafını ekleyebileceğin aktif '
+                            'bir turnuva kadrosu yok. Turnuva fotoğrafını '
+                            'turnuva yetkilileri ve futbolcunun takım '
+                            'sorumlusu ekler.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.white70),
+                  style: const TextStyle(color: Colors.white70),
                 ),
               ),
             )

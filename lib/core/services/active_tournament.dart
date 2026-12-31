@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import '../utils/realtime_signal.dart';
+
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -29,6 +30,7 @@ class TournamentTheme {
     this.sport = Sport.football,
     this.styleFamily,
     this.styleWatermark = true,
+    this.bandWhite = false,
   });
 
   /// Turnuva sahibinin seçtiği görünüm (leagues.style_family): null = Klasik;
@@ -38,6 +40,10 @@ class TournamentTheme {
 
   /// Bandın altında soluk turnuva logosu (Klasik'te gösterilmez).
   final bool styleWatermark;
+
+  /// Beyaz Bant (leagues.band_white): bant beyaz zemin, ad ve düğmeler
+  /// turnuva renginde.
+  final bool bandWhite;
 
   /// Turnuvanın sporu (leagues.sport); ekranlar buna göre futbol ya da
   /// basketbol görünümüyle açılır.
@@ -92,6 +98,7 @@ class TournamentTheme {
         _ => null,
       },
       styleWatermark: r['style_watermark'] != false,
+      bandWhite: r['band_white'] == true,
       secondary:
           _hex(r['theme_secondary']) ??
           (_hex(r['theme_primary']) == null
@@ -113,6 +120,7 @@ class TournamentTheme {
     'sport': sport,
     'style_family': styleFamily,
     'style_watermark': styleWatermark,
+    'band_white': bandWhite,
   };
 }
 
@@ -648,7 +656,7 @@ class ActiveTournament {
   static const _themeCols =
       'id, name, short_name, logo_url, theme_primary, theme_secondary, '
       'instagram_url, facebook_url, youtube_url, website_url, sport, '
-      'style_family, style_watermark';
+      'style_family, style_watermark, band_white';
 
   static Future<void> _apply(String? leagueId, {int? gen}) async {
     TournamentTheme? next;

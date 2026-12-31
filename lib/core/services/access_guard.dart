@@ -34,7 +34,6 @@ bool _staff(AppSessionState s) =>
 
 const _rules = <String, _Rule>{
   // Yalnız admin (panelde isAdmin bloğu).
-  'AdminFixtureEntryScreen': _admin,
   'AdminPitchManagementScreen': _admin,
   'AdminIdentityScreen': _admin,
   'AdminAiScreen': _admin,
@@ -59,6 +58,8 @@ const _rules = <String, _Rule>{
   'DrawLauncherScreen': _adminOrOwner,
   // Yönetim Paneli sahipleri (admin, kurucu, bölge sorumlusu).
   'AdminManageTeamsScreen': _panel,
+  // Elle maç girişi (kendi turnuvası / bölgesi; kura satırı yalnız admin).
+  'AdminFixtureEntryScreen': _panel,
   'FootballerLicenseScreen': _panel,
   'AdminManageNewsScreen': _panel,
   'EngagementScreen': _panel,

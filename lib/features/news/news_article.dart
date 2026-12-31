@@ -44,6 +44,7 @@ extension NewsItemKind on NewsItem {
     // Maç öncesi / sonrası köşe rozetinde (InterviewPhaseBadge).
     if (autoKind == 'interviews') return 'RÖPORTAJ';
     if (autoKind == 'video') return 'VİDEO';
+    if (autoKind == 'playoff_kura') return 'CANLI KURA';
     if (isInstagram) return 'INSTAGRAM';
     return (kicker ?? '').isNotEmpty ? kicker! : 'DUYURU';
   }

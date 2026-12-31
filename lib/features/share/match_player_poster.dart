@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 
-import '../../core/widgets/app_logo.dart';
 import 'poster_background.dart';
+import 'poster_round.dart';
 import 'standings_poster_designs.dart' show TemplateData, TplPlayer;
 import 'poster_share.dart';
+import 'poster_v2_kit.dart';
+import '../../core/utils/string_utils.dart';
+import '../../core/utils/team_name.dart';
 
 /// Futbolcunun maç afişi ("yayın grafiği"): fotoğraf tam kare; sol üstte
 /// televizyondaki gibi skor kutusu (MS), sağ üstte uygulamanın arması ve
@@ -60,7 +63,20 @@ class MatchPosterData {
     required this.season,
     this.award = '',
     this.awardStar = false,
+    this.cupName,
+    this.cupRound,
+    this.palette,
   });
+
+  /// Turnuva renklerinden afiş paleti (yoksa lacivert + altın).
+  final PosterPalette? palette;
+
+  /// Eleme maçında kupa ve tur adı; lig maçında null ([posterRoundText]).
+  final String? cupName;
+  final String? cupRound;
+
+  /// "1. TUR" / "10. HAFTA" / ''.
+  String get roundText => posterRoundText(week: week, cupRound: cupRound);
 
   final String firstName;
   final String lastName;
@@ -92,40 +108,12 @@ class MatchPosterData {
   final bool awardStar;
 }
 
-const _navy = Color(0xFF0B1322);
-const _paper = Color(0xFFF4F6FA);
-const _panel = Color(0xF00A101D);
-const _gold = Color(0xFFE2B845);
-const _green = Color(0xFF34D399);
-const _soft = Color(0xFFCDD6E3);
-
-TextStyle _cond(
-  double size, {
-  Color color = Colors.white,
-  double spacing = 0,
-}) => TextStyle(
-  fontFamily: 'BarlowCondensed',
-  fontSize: size,
-  fontWeight: FontWeight.w800,
-  letterSpacing: spacing,
-  color: color,
-  height: 1,
-);
-
-TextStyle _body(
-  double size, {
-  Color color = _soft,
-  double spacing = 0,
-  FontWeight weight = FontWeight.w600,
-}) => TextStyle(
-  fontFamily: 'Barlow',
-  fontSize: size,
-  fontWeight: weight,
-  letterSpacing: spacing,
-  color: color,
-  height: 1,
-);
-
+/// Oyuncu maç afişi "Maç Fotoğrafı": maçtan (ya da seçilen) fotoğraf tam
+/// boy; üstte turnuva bandı (arma, ad, hafta · MAÇ SONU), altta karartma
+/// üstünde beyaz zeminsiz skor satırı (armalar, adlar, vurgu renginde
+/// skor), oyuncunun adı ve gol / asist sayısı; en altta Lig Masası bandı.
+/// Forma numarası, dakikalar, tarih ve saha yazılmaz. Renkler turnuvanın
+/// ([MatchPosterData.palette]).
 class MatchPlayerPoster extends StatelessWidget {
   const MatchPlayerPoster({
     super.key,
@@ -144,510 +132,233 @@ class MatchPlayerPoster extends StatelessWidget {
     final size = st.format.size;
     final w = size.width;
     final h = size.height;
-    final u = w / 100;
-    // Hikâyede yazılar Instagram'ın üst (profil) ve alt (yanıt) çubuklarına
-    // değmesin; boşluk dar tutuldu (kullanıcı isteği 2026-11-13).
-    final pad = st.isPost
-        ? EdgeInsets.all(4.6 * u)
-        : EdgeInsets.fromLTRB(4.6 * u, 12 * u, 4.6 * u, 14 * u);
+    final pal = data.palette ?? PosterPalette.fromColors(null, null);
+    final band = PosterLmBand.heightOf(st);
+    final goals = data.contributions
+        .where((c) => !c.assist)
+        .fold(0, (a, c) => a + c.count);
+    final assists = data.contributions
+        .where((c) => c.assist)
+        .fold(0, (a, c) => a + c.count);
+    final name = [
+      data.firstName,
+      data.lastName,
+    ].where((e) => e.trim().isNotEmpty).join(' ');
+    final sub = [
+      if (data.roundText.isNotEmpty) data.roundText,
+      'MAÇ SONU',
+    ].join(' · ');
+    final headH = st.pick(56.0, 48.0);
+    final contribH = goals + assists > 0 ? st.pick(26.0, 22.0) : 0.0;
+    final contribBottom = band + st.pick(14.0, 10.0);
+    final lineBottom = contribBottom + contribH + (contribH > 0 ? 10 : 0);
+    final nameBottom = lineBottom + 12;
+    final nameH = st.pick(30.0, 25.0);
+    final scoreH = st.pick(54.0, 46.0);
+    final scoreBottom = nameBottom + nameH + st.pick(12.0, 9.0);
+    const shadow = [Shadow(color: Colors.black54, blurRadius: 6)];
 
-    return Material(
-      type: MaterialType.transparency,
-      child: SizedBox(
-        width: w,
-        height: h,
-        child: Stack(
-          children: [
-            const Positioned.fill(child: ColoredBox(color: _navy)),
-            if (photo != null)
-              Positioned.fill(
-                child: ClipRect(
-                  child: Transform.scale(
-                    scale: frame.zoom,
-                    alignment: frame.align,
-                    child: Image(
-                      image: photo!,
-                      width: w,
-                      height: h,
-                      fit: BoxFit.cover,
-                      alignment: frame.align,
-                      filterQuality: FilterQuality.high,
-                      errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                    ),
+    Widget team(PosterTeam t, {required bool right}) => Expanded(
+      child: Text(
+        shortTeamName(t.name).trUpper,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        textAlign: right ? TextAlign.right : TextAlign.left,
+        style: posterLabel(
+          st.pick(14.5, 13),
+          spacing: 0.3,
+        ).copyWith(height: 1.05, shadows: shadow),
+      ),
+    );
+
+    return SizedBox(
+      width: w,
+      height: h,
+      child: Stack(
+        children: [
+          Positioned.fill(child: ColoredBox(color: pal.deep)),
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            bottom: band,
+            child: photo == null
+                ? const PosterPhotoLayer()
+                : PosterFadedPhoto(
+                    photo: photo!,
+                    align: frame.align,
+                    zoom: frame.zoom,
+                    fadeFrom: 1,
                   ),
-                ),
-              )
-            else
-              Positioned.fill(
-                child: Center(
-                  child: Opacity(
-                    opacity: 0.14,
-                    child: PosterLogo(
-                      url: data.teamLogo,
-                      name: data.teamName,
-                      size: 62 * u,
-                    ),
-                  ),
-                ),
-              ),
-            // Köşelerde hafif kararma + üstte ve altta yazıların zemini.
-            const Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: RadialGradient(
-                    center: Alignment(0, -0.16),
-                    radius: 1.05,
-                    colors: [
-                      Colors.transparent,
-                      Colors.transparent,
-                      Color(0x6B000000),
-                    ],
-                    stops: [0, 0.52, 1],
-                  ),
-                ),
-              ),
-            ),
-            Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: const [
-                      Color(0x80060A12),
-                      Color(0x00060A12),
-                      Color(0x00060A12),
-                      Color(0x99060A12),
-                      Color(0xE6060A12),
-                    ],
-                    stops: st.isPost
-                        ? const [0, 0.2, 0.52, 0.74, 1]
-                        : const [0, 0.24, 0.5, 0.66, 1],
-                  ),
+          ),
+          // Alt yarı turnuvanın koyu rengine kararır (yazılar okunur).
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            bottom: band,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    pal.deep.withValues(alpha: 0),
+                    pal.deep.withValues(alpha: 0.85),
+                    pal.deep,
+                  ],
+                  stops: st.isPost
+                      ? const [0.38, 0.66, 0.84]
+                      : const [0.52, 0.74, 0.88],
                 ),
               ),
             ),
-            Positioned.fill(
-              child: Padding(
-                padding: pad,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Row(
+          ),
+          Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            height: headH,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 13),
+              decoration: BoxDecoration(
+                color: pal.bg.withValues(alpha: 0.92),
+                border: Border(
+                  bottom: BorderSide(color: pal.accent, width: 2.5),
+                ),
+              ),
+              child: Row(
+                children: [
+                  PosterLogo(
+                    url: data.leagueLogo,
+                    name: data.leagueName,
+                    size: headH - 14,
+                  ),
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: _scoreBug(u),
-                          ),
-                        ),
-                        SizedBox(width: 3 * u),
-                        _channel(u),
-                      ],
-                    ),
-                    const Spacer(),
-                    _lowerThird(u),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// Sol üst: turnuva logosu + hafta | iki takım ve skor | MS.
-  Widget _scoreBug(double u) {
-    Widget row(PosterTeam t) {
-      final long = t.name.length > 22;
-      return Container(
-        padding: EdgeInsets.fromLTRB(2 * u, 0.8 * u, 1.6 * u, 0.8 * u),
-        decoration: t.own
-            ? BoxDecoration(
-                border: Border(
-                  left: BorderSide(color: _green, width: 0.7 * u),
-                ),
-              )
-            : null,
-        child: Row(
-          children: [
-            PosterLogo(url: t.logo, name: t.name, size: 3.8 * u),
-            SizedBox(width: 1.5 * u),
-            Expanded(
-              child: Text(
-                t.name,
-                maxLines: 1,
-                softWrap: false,
-                overflow: TextOverflow.ellipsis,
-                style: _cond(
-                  long ? 2.2 * u : 2.9 * u,
-                  spacing: long ? 0 : 0.1 * u,
-                ),
-              ),
-            ),
-            SizedBox(width: 1.5 * u),
-            SizedBox(
-              width: 4.8 * u,
-              child: Text(
-                '${t.score}',
-                textAlign: TextAlign.center,
-                style: _cond(3.4 * u),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    return ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: 68 * u),
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(1.2 * u),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.4),
-              blurRadius: 2.4 * u,
-              offset: Offset(0, 0.8 * u),
-            ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(1.2 * u),
-          child: IntrinsicHeight(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(
-                  width: 11 * u,
-                  color: _paper,
-                  padding: EdgeInsets.symmetric(vertical: u),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      PosterLogo(
-                        url: data.leagueLogo,
-                        name: data.leagueName,
-                        size: 6.6 * u,
-                      ),
-                      if (data.week != null) ...[
-                        SizedBox(height: 0.6 * u),
                         Text(
-                          '${data.week}. HAFTA',
+                          data.leagueName.trUpper,
                           maxLines: 1,
-                          style: _cond(1.9 * u, color: _navy, spacing: 0.2 * u),
+                          overflow: TextOverflow.ellipsis,
+                          style: posterLabel(st.pick(14.5, 13), spacing: 0.8),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          sub,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: posterLabel(
+                            st.pick(12.5, 11.5),
+                            color: pal.accent,
+                            spacing: 1.6,
+                          ),
                         ),
                       ],
-                    ],
-                  ),
-                ),
-                Flexible(
-                  child: Container(
-                    color: _panel,
-                    padding: EdgeInsets.symmetric(vertical: 0.8 * u),
-                    child: IntrinsicWidth(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [row(data.home), row(data.away)],
-                      ),
                     ),
                   ),
-                ),
-                Container(
-                  color: _gold,
-                  padding: EdgeInsets.symmetric(horizontal: 1.6 * u),
-                  alignment: Alignment.center,
-                  child: Text(
-                    'MS',
-                    style: _cond(
-                      3 * u,
-                      color: const Color(0xFF1A1405),
-                      spacing: 0.2 * u,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  /// Sağ üst: kanal logosu gibi uygulamanın arması ve adı.
-  Widget _channel(double u) {
-    const shadow = [Shadow(color: Color(0x99000000), blurRadius: 8)];
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        AppLogo(size: 8.4 * u),
-        SizedBox(width: 1.4 * u),
-        Text(
-          'LİG\nMASASI',
-          style: _cond(3 * u, spacing: 0.35 * u).copyWith(
-            fontStyle: FontStyle.italic,
-            height: 0.95,
-            shadows: shadow,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _lowerThird(double u) {
-    final contrib = data.contributions;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (data.award.isNotEmpty)
-          Align(
-            alignment: Alignment.centerLeft,
-            child: ClipPath(
-              clipper: _TabClipper(2.6 * u),
-              child: Container(
-                color: _gold,
-                padding: EdgeInsets.fromLTRB(2.4 * u, 1.2 * u, 5 * u, 1.1 * u),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (data.awardStar) ...[
-                      Icon(
-                        Icons.star_rounded,
-                        size: 3.2 * u,
-                        color: const Color(0xFF1A1405),
-                      ),
-                      SizedBox(width: 0.8 * u),
-                    ],
-                    Text(
-                      data.award,
-                      style: _cond(
-                        2.7 * u,
-                        color: const Color(0xFF1A1405),
-                        spacing: 0.45 * u,
-                      ),
-                    ),
-                  ],
-                ),
+                ],
               ),
             ),
           ),
-        // İsim bandı: forma numarası | ad SOYAD | takım arması
-        Container(
-          color: _paper,
-          child: IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (data.number.trim().isNotEmpty)
-                  Container(
-                    width: 12.5 * u,
-                    color: _navy,
-                    alignment: Alignment.center,
+          Positioned(
+            left: 14,
+            right: 14,
+            bottom: scoreBottom,
+            height: scoreH,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border.symmetric(
+                  horizontal: BorderSide(
+                    color: pal.accent.withValues(alpha: 0.55),
+                  ),
+                ),
+              ),
+              child: Row(
+                children: [
+                  PosterLogo(
+                    url: data.home.logo,
+                    name: data.home.name,
+                    size: scoreH - 20,
+                    shadow: true,
+                  ),
+                  const SizedBox(width: 7),
+                  team(data.home, right: false),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
                     child: Text(
-                      data.number.trim(),
-                      style: _cond(7.6 * u, color: _gold),
+                      '${data.home.score} - ${data.away.score}',
+                      style: posterDisplay(
+                        st.pick(31, 27),
+                        color: pal.accent,
+                      ).copyWith(shadows: shadow),
                     ),
                   ),
-                Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      2.4 * u,
-                      1.8 * u,
-                      2.4 * u,
-                      1.4 * u,
-                    ),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text.rich(
-                          TextSpan(
-                            children: [
-                              if (data.firstName.isNotEmpty)
-                                TextSpan(
-                                  text: '${data.firstName} ',
-                                  style: const TextStyle(
-                                    color: Color(0xFF3B4A60),
-                                  ),
-                                ),
-                              TextSpan(text: data.lastName),
-                            ],
-                          ),
-                          maxLines: 1,
-                          style: _cond(
-                            8.6 * u,
-                            color: _navy,
-                            spacing: 0.05 * u,
-                          ).copyWith(height: 0.95),
-                        ),
-                      ),
-                    ),
+                  team(data.away, right: true),
+                  const SizedBox(width: 7),
+                  PosterLogo(
+                    url: data.away.logo,
+                    name: data.away.name,
+                    size: scoreH - 20,
+                    shadow: true,
                   ),
-                ),
-                Padding(
-                  padding: EdgeInsets.only(right: 2.4 * u),
-                  child: Center(
-                    child: PosterLogo(
-                      url: data.teamLogo,
-                      name: data.teamName,
-                      size: 7.4 * u,
-                    ),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-        ),
-        // Takım • saha
-        Container(
-          color: _panel,
-          padding: EdgeInsets.symmetric(horizontal: 2.4 * u, vertical: 1.5 * u),
-          child: Row(
-            children: [
-              Flexible(
+          if (name.isNotEmpty)
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: nameBottom,
+              height: nameH,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
                 child: Text(
-                  data.teamName,
+                  name,
                   maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: _body(2.3 * u, spacing: 0.3 * u),
+                  style: posterDisplay(nameH * 0.92).copyWith(shadows: shadow),
                 ),
               ),
-              if (data.pitch.isNotEmpty) ...[
-                Text('  •  ', style: _body(2.3 * u, color: _gold)),
-                Flexible(
-                  child: Text(
-                    data.pitch,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: _body(2.3 * u, spacing: 0.3 * u),
-                  ),
-                ),
-              ],
-            ],
+            ),
+          Positioned(
+            left: 16,
+            bottom: lineBottom,
+            width: 58,
+            height: 3.5,
+            child: ColoredBox(color: pal.accent),
           ),
-        ),
-        SizedBox(height: 1.4 * u),
-        if (contrib.isNotEmpty) ...[
-          _statRow(u, 'BU MAÇ', [
-            for (final c in contrib)
-              _cell(
-                u,
-                '${c.count}',
-                c.assist ? 'ASİST' : 'GOL',
-                color: c.assist ? _green : _gold,
-                minutes: c.minutes,
-              ),
-          ]),
-          SizedBox(height: 0.8 * u),
-        ],
-        if (data.season.isNotEmpty)
-          _statRow(u, 'SEZON', [
-            for (final s in data.season) _cell(u, s.$1, s.$2),
-          ]),
-      ],
-    );
-  }
-
-  Widget _statRow(double u, String label, List<Widget> cells) {
-    return Container(
-      color: const Color(0xDB09101D),
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              width: 15 * u,
-              color: Colors.white.withValues(alpha: 0.1),
-              alignment: Alignment.center,
-              child: Text(
-                label,
-                style: _body(
-                  2.2 * u,
-                  color: const Color(0xFFE1E8F2),
-                  spacing: 0.4 * u,
-                  weight: FontWeight.w700,
-                ),
-              ),
-            ),
-            for (final c in cells)
-              Expanded(
-                child: Container(
-                  padding: EdgeInsets.fromLTRB(
-                    0.6 * u,
-                    1.4 * u,
-                    0.6 * u,
-                    1.2 * u,
-                  ),
-                  decoration: BoxDecoration(
-                    border: Border(
-                      left: BorderSide(
-                        color: Colors.white.withValues(alpha: 0.08),
-                        width: 0.2 * u,
-                      ),
+          if (contribH > 0)
+            Positioned(
+              left: 16,
+              right: 16,
+              bottom: contribBottom,
+              height: contribH,
+              child: Row(
+                children: [
+                  if (goals > 0)
+                    Text(
+                      '$goals GOL',
+                      style: posterDisplay(contribH * 0.9, color: pal.accent),
                     ),
-                  ),
-                  alignment: Alignment.center,
-                  child: c,
-                ),
+                  if (goals > 0 && assists > 0) const SizedBox(width: 16),
+                  if (assists > 0)
+                    Text(
+                      '$assists ASİST',
+                      style: posterDisplay(contribH * 0.9, color: pal.accent),
+                    ),
+                ],
               ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _cell(
-    double u,
-    String n,
-    String unit, {
-    Color color = Colors.white,
-    String minutes = '',
-  }) {
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.baseline,
-        textBaseline: TextBaseline.alphabetic,
-        children: [
-          Text(n, style: _cond(5.4 * u, color: color)),
-          SizedBox(width: u),
-          Text(unit, style: _body(2.2 * u, spacing: 0.3 * u)),
-          if (minutes.isNotEmpty) ...[
-            SizedBox(width: u),
-            Text(
-              minutes,
-              style: _body(2.1 * u, color: const Color(0xFF8FA0B6)),
             ),
-          ],
+          const Positioned(left: 0, right: 0, bottom: 0, child: PosterLmBand()),
         ],
       ),
     );
   }
-}
-
-/// Ödül sekmesi: sağ kenarı eğik.
-class _TabClipper extends CustomClipper<Path> {
-  const _TabClipper(this.cut);
-
-  final double cut;
-
-  @override
-  Path getClip(Size size) => Path()
-    ..moveTo(0, 0)
-    ..lineTo(size.width, 0)
-    ..lineTo(size.width - cut, size.height)
-    ..lineTo(0, size.height)
-    ..close();
-
-  @override
-  bool shouldReclip(_TabClipper old) => old.cut != cut;
 }
 
 /// Oyuncu maç afişinin turnuva tasarımı verisi: oyuncu, skor, gol / asist.
@@ -663,7 +374,7 @@ TemplateData matchPlayerTemplateData(MatchPosterData d) {
     leagueLogo: d.leagueLogo,
     title: d.award.trim().isNotEmpty ? d.award.trim() : 'MAÇ AFİŞİ',
     subtitle: [
-      if (d.week != null) '${d.week}. HAFTA',
+      if (d.roundText.isNotEmpty) d.roundText,
       '${d.home.name} ${d.home.score}-${d.away.score} ${d.away.name}',
     ].join(' · '),
     player: TplPlayer(

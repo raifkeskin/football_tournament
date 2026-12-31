@@ -1,11 +1,14 @@
 import '../../basketball/posters/basket_match_posters.dart';
 import '../../basketball/screens/basket_standings_view.dart';
+
 import 'dart:async';
 import 'dart:math' as math;
 
 import '../../auth/signup_gate.dart';
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+
 import '../../../core/services/season_category.dart';
 
 import '../../../core/services/app_accent.dart';
@@ -240,6 +243,7 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
 
   /// İstatistik sekmesinin Gol / Asist krallığı afişi.
   final _statsShare = ValueNotifier<VoidCallback?>(null);
+  final _playoffShare = ValueNotifier<VoidCallback?>(null);
 
   @override
   void initState() {
@@ -282,6 +286,7 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
     _fixtureShare.dispose();
     _fixtureVideo.dispose();
     _statsShare.dispose();
+    _playoffShare.dispose();
     super.dispose();
   }
 
@@ -303,6 +308,7 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
       'logo_url': league.logoUrl,
       'theme_primary': league.themePrimary,
       'theme_secondary': league.themeSecondary,
+      'band_white': league.bandWhite,
     });
     if (theme == null) return;
     LeagueSwitchScope.setPageBand(
@@ -592,6 +598,7 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
             ).value.canManageLeague(widget.leagueId),
             onBracketsChanged: () => _loadPlayoff(season.id),
             serverBrackets: _server,
+            shareAction: _playoffShare,
           ),
         );
       case TournamentHubTab.fixture:
@@ -725,6 +732,11 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
               share == null ? const SizedBox.shrink() : fab(share),
         );
       case TournamentHubTab.playoff:
+        return ValueListenableBuilder<VoidCallback?>(
+          valueListenable: _playoffShare,
+          builder: (context, share, _) =>
+              share == null ? const SizedBox.shrink() : fab(share),
+        );
       case TournamentHubTab.news:
         return null;
     }
@@ -920,7 +932,6 @@ class _BandSeasonButton extends StatelessWidget {
   final VoidCallback onTap;
 
   static const _style = TextStyle(
-    color: Colors.white,
     fontSize: 12.5,
     fontWeight: FontWeight.w800,
     decoration: TextDecoration.none,
@@ -928,7 +939,8 @@ class _BandSeasonButton extends StatelessWidget {
 
   /// "2026 Sezonu" bantta sığmıyor: yıl üstte, "Sezonu" altında küçük ve
   /// ortalı. Yılla başlamayan ad tek satır.
-  Widget _label() {
+  Widget _label(Color fg, Color muted) {
+    final style = _style.copyWith(color: fg);
     final m = RegExp(
       r'^(\d{4}(?:\s*[-/]\s*\d{2,4})?)\s+(.+)$',
     ).firstMatch(text.trim());
@@ -937,7 +949,7 @@ class _BandSeasonButton extends StatelessWidget {
         text,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: _style,
+        style: style,
       );
     }
     return Column(
@@ -946,14 +958,14 @@ class _BandSeasonButton extends StatelessWidget {
         Text(
           m.group(1)!,
           maxLines: 1,
-          style: _style.copyWith(fontSize: 14, height: 1.05),
+          style: style.copyWith(fontSize: 14, height: 1.05),
         ),
         Text(
           m.group(2)!,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: _style.copyWith(
-            color: Colors.white70,
+          style: style.copyWith(
+            color: muted,
             fontSize: 10.5,
             fontWeight: FontWeight.w600,
             height: 1.05,
@@ -975,11 +987,11 @@ class _BandSeasonButton extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Flexible(child: _label()),
+              Flexible(child: _label(bandFg(context), bandFgMuted(context))),
               if (canPick)
-                const Icon(
+                Icon(
                   Icons.keyboard_arrow_down_rounded,
-                  color: Colors.white,
+                  color: bandFg(context),
                   size: 20,
                 ),
             ],

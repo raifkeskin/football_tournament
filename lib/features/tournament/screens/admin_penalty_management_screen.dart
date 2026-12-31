@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/widgets/list_filter.dart';
+
 import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -16,6 +17,7 @@ import '../../../core/widgets/custom_popup_selector.dart';
 import '../../../core/widgets/web_safe_image.dart';
 import '../../player/player_columns.dart';
 import '../../player/services/penalty_service.dart';
+
 import 'package:football_tournament/core/utils/db_error_text.dart';
 
 class AdminPenaltyManagementScreen extends StatefulWidget {
@@ -465,14 +467,12 @@ class _AdminPenaltyManagementScreenState
       await _penaltyService.deletePenaltyById(penaltyId);
       if (!mounted) return;
       setState(() => _hiddenPenaltyIds.add(penaltyId));
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('Ceza silindi.')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(const SnackBar(content: Text('Ceza silindi.')));
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     }
   }
 
@@ -527,11 +527,35 @@ class _AdminPenaltyManagementScreenState
                           a.name.toLowerCase().compareTo(b.name.toLowerCase()),
                     );
 
-                  if (_selectedLeagueId.isEmpty && _leagues.isNotEmpty) {
+                  // Seçili turnuva yetki dışındaysa (ör. bildirimden ya da
+                  // başka turnuvadan açıldı) ilk yetkili turnuvaya geçilir.
+                  final outside =
+                      _selectedLeagueId.isNotEmpty &&
+                      snap.hasData &&
+                      !byId.containsKey(_selectedLeagueId);
+                  if ((_selectedLeagueId.isEmpty || outside) &&
+                      _leagues.isNotEmpty) {
                     WidgetsBinding.instance.addPostFrameCallback((_) {
                       if (!mounted) return;
-                      setState(() => _selectedLeagueId = _leagues.first.id);
+                      setState(() {
+                        _selectedLeagueId = _leagues.first.id;
+                        if (outside) {
+                          _selectedSeasonId = '';
+                          _selectedGroupId = '';
+                        }
+                      });
                       _ensureSeasons(_selectedLeagueId);
+                    });
+                  } else if (outside) {
+                    // Hiç yetkili turnuva yok: başka turnuvanın cezaları
+                    // listelenmez.
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (!mounted) return;
+                      setState(() {
+                        _selectedLeagueId = '';
+                        _selectedSeasonId = '';
+                        _selectedGroupId = '';
+                      });
                     });
                   } else if (_selectedLeagueId.isNotEmpty) {
                     _ensureSeasons(_selectedLeagueId);
@@ -983,13 +1007,18 @@ class _PenaltyEditorSheetState extends State<_PenaltyEditorSheet> {
           .eq('league_id', lid)
           .order('start_date', ascending: false);
       if (!mounted || _leagueId != lid) return;
+      // Bölge sorumlusu yalnız bölgesinin bulunduğu sezonları görür.
+      final session = AppSession.of(context).value;
+      final full = session.canManageLeague(lid);
+      final mine = {for (final r in session.ownedRegions) r.seasonId};
       final seasons = [
         for (final r in res)
-          (
-            id: (r['id'] ?? '').toString().trim(),
-            name: (r['name'] ?? '').toString().trim(),
-            isDefault: r['is_default'] == true,
-          ),
+          if (full || mine.contains((r['id'] ?? '').toString().trim()))
+            (
+              id: (r['id'] ?? '').toString().trim(),
+              name: (r['name'] ?? '').toString().trim(),
+              isDefault: r['is_default'] == true,
+            ),
       ];
       setState(() {
         _seasons = seasons;
@@ -1013,11 +1042,31 @@ class _PenaltyEditorSheetState extends State<_PenaltyEditorSheet> {
         sid,
         caller: 'AdminPenalty',
       );
+      // Bölge sorumlusu yalnız kendi bölgesinin gruplarındaki takımları
+      // görür (kurucu / admin hepsini).
+      Set<String>? groups;
+      if (!mounted) return;
+      final session = AppSession.of(context).value;
+      if (!session.canManageLeague(_leagueId)) {
+        final regions = {for (final r in session.regionsInSeason(sid)) r.id};
+        final rows = await widget.sb
+            .from('groups')
+            .select('id, region_id')
+            .eq('season_id', sid);
+        groups = {
+          for (final g in rows)
+            if (regions.contains((g['region_id'] ?? '').toString()))
+              (g['id'] ?? '').toString(),
+        };
+      }
       if (!mounted || _seasonId != sid) return;
       final byId = <String, AdminOption>{};
       for (final t in teams) {
         final id = t.id.trim();
         if (id.isEmpty) continue;
+        if (groups != null && !groups.contains((t.groupId ?? '').trim())) {
+          continue;
+        }
         // Sezona bağlı ama hiçbir gruba atanmamış takımlar sezonda oynamaz.
         if ((t.groupId ?? '').trim().isEmpty) continue;
         byId.putIfAbsent(
@@ -1297,9 +1346,8 @@ class _PenaltyEditorSheetState extends State<_PenaltyEditorSheet> {
       Navigator.of(context).pop(true);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('Hata: ${dbErrorText(e)}')));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -1336,10 +1384,18 @@ class _PenaltyEditorSheetState extends State<_PenaltyEditorSheet> {
                     stream: _leaguesStream,
                     builder: (context, snap) {
                       if (snap.hasData) {
+                        // Admin her turnuvayı; kurucu ve bölge sorumlusu
+                        // yalnız kendi turnuvalarını görür.
+                        final allowed = AppSession.of(context)
+                            .value
+                            .panelLeagueIds;
                         final byId = <String, AdminOption>{};
                         for (final l in snap.data!) {
                           final id = l.id.trim();
                           if (id.isEmpty) continue;
+                          if (allowed != null && !allowed.contains(id)) {
+                            continue;
+                          }
                           byId.putIfAbsent(
                             id,
                             () => (

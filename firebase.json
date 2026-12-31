@@ -34,6 +34,10 @@
           "destination": "/ozet.html"
         },
         {
+          "source": "/mac/**",
+          "destination": "/mac.html"
+        },
+        {
           "source": "/p/**",
           "destination": "/p.html"
         },
@@ -75,7 +79,7 @@
           ]
         },
         {
-          "source": "/@(index|404|katilim|haber|ozet|teklif|sozlesme|kosullar|indir|p|davet|turnuva)?(.html)",
+          "source": "/@(index|404|katilim|haber|ozet|mac|teklif|sozlesme|kosullar|indir|p|davet|turnuva)?(.html)",
           "headers": [
             {
               "key": "Cache-Control",
@@ -116,6 +120,10 @@
         {
           "source": "/ozet/**",
           "destination": "/ozet.html"
+        },
+        {
+          "source": "/mac/**",
+          "destination": "/mac.html"
         },
         {
           "source": "/p/**",

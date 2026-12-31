@@ -19,6 +19,7 @@ class PosterTieSide {
     this.win = false,
     this.tag = '',
     this.score = '',
+    this.cands = const [],
   });
 
   /// Takım adı; boşsa [hint] yazılır ("Yıldız / Aras galibi").
@@ -38,6 +39,10 @@ class PosterTieSide {
 
   /// Skor ("2", rövanşta toplam; penaltıda "1 (4)").
   final String score;
+
+  /// Belli olmayan tarafın adayları (önceki eşleşmenin takımları): yazı
+  /// yerine armaları çizilir.
+  final List<({String name, String logo})> cands;
 
   bool get known => name.trim().isNotEmpty;
 }
@@ -324,16 +329,72 @@ class _PosterBracketView extends StatelessWidget {
     );
   }
 
+  /// [size] puntoda en uzun takım adının, en uzun kelimenin ve en geniş
+  /// skorun genişliği.
+  (double, double, double) _widest(double size) {
+    double w(String t) {
+      final tp = TextPainter(
+        text: TextSpan(text: t, style: skin.name(size, skin.ink)),
+        textDirection: TextDirection.ltr,
+        maxLines: 1,
+      )..layout();
+      return tp.width;
+    }
+
+    var name = 0.0, word = 0.0, score = 0.0;
+    for (final t in b.ties) {
+      for (final x in [t.home, t.away]) {
+        if (x.known) {
+          final n = shortTeamName(x.name).trUpper;
+          name = math.max(name, w(n));
+          for (final p in n.split(' ')) {
+            word = math.max(word, w(p));
+          }
+        }
+        if (x.score.isNotEmpty) score = math.max(score, w(x.score));
+      }
+    }
+    return (name, word, score);
+  }
+
   Widget _side(PosterTieSide s, double h, bool narrow) {
+    final nameSize = h * 0.30;
+    if (!s.known && s.cands.isNotEmpty) {
+      final c = h * (narrow ? 0.50 : 0.56);
+      return FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (i, x) in s.cands.indexed) ...[
+              if (i > 0)
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: h * 0.08),
+                  child: Text(
+                    '/',
+                    textScaler: TextScaler.noScaling,
+                    style: skin.small(nameSize, skin.muted),
+                  ),
+                ),
+              Opacity(
+                opacity: 0.85,
+                child: PosterLogo(url: x.logo, name: x.name, size: c),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
     if (!s.known) {
       return Align(
         alignment: Alignment.centerLeft,
         child: _FitText(
           s.hint,
           style: skin
-              .small(h * 0.36, skin.muted)
+              .small(nameSize * 0.85, skin.muted)
               .copyWith(fontStyle: FontStyle.italic),
-          maxSize: h * 0.36,
+          maxSize: nameSize * 0.85,
           align: TextAlign.left,
         ),
       );
@@ -354,6 +415,41 @@ class _PosterBracketView extends StatelessWidget {
               ),
             ),
           );
+    // Bütün adlar tek puntoda: en uzun ad sığacak kadar (ör. BMR OTO).
+    return LayoutBuilder(
+      builder: (context, box) {
+        final base = h * 0.32;
+        final (longest, word, scoreW) = _widest(base);
+        final room =
+            box.maxWidth -
+            logo -
+            h * 0.16 -
+            (scoreW > 0 ? scoreW + 4 * u : 0) -
+            (s.tag.isNotEmpty && !narrow ? h * 0.9 : 0) -
+            2;
+        // Uzun ad iki satıra iner; punto bütün adlarda aynı.
+        final size = longest <= 0 || longest <= room
+            ? base
+            : math.max(
+                h * 0.18,
+                math.min(
+                  base * room / word,
+                  math.min(base, base * 1.8 * room / longest),
+                ),
+              );
+        return _sideRow(s, h, narrow, logo, size, faded);
+      },
+    );
+  }
+
+  Widget _sideRow(
+    PosterTieSide s,
+    double h,
+    bool narrow,
+    double logo,
+    double nameSize,
+    Widget Function(Widget) faded,
+  ) {
     return Row(
       children: [
         faded(PosterLogo(url: s.logo, name: s.name, size: logo)),
@@ -362,12 +458,12 @@ class _PosterBracketView extends StatelessWidget {
           child: faded(
             Align(
               alignment: Alignment.centerLeft,
-              child: _FitText(
+              child: Text(
                 shortTeamName(s.name).trUpper,
-                style: skin.name(h * 0.36, skin.ink),
-                maxSize: h * 0.36,
-                minSize: h * 0.2,
-                align: TextAlign.left,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textScaler: TextScaler.noScaling,
+                style: skin.name(nameSize, skin.ink).copyWith(height: 1.0),
               ),
             ),
           ),
@@ -378,7 +474,7 @@ class _PosterBracketView extends StatelessWidget {
             child: Text(
               s.score,
               textScaler: TextScaler.noScaling,
-              style: skin.name(h * 0.36, s.win ? skin.accent : skin.ink),
+              style: skin.name(nameSize, s.win ? skin.accent : skin.ink),
             ),
           ),
         if (s.tag.isNotEmpty && !narrow)
@@ -621,7 +717,45 @@ PosterBracket posterBracketFromView(Map<String, dynamic> v) {
     final i = index[e['from']?.toString()];
     if (i != null) (from[e['to']?.toString() ?? ''] ??= []).add(i);
   }
-  PosterTieSide side(Map<String, dynamic> s) {
+  final byId = {
+    for (final n in list(v['nodes'])) (n['id'] ?? '').toString(): n,
+  };
+  // Hedef eşleşmenin tarafını besleyen önceki eşleşme ("h" / "a").
+  final feeder = <String, String>{
+    for (final e in list(v['edges']))
+      '${e['to']}|${e['side']}': (e['from'] ?? '').toString(),
+  };
+  // Belli olmayan tarafın adayları: önceki eşleşmenin takımları (o da
+  // belli değilse onun adayları); en çok 3 arma, fazlası yazıyla.
+  List<({String name, String logo})> cands(
+    String nodeId,
+    String sideKey,
+    int depth,
+  ) {
+    if (depth > 3) return const [];
+    final src = byId[feeder['$nodeId|$sideKey']];
+    if (src == null) return const [];
+    final out = <({String name, String logo})>[];
+    final ss = list(src['sides']);
+    for (var i = 0; i < ss.length; i++) {
+      final x = ss[i];
+      final nm = (x['short'] ?? x['name'] ?? '').toString();
+      if (nm.trim().isNotEmpty) {
+        out.add((name: nm, logo: (x['logo'] ?? '').toString()));
+      } else {
+        out.addAll(
+          cands((src['id'] ?? '').toString(), i == 0 ? 'h' : 'a', depth + 1),
+        );
+      }
+    }
+    return out;
+  }
+
+  PosterTieSide side(
+    Map<String, dynamic> s, [
+    String node = '',
+    String key = '',
+  ]) {
     final score = s['score'];
     final pens = s['pens'];
     return PosterTieSide(
@@ -632,23 +766,34 @@ PosterBracket posterBracketFromView(Map<String, dynamic> v) {
       win: s['win'] == true,
       tag: (s['tag'] ?? '').toString().trUpper,
       score: score == null ? '' : (pens == null ? '$score' : '$score ($pens)'),
+      cands: () {
+        final nm = (s['short'] ?? s['name'] ?? '').toString();
+        if (nm.trim().isNotEmpty || node.isEmpty) {
+          return const <({String name, String logo})>[];
+        }
+        final c = cands(node, key, 0);
+        return c.length <= 3 ? c : const <({String name, String logo})>[];
+      }(),
     );
   }
 
-  var waiting = false;
   final ties = <PosterTie>[];
   for (final n in nodes) {
     final sides = list(n['sides']);
     final foot = (n['foot'] ?? '').toString();
     final walk = foot == 'Hükmen' || foot.startsWith('Rakipsiz');
-    if (foot == 'Tarih bekleniyor') waiting = true;
     ties.add(
       PosterTie(
         col: dbl(n['x']).round(),
         y: dbl(n['y']),
-        home: sides.isNotEmpty ? side(sides[0]) : const PosterTieSide(),
-        away: sides.length > 1 ? side(sides[1]) : const PosterTieSide(),
-        foot: walk ? 'TUR ATLADI' : foot.trUpper,
+        home: sides.isNotEmpty
+            ? side(sides[0], '${n['id']}', 'h')
+            : const PosterTieSide(),
+        away: sides.length > 1
+            ? side(sides[1], '${n['id']}', 'a')
+            : const PosterTieSide(),
+        // Ağaçta tarih / saat yazılmaz; yalnız tur atlayan belirtilir.
+        foot: walk ? 'TUR ATLADI' : '',
         footOk: walk || n['done'] == true,
         from: from[n['id']?.toString()] ?? const [],
       ),
@@ -673,7 +818,7 @@ PosterBracket posterBracketFromView(Map<String, dynamic> v) {
     ],
     ties: ties,
     third: third,
-    note: waiting ? 'MAÇ TARİHLERİ BELLİ OLUNCA DUYURULACAK' : '',
+    note: '',
   );
 }
 

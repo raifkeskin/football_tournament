@@ -9,6 +9,7 @@ import '../../../core/utils/db_error_text.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/team_crest.dart';
 import '../../team/models/team.dart';
+import '../../share/poster_round.dart' show kCupNameMax;
 import '../../team/utils/standings.dart';
 import '../widgets/server_bracket_view.dart';
 
@@ -56,6 +57,7 @@ class _PlayoffWizardScreenState extends State<PlayoffWizardScreen> {
   final Map<int, String> _pairPer = {};
   final Map<int, int> _legs = {};
   String _tiebreak = 'pens';
+  bool _third = false;
 
   Map<String, dynamic>? _preview;
   String? _err;
@@ -137,6 +139,7 @@ class _PlayoffWizardScreenState extends State<PlayoffWizardScreen> {
           });
         }
         _tiebreak = a['tiebreak'] == 'et_pens' ? 'et_pens' : 'pens';
+        _third = a['third'] == true;
       });
     } catch (_) {}
     _schedule();
@@ -155,6 +158,8 @@ class _PlayoffWizardScreenState extends State<PlayoffWizardScreen> {
           : [_pair],
       'legs': {for (final e in _legs.entries) '${e.key}': e.value},
       'tiebreak': _tiebreak,
+      // 3.lük maçı yalnız yarı final varsa (2+ tur).
+      'third': _third && k >= 2,
       'name': _name.text.trim(),
     };
   }
@@ -739,6 +744,19 @@ class _PlayoffWizardScreenState extends State<PlayoffWizardScreen> {
         _tiebreak,
         (v) => _set(() => _tiebreak = v),
       ),
+      if (cols.length >= 2) ...[
+        const SizedBox(height: 10),
+        const Text(
+          '3.lük Maçı Oynansın mı?',
+          style: TextStyle(color: _muted, fontSize: 12),
+        ),
+        const SizedBox(height: 6),
+        _seg(
+          const [('no', 'Hayır'), ('yes', 'Evet')],
+          _third ? 'yes' : 'no',
+          (v) => _set(() => _third = v == 'yes'),
+        ),
+      ],
     ], help: 'Karar sonra da değiştirilebilir (maç başlamadıysa).');
   }
 
@@ -747,7 +765,8 @@ class _PlayoffWizardScreenState extends State<PlayoffWizardScreen> {
     return _card2(6, 'Özet', [
       TextField(
         controller: _name,
-        maxLength: 40,
+        // Afişlerde "KUPA · TUR" satırı taşmasın (sunucu da reddeder).
+        maxLength: kCupNameMax,
         onChanged: (_) => _schedule(),
         style: const TextStyle(color: Colors.white),
         decoration: const InputDecoration(

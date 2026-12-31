@@ -5,10 +5,12 @@ import '../../core/services/service_locator.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
 import '../match/widgets/match_highlights_section.dart';
+import 'clip_reels_screen.dart';
 
 /// Gol videosu onayı (Maç Masası › Onaylar, 2026-12-27).
 /// Onay bekleyen gol kesiti olan maçlar; dokununca maçın Gol Kesitleri
-/// sayfası açılır (izle / onayla / kesiti kaydır).
+/// sayfası açılır (izle / onayla / kesiti kaydır). Üstte "Sırayla İzle ve
+/// Onayla": hepsi Reels tipi tam ekranda (2026-12-31).
 class GoalClipPendingScreen extends StatefulWidget {
   const GoalClipPendingScreen({super.key, required this.leagueId});
 
@@ -22,18 +24,23 @@ class GoalClipPendingScreen extends StatefulWidget {
         ),
       );
 
-  /// Sayaç: onay bekleyen gol kesiti sayısı.
-  static Future<int> pendingCount(String leagueId) async {
+  /// Sayaç: onay bekleyen gol kesiti sayısı. [withUnsure] (admin): Belirsiz
+  /// işaretlenenler de (maç özeti onları da bekler, admin karar verir).
+  static Future<int> pendingCount(
+    String leagueId, {
+    bool withUnsure = false,
+  }) async {
     final r = await Supabase.instance.client.rpc(
       'goal_clips_pending',
       params: {'p_league': leagueId},
     );
-    var n = 0;
+    int n(Object? v) => v is num ? v.toInt() : int.tryParse('$v') ?? 0;
+    var total = 0;
     for (final e in (r as List? ?? const [])) {
-      final v = (e as Map)['pending'];
-      n += v is num ? v.toInt() : int.tryParse('$v') ?? 0;
+      final m = e as Map;
+      total += n(m['pending']) + (withUnsure ? n(m['unsure']) : 0);
     }
-    return n;
+    return total;
   }
 
   @override
@@ -149,7 +156,10 @@ class _GoalClipPendingScreenState extends State<GoalClipPendingScreen> {
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    _date(m['match_date']),
+                    [
+                      _date(m['match_date']),
+                      if (_n(m, 'unsure') > 0) '${_n(m, 'unsure')} belirsiz',
+                    ].where((s) => s.isNotEmpty).join(' · '),
                     style: const TextStyle(color: kAdminMuted, fontSize: 12),
                   ),
                 ],
@@ -204,8 +214,41 @@ class _GoalClipPendingScreenState extends State<GoalClipPendingScreen> {
                         style: TextStyle(color: kAdminMuted),
                       ),
                     )
-                  else
+                  else ...[
+                    if (_items.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+                        child: SizedBox(
+                          height: 54,
+                          child: FilledButton.icon(
+                            onPressed: () async {
+                              await ClipReelsScreen.openLeague(
+                                context,
+                                leagueId: widget.leagueId,
+                                kind: ClipReelKind.goal,
+                              );
+                              if (mounted) _load();
+                            },
+                            style: FilledButton.styleFrom(
+                              backgroundColor: kAdminAccent,
+                              foregroundColor: kAdminOnAccent,
+                            ),
+                            icon: const Icon(
+                              Icons.smart_display_rounded,
+                              size: 24,
+                            ),
+                            label: Text(
+                              'Sırayla İzle ve Onayla (${_items.fold<int>(0, (a, m) => a + _n(m, 'pending'))})',
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                     for (final m in _items) _row(m),
+                  ],
                 ],
               ),
       ),

@@ -12,6 +12,7 @@ class League {
     this.season,
     this.isActive = true,
     this.transferEnabled = false,
+    this.teamRosterMode = 'approval',
     this.autoResultNews = true,
     this.autoPreviewNews = true,
     this.youtubeLive = false,
@@ -35,6 +36,7 @@ class League {
     this.themeSecondary,
     this.styleFamily,
     this.styleWatermark = true,
+    this.bandWhite = false,
     this.clipBand,
     this.shortName,
     this.rosterOpenHours = 1,
@@ -57,6 +59,11 @@ class League {
   final String? season;
   final bool isActive;
   final bool transferEnabled;
+
+  /// Takım sorumlusunun kadro yetkisi: 'off' (yalnız turnuva yetkilileri),
+  /// 'approval' (talep → onay), 'direct' (onaysız). Lig başladıktan sonra
+  /// ekleme/çıkarma yalnız transfer döneminde.
+  final String teamRosterMode;
 
   /// Maç bitince / hafta tamamlanınca otomatik sonuç haberi (yalnız admin).
   final bool autoResultNews;
@@ -93,6 +100,9 @@ class League {
 
   /// Bandın altında soluk turnuva logosu (Klasik dışında).
   final bool styleWatermark;
+
+  /// Beyaz Bant (leagues.band_white).
+  final bool bandWhite;
 
   /// Gol / önemli an MP4 bandı (leagues.clip_band): null = mevcut B.
   final String? clipBand;
@@ -175,6 +185,8 @@ class League {
         v('transferEnabled', 'transfer_enabled'),
         fallback: false,
       ),
+      teamRosterMode:
+          (v('teamRosterMode', 'team_roster_mode') as String?) ?? 'approval',
       autoResultNews: boolFrom(
         v('autoResultNews', 'auto_result_news'),
         fallback: true,
@@ -225,6 +237,7 @@ class League {
         v('styleWatermark', 'style_watermark'),
         fallback: true,
       ),
+      bandWhite: boolFrom(v('bandWhite', 'band_white'), fallback: false),
       clipBand: nullableTrimmed(v('clipBand', 'clip_band')),
       shortName: nullableTrimmed(v('shortName', 'short_name')),
       facebookUrl: nullableTrimmed(v('facebookUrl', 'facebook_url')),
