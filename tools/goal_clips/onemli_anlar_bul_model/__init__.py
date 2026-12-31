@@ -32,6 +32,10 @@ FPS = 2
 SES_ESIK = 1.8
 GOL_KORUMA = (-15, 10)       # gol anının 15 sn öncesi / 10 sn sonrası aday olmaz
 ACIKLAMA = {'save': 'Kaleci kurtarışı', 'post': 'Direkten dönen şut', 'miss': 'Kaleye tehlikeli şut'}
+# 2026-12-31 (kullanıcı): yeni önemli an modeli (yeni_model.py, an95) canlıda; hata olursa eski kural modeli
+# (otomatik onaysız) devreye girer. Geri dönmek: MOMENTS_MODEL=v1 ya da uretime_al.sh --geri.
+MODEL = os.environ.get('MOMENTS_MODEL', 'v2')
+SOZ_PENCERE = 60.0           # v2: bölüm/maç spiker dökümü bu uzunlukta pencerelerle (canlı döküm ya da Whisper)
 
 
 def kayit_yolu(match_id):
@@ -240,7 +244,7 @@ def baglam(g, ms, m, log=print):
             'pm': puanlama.model(log), 'ayar': puanlama.ayar(log)}
 
 
-def secim(m, mac, ad, kel_hepsi, goller, bg, log=print, t0=0.0):
+def secim(m, mac, ad, kel_hepsi, goller, bg, log=print, t0=0.0, oto_izin=True):
     """Adaylar + spiker sözleri → (satırlar, pencereler, özellikler, ön elemeden geçen sayısı).
     mac / ad / kel_hepsi / goller mac'in saniyesiyle; t0 eklenince yayın saniyesi (canlı bölümde
     bölümün yayındaki başı, tam maçta 0). Tam maç (tara) ve canlı bölüm (canli.py) aynı kodu kullanır."""
@@ -298,7 +302,7 @@ def secim(m, mac, ad, kel_hepsi, goller, bg, log=print, t0=0.0):
         log(f"önemli an kesiti {int(c['t'] + t0)} sn: {ks}-{ke} ({ke - ks:.1f} sn; {kn})")
         st, en = int(ks), int(np.ceil(ke))
         pen[str(st)] = [ks, ke]
-        oto = ayar[seviye] == 'oto'
+        oto = oto_izin and ayar[seviye] == 'oto'     # v2 hata verip eski modele dönüldüyse otomatik onay yok
         oz[str(st)] = {'x': x, 'puan': skor, 'seviye': seviye, 'oto': oto}
         rows.append({'match_id': m['id'], 'moment_type': tur, 'team_id': tid, 'player_id': pid,
                      'minute': ms._minute(m, c['e'] - 3 + t0), 'video_id': m['video_id'], 'start_sec': st,
@@ -307,6 +311,85 @@ def secim(m, mac, ad, kel_hepsi, goller, bg, log=print, t0=0.0):
                      '_spiker': kural.metin(c['kel'], c['s'] - 1, c['e'] + 3).strip()[:160], '_puan': skor,
                      '_seviye': seviye})
     return rows, pen, oz, len(tek)
+
+
+def soz_pencereleri(sure):
+    """v2: bölümün tamamı SOZ_PENCERE'lik bitişik pencereler (canlı döküm kapsıyorsa oradan, yoksa Whisper)."""
+    sure = max(0.0, float(sure))
+    return [[float(a), float(min(a + SOZ_PENCERE, sure))] for a in np.arange(0.0, sure, SOZ_PENCERE)]
+
+
+DONUK_FARK = 0.5    # 2 fps 160x90 gri karede ortalama piksel farkı bunun altındaysa kare donuk
+DONUK_AT = 0.5      # kesitin bu oranı donuksa an yazılmaz (yayın donmuş, izlenecek bir şey yok)
+DONUK_OTO = 0.2     # bu oranı geçerse otomatik yayın yok, yetkili baksın
+
+
+def donuk_oran(src, s, e):
+    """Kesitin [s, e] (src sn) kaç oranı donuk görüntü (yayın takılması)? Okunamazsa 0."""
+    try:
+        raw = subprocess.run(['ffmpeg', '-loglevel', 'error', '-ss', f'{max(0.0, s):.2f}', '-t', f'{max(1.0, e - s):.2f}',
+                              '-i', src, '-vf', 'fps=2,scale=160:90,format=gray', '-f', 'rawvideo', '-'],
+                             capture_output=True, timeout=60).stdout
+        a = np.frombuffer(raw, np.uint8)
+        n = a.size // (160 * 90)
+        if n < 3:
+            return 0.0
+        a = a[:n * 160 * 90].reshape(n, 90, 160).astype(np.int16)
+        d = np.abs(np.diff(a, axis=0)).mean(axis=(1, 2))
+        return float((d < DONUK_FARK).mean())
+    except Exception:
+        return 0.0
+
+
+def secim_v2(m, mac, src, kel, goller, bg, log=print, t0=0.0, cekirdek=None, girilen=(), sure=None):
+    """Yeni model (yeni_model.bul) → secim() ile aynı biçim (satırlar, pencereler, özellikler, eşiği geçen sayısı).
+    kel: bölümün tüm sözleri (src sn); goller: gol kesitleri (src sn); cekirdek: yayın sn aralığı (canlı bölüm)."""
+    import moments_scan as ms
+    from . import yeni_model as Y
+    an, say = Y.bul(m, mac, src, kel, goller, bg, log, t0=t0, cekirdek=cekirdek, girilen=girilen, sure=sure)
+    gec = sorted(mac.gec)
+    try:
+        hv = atak_sonu.goruntu(mac.vid)
+    except Exception as e:
+        hv = None
+        log('kesit görüntü sinyali atlandı:', str(e)[-120:])
+    turler, ayar = bg['turler'], bg['ayar']
+    rows, pen, oz = [], {}, {}
+    for a in an:
+        sv, t = a['seviye'], a['t']
+        skor = int(round(100 * a['p']))
+        if ayar[sv] == 'gizle':
+            log(f"önemli an gizlendi ({sv}, olasılık %{skor}): {int(t + t0)} sn")
+            continue
+        tur = a['tur']
+        if tur not in turler:
+            tur = 'miss' if 'miss' in turler else next(iter(turler), None)
+            if tur is None:
+                continue
+        try:
+            ks, ke, kn = atak_sonu.kesit(t - 9, t, kel, gec, mac.cerceve, goller, hv)
+        except Exception as e:
+            ks, ke, kn = t - 9, t + 6, 'varsayılan pencere (' + str(e)[-80:] + ')'
+        don = donuk_oran(src, ks, ke)
+        if don >= DONUK_AT:
+            log(f"önemli an atlandı (görüntü %{int(100 * don)} donuk): {int(t + t0)} sn · v2 %{skor} {sv}")
+            continue
+        ks, ke = round(ks + t0, 1), round(ke + t0, 1)
+        log(f"önemli an kesiti {int(t + t0)} sn: {ks}-{ke} ({ke - ks:.1f} sn; {kn}) · v2 %{skor} {sv}"
+            + (f" · görüntü %{int(100 * don)} donuk, otomatik yok" if don >= DONUK_OTO else ''))
+        st, en = int(ks), int(np.ceil(ke))
+        pen[str(st)] = [ks, ke]
+        oto = ayar[sv] == 'oto' and don < DONUK_OTO
+        oz[str(st)] = {'x': None, 'v2': True, 'p': round(a['p'], 4), 'puan': skor, 'seviye': sv, 'oto': oto,
+                       'v2x': {k: v for k, v in a['x'].items() if k != 'metin'}}
+        rows.append({'match_id': m['id'], 'moment_type': tur, 'team_id': a['team_id'], 'player_id': a['player_id'],
+                     'minute': ms._minute(m, t + t0), 'video_id': m['video_id'], 'start_sec': st,
+                     'end_sec': en, 'description': ACIKLAMA.get(tur), 'confidence': puanlama.SEVIYE_DB[sv],
+                     'status': 'pending', 'source': 'ai', 'approve_after_clip': oto, 'ai_score': skor,
+                     '_spiker': kural.metin(kel, t - 10, t + 8).strip()[:160], '_puan': skor, '_seviye': sv})
+    log(f"önemli anlar (model v2): {say['aday']} olay → eşiği geçen {say['esik']} → {len(rows)} an "
+        f"({sum(1 for r in rows if r['_seviye'] == 'yuksek')} emin)")
+    return rows, pen, oz, say['esik']
 
 
 def kayitlari_birlestir(match_id, pen, oz):
@@ -400,6 +483,45 @@ def onay_notu(g, match_id):
     return n, '\n'.join(sat)
 
 
+def _ikinci_yari_duzelt(m, mac, log=print):
+    """2. yarı düğmesi geç/erken basıldıysa (2026-12-30 Boğaziçi: 25 dk geç) an dakikaları ve kırmızı kart
+    saati skorbord saatinden bulunan 2. yarı başlangıcıyla hesaplanır (gol bulma modeli _ikinci_yari).
+    Dönen: başlangıç değiştiyse True."""
+    try:
+        y2 = mac._ikinci_yari()
+        if not y2 or not m.get('period'):
+            return False
+        sh2 = float(y2['v']) - (float(y2['saat']) - int(m['period']) * 60)
+        if m.get('sh') is not None and abs(sh2 - float(m['sh'])) <= 120:
+            return False
+        log(f"önemli anlar: 2. yarı başlangıcı skorbord saatinden {m.get('sh')} → {round(sh2)} sn")
+        m['sh'] = sh2
+        return True
+    except Exception as e:
+        log('2. yarı başlangıcı skorborddan bulunamadı:', str(e)[-120:])
+        return False
+
+
+def dakikalari_duzelt(g, m, log=print):
+    """Maçın önemli anlarının (kırmızı kart hariç: uygulamaya girilen dakika) dakikası düzeltilmiş 2. yarı
+    başlangıcıyla yeniden yazılır (canlıda bulunanlar dahil)."""
+    import moments_scan as ms
+    try:
+        rows = json.loads(g.psql(
+            "select coalesce(json_agg(json_build_array(id, start_sec, end_sec, minute)), '[]') from public.match_clips "
+            f"where match_id = {g.q(m['id'])} and kind not in ('goal', 'red') and start_sec is not null") or '[]')
+        n = 0
+        for i, s, e, dk in rows:
+            yeni = ms._minute(m, (float(s) + float(e)) / 2 - 3)
+            if yeni and yeni != dk:
+                g.psql(f"update public.match_clips set minute = {int(yeni)} where id = {g.q(i)}")
+                n += 1
+        if n:
+            log(f'önemli anlar: {n} anın dakikası 2. yarı düzeltmesiyle güncellendi')
+    except Exception as e:
+        log('an dakikaları güncellenemedi:', str(e)[-150:])
+
+
 def tara(match_id, log=print, dry=False):
     """Maçı tarar; key_moments'a onay bekleyen yazar. Dönen (satırlar, maliyet=0).
     Spiker sözleri canlı dökümden (canli.kelimeler; dökümü olmayan pencere Whisper'la). Maç canlıda
@@ -422,6 +544,7 @@ def tara(match_id, log=print, dry=False):
     goller = json.loads(g.psql(
         "select coalesce(json_agg(json_build_array(start_sec, end_sec)), '[]') from public.match_highlights "
         f"where match_id = {g.q(m['id'])} and kind = 'goal' and status <> 'rejected'") or '[]')
+    sh_degisti = _ikinci_yari_duzelt(m, mac, log)
 
     def yakin_gol(t):   # gol kesiti [başlangıç, bitiş]: gol anı içinde; -15/+10 koruması kesite göre
         return any(gs + GOL_KORUMA[0] + 10 <= t <= ge + GOL_KORUMA[1] for gs, ge in goller)
@@ -434,13 +557,25 @@ def tara(match_id, log=print, dry=False):
             kk.append(dict(ev, c=c))
     kk.sort(key=lambda ev: ev['c'])
     log(f'önemli anlar (yerel): {len(ad)} aday, {len(kk)} kırmızı kart, spiker sözleri hazırlanıyor')
-    kel_hepsi = canli.kelimeler(src, [[max(0.0, a['t'] - 20), a['t'] + 30] for a in ad]
-                                + [[max(0.0, ev['c'] + KK_ARA[0]), ev['c'] + KK_ARA[1]] for ev in kk],
-                                m['id'], log=log)
-    kel_hepsi, kel_kk = kel_hepsi[:len(ad)], kel_hepsi[len(ad):]
-    kk = kirmizi_kartlar(kk, kel_kk, mac, log)
+    kk_pen = [[max(0.0, ev['c'] + KK_ARA[0]), ev['c'] + KK_ARA[1]] for ev in kk]
     bg = baglam(g, ms, m, log)
-    rows, pen, oz, n_tek = secim(m, mac, ad, kel_hepsi, goller, bg, log)
+    rows = None
+    if MODEL == 'v2':
+        try:
+            sure = len(mac.rms) / FPS
+            sp = soz_pencereleri(sure)
+            kh = canli.kelimeler(src, sp + kk_pen, m['id'], log=log)
+            from . import yeni_model
+            kel_tam, kel_kk = yeni_model.kelime_birlestir(kh[:len(sp)], sp), kh[len(sp):]
+            rows, pen, oz, n_tek = secim_v2(m, mac, src, kel_tam, goller, bg, log, sure=sure)
+        except Exception as e:
+            log('önemli an modeli v2 hata verdi, eski modelle (otomatik onaysız) devam:', f'{type(e).__name__}: {e}'[-250:])
+            rows = None
+    if rows is None:
+        kel_hepsi = canli.kelimeler(src, [[max(0.0, a['t'] - 20), a['t'] + 30] for a in ad] + kk_pen, m['id'], log=log)
+        kel_hepsi, kel_kk = kel_hepsi[:len(ad)], kel_hepsi[len(ad):]
+        rows, pen, oz, n_tek = secim(m, mac, ad, kel_hepsi, goller, bg, log, oto_izin=MODEL != 'v2')
+    kk = kirmizi_kartlar(kk, kel_kk, mac, log)
     ayar, turler = bg['ayar'], bg['turler']
     if kk and 'red' in turler:
         # Kırmızı kart pozisyonuyla örtüşen şut anı yazılmaz (aynı görüntü).
@@ -464,6 +599,8 @@ def tara(match_id, log=print, dry=False):
     if dry:
         return rows, 0.0
     koru = canli.canli_tarandi(m['id'], log)
+    if sh_degisti:
+        dakikalari_duzelt(g, m, log)
     if koru:
         # Canlıda taranan maç: canlıda bulunanlar (onaylanmış / bekleyen) korunur, yalnız kaçan eklenir.
         yeni = ekle(g, rows)

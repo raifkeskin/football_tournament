@@ -156,7 +156,7 @@ def _veri(log=print):
             continue
         for st, r in oz.items():
             d = durum.get((mid, int(st)))
-            if not d or r.get('kirmizi'):
+            if not d or r.get('kirmizi') or r.get('v2'):     # v2 anları kendi öğrenicisinde
                 continue
             s, insan, yas, etiket, neden = d
             if s == 'rejected' and neden in EGITIM_DISI_NEDEN:
