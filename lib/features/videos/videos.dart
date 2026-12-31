@@ -409,6 +409,19 @@ class VideoService {
     changed.value++;
   }
 
+  /// Maç röportajının takımı (null = genel).
+  static Future<void> setTeam(
+    String id,
+    String? teamId, {
+    bool file = false,
+  }) async {
+    await _db.rpc(
+      file ? 'video_file_set_team' : 'video_set_team',
+      params: {'p_id': id, 'p_team': teamId},
+    );
+    changed.value++;
+  }
+
   static Future<void> setPinned(String id, bool pinned) async {
     await _db.rpc('video_set_pinned', params: {'p_id': id, 'p_pinned': pinned});
     changed.value++;
@@ -972,27 +985,12 @@ Future<void> showVideoActions(
             ),
           if (v.matchId != null)
             ListTile(
-              leading: const Icon(
-                Icons.person_add_alt_1_rounded,
-                color: Colors.white70,
-              ),
+              leading: const Icon(Icons.edit_rounded, color: Colors.white70),
               title: const Text(
-                'Kişileri etiketle',
+                'Düzenle (tür, takım, kişiler, kapak)',
                 style: TextStyle(color: Colors.white),
               ),
-              onTap: () => Navigator.pop(ctx, 'tag'),
-            ),
-          if (v.matchId != null)
-            ListTile(
-              leading: const Icon(
-                Icons.swap_horiz_rounded,
-                color: Colors.white70,
-              ),
-              title: Text(
-                'Türünü değiştir (şu an: ${v.kind.label})',
-                style: const TextStyle(color: Colors.white),
-              ),
-              onTap: () => Navigator.pop(ctx, 'kind'),
+              onTap: () => Navigator.pop(ctx, 'edit'),
             ),
           ListTile(
             leading: const Icon(Icons.image_outlined, color: Colors.white70),
@@ -1033,6 +1031,7 @@ Future<void> showVideoActions(
     ),
   );
   if (action == null || !context.mounted) return;
+  if (action == 'edit') return editInterview(context, v);
   try {
     if (action == 'pin') {
       await VideoService.setPinned(v.id, !v.pinned);
@@ -1145,12 +1144,7 @@ Future<void> _showFileVideoActions(BuildContext context, VideoItem v) async {
             iconColor: const Color(0xFFD62976),
           ),
           if (v.matchId != null)
-            row(
-              ctx,
-              'kind',
-              Icons.swap_horiz_rounded,
-              'Türünü değiştir (şu an: ${v.kind.label})',
-            ),
+            row(ctx, 'edit', Icons.edit_rounded, 'Düzenle (tür, takım, kapak)'),
           row(
             ctx,
             'cover',
@@ -1175,6 +1169,7 @@ Future<void> _showFileVideoActions(BuildContext context, VideoItem v) async {
     ),
   );
   if (action == null || !context.mounted) return;
+  if (action == 'edit') return editInterview(context, v);
   try {
     switch (action) {
       case 'share':
@@ -1242,6 +1237,55 @@ Future<String> uploadVideoCover(XFile file) async {
     throw Exception('Kapak fotoğrafı yüklenemedi, lütfen tekrar deneyin.');
   }
   return url!;
+}
+
+/// Maç röportajını düzenle: tür, takım (genel dahil), röportaj yapılanlar
+/// (Instagram videosu), kapak.
+Future<void> editInterview(BuildContext context, VideoItem v) async {
+  final matchId = v.matchId;
+  if (matchId == null) return;
+  final messenger = ScaffoldMessenger.of(context);
+  final db = Supabase.instance.client;
+  try {
+    final m = await db
+        .from('matches')
+        .select('home_team_id, away_team_id, season_id')
+        .eq('id', matchId)
+        .single();
+    final home = (m['home_team_id'] ?? '').toString();
+    final away = (m['away_team_id'] ?? '').toString();
+    final teams = await db.from('teams').select('id, name').inFilter('id', [
+      home,
+      away,
+    ]);
+    final name = {
+      for (final t in teams) t['id'].toString(): (t['name'] ?? '').toString(),
+    };
+    final tags = v.isFile ? <String>{} : await VideoService.taggedIds(v.id);
+    if (!context.mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => _AddVideoDialog(
+        seasonId: m['season_id']?.toString(),
+        match: VideoMatchRef(
+          id: matchId,
+          homeId: home,
+          homeName: name[home] ?? '',
+          awayId: away,
+          awayName: name[away] ?? '',
+        ),
+        edit: v,
+        editTags: tags,
+      ),
+    );
+    if (ok == true) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Röportaj güncellendi.')),
+      );
+    }
+  } catch (e) {
+    messenger.showSnackBar(SnackBar(content: Text(VideoService.errorText(e))));
+  }
 }
 
 /// Kapak kaynağı: telefondan (file) ya da maçın fotoğraflarından (url).
@@ -1399,10 +1443,21 @@ Future<bool> showAddVideoDialog(
 }
 
 class _AddVideoDialog extends StatefulWidget {
-  const _AddVideoDialog({this.seasonId, this.match, this.initialKind});
+  const _AddVideoDialog({
+    this.seasonId,
+    this.match,
+    this.initialKind,
+    this.edit,
+    this.editTags = const {},
+  });
   final String? seasonId;
   final VideoMatchRef? match;
   final VideoKind? initialKind;
+
+  /// Düzenlenen maç röportajı (verilirse pencere düzenleme modunda açılır:
+  /// tür, takım, röportaj yapılanlar, kapak).
+  final VideoItem? edit;
+  final Set<String> editTags;
 
   @override
   State<_AddVideoDialog> createState() => _AddVideoDialogState();
@@ -1412,11 +1467,22 @@ class _AddVideoDialogState extends State<_AddVideoDialog> {
   final _url = TextEditingController();
   final _title = TextEditingController();
   late VideoKind _kind =
+      widget.edit?.kind ??
       widget.initialKind ??
       (widget.match == null ? VideoKind.tournament : VideoKind.post);
 
   /// Takım: 'home' | 'away' | null (genel).
-  String? _side = 'home';
+  late String? _side = () {
+    final e = widget.edit;
+    if (e == null) return 'home';
+    final t = e.teamId;
+    if (t != null && t == widget.match?.homeId) return 'home';
+    if (t != null && t == widget.match?.awayId) return 'away';
+    return null;
+  }();
+
+  /// Yüklenen kadro (takım değişince seçili kişileri süzmek için).
+  List<VideoTagCandidate>? _candList;
   bool _pinned = false;
   bool _asNews = true;
   bool _busy = false;
@@ -1425,8 +1491,10 @@ class _AddVideoDialogState extends State<_AddVideoDialog> {
   XFile? _cover;
 
   /// Maç fotoğraflarından seçilen kapak (yüklenmiş; [_cover] ile birlikte
-  /// dolu olmaz).
-  String? _coverUrl;
+  /// dolu olmaz). Düzenlemede mevcut kapak.
+  late String? _coverUrl = (widget.edit?.coverUrl ?? '').isEmpty
+      ? null
+      : widget.edit!.coverUrl;
 
   bool get _hasCover => _cover != null || _coverUrl != null;
 
@@ -1434,7 +1502,7 @@ class _AddVideoDialogState extends State<_AddVideoDialog> {
       _cover != null ? await uploadVideoCover(_cover!) : _coverUrl;
 
   /// true: uygulamada çekilen / seçilen video; false: Instagram bağlantısı.
-  bool _fileMode = true;
+  late bool _fileMode = widget.edit?.isFile ?? true;
 
   /// Çekilen / seçilen video (yüklenmeden önce).
   PickedVideo? _video;
@@ -1582,7 +1650,7 @@ class _AddVideoDialogState extends State<_AddVideoDialog> {
   }
 
   /// Röportaj yapılan futbolcular (en çok 3).
-  final _tags = <String>{};
+  late final _tags = <String>{...widget.editTags};
   late final Future<List<VideoTagCandidate>>? _cands = widget.match == null
       ? null
       : VideoService.tagCandidates(
@@ -1616,7 +1684,49 @@ class _AddVideoDialogState extends State<_AddVideoDialog> {
     } catch (_) {}
   }
 
+  Future<void> _submitEdit(VideoItem e) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final file = e.isFile;
+      if (_kind != e.kind) {
+        if (file) {
+          await VideoFiles.setKind(e.id, _kind.code);
+        } else {
+          await VideoService.setKind(e.id, _kind);
+        }
+      }
+      if (_teamId != e.teamId) {
+        await VideoService.setTeam(e.id, _teamId, file: file);
+      }
+      if (!file) await VideoService.setPlayers(e.id, _tags);
+      final newCover = _cover != null
+          ? await uploadVideoCover(_cover!)
+          : _coverUrl;
+      if ((newCover ?? '') != e.coverUrl) {
+        if (file) {
+          await VideoFiles.setCover(e.id, newCover);
+        } else {
+          await VideoService.setCover(e.id, newCover);
+        }
+      }
+      VideoService.changed.value++;
+      if (mounted) Navigator.pop(context, true);
+    } catch (err) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = VideoService.errorText(err);
+        });
+      }
+    }
+  }
+
   Future<void> _submit() async {
+    final e = widget.edit;
+    if (e != null) return _submitEdit(e);
     if (_fileMode) return _submitFile();
     final url = _url.text.trim();
     if (url.contains('/stories/')) {
@@ -1748,24 +1858,29 @@ class _AddVideoDialogState extends State<_AddVideoDialog> {
               children: [
                 AdminDialogHeader(
                   icon: Icons.video_library_rounded,
-                  title: m == null ? 'Turnuva Videosu Ekle' : 'Röportaj Ekle',
+                  title: m == null
+                      ? 'Turnuva Videosu Ekle'
+                      : widget.edit != null
+                      ? 'Röportajı Düzenle'
+                      : 'Röportaj Ekle',
                 ),
                 const SizedBox(height: 16),
-                _chips<bool>(
-                  [
-                    (
-                      true,
-                      canRecordVideo ? 'Video Çek / Yükle' : 'Video Yükle',
-                    ),
-                    (false, 'Instagram Bağlantısı'),
-                  ],
-                  _fileMode,
-                  (v) {
-                    _fileMode = v;
-                    _error = null;
-                  },
-                ),
-                const SizedBox(height: 14),
+                if (widget.edit == null)
+                  _chips<bool>(
+                    [
+                      (
+                        true,
+                        canRecordVideo ? 'Video Çek / Yükle' : 'Video Yükle',
+                      ),
+                      (false, 'Instagram Bağlantısı'),
+                    ],
+                    _fileMode,
+                    (v) {
+                      _fileMode = v;
+                      _error = null;
+                    },
+                  ),
+                if (widget.edit == null) const SizedBox(height: 14),
                 if (m != null) ...[
                   const Text('TÜR', style: labelStyle),
                   const SizedBox(height: 6),
@@ -1786,7 +1901,18 @@ class _AddVideoDialogState extends State<_AddVideoDialog> {
                     _side,
                     (v) {
                       _side = v;
-                      _tags.clear();
+                      final team = _teamId;
+                      final all = _candList;
+                      if (team == null) return;
+                      if (all == null) {
+                        _tags.clear();
+                        return;
+                      }
+                      final keep = {
+                        for (final c in all)
+                          if (c.teamId == team) c.tag.id,
+                      };
+                      _tags.removeWhere((id) => !keep.contains(id));
                     },
                   ),
                   const SizedBox(height: 14),
@@ -1805,6 +1931,7 @@ class _AddVideoDialogState extends State<_AddVideoDialog> {
                             child: LinearProgressIndicator(color: kAdminAccent),
                           );
                         }
+                        _candList = snap.data;
                         final team = _teamId;
                         return VideoTagPicker(
                           candidates: [
@@ -1833,7 +1960,9 @@ class _AddVideoDialogState extends State<_AddVideoDialog> {
                   ),
                   const SizedBox(height: 14),
                 ],
-                if (_fileMode) ...[
+                if (widget.edit != null)
+                  ...[]
+                else if (_fileMode) ...[
                   const Text('VİDEO', style: labelStyle),
                   const SizedBox(height: 6),
                   _videoPicker(),
@@ -1905,7 +2034,11 @@ class _AddVideoDialogState extends State<_AddVideoDialog> {
                 ],
                 const SizedBox(height: 18),
                 AdminPrimaryButton(
-                  label: _fileMode ? 'YÜKLE' : 'EKLE',
+                  label: widget.edit != null
+                      ? 'KAYDET'
+                      : _fileMode
+                      ? 'YÜKLE'
+                      : 'EKLE',
                   busy: _busy,
                   onPressed: _busy ? null : _submit,
                 ),
