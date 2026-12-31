@@ -268,7 +268,8 @@ def bolum_tara(match_id, vid, rel, bas, son, cbas, cson, deneme=None, kuru=False
     import moments_scan as ms
     from gol_bulma_modeli import sinyal
     from gol_bulma_modeli.model import Mac
-    from . import GOL_KORUMA, adaylar, baglam, ekle, kayitlari_birlestir, secim
+    from . import GOL_KORUMA, MODEL, adaylar, baglam, ekle, kayitlari_birlestir, secim, secim_v2, soz_pencereleri
+    from . import yeni_model
     from . import puan as puanlama
     t_bas = time.time()
     if deneme:
@@ -298,10 +299,22 @@ def bolum_tara(match_id, vid, rel, bas, son, cbas, cson, deneme=None, kuru=False
                 any(c - 150 <= t <= c + 90 for c in girilen)
 
         ad = [a for a in adaylar(mac, yakin_gol) if cbas <= a['t'] + t0 < cson]
-        kel_hepsi = kelimeler(src, [[max(0.0, a['t'] - 20), min(dur, a['t'] + 30)] for a in ad], m['id'],
-                              log=log, t0=t0)
         bg = baglam(g, ms, m, log)
-        rows, pen, oz, n_tek = secim(m, mac, ad, kel_hepsi, goller, bg, log, t0=t0)
+        rows = None
+        if MODEL == 'v2':
+            try:
+                sp = soz_pencereleri(dur)
+                kel_tam = yeni_model.kelime_birlestir(kelimeler(src, sp, m['id'], log=log, t0=t0), sp)
+                rows, pen, oz, n_tek = secim_v2(m, mac, src, kel_tam, goller, bg, log, t0=t0, cekirdek=(cbas, cson),
+                                                girilen=girilen, sure=dur)
+            except Exception as e:
+                log('önemli an modeli v2 hata verdi, eski modelle (otomatik onaysız) devam:',
+                    f'{type(e).__name__}: {e}'[-250:])
+                rows = None
+        if rows is None:
+            kel_hepsi = kelimeler(src, [[max(0.0, a['t'] - 20), min(dur, a['t'] + 30)] for a in ad], m['id'],
+                                  log=log, t0=t0)
+            rows, pen, oz, n_tek = secim(m, mac, ad, kel_hepsi, goller, bg, log, t0=t0, oto_izin=MODEL != 'v2')
         log(f"{m['home']} - {m['away']} bölüm {int(cbas)}-{int(cson)} sn: {len(ad)} aday → ön eleme {n_tek} "
             f"→ {len(rows)} an (puanlar {[r['_puan'] for r in rows]})")
         if deneme or kuru:
