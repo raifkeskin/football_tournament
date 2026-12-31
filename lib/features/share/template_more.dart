@@ -602,6 +602,15 @@ class PosterChoices {
     return PosterChoices._(keys, tpl, prefs.initial(keys, fallback, (k) => k));
   }
 
+  /// Yeni (v2) afişler: kodla çizilen tasarım hep ilk ve açılışta seçili,
+  /// turnuva tasarımı varsa ikinci sekme; turnuvanın gizleme seçimi
+  /// kodlu tasarımı gizleyemez.
+  PosterChoices codedFirst(List<String> coded) => PosterChoices._(
+    [...coded, if (template != null) tplKey],
+    template,
+    coded.first,
+  );
+
   /// Seçeneğin adı: turnuva tasarımında tasarımın adı, diğerlerinde [label].
   String labelOf(String key, String Function(String) label) =>
       key == tplKey ? (template?.name ?? 'Turnuva') : label(key);

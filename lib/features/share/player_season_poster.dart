@@ -897,7 +897,7 @@ Future<void> showPlayerSeasonPoster(
     leagueId,
     PosterCategory.playerSeason,
     const ['classic'],
-  );
+  ).then((o) => o.codedFirst(const ['classic']));
   if (!context.mounted) return;
   final pick = ValueNotifier(opts.initial);
   final scope = ValueNotifier(selected < 0 ? 'year' : 'league');
