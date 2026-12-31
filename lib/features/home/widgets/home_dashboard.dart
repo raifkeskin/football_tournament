@@ -1700,6 +1700,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
     const outerKeys = {'sana_ozel', 'mac_ozetleri', 'gol_videolari', 'enler'};
     final out = <Widget>[];
     var placed = false;
+    var pairedKings = false;
     for (final k in HomeOrder.effective) {
       if (outerKeys.contains(k)) {
         final w = outer[k];
@@ -1707,6 +1708,34 @@ class _HomeDashboardState extends State<HomeDashboard> {
         continue;
       }
       if (parts != null) {
+        // Tablette Gol ve Asist Krallığı yan yana (ilki gelince ikisi).
+        if (_wide && (k == 'krallik' || k == 'asist')) {
+          if (k == 'asist' && pairedKings) continue;
+          final g = parts.cards['krallik'];
+          final a = parts.cards['asist'];
+          if (g != null &&
+              a != null &&
+              HomeOrder.effective.contains('asist') &&
+              HomeOrder.effective.contains('krallik')) {
+            pairedKings = true;
+            out.add(
+              KeyedSubtree(
+                key: const ValueKey('hc_krallik_asist'),
+                child: pad(
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(child: g),
+                      const SizedBox(width: 12),
+                      Expanded(child: a),
+                    ],
+                  ),
+                ),
+              ),
+            );
+            continue;
+          }
+        }
         final w = parts.cards[k];
         if (w != null) {
           out.add(KeyedSubtree(key: ValueKey('hc_$k'), child: pad(w)));
@@ -2749,6 +2778,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                 // maç olsa da).
                 () => openHub(TournamentHubTab.fixture, week: thisWeek),
                 [for (final m in thisWeekMatches) _matchRow(d, m, focusTeams)],
+                pairs: true,
               ),
           ],
         ),
@@ -2926,6 +2956,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
                   for (final m in lastWeekMatches.take(4))
                     _matchRow(d, m, focusTeams),
                 ],
+                pairs: true,
               ),
           ],
         ),
@@ -3099,12 +3130,40 @@ class _HomeDashboardState extends State<HomeDashboard> {
     ),
   );
 
+  /// Tablet / geniş ekran: bazı kartlar yan yana, maçlar iki sütun.
+  bool get _wide => MediaQuery.sizeOf(context).width >= 700;
+
+  /// Geniş ekranda satırları ikişer ikişer yan yana dizer.
+  List<Widget> _pairRows(List<Widget> body) {
+    if (!_wide || body.length < 2) return body;
+    final line = Colors.white.withValues(alpha: KeskinBox.on ? 0.09 : 0.06);
+    return [
+      for (var i = 0; i < body.length; i += 2)
+        IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: body[i]),
+              VerticalDivider(width: 1, thickness: 1, color: line),
+              Expanded(
+                child: i + 1 < body.length
+                    ? body[i + 1]
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ),
+        ),
+    ];
+  }
+
   Widget _section(
     String title,
     String action,
     VoidCallback onTap,
-    List<Widget> body,
-  ) {
+    List<Widget> body, {
+    bool pairs = false,
+  }) {
+    if (pairs) body = _pairRows(body);
     if (!_v2) {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

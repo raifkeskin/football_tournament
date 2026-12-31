@@ -2734,6 +2734,14 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
                                               seasonId: effectiveTournamentId,
                                               teamId: widget.teamId,
                                               players: allPlayers,
+                                              photoOf: (p) =>
+                                                  (p.photoUrl ?? '')
+                                                      .trim()
+                                                      .isNotEmpty
+                                                  ? p.photoUrl!
+                                                  : _playerPhotoUrlByPhone[p
+                                                            .id] ??
+                                                        '',
                                             ),
                                           if (_tab == 0) ...[
                                             if (canAdd)
