@@ -2233,25 +2233,34 @@ class _PlayerCardState extends State<PlayerCard> {
       );
       return;
     }
-    final e = data.current.first;
+    // Özet'te seçili turnuva; çok turnuvada "Toplam" seçiliyse Tüm Sezon.
+    final entries = data.current;
+    final multi = entries.length > 1;
+    final selected = !multi
+        ? 0
+        : (_seasonTab >= 0 && _seasonTab < entries.length ? _seasonTab : -1);
     await showPlayerSeasonPoster(
       context,
       playerId: _cardPlayerId,
       name: widget.name,
       number: widget.number,
       photoUrl: widget.photoUrl,
-      seasonId: e.seasonId,
-      leagueName: e.leagueName,
-      leagueLogo: e.leagueLogo,
-      teamId: e.teamId,
-      teamName: e.teamName,
-      teamLogo: e.teamLogo,
-      stats: (
-        matches: e.totals.matches,
-        goals: e.totals.goals,
-        assists: e.totals.assists,
-        motm: _motmOn(e.seasonId) ? e.totals.motm : 0,
-      ),
+      selected: selected,
+      entries: [
+        for (final e in entries)
+          SeasonPosterEntry(
+            seasonId: e.seasonId,
+            leagueName: e.leagueName,
+            leagueLogo: e.leagueLogo,
+            teamId: e.teamId,
+            teamName: e.teamName,
+            teamLogo: e.teamLogo,
+            matches: e.totals.matches,
+            goals: e.totals.goals,
+            assists: e.totals.assists,
+            motm: _motmOn(e.seasonId) ? e.totals.motm : 0,
+          ),
+      ],
     );
   }
 
