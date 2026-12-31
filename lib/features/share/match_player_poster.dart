@@ -159,15 +159,14 @@ class MatchPlayerPoster extends StatelessWidget {
     const shadow = [Shadow(color: Colors.black54, blurRadius: 6)];
 
     Widget team(PosterTeam t, {required bool right}) => Expanded(
-      child: Text(
-        shortTeamName(t.name).trUpper,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        textAlign: right ? TextAlign.right : TextAlign.left,
-        style: posterLabel(
-          st.pick(14.5, 13),
+      child: _TeamName(
+        text: shortTeamName(t.name).trUpper,
+        right: right,
+        style: (size) => posterLabel(
+          size,
           spacing: 0.3,
         ).copyWith(height: 1.05, shadows: shadow),
+        size: st.pick(14.5, 13),
       ),
     );
 
@@ -389,4 +388,81 @@ TemplateData matchPlayerTemplateData(MatchPosterData d) {
       if (assists > 0) ('$assists', 'Asist'),
     ],
   );
+}
+
+/// Takım adı: önce tek satırda (gerekirse biraz küçülerek); sığmazsa yalnız
+/// kelime arasından iki satıra bölünür (ilk satıra sığan kelimeler kalır,
+/// ör. "GAZİOSMANPAŞA / AUTUR"). Kelime ortasından asla bölünmez; tek kelime
+/// satıra sığmıyorsa o satır küçülür.
+class _TeamName extends StatelessWidget {
+  const _TeamName({
+    required this.text,
+    required this.right,
+    required this.style,
+    required this.size,
+  });
+
+  final String text;
+  final bool right;
+  final TextStyle Function(double size) style;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final dir = Directionality.of(context);
+    final align = right ? TextAlign.right : TextAlign.left;
+    double width(String s, double fs) => (TextPainter(
+      text: TextSpan(text: s, style: style(fs)),
+      textDirection: dir,
+      textScaler: scaler,
+      maxLines: 1,
+    )..layout()).width;
+
+    return LayoutBuilder(
+      builder: (context, c) {
+        final max = c.maxWidth;
+        // Tek satır: en çok %80'e kadar küçülerek sığıyorsa tek satır.
+        if (!max.isFinite || width(text, size * 0.8) <= max) {
+          var fs = size;
+          while (max.isFinite && fs > size * 0.8 && width(text, fs) > max) {
+            fs -= 0.5;
+          }
+          return Text(
+            text,
+            maxLines: 1,
+            softWrap: false,
+            textAlign: align,
+            style: style(fs),
+          );
+        }
+        // İki satır: ilk satıra sığan en çok kelime; kalanı alta.
+        final words = text.split(RegExp(r'\s+'));
+        var cut = 1;
+        while (cut < words.length - 1 &&
+            width(words.take(cut + 1).join(' '), size) <= max) {
+          cut++;
+        }
+        final lines = [
+          words.take(cut).join(' '),
+          if (cut < words.length) words.skip(cut).join(' '),
+        ];
+        Widget line(String l) => SizedBox(
+          width: double.infinity,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: right ? Alignment.centerRight : Alignment.centerLeft,
+            child: Text(l, maxLines: 1, softWrap: false, style: style(size)),
+          ),
+        );
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: right
+              ? CrossAxisAlignment.end
+              : CrossAxisAlignment.start,
+          children: [for (final l in lines) line(l)],
+        );
+      },
+    );
+  }
 }
