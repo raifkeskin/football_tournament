@@ -5,12 +5,14 @@ import '../../core/services/service_locator.dart';
 import '../../core/widgets/admin_form.dart';
 import '../../core/widgets/admin_page.dart';
 import '../match/moments/key_moment_widgets.dart';
+import 'clip_reels_screen.dart';
 
 /// Önemli an onayı (Yönetim Paneli › Bekleyen Onaylar, 2026-12-26).
 /// Onay bekleyen anı olan maçlar; dokununca maçın an onay sayfası açılır
 /// (İzle'de karar video ekranında verilir, sıradaki an kendiliğinden gelir).
 /// Üstte model doğruluğu: elle verilen son 50 kararda puan seviyesine göre
-/// onay oranı. Otomatik onay kapalı; yüksek seviye %90'ı geçince sorulacak.
+/// onay oranı. 2026-12-31: emin anlar otomatik; üstte "Sırayla İzle ve
+/// Onayla" (Reels tipi tam ekran).
 class KeyMomentPendingScreen extends StatefulWidget {
   const KeyMomentPendingScreen({super.key, required this.leagueId});
 
@@ -190,13 +192,14 @@ class _KeyMomentPendingScreenState extends State<KeyMomentPendingScreen> {
             ),
           ),
           const SizedBox(height: 8),
-          line('Yüksek (%85+)', 'yuksek', const Color(0xFF22C55E)),
-          line('Orta (%70-84)', 'orta', kAdminAmber),
-          line('Düşük (%70 altı)', 'dusuk', const Color(0xFFF87171)),
+          line('Yüksek', 'yuksek', const Color(0xFF22C55E)),
+          line('Orta', 'orta', kAdminAmber),
+          line('Düşük', 'dusuk', const Color(0xFFF87171)),
           const SizedBox(height: 6),
           const Text(
-            'Onaylanan / karar verilen. Otomatik onay kapalı; yüksek seviye '
-            '%90\'ı geçince açılması sorulacak.',
+            'Onaylanan / karar verilen. Emin olunan anlar (güçlü spiker '
+            'sözü + kale görünür) video hazır olunca kendiliğinden yayına '
+            'girer; diğerleri onay bekler.',
             style: TextStyle(color: kAdminMuted, fontSize: 11.5),
           ),
         ],
@@ -293,8 +296,41 @@ class _KeyMomentPendingScreenState extends State<KeyMomentPendingScreen> {
                         style: TextStyle(color: kAdminMuted),
                       ),
                     )
-                  else
+                  else ...[
+                    if (_items.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+                        child: SizedBox(
+                          height: 54,
+                          child: FilledButton.icon(
+                            onPressed: () async {
+                              await ClipReelsScreen.openLeague(
+                                context,
+                                leagueId: widget.leagueId,
+                                kind: ClipReelKind.moment,
+                              );
+                              if (mounted) _load();
+                            },
+                            style: FilledButton.styleFrom(
+                              backgroundColor: kAdminAccent,
+                              foregroundColor: kAdminOnAccent,
+                            ),
+                            icon: const Icon(
+                              Icons.smart_display_rounded,
+                              size: 24,
+                            ),
+                            label: Text(
+                              'Sırayla İzle ve Onayla (${_items.fold<int>(0, (a, m) => a + _n(m, 'pending'))})',
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                     for (final m in _items) _row(m),
+                  ],
                 ],
               ),
       ),

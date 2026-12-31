@@ -46,6 +46,10 @@ class MatchHighlight {
   final String? clipError;
   final DateTime? createdAt;
 
+  /// 2026-12-31: 'unsure' = Belirsiz (bekleyen kalır, onay sırasından çıkar;
+  /// admin karar verir).
+  final String? reviewLabel;
+
   const MatchHighlight({
     required this.id,
     required this.matchId,
@@ -66,10 +70,12 @@ class MatchHighlight {
     this.clipTries = 0,
     this.clipError,
     this.createdAt,
+    this.reviewLabel,
   });
 
   bool get isApproved => status == 'approved';
   bool get isPending => status == 'pending';
+  bool get isUnsure => isPending && reviewLabel == 'unsure';
 
   factory MatchHighlight.fromMap(Map<String, dynamic> m) {
     int? readInt(dynamic v) =>
@@ -99,6 +105,7 @@ class MatchHighlight {
       clipTries: readInt(m['clip_tries']) ?? 0,
       clipError: readStr(m['clip_error']),
       createdAt: DateTime.tryParse('${m['created_at'] ?? ''}'),
+      reviewLabel: readStr(m['review_label']),
     );
   }
 }
@@ -108,7 +115,9 @@ class MatchHighlight {
 String? goalClipStateLabel(MatchHighlight? h, {required bool scorerKnown}) {
   if (h == null || h.status == 'rejected') return null;
   if (h.isPending) {
-    return scorerKnown ? 'Video onay bekliyor' : 'Atan oyuncu eksik · onay bekliyor';
+    return scorerKnown
+        ? 'Video onay bekliyor'
+        : 'Atan oyuncu eksik · onay bekliyor';
   }
   // Üretici yalnız yerel yayından ve son 21 günün kesitlerini hazırlar.
   final c = h.createdAt;
@@ -251,6 +260,22 @@ class MatchHighlightService {
     ]..sort(_byMinute);
     _cache[matchId] = list;
     return list;
+  }
+
+  /// Belirsiz (2026-12-31): kesit bekleyen kalır, onay sırasından çıkar;
+  /// admin karar verir. Tarama bu kesite dokunmaz (reviewed_by dolu).
+  static Future<void> unsure(MatchHighlight h) async {
+    await _db
+        .from('match_highlights')
+        .update({
+          'review_label': 'unsure',
+          'reviewed_by': _db.auth.currentUser?.id,
+          'reviewed_at': DateTime.now().toUtc().toIso8601String(),
+        })
+        .eq('id', h.id);
+    MatchDetailBundle.forget(h.matchId);
+    await fetch(h.matchId);
+    changes.value++;
   }
 
   static Future<MatchHighlightJob?> job(String matchId) async {
@@ -520,6 +545,8 @@ class MatchHighlightService {
       else if (clearPlayer)
         'player_id': null,
       'status': ?status,
+      // Onay / silme / geri alma Belirsiz etiketini kaldırır.
+      if (status != null) 'review_label': null,
       // Sorumlunun dokunduğu kesit (onay, düzeltme, kaldırma) YZ yeniden
       // çalışınca silinmez.
       if (status != null ||

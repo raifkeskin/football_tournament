@@ -1,3 +1,4 @@
+import '../../admin_panel/clip_reels_screen.dart';
 import 'package:flutter/foundation.dart';
 
 import '../../../core/utils/friendly_error.dart';
@@ -1527,9 +1528,13 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
 
   @override
   Widget build(BuildContext context) {
-    final pending = _items.where((h) => h.isPending).toList();
+    final pending = _items.where((h) => h.isPending && !h.isUnsure).toList();
+    final unsure = _items.where((h) => h.isUnsure).toList();
     final approved = _items.where((h) => h.isApproved).toList();
     final running = _job?.isRunning ?? false;
+    // 2026-12-31 (kullanıcı): analiz kartı (Golleri Bul, devre başlangıçları)
+    // yalnız admine; yetkili yalnız kesitleri izleyip onaylar.
+    final isAdmin = AppSession.of(context).value.isAdmin;
 
     return AdminPageScaffold(
       title: 'Gol Kesitleri',
@@ -1538,7 +1543,44 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
           children: [
-            _statusCard(running),
+            if (isAdmin)
+              _statusCard(running)
+            else if (running)
+              const Text(
+                'Gol kesitleri hazırlanıyor…',
+                style: TextStyle(color: kAdminAmber, fontSize: 13),
+              ),
+            if (pending.isNotEmpty || unsure.isNotEmpty || approved.isNotEmpty)
+              Padding(
+                padding: EdgeInsets.only(top: isAdmin || running ? 12 : 0),
+                child: SizedBox(
+                  width: double.infinity,
+                  height: 54,
+                  child: FilledButton.icon(
+                    onPressed: () => ClipReelsScreen.openMatch(
+                      context,
+                      match: widget.match,
+                      homeName: widget.homeName,
+                      awayName: widget.awayName,
+                      kind: ClipReelKind.goal,
+                    ),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: kAdminAccent,
+                      foregroundColor: kAdminOnAccent,
+                    ),
+                    icon: const Icon(Icons.smart_display_rounded, size: 24),
+                    label: Text(
+                      pending.isEmpty
+                          ? 'Videoları Sırayla İzle'
+                          : 'Sırayla İzle ve Onayla (${pending.length})',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             if (_locked) ...[
               const SizedBox(height: 10),
               const Text(
@@ -1580,18 +1622,29 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
                   title: 'Onay bekleyen (${pending.length})',
                   child: Column(children: [for (final h in pending) _card(h)]),
                 ),
+              // 2026-12-31: Belirsiz işaretlenen gol kesitleri (admin karar verir).
+              if (unsure.isNotEmpty)
+                AdminFormSection(
+                  title: 'Belirsiz (${unsure.length})',
+                  child: Column(children: [for (final h in unsure) _card(h)]),
+                ),
               if (approved.isNotEmpty)
                 AdminFormSection(
                   title: 'Yayında (${approved.length})',
                   child: Column(children: [for (final h in approved) _card(h)]),
                 ),
-              if (pending.isEmpty && approved.isEmpty && !running)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 24),
+              if (pending.isEmpty &&
+                  unsure.isEmpty &&
+                  approved.isEmpty &&
+                  !running)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 24),
                   child: Text(
-                    'Henüz kesit yok. "Golleri Bul" ile videoyu taratın.',
+                    isAdmin
+                        ? 'Henüz kesit yok. "Golleri Bul" ile videoyu taratın.'
+                        : 'Henüz gol kesiti yok.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: kAdminMuted),
+                    style: const TextStyle(color: kAdminMuted),
                   ),
                 ),
             ],
@@ -1918,6 +1971,26 @@ class _MatchHighlightReviewPageState extends State<MatchHighlightReviewPage> {
                       fontSize: 12,
                       fontWeight: FontWeight.w900,
                       fontFeatures: [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              if (h.isUnsure)
+                Container(
+                  margin: const EdgeInsets.only(right: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFA78BFA).withValues(alpha: 0.15),
+                    borderRadius: AppStyle.r(999),
+                  ),
+                  child: const Text(
+                    'Belirsiz',
+                    style: TextStyle(
+                      color: Color(0xFFA78BFA),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
                     ),
                   ),
                 ),
