@@ -50,6 +50,10 @@ class MatchHighlight {
   /// admin karar verir).
   final String? reviewLabel;
 
+  /// 2026-12-31 (Eksik Golü Bul): onaydan önceki inceleme MP4'ü (yalnız onay
+  /// ekranı; yayına açılmaz). Onaylanınca asıl MP4 ayrıca hazırlanır.
+  final String? reviewClipUrl;
+
   const MatchHighlight({
     required this.id,
     required this.matchId,
@@ -71,6 +75,7 @@ class MatchHighlight {
     this.clipError,
     this.createdAt,
     this.reviewLabel,
+    this.reviewClipUrl,
   });
 
   bool get isApproved => status == 'approved';
@@ -106,6 +111,7 @@ class MatchHighlight {
       clipError: readStr(m['clip_error']),
       createdAt: DateTime.tryParse('${m['created_at'] ?? ''}'),
       reviewLabel: readStr(m['review_label']),
+      reviewClipUrl: readStr(m['review_clip_url']),
     );
   }
 }

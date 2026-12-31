@@ -147,10 +147,12 @@ class _Reel {
 
   /// Hazır MP4 (kesitin kendisi). Gol kesitinde MP4 onaydan sonra üretilir;
   /// düzeltme sonrası yeniden hazırlanırken eski MP4 yerine yayın aralığı.
+  /// Eksik Golü Bul'un bulduğu golde onaydan önce inceleme MP4'ü (2026-12-31).
   String? get mp4 {
     final g = goal;
     if (g != null) {
       final regen = (g.clipError ?? '').startsWith('yeniden');
+      if (g.isPending) return g.reviewClipUrl;
       return g.isApproved && !regen ? g.clipUrl : null;
     }
     final m = moment!;

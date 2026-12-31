@@ -36,6 +36,7 @@ import 'clip_reels_screen.dart';
 import 'goal_clip_pending_screen.dart';
 import 'key_moment_pending_screen.dart';
 import 'match_summary_review_screen.dart';
+import 'summary_prep_sheet.dart';
 import '../news/screens/week_awards_screen.dart';
 import '../news/week_awards.dart';
 import '../news/polls/poll.dart';
@@ -206,6 +207,10 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
 
   /// Onay bekleyen maç özeti (Mac hazırlar; admin / kurucu / bölge onaylar).
   int _summaryPending = 0;
+
+  /// Maç sonu özet hazırlığı (2026-12-31): maç kimliği → eksik / onaysız
+  /// gol, oylanmamış an, özet durumu (match_summary_waiting).
+  Map<String, SummaryWaiting> _sumPrep = const {};
   int _momentPending = 0;
   int _goalPending = 0;
 
@@ -786,10 +791,17 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
           _refOn = any('referees_tracked');
         }
       } catch (_) {}
+      var prep = _sumPrep;
+      try {
+        prep = {
+          for (final x in await SummaryWaiting.fetch(s.leagueId)) x.matchId: x,
+        };
+      } catch (_) {}
       if (!mounted) return;
       setState(() {
         _matches = list;
         _upcoming = up;
+        _sumPrep = prep;
         _loading = false;
         _error = null;
       });
@@ -3380,6 +3392,38 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     );
   }
 
+  /// Maç özeti satırı (2026-12-31): eksik / onaysız gol ya da oylanmamış an
+  /// varken "Özeti Hazırla" (uyarı + Eksik Golü Bul + Yine De Hazırla).
+  Widget _summaryPrepRow(Map m, SummaryWaiting w) {
+    Future<void> open() async {
+      final s = _scope;
+      if (s == null) return;
+      final changed = await showSummaryPrepSheet(
+        context,
+        matchId: '${m['id']}',
+        leagueId: s.leagueId,
+        home: '${m['home'] ?? ''}',
+        away: '${m['away'] ?? ''}',
+      );
+      if (changed && mounted) _loadMatches();
+    }
+
+    final detail = _link('Ayrıntı', open);
+    return switch (w.summary) {
+      'approved' => _row('ok', 'Maç özeti onaylandı'),
+      'pending' => _row('warn', 'Maç özeti onay bekliyor', trailing: detail),
+      'regenerate' => _row('none', 'Maç özeti hazırlanıyor', trailing: detail),
+      _ when w.finding => _row('none', 'Eksik gol aranıyor…', trailing: detail),
+      _ when w.needsAction => _row(
+        'warn',
+        'Maç özeti bekliyor',
+        sub: w.issueText,
+        trailing: _link('Özeti Hazırla', open),
+      ),
+      _ => _row('none', 'Maç özeti hazırlanıyor', trailing: detail),
+    };
+  }
+
   Widget _postCard(Map m) {
     final id = '${m['id']}';
     final ph = m['photo_home'] == true, pa = m['photo_away'] == true;
@@ -3582,6 +3626,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                 ? null
                 : _link('Kontrol Ettim', () => _markChecked(m)),
           ),
+        if (hasStream && _sumPrep[id] != null)
+          _summaryPrepRow(m, _sumPrep[id]!),
         const SizedBox(height: 6),
         _row(
           news == 'published'
