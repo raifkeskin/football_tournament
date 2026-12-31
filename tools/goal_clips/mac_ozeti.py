@@ -439,11 +439,15 @@ select coalesce(json_agg(x), '[]') from (
         s, en = kayit.get(str(c['start_sec'])) or (c['start_sec'], c['end_sec'])
         t = min(s + 12, en - 6)                           # kesit golden ~12 sn önce başlar
         gl_t.append((t, gl, e, round(s, 1), round(en, 1)))
-    h = a = 0
-    for t, gl, e, s, en in sorted(gl_t, key=lambda x: x[0]):
+    # Golle gelen skor bütün gollerin sırasıyla (2026-12-31 "Yine De Hazırla": videosu olmayan gol özete
+    # girmez ama sonraki gollerin skoru gerçek kalır: 2-0'dan sonraki gol 4-0 yazar).
+    skor, h, a = {}, 0, 0
+    for gl, e in zip(goller, ev_mi):
         h, a = (h + 1, a) if e else (h, a + 1)
+        skor[gl['id']] = f'{h}-{a}'
+    for t, gl, e, s, en in sorted(gl_t, key=lambda x: x[0]):
         dk = int(gl['minute']) + int(gl['added'] or 0)
-        ks.append({'s': s, 'e': en, 'tur': 'GOL', 'dk': dk, 'skor': f'{h}-{a}', 'taraf': 'home' if e else 'away',
+        ks.append({'s': s, 'e': en, 'tur': 'GOL', 'dk': dk, 'skor': skor[gl['id']], 'taraf': 'home' if e else 'away',
                    'yazi': (gl['player'] or '') + (' (k.k.)' if gl['own'] else ''),
                    'asist': None if gl['own'] else gl.get('assist'), 'band_at': round(t - s + 1, 1)})
     # Onaylı önemli anlar
@@ -506,14 +510,23 @@ select coalesce(json_agg(x), '[]') from (
          -- 2026-12-27 (kullanıcı): admin / yetkili onayı olmadan özet başlamaz. Onay bekleyen
          -- GOL kesiti de bekletir (GOP-BMR özeti 01:14'te goller onaysızken golsüz hazırlanmıştı).
          + (select count(*) from public.match_clips c where c.match_id = m.id and c.kind = 'goal'
-             and c.status = 'pending') as bekleyen
+             and c.status = 'pending') as bekleyen,
+         -- 2026-12-31 (kullanıcı, Özeti Hazırla akışı): videosu olmayan gol de bekletir (yetkili panelde
+         -- "Eksik Golü Bul" ya da yayın kaynaklıysa "Yine De Hazırla" seçer).
+         (select count(*) from public.match_events e where e.match_id = m.id and e.event_type = 'goal'
+             and not exists (select 1 from public.match_clips c where c.match_event_id = e.id
+                              and c.kind = 'goal' and c.status <> 'rejected')) as eksik,
+         -- "Yine De Hazırla" (match_summary_prepare_anyway): onay / eksik / an taraması beklenmez.
+         r.force_at is not null as zorla
     from public.match_highlight_jobs j
     join public.matches m on m.id = j.match_id
     left join public.match_summaries s on s.match_id = m.id
-   where j.status = 'done' and j.stream_deleted_at is null and j.finished_at > now() - interval '3 days'
+    left join public.match_summary_requests r on r.match_id = m.id
+   where j.status = 'done' and j.stream_deleted_at is null
+     and (j.finished_at > now() - interval '3 days' or r.force_at > now() - interval '2 days')
      and m.status = 'finished' and not public.is_demo_league(m.league_id)
      and (s.match_id is null or s.status = 'regenerate')
-   order by (s.status = 'regenerate') desc nulls last, j.finished_at) x
+   order by r.force_at is not null desc, (s.status = 'regenerate') desc nulls last, j.finished_at) x
 """
 
 
@@ -663,6 +676,11 @@ def isle(log=print):
         yukle_onaylilar(log)
     except Exception as e:
         log('onaylı özet yüklemesi hata:', str(e)[-200:])
+    # 2026-12-31: yetkilinin "Eksik Golü Bul" isteği (tek; bulunan gol onaya düşer, özeti bekletir).
+    try:
+        fs.eksik_istekleri()
+    except Exception as e:
+        log('eksik gol isteği hata:', str(e)[-200:])
     yok = _ozet_yok()
     for c in json.loads(g.psql(ADAY_SQL) or '[]'):
         mid = c['id']
@@ -671,21 +689,21 @@ def isle(log=print):
         hp = os.path.join(OZET_DIR, f'{mid}.hata')
         if c['ozet'] is None and os.path.exists(hp) and int(open(hp).read() or 0) >= DENEME:
             continue
-        if c['bekleyen']:
+        if (c['bekleyen'] or c.get('eksik')) and not c.get('zorla'):
             continue                                   # önemli anların hepsi onaylanmadan / reddedilmeden özet yok
         # 2026-12-26 (kullanıcı): önemli an TARAMASI bitmeden özet başlamaz (Sarıyer: özet 07:05,
         # anlar 07:11 geldi; tarama sürerken bekleyen an 0 görünüyordu). Tarama 3 denemede de
         # olmazsa (moments_failed) ya da gol taramasından BEKLE_SAAT geçtiyse anlarsız devam edilir.
         mt = fs._meta(c['video_id'])
         if (mt.get('moments') and not mt.get('moments_done') and not mt.get('moments_failed')
-                and (c['yas'] or 0) < BEKLE_SAAT * 3600):
+                and (c['yas'] or 0) < BEKLE_SAAT * 3600 and not c.get('zorla')):
             continue
         src = fs.scan_source(c['video_id'])
         if not src or not os.path.exists(src):
-            if c['ozet'] == 'regenerate':
-                g.psql(f"update public.match_summaries set status = 'pending', error = "
-                       f"{g.q('Tam yayın bilgisayarda yok; özet yeniden oluşturulamadı.')}, updated_at = now() "
-                       f"where match_id = {g.q(mid)}")
+            if c['ozet'] == 'regenerate' or c.get('zorla'):
+                g.psql(f"insert into public.match_summaries (match_id, status, error) values ({g.q(mid)}, 'pending', "
+                       f"{g.q('Tam yayın bilgisayarda yok; özet hazırlanamadı.')}) on conflict (match_id) do update "
+                       "set status = 'pending', error = excluded.error, updated_at = now()")
             continue
         try:
             hazirla(mid, c['video_id'], src, log)

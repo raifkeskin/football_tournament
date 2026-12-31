@@ -34,6 +34,7 @@ import 'admin_panel_screen.dart';
 import 'goal_clip_pending_screen.dart';
 import 'key_moment_pending_screen.dart';
 import 'match_summary_review_screen.dart';
+import 'summary_prep_sheet.dart';
 import '../../core/widgets/style_kit.dart';
 
 const _page = Color(0xFF0A1426);
@@ -170,10 +171,11 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
 
   /// Video onayları (2026-12-27): onay bekleyen gol videosu, önemli an,
   /// maç özeti sayıları (Onaylar sekmesinin üstünde satırlar).
-  ({int goal, int moment, int summary}) _videoPend = (
+  ({int goal, int moment, int summary, int prep}) _videoPend = (
     goal: 0,
     moment: 0,
     summary: 0,
+    prep: 0,
   );
   Map<String, String> _pendNames = const {};
   bool _pendBusy = false;
@@ -363,9 +365,12 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
       safe(GoalClipPendingScreen.pendingCount(id)),
       safe(KeyMomentPendingScreen.pendingCount(id)),
       safe(MatchSummaryReviewScreen.pendingCount(id)),
+      safe(SummaryPrepListScreen.waitingCount(id)),
     ]);
     if (!mounted || id != _leagueId) return;
-    setState(() => _videoPend = (goal: r[0], moment: r[1], summary: r[2]));
+    setState(
+      () => _videoPend = (goal: r[0], moment: r[1], summary: r[2], prep: r[3]),
+    );
   }
 
   Future<void> _loadPending() async {
@@ -532,7 +537,7 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
       _upcoming = const [];
       _lastPlayedId = null;
       _pending = const [];
-      _videoPend = (goal: 0, moment: 0, summary: 0);
+      _videoPend = (goal: 0, moment: 0, summary: 0, prep: 0);
       _seasons = const [];
       _seasonId = null;
       _groups = const [];
@@ -1044,7 +1049,8 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
                         _pending.length +
                         _videoPend.goal +
                         _videoPend.moment +
-                        _videoPend.summary,
+                        _videoPend.summary +
+                        _videoPend.prep,
                   ),
                 ],
               ),
@@ -1327,6 +1333,15 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
           'Maç Özeti Onayı',
           _videoPend.summary,
           () => MatchSummaryReviewScreen.open(context, leagueId),
+        ),
+        // 2026-12-31: eksik / onaysız gol ya da oylanmamış an yüzünden özeti
+        // bekleyen maçlar (Eksik Golü Bul, Yine De Hazırla).
+        row(
+          Icons.playlist_add_check_rounded,
+          const Color(0xFF38BDF8),
+          'Maç Özeti Hazırlığı',
+          _videoPend.prep,
+          () => SummaryPrepListScreen.open(context, leagueId),
         ),
       ],
     );
