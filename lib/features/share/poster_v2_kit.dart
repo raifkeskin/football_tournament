@@ -215,7 +215,11 @@ class PosterFadedPhoto extends StatelessWidget {
     required this.align,
     required this.zoom,
     this.fadeFrom = 0.72,
+    this.topShade = false,
   });
+
+  /// Üstteki başlık yazısı okunsun diye fotoğrafın tepesinde koyu gölge.
+  final bool topShade;
 
   final ImageProvider photo;
   final Alignment align;
@@ -241,7 +245,25 @@ class PosterFadedPhoto extends StatelessWidget {
         ),
       ),
     );
-    if (fadeFrom >= 1) return image;
+    final shaded = !topShade
+        ? image
+        : Stack(
+            fit: StackFit.expand,
+            children: [
+              image,
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Color(0xB3000000), Color(0x00000000)],
+                    stops: [0, 0.32],
+                  ),
+                ),
+              ),
+            ],
+          );
+    if (fadeFrom >= 1) return shaded;
     return ShaderMask(
       blendMode: BlendMode.dstIn,
       shaderCallback: (r) => LinearGradient(
@@ -250,7 +272,7 @@ class PosterFadedPhoto extends StatelessWidget {
         colors: const [Colors.black, Colors.black, Colors.transparent],
         stops: [0, fadeFrom, 1],
       ).createShader(r),
-      child: image,
+      child: shaded,
     );
   }
 }
