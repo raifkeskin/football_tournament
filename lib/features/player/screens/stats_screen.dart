@@ -763,7 +763,7 @@ class _StatsTabsState extends State<_StatsTabs> {
   Future<void> _share(_Category cat, List<_Ranked> rows) async {
     final client = Supabase.instance.client;
     final groupId = widget.groupId;
-    final (league, season, groups, savedDesign, template, prefs) = await (
+    final (league, season, groups, savedDesign, template, prefs, _) = await (
       widget.leagueId == null
           ? Future<Map<String, dynamic>?>.value()
           : client
@@ -795,8 +795,10 @@ class _StatsTabsState extends State<_StatsTabs> {
       // Turnuvanın Krallık tasarımı ve seçimi (açık tasarımlar, varsayılan).
       PosterTemplates.forCategory(widget.leagueId, PosterCategory.king),
       PosterDesignPrefs.of(widget.leagueId, PosterCategory.king),
+      PhotoCutouts.ensureLoaded(),
     ).wait;
     if (!mounted) return;
+    final cutouts = PhotoCutouts.map.value;
     // Sezonda tek grup varsa grup adı yazılmaz.
     final groupName = groups.length < 2
         ? ''
@@ -828,6 +830,10 @@ class _StatsTabsState extends State<_StatsTabs> {
             teamLogo: widget.teamById[r.stats.teamId]?.logoUrl ?? '',
             photoUrl: widget.players[r.stats.playerPhone]?.photoUrl ?? '',
             value: r.value,
+            matches: r.stats.matchesPlayed,
+            cutoutUrl:
+                cutouts[widget.players[r.stats.playerPhone]?.photoUrl ?? ''] ??
+                '',
           ),
       ],
     );
@@ -862,7 +868,11 @@ class _StatsTabsState extends State<_StatsTabs> {
         formats: const [PosterFormat.post, PosterFormat.story],
         imageUrls: [
           data.leagueLogo,
-          for (final r in data.rows) ...[r.teamLogo, r.photoUrl],
+          for (final r in data.rows) ...[r.teamLogo, r.photoUrl, r.cutoutUrl],
+          if (template != null) ...[
+            template.imageFor(PosterFormat.post),
+            template.imageFor(PosterFormat.story),
+          ],
         ].where((u) => u.trim().isNotEmpty).toList(),
         controls: PosterDesignTabs<KingDesign>(
           value: design,

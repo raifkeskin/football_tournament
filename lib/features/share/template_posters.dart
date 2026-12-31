@@ -22,6 +22,7 @@ class PosterZone {
     this.text = '',
     this.url = '',
     this.radius = 0,
+    this.style = '',
   });
 
   final String type;
@@ -42,6 +43,10 @@ class PosterZone {
   /// `photo` / `image` alanının köşesi (oran değil, piksel; 999 = daire).
   final double radius;
 
+  /// Alanın görünümü (ör. `king`: `card` kartlı liste, `title`: `gold`
+  /// altın yazı). Eski sürümler okumaz, varsayılanı çizer.
+  final String style;
+
   static PosterZone? parse(Object? raw) {
     if (raw is! Map) return null;
     final r = raw['rect'];
@@ -55,6 +60,7 @@ class PosterZone {
       text: (raw['text'] ?? '').toString(),
       url: (raw['url'] ?? '').toString().trim(),
       radius: (raw['radius'] is num) ? (raw['radius'] as num).toDouble() : 0,
+      style: (raw['style'] ?? '').toString().trim(),
     );
   }
 }
@@ -73,6 +79,9 @@ class PosterTemplate {
     this.rays = false,
     this.frame = false,
     this.image = '',
+    this.imageStory = '',
+    this.imagePost = '',
+    this.second = const Color(0xFF2D8CFF),
     this.useTheme = true,
     this.photo = false,
     this.photoDim = 0.55,
@@ -92,6 +101,18 @@ class PosterTemplate {
 
   /// Zemin görseli (boş: düz renk + ışınlar).
   final String image;
+
+  /// Boyuta özel zemin (boşsa [image]); eski sürümler yalnız [image] okur.
+  final String imageStory;
+  final String imagePost;
+
+  /// İkinci vurgu (kartlı krallıkta sayılar, kenar ışığı).
+  final Color second;
+
+  String imageFor(PosterFormat f) {
+    final x = f == PosterFormat.post ? imagePost : imageStory;
+    return x.isNotEmpty ? x : image;
+  }
 
   /// true: turnuva renkleri seçiliyse zemin ve vurgu onlardan.
   final bool useTheme;
@@ -175,6 +196,9 @@ class PosterTemplate {
       rays: bgSpec['rays'] == true,
       frame: bgSpec['frame'] == true,
       image: (bgSpec['image'] ?? '').toString().trim(),
+      imageStory: (bgSpec['image_story'] ?? '').toString().trim(),
+      imagePost: (bgSpec['image_post'] ?? '').toString().trim(),
+      second: _hex(colors['second']) ?? const Color(0xFF2D8CFF),
       useTheme: spec['use_theme'] != false,
       photo: bgSpec['photo'] == true,
       photoDim: (bgSpec['photo_dim'] is num)
@@ -929,6 +953,7 @@ class _TplBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final image = t.imageFor(PosterOptions.of(context).format);
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -937,11 +962,11 @@ class _TplBackground extends StatelessWidget {
           Image(image: PosterBackground.photoOf(context), fit: BoxFit.cover),
           ColoredBox(color: pal.bg.withValues(alpha: t.photoDim)),
         ],
-        if (t.image.isNotEmpty)
+        if (image.isNotEmpty)
           Opacity(
             opacity: 0.9,
             child: Image.network(
-              t.image,
+              image,
               fit: BoxFit.cover,
               errorBuilder: (_, _, _) => const SizedBox.shrink(),
             ),
@@ -1308,6 +1333,9 @@ class _TplPoster extends StatelessWidget {
         return _TplBracket(t: t, pal: pal, b: br);
       case 'king':
         if (d.king == null) return const SizedBox.shrink();
+        if (z.style == 'card') {
+          return _TplKingCards(t: t, pal: pal, data: d.king!);
+        }
         return _TplKing(t: t, pal: pal, data: d.king!);
       case 'photo':
         return _TplPhoto(radius: z.radius);
@@ -1363,6 +1391,9 @@ class _TplPoster extends StatelessWidget {
           ),
         );
       case 'title':
+        if (z.style == 'gold') {
+          return _TplGoldTitle(t: t, pal: pal, text: d.title, z: z);
+        }
         return LayoutBuilder(
           builder: (context, box) => _FitText(
             d.title,
@@ -2113,4 +2144,464 @@ class _TplBracket extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Altın yazı (krallık başlığı): vurgu renginden parlak → koyu geçiş,
+/// altında gölge.
+class _TplGoldTitle extends StatelessWidget {
+  const _TplGoldTitle({
+    required this.t,
+    required this.pal,
+    required this.text,
+    required this.z,
+  });
+
+  final PosterTemplate t;
+  final _TplPalette pal;
+  final String text;
+  final PosterZone z;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        Widget label(Color c) => _FitText(
+          text,
+          style: t.style(20, c).copyWith(letterSpacing: 1.5),
+          maxSize: box.maxHeight * 0.86,
+          align: _align(z.align),
+        );
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            Transform.translate(
+              offset: Offset(0, box.maxHeight * 0.05),
+              child: label(Colors.black.withValues(alpha: 0.65)),
+            ),
+            ShaderMask(
+              blendMode: BlendMode.srcIn,
+              shaderCallback: (r) => _goldGradient(pal.accent).createShader(r),
+              child: label(Colors.white),
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+LinearGradient _goldGradient(Color c) => LinearGradient(
+  begin: Alignment.topCenter,
+  end: Alignment.bottomCenter,
+  colors: [
+    Color.lerp(c, Colors.white, 0.8)!,
+    c,
+    Color.lerp(c, Colors.black, 0.12)!,
+    Color.lerp(c, Colors.black, 0.4)!,
+  ],
+  stops: const [0, 0.45, 0.75, 1],
+);
+
+/// Krallık listesi kartlarla: lider kartı büyük ve altın çerçeveli; her
+/// kartta sıra, dekupe (yoksa daire) fotoğraf, ad, takım logosu + adı, sağdaki
+/// eğik panelde sayı ve "N maçta".
+class _TplKingCards extends StatelessWidget {
+  const _TplKingCards({required this.t, required this.pal, required this.data});
+
+  final PosterTemplate t;
+  final _TplPalette pal;
+  final KingPosterData data;
+
+  @override
+  Widget build(BuildContext context) {
+    final rows = data.rows.take(5).toList();
+    if (rows.isEmpty) return const SizedBox.shrink();
+    return LayoutBuilder(
+      builder: (context, box) {
+        // Lider kartı 1,5 satır; kartlar arası 0,13 satır.
+        final n = rows.length;
+        final rowH = math
+            .min(box.maxHeight / (1.5 + (n - 1) * 1.13), box.maxHeight / 6)
+            .floorToDouble();
+        final gap = (rowH * 0.13).floorToDouble();
+        return Column(
+          children: [
+            for (var i = 0; i < n; i++) ...[
+              if (i > 0) SizedBox(height: gap),
+              SizedBox(
+                height: i == 0 ? (rowH * 1.5).floorToDouble() : rowH,
+                width: box.maxWidth,
+                child: _KingCard(
+                  t: t,
+                  pal: pal,
+                  row: rows[i],
+                  unit: data.unit,
+                  leader: i == 0,
+                ),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _KingCard extends StatelessWidget {
+  const _KingCard({
+    required this.t,
+    required this.pal,
+    required this.row,
+    required this.unit,
+    required this.leader,
+  });
+
+  final PosterTemplate t;
+  final _TplPalette pal;
+  final KingRow row;
+  final String unit;
+  final bool leader;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        final w = box.maxWidth, h = box.maxHeight;
+        final r = h * (leader ? 0.093 : 0.115);
+        final second = t.second;
+        final panelX = w * (leader ? 0.774 : 0.802);
+        final slant = w * 0.034;
+        final textX = w * 0.331;
+        final textW = panelX - textX - w * 0.018;
+        final light = Color.lerp(second, Colors.white, 0.75)!;
+        final (first, last) = row.split;
+        final name = [first, last].where((e) => e.isNotEmpty).join(' ');
+        final logo = h * (leader ? 0.2 : 0.25);
+        final shadow = [
+          Shadow(
+            color: Colors.black.withValues(alpha: 0.7),
+            offset: Offset(0, h * 0.012),
+            blurRadius: h * 0.02,
+          ),
+        ];
+        Widget valueText(String s, double size) => ShaderMask(
+          blendMode: BlendMode.srcIn,
+          shaderCallback: (b) => LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color.lerp(second, Colors.white, 0.5)!,
+              second,
+              Color.lerp(second, Colors.black, 0.15)!,
+            ],
+          ).createShader(b),
+          child: Text(
+            s,
+            maxLines: 1,
+            textScaler: TextScaler.noScaling,
+            style: t.style(size, Colors.white),
+          ),
+        );
+        return Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(r),
+            boxShadow: [
+              BoxShadow(
+                color: (leader ? pal.accent : second).withValues(
+                  alpha: leader ? 0.55 : 0.4,
+                ),
+                blurRadius: h * (leader ? 0.12 : 0.1),
+              ),
+            ],
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(r),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                // Gövde.
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: leader
+                          ? [
+                              Color.lerp(pal.bg, second, 0.55)!,
+                              Color.lerp(pal.bg, second, 0.3)!,
+                              Color.lerp(pal.bg, second, 0.08)!,
+                            ]
+                          : [
+                              Color.lerp(pal.bg, second, 0.14)!,
+                              Color.lerp(pal.bg, Colors.black, 0.2)!,
+                            ],
+                    ),
+                  ),
+                ),
+                // Üstten hafif parlaklık.
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.center,
+                      colors: [
+                        Colors.white.withValues(alpha: 0.1),
+                        Colors.white.withValues(alpha: 0),
+                      ],
+                    ),
+                  ),
+                ),
+                // Sağdaki eğik panel.
+                CustomPaint(
+                  painter: _KingPanelPainter(
+                    x: panelX,
+                    slant: slant,
+                    top: Color.lerp(pal.bg, Colors.black, leader ? 0.45 : 0.1)!,
+                    bottom: Color.lerp(pal.bg, second, leader ? 0.06 : 0.18)!,
+                    edge: Color.lerp(second, Colors.white, 0.15)!,
+                    edgeW: h * (leader ? 0.017 : 0.019),
+                  ),
+                ),
+                // Fotoğraf: dekupe alta yaslı, yoksa daire.
+                Positioned(
+                  left: w * 0.19 - h * 0.6,
+                  width: h * 1.2,
+                  top: row.cutoutUrl.isEmpty ? 0 : h * 0.06,
+                  bottom: row.cutoutUrl.isEmpty ? 0 : h * 0.01,
+                  child: row.cutoutUrl.isNotEmpty
+                      ? Image.network(
+                          row.cutoutUrl,
+                          fit: BoxFit.contain,
+                          alignment: Alignment.bottomCenter,
+                          errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                        )
+                      : Center(child: _roundPhoto(h * 0.78)),
+                ),
+                // Sıra.
+                Positioned(
+                  left: 0,
+                  width: w * 0.112,
+                  top: 0,
+                  bottom: 0,
+                  child: Center(
+                    child: leader
+                        ? ShaderMask(
+                            blendMode: BlendMode.srcIn,
+                            shaderCallback: (b) =>
+                                _goldGradient(pal.accent).createShader(b),
+                            child: Text(
+                              '${row.rank}',
+                              textScaler: TextScaler.noScaling,
+                              style: t.style(h * 0.5, Colors.white),
+                            ),
+                          )
+                        : Text(
+                            '${row.rank}',
+                            textScaler: TextScaler.noScaling,
+                            style: t
+                                .style(h * 0.5, Colors.white)
+                                .copyWith(shadows: shadow),
+                          ),
+                  ),
+                ),
+                // Ayraç.
+                Positioned(
+                  left: w * 0.303,
+                  top: h * 0.18,
+                  bottom: h * 0.18,
+                  width: math.max(1, h * 0.01),
+                  child: ColoredBox(
+                    color: Color.lerp(
+                      second,
+                      Colors.white,
+                      0.35,
+                    )!.withValues(alpha: 0.8),
+                  ),
+                ),
+                // Ad + takım.
+                Positioned(
+                  left: textX,
+                  width: textW,
+                  top: h * 0.08,
+                  bottom: h * 0.08,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (leader)
+                        SizedBox(
+                          height: h * 0.18,
+                          child: _FitText(
+                            '${unit.trUpper} KRALI',
+                            style: t.style(14, second),
+                            maxSize: h * 0.16,
+                            minSize: 4,
+                            align: TextAlign.left,
+                          ),
+                        ),
+                      SizedBox(
+                        height: h * (leader ? 0.3 : 0.38),
+                        child: _FitText(
+                          name,
+                          style: t
+                              .style(20, Colors.white)
+                              .copyWith(shadows: shadow),
+                          maxSize: h * (leader ? 0.27 : 0.33),
+                          minSize: 4,
+                          align: TextAlign.left,
+                        ),
+                      ),
+                      SizedBox(height: h * 0.03),
+                      SizedBox(
+                        height: logo,
+                        child: Row(
+                          children: [
+                            PosterLogo(
+                              url: row.teamLogo,
+                              name: row.team,
+                              size: logo,
+                            ),
+                            SizedBox(width: h * 0.08),
+                            Expanded(
+                              child: _FitText(
+                                posterTeamName(row.team).trUpper,
+                                style: _cond(
+                                  12,
+                                  Colors.white.withValues(alpha: 0.92),
+                                ),
+                                maxSize: h * (leader ? 0.13 : 0.18),
+                                minSize: 4,
+                                align: TextAlign.left,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                // Sayı + maç.
+                Positioned(
+                  left: panelX + slant * 0.25,
+                  right: 0,
+                  top: 0,
+                  bottom: 0,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      FittedBox(
+                        child: valueText(
+                          '${row.value}',
+                          h * (leader ? 0.42 : 0.5),
+                        ),
+                      ),
+                      if (leader)
+                        Text(
+                          unit.trUpper,
+                          textScaler: TextScaler.noScaling,
+                          style: t.style(h * 0.14, second),
+                        ),
+                      if (row.matches > 0)
+                        FittedBox(
+                          child: Text(
+                            '${row.matches} maçta',
+                            maxLines: 1,
+                            textScaler: TextScaler.noScaling,
+                            style: t.style(
+                              h * (leader ? 0.12 : 0.17),
+                              light,
+                              w: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                // Çerçeve.
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(r),
+                    border: Border.all(
+                      color: leader
+                          ? pal.accent
+                          : Color.lerp(second, Colors.white, 0.75)!,
+                      width: h * (leader ? 0.021 : 0.019),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _roundPhoto(double size) => ClipOval(
+    child: SizedBox.square(
+      dimension: size,
+      child: row.photoUrl.trim().isEmpty
+          ? ColoredBox(
+              color: pal.accent.withValues(alpha: 0.2),
+              child: Icon(
+                Icons.person_rounded,
+                size: size * 0.7,
+                color: Colors.white.withValues(alpha: 0.6),
+              ),
+            )
+          : Image.network(
+              row.photoUrl,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) =>
+                  ColoredBox(color: pal.accent.withValues(alpha: 0.2)),
+            ),
+    ),
+  );
+}
+
+/// Kartın sağındaki eğik panel ve kenar çizgisi.
+class _KingPanelPainter extends CustomPainter {
+  _KingPanelPainter({
+    required this.x,
+    required this.slant,
+    required this.top,
+    required this.bottom,
+    required this.edge,
+    required this.edgeW,
+  });
+
+  final double x;
+  final double slant;
+  final Color top;
+  final Color bottom;
+  final Color edge;
+  final double edgeW;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Path()
+      ..moveTo(x + slant, 0)
+      ..lineTo(size.width, 0)
+      ..lineTo(size.width, size.height)
+      ..lineTo(x, size.height)
+      ..close();
+    canvas.drawPath(
+      p,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [top, bottom],
+        ).createShader(Offset.zero & size),
+    );
+    canvas.drawLine(
+      Offset(x + slant, 0),
+      Offset(x, size.height),
+      Paint()
+        ..color = edge
+        ..strokeWidth = edgeW,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_KingPanelPainter o) =>
+      o.x != x || o.top != top || o.bottom != bottom || o.edge != edge;
 }
