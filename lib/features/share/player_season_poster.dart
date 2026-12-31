@@ -140,7 +140,7 @@ class PlayerSeasonPoster extends StatelessWidget {
     final pal = data.palette ?? PosterPalette.fromColors(null, null);
     final (first, last) = data.split;
     final band = PosterLmBand.heightOf(st);
-    final statsH = st.pick(70.0, 58.0);
+    final statsH = st.pick(64.0, 54.0);
     final statsBottom = band + st.pick(16.0, 11.0);
     final photoTop = st.pick(74.0, 60.0);
     final photoH = st.pick(h * 0.58, h * 0.6);
