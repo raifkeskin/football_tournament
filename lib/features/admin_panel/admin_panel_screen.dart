@@ -32,6 +32,8 @@ import '../home/widgets/unscheduled_matches_banner.dart';
 import '../home/widgets/provisional_players_banner.dart';
 import '../fan_link/fan_link_approvals_screen.dart';
 import '../identity/ibraz_pending_screen.dart';
+import 'clip_reels_screen.dart';
+import 'goal_clip_pending_screen.dart';
 import 'key_moment_pending_screen.dart';
 import 'match_summary_review_screen.dart';
 import '../news/screens/week_awards_screen.dart';
@@ -205,6 +207,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
   /// Onay bekleyen maç özeti (Mac hazırlar; admin / kurucu / bölge onaylar).
   int _summaryPending = 0;
   int _momentPending = 0;
+  int _goalPending = 0;
 
   /// Kadro ekleme/çıkarma talepleri (takım daveti, takım sorumlusu).
   int _rosterPending = 0;
@@ -226,6 +229,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     _apKey = key;
     _apAt = DateTime.now();
     final region = _regionId;
+    final isAdmin = AppSession.of(context).value.isAdmin;
     var pen = 0, news = 0, com = 0;
     try {
       final seasons = await _sb
@@ -294,6 +298,13 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     try {
       moment = await KeyMomentPendingScreen.pendingCount(s.leagueId);
     } catch (_) {}
+    var goal = 0;
+    try {
+      goal = await GoalClipPendingScreen.pendingCount(
+        s.leagueId,
+        withUnsure: isAdmin,
+      );
+    } catch (_) {}
     var roster = 0;
     try {
       final me = _sb.auth.currentUser?.id;
@@ -312,6 +323,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       _commentPending = com;
       _summaryPending = sum;
       _momentPending = moment;
+      _goalPending = goal;
     });
   }
 
@@ -1186,8 +1198,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     if (saved != null) {
       _loadEnler(force: true);
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(saved)));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(saved)));
       }
     }
   }
@@ -1256,8 +1269,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       if (mounted) _loadMatches();
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('Haber açılamadı.')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('Haber açılamadı.')));
       }
     }
   }
@@ -2194,6 +2208,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
         _ibrazPending +
         _summaryPending +
         _momentPending +
+        _goalPending +
         _rosterPending +
         _fanLinkPending +
         (_alerts['referee'] ?? 0) +
@@ -2350,14 +2365,29 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                     _summaryPending,
                     () => MatchSummaryReviewScreen.open(context, s.leagueId),
                   ),
-                  // 2026-12-26: önemli anlar izlenip onaylanır (otomatik
-                  // onay kapalı); onaylanmadan özet hazırlanmaz.
+                  // 2026-12-31: gol ve önemli an onayı videoları sırayla
+                  // açar (Reels tipi tam ekran); onaylanmadan özet hazırlanmaz.
+                  row(
+                    Icons.sports_soccer_rounded,
+                    const Color(0xFF22C55E),
+                    'Gol onayı',
+                    _goalPending,
+                    () => ClipReelsScreen.openLeague(
+                      context,
+                      leagueId: s.leagueId,
+                      kind: ClipReelKind.goal,
+                    ),
+                  ),
                   row(
                     Icons.star_rounded,
                     kAdminAmber,
                     'Önemli an onayı',
                     _momentPending,
-                    () => KeyMomentPendingScreen.open(context, s.leagueId),
+                    () => ClipReelsScreen.openLeague(
+                      context,
+                      leagueId: s.leagueId,
+                      kind: ClipReelKind.moment,
+                    ),
                   ),
                   row(
                     Icons.group_add_outlined,
