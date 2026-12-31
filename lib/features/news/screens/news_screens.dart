@@ -1,9 +1,12 @@
 import '../../videos/video_sections.dart';
 import '../../videos/videos.dart' show NewsVideoBox;
+
 import 'dart:math' as math;
 import 'dart:ui' as ui;
+
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:image_picker/image_picker.dart';
+
 import '../../../core/services/image_upload_service.dart';
 import '../../../core/widgets/picked_image.dart';
 
@@ -19,6 +22,7 @@ import '../../../core/services/app_settings.dart';
 import '../../../core/services/instagram_share.dart';
 import '../../../core/services/league_scope.dart';
 import '../../../core/services/service_locator.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 import '../../../core/widgets/app_logo.dart';
 import '../../../core/widgets/app_name_band.dart';
 import '../../../core/widgets/web_safe_image.dart';
@@ -890,6 +894,7 @@ Future<AutoNewsEdit?> editAutoNews(
           custom ??
           ((n.headline ?? '').isNotEmpty || (n.article ?? '').isNotEmpty),
       photos: withPhotos ? (photos ?? n.imageUrls) : null,
+      matchId: withPhotos ? n.matchId : null,
     ),
   );
   if (result == null) return null;
@@ -1218,7 +1223,11 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
                     NewsTalkSection(item: n),
                   ],
                 ] else ...[
-                  _hero(n, top),
+                  _hero(
+                    n,
+                    top,
+                    onEdit: canEdit ? () => _editHeadline(article) : null,
+                  ),
                   Transform.translate(
                     offset: const Offset(0, -34),
                     child: Column(
@@ -1231,17 +1240,17 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
                           _KeskinArticle(
                             item: n,
                             article: shown!,
-                            onEdit: canEdit
-                                ? () => _editHeadline(article)
-                                : null,
+                            // Düzenleme fotoğrafın üstündeki Düzenle
+                            // düğmesinde.
+                            onEdit: null,
                           )
                         else
                           _Clipping(
                             item: n,
                             article: shown!,
-                            onEdit: canEdit
-                                ? () => _editHeadline(article)
-                                : null,
+                            // Düzenleme fotoğrafın üstündeki Düzenle
+                            // düğmesinde.
+                            onEdit: null,
                           ),
                         // Haber videosu (varsa).
                         NewsVideoBox(
@@ -1270,17 +1279,31 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
     );
   }
 
-  Widget _hero(NewsItem n, double top) {
+  Widget _hero(NewsItem n, double top, {VoidCallback? onEdit}) {
     final urls = _urls ?? n.imageUrls;
+    // Yetkili: fotoğrafın sağ üstünde Düzenle (başlık, metin, fotoğraflar).
+    final Widget? edit = onEdit == null
+        ? null
+        : Positioned(
+            right: 12,
+            top: top + 12,
+            child: _HeroEditButton(onTap: onEdit),
+          );
     // Hafta özeti: Instagram gönderisindeki sayfalar (sonuçlar + her maç).
     if (weekPagesOn(context, n)) {
       final w = MediaQuery.sizeOf(context).width;
       return SizedBox(
         height: WeekResultsPages.heightFor(w, top),
-        child: WeekResultsPages(
-          news: n,
-          topInset: top,
-          fallback: NewsVisual(item: n),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            WeekResultsPages(
+              news: n,
+              topInset: top,
+              fallback: NewsVisual(item: n),
+            ),
+            ?edit,
+          ],
         ),
       );
     }
@@ -1318,7 +1341,9 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
             ),
           if (urls.length > 1)
             Positioned(
-              right: 12,
+              // Düzenle düğmesi sağdaysa sayaç solda.
+              right: edit == null ? 12 : null,
+              left: edit == null ? null : 12,
               top: top + 14,
               child: IgnorePointer(
                 child: Container(
@@ -1341,6 +1366,7 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
                 ),
               ),
             ),
+          ?edit,
         ],
       ),
     );
@@ -2310,9 +2336,13 @@ class _HeadlineSheet extends StatefulWidget {
     required this.suggestions,
     required this.custom,
     this.photos,
+    this.matchId,
   });
 
   final String current;
+
+  /// Maç sonu haberinin maçı: "Maç Fotoğraflarından Seç" listesi.
+  final String? matchId;
   final String currentBody;
 
   /// Maç sonu haberi: mevcut fotoğraflar (null = fotoğraf düzenlenmez).
@@ -2348,6 +2378,34 @@ class _HeadlineSheetState extends State<_HeadlineSheet> {
     if (files.isEmpty || !mounted) return;
     setState(() {
       _photos.addAll(files.take(room));
+      _photosChanged = true;
+    });
+  }
+
+  /// Bu maçın ve iki takımın önceki maçlarının fotoğraflarından seçim.
+  Future<void> _pickMatchPhotos() async {
+    final id = widget.matchId;
+    final room = _maxPhotos - _photos.length;
+    if (id == null || room <= 0) return;
+    final picked = await showModalBottomSheet<List<String>>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: _card,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: AppStyle.rad(20)),
+      ),
+      builder: (_) => _MatchPhotoPicker(
+        matchId: id,
+        room: room,
+        taken: {
+          for (final p in _photos)
+            if (p is String) p,
+        },
+      ),
+    );
+    if (picked == null || picked.isEmpty || !mounted) return;
+    setState(() {
+      _photos.addAll(picked.take(room));
       _photosChanged = true;
     });
   }
@@ -2445,7 +2503,7 @@ class _HeadlineSheetState extends State<_HeadlineSheet> {
                     Icon(Icons.add_a_photo_outlined, color: accent),
                     const SizedBox(height: 4),
                     const Text(
-                      'Fotoğraf Ekle',
+                      'Telefondan Ekle',
                       style: TextStyle(color: _soft, fontSize: 11),
                     ),
                   ],
@@ -2563,6 +2621,25 @@ class _HeadlineSheetState extends State<_HeadlineSheet> {
                   const SizedBox(height: 12),
                   _label('FOTOĞRAFLAR · en fazla $_maxPhotos, ilki kapak'),
                   _photoStrip(accent),
+                  if (widget.matchId != null && _photos.length < _maxPhotos)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: _pickMatchPhotos,
+                        icon: Icon(
+                          Icons.photo_library_outlined,
+                          color: accent,
+                          size: 20,
+                        ),
+                        label: Text(
+                          'Maç Fotoğraflarından Seç',
+                          style: TextStyle(
+                            color: accent,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
                 ],
                 const SizedBox(height: 12),
                 Row(
@@ -3444,6 +3521,249 @@ class _NewsStoryScreenState extends State<_NewsStoryScreen> {
           ),
           // Altta ortada Lig Masası arması ve adı (büyük).
           Positioned(left: 18, right: 18, bottom: 12, child: _storyBrand()),
+        ],
+      ),
+    );
+  }
+}
+
+/// Haber fotoğrafının sağ üstündeki Düzenle düğmesi (yetkili).
+class _HeroEditButton extends StatelessWidget {
+  const _HeroEditButton({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.black.withValues(alpha: 0.62),
+      shape: const StadiumBorder(),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: const Padding(
+          padding: EdgeInsets.fromLTRB(10, 6, 12, 6),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.edit_rounded, color: Colors.white, size: 16),
+              SizedBox(width: 6),
+              Text(
+                'Düzenle',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Maç sonu haberi için fotoğraf seçimi: bu maçın ve iki takımın aynı
+/// turnuvadaki önceki maçlarının fotoğrafları (yeniden eskiye, maç maç).
+/// En fazla [room] fotoğraf seçilir; seçilen adresler döner.
+class _MatchPhotoPicker extends StatefulWidget {
+  const _MatchPhotoPicker({
+    required this.matchId,
+    required this.room,
+    required this.taken,
+  });
+
+  final String matchId;
+  final int room;
+
+  /// Haberde zaten olan fotoğraflar (seçilemez).
+  final Set<String> taken;
+
+  @override
+  State<_MatchPhotoPicker> createState() => _MatchPhotoPickerState();
+}
+
+class _MatchPhotoPickerState extends State<_MatchPhotoPicker> {
+  late final Future<List<Map<String, dynamic>>> _rows = Supabase.instance.client
+      .rpc('result_news_photo_choices', params: {'p_match_id': widget.matchId})
+      .then((v) => List<Map<String, dynamic>>.from(v as List));
+  final _picked = <String>[];
+
+  void _toggle(String url) {
+    setState(() {
+      if (_picked.remove(url)) return;
+      if (_picked.length < widget.room) _picked.add(url);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = _accent();
+    final h = MediaQuery.sizeOf(context).height;
+    return SafeArea(
+      child: SizedBox(
+        height: h * 0.8,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 8, 4),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Maç Fotoğrafları · ${_picked.length}/${widget.room}',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: accent,
+                      foregroundColor: kAdminOnAccent,
+                    ),
+                    onPressed: _picked.isEmpty
+                        ? null
+                        : () => Navigator.of(context).pop(_picked),
+                    child: const Text('Ekle'),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: FutureBuilder<List<Map<String, dynamic>>>(
+                future: _rows,
+                builder: (context, snap) {
+                  if (snap.hasError) {
+                    return const Center(
+                      child: Text(
+                        'Fotoğraflar okunamadı.',
+                        style: TextStyle(color: _soft),
+                      ),
+                    );
+                  }
+                  final rows = snap.data;
+                  if (rows == null) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
+                  if (rows.isEmpty) {
+                    return const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Text(
+                          'Bu maçta ve takımların önceki maçlarında '
+                          'fotoğraf yok.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: _soft),
+                        ),
+                      ),
+                    );
+                  }
+                  // Maç maç gruplar (sıra sunucudan: önce bu maç, sonra
+                  // yeniden eskiye).
+                  final groups = <String, List<Map<String, dynamic>>>{};
+                  for (final r in rows) {
+                    groups.putIfAbsent('${r['match_id']}', () => []).add(r);
+                  }
+                  return ListView(
+                    padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+                    children: [
+                      for (final g in groups.values) ...[
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
+                          child: Text(
+                            _title(g.first),
+                            style: const TextStyle(
+                              color: _soft,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 0.3,
+                            ),
+                          ),
+                        ),
+                        GridView.count(
+                          crossAxisCount: 3,
+                          mainAxisSpacing: 6,
+                          crossAxisSpacing: 6,
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          children: [
+                            for (final r in g) _tile('${r['url']}', accent),
+                          ],
+                        ),
+                      ],
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  static String _title(Map<String, dynamic> r) {
+    if (r['is_current'] == true) return 'BU MAÇ';
+    final week = r['week'];
+    final home = '${r['home_name'] ?? ''}'.trim();
+    final away = '${r['away_name'] ?? ''}'.trim();
+    final teams = home.isEmpty && away.isEmpty ? '' : '$home – $away';
+    final w = week == null ? '' : '$week. HAFTA';
+    return [w, teams].where((x) => x.isNotEmpty).join(' · ');
+  }
+
+  Widget _tile(String url, Color accent) {
+    final taken = widget.taken.contains(url);
+    final i = _picked.indexOf(url);
+    final on = i >= 0;
+    return GestureDetector(
+      onTap: taken ? null : () => _toggle(url),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ClipRRect(
+            borderRadius: AppStyle.r(8),
+            child: Opacity(
+              opacity: taken ? 0.35 : 1,
+              child: WebSafeImage(url: url, fit: BoxFit.cover),
+            ),
+          ),
+          if (on)
+            DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: AppStyle.r(8),
+                border: Border.all(color: accent, width: 3),
+              ),
+            ),
+          if (on || taken)
+            Positioned(
+              right: 5,
+              top: 5,
+              child: Container(
+                width: 22,
+                height: 22,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: taken ? Colors.black54 : accent,
+                  shape: BoxShape.circle,
+                ),
+                child: taken
+                    ? const Icon(Icons.check, size: 14, color: Colors.white)
+                    : Text(
+                        '${i + 1}',
+                        style: TextStyle(
+                          color: kAdminOnAccent,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+              ),
+            ),
         ],
       ),
     );
