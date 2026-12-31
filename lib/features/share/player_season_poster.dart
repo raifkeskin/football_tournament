@@ -265,20 +265,20 @@ class PlayerSeasonPoster extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: posterLabel(
-                      st.pick(19, 16),
+                      st.pick(28, 23),
                       color: pal.accent,
-                      spacing: 4,
-                      weight: FontWeight.w600,
+                      spacing: 2,
+                      weight: FontWeight.w700,
                     ),
                   ),
-                SizedBox(height: st.pick(4, 3)),
+                SizedBox(height: st.pick(2, 1)),
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text(
                     last,
                     maxLines: 1,
-                    style: posterDisplay(st.pick(52, 40)).copyWith(
+                    style: posterDisplay(st.pick(40, 31)).copyWith(
                       shadows: const [
                         Shadow(color: Colors.black54, blurRadius: 10),
                       ],
@@ -602,19 +602,19 @@ class PlayerYearPoster extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: posterLabel(
-                      st.pick(18, 15),
+                      st.pick(27, 22),
                       color: _gold,
-                      spacing: 5,
-                      weight: FontWeight.w600,
+                      spacing: 2,
+                      weight: FontWeight.w700,
                     ),
                   ),
-                SizedBox(height: st.pick(4, 3)),
+                SizedBox(height: st.pick(2, 1)),
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(
                     last,
                     maxLines: 1,
-                    style: posterDisplay(st.pick(48, 38)).copyWith(
+                    style: posterDisplay(st.pick(38, 30)).copyWith(
                       shadows: const [
                         Shadow(color: Colors.black54, blurRadius: 10),
                       ],
