@@ -57,6 +57,7 @@ import '../../core/services/menu_v2.dart';
 import '../../core/utils/string_utils.dart';
 import '../match/utils/postpone_reason.dart';
 import '../../core/widgets/match_photo_uploads.dart';
+import '../match/widgets/team_photo_picker.dart';
 import '../../core/widgets/style_kit.dart';
 import '../../core/widgets/team_crest.dart';
 
@@ -1367,6 +1368,24 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       initialType: type,
       onSuccess: _loadMatches,
     );
+  }
+
+  /// Takım fotosu: maçın fotoğraflarından seçim (Telefondan Yükle ile
+  /// yükleme penceresi).
+  Future<void> _teamPhoto(Map row) async {
+    final id = '${row['id']}';
+    final m = await _model(id);
+    if (m == null || !mounted) return;
+    final changed = await showTeamPhotoPicker(
+      context,
+      matchId: id,
+      homeTeamId: m.homeTeamId,
+      awayTeamId: m.awayTeamId,
+      homeName: '${row['home'] ?? ''}',
+      awayName: '${row['away'] ?? ''}',
+      onUpload: () => _media(id, type: 'Takım Fotosu'),
+    );
+    if (changed) _loadMatches();
   }
 
   Future<void> _interview(Map row) async {
@@ -3552,7 +3571,10 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                 ? 'İki takım ✓'
                 : '${ph ? '✓' : '✗'} ev · ${pa ? '✓' : '✗'} dep',
             ph && pa ? 'ok' : 'warn',
-            () => _media(id, type: 'Takım Fotosu'),
+            // Maçta fotoğraf varsa aralarından seçilir; yoksa yükleme.
+            () => moments > 0 || ph || pa
+                ? _teamPhoto(m)
+                : _media(id, type: 'Takım Fotosu'),
           ),
           tile(
             'Maçtan fotoğraflar',

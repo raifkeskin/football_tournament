@@ -2382,6 +2382,53 @@ class _HeadlineSheetState extends State<_HeadlineSheet> {
     });
   }
 
+  /// "Fotoğraf Ekle": maçın galerisi ya da telefon.
+  Future<void> _addPhotoChoice() async {
+    final accent = _accent();
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      useSafeArea: true,
+      backgroundColor: _card,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: AppStyle.rad(20)),
+      ),
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 8),
+            ListTile(
+              leading: Icon(Icons.photo_library_outlined, color: accent),
+              title: const Text(
+                'Maç Fotoğraflarından Seç',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              onTap: () => Navigator.pop(ctx, 'match'),
+            ),
+            ListTile(
+              leading: Icon(Icons.smartphone_rounded, color: accent),
+              title: const Text(
+                'Telefondan Seç',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              onTap: () => Navigator.pop(ctx, 'phone'),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (choice == 'match') await _pickMatchPhotos();
+    if (choice == 'phone') await _pickPhotos();
+  }
+
   /// Bu maçın ve iki takımın önceki maçlarının fotoğraflarından seçim.
   Future<void> _pickMatchPhotos() async {
     final id = widget.matchId;
@@ -2486,7 +2533,7 @@ class _HeadlineSheetState extends State<_HeadlineSheet> {
           if (_photos.length < _maxPhotos)
             InkWell(
               borderRadius: AppStyle.r(10),
-              onTap: _pickPhotos,
+              onTap: widget.matchId == null ? _pickPhotos : _addPhotoChoice,
               child: Container(
                 width: 92,
                 height: 92,
@@ -2621,25 +2668,6 @@ class _HeadlineSheetState extends State<_HeadlineSheet> {
                   const SizedBox(height: 12),
                   _label('FOTOĞRAFLAR · en fazla $_maxPhotos, ilki kapak'),
                   _photoStrip(accent),
-                  if (widget.matchId != null && _photos.length < _maxPhotos)
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        onPressed: _pickMatchPhotos,
-                        icon: Icon(
-                          Icons.photo_library_outlined,
-                          color: accent,
-                          size: 20,
-                        ),
-                        label: Text(
-                          'Maç Fotoğraflarından Seç',
-                          style: TextStyle(
-                            color: accent,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    ),
                 ],
                 const SizedBox(height: 12),
                 Row(
