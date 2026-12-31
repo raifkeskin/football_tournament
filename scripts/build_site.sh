@@ -18,7 +18,7 @@ sed -i '' "s|__SUPABASE_ANON_KEY__|$ANON_KEY|g" build/site/index.html
 
 # Paylaşılan linkler (haber, katılım, maç önü) ve mağaza/hukuk sayfaları
 # ana adreste kalır; eski sürümlerin linkleri bozulmaz.
-for f in haber ozet turnuva p davet katilim indir teklif sozlesme kosullar gizlilik cerez destek hesap-silme instagram-baglandi; do
+for f in haber ozet mac turnuva p davet katilim indir teklif sozlesme kosullar gizlilik cerez destek hesap-silme instagram-baglandi; do
   cp "build/web/$f.html" build/site/
 done
 cp -R build/web/mac-onu build/site/

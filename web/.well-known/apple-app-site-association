@@ -11,7 +11,8 @@
           "/katilim/mac",
           "/katilim/mac/*",
           "/haber/*",
-          "/davet/*"
+          "/davet/*",
+          "/mac/*"
         ],
         "components": [
           {
@@ -25,6 +26,9 @@
           },
           {
             "/": "/davet/*"
+          },
+          {
+            "/": "/mac/*"
           }
         ]
       }

@@ -73,7 +73,7 @@
                 <data android:scheme="ligmasasi"/>
             </intent-filter>
             <!-- Grup katılım bağlantısı ligmasasi.com/katilim/mac, paylaşılan haber
-                 ligmasasi.com/haber/<id> ve kişiye özel davet ligmasasi.com/p/<kod>, maç özeti ligmasasi.com/ozet/<maç> doğrudan uygulamada açılır (Android App Links; web/.well-known/assetlinks.json). -->
+                 ligmasasi.com/haber/<id> ve kişiye özel davet ligmasasi.com/p/<kod>, maç özeti ligmasasi.com/ozet/<maç>, paylaşılan maç ligmasasi.com/mac/<maç> doğrudan uygulamada açılır (Android App Links; web/.well-known/assetlinks.json). -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
@@ -83,6 +83,7 @@
                 <data android:scheme="https" android:host="ligmasasi.com" android:pathPrefix="/p/"/>
                 <data android:scheme="https" android:host="ligmasasi.com" android:pathPrefix="/davet/"/>
                 <data android:scheme="https" android:host="ligmasasi.com" android:pathPrefix="/ozet/"/>
+                <data android:scheme="https" android:host="ligmasasi.com" android:pathPrefix="/mac/"/>
             </intent-filter>
             <meta-data android:name="flutter_deeplinking_enabled" android:value="false"/>
         </activity>
