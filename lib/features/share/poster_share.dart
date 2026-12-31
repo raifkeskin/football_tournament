@@ -993,14 +993,18 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                         onPressed: _busy ? null : _pickPhoto,
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: _photoSourceButton(
-                        icon: Icons.collections_rounded,
-                        label: 'UYGULAMADAN',
-                        onPressed: _busy ? null : _pickFromApp,
+                    // Maç fotoğrafları listesi varken "Uygulamadan" aynı
+                    // fotoğrafları açar; tekrar etmesin.
+                    if (!_hasChoices) ...[
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _photoSourceButton(
+                          icon: Icons.collections_rounded,
+                          label: 'UYGULAMADAN',
+                          onPressed: _busy ? null : _pickFromApp,
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
                 // Hazır fotoğraf listesi yoksa seçilen fotoğraftan profil

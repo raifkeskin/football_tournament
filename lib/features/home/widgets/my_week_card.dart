@@ -3432,7 +3432,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
         _leagueOf(d),
         PosterCategory.motm,
         const ['classic'],
-      );
+      ).then((o) => o.codedFirst(const ['classic']));
       if (!mounted) return;
       final pick = ValueNotifier(opts.initial);
       final tpl = opts.template;
@@ -3455,7 +3455,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
               : PosterDesignTabs<String>(
                   value: pick,
                   values: opts.keys,
-                  label: (k) => opts.labelOf(k, (_) => 'Klasik'),
+                  label: (k) => opts.labelOf(k, (_) => 'Maç Fotoğrafı'),
                 ),
           photoPoster: (photo, frame) => ValueListenableBuilder<String>(
             valueListenable: pick,

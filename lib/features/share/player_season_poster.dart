@@ -185,15 +185,19 @@ class PlayerSeasonPoster extends StatelessWidget {
               ),
             ),
           if (photo != null)
+            // Fotoğraf üst kısmı kenardan kenara kaplar; başlık okunsun
+            // diye üstte koyu gölge.
             Positioned(
-              left: w * 0.08,
-              right: w * 0.08,
-              top: photoTop,
-              height: photoH,
+              left: 0,
+              right: 0,
+              top: 0,
+              height: photoTop + photoH,
               child: PosterFadedPhoto(
                 photo: photo!,
                 align: frame.align,
                 zoom: frame.zoom,
+                fadeFrom: 0.78,
+                topShade: true,
               ),
             )
           else
@@ -261,20 +265,20 @@ class PlayerSeasonPoster extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: posterLabel(
-                      st.pick(19, 16),
+                      st.pick(28, 23),
                       color: pal.accent,
-                      spacing: 4,
-                      weight: FontWeight.w600,
+                      spacing: 2,
+                      weight: FontWeight.w700,
                     ),
                   ),
-                SizedBox(height: st.pick(4, 3)),
+                SizedBox(height: st.pick(2, 1)),
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text(
                     last,
                     maxLines: 1,
-                    style: posterDisplay(st.pick(52, 40)).copyWith(
+                    style: posterDisplay(st.pick(40, 31)).copyWith(
                       shadows: const [
                         Shadow(color: Colors.black54, blurRadius: 10),
                       ],
@@ -533,15 +537,16 @@ class PlayerYearPoster extends StatelessWidget {
             ),
           if (photo != null)
             Positioned(
-              left: w * 0.16,
-              right: w * 0.16,
-              top: st.pick(84.0, 62.0),
-              height: st.pick(h * 0.47, h * 0.42),
+              left: 0,
+              right: 0,
+              top: 0,
+              height: st.pick(84.0 + h * 0.47, 62.0 + h * 0.42),
               child: PosterFadedPhoto(
                 photo: photo!,
                 align: frame.align,
                 zoom: frame.zoom,
-                fadeFrom: 0.74,
+                fadeFrom: 0.78,
+                topShade: true,
               ),
             ),
           Positioned(
@@ -597,19 +602,19 @@ class PlayerYearPoster extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: posterLabel(
-                      st.pick(18, 15),
+                      st.pick(27, 22),
                       color: _gold,
-                      spacing: 5,
-                      weight: FontWeight.w600,
+                      spacing: 2,
+                      weight: FontWeight.w700,
                     ),
                   ),
-                SizedBox(height: st.pick(4, 3)),
+                SizedBox(height: st.pick(2, 1)),
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(
                     last,
                     maxLines: 1,
-                    style: posterDisplay(st.pick(48, 38)).copyWith(
+                    style: posterDisplay(st.pick(38, 30)).copyWith(
                       shadows: const [
                         Shadow(color: Colors.black54, blurRadius: 10),
                       ],
@@ -897,7 +902,7 @@ Future<void> showPlayerSeasonPoster(
     leagueId,
     PosterCategory.playerSeason,
     const ['classic'],
-  );
+  ).then((o) => o.codedFirst(const ['classic']));
   if (!context.mounted) return;
   final pick = ValueNotifier(opts.initial);
   final scope = ValueNotifier(selected < 0 ? 'year' : 'league');
