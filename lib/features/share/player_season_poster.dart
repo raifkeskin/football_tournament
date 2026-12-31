@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:football_tournament/core/utils/season_label.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../../core/services/poster_consent.dart';
@@ -520,17 +521,20 @@ class PlayerYearPoster extends StatelessWidget {
               left: 0,
               right: 0,
               top: st.pick(68, 52),
-              child: Center(
-                child: Text(
-                  year,
-                  // Yalnız kontur: renk verilmez (foreground ile çakışır).
-                  style: GoogleFonts.russoOne(
-                    fontSize: st.pick(124, 100),
-                    height: 1,
-                    foreground: Paint()
-                      ..style = PaintingStyle.stroke
-                      ..strokeWidth = 2
-                      ..color = _gold.withValues(alpha: 0.4),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: FittedBox(
+                  child: Text(
+                    year,
+                    // Yalnız kontur: renk verilmez (foreground ile çakışır).
+                    style: GoogleFonts.russoOne(
+                      fontSize: st.pick(124, 100),
+                      height: 1,
+                      foreground: Paint()
+                        ..style = PaintingStyle.stroke
+                        ..strokeWidth = 2
+                        ..color = _gold.withValues(alpha: 0.4),
+                    ),
                   ),
                 ),
               ),
@@ -830,7 +834,7 @@ Future<void> showPlayerSeasonPoster(
         for (final r in rows) {
           final l = r['leagues'] as Map?;
           seasons[r['id'].toString()] = (
-            (r['season_year'] ?? '').toString(),
+            seasonSpanOf((r['season_year'] ?? '').toString()),
             (r['league_id'] ?? '').toString(),
             l?['theme_primary']?.toString(),
             l?['theme_secondary']?.toString(),
@@ -860,9 +864,10 @@ Future<void> showPlayerSeasonPoster(
     seasonYear: meta?.$1 ?? '',
   );
   final years = [
-    for (final x in entries) int.tryParse(seasons[x.seasonId]?.$1 ?? '') ?? 0,
+    for (final x in entries)
+      int.tryParse((seasons[x.seasonId]?.$1 ?? '').split('/').first) ?? 0,
   ].where((y) => y > 0);
-  final year = years.isEmpty ? '' : '${years.reduce(math.max)}';
+  final year = years.isEmpty ? '' : seasonSpan(years.reduce(math.max));
   final sameTeam = entries.every((x) => x.teamId == e.teamId);
   final yearData = YearPosterData(
     name: name,

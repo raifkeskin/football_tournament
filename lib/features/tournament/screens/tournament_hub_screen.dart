@@ -1,4 +1,5 @@
 import '../../basketball/posters/basket_match_posters.dart';
+import 'package:football_tournament/core/utils/season_label.dart';
 import '../../basketball/screens/basket_standings_view.dart';
 
 import 'dart:async';
@@ -269,7 +270,7 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
   }
 
   static int _yearOf(Season s) =>
-      s.startDate?.year ??
+      (s.startDate == null ? null : sportSeasonYear(s.startDate!)) ??
       int.tryParse(RegExp(r'\d{4}').firstMatch(s.name)?.group(0) ?? '') ??
       0;
 
@@ -320,7 +321,7 @@ class _TournamentHubScreenState extends State<TournamentHubScreen>
             ? null
             // Sağda yalnız yıl; aynı yılın kategorileri (+40 / +47) ortada.
             : _BandSeasonButton(
-                text: '${_yearOf(season)}',
+                text: seasonSpan(_yearOf(season)),
                 canPick: seasons.map(_yearOf).toSet().length > 1,
                 onTap: () => _pickSeason(seasons, groups),
               ),

@@ -1,4 +1,5 @@
 import '../../../core/services/league_photos.dart';
+import 'package:football_tournament/core/utils/season_label.dart';
 import '../../identity/id_card_reader.dart';
 import '../../identity/identity_access.dart';
 import '../../identity/identity_service.dart';
@@ -985,7 +986,7 @@ class _MyProfileViewState extends State<MyProfileView> {
           PopupMenuItem<int>(
             value: v,
             child: Text(
-              '$v Sezonu',
+              '${seasonSpan(v)} Sezonu',
               style: TextStyle(
                 color: v == y ? kAdminAccent : Colors.white,
                 fontWeight: FontWeight.w700,

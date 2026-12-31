@@ -1206,7 +1206,6 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
         if (id.isEmpty) continue;
         final year =
             (s['season_year'] as num?)?.toInt() ??
-            DateTime.tryParse((s['start_date'] ?? '').toString())?.year ??
             0;
         out[id] = TeamSeasonOption(
           id: id,
@@ -2386,7 +2385,7 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
       child: BandBackPage(
         // Sezon yüklenene kadar boş (uygulama logosu bir an görünmesin).
         center: _BandSeason(
-          label: _selectedYear == null ? '' : '${_selectedYear!} Sezonu',
+          label: _selectedYear == null ? '' : seasonYearLabel(_selectedYear!),
           onTap: years.length > 1 ? _pickSeasonYear : null,
         ),
         // Sağda tek "İşlemler" düğmesi; arama Kadro sekmesinde sağ altta.
