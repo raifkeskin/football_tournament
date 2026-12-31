@@ -1,4 +1,5 @@
 import 'package:image_picker/image_picker.dart';
+import 'package:football_tournament/core/utils/season_label.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../../core/services/image_upload_service.dart';
@@ -405,7 +406,11 @@ class PlayerProfileService {
         team: MyTeam(
           year:
               (s['season_year'] as num?)?.toInt() ??
-              DateTime.tryParse(str(s['start_date']) ?? '')?.year ??
+              (DateTime.tryParse(str(s['start_date']) ?? '') == null
+                  ? null
+                  : sportSeasonYear(
+                      DateTime.parse(str(s['start_date'])!),
+                    )) ??
               int.tryParse(
                 RegExp(r'\d{4}').firstMatch(str(s['name']) ?? '')?.group(0) ??
                     '',

@@ -1,4 +1,5 @@
 import '../../../core/services/league_photos.dart';
+import 'package:football_tournament/core/utils/season_label.dart';
 import '../../auth/signup_gate.dart';
 import '../../../core/services/active_tournament.dart';
 import '../../basketball/basketball_gate.dart';
@@ -1598,7 +1599,7 @@ class _PlayerCardState extends State<PlayerCard> {
     String yearOf(String sid) {
       final row = seasonById[sid];
       final y = (row?['season_year'] ?? '').toString().trim();
-      if (y.isNotEmpty) return y;
+      if (y.isNotEmpty) return seasonSpanOf(y);
       return RegExp(r'(\d{4})')
               .firstMatch((row?['start_date'] ?? row?['name'] ?? '').toString())
               ?.group(1) ??
