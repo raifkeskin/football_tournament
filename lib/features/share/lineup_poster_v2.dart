@@ -89,7 +89,7 @@ Widget _goldTitle(String text, double size, {double goldFrom = 0.5}) {
     fit: BoxFit.scaleDown,
     child: Stack(
       children: [
-        Text(
+        PosterText(
           text,
           maxLines: 1,
           style: base.copyWith(
@@ -114,7 +114,7 @@ Widget _goldTitle(String text, double size, {double goldFrom = 0.5}) {
             colors: const [Colors.white, Colors.white, _kGoldLight, _kGold],
             stops: [0, goldFrom, (goldFrom + 1) / 2, 1],
           ).createShader(r),
-          child: Text(
+          child: PosterText(
             text,
             maxLines: 1,
             style: base.copyWith(color: Colors.white),
@@ -141,7 +141,7 @@ Widget _leagueCaps(
     Flexible(
       child: FittedBox(
         fit: BoxFit.scaleDown,
-        child: Text(
+        child: PosterText(
           [
             d.leagueName,
             d.weekLabel,
@@ -184,7 +184,7 @@ Widget _letterBadge(
       BoxShadow(color: Color(0x80000000), blurRadius: 3, offset: Offset(0, 1)),
     ],
   ),
-  child: Text(
+  child: PosterText(
     s,
     style: _cond(
       color: const Color(0xFF17191C),
@@ -348,7 +348,7 @@ class LineupSplitPoster extends StatelessWidget {
                         FittedBox(
                           fit: BoxFit.scaleDown,
                           alignment: Alignment.centerLeft,
-                          child: Text(
+                          child: PosterText(
                             d.teamName.trUpper,
                             maxLines: 1,
                             style: _cond(
@@ -363,7 +363,7 @@ class LineupSplitPoster extends StatelessWidget {
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(
+                            PosterText(
                               'Rakip:',
                               style: _saira(
                                 color: Colors.white60,
@@ -379,7 +379,7 @@ class LineupSplitPoster extends StatelessWidget {
                             ),
                             const SizedBox(width: 5),
                             Flexible(
-                              child: Text(
+                              child: PosterText(
                                 d.opponentName.trUpper,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
@@ -426,7 +426,7 @@ class LineupSplitPoster extends StatelessWidget {
         children: [
           const Icon(Icons.calendar_today_outlined, size: 13, color: _kGold),
           const SizedBox(width: 7),
-          Text(text, style: _saira(fontSize: 13)),
+          PosterText(text, style: _saira(fontSize: 13)),
         ],
       ),
     );
@@ -464,7 +464,7 @@ class LineupSplitPoster extends StatelessWidget {
             borderRadius: BorderRadius.circular(6),
             border: Border.all(color: _kGold, width: 1.2),
           ),
-          child: Text(
+          child: PosterText(
             (pl.number ?? '').isEmpty ? '–' : pl.number!,
             style: _cond(
               color: Colors.white,
@@ -525,7 +525,7 @@ class LineupSplitPoster extends StatelessWidget {
           color: color,
           borderColor: keeper ? keeperBorderColor(color) : Colors.white,
           kit: k,
-          child: Text(
+          child: PosterText(
             (pl.number ?? '').isEmpty ? '–' : pl.number!,
             style:
                 _cond(
@@ -653,15 +653,18 @@ class LineupSplitPoster extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 12),
-              Text(
+              PosterText(
                 'İLK 11',
                 textAlign: TextAlign.center,
-                style: _cond(
-                  color: Colors.white,
-                  fontSize: 24,
-                  height: 1,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: 0.8,
+                style: PosterLook.bodyOf(
+                  context,
+                  _cond(
+                    color: Colors.white,
+                    fontSize: 24,
+                    height: 1,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.8,
+                  ),
                 ).copyWith(shadows: _kTextShadow),
               ),
               const SizedBox(height: 7),
@@ -745,7 +748,7 @@ class LineupBigListPoster extends StatelessWidget {
     Widget name(String s, Alignment align) => FittedBox(
       fit: BoxFit.scaleDown,
       alignment: align,
-      child: Text(
+      child: PosterText(
         s.trUpper,
         maxLines: 1,
         style: _cond(
@@ -834,7 +837,7 @@ class LineupBigListPoster extends StatelessWidget {
               color: Colors.white70,
             ),
             const SizedBox(width: 6),
-            Text(text, style: _saira(fontSize: 12.5)),
+            PosterText(text, style: _saira(fontSize: 12.5)),
           ],
         ),
       ),
@@ -903,7 +906,7 @@ class LineupBigListPoster extends StatelessWidget {
             children: [
               SizedBox(
                 width: 72,
-                child: Text(
+                child: PosterText(
                   (pl.number ?? '').isEmpty ? '–' : pl.number!,
                   textAlign: TextAlign.right,
                   style: _cond(
@@ -970,24 +973,30 @@ class LineupBigListPoster extends StatelessWidget {
               Center(
                 child: Stack(
                   children: [
-                    Text(
+                    PosterText(
                       'İLK 11',
-                      style: _cond(
-                        color: Colors.transparent,
-                        fontSize: 44,
-                        height: 1,
-                        fontWeight: FontWeight.w800,
+                      style: PosterLook.bodyOf(
+                        context,
+                        _cond(
+                          color: Colors.transparent,
+                          fontSize: 44,
+                          height: 1,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ).copyWith(shadows: _kTextShadow),
                     ),
                     ShaderMask(
                       shaderCallback: (r) => _kGoldLinear.createShader(r),
-                      child: Text(
+                      child: PosterText(
                         'İLK 11',
-                        style: _cond(
-                          color: Colors.white,
-                          fontSize: 44,
-                          height: 1,
-                          fontWeight: FontWeight.w800,
+                        style: PosterLook.bodyOf(
+                          context,
+                          _cond(
+                            color: Colors.white,
+                            fontSize: 44,
+                            height: 1,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
                     ),

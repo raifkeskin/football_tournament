@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'poster_look.dart';
 import '../../core/services/poster_consent.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -107,7 +108,7 @@ class SuspendedPoster extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
+            PosterText(
               data.leagueName.trUpper,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -117,7 +118,7 @@ class SuspendedPoster extends StatelessWidget {
               PosterSubtitleLines(
                 subtitle: data.subtitle,
                 gap: 1,
-                line: (t) => Text(
+                line: (t) => PosterText(
                   t.trUpper,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -196,7 +197,7 @@ class SuspendedPoster extends StatelessWidget {
       PosterLogo(url: r.teamLogo, name: r.team, size: logo),
       SizedBox(width: logo * 0.4),
       Flexible(
-        child: Text(
+        child: PosterText(
           posterTeamName(r.team),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
@@ -236,9 +237,12 @@ class SuspendedPoster extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('${r.remaining} MAÇ', style: _cond(st.pick(68, 54))),
+                  PosterText(
+                    '${r.remaining} MAÇ',
+                    style: _cond(st.pick(68, 54)),
+                  ),
                   const SizedBox(height: 2),
-                  Text(
+                  PosterText(
                     r.total > r.remaining ? 'KALAN CEZA' : 'CEZA',
                     style: _cond(st.pick(26, 22), spacing: 3),
                   ),
@@ -274,7 +278,10 @@ class SuspendedPoster extends StatelessWidget {
               FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
-                child: Text(r.name.trUpper, style: _cond(st.pick(40, 32))),
+                child: PosterText(
+                  r.name.trUpper,
+                  style: _cond(st.pick(40, 32)),
+                ),
               ),
               const SizedBox(height: 8),
               _teamLine(r, st.pick(28, 24), st.pick(18, 16)),
@@ -288,7 +295,7 @@ class SuspendedPoster extends StatelessWidget {
                   color: const Color(0xFF1E293B),
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: Text(
+                child: PosterText(
                   r.total > r.remaining
                       ? '${r.reason.trUpper} · ${r.total} MAÇLIK CEZA'
                       : r.reason.trUpper,
@@ -322,7 +329,7 @@ class SuspendedPoster extends StatelessWidget {
                 const Spacer(),
                 Padding(
                   padding: EdgeInsets.only(bottom: size.height * 0.05),
-                  child: Text('CEZALILAR', style: _cond(st.pick(46, 38))),
+                  child: PosterText('CEZALILAR', style: _cond(st.pick(46, 38))),
                 ),
               ],
             ),
@@ -339,7 +346,7 @@ class SuspendedPoster extends StatelessWidget {
                   const SizedBox(height: 6),
                 ],
                 if (more > 0)
-                  Text(
+                  PosterText(
                     '+ $more oyuncu daha',
                     style: _cond(14, color: _muted, w: FontWeight.w600),
                   ),
@@ -374,11 +381,11 @@ class SuspendedPoster extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  PosterText(
                     r.name.trUpper,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: _cond(20),
+                    style: PosterLook.bodyOf(context, _cond(20)),
                   ),
                   const SizedBox(height: 4),
                   _teamLine(r, 16, 13),
@@ -386,12 +393,21 @@ class SuspendedPoster extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 6),
-            Text(
+            PosterText(
               '${r.remaining}',
-              style: _cond(34, color: const Color(0xFFF87171)),
+              style: PosterLook.bodyOf(
+                context,
+                _cond(34, color: const Color(0xFFF87171)),
+              ),
             ),
             const SizedBox(width: 3),
-            Text('MAÇ', style: _cond(11, color: _muted, spacing: 1)),
+            PosterText(
+              'MAÇ',
+              style: PosterLook.bodyOf(
+                context,
+                _cond(11, color: _muted, spacing: 1),
+              ),
+            ),
           ],
         ),
       );

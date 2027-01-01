@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/services/poster_consent.dart';
 import '../../core/utils/string_utils.dart';
+import '../../core/utils/team_colors.dart';
 import '../../core/utils/team_name.dart';
 import '../../core/widgets/app_logo.dart';
 import '../sponsors/sponsor.dart';
@@ -16,6 +17,7 @@ import 'king_poster.dart' show KingPosterData, KingRow;
 import 'match_result_poster.dart' show PosterScorer, posterScorerTail;
 import 'poster_background.dart';
 import 'poster_design_prefs.dart';
+import 'poster_look.dart';
 import 'poster_pitch_text.dart';
 import 'poster_round.dart';
 import 'poster_share.dart';

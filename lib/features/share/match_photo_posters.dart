@@ -50,10 +50,9 @@ class _PhotoGoals extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final base = _rubik(
-      size,
-      Colors.white,
-      FontWeight.w700,
+    final base = PosterLook.bodyOf(
+      context,
+      _rubik(size, Colors.white, FontWeight.w700),
     ).copyWith(height: 1.25, shadows: _kPhotoShadow);
     final st = PosterOptions.of(context);
     return Column(
@@ -160,14 +159,13 @@ class PhotoBandPoster extends _PhotoPoster {
             PosterLogo(url: t.logo, name: t.name, size: st.pick(34, 30)),
             const SizedBox(width: 7),
             Flexible(
-              child: Text(
+              child: PosterText(
                 posterTeamName(t.name).trUpper,
                 maxLines: 2,
                 textAlign: right ? TextAlign.right : TextAlign.left,
-                style: _cond(
-                  st.pick(13, 12),
-                  Colors.white,
-                  height: 1.05,
+                style: PosterLook.bodyOf(
+                  context,
+                  _cond(st.pick(13, 12), Colors.white, height: 1.05),
                 ).copyWith(shadows: _kPhotoShadow),
               ),
             ),
@@ -178,7 +176,10 @@ class PhotoBandPoster extends _PhotoPoster {
     final score = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(homeScore, style: _scoreStyle(st.pick(36, 32))),
+        PosterText(
+          homeScore,
+          style: PosterLook.bodyOf(context, _scoreStyle(st.pick(36, 32))),
+        ),
         Container(
           width: 12,
           height: 5,
@@ -188,7 +189,10 @@ class PhotoBandPoster extends _PhotoPoster {
             borderRadius: BorderRadius.circular(2),
           ),
         ),
-        Text(awayScore, style: _scoreStyle(st.pick(36, 32))),
+        PosterText(
+          awayScore,
+          style: PosterLook.bodyOf(context, _scoreStyle(st.pick(36, 32))),
+        ),
       ],
     );
     return Stack(
@@ -224,30 +228,36 @@ class PhotoBandPoster extends _PhotoPoster {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    PosterText(
                       data.leagueName.trim().trUpper,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: _cond(
-                        st.pick(12.5, 11.5),
-                        Colors.white,
-                        italic: true,
-                        ls: 0.6,
+                      style: PosterLook.bodyOf(
+                        context,
+                        _cond(
+                          st.pick(12.5, 11.5),
+                          Colors.white,
+                          italic: true,
+                          ls: 0.6,
+                        ),
                       ).copyWith(shadows: _kPhotoShadow),
                     ),
                     const SizedBox(height: 2),
-                    Text(
+                    PosterText(
                       [
                         weekText,
                         data.dateText.trUpper,
                       ].where((e) => e.trim().isNotEmpty).join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: _rubik(
-                        st.pick(8.5, 8),
-                        pal.sub,
-                        FontWeight.w700,
-                        ls: 1.4,
+                      style: PosterLook.bodyOf(
+                        context,
+                        _rubik(
+                          st.pick(8.5, 8),
+                          pal.sub,
+                          FontWeight.w700,
+                          ls: 1.4,
+                        ),
                       ).copyWith(shadows: _kPhotoShadow),
                     ),
                   ],
@@ -271,13 +281,16 @@ class PhotoBandPoster extends _PhotoPoster {
                   child: Container(
                     color: _kPhotoGold,
                     padding: const EdgeInsets.fromLTRB(12, 3, 18, 3),
-                    child: Text(
+                    child: PosterText(
                       'MAÇ SONUCU',
-                      style: GoogleFonts.russoOne(
-                        fontSize: st.pick(9.5, 9),
-                        color: const Color(0xFF0B1430),
-                        letterSpacing: 2,
-                        height: 1.1,
+                      style: PosterLook.bodyOf(
+                        context,
+                        GoogleFonts.russoOne(
+                          fontSize: st.pick(9.5, 9),
+                          color: const Color(0xFF0B1430),
+                          letterSpacing: 2,
+                          height: 1.1,
+                        ),
                       ),
                     ),
                   ),
@@ -333,7 +346,10 @@ class PhotoBandPoster extends _PhotoPoster {
                     Expanded(
                       child: PosterPitchText(
                         data.pitchText,
-                        style: _rubik(8.5, pal.sub, FontWeight.w700, ls: 1.2),
+                        style: PosterLook.bodyOf(
+                          context,
+                          _rubik(8.5, pal.sub, FontWeight.w700, ls: 1.2),
+                        ),
                       ),
                     ),
                   ],
@@ -404,10 +420,13 @@ class PhotoPanelPoster extends _PhotoPoster {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
+              PosterText(
                 posterTeamName(t.name).trUpper,
                 maxLines: 2,
-                style: _cond(11.5, Colors.white, height: 1.05),
+                style: PosterLook.bodyOf(
+                  context,
+                  _cond(11.5, Colors.white, height: 1.05),
+                ),
               ),
               if (goals && list.isNotEmpty) ...[
                 const SizedBox(height: 3),
@@ -417,7 +436,7 @@ class PhotoPanelPoster extends _PhotoPoster {
           ),
         ),
         const SizedBox(width: 4),
-        Text(score, style: _scoreStyle(32)),
+        PosterText(score, style: PosterLook.bodyOf(context, _scoreStyle(32))),
       ],
     );
     return Stack(
@@ -465,19 +484,25 @@ class PhotoPanelPoster extends _PhotoPoster {
                   FittedBox(
                     fit: BoxFit.scaleDown,
                     alignment: Alignment.centerLeft,
-                    child: Text(
+                    child: PosterText(
                       weekText,
                       maxLines: 1,
-                      style: _rubik(8, _kPhotoGold, FontWeight.w800, ls: 2),
+                      style: PosterLook.bodyOf(
+                        context,
+                        _rubik(8, _kPhotoGold, FontWeight.w800, ls: 2),
+                      ),
                     ),
                   ),
                 const SizedBox(height: 3),
-                Text(
+                PosterText(
                   'MAÇ\nSONUCU',
-                  style: GoogleFonts.russoOne(
-                    fontSize: st.pick(24, 21),
-                    color: Colors.white,
-                    height: 0.95,
+                  style: PosterLook.bodyOf(
+                    context,
+                    GoogleFonts.russoOne(
+                      fontSize: st.pick(24, 21),
+                      color: Colors.white,
+                      height: 0.95,
+                    ),
                   ),
                 ),
                 SizedBox(height: st.pick(16, 10)),
@@ -498,10 +523,13 @@ class PhotoPanelPoster extends _PhotoPoster {
                     ),
                     const SizedBox(width: 7),
                     Expanded(
-                      child: Text(
+                      child: PosterText(
                         _twoLines(data.leagueName),
                         maxLines: 2,
-                        style: _cond(9, pal.sub, italic: true, height: 1.05),
+                        style: PosterLook.bodyOf(
+                          context,
+                          _cond(9, pal.sub, italic: true, height: 1.05),
+                        ),
                       ),
                     ),
                   ],
@@ -553,11 +581,14 @@ class PhotoBugPoster extends _PhotoPoster {
                     padding: const EdgeInsets.only(right: 8),
                     child: Align(
                       alignment: Alignment.centerLeft,
-                      child: Text(
+                      child: PosterText(
                         posterTeamName(t.name).trUpper,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: _cond(12.5, Colors.white, ls: 0.5),
+                        style: PosterLook.bodyOf(
+                          context,
+                          _cond(12.5, Colors.white, ls: 0.5),
+                        ),
                       ),
                     ),
                   ),
@@ -566,12 +597,15 @@ class PhotoBugPoster extends _PhotoPoster {
                   width: 30,
                   alignment: Alignment.center,
                   color: winner ? _kPhotoGold : pal.g1,
-                  child: Text(
+                  child: PosterText(
                     score,
-                    style: GoogleFonts.russoOne(
-                      fontSize: 16,
-                      height: 1,
-                      color: winner ? const Color(0xFF0B1430) : Colors.white,
+                    style: PosterLook.bodyOf(
+                      context,
+                      GoogleFonts.russoOne(
+                        fontSize: 16,
+                        height: 1,
+                        color: winner ? const Color(0xFF0B1430) : Colors.white,
+                      ),
                     ),
                   ),
                 ),
@@ -607,10 +641,9 @@ class PhotoBugPoster extends _PhotoPoster {
                 ],
               ],
             ),
-            style: _rubik(
-              st.pick(10, 9.5),
-              Colors.white,
-              FontWeight.w700,
+            style: PosterLook.bodyOf(
+              context,
+              _rubik(st.pick(10, 9.5), Colors.white, FontWeight.w700),
             ).copyWith(height: 1.3, shadows: _kPhotoShadow),
           ),
         ),
@@ -664,17 +697,15 @@ class PhotoBugPoster extends _PhotoPoster {
                         horizontal: 7,
                         vertical: 3,
                       ),
-                      child: Text(
+                      child: PosterText(
                         [
                           'MAÇ SONUCU',
                           roundText,
                         ].where((e) => e.isNotEmpty).join(' · '),
                         maxLines: 1,
-                        style: _rubik(
-                          7.5,
-                          Colors.white,
-                          FontWeight.w800,
-                          ls: 1.6,
+                        style: PosterLook.bodyOf(
+                          context,
+                          _rubik(7.5, Colors.white, FontWeight.w800, ls: 1.6),
                         ),
                       ),
                     ),
@@ -720,9 +751,12 @@ class PhotoBugPoster extends _PhotoPoster {
                       size: 16,
                     ),
                     const SizedBox(width: 5),
-                    Text(
+                    PosterText(
                       data.leagueName.trim().trUpper,
-                      style: _cond(9.5, pal.sub, italic: true),
+                      style: PosterLook.bodyOf(
+                        context,
+                        _cond(9.5, pal.sub, italic: true),
+                      ),
                     ),
                   ],
                 ),

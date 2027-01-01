@@ -32,6 +32,7 @@ import 'king_poster.dart';
 import 'lineup_poster.dart';
 import 'match_poster.dart';
 import 'poster_background.dart';
+import 'poster_look.dart';
 import 'poster_design_prefs.dart';
 import 'poster_share.dart';
 import 'standings_poster.dart';
@@ -945,7 +946,29 @@ class _AdminPosterBackgroundScreenState
   }
 
   /// Karo önizlemesi; çizilemeyen tasarımda null.
+  /// Seçili ailenin görünüşü: kodla çizilen bütün tasarımlar önizlemede
+  /// ailenin yazı tipi, renkleri ve süsüyle (uygulamadaki gibi).
+  PosterLook? get _look {
+    final f = _family;
+    if (f == null) return null;
+    final k = f.templateKey;
+    return posterLookFor(
+      f,
+      template: k == null
+          ? null
+          : _templates.where((t) => t.key == k).firstOrNull,
+      primary: _primary,
+      secondary: _secondary,
+    );
+  }
+
   Widget? _codedThumb(LeagueChoice? league, String key, PosterCategory cat) {
+    final w = _codedThumb0(league, key, cat);
+    final l = _look;
+    return w == null || l == null ? w : PosterLookScope(look: l, child: w);
+  }
+
+  Widget? _codedThumb0(LeagueChoice? league, String key, PosterCategory cat) {
     final result = cat == PosterCategory.matchResult;
     switch (cat) {
       case PosterCategory.matchDay:

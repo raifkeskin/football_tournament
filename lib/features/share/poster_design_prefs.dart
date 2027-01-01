@@ -264,6 +264,7 @@ class PosterDesignPrefs {
   PosterDesignPrefs._();
 
   static final Map<String, Map<String, PosterCategoryPrefs>> _cache = {};
+  static final Map<String, PosterFamily?> _families = {};
 
   /// Ailenin saklandığı anahtar (kategori değil; `_` ile başlayanlar
   /// kategori olarak okunmaz).
@@ -294,11 +295,20 @@ class PosterDesignPrefs {
           .maybeSingle();
       final all = parseAll(row?['poster_designs']);
       _cache[lid] = all;
+      _families[lid] = familyOf(row?['poster_designs']);
       return all;
     } catch (e) {
       debugPrint('Afiş tasarım seçimi okunamadı: $e');
       return _cache[lid] ?? const {};
     }
+  }
+
+  /// Turnuvanın afiş ailesi (son okumadan; okunmamışsa sunucudan).
+  static Future<PosterFamily?> familyFor(String? leagueId) async {
+    final lid = (leagueId ?? '').trim();
+    if (lid.isEmpty) return null;
+    if (!_families.containsKey(lid)) await forLeague(lid);
+    return _families[lid];
   }
 
   static Future<PosterCategoryPrefs> of(

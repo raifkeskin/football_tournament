@@ -6,6 +6,7 @@ import '../../core/utils/team_name.dart';
 import '../sponsors/sponsor.dart';
 import 'poster_share.dart';
 import 'poster_background.dart';
+import 'poster_look.dart';
 import 'poster_round.dart';
 import 'standings_poster_designs.dart' show PosterSponsorBand;
 
@@ -84,7 +85,15 @@ class MatchPoster extends StatelessWidget {
     Shadow(color: Color(0xAA000000), blurRadius: 10, offset: Offset(0, 3)),
   ];
 
-  Widget _goldText(String text, double size) {
+  Widget _goldText(String text, double size, [PosterLook? look]) {
+    if (look != null) {
+      return PosterText(
+        text,
+        maxLines: 1,
+        textAlign: TextAlign.center,
+        style: look.display(text, size, color: look.accent, shadows: _shadow),
+      );
+    }
     return ShaderMask(
       shaderCallback: (r) => const LinearGradient(
         begin: Alignment.topCenter,
@@ -92,16 +101,25 @@ class MatchPoster extends StatelessWidget {
         colors: [Color(0xFFFFF1B8), _gold, _goldDeep],
         stops: [0, 0.45, 1],
       ).createShader(r),
-      child: Text(
+      child: PosterText(
         text,
         maxLines: 1,
         textAlign: TextAlign.center,
-        style: _cond(size, italic: true, w: FontWeight.w800, spacing: 0.5),
+        style: PosterLook.bodyOr(
+          look,
+          _cond(size, italic: true, w: FontWeight.w800, spacing: 0.5),
+        ),
       ),
     );
   }
 
-  Widget _team(String name, String logo, PosterStyle st) {
+  Widget _team(
+    String name,
+    String logo,
+    PosterStyle st,
+    Color navy,
+    PosterLook? look,
+  ) {
     final halo = st.pick(172, 118);
     return Expanded(
       child: Column(
@@ -122,9 +140,9 @@ class MatchPoster extends StatelessWidget {
                     shape: BoxShape.circle,
                     gradient: RadialGradient(
                       colors: [
-                        _navy.withValues(alpha: 0.85),
-                        _navy.withValues(alpha: 0.55),
-                        _navy.withValues(alpha: 0),
+                        navy.withValues(alpha: 0.85),
+                        navy.withValues(alpha: 0.55),
+                        navy.withValues(alpha: 0),
                       ],
                       stops: const [0, 0.55, 1],
                     ),
@@ -142,17 +160,20 @@ class MatchPoster extends StatelessWidget {
           SizedBox(height: st.pick(10, 6)),
           SizedBox(
             height: st.pick(42, 36),
-            child: Text(
+            child: PosterText(
               posterTeamName(name).trUpper,
               maxLines: 2,
               textAlign: TextAlign.center,
               overflow: TextOverflow.ellipsis,
               // Afişte tam ad; uzun adlarda yazı küçülür.
-              style: _cond(
-                posterTeamName(name).length > 22
-                    ? st.pick(15.5, 13.5)
-                    : st.pick(19, 16),
-                shadows: _shadow,
+              style: PosterLook.bodyOr(
+                look,
+                _cond(
+                  posterTeamName(name).length > 22
+                      ? st.pick(15.5, 13.5)
+                      : st.pick(19, 16),
+                  shadows: _shadow,
+                ),
               ).copyWith(height: 1.05),
             ),
           ),
@@ -161,29 +182,40 @@ class MatchPoster extends StatelessWidget {
     );
   }
 
-  Widget _info(IconData icon, String top, String bottom, PosterStyle st) {
+  Widget _info(
+    IconData icon,
+    String top,
+    String bottom,
+    PosterStyle st,
+    Color gold,
+    PosterLook? look,
+  ) {
     return Expanded(
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, color: _gold, size: st.pick(24, 20)),
+          Icon(icon, color: gold, size: st.pick(24, 20)),
           const SizedBox(width: 7),
           Flexible(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
+                PosterText(
                   top,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: _cond(
-                    st.pick(12.5, 11),
-                    color: Colors.white70,
+                  style: PosterLook.bodyOr(
+                    look,
+                    _cond(st.pick(12.5, 11), color: Colors.white70),
                   ).copyWith(height: 1.05),
                 ),
                 const SizedBox(height: 2),
-                Text(bottom, maxLines: 1, style: _cond(st.pick(17, 15))),
+                PosterText(
+                  bottom,
+                  maxLines: 1,
+                  style: PosterLook.bodyOr(look, _cond(st.pick(17, 15))),
+                ),
               ],
             ),
           ),
@@ -207,6 +239,9 @@ class MatchPoster extends StatelessWidget {
         : '$week. HAFTA MAÇI';
     final hasDate = dateText.trim().isNotEmpty;
     final st = PosterOptions.of(context);
+    final look = PosterLook.of(context);
+    final navy = look?.navy ?? _navy;
+    final gold = look?.accent ?? _gold;
 
     return Stack(
       fit: StackFit.expand,
@@ -219,15 +254,16 @@ class MatchPoster extends StatelessWidget {
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [
-                _navy.withValues(alpha: 0.92),
-                _navy.withValues(alpha: 0.68),
-                _navy.withValues(alpha: 0.55),
-                _navy.withValues(alpha: 0.85),
+                navy.withValues(alpha: 0.92),
+                navy.withValues(alpha: 0.68),
+                navy.withValues(alpha: 0.55),
+                navy.withValues(alpha: 0.85),
               ],
               stops: const [0, 0.38, 0.62, 1],
             ),
           ),
         ),
+        if (look != null) PosterLookDecor(look: look, top: look.isCross),
         // Projektör ışıkları
         if (!st.plain)
           for (final align in const [Alignment(-1.1, -1), Alignment(1.1, -1)])
@@ -265,7 +301,7 @@ class MatchPoster extends StatelessWidget {
               SizedBox(height: st.pick(14, 6)),
               FittedBox(
                 fit: BoxFit.scaleDown,
-                child: _goldText(title, st.pick(46, 32)),
+                child: _goldText(title, st.pick(46, 32), look),
               ),
               SizedBox(height: st.pick(8, 6)),
               // Kırmızı kurdele
@@ -278,17 +314,30 @@ class MatchPoster extends StatelessWidget {
                     vertical: st.pick(6, 4),
                   ),
                   decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF9E0F1D), _red, Color(0xFF9E0F1D)],
+                    gradient: LinearGradient(
+                      colors: look == null
+                          ? const [Color(0xFF9E0F1D), _red, Color(0xFF9E0F1D)]
+                          : [look.deep, look.navy, look.deep],
                     ),
-                    border: Border.all(color: Colors.white, width: 2),
+                    border: Border.all(
+                      color: look?.accent ?? Colors.white,
+                      width: 2,
+                    ),
                     boxShadow: const [
                       BoxShadow(color: Color(0x88000000), blurRadius: 10),
                     ],
                   ),
-                  child: Text(
+                  child: PosterText(
                     weekText,
-                    style: _cond(st.pick(28, 20), italic: true, spacing: 1),
+                    style:
+                        look?.display(weekText, st.pick(28, 20)) ??
+                        PosterLook.bodyOr(
+                          look,
+                          PosterLook.bodyOf(
+                            context,
+                            _cond(st.pick(28, 20), italic: true, spacing: 1),
+                          ),
+                        ),
                   ),
                 ),
               ),
@@ -304,12 +353,12 @@ class MatchPoster extends StatelessWidget {
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            _team(homeName, homeLogo, st),
+                            _team(homeName, homeLogo, st, navy, look),
                             Padding(
                               padding: EdgeInsets.only(top: st.pick(34, 22)),
-                              child: _goldText('VS', st.pick(52, 40)),
+                              child: _goldText('VS', st.pick(52, 40), look),
                             ),
-                            _team(awayName, awayLogo, st),
+                            _team(awayName, awayLogo, st, navy, look),
                           ],
                         ),
                       ),
@@ -325,13 +374,15 @@ class MatchPoster extends StatelessWidget {
                   10,
                   st.pick(10, 7),
                 ),
-                decoration: BoxDecoration(
-                  color: _navy.withValues(alpha: 0.42),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.38),
-                  ),
-                ),
+                decoration:
+                    look?.panel() ??
+                    BoxDecoration(
+                      color: navy.withValues(alpha: 0.42),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.38),
+                      ),
+                    ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -342,6 +393,8 @@ class MatchPoster extends StatelessWidget {
                           hasDate ? dayName.trUpper : 'TARİH',
                           hasDate ? dateText : 'BELİRLENMEDİ',
                           st,
+                          gold,
+                          look,
                         ),
                         Container(
                           width: 1,
@@ -353,6 +406,8 @@ class MatchPoster extends StatelessWidget {
                           'SAAT',
                           timeText.trim().isEmpty ? '--:--' : timeText.trim(),
                           st,
+                          gold,
+                          look,
                         ),
                       ],
                     ),
@@ -370,16 +425,22 @@ class MatchPoster extends StatelessWidget {
                         children: [
                           Icon(
                             Icons.stadium_rounded,
-                            color: _gold,
+                            color: gold,
                             size: st.pick(22, 19),
                           ),
                           const SizedBox(width: 8),
-                          Text(
+                          PosterText(
                             pitchName.trim().isEmpty
                                 ? 'SAHA BELİRLENMEDİ'
                                 : pitchName.trim().trUpper,
                             maxLines: 1,
-                            style: _cond(st.pick(17, 15)),
+                            style: PosterLook.bodyOr(
+                              look,
+                              PosterLook.bodyOf(
+                                context,
+                                _cond(st.pick(17, 15)),
+                              ),
+                            ),
                           ),
                         ],
                       ),
@@ -393,6 +454,7 @@ class MatchPoster extends StatelessWidget {
                 SizedBox(height: st.pick(10, 6)),
               ] else
                 SizedBox(height: st.pick(14, 8)),
+              SizedBox(height: PosterLook.footGap(context)),
               const PosterAppMark(),
             ],
           ),

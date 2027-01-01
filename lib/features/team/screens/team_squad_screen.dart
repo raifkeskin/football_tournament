@@ -1204,9 +1204,7 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
         if (l is! Map || l['is_active'] == false) continue;
         final id = (s['id'] ?? '').toString();
         if (id.isEmpty) continue;
-        final year =
-            (s['season_year'] as num?)?.toInt() ??
-            0;
+        final year = (s['season_year'] as num?)?.toInt() ?? 0;
         out[id] = TeamSeasonOption(
           id: id,
           // Yaş kategorisi: "MASTERLAR LİGİ +40".
@@ -1906,6 +1904,7 @@ class _TeamSquadScreenState extends State<TeamSquadScreen> {
     final slug = teamName.replaceAll(RegExp(r'\s+'), '_');
     try {
       await showPosterPreview(
+        lookLeagueId: tournamentId,
         context: context,
         fileName: 'kadro_$slug',
         fileNameOf: () => 'kadro_${design.value.name}_$slug',

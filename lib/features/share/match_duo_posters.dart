@@ -9,6 +9,7 @@ import '../../core/widgets/app_logo.dart';
 import 'app_photo_picker.dart';
 import 'match_poster_designs.dart';
 import 'poster_background.dart';
+import 'poster_look.dart';
 import 'poster_share.dart';
 
 // ---------------------------------------------------------------------------
@@ -239,22 +240,31 @@ class DuoStackPoster extends StatelessWidget {
   final MatchPosterInfo info;
   final DuoPhotos photos;
 
-  Widget _tag(PosterSide s) => Container(
-    padding: const EdgeInsets.fromLTRB(4, 4, 10, 4),
-    decoration: BoxDecoration(
-      color: _navy.withValues(alpha: 0.72),
-      borderRadius: BorderRadius.circular(999),
-      border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
-    ),
-    child: Row(
+  Widget _tag(PosterSide s, Color navy, PosterLook? look) {
+    final row = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         PosterLogo(url: s.logo, name: s.name, size: 24),
         const SizedBox(width: 6),
-        Text(s.fullLabel, style: _cond(12)),
+        PosterText(s.fullLabel, style: PosterLook.bodyOr(look, _cond(12))),
       ],
-    ),
-  );
+    );
+    if (look != null) {
+      return look.box(
+        padding: const EdgeInsets.fromLTRB(6, 4, 12, 4),
+        child: row,
+      );
+    }
+    return Container(
+      padding: const EdgeInsets.fromLTRB(4, 4, 10, 4),
+      decoration: BoxDecoration(
+        color: navy.withValues(alpha: 0.72),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
+      ),
+      child: row,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -263,11 +273,14 @@ class DuoStackPoster extends StatelessWidget {
     const band = 76.0;
     final half = h / 2 - band / 2;
     final week = info.weekText;
+    final look = PosterLook.of(context);
+    final navy = look?.navy ?? _navy;
+    final gold = look?.accent ?? PosterLook.accentOf(context, _gold);
     return ListenableBuilder(
       listenable: photos,
       builder: (context, _) => Stack(
         children: [
-          const Positioned.fill(child: ColoredBox(color: _navy)),
+          Positioned.fill(child: ColoredBox(color: navy)),
           Positioned(
             left: 0,
             right: 0,
@@ -289,55 +302,93 @@ class DuoStackPoster extends StatelessWidget {
             height: band,
             child: IgnorePointer(
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
-                decoration: const BoxDecoration(
-                  color: _navy,
+                decoration: BoxDecoration(
+                  color: navy,
                   border: Border.symmetric(
-                    horizontal: BorderSide(color: _gold, width: 2),
+                    horizontal: BorderSide(color: gold, width: 2),
                   ),
                 ),
-                child: Row(
+                child: Stack(
                   children: [
-                    Expanded(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                    if (look != null)
+                      Positioned.fill(
+                        child: PosterLookDecor(look: look, band: true),
+                      ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14),
+                      child: Row(
                         children: [
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            alignment: Alignment.centerLeft,
-                            child: Text(
-                              [
-                                week,
-                                'MAÇ GÜNÜ',
-                              ].where((e) => e.isNotEmpty).join(' · '),
-                              maxLines: 1,
-                              style: _rubik(8.5, _gold, ls: 2),
+                          Expanded(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  alignment: Alignment.centerLeft,
+                                  child: PosterText(
+                                    [
+                                      week,
+                                      'MAÇ GÜNÜ',
+                                    ].where((e) => e.isNotEmpty).join(' · '),
+                                    maxLines: 1,
+                                    style: PosterLook.bodyOr(
+                                      look,
+                                      PosterLook.bodyOf(
+                                        context,
+                                        _rubik(8.5, gold, ls: 2),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                PosterText(
+                                  _time(info),
+                                  style:
+                                      look?.display(_time(info), 28) ??
+                                      PosterLook.bodyOf(
+                                        context,
+                                        GoogleFonts.russoOne(
+                                          fontSize: 28,
+                                          color: Colors.white,
+                                          height: 1,
+                                        ),
+                                      ),
+                                ),
+                                const SizedBox(height: 3),
+                                PosterText(
+                                  [
+                                    _dateLine(info),
+                                    info.pitchName.trim().trUpper,
+                                  ].where((e) => e.isNotEmpty).join(' · '),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: PosterLook.bodyOr(
+                                    look,
+                                    PosterLook.bodyOf(
+                                      context,
+                                      _rubik(8.5, _sub),
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          const SizedBox(height: 3),
-                          Text(
-                            _time(info),
-                            style: GoogleFonts.russoOne(
-                              fontSize: 28,
-                              color: Colors.white,
-                              height: 1,
-                            ),
-                          ),
-                          const SizedBox(height: 3),
-                          Text(
-                            [
-                              _dateLine(info),
-                              info.pitchName.trim().trUpper,
-                            ].where((e) => e.isNotEmpty).join(' · '),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: _rubik(8.5, _sub),
+                          PosterText(
+                            'VS',
+                            style:
+                                look?.display('VS', 40, color: gold) ??
+                                PosterLook.bodyOr(
+                                  look,
+                                  PosterLook.bodyOf(
+                                    context,
+                                    _cond(40, color: gold, italic: true),
+                                  ),
+                                ),
                           ),
                         ],
                       ),
                     ),
-                    Text('VS', style: _cond(40, color: _gold, italic: true)),
                   ],
                 ),
               ),
@@ -346,12 +397,12 @@ class DuoStackPoster extends StatelessWidget {
           Positioned(
             right: 10,
             top: half - 36,
-            child: IgnorePointer(child: _tag(info.home)),
+            child: IgnorePointer(child: _tag(info.home, navy, look)),
           ),
           Positioned(
             left: 10,
             bottom: 10,
-            child: IgnorePointer(child: _tag(info.away)),
+            child: IgnorePointer(child: _tag(info.away, navy, look)),
           ),
           Positioned(
             left: 10,
@@ -393,6 +444,9 @@ class DuoSplitPoster extends StatelessWidget {
     final size = st.format.size;
     final w = size.width;
     final regionW = w * 0.62;
+    final look = PosterLook.of(context);
+    final navy = look?.navy ?? _navy;
+    final gold = look?.accent ?? PosterLook.accentOf(context, _gold);
     Widget team(PosterSide s, bool right) => Row(
       mainAxisAlignment: right
           ? MainAxisAlignment.end
@@ -403,11 +457,14 @@ class DuoSplitPoster extends StatelessWidget {
           const SizedBox(width: 6),
         ],
         Flexible(
-          child: Text(
+          child: PosterText(
             s.fullLabel,
             maxLines: 2,
             textAlign: right ? TextAlign.right : TextAlign.left,
-            style: _cond(12).copyWith(shadows: _shadow),
+            style: PosterLook.bodyOr(
+              look,
+              PosterLook.bodyOf(context, _cond(12)),
+            ).copyWith(shadows: _shadow),
           ),
         ),
         if (right) ...[
@@ -420,13 +477,13 @@ class DuoSplitPoster extends StatelessWidget {
       width: 3,
       height: 3,
       margin: const EdgeInsets.symmetric(horizontal: 7),
-      decoration: const BoxDecoration(color: _gold, shape: BoxShape.circle),
+      decoration: BoxDecoration(color: gold, shape: BoxShape.circle),
     );
     return ListenableBuilder(
       listenable: photos,
       builder: (context, _) => Stack(
         children: [
-          const Positioned.fill(child: ColoredBox(color: _navy)),
+          Positioned.fill(child: ColoredBox(color: navy)),
           Positioned(
             left: 0,
             top: 0,
@@ -451,8 +508,12 @@ class DuoSplitPoster extends StatelessWidget {
               ),
             ),
           ),
-          const Positioned.fill(
-            child: IgnorePointer(child: CustomPaint(painter: _SplitLine())),
+          if (look != null)
+            Positioned.fill(
+              child: PosterLookDecor(look: look, top: look.isCross),
+            ),
+          Positioned.fill(
+            child: IgnorePointer(child: CustomPaint(painter: _SplitLine(gold))),
           ),
           Positioned(
             left: 0,
@@ -466,8 +527,8 @@ class DuoSplitPoster extends StatelessWidget {
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [
-                      _navy.withValues(alpha: 0.7),
-                      _navy.withValues(alpha: 0),
+                      navy.withValues(alpha: 0.7),
+                      navy.withValues(alpha: 0),
                     ],
                   ),
                 ),
@@ -483,26 +544,35 @@ class DuoSplitPoster extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
+                          PosterText(
                             info.leagueName.trim().trUpper,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: _cond(
-                              12,
-                              italic: true,
+                            style: PosterLook.bodyOr(
+                              look,
+                              PosterLook.bodyOf(
+                                context,
+                                _cond(12, italic: true),
+                              ),
                             ).copyWith(shadows: _shadow),
                           ),
                           const SizedBox(height: 2),
                           FittedBox(
                             fit: BoxFit.scaleDown,
                             alignment: Alignment.centerLeft,
-                            child: Text(
+                            child: PosterText(
                               [
                                 info.weekText,
                                 'MAÇ GÜNÜ',
                               ].where((e) => e.isNotEmpty).join(' · '),
                               maxLines: 1,
-                              style: _rubik(8, _gold, ls: 1.6),
+                              style: PosterLook.bodyOr(
+                                look,
+                                PosterLook.bodyOf(
+                                  context,
+                                  _rubik(8, gold, ls: 1.6),
+                                ),
+                              ),
                             ),
                           ),
                         ],
@@ -522,14 +592,25 @@ class DuoSplitPoster extends StatelessWidget {
                 height: 52,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: _navy,
+                  color: navy,
                   shape: BoxShape.circle,
-                  border: Border.all(color: _gold, width: 2.5),
+                  border: Border.all(color: gold, width: 2.5),
                   boxShadow: const [
                     BoxShadow(color: Color(0x80000000), blurRadius: 18),
                   ],
                 ),
-                child: Text('VS', style: _cond(24, color: _gold, italic: true)),
+                child: PosterText(
+                  'VS',
+                  style:
+                      look?.display('VS', 24, color: gold) ??
+                      PosterLook.bodyOr(
+                        look,
+                        PosterLook.bodyOf(
+                          context,
+                          _cond(24, color: gold, italic: true),
+                        ),
+                      ),
+                ),
               ),
             ),
           ),
@@ -545,9 +626,9 @@ class DuoSplitPoster extends StatelessWidget {
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [
-                      _navy.withValues(alpha: 0),
-                      _navy.withValues(alpha: 0.88),
-                      _navy,
+                      navy.withValues(alpha: 0),
+                      navy.withValues(alpha: look == null ? 0.88 : 0.55),
+                      navy.withValues(alpha: look == null ? 1 : 0.7),
                     ],
                     stops: const [0, 0.34, 1],
                   ),
@@ -563,27 +644,48 @@ class DuoSplitPoster extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 6),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Row(
-                        children: [
-                          Text(
-                            _dateLine(info),
-                            style: _rubik(8.5, Colors.white),
-                          ),
-                          dot(),
-                          Text(_time(info), style: _rubik(8.5, Colors.white)),
-                          if (info.pitchName.trim().isNotEmpty) ...[
-                            dot(),
-                            Text(
-                              info.pitchName.trim().trUpper,
-                              style: _rubik(8.5, _sub),
+                    PosterLook.boxOr(
+                      look,
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          children: [
+                            PosterText(
+                              _dateLine(info),
+                              style: PosterLook.bodyOr(
+                                look,
+                                PosterLook.bodyOf(
+                                  context,
+                                  _rubik(8.5, Colors.white),
+                                ),
+                              ),
                             ),
+                            dot(),
+                            PosterText(
+                              _time(info),
+                              style: PosterLook.bodyOr(
+                                look,
+                                PosterLook.bodyOf(
+                                  context,
+                                  _rubik(8.5, Colors.white),
+                                ),
+                              ),
+                            ),
+                            if (info.pitchName.trim().isNotEmpty) ...[
+                              dot(),
+                              PosterText(
+                                info.pitchName.trim().trUpper,
+                                style: PosterLook.bodyOr(
+                                  look,
+                                  PosterLook.bodyOf(context, _rubik(8.5, _sub)),
+                                ),
+                              ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
-                    const SizedBox(height: 6),
+                    SizedBox(height: 6 + PosterLook.footGap(context)),
                     _mark(),
                   ],
                 ),
@@ -630,7 +732,9 @@ class _SplitClip extends CustomClipper<Path> {
 }
 
 class _SplitLine extends CustomPainter {
-  const _SplitLine();
+  const _SplitLine(this.color);
+
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size s) {
@@ -638,13 +742,13 @@ class _SplitLine extends CustomPainter {
       Offset(s.width * 0.62, 0),
       Offset(s.width * 0.38, s.height),
       Paint()
-        ..color = _gold
+        ..color = color
         ..strokeWidth = 4,
     );
   }
 
   @override
-  bool shouldRepaint(_SplitLine old) => false;
+  bool shouldRepaint(_SplitLine old) => old.color != color;
 }
 
 /// Pencerede iki satır: Ev sahibi / Deplasman fotoğrafı. Hazır fotoğraflar
@@ -725,7 +829,7 @@ class DuoPhotoControls extends StatelessWidget {
                 PosterLogo(url: side.logo, name: side.name, size: 18),
                 const SizedBox(width: 6),
                 Expanded(
-                  child: Text(
+                  child: PosterText(
                     home ? 'EV SAHİBİ' : 'DEPLASMAN',
                     maxLines: 1,
                     style: const TextStyle(
@@ -770,7 +874,7 @@ class DuoPhotoControls extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.only(left: 8),
                       child: Center(
-                        child: Text(
+                        child: PosterText(
                           emptyText,
                           style: const TextStyle(
                             color: kAdminMuted,
@@ -835,7 +939,7 @@ class DuoPhotoControls extends StatelessWidget {
           _row(context, false),
           const Padding(
             padding: EdgeInsets.only(top: 6),
-            child: Text(
+            child: PosterText(
               'Fotoğrafları afişte ayrı ayrı sürükle, iki parmakla yakınlaştır.',
               textAlign: TextAlign.center,
               style: TextStyle(color: Colors.white60, fontSize: 12),

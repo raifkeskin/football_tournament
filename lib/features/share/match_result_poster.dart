@@ -1,3 +1,4 @@
+import 'poster_look.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -52,7 +53,7 @@ List<InlineSpan> posterScorerTail(
               child: Icon(Icons.sports_soccer, size: ball, color: ballColor),
             ),
           if (n > 5)
-            Text(
+            PosterText(
               ' ×$n',
               textScaler: TextScaler.noScaling,
               style: TextStyle(
@@ -147,7 +148,7 @@ class MatchResultPoster extends StatelessWidget {
         colors: [Color(0xFFFFF1B8), _gold, _goldDeep],
         stops: [0, 0.45, 1],
       ).createShader(r),
-      child: Text(
+      child: PosterText(
         text,
         maxLines: 1,
         textAlign: TextAlign.center,
@@ -196,7 +197,7 @@ class MatchResultPoster extends StatelessWidget {
             ),
           ),
           SizedBox(height: st.pick(8, 4)),
-          Text(
+          PosterText(
             teamName,
             maxLines: 2,
             textAlign: TextAlign.center,
@@ -245,15 +246,19 @@ class MatchResultPoster extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final look = PosterLook.of(context);
     final st = PosterOptions.of(context);
     final round = posterRoundText(week: week, cupRound: cupRound);
     final weekText = round.isEmpty ? 'MAÇ SONU' : round;
-    final digits = GoogleFonts.barlow(
-      fontSize: st.pick(104, 72),
-      fontWeight: FontWeight.w800,
-      color: Colors.white,
-      height: 1,
-      shadows: _shadow,
+    final digits = PosterLook.bodyOr(
+      look,
+      GoogleFonts.barlow(
+        fontSize: st.pick(104, 72),
+        fontWeight: FontWeight.w800,
+        color: Colors.white,
+        height: 1,
+        shadows: _shadow,
+      ),
     );
 
     return Stack(
@@ -299,16 +304,19 @@ class MatchResultPoster extends StatelessWidget {
                 SizedBox(height: st.pick(5, 3)),
                 PosterSubtitleLines(
                   subtitle: subtitle.trim(),
-                  line: (t) => Text(
+                  line: (t) => PosterText(
                     t.trUpper,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: _cond(
-                      st.pick(14, 11.5),
-                      w: FontWeight.w700,
-                      color: _gold,
-                      spacing: 1.2,
-                      shadows: _shadow,
+                    style: PosterLook.bodyOr(
+                      look,
+                      _cond(
+                        st.pick(14, 11.5),
+                        w: FontWeight.w700,
+                        color: _gold,
+                        spacing: 1.2,
+                        shadows: _shadow,
+                      ),
                     ),
                   ),
                 ),
@@ -329,28 +337,34 @@ class MatchResultPoster extends StatelessWidget {
                     ),
                     border: Border.all(color: Colors.white, width: 1.5),
                   ),
-                  child: Text(
+                  child: PosterText(
                     weekText,
                     maxLines: 1,
-                    style: _cond(st.pick(20, 15), italic: true, spacing: 1),
+                    style: PosterLook.bodyOr(
+                      look,
+                      _cond(st.pick(20, 15), italic: true, spacing: 1),
+                    ),
                   ),
                 ),
               ),
               const Spacer(),
-              Text(
+              PosterText(
                 'MAÇ SONUCU',
-                style: _cond(
-                  st.pick(17, 13.5),
-                  color: _gold,
-                  spacing: 2.4,
-                  shadows: _shadow,
+                style: PosterLook.bodyOr(
+                  look,
+                  _cond(
+                    st.pick(17, 13.5),
+                    color: _gold,
+                    spacing: 2.4,
+                    shadows: _shadow,
+                  ),
                 ),
               ),
               SizedBox(height: st.pick(4, 2)),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Text('$homeScore', style: digits),
+                  PosterText('$homeScore', style: digits),
                   Container(
                     width: st.pick(30, 22),
                     height: st.pick(8, 6),
@@ -363,7 +377,7 @@ class MatchResultPoster extends StatelessWidget {
                       ],
                     ),
                   ),
-                  Text('$awayScore', style: digits),
+                  PosterText('$awayScore', style: digits),
                 ],
               ),
               SizedBox(height: st.pick(18, 8)),

@@ -1,3 +1,4 @@
+import 'poster_look.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -186,7 +187,7 @@ class FixturePoster extends StatelessWidget {
           colors: [Color(0xFFF8FAFC), Color(0xFFD6DBE6)],
         ),
       ),
-      child: Text(
+      child: PosterText(
         posterTeamName(name).trUpper,
         maxLines: 2,
         textAlign: TextAlign.center,
@@ -223,7 +224,7 @@ class FixturePoster extends StatelessWidget {
             fit: BoxFit.scaleDown,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 3),
-              child: Text(
+              child: PosterText(
                 label,
                 maxLines: 1,
                 style: _cond(9, color: const Color(0xFFCBD5E1), spacing: 1),
@@ -232,7 +233,7 @@ class FixturePoster extends StatelessWidget {
           ),
           const SizedBox(height: 2),
         ],
-        Text(value, style: _cond(18, color: _goldHi)),
+        PosterText(value, style: _cond(18, color: _goldHi)),
       ],
     ),
   );
@@ -303,7 +304,7 @@ class FixturePoster extends StatelessWidget {
             Icon(icon, size: 12, color: _gold),
             const SizedBox(width: 3),
           ],
-          Text(
+          PosterText(
             t,
             style: _cond(12.5, color: c, w: FontWeight.w700, spacing: 0.6),
           ),
@@ -337,6 +338,7 @@ class FixturePoster extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final look = PosterLook.of(context);
     final st = PosterOptions.of(context);
     final plain = st.plain;
     // Zemin: turnuvanın afiş görseli (yoksa stadyum fotoğrafı); üstünde
@@ -387,24 +389,26 @@ class FixturePoster extends StatelessWidget {
                   ),
                 ),
                 SizedBox(height: st.pick(4, 2)),
-                Text(
+                PosterText(
                   leagueName.trUpper,
                   textAlign: TextAlign.center,
                   maxLines: st.isPost ? 1 : 2,
-                  style: _cond(
-                    st.pick(28, 21),
-                    w: FontWeight.w800,
-                    italic: true,
+                  style: PosterLook.bodyOr(
+                    look,
+                    _cond(st.pick(28, 21), w: FontWeight.w800, italic: true),
                   ),
                 ),
                 if (subtitle.isNotEmpty) ...[
                   SizedBox(height: st.pick(3, 2)),
                   PosterSubtitleLines(
                     subtitle: subtitle,
-                    line: (t) => Text(
+                    line: (t) => PosterText(
                       t.trUpper,
                       textAlign: TextAlign.center,
-                      style: _cond(st.pick(14, 12), color: _gold, spacing: 1.6),
+                      style: PosterLook.bodyOr(
+                        look,
+                        _cond(st.pick(14, 12), color: _gold, spacing: 1.6),
+                      ),
                     ),
                   ),
                 ],
@@ -427,9 +431,9 @@ class FixturePoster extends StatelessWidget {
                         stops: [0, 0.15, 0.85, 1],
                       ),
                     ),
-                    child: Text(
+                    child: PosterText(
                       weekText.trUpper,
-                      style: _cond(15, spacing: 1.4),
+                      style: PosterLook.bodyOr(look, _cond(15, spacing: 1.4)),
                     ),
                   ),
                 ],
