@@ -24,7 +24,8 @@ import 'view_as.dart';
 typedef _Rule = bool Function(AppSessionState s);
 
 bool _admin(AppSessionState s) => s.isAdmin;
-bool _adminOrOwner(AppSessionState s) => s.isAdmin || s.isLeagueOwner;
+bool _adminOwnerOrRegion(AppSessionState s) =>
+    s.isAdmin || s.isLeagueOwner || s.isRegionOwner;
 bool _panel(AppSessionState s) => s.hasManagementPanel;
 bool _staff(AppSessionState s) =>
     s.hasManagementPanel ||
@@ -55,7 +56,7 @@ const _rules = <String, _Rule>{
   'AdminPosterBackgroundScreen': _admin,
   'AdminManageLeaguesScreen': _admin,
   // Admin + kurucu başkan.
-  'DrawLauncherScreen': _adminOrOwner,
+  'DrawLauncherScreen': _adminOwnerOrRegion,
   // Yönetim Paneli sahipleri (admin, kurucu, bölge sorumlusu).
   'AdminManageTeamsScreen': _panel,
   // Elle maç girişi (kendi turnuvası / bölgesi; kura satırı yalnız admin).

@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import '../../../core/services/app_session.dart';
 import '../../../core/utils/string_utils.dart';
 import '../../auth/screens/login_screen.dart';
 import '../../../core/widgets/app_name_band.dart';
@@ -113,6 +114,11 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
 
   /// Planlı kurada geri sayım yenilemesi.
   Timer? _clock;
+
+  /// Fikstür kurası: yönetim kimde (yalnız yetkililere; 5 sn'de bir).
+  Map<String, dynamic>? _ctlState;
+  Timer? _ctlPoll;
+  bool _ctlBusy = false;
   late final Ticker _ticker;
   Duration _lastTick = Duration.zero;
 
@@ -234,6 +240,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
         unawaited(_load());
       }
     });
+    _ctlPoll = Timer.periodic(const Duration(seconds: 5), (_) => _loadCtl());
     // Planlı kura: saniye saniye geri sayım ve (yayın kaçarsa) saati
     // geçince 3 sn'de bir başlama kontrolü.
     _clock = Timer.periodic(const Duration(seconds: 1), (tm) {
@@ -254,6 +261,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     _sub?.cancel();
     _poll?.cancel();
     _clock?.cancel();
+    _ctlPoll?.cancel();
     _cardSim.dispose();
     _viewers.dispose();
     _shownVN.dispose();
@@ -327,12 +335,40 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     _hand = null;
     _dim = false;
     _syncSims(s);
+    if (_ctlState == null) unawaited(_loadCtl());
     if (mounted) setState(() {});
+  }
+
+  /// Fikstür kurası yönetimi: kimde, devir isteği (yalnız yetkili ekranı).
+  Future<void> _loadCtl() async {
+    final t = _target;
+    if (t == null || !t.isFixture || !t.canControl) return;
+    if (!(t.isLive || t.isScheduled)) return;
+    try {
+      final m = await KuraService.controlState(t.id);
+      if (mounted) setState(() => _ctlState = m);
+    } catch (_) {}
+  }
+
+  bool get _ctlMine => _ctlState?['mine'] == true;
+
+  Future<void> _ctlAct(String action) async {
+    final t = _target;
+    if (t == null || _ctlBusy) return;
+    setState(() => _ctlBusy = true);
+    try {
+      final m = await KuraService.control(t.id, action);
+      if (mounted) setState(() => _ctlState = m);
+    } catch (e) {
+      if (mounted) _snack(KuraService.message(e));
+    } finally {
+      if (mounted) setState(() => _ctlBusy = false);
+    }
   }
 
   /// Spiker sesleri: kura sürüyorsa ve ses açıksa önceden indirilir.
   void _voiceFor(KuraState s) {
-    if (_voice != null || s.isDone || s.isCancelled) return;
+    if (_voice != null || s.isDone || s.isCancelled || s.isFixture) return;
     _voice = KuraVoice(s.bracketId);
     if (_sounds.on.value) unawaited(_voice!.load());
   }
@@ -569,7 +605,13 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     final s = _target;
     if (s == null) return;
     try {
-      final m = await KuraService.start(s.bracketId, 'prova');
+      final m = s.isFixture
+          ? await KuraService.fixtureProva(
+              s.seasonId,
+              doubleRound: s.config.fixtureDouble,
+              auto: false,
+            )
+          : await KuraService.start(s.bracketId, 'prova');
       if (!mounted) return;
       await KuraScreen.open(context, '${m['id']}', initial: m, replace: true);
     } catch (e) {
@@ -632,7 +674,9 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
       _cardSim.rest(0);
       _introPool = code;
       _introMoved.clear();
-      _note = '${pool.name} dolduruluyor';
+      _note = (pool.label ?? '').isNotEmpty
+          ? '${pool.label} torbası dolduruluyor'
+          : '${pool.name} dolduruluyor';
       if (mounted) setState(() {});
       if (!fast) _voice?.say(['fill:$code']);
       await _wait(fast ? 500 : 1500);
@@ -1083,7 +1127,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
         if (over)
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
-            child: _inlineTree(s),
+            child: s.isFixture ? _fixtureAll(s, false) : _inlineTree(s),
           )
         else ...[
           if (!s.isScheduled)
@@ -1109,7 +1153,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
           _stage(s, true),
           if (ctl != null) ...[const SizedBox(height: 10), ctl],
           const SizedBox(height: 16),
-          _inlineTree(s),
+          s.isFixture ? _fixtureAll(s, true) : _inlineTree(s),
         ] else if (width >= 1240)
           // Geniş web: solda torbalar alt alta (takım → gittiği kart),
           // ortada küre, sağda bu turun maç kartları.
@@ -1163,7 +1207,10 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
               ),
             ],
           ),
-        if (!over) ...[const SizedBox(height: 22), _inlineTree(s)],
+        if (!over && !s.isFixture) ...[
+          const SizedBox(height: 22),
+          _inlineTree(s),
+        ],
       ];
     }
     return Column(
@@ -1271,7 +1318,10 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
                 Padding(
                   padding: const EdgeInsets.only(top: 3),
                   child: Text(
-                    cfg.leagueName,
+                    [
+                      cfg.leagueName,
+                      if (s.isFixture && cfg.season.isNotEmpty) cfg.season,
+                    ].join(' · '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -1286,7 +1336,10 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
         ),
         if (wide)
           for (final c in chips) ...[const SizedBox(width: 8), c],
-        if (!over && !wide) ...[const SizedBox(width: 10), _treeButton(wide)],
+        if (!over && !wide && !s.isFixture) ...[
+          const SizedBox(width: 10),
+          _treeButton(wide),
+        ],
       ],
     );
     if (wide) return top;
@@ -1439,6 +1492,8 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
             'Kura tamamlandı',
             s.isProva
                 ? 'Prova · sonuç kaydedilmedi'
+                : s.isFixture
+                ? 'Fikstür oluşturuldu · maçlar Fikstür sayfasında'
                 : 'Eşleşmeler Play-Off ağacına işlendi',
           )
         : _live(s, wide);
@@ -2323,7 +2378,11 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Play-Off Eşleşmeleri - ${cfg.stageName(stage)}',
+          s.isFixture
+              ? (cfg.stages > 1
+                    ? '${cfg.stageName(stage)} · 1. Hafta Maçları'
+                    : '1. Hafta Maçları')
+              : 'Play-Off Eşleşmeleri - ${cfg.stageName(stage)}',
           style: const TextStyle(
             color: kuraInk,
             fontWeight: FontWeight.w700,
@@ -2513,6 +2572,82 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
         const SizedBox(height: 10),
         grid,
       ],
+    );
+  }
+
+  /// Fikstür kurası bitince: bütün grupların 1. hafta maçları (ağaç yok).
+  Widget _fixtureAll(KuraState s, bool wide) {
+    final cfg = s.config;
+    int byLabel(KuraTie a, KuraTie b) {
+      final l = a.label.length.compareTo(b.label.length);
+      return l != 0 ? l : a.label.compareTo(b.label);
+    }
+
+    final multi = cfg.stages > 1;
+    Widget group(int stage) {
+      final ties = [
+        for (final t in cfg.ties)
+          if (t.stage == stage) t,
+      ]..sort(byLabel);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (multi)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                cfg.stageName(stage),
+                style: const TextStyle(
+                  color: kuraGold,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 15,
+                ),
+              ),
+            ),
+          for (final (i, t) in ties.indexed) ...[
+            if (i > 0) const SizedBox(height: 8),
+            KuraTieLine(state: s, tie: t),
+          ],
+        ],
+      );
+    }
+
+    final groups = [for (var i = 1; i <= cfg.stages; i++) group(i)];
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.03),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: kuraLine),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            '1. Hafta Maçları',
+            style: TextStyle(
+              fontFamily: 'BarlowCondensed',
+              fontWeight: FontWeight.w800,
+              fontSize: 22,
+              color: kuraInk,
+            ),
+          ),
+          const SizedBox(height: 10),
+          if (wide && groups.length > 1)
+            Wrap(
+              spacing: 16,
+              runSpacing: 16,
+              children: [
+                for (final g in groups) SizedBox(width: 420, child: g),
+              ],
+            )
+          else
+            for (final (i, g) in groups.indexed) ...[
+              if (i > 0) const SizedBox(height: 16),
+              g,
+            ],
+        ],
+      ),
     );
   }
 
@@ -2749,6 +2884,19 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     final act = t.nextAct;
     final live = t.isLive || t.isScheduled;
     final idle = !_busy && !_acting && !_pumping;
+    // Fikstür kurası: yalnız yönetimi elinde tutan ilerletir; saatinden
+    // önce başlatılamaz (admin hariç).
+    final fx = t.isFixture;
+    final admin = AppSession.of(context).value.isAdmin;
+    final early =
+        fx &&
+        act == 'begin' &&
+        !admin &&
+        (t.scheduledAt?.isAfter(
+              DateTime.now().add(const Duration(minutes: 1)),
+            ) ??
+            false);
+    final blocked = fx && (!_ctlMine || early);
     // Sunucu yürütüyor (otomatik kura): ekrandan ilerletilmez; planlıysa
     // erken başlatılabilir.
     final server = t.auto && t.isLive;
@@ -2756,11 +2904,15 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
     if (_auto || server) {
       label = 'OTOMATİK OYNUYOR';
     } else if (act == 'begin') {
-      label = 'KURAYI BAŞLAT';
+      label = early ? 'KURA SAATİ BEKLENİYOR' : 'KURAYI BAŞLAT';
     } else if (act == 'fill') {
       final p = t.curPool;
       label = t.step == 0 && !t.isScheduled && t.filled.isEmpty
           ? 'KURAYI BAŞLAT · ${p?.name.trUpper ?? ''}'
+          : fx
+          ? ((p?.label ?? '').isNotEmpty
+                ? '${p!.label!.trUpper} TORBASINI DOLDUR'
+                : 'TORBAYI DOLDUR')
           : '${p?.name.trUpper ?? 'TORBA'}YI DOLDUR';
     } else {
       final cur = t.curPool?.code;
@@ -2769,10 +2921,12 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
           : null;
       label = nextPool != cur ? 'SON TOP' : 'SIRADAKİ TOP';
     }
-    final canGo = live && idle && !_auto && !server && act != 'done';
+    final canGo =
+        live && idle && !_auto && !server && act != 'done' && !blocked;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (fx && live) ...[_ctlBar(), const SizedBox(height: 10)],
         if (live)
           SizedBox(
             height: 52,
@@ -2795,7 +2949,9 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
               child: Text(label),
             ),
           ),
-        if (live && t.auto)
+        if (fx && live)
+          _fixtureAutoRow(t, idle && _ctlMine)
+        else if (live && t.auto)
           const Padding(
             padding: EdgeInsets.fromLTRB(4, 10, 4, 0),
             child: Row(
@@ -2924,7 +3080,7 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
                 style: TextStyle(color: kuraMuted),
               ),
             ),
-            if (live && !_auto)
+            if (live && !_auto && (!fx || _ctlMine))
               TextButton.icon(
                 onPressed: idle ? _cancel : null,
                 icon: const Icon(
@@ -2965,6 +3121,152 @@ class _KuraScreenState extends State<KuraScreen> with TickerProviderStateMixin {
           ],
         ),
       ],
+    );
+  }
+
+  /// Fikstür kurası: otomatik (sunucu yürütür) / manuel (her top elle).
+  Widget _fixtureAutoRow(KuraState t, bool can) {
+    Widget chip(String text, bool on, bool value) => Expanded(
+      child: OutlinedButton(
+        onPressed: can && !on
+            ? () => _act(value ? 'auto_on' : 'auto_off')
+            : null,
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(0, 44),
+          backgroundColor: on ? kuraGold : null,
+          foregroundColor: on ? const Color(0xFF111827) : kuraGold,
+          disabledForegroundColor: on ? const Color(0xFF111827) : kuraMuted,
+          side: BorderSide(color: on ? kuraGold : kuraLine, width: 1.5),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+        ),
+        child: Text(text),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              chip('Otomatik', t.auto, true),
+              const SizedBox(width: 8),
+              chip('Manuel', !t.auto, false),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            t.auto
+                ? (t.isScheduled
+                      ? 'Başlat\'a basınca toplar kendiliğinden çekilir.'
+                      : 'Kura otomatik ilerliyor · toplar arası 3,5 sn')
+                : 'Her topu siz çekersiniz.',
+            style: const TextStyle(
+              color: kuraMuted,
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Fikstür kurası yönetim şeridi (yalnız yetkililer görür): kurayı kim
+  /// yönetiyor, devir isteği / onayı.
+  Widget _ctlBar() {
+    final c = _ctlState;
+    final mine = _ctlMine;
+    final name = '${c?['controller_name'] ?? ''}'.trim();
+    final reqName = '${c?['req_name'] ?? ''}'.trim();
+    final reqLeft = c?['req_left'];
+    final reqMine = c?['req_mine'] == true;
+    final canForce = c?['can_force'] == true;
+    final none = c != null && c['controller'] == null;
+    String text;
+    if (c == null) {
+      text = 'Yönetim bilgisi alınıyor…';
+    } else if (mine) {
+      text = reqName.isNotEmpty
+          ? '$reqName kurayı devralmak istiyor${reqLeft is num ? ' (${reqLeft.toInt()} sn)' : ''}'
+          : 'Kurayı siz yönetiyorsunuz';
+    } else if (none) {
+      text = 'Kurayı şu an kimse yönetmiyor';
+    } else {
+      text = reqMine
+          ? 'Devir isteğiniz $name kişisine iletildi${reqLeft is num ? ' (${reqLeft.toInt()} sn)' : ''}'
+          : 'Kurayı $name yönetiyor${c['online'] == true ? '' : ' (çevrimdışı)'}';
+    }
+    final btnStyle = TextButton.styleFrom(
+      foregroundColor: kuraGold,
+      textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+      minimumSize: const Size(0, 36),
+    );
+    final actions = <Widget>[
+      if (c != null && mine && reqName.isNotEmpty) ...[
+        TextButton(
+          onPressed: _ctlBusy ? null : () => _ctlAct('deny'),
+          style: btnStyle.copyWith(
+            foregroundColor: const WidgetStatePropertyAll(kuraMuted),
+          ),
+          child: const Text('Reddet'),
+        ),
+        TextButton(
+          onPressed: _ctlBusy ? null : () => _ctlAct('approve'),
+          style: btnStyle,
+          child: const Text('Devret'),
+        ),
+      ],
+      if (c != null && !mine && (none || canForce))
+        TextButton(
+          onPressed: _ctlBusy ? null : () => _ctlAct('take'),
+          style: btnStyle,
+          child: const Text('Yönetimi Al'),
+        )
+      else if (c != null && !mine && !reqMine)
+        TextButton(
+          onPressed: _ctlBusy ? null : () => _ctlAct('request'),
+          style: btnStyle,
+          child: const Text('Devir İste'),
+        ),
+    ];
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 6, 6, 6),
+      decoration: BoxDecoration(
+        color: (mine ? const Color(0xFF22C55E) : kuraGold).withValues(
+          alpha: 0.1,
+        ),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: (mine ? const Color(0xFF22C55E) : kuraGold).withValues(
+            alpha: 0.45,
+          ),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            mine ? Icons.verified_user_rounded : Icons.admin_panel_settings,
+            size: 18,
+            color: mine ? const Color(0xFF4ADE80) : kuraGold,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: const TextStyle(
+                color: kuraInk,
+                fontWeight: FontWeight.w700,
+                fontSize: 13.5,
+              ),
+            ),
+          ),
+          ...actions,
+        ],
+      ),
     );
   }
 

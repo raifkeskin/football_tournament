@@ -62,7 +62,7 @@ class KuraService {
   static Future<List<Map<String, dynamic>>> live(String seasonId) async {
     try {
       return _list(
-        await _db.rpc('playoff_kura_live', params: {'p_season': seasonId}),
+        await _db.rpc('playoff_kura_live_all', params: {'p_season': seasonId}),
       );
     } catch (_) {
       return const [];
@@ -73,12 +73,61 @@ class KuraService {
   static Future<List<Map<String, dynamic>>> upcoming(String leagueId) async {
     try {
       return _list(
-        await _db.rpc('playoff_kura_upcoming', params: {'p_league': leagueId}),
+        await _db.rpc(
+          'playoff_kura_upcoming_all',
+          params: {'p_league': leagueId},
+        ),
       );
     } catch (_) {
       return const [];
     }
   }
+
+  /// Fikstür kurası: sezonun uygunluğu, grupları ve açık kurası.
+  static Future<Map<String, dynamic>> fixtureInfo(String seasonId) async =>
+      _map(await _db.rpc('fixture_kura_info', params: {'p_season': seasonId}))!;
+
+  /// Fikstür kurasını saate planlar (varsa saati / ayarları değiştirir).
+  static Future<Map<String, dynamic>> fixtureSchedule(
+    String seasonId,
+    DateTime at, {
+    required bool doubleRound,
+    required bool auto,
+  }) async => _map(
+    await _db.rpc(
+      'fixture_kura_schedule',
+      params: {
+        'p_season': seasonId,
+        'p_at': at.toUtc().toIso8601String(),
+        'p_double': doubleRound,
+        'p_auto': auto,
+      },
+    ),
+  )!;
+
+  /// Fikstür kurası provası: hemen başlar, yalnız yetkililer görür.
+  static Future<Map<String, dynamic>> fixtureProva(
+    String seasonId, {
+    required bool doubleRound,
+    required bool auto,
+  }) async => _map(
+    await _db.rpc(
+      'fixture_kura_prova',
+      params: {'p_season': seasonId, 'p_double': doubleRound, 'p_auto': auto},
+    ),
+  )!;
+
+  /// Kura yönetimi (tek kişi): kimde, devir isteği. Yalnız yetkililere.
+  static Future<Map<String, dynamic>?> controlState(String id) async =>
+      _map(await _db.rpc('kura_control_state', params: {'p_id': id}));
+
+  /// take | request | approve | deny | release
+  static Future<Map<String, dynamic>?> control(
+    String id,
+    String action,
+  ) async => _map(
+    await _db.rpc('kura_control', params: {'p_id': id, 'p_action': action}),
+  );
 
   /// Yetkilinin kura çekilebilen ağaçları.
   static Future<List<Map<String, dynamic>>> brackets() async =>

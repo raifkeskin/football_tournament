@@ -112,6 +112,7 @@ class KuraPool {
     : code = '${m['code']}',
       stage = _int(m['stage']),
       no = _int(m['no']),
+      label = m['name']?.toString(),
       color = _hex(m['color']?.toString(), const Color(0xFF94A3B8)),
       lo = _int(m['lo']),
       hi = _int(m['hi']),
@@ -128,6 +129,9 @@ class KuraPool {
   final String code;
   final int stage;
   final int no;
+
+  /// Fikstür kurasında grup adı ("A Grubu"); yoksa "1. Torba".
+  final String? label;
   final Color color;
   final int lo;
   final int hi;
@@ -137,7 +141,7 @@ class KuraPool {
   final List<KuraMember> members;
   final List<KuraSlot> slots;
 
-  String get name => '$no. Torba';
+  String get name => (label ?? '').isNotEmpty ? label! : '$no. Torba';
 
   /// "7.–10. sıradaki takımlar" (sıralama yoksa "Kura").
   String range(bool ranked) {
@@ -225,6 +229,9 @@ class KuraStep {
 class KuraConfig {
   KuraConfig.fromMap(Map<String, dynamic> m)
     : name = '${m['name'] ?? 'Play-Off'}',
+      kind = '${m['kind'] ?? 'playoff'}',
+      season = m['season']?.toString() ?? '',
+      fixtureDouble = (m['fixture'] as Map?)?['double'] == true,
       leagueName = (m['league'] as Map?)?['name']?.toString() ?? '',
       leagueLogo = (m['league'] as Map?)?['logo']?.toString() ?? '',
       ranked = m['ranked'] != false,
@@ -258,6 +265,15 @@ class KuraConfig {
       ];
 
   final String name;
+
+  /// 'playoff' | 'fixture'
+  final String kind;
+
+  /// Fikstür kurasında sezon adı.
+  final String season;
+
+  /// Fikstür kurası çift devreli mi.
+  final bool fixtureDouble;
   final String leagueName;
   final String leagueLogo;
   final bool ranked;
@@ -332,6 +348,7 @@ class KuraState {
     required this.canControl,
     this.scheduledAt,
     this.auto = false,
+    this.kind = 'playoff',
   });
 
   factory KuraState.fromMap(
@@ -360,6 +377,7 @@ class KuraState {
       canControl: m['can_control'] == true || (canControl ?? false),
       scheduledAt: DateTime.tryParse('${m['scheduled_at'] ?? ''}')?.toLocal(),
       auto: m['auto'] == true,
+      kind: '${m['kind'] ?? cfg.kind}',
     );
   }
 
@@ -381,6 +399,11 @@ class KuraState {
 
   /// Sunucu otomatik yürütüyor (adımlar arası ~18 sn); ekrandan ilerletilmez.
   final bool auto;
+
+  /// 'playoff' | 'fixture' (fikstür kurası: torba = grup, kart = 1. hafta maçı).
+  final String kind;
+
+  bool get isFixture => kind == 'fixture';
 
   bool get isProva => mode == 'prova';
   bool get isScheduled => status == 'scheduled';
@@ -404,6 +427,7 @@ class KuraState {
     canControl: canControl,
     scheduledAt: scheduledAt,
     auto: auto,
+    kind: kind,
   );
 
   /// Açılmış toplar (bu ana kadar).
@@ -524,6 +548,7 @@ class KuraState {
       return '${from?.label ?? s.tie} galibi';
     }
     if (s.t == 'seed') return '${s.seed}. sıra';
+    if (s.t == 'bye') return 'Bay';
     return '';
   }
 
