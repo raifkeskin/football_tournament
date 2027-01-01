@@ -36,6 +36,8 @@ class KingRow {
     required this.teamLogo,
     required this.photoUrl,
     required this.value,
+    this.matches = 0,
+    this.cutoutUrl = '',
   });
 
   final int rank;
@@ -44,6 +46,12 @@ class KingRow {
   final String teamLogo;
   final String photoUrl;
   final int value;
+
+  /// Oynadığı maç ("15 maçta"); 0: yazılmaz.
+  final int matches;
+
+  /// Dekupe fotoğraf (arka planı silinmiş); boşsa [photoUrl] daire.
+  final String cutoutUrl;
 
   /// "Ali Cansun" + "BEGEÇARSLAN": son kelime soyad.
   (String, String) get split {
