@@ -2731,7 +2731,11 @@ class _HomeDashboardState extends State<HomeDashboard> {
               _section(
                 'ERTELEME MAÇLARI',
                 'Fikstür',
-                () => openHub(TournamentHubTab.fixture, week: kMakeUpWeek),
+                // Fikstürde erteleme maçı kendi haftasında (ayrı sayfa yok).
+                () => openHub(
+                  TournamentHubTab.fixture,
+                  week: makeUpNow.first.week,
+                ),
                 [
                   for (var i = 0; i < makeUpNow.length; i++) ...[
                     if (i == 0 ||

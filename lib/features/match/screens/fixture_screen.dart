@@ -125,7 +125,7 @@ class _FixtureViewState extends State<FixtureView> {
   /// Filtre (turnuva|sezon|grup) başına hafta bilgisi önbelleği.
   final Map<
     String,
-    Future<({int? maxWeek, int? nextWeek, bool makeUp, Map<int, String> names})>
+    Future<({int? maxWeek, int? nextWeek, Map<int, String> names})>
   >
   _weekInfo = {};
 
@@ -133,23 +133,20 @@ class _FixtureViewState extends State<FixtureView> {
   /// itibaren oynanmamış maçı olan ilk hafta (o haftanın kalan maçları
   /// sürüyorsa aynı hafta); hepsi oynandıysa son oynanan hafta. Ertelenmiş
   /// eski maçlar (ör. 5. hafta oynanırken bekleyen 3. hafta maçı) seçimi
-  /// geriye çekmez.
-  Future<({int? maxWeek, int? nextWeek, bool makeUp, Map<int, String> names})>
+  /// geriye çekmez; erteleme maçı kendi haftasında görünür (ayrı sayfa yok).
+  Future<({int? maxWeek, int? nextWeek, Map<int, String> names})>
   _loadWeekInfo(String leagueId, String? seasonId, String? groupId) async {
     // Son hafta seçili sezon/grubun (bölgenin) kendi maçlarından: bölgelerin
     // hafta sayısı farklı olabilir; olmayan hafta listede görünmez.
     int? maxWeek;
     int? nextWeek;
-    // Yeni tarihli, oynanmamış erteleme maçı varsa "Erteleme Maçları"
-    // sayfası eklenir.
-    var makeUp = false;
     // Play-Off haftaları tur adıyla ("1. Tur", "Yarı Final"): haftanın bütün
     // maçları eleme maçıysa ana kupanın (en çok haftası olan) tur adı.
     final names = <int, String>{};
     try {
       var q = Supabase.instance.client
           .from('matches')
-          .select('week, status, was_postponed, tiebreak, cup_name, cup_round')
+          .select('week, status, tiebreak, cup_name, cup_round')
           .eq('league_id', leagueId);
       if (seasonId != null) q = q.eq('season_id', seasonId);
       if (groupId != null) q = q.eq('group_id', groupId);
@@ -177,10 +174,6 @@ class _FixtureViewState extends State<FixtureView> {
         }
         if (maxWeek == null || week > maxWeek) maxWeek = week;
         final status = (r['status'] ?? '').toString().trim();
-        if (r['was_postponed'] == true &&
-            const ['notStarted', 'live', 'halftime'].contains(status)) {
-          makeUp = true;
-        }
         if (status == MatchStatus.finished.name) {
           if (lastPlayed == null || week > lastPlayed) lastPlayed = week;
         } else if (status != MatchStatus.cancelled.name) {
@@ -197,14 +190,11 @@ class _FixtureViewState extends State<FixtureView> {
       final pending = unplayed
           .where((w) => lastPlayed == null || w >= lastPlayed)
           .toList();
-      // Haftaların hepsi oynandıysa ve erteleme maçı bekliyorsa onlar açılır.
       nextWeek = pending.isNotEmpty
           ? pending.reduce((a, b) => a < b ? a : b)
-          : makeUp
-          ? kMakeUpWeek
           : (lastPlayed ?? firstAny);
     } catch (_) {}
-    return (maxWeek: maxWeek, nextWeek: nextWeek, makeUp: makeUp, names: names);
+    return (maxWeek: maxWeek, nextWeek: nextWeek, names: names);
   }
 
   Stream<List<Team>>? _teamsStream;
@@ -438,7 +428,6 @@ class _FixtureViewState extends State<FixtureView> {
                   ({
                     int? maxWeek,
                     int? nextWeek,
-                    bool makeUp,
                     Map<int, String> names,
                   })
                 >(
@@ -458,7 +447,6 @@ class _FixtureViewState extends State<FixtureView> {
                     final safeMaxWeek = maxWeek > 0 ? maxWeek : 1;
                     final weeks = <int>[
                       for (var i = 1; i <= safeMaxWeek; i++) i,
-                      if (info.makeUp) kMakeUpWeek,
                     ];
 
                     // Kullanıcı hafta seçmediyse: oynanmamış ilk maçın haftası.
