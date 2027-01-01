@@ -25,15 +25,21 @@ class _Side {
     return _Side(
       (v['name'] ?? '').toString(),
       (v['logo'] ?? '').toString(),
-      TeamPalette.of(v['color']?.toString(), v['color2']?.toString())
-          .background,
+      TeamPalette.of(
+        v['color']?.toString(),
+        v['color2']?.toString(),
+      ).background,
     );
   }
 }
 
 /// Haber kapağı: listede küçük kare ([compact]) ya da geniş görsel.
 class TransferNewsVisual extends StatelessWidget {
-  const TransferNewsVisual({super.key, required this.item, this.compact = false});
+  const TransferNewsVisual({
+    super.key,
+    required this.item,
+    this.compact = false,
+  });
 
   final NewsItem item;
   final bool compact;
@@ -129,7 +135,12 @@ class TransferNewsVisual extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  TeamCrest(name: s.name, logoUrl: s.logo, size: 46, circle: true),
+                  TeamCrest(
+                    name: s.name,
+                    logoUrl: s.logo,
+                    size: 46,
+                    circle: true,
+                  ),
                   const SizedBox(height: 3),
                   Text(
                     s.name.trUpper,
@@ -154,10 +165,7 @@ class TransferNewsVisual extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             bg,
-            Align(
-              alignment: Alignment.bottomCenter,
-              child: player(h * 0.82),
-            ),
+            Align(alignment: Alignment.bottomCenter, child: player(h * 0.82)),
             Positioned(left: 10, top: 10, child: crest(from, faded: true)),
             Positioned(right: 10, top: 10, child: crest(to, faded: false)),
             Positioned(
@@ -261,10 +269,7 @@ class TransferNewsScreen extends StatelessWidget {
         children: [
           ClipRRect(
             borderRadius: AppStyle.r(18),
-            child: SizedBox(
-              height: 300,
-              child: TransferNewsVisual(item: item),
-            ),
+            child: SizedBox(height: 300, child: TransferNewsVisual(item: item)),
           ),
           const SizedBox(height: 14),
           Text(

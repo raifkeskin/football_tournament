@@ -1,3 +1,4 @@
+import '../../../core/widgets/news_photo/news_photo.dart';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -133,10 +134,12 @@ Future<void> _openMatch(BuildContext context, String matchId) async {
     await nav.push(
       MaterialPageRoute<void>(
         settings: const RouteSettings(name: 'MatchDetailsScreen'),
-        builder: (_) => StyleScope(child: MatchDetailsScreen(
-          match: MatchModel.fromMap(row, matchId),
-          isAdmin: isAdmin,
-        )),
+        builder: (_) => StyleScope(
+          child: MatchDetailsScreen(
+            match: MatchModel.fromMap(row, matchId),
+            isAdmin: isAdmin,
+          ),
+        ),
       ),
     );
   } catch (e) {
@@ -634,65 +637,7 @@ class _PhotoResult extends StatefulWidget {
 }
 
 class _PhotoResultState extends State<_PhotoResult> {
-  /// Fotoğrafların en/boy oranı (bellekte); takım fotoğrafı kırpılmadan
-  /// tam görünsün diye alan bu orana göre açılır.
-  static final Map<String, double> _aspects = {};
-
   int _page = 0;
-  final _streams = <ImageStream, ImageStreamListener>{};
-
-  @override
-  void initState() {
-    super.initState();
-    _resolve();
-  }
-
-  @override
-  void didUpdateWidget(covariant _PhotoResult old) {
-    super.didUpdateWidget(old);
-    if (old.urls.join() != widget.urls.join()) _resolve();
-  }
-
-  void _resolve() {
-    for (final url in widget.urls) {
-      if (_aspects.containsKey(url)) continue;
-      final stream = NetworkImage(url).resolve(const ImageConfiguration());
-      late final ImageStreamListener l;
-      l = ImageStreamListener(
-        (info, _) {
-          final w = info.image.width, h = info.image.height;
-          if (w > 0 && h > 0) _aspects[url] = w / h;
-          stream.removeListener(l);
-          _streams.remove(stream);
-          if (mounted) setState(() {});
-        },
-        onError: (_, _) {
-          stream.removeListener(l);
-          _streams.remove(stream);
-        },
-      );
-      _streams[stream] = l;
-      stream.addListener(l);
-    }
-  }
-
-  @override
-  void dispose() {
-    _streams.forEach((s, l) => s.removeListener(l));
-    super.dispose();
-  }
-
-  /// En dik fotoğrafın oranı (hepsi kırpılmadan sığar); yatay–dikey
-  /// arası sınırlı, bilinmeyen için takım fotoğraflarına uygun 4:3.
-  double get _aspect {
-    final known = [
-      for (final u in widget.urls)
-        if (_aspects[u] != null) _aspects[u]!,
-    ];
-    if (known.isEmpty) return 4 / 3;
-    final a = known.reduce((x, y) => x < y ? x : y);
-    return a.clamp(0.8, 1.9);
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -711,11 +656,10 @@ class _PhotoResultState extends State<_PhotoResult> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        TweenAnimationBuilder<double>(
-          tween: Tween(end: _aspect),
-          duration: const Duration(milliseconds: 220),
-          builder: (context, a, child) =>
-              AspectRatio(aspectRatio: a, child: child),
+        // Bütün ailelerde aynı oran; fotoğraf alanı doldurur, kırpma
+        // yüzlere göre (kafalar kesilmez).
+        AspectRatio(
+          aspectRatio: kNewsPhotoAspect,
           child: Stack(
             fit: StackFit.expand,
             children: [
@@ -728,8 +672,7 @@ class _PhotoResultState extends State<_PhotoResult> {
                     onTap: widget.onOpen == null
                         ? null
                         : () => widget.onOpen!(i),
-                    // Kırpılmaz: takımın tamamı görünür.
-                    child: WebSafeImage(url: urls[i], fit: BoxFit.contain),
+                    child: NewsPhoto(url: urls[i]),
                   ),
                 ),
               ),
