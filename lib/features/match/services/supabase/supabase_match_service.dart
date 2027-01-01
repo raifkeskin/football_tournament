@@ -110,42 +110,9 @@ class SupabaseMatchService implements IMatchService {
   /// Fikstür haftası önbelleği ("league|season|group|week" → maçlar).
   final Map<String, List<MatchModel>> _fixtureCache = {};
 
-  /// Erteleme Maçları sayfası: yeni tarihli, bitmemiş erteleme maçları.
-  static const _makeUpOpen = ['notStarted', 'live', 'halftime'];
-  static bool _isOpenMakeUp(Map r) =>
-      r['was_postponed'] == true && _makeUpOpen.contains('${r['status']}');
-
-  /// Maç tarihinin takvim haftası (Pazartesi, 'yyyy-MM-dd'); tarihsizse null.
-  static String? _mondayOf(Object? date) {
-    final d = DateTime.tryParse('${date ?? ''}'.trim());
-    if (d == null) return null;
-    final m = DateTime(d.year, d.month, d.day - (d.weekday - 1));
-    return '${m.year}-${m.month.toString().padLeft(2, '0')}-'
-        '${m.day.toString().padLeft(2, '0')}';
-  }
-
-  /// [week]. haftanın maçları + başka haftadan olup aynı takvim haftasına
-  /// (Pazartesi–Pazar) alınmış erteleme maçları: fikstür ve afiş tarihe
-  /// göre o haftanın bütün maçlarını gösterir.
-  static List<Map<String, dynamic>> _weekRows(
-    List<Map<String, dynamic>> rows,
-    int week,
-  ) {
-    if (week == kMakeUpWeek) return rows.where(_isOpenMakeUp).toList();
-    final base = rows.where((r) => r['week']?.toString() == '$week').toList();
-    final spans = {for (final r in base) _mondayOf(r['match_date'])}
-      ..remove(null);
-    if (spans.isEmpty) return base;
-    return [
-      ...base,
-      for (final r in rows)
-        if (r['was_postponed'] == true &&
-            r['week']?.toString() != '$week' &&
-            spans.contains(_mondayOf(r['match_date'])))
-          r,
-    ];
-  }
-
+  /// Fikstür haftası yalnız hafta numarasına göre: erteleme maçı yeni
+  /// tarihi başka haftaya düşse de kendi haftasında görünür (tarihe göre
+  /// başka haftaya eklenmez; ayrı "Erteleme Maçları" sayfası yok).
   @override
   Stream<List<MatchModel>> watchFixtureMatches(
     String leagueId,
@@ -172,12 +139,13 @@ class SupabaseMatchService implements IMatchService {
         orderBy: 'match_date',
       ).map((rows) {
         final list =
-            _weekRows([
+            [
               for (final r in rows)
                 if ((r['league_id'] ?? '').toString() == id &&
-                    (gId.isEmpty || (r['group_id'] ?? '').toString() == gId))
+                    (gId.isEmpty || (r['group_id'] ?? '').toString() == gId) &&
+                    r['week']?.toString() == '$week')
                   r,
-            ], week)..sort(
+            ]..sort(
               (a, b) => '${b['created_at'] ?? ''}'.compareTo(
                 '${a['created_at'] ?? ''}',
               ),
@@ -195,17 +163,9 @@ class SupabaseMatchService implements IMatchService {
       var query = _client.from('matches').select().eq('league_id', id);
       if (sId.isNotEmpty) query = query.eq('season_id', sId);
       if (gId.isNotEmpty) query = query.eq('group_id', gId);
-      final rows = week == kMakeUpWeek
-          ? await query
-                .eq('was_postponed', true)
-                .inFilter('status', _makeUpOpen)
-                .order('created_at', ascending: false)
-          : _weekRows(
-              await query
-                  .or('week.eq.$week,was_postponed.is.true')
-                  .order('created_at', ascending: false),
-              week,
-            );
+      final rows = await query
+          .eq('week', week)
+          .order('created_at', ascending: false);
       final list = rows
           .map(
             (r) => MatchModel.fromMap(
