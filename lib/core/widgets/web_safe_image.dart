@@ -11,6 +11,32 @@ Future<void> precacheWebSafeImage(BuildContext context, String url) {
   return precacheWebSafeImageImpl(context, u);
 }
 
+final Map<String, double> _aspects = {};
+final Map<String, Future<double?>> _aspectJobs = {};
+
+/// Daha önce okunmuş en/boy oranı (genişlik / yükseklik); yoksa null.
+double? webSafeImageAspectCached(String url) => _aspects[url.trim()];
+
+/// Görselin en/boy oranını okur (görsel önbelleğe de girer). Okunamazsa
+/// (ör. web'de izin yok) null.
+Future<double?> webSafeImageAspect(String url) {
+  final u = url.trim();
+  if (u.isEmpty) return Future.value(null);
+  final known = _aspects[u];
+  if (known != null) return Future.value(known);
+  return _aspectJobs[u] ??= () async {
+    try {
+      final r = await webSafeImageAspectImpl(u);
+      if (r != null && r > 0) _aspects[u] = r;
+      return r;
+    } catch (_) {
+      return null;
+    } finally {
+      _aspectJobs.remove(u);
+    }
+  }();
+}
+
 class WebSafeImage extends StatelessWidget {
   const WebSafeImage({
     super.key,
@@ -21,7 +47,11 @@ class WebSafeImage extends StatelessWidget {
     this.borderRadius,
     this.isCircle = false,
     this.fallbackIconSize,
+    this.alignment = Alignment.center,
   });
+
+  /// Kırpılan (cover) görselde hangi kısmın görüneceği.
+  final Alignment alignment;
 
   final String url;
   final double? width;
@@ -42,6 +72,7 @@ class WebSafeImage extends StatelessWidget {
       borderRadius: borderRadius,
       isCircle: isCircle,
       fallbackIconSize: fallbackIconSize,
+      alignment: alignment,
     );
   }
 }
