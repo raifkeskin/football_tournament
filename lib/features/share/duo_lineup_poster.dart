@@ -1,3 +1,4 @@
+import 'poster_look.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -84,7 +85,7 @@ Widget _jersey(
     color: color,
     borderColor: keeper ? keeperBorderColor(color) : p.secondary,
     kit: kit,
-    child: Text(
+    child: PosterText(
       (pl.number ?? '').isEmpty ? '–' : pl.number!,
       style:
           _cond(
@@ -112,6 +113,7 @@ class _TournamentBand extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final look = PosterLook.of(context);
     final st = PosterOptions.of(context);
     final d = data;
     const fg = Colors.white;
@@ -142,21 +144,24 @@ class _TournamentBand extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text(
+                PosterText(
                   d.leagueName.trUpper,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: _cond(
-                    color: fg,
-                    fontSize: st.pick(15, 13),
-                    height: 1,
-                    letterSpacing: 0.4,
+                  style: PosterLook.bodyOr(
+                    look,
+                    _cond(
+                      color: fg,
+                      fontSize: st.pick(15, 13),
+                      height: 1,
+                      letterSpacing: 0.4,
+                    ),
                   ),
                 ),
                 if (sub.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
-                    child: Text(
+                    child: PosterText(
                       sub,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -175,22 +180,29 @@ class _TournamentBand extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.end,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
+              PosterText(
                 'MAÇ',
-                style: _cond(
-                  color: _kGold,
-                  fontSize: st.pick(7, 6),
-                  letterSpacing: 1.6,
-                  height: 1,
+                style: PosterLook.bodyOr(
+                  look,
+                  _cond(
+                    color:
+                        (look?.accent ?? PosterLook.accentOf(context, _kGold)),
+                    fontSize: st.pick(7, 6),
+                    letterSpacing: 1.6,
+                    height: 1,
+                  ),
                 ),
               ),
-              Text(
+              PosterText(
                 'KADROLARI',
-                style: _cond(
-                  color: fg,
-                  fontSize: st.pick(13, 11.5),
-                  letterSpacing: 0.8,
-                  height: 1.05,
+                style: PosterLook.bodyOr(
+                  look,
+                  _cond(
+                    color: fg,
+                    fontSize: st.pick(13, 11.5),
+                    letterSpacing: 0.8,
+                    height: 1.05,
+                  ),
                 ),
               ),
             ],
@@ -207,16 +219,19 @@ class PosterAppBand extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final look = PosterLook.of(context);
     final st = PosterOptions.of(context);
     return Container(
       padding: EdgeInsets.fromLTRB(16, st.pick(10, 8), 16, st.pick(12, 9)),
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [Color(0xFF111A2E), Color(0xFF070B14)],
         ),
-        border: Border(top: BorderSide(color: _kGoldDeep, width: 1.5)),
+        border: Border(
+          top: BorderSide(color: (look?.accent ?? _kGoldDeep), width: 1.5),
+        ),
       ),
       child: Row(
         children: [
@@ -230,15 +245,20 @@ class PosterAppBand extends StatelessWidget {
                 Text(
                   'LİG MASASI',
                   maxLines: 1,
-                  style: _cond(
-                    color: _kGold,
-                    fontSize: st.pick(23, 19),
-                    letterSpacing: 1,
-                    height: 1,
+                  style: PosterLook.bodyOr(
+                    look,
+                    _cond(
+                      color:
+                          (look?.accent ??
+                          PosterLook.accentOf(context, _kGold)),
+                      fontSize: st.pick(23, 19),
+                      letterSpacing: 1,
+                      height: 1,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 2),
-                Text(
+                PosterText(
                   'Kadrolar, canlı skor ve istatistikler uygulamada',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -258,20 +278,23 @@ class PosterAppBand extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(
-                  color: _kGoldDeep,
+                  color: (look?.accent ?? _kGoldDeep),
                   borderRadius: BorderRadius.circular(99),
                 ),
-                child: Text(
+                child: PosterText(
                   'ŞİMDİ İNDİR',
-                  style: _cond(
-                    color: _kNavy,
-                    fontSize: st.pick(8.5, 7.5),
-                    letterSpacing: 0.8,
+                  style: PosterLook.bodyOr(
+                    look,
+                    _cond(
+                      color: _kNavy,
+                      fontSize: st.pick(8.5, 7.5),
+                      letterSpacing: 0.8,
+                    ),
                   ),
                 ),
               ),
               const SizedBox(height: 3),
-              Text(
+              PosterText(
                 'ligmasasi.com/indir',
                 style: TextStyle(
                   color: const Color(0xFF94A3B8),
@@ -364,15 +387,18 @@ class DuoMirrorPoster extends StatelessWidget {
               badgeTextColor: p.primary,
             ),
             const SizedBox(height: 4),
-            Text(
+            PosterText(
               d.teamName.trUpper,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: left ? TextAlign.left : TextAlign.right,
-              style: _cond(color: onP, fontSize: st.pick(18, 15), height: 1),
+              style: PosterLook.bodyOf(
+                context,
+                _cond(color: onP, fontSize: st.pick(18, 15), height: 1),
+              ),
             ),
             const SizedBox(height: 2),
-            Text(
+            PosterText(
               [
                 left ? 'Ev Sahibi' : 'Deplasman',
                 if (d.formation.isNotEmpty) d.formation,
@@ -391,6 +417,7 @@ class DuoMirrorPoster extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final look = PosterLook.of(context);
     final st = PosterOptions.of(context);
     final h = data.home;
     final a = data.away;
@@ -412,7 +439,7 @@ class DuoMirrorPoster extends StatelessWidget {
     }
     final nameSize = st.pick(10.5, 8.5);
     final jw = st.pick(17.0, 14.0);
-    Widget name(PosterPlayer? pl, TextAlign align) => Text(
+    Widget name(PosterPlayer? pl, TextAlign align) => PosterText(
       pl == null ? '' : _fullName(pl),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
@@ -428,11 +455,14 @@ class DuoMirrorPoster extends StatelessWidget {
           ? CrossAxisAlignment.end
           : CrossAxisAlignment.start,
       children: [
-        Text(
+        PosterText(
           'YEDEKLER',
-          style: _cond(color: c, fontSize: st.pick(7, 6), letterSpacing: 1.2),
+          style: PosterLook.bodyOr(
+            look,
+            _cond(color: c, fontSize: st.pick(7, 6), letterSpacing: 1.2),
+          ),
         ),
-        Text(
+        PosterText(
           _subsText(d),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
@@ -478,21 +508,27 @@ class DuoMirrorPoster extends StatelessWidget {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
+                        PosterText(
                           h.timeText.isEmpty ? 'VS' : h.timeText,
-                          style: _cond(
-                            color: _ink,
-                            fontSize: st.pick(15, 12.5),
-                            height: 1,
+                          style: PosterLook.bodyOr(
+                            look,
+                            _cond(
+                              color: _ink,
+                              fontSize: st.pick(15, 12.5),
+                              height: 1,
+                            ),
                           ),
                         ),
                         if (posterDate(h.matchDate).isNotEmpty)
-                          Text(
+                          PosterText(
                             posterDate(h.matchDate).trUpper,
-                            style: _cond(
-                              color: const Color(0xFF475569),
-                              fontSize: st.pick(5.5, 5),
-                              letterSpacing: 0.6,
+                            style: PosterLook.bodyOr(
+                              look,
+                              _cond(
+                                color: const Color(0xFF475569),
+                                fontSize: st.pick(5.5, 5),
+                                letterSpacing: 0.6,
+                              ),
                             ),
                           ),
                       ],
@@ -505,13 +541,16 @@ class DuoMirrorPoster extends StatelessWidget {
           if (h.pitchName.trim().isNotEmpty)
             Padding(
               padding: EdgeInsets.only(top: st.pick(7, 4)),
-              child: Text(
+              child: PosterText(
                 h.pitchName.trim().trUpper,
                 textAlign: TextAlign.center,
-                style: _cond(
-                  color: const Color(0xFF475569),
-                  fontSize: st.pick(7, 6),
-                  letterSpacing: 1.4,
+                style: PosterLook.bodyOr(
+                  look,
+                  _cond(
+                    color: const Color(0xFF475569),
+                    fontSize: st.pick(7, 6),
+                    letterSpacing: 1.4,
+                  ),
                 ),
               ),
             ),
@@ -538,13 +577,16 @@ class DuoMirrorPoster extends StatelessWidget {
                             ),
                             SizedBox(
                               width: st.pick(24, 21),
-                              child: Text(
+                              child: PosterText(
                                 label,
                                 textAlign: TextAlign.center,
-                                style: _cond(
-                                  color: const Color(0xFF64748B),
-                                  fontSize: st.pick(6.5, 5.5),
-                                  letterSpacing: 0.8,
+                                style: PosterLook.bodyOr(
+                                  look,
+                                  _cond(
+                                    color: const Color(0xFF64748B),
+                                    fontSize: st.pick(6.5, 5.5),
+                                    letterSpacing: 0.8,
+                                  ),
                                 ),
                               ),
                             ),
@@ -699,14 +741,13 @@ class DuoPitchPoster extends StatelessWidget {
             : CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
+          PosterText(
             d.teamName.trUpper,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: _cond(
-              color: Colors.white,
-              fontSize: st.pick(14, 12),
-              height: 1,
+            style: PosterLook.bodyOf(
+              context,
+              _cond(color: Colors.white, fontSize: st.pick(14, 12), height: 1),
             ),
           ),
           _kitBar(d, right: right),
@@ -764,7 +805,7 @@ class DuoPitchPoster extends StatelessWidget {
                     color: _kNavy.withValues(alpha: 0.75),
                     borderRadius: BorderRadius.circular(2),
                   ),
-                  child: Text(
+                  child: PosterText(
                     pl.isCaptain ? '$label (K)' : label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -786,6 +827,7 @@ class DuoPitchPoster extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final look = PosterLook.of(context);
     final st = PosterOptions.of(context);
     final h = data.home;
     final a = data.away;
@@ -795,11 +837,14 @@ class DuoPitchPoster extends StatelessWidget {
           ? CrossAxisAlignment.end
           : CrossAxisAlignment.start,
       children: [
-        Text(
+        PosterText(
           'YEDEKLER',
-          style: _cond(color: c, fontSize: st.pick(6.5, 5.5), letterSpacing: 1),
+          style: PosterLook.bodyOr(
+            look,
+            _cond(color: c, fontSize: st.pick(6.5, 5.5), letterSpacing: 1),
+          ),
         ),
-        Text(
+        PosterText(
           _subsText(d),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
@@ -829,16 +874,19 @@ class DuoPitchPoster extends StatelessWidget {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
+                      PosterText(
                         h.timeText.isEmpty ? 'VS' : h.timeText,
-                        style: _cond(
-                          color: Colors.white,
-                          fontSize: st.pick(16, 14),
-                          height: 1,
+                        style: PosterLook.bodyOr(
+                          look,
+                          _cond(
+                            color: Colors.white,
+                            fontSize: st.pick(16, 14),
+                            height: 1,
+                          ),
                         ),
                       ),
                       if (date.isNotEmpty)
-                        Text(
+                        PosterText(
                           date,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
@@ -879,18 +927,24 @@ class DuoPitchPoster extends StatelessWidget {
                           Positioned(
                             left: 5,
                             top: 3,
-                            child: Text(
+                            child: PosterText(
                               h.formation,
-                              style: _cond(color: Colors.white, fontSize: 6.5),
+                              style: PosterLook.bodyOr(
+                                look,
+                                _cond(color: Colors.white, fontSize: 6.5),
+                              ),
                             ),
                           ),
                         if (a.formation.isNotEmpty)
                           Positioned(
                             right: 5,
                             top: 3,
-                            child: Text(
+                            child: PosterText(
                               a.formation,
-                              style: _cond(color: Colors.white, fontSize: 6.5),
+                              style: PosterLook.bodyOr(
+                                look,
+                                _cond(color: Colors.white, fontSize: 6.5),
+                              ),
                             ),
                           ),
                         ..._tokens(h, box, away: false, jw: jw, fs: fs),

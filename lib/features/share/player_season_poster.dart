@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:football_tournament/core/utils/season_label.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'poster_look.dart';
 import '../../core/services/poster_consent.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -231,19 +232,25 @@ class PlayerSeasonPoster extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
+                      PosterText(
                         data.leagueName.trUpper,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: posterLabel(st.pick(14.5, 13), spacing: 0.8),
+                        style: PosterLook.bodyOf(
+                          context,
+                          posterLabel(st.pick(14.5, 13), spacing: 0.8),
+                        ),
                       ),
                       const SizedBox(height: 3),
-                      Text(
+                      PosterText(
                         year.isEmpty ? 'SEZON' : '$year SEZONU',
-                        style: posterLabel(
-                          st.pick(12.5, 11.5),
-                          color: pal.accent,
-                          spacing: 1.8,
+                        style: PosterLook.bodyOf(
+                          context,
+                          posterLabel(
+                            st.pick(12.5, 11.5),
+                            color: pal.accent,
+                            spacing: 1.8,
+                          ),
                         ),
                       ),
                     ],
@@ -261,29 +268,36 @@ class PlayerSeasonPoster extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (first.isNotEmpty)
-                  Text(
+                  PosterText(
                     first,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: posterLabel(
-                      st.pick(28, 23),
-                      color: pal.accent,
-                      spacing: 2,
-                      weight: FontWeight.w700,
+                    style: PosterLook.bodyOf(
+                      context,
+                      posterLabel(
+                        st.pick(28, 23),
+                        color: pal.accent,
+                        spacing: 2,
+                        weight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 SizedBox(height: st.pick(2, 1)),
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
-                  child: Text(
+                  child: PosterText(
                     last,
                     maxLines: 1,
-                    style: posterDisplay(st.pick(40, 31)).copyWith(
-                      shadows: const [
-                        Shadow(color: Colors.black54, blurRadius: 10),
-                      ],
-                    ),
+                    style:
+                        PosterLook.bodyOf(
+                          context,
+                          posterDisplay(st.pick(40, 31)),
+                        ).copyWith(
+                          shadows: const [
+                            Shadow(color: Colors.black54, blurRadius: 10),
+                          ],
+                        ),
                   ),
                 ),
                 if (data.teamName.isNotEmpty) ...[
@@ -297,11 +311,14 @@ class PlayerSeasonPoster extends StatelessWidget {
                       ),
                       const SizedBox(width: 7),
                       Expanded(
-                        child: Text(
+                        child: PosterText(
                           data.teamName.trUpper,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: posterLabel(st.pick(14, 12.5), spacing: 0.8),
+                          style: PosterLook.bodyOf(
+                            context,
+                            posterLabel(st.pick(14, 12.5), spacing: 0.8),
+                          ),
                         ),
                       ),
                     ],
@@ -374,11 +391,14 @@ class _StatStrip extends StatelessWidget {
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Text(
+                    PosterText(
                       stats[i].$1,
-                      style: posterDisplay(
-                        many ? st.pick(28, 23) : st.pick(32, 26),
-                        color: color,
+                      style: PosterLook.bodyOf(
+                        context,
+                        posterDisplay(
+                          many ? st.pick(28, 23) : st.pick(32, 26),
+                          color: color,
+                        ),
                       ),
                     ),
                     SizedBox(height: st.pick(5, 3)),
@@ -386,13 +406,16 @@ class _StatStrip extends StatelessWidget {
                       fit: BoxFit.scaleDown,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 4),
-                        child: Text(
+                        child: PosterText(
                           stats[i].$2,
                           maxLines: 1,
-                          style: posterLabel(
-                            st.pick(12, 10.5),
-                            color: color,
-                            spacing: 1.2,
+                          style: PosterLook.bodyOf(
+                            context,
+                            posterLabel(
+                              st.pick(12, 10.5),
+                              color: color,
+                              spacing: 1.2,
+                            ),
                           ),
                         ),
                       ),
@@ -524,16 +547,19 @@ class PlayerYearPoster extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 child: FittedBox(
-                  child: Text(
+                  child: PosterText(
                     year,
                     // Yalnız kontur: renk verilmez (foreground ile çakışır).
-                    style: GoogleFonts.russoOne(
-                      fontSize: st.pick(124, 100),
-                      height: 1,
-                      foreground: Paint()
-                        ..style = PaintingStyle.stroke
-                        ..strokeWidth = 2
-                        ..color = _gold.withValues(alpha: 0.4),
+                    style: PosterLook.bodyOf(
+                      context,
+                      GoogleFonts.russoOne(
+                        fontSize: st.pick(124, 100),
+                        height: 1,
+                        foreground: Paint()
+                          ..style = PaintingStyle.stroke
+                          ..strokeWidth = 2
+                          ..color = _gold.withValues(alpha: 0.4),
+                      ),
                     ),
                   ),
                 ),
@@ -570,21 +596,25 @@ class PlayerYearPoster extends StatelessWidget {
                     children: [
                       Text(
                         'LİG MASASI',
-                        style: posterDisplay(
-                          st.pick(16, 14),
+                        style: PosterLook.bodyOf(
+                          context,
+                          posterDisplay(st.pick(16, 14)),
                         ).copyWith(letterSpacing: 1.5),
                       ),
                       const SizedBox(height: 3),
-                      Text(
+                      PosterText(
                         year.isEmpty
                             ? 'SEZON · TÜM TURNUVALAR'
                             : '$year SEZONU · TÜM TURNUVALAR',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: posterLabel(
-                          st.pick(12.5, 11.5),
-                          color: _gold,
-                          spacing: 1.6,
+                        style: PosterLook.bodyOf(
+                          context,
+                          posterLabel(
+                            st.pick(12.5, 11.5),
+                            color: _gold,
+                            spacing: 1.6,
+                          ),
                         ),
                       ),
                     ],
@@ -601,28 +631,35 @@ class PlayerYearPoster extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (first.isNotEmpty)
-                  Text(
+                  PosterText(
                     first,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: posterLabel(
-                      st.pick(27, 22),
-                      color: _gold,
-                      spacing: 2,
-                      weight: FontWeight.w700,
+                    style: PosterLook.bodyOf(
+                      context,
+                      posterLabel(
+                        st.pick(27, 22),
+                        color: _gold,
+                        spacing: 2,
+                        weight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 SizedBox(height: st.pick(2, 1)),
                 FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text(
+                  child: PosterText(
                     last,
                     maxLines: 1,
-                    style: posterDisplay(st.pick(38, 30)).copyWith(
-                      shadows: const [
-                        Shadow(color: Colors.black54, blurRadius: 10),
-                      ],
-                    ),
+                    style:
+                        PosterLook.bodyOf(
+                          context,
+                          posterDisplay(st.pick(38, 30)),
+                        ).copyWith(
+                          shadows: const [
+                            Shadow(color: Colors.black54, blurRadius: 10),
+                          ],
+                        ),
                   ),
                 ),
                 if (data.teamName.isNotEmpty) ...[
@@ -637,14 +674,17 @@ class PlayerYearPoster extends StatelessWidget {
                       ),
                       const SizedBox(width: 7),
                       Flexible(
-                        child: Text(
+                        child: PosterText(
                           data.teamName.trUpper,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: posterLabel(
-                            st.pick(14, 12.5),
-                            color: const Color(0xFFE8E2CC),
-                            spacing: 0.8,
+                          style: PosterLook.bodyOf(
+                            context,
+                            posterLabel(
+                              st.pick(14, 12.5),
+                              color: const Color(0xFFE8E2CC),
+                              spacing: 0.8,
+                            ),
                           ),
                         ),
                       ),
@@ -722,18 +762,21 @@ class _LeagueRow extends StatelessWidget {
           PosterLogo(url: row.logo, name: row.name, size: height - 8),
           const SizedBox(width: 7),
           Expanded(
-            child: Text(
+            child: PosterText(
               row.name.trUpper,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: posterLabel(fs, spacing: 0.4),
+              style: PosterLook.bodyOf(context, posterLabel(fs, spacing: 0.4)),
             ),
           ),
           const SizedBox(width: 6),
-          Text(
+          PosterText(
             '${row.matches} MAÇ · ${row.goals} GOL · ${row.assists} ASİST',
             maxLines: 1,
-            style: posterLabel(fs, color: const Color(0xFFE6C35C)),
+            style: PosterLook.bodyOf(
+              context,
+              posterLabel(fs, color: const Color(0xFFE6C35C)),
+            ),
           ),
         ],
       ),
@@ -932,6 +975,7 @@ Future<void> showPlayerSeasonPoster(
   final slug = name.toLowerCase().replaceAll(RegExp(r'\s+'), '_');
   try {
     await showPosterPreview(
+      lookLeagueId: leagueId,
       context: context,
       title: 'Sezon Afişi',
       fileName: 'sezon_$slug',
@@ -991,7 +1035,7 @@ Future<void> showPlayerSeasonPoster(
       photoChoices: choices,
     );
   } catch (e) {
-    messenger.showSnackBar(SnackBar(content: Text('Afiş açılamadı: $e')));
+    messenger.showSnackBar(SnackBar(content: PosterText('Afiş açılamadı: $e')));
   } finally {
     pick.dispose();
     scope.dispose();

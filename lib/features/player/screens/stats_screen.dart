@@ -861,6 +861,7 @@ class _StatsTabsState extends State<_StatsTabs> {
     design.addListener(sync);
     try {
       await showPosterPreview(
+        lookLeagueId: widget.leagueId,
         context: context,
         fileName: '${slug}_kralligi',
         fileNameOf: () => '${slug}_kralligi_${design.value.slug}',
@@ -1005,6 +1006,7 @@ class _StatsTabsState extends State<_StatsTabs> {
     );
     try {
       await showPosterPreview(
+        lookLeagueId: widget.leagueId,
         context: context,
         fileName: rows.length == 1 ? 'ceza_bildirimi' : 'cezalilar_listesi',
         title: rows.length == 1 ? 'Ceza bildirimi' : 'Cezalılar listesi',

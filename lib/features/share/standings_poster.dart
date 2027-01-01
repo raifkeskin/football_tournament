@@ -1,3 +1,4 @@
+import 'poster_look.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -59,7 +60,7 @@ class StandingsPoster extends StatelessWidget {
 
   Widget _cell(String t, double w, TextStyle style) => SizedBox(
     width: w,
-    child: Text(t, textAlign: TextAlign.center, style: style),
+    child: PosterText(t, textAlign: TextAlign.center, style: style),
   );
 
   Widget _header() {
@@ -78,7 +79,7 @@ class StandingsPoster extends StatelessWidget {
         children: [
           _cell('#', _rank, st),
           const SizedBox(width: 30),
-          Expanded(child: Text('TAKIM', style: st)),
+          Expanded(child: PosterText('TAKIM', style: st)),
           _cell('O', _stat, st),
           _cell('G', _stat, st),
           _cell('B', _stat, st),
@@ -120,7 +121,7 @@ class StandingsPoster extends StatelessWidget {
           child: FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(
+            child: PosterText(
               posterTeamName(r.name).trUpper,
               maxLines: 1,
               style: _cond(leader ? 20 : 15, color: ink, spacing: 0.2),
@@ -176,6 +177,7 @@ class StandingsPoster extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final look = PosterLook.of(context);
     final st = PosterOptions.of(context);
     final plain = st.plain;
     // Zemin fikstür afişiyle aynı: turnuvanın afiş görseli (yoksa stadyum
@@ -231,24 +233,26 @@ class StandingsPoster extends StatelessWidget {
                   size: st.pick(92, 50),
                 ),
                 SizedBox(height: st.pick(4, 2)),
-                Text(
+                PosterText(
                   leagueName.trUpper,
                   textAlign: TextAlign.center,
                   maxLines: st.isPost ? 1 : 2,
-                  style: _cond(
-                    st.pick(26, 20),
-                    w: FontWeight.w800,
-                    italic: true,
+                  style: PosterLook.bodyOr(
+                    look,
+                    _cond(st.pick(26, 20), w: FontWeight.w800, italic: true),
                   ),
                 ),
                 if (subtitle.isNotEmpty) ...[
                   SizedBox(height: st.pick(3, 2)),
                   PosterSubtitleLines(
                     subtitle: subtitle,
-                    line: (t) => Text(
+                    line: (t) => PosterText(
                       t.trUpper,
                       textAlign: TextAlign.center,
-                      style: _cond(st.pick(14, 12), color: _gold, spacing: 1.6),
+                      style: PosterLook.bodyOr(
+                        look,
+                        _cond(st.pick(14, 12), color: _gold, spacing: 1.6),
+                      ),
                     ),
                   ),
                 ],
@@ -270,7 +274,10 @@ class StandingsPoster extends StatelessWidget {
                       stops: [0, 0.15, 0.85, 1],
                     ),
                   ),
-                  child: Text('PUAN DURUMU', style: _cond(15, spacing: 1.4)),
+                  child: PosterText(
+                    'PUAN DURUMU',
+                    style: PosterLook.bodyOr(look, _cond(15, spacing: 1.4)),
+                  ),
                 ),
                 const SizedBox(height: 10),
                 // Takım sayısı fazlaysa tablo afişe sığacak şekilde küçülür.

@@ -112,6 +112,109 @@ class _SPal {
   }
 }
 
+/// Ailenin görünüşü (kodla çizilen afişlere aile dokunuşu: yazı tipi,
+/// vurgu, koyu bant, zemin süsü). Renkler ailenin kuralıyla turnuvanın
+/// renklerinden. Şimdilik Dalga ve Çapraz; diğer aileler (ve Klasik) null:
+/// afişler bugünkü gibi.
+PosterLook? posterLookFor(
+  PosterFamily? family, {
+  PosterTemplate? template,
+  Color? primary,
+  Color? secondary,
+}) {
+  switch (family) {
+    case PosterFamily.cross:
+      final c = _CrossPalette.of(primary, secondary);
+      return PosterLook(
+        style: 'capraz',
+        base: c.g2,
+        l1: c.g1,
+        l2: c.s1,
+        l3: c.s2,
+        navy: c.head,
+        deep: c.g4,
+        accent: c.lead,
+        soft: c.sub,
+        gradient: [c.g1, c.g2, c.g3, c.g4],
+        stripes: [c.s1, c.s2, c.s3, c.s4],
+        // Çapraz maç ve fikstür afişlerinin başlık yazı tipi.
+        font: (text, size, color) => GoogleFonts.russoOne(
+          fontSize: size,
+          color: color,
+          letterSpacing: 1,
+        ),
+        fontScale: 0.86,
+        // Gövde: köşeli Chakra Petch (Russo One ile aynı aile havası).
+        body: (s) => GoogleFonts.chakraPetch(
+          textStyle: s.copyWith(fontWeight: FontWeight.w700),
+        ),
+        bodyScale: 0.84,
+      );
+    case PosterFamily.dalga:
+      final t = template;
+      if (t == null || t.look != 'dalga') return null;
+      final p = _SPal.of(t, primary, secondary);
+      return PosterLook(
+        style: 'dalga',
+        base: p.base,
+        l1: p.l1,
+        l2: p.l2,
+        l3: p.l3,
+        navy: p.navy,
+        deep: p.deep,
+        accent: p.accent,
+        soft: p.soft,
+        gradient: [p.base, Color.lerp(p.base, p.navy, 0.6)!],
+        stripes: [p.l3, p.l2, p.navy, p.deep],
+        font: (text, size, color) => t.style(size, color, w: FontWeight.w400),
+        fontScale: 0.92,
+        // Gövde: Anton'un yanında dar, uzun Oswald.
+        body: (s) => GoogleFonts.oswald(
+          textStyle: s.copyWith(fontWeight: FontWeight.w600),
+        ),
+        bodyScale: 0.86,
+      );
+    default:
+      return null;
+  }
+}
+
+/// Turnuvanın ailesinin görünüşü (aile seçilmemişse, Klasik'te ya da
+/// henüz dokunuşu olmayan ailede null: afişler bugünkü gibi).
+Future<PosterLook?> posterLookForLeague(
+  String? leagueId, {
+  Color? primary,
+  Color? secondary,
+}) async {
+  final family = await PosterDesignPrefs.familyFor(leagueId);
+  if (family == null) return null;
+  // Renk verilmediyse turnuvanın renkleri okunur (Sana Özel kartı gibi
+  // rengi elinde olmayan yerler).
+  if (primary == null && secondary == null) {
+    try {
+      final r = await Supabase.instance.client
+          .from('leagues')
+          .select('theme_primary, theme_secondary')
+          .eq('id', leagueId!)
+          .maybeSingle();
+      primary = parseHexColor(r?['theme_primary']?.toString());
+      secondary = parseHexColor(r?['theme_secondary']?.toString());
+    } catch (_) {}
+  }
+  final key = family.templateKey;
+  final t = key == null ? null : await PosterTemplates.byKey(key);
+  t?.warm();
+  final look = posterLookFor(
+    family,
+    template: t,
+    primary: primary,
+    secondary: secondary,
+  );
+  // Gövde yazı tipini önceden indir (afiş ilk çizimde doğru görünsün).
+  look?.body(const TextStyle(fontSize: 12));
+  return look;
+}
+
 /// "2026 Sezonu · 11. Hafta · B Grubu" → hafta ("11. HAFTA", 11) ve kalan
 /// satır ("2026 SEZONU · B GRUBU").
 ({String week, int? weekNo, String season}) _styledSub(String subtitle) {

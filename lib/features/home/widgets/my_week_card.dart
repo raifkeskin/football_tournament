@@ -30,8 +30,9 @@ import '../../share/player_season_poster.dart';
 import '../../player/widgets/player_card.dart';
 import '../../share/poster_design_prefs.dart';
 import '../../share/poster_share.dart';
+import '../../share/poster_look.dart';
 import '../../share/standings_poster_designs.dart'
-    show PosterChoices, TemplatePoster;
+    show PosterChoices, TemplatePoster, posterLookForLeague;
 import '../../share/team_result_poster.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/admin_form.dart';
@@ -3029,6 +3030,22 @@ class _MyWeekCardState extends State<MyWeekCard> {
     return s.managedTeams.any((m) => m.teamId == t.myTeam);
   }
 
+  /// Turnuvanın afiş ailesinin görünüşü (Dalga, Çapraz…); ilk istekte
+  /// okunur, gelince küçük afişler ailenin görünüşüyle yeniden çizilir.
+  final Map<String, PosterLook?> _mdLooks = {};
+
+  PosterLook? _mdLook(String leagueId) {
+    if (leagueId.isEmpty || _mdLooks.containsKey(leagueId)) {
+      return _mdLooks[leagueId];
+    }
+    _mdLooks[leagueId] = null;
+    posterLookForLeague(leagueId).then((l) {
+      if (!mounted || l == null) return;
+      setState(() => _mdLooks[leagueId] = l);
+    });
+    return null;
+  }
+
   Widget _mdThumb(_Today t, {required bool team}) {
     final photo = team
         ? t.teamPhoto
@@ -3041,9 +3058,12 @@ class _MyWeekCardState extends State<MyWeekCard> {
       child: FittedBox(
         child: PosterOptions(
           style: const PosterStyle(format: PosterFormat.post),
-          child: team
-              ? MatchDayTeamPoster(data: data, photo: img)
-              : MatchDayTicketPoster(data: data, photo: img),
+          child: PosterLookScope(
+            look: _mdLook(t.leagueId),
+            child: team
+                ? MatchDayTeamPoster(data: data, photo: img)
+                : MatchDayTicketPoster(data: data, photo: img),
+          ),
         ),
       ),
     );
@@ -3192,6 +3212,9 @@ class _MyWeekCardState extends State<MyWeekCard> {
         if (t.teamPhoto.isNotEmpty) t.teamPhoto,
       ];
       final data = _mdData(t);
+      final look =
+          _mdLooks[t.leagueId] ?? await posterLookForLeague(t.leagueId);
+      if (!mounted) return;
       final slug =
           [
                 (player?['surname'] ?? '').toString().trim(),
@@ -3236,11 +3259,14 @@ class _MyWeekCardState extends State<MyWeekCard> {
                 ),
           photoPoster: (photo, frame) => ValueListenableBuilder<bool>(
             valueListenable: showSeason,
-            builder: (_, on, _) => MatchDayTicketPoster(
-              data: data,
-              photo: photo,
-              frame: frame,
-              showSeason: on,
+            builder: (_, on, _) => PosterLookScope(
+              look: look,
+              child: MatchDayTicketPoster(
+                data: data,
+                photo: photo,
+                frame: frame,
+                showSeason: on,
+              ),
             ),
           ),
           photoUrl: choices.isEmpty ? null : choices.first,
@@ -3264,6 +3290,9 @@ class _MyWeekCardState extends State<MyWeekCard> {
     final messenger = ScaffoldMessenger.of(context);
     try {
       final data = _mdData(t);
+      final look =
+          _mdLooks[t.leagueId] ?? await posterLookForLeague(t.leagueId);
+      if (!mounted) return;
       await showPosterPreview(
         context: context,
         title: 'Maç Günü Afişi',
@@ -3274,8 +3303,10 @@ class _MyWeekCardState extends State<MyWeekCard> {
           t.homeLogo,
           t.awayLogo,
         ].where((u) => u.isNotEmpty).toList(),
-        photoPoster: (photo, frame) =>
-            MatchDayTeamPoster(data: data, photo: photo, frame: frame),
+        photoPoster: (photo, frame) => PosterLookScope(
+          look: look,
+          child: MatchDayTeamPoster(data: data, photo: photo, frame: frame),
+        ),
         photoUrl: t.teamPhoto.isEmpty ? null : t.teamPhoto,
         photoChoices: [if (t.teamPhoto.isNotEmpty) t.teamPhoto],
       );
@@ -3441,6 +3472,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
       setState(() => _posterBusy = false);
       try {
         await showPosterPreview(
+          lookLeagueId: _leagueOf(d),
           context: context,
           title: 'Maç Afişi',
           fileName: 'mac_afisi_$slug',

@@ -1,3 +1,4 @@
+import 'poster_look.dart';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
@@ -206,7 +207,7 @@ class _PosterFrame extends StatelessWidget {
 Widget _eyebrow(LineupPosterData d, String title) => Column(
   crossAxisAlignment: CrossAxisAlignment.stretch,
   children: [
-    Text(
+    PosterText(
       title,
       textAlign: TextAlign.center,
       style: _cond(
@@ -225,7 +226,7 @@ Widget _eyebrow(LineupPosterData d, String title) => Column(
           const SizedBox(width: 5),
         ],
         Flexible(
-          child: Text(
+          child: PosterText(
             [
               d.leagueName.trim().trUpper,
               d.weekLabel,
@@ -255,7 +256,7 @@ Widget _matchMeta(LineupPosterData d) {
     children: [
       Icon(icon, size: 13, color: d.palette.accent),
       const SizedBox(width: 4),
-      Text(
+      PosterText(
         text,
         style: const TextStyle(
           color: Colors.white,
@@ -304,7 +305,7 @@ class _MatchHeader extends StatelessWidget {
           badgeTextColor: Colors.white,
         ),
         const SizedBox(height: 5),
-        Text(
+        PosterText(
           name.trUpper,
           maxLines: 2,
           textAlign: TextAlign.center,
@@ -322,6 +323,7 @@ class _MatchHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final look = PosterLook.of(context);
     final d = data;
     final own = _team(d.teamName, d.teamLogo, true);
     final opp = _team(d.opponentName, d.opponentLogo, false);
@@ -333,12 +335,15 @@ class _MatchHeader extends StatelessWidget {
         Row(
           children: [
             d.isHome ? own : opp,
-            Text(
+            PosterText(
               'VS',
-              style: _cond(
-                color: d.palette.accent,
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
+              style: PosterLook.bodyOr(
+                look,
+                _cond(
+                  color: d.palette.accent,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
             ),
             d.isHome ? opp : own,
@@ -360,7 +365,7 @@ Widget _numberBox(TeamPalette p, String? number, {double size = 22}) =>
         color: p.accent.withValues(alpha: 0.18),
         borderRadius: BorderRadius.circular(6),
       ),
-      child: Text(
+      child: PosterText(
         (number ?? '').isEmpty ? '–' : number!,
         style: _cond(
           color: p.accent,
@@ -372,7 +377,7 @@ Widget _numberBox(TeamPalette p, String? number, {double size = 22}) =>
 
 Widget _sectionTitle(TeamPalette p, String title) => Row(
   children: [
-    Text(
+    PosterText(
       title,
       style: _cond(
         color: p.accent,
@@ -395,7 +400,7 @@ Widget _captainMark(TeamPalette p) => Container(
     color: p.accent,
     borderRadius: BorderRadius.circular(3),
   ),
-  child: Text(
+  child: PosterText(
     'K',
     style: TextStyle(
       color: p.onAccent,
@@ -450,6 +455,7 @@ class LineupListPoster extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final look = PosterLook.of(context);
     final p = data.palette;
     final d = data;
     return _PosterFrame(
@@ -473,16 +479,19 @@ class LineupListPoster extends StatelessWidget {
           // "..." ile kesilmez; sığmazsa küçülür.
           FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text(
+            child: PosterText(
               d.teamName.trUpper,
               textAlign: TextAlign.center,
               maxLines: 1,
-              style: _cond(
-                color: Colors.white,
-                fontSize: 30,
-                height: 1,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.5,
+              style: PosterLook.bodyOr(
+                look,
+                _cond(
+                  color: Colors.white,
+                  fontSize: 30,
+                  height: 1,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.5,
+                ),
               ),
             ),
           ),
@@ -490,7 +499,7 @@ class LineupListPoster extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Text(
+              const PosterText(
                 'Rakip: ',
                 style: TextStyle(
                   color: Colors.white60,
@@ -501,7 +510,7 @@ class LineupListPoster extends StatelessWidget {
               PosterLogo(url: d.opponentLogo, name: d.opponentName, size: 16),
               const SizedBox(width: 5),
               Flexible(
-                child: Text(
+                child: PosterText(
                   d.opponentName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -668,7 +677,7 @@ class LineupPitchPoster extends StatelessWidget {
     final p = data.palette;
     // Kaleci: düz, iki takımdan ayrı renkte forma.
     final gk = keeper ? data.keeperColor : null;
-    final number = Text(
+    final number = PosterText(
       (pl.number ?? '').isEmpty ? '–' : pl.number!,
       style:
           _cond(
@@ -741,7 +750,7 @@ class LineupPitchPoster extends StatelessWidget {
           ),
           const SizedBox(height: 3),
           if (hasLast)
-            Text(
+            PosterText(
               _shortFirst(pl.firstName),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -753,7 +762,7 @@ class LineupPitchPoster extends StatelessWidget {
                 fontWeight: FontWeight.w600,
               ),
             ),
-          Text(
+          PosterText(
             (hasLast ? pl.lastName : pl.firstName).trUpper,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -890,7 +899,7 @@ class LineupPitchPoster extends StatelessWidget {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text(
+                      PosterText(
                         (pl.number ?? '').isEmpty ? '–' : pl.number!,
                         style: TextStyle(
                           color: p.accent,
@@ -904,7 +913,7 @@ class LineupPitchPoster extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           if (pl.lastName.isNotEmpty)
-                            Text(
+                            PosterText(
                               _shortFirst(pl.firstName),
                               style: const TextStyle(
                                 color: Color(0xFFCBD5E1),
@@ -913,7 +922,7 @@ class LineupPitchPoster extends StatelessWidget {
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
-                          Text(
+                          PosterText(
                             (pl.lastName.isNotEmpty
                                     ? pl.lastName
                                     : pl.firstName)

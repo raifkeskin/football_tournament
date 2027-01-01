@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../share/poster_look.dart';
 import '../../../core/services/poster_consent.dart';
 
 import '../../../core/utils/string_utils.dart';
@@ -92,6 +93,7 @@ Future<void> showPollPoster(BuildContext context, NewsItem item) async {
   );
   try {
     await showPosterPreview(
+      lookLeagueId: item.tournamentId,
       context: context,
       title: 'Anket Afişi',
       fileName: 'anket_${item.id.substring(0, 8)}',
@@ -177,7 +179,7 @@ class PollPoster extends StatelessWidget {
             : TeamPalette.of(o.color, null).background,
         shape: circle ? BoxShape.circle : BoxShape.rectangle,
       ),
-      child: Text(o.initials, style: _cond(s * 0.36)),
+      child: PosterText(o.initials, style: _cond(s * 0.36)),
     );
     if (o.photo.isNotEmpty &&
         PosterConsent.ok(o.photo) &&
@@ -283,7 +285,7 @@ class PollPoster extends StatelessWidget {
                 SizedBox(width: 2.4 * u),
               ],
               Expanded(
-                child: Text(
+                child: PosterText(
                   _kicker,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -304,7 +306,7 @@ class PollPoster extends StatelessWidget {
               Container(
                 padding: EdgeInsets.fromLTRB(2.4 * u, 1 * u, 2.4 * u, 0.8 * u),
                 color: _gold,
-                child: Text(
+                child: PosterText(
                   '${data.awardTitle} · taraftar seçimi'.trUpper,
                   style: _cond(3.3 * u, color: _goldInk, spacing: 0.4 * u),
                 ),
@@ -317,14 +319,14 @@ class PollPoster extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
+                        PosterText(
                           _plainName(o).trUpper,
                           maxLines: 2,
                           style: _cond(11 * u, height: 0.92),
                         ),
                         if (_subOf(o).isNotEmpty) ...[
                           SizedBox(height: 1.6 * u),
-                          Text(
+                          PosterText(
                             _subOf(o).trUpper,
                             maxLines: 2,
                             style: _cond(
@@ -343,8 +345,8 @@ class PollPoster extends StatelessWidget {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Text('%$pct', style: _cond(15 * u, color: _gold)),
-                      Text(
+                      PosterText('%$pct', style: _cond(15 * u, color: _gold)),
+                      PosterText(
                         '${tally.total} OY',
                         style: _cond(3.2 * u, color: _soft, spacing: 0.4 * u),
                       ),
@@ -419,7 +421,7 @@ class PollPoster extends StatelessWidget {
             SizedBox(height: 1.8 * u),
             SizedBox(
               height: 9 * u,
-              child: Text(
+              child: PosterText(
                 _plainName(o).trUpper,
                 maxLines: 2,
                 textAlign: TextAlign.center,
@@ -441,8 +443,8 @@ class PollPoster extends StatelessWidget {
               padding: EdgeInsets.only(top: 2 * u),
               child: Column(
                 children: [
-                  Text('%$p', style: _cond(7 * u, color: _goldInk)),
-                  Text(
+                  PosterText('%$p', style: _cond(7 * u, color: _goldInk)),
+                  PosterText(
                     '$place.',
                     style: _cond(3.4 * u, color: _goldInk, spacing: 0.3 * u),
                   ),
@@ -471,14 +473,14 @@ class PollPoster extends StatelessWidget {
               PosterLogo(url: data.leagueLogo, name: '', size: 11 * u),
               SizedBox(height: 2 * u),
             ],
-            Text(
+            PosterText(
               _kicker,
               textAlign: TextAlign.center,
               maxLines: 1,
               style: _cond(3.3 * u, color: _gold, spacing: 0.5 * u),
             ),
             SizedBox(height: 1.6 * u),
-            Text(
+            PosterText(
               data.type == PollType.other
                   ? data.question.trUpper
                   : data.awardTitle.trUpper,
@@ -487,7 +489,7 @@ class PollPoster extends StatelessWidget {
               style: _cond(8.5 * u, height: 0.98),
             ),
             SizedBox(height: 1 * u),
-            Text(
+            PosterText(
               'TARAFTAR SEÇTİ',
               style: _cond(3.2 * u, color: _soft, spacing: 0.6 * u),
             ),
@@ -499,7 +501,7 @@ class PollPoster extends StatelessWidget {
             ),
             Container(height: 0.4 * u, color: _gold.withValues(alpha: 0.6)),
             SizedBox(height: 2.4 * u),
-            Text(
+            PosterText(
               '${tally.total} OY',
               style: _cond(3.4 * u, color: _soft, spacing: 0.6 * u),
             ),
@@ -532,7 +534,7 @@ class PollPoster extends StatelessWidget {
                   SizedBox(width: 2.4 * u),
                 ],
                 Expanded(
-                  child: Text(
+                  child: PosterText(
                     'ANKET SONUCU · $_kicker',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -546,7 +548,7 @@ class PollPoster extends StatelessWidget {
               ],
             ),
             SizedBox(height: 3 * u),
-            Text(
+            PosterText(
               data.question.trUpper,
               maxLines: post ? 2 : 3,
               style: _cond(9 * u, color: _ink, height: 0.98),
@@ -559,7 +561,7 @@ class PollPoster extends StatelessWidget {
             const Spacer(),
             Row(
               children: [
-                Text(
+                PosterText(
                   '${tally.total} OY',
                   style: _cond(
                     3.6 * u,
@@ -615,14 +617,14 @@ class PollPoster extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
+                        PosterText(
                           o.label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: _cond(4.4 * u, color: _ink),
                         ),
                         if (o.sub.isNotEmpty)
-                          Text(
+                          PosterText(
                             o.sub,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -635,7 +637,7 @@ class PollPoster extends StatelessWidget {
                       ],
                     ),
                   ),
-                  Text('%$p', style: _cond(6 * u, color: _ink)),
+                  PosterText('%$p', style: _cond(6 * u, color: _ink)),
                 ],
               ),
             ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'poster_look.dart';
 import '../../core/utils/string_utils.dart';
 import '../../core/utils/team_colors.dart';
 import 'poster_share.dart';
@@ -83,13 +84,16 @@ class SquadPoster extends StatelessWidget {
             if (title.isNotEmpty)
               Row(
                 children: [
-                  Text(
+                  PosterText(
                     title.trUpper,
-                    style: cond(
-                      color: p.accent,
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 2,
+                    style: PosterLook.bodyOf(
+                      context,
+                      cond(
+                        color: p.accent,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 2,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -100,12 +104,15 @@ class SquadPoster extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Text(
+                  PosterText(
                     '${players.length}',
-                    style: cond(
-                      color: Colors.white60,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
+                    style: PosterLook.bodyOf(
+                      context,
+                      cond(
+                        color: Colors.white60,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ],
@@ -127,12 +134,15 @@ class SquadPoster extends StatelessWidget {
                             color: p.accent.withValues(alpha: 0.18),
                             borderRadius: BorderRadius.circular(6),
                           ),
-                          child: Text(
+                          child: PosterText(
                             (pl.number ?? '').isEmpty ? '–' : pl.number!,
-                            style: cond(
-                              color: p.accent,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
+                            style: PosterLook.bodyOf(
+                              context,
+                              cond(
+                                color: p.accent,
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
                           ),
                         ),
@@ -214,24 +224,30 @@ class SquadPoster extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
+                        PosterText(
                           'TAKIM KADROSU',
-                          style: cond(
-                            color: p.accent,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            letterSpacing: 2,
+                          style: PosterLook.bodyOf(
+                            context,
+                            cond(
+                              color: p.accent,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 2,
+                            ),
                           ),
                         ),
-                        Text(
+                        PosterText(
                           teamName.trUpper,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: cond(
-                            color: Colors.white,
-                            fontSize: 28,
-                            height: 1,
-                            fontWeight: FontWeight.w800,
+                          style: PosterLook.bodyOf(
+                            context,
+                            cond(
+                              color: Colors.white,
+                              fontSize: 28,
+                              height: 1,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ),
                         const SizedBox(height: 3),
@@ -246,7 +262,7 @@ class SquadPoster extends StatelessWidget {
                               const SizedBox(width: 5),
                             ],
                             Expanded(
-                              child: Text(
+                              child: PosterText(
                                 [
                                   leagueName,
                                   seasonName,

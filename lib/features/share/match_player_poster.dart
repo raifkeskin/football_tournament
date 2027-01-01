@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'poster_look.dart';
 import 'poster_background.dart';
 import 'poster_round.dart';
 import 'standings_poster_designs.dart' show TemplateData, TplPlayer;
@@ -162,9 +163,9 @@ class MatchPlayerPoster extends StatelessWidget {
       child: _TeamName(
         text: shortTeamName(t.name).trUpper,
         right: right,
-        style: (size) => posterLabel(
-          size,
-          spacing: 0.3,
+        style: (size) => PosterLook.bodyOf(
+          context,
+          posterLabel(size, spacing: 0.3),
         ).copyWith(height: 1.05, shadows: shadow),
         size: st.pick(14.5, 13),
       ),
@@ -239,21 +240,27 @@ class MatchPlayerPoster extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.center,
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
+                        PosterText(
                           data.leagueName.trUpper,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: posterLabel(st.pick(14.5, 13), spacing: 0.8),
+                          style: PosterLook.bodyOf(
+                            context,
+                            posterLabel(st.pick(14.5, 13), spacing: 0.8),
+                          ),
                         ),
                         const SizedBox(height: 3),
-                        Text(
+                        PosterText(
                           sub,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: posterLabel(
-                            st.pick(12.5, 11.5),
-                            color: pal.accent,
-                            spacing: 1.6,
+                          style: PosterLook.bodyOf(
+                            context,
+                            posterLabel(
+                              st.pick(12.5, 11.5),
+                              color: pal.accent,
+                              spacing: 1.6,
+                            ),
                           ),
                         ),
                       ],
@@ -288,11 +295,11 @@ class MatchPlayerPoster extends StatelessWidget {
                   team(data.home, right: false),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: Text(
+                    child: PosterText(
                       '${data.home.score} - ${data.away.score}',
-                      style: posterDisplay(
-                        st.pick(31, 27),
-                        color: pal.accent,
+                      style: PosterLook.bodyOf(
+                        context,
+                        posterDisplay(st.pick(31, 27), color: pal.accent),
                       ).copyWith(shadows: shadow),
                     ),
                   ),
@@ -317,10 +324,13 @@ class MatchPlayerPoster extends StatelessWidget {
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
-                child: Text(
+                child: PosterText(
                   name,
                   maxLines: 1,
-                  style: posterDisplay(nameH * 0.92).copyWith(shadows: shadow),
+                  style: PosterLook.bodyOf(
+                    context,
+                    posterDisplay(nameH * 0.92),
+                  ).copyWith(shadows: shadow),
                 ),
               ),
             ),
@@ -340,15 +350,21 @@ class MatchPlayerPoster extends StatelessWidget {
               child: Row(
                 children: [
                   if (goals > 0)
-                    Text(
+                    PosterText(
                       '$goals GOL',
-                      style: posterDisplay(contribH * 0.9, color: pal.accent),
+                      style: PosterLook.bodyOf(
+                        context,
+                        posterDisplay(contribH * 0.9, color: pal.accent),
+                      ),
                     ),
                   if (goals > 0 && assists > 0) const SizedBox(width: 16),
                   if (assists > 0)
-                    Text(
+                    PosterText(
                       '$assists ASİST',
-                      style: posterDisplay(contribH * 0.9, color: pal.accent),
+                      style: PosterLook.bodyOf(
+                        context,
+                        posterDisplay(contribH * 0.9, color: pal.accent),
+                      ),
                     ),
                 ],
               ),
@@ -428,7 +444,7 @@ class _TeamName extends StatelessWidget {
           while (max.isFinite && fs > size * 0.8 && width(text, fs) > max) {
             fs -= 0.5;
           }
-          return Text(
+          return PosterText(
             text,
             maxLines: 1,
             softWrap: false,
@@ -452,7 +468,12 @@ class _TeamName extends StatelessWidget {
           child: FittedBox(
             fit: BoxFit.scaleDown,
             alignment: right ? Alignment.centerRight : Alignment.centerLeft,
-            child: Text(l, maxLines: 1, softWrap: false, style: style(size)),
+            child: PosterText(
+              l,
+              maxLines: 1,
+              softWrap: false,
+              style: style(size),
+            ),
           ),
         );
         return Column(
