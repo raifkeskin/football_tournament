@@ -1,5 +1,6 @@
 import '../../basketball/screens/basket_rules_screen.dart';
 
+import 'package:football_tournament/core/utils/season_label.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -322,8 +323,8 @@ class SeasonManagementScreen extends StatelessWidget {
         );
         return;
       }
-      // Ad standart: başlangıç yılı + "Sezonu" (veritabanı da böyle yazar).
-      final name = '${startDate!.year} Sezonu';
+      // Ad standart: futbol sezonu + "Sezonu" (veritabanı da böyle yazar).
+      final name = '${seasonSpan(sportSeasonYear(startDate!))} Sezonu';
 
       final built = Season(
         id: season?.id ?? '',

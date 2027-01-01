@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/services/photo_cutouts.dart';
 import '../../../core/services/service_locator.dart';
 import '../../../core/utils/team_name.dart';
 import '../../../core/widgets/web_safe_image.dart';
@@ -610,16 +611,68 @@ class TeamStatsTab extends StatelessWidget {
     required this.seasonId,
     required this.teamId,
     required this.players,
+    this.photoOf,
   });
 
   final String seasonId;
   final String teamId;
   final List<PlayerModel> players;
 
+  /// Oyuncunun (turnuvadaki) fotoğrafı; yoksa boş.
+  final String Function(PlayerModel)? photoOf;
+
+  /// Dekupesi varsa dekupe, yoksa yuvarlak fotoğraf, hiç yoksa hiçbir şey.
+  Widget _photo(BuildContext context, PlayerModel p) {
+    final url = (photoOf?.call(p) ?? p.photoUrl ?? '').trim();
+    if (url.isEmpty) return const SizedBox.shrink();
+    final round = Container(
+      width: 32,
+      height: 32,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
+      ),
+      child: WebSafeImage(url: url, width: 32, height: 32, fit: BoxFit.cover),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(right: 10),
+      child: ValueListenableBuilder<Map<String, String>>(
+        valueListenable: PhotoCutouts.map,
+        builder: (context, cutouts, _) {
+          final cut = PhotoCutouts.visible(context) ? cutouts[url] : null;
+          if (cut == null || cut.isEmpty) return round;
+          return SizedBox(
+            width: 32,
+            height: 32,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned(
+                  left: -4,
+                  right: -4,
+                  bottom: 0,
+                  height: 42,
+                  child: Image.network(
+                    cut,
+                    fit: BoxFit.contain,
+                    alignment: Alignment.bottomCenter,
+                    errorBuilder: (_, _, _) => round,
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     // İstatistik anahtarı oyuncu id'si.
     final idByKey = <String, String>{for (final p in players) p.id: p.id};
+    PhotoCutouts.ensureLoaded();
     return StreamBuilder<List<PlayerStats>>(
       stream: ServiceLocator.matchService.watchPlayerStats(
         tournamentId: seasonId,
@@ -715,6 +768,7 @@ class TeamStatsTab extends StatelessWidget {
                         ),
                         child: Row(
                           children: [
+                            _photo(context, p),
                             Expanded(
                               child: Text(
                                 p.name,

@@ -52,6 +52,11 @@ import '../match/models/match.dart';
 import '../match/utils/abandon_decision.dart';
 import '../match/screens/esame_edit_screen.dart';
 import '../match/screens/match_details_screen.dart';
+import '../match/screens/admin_fixture_entry_screen.dart';
+import '../match/screens/draw_launcher_screen.dart';
+import '../news/screens/admin_manage_news_screen.dart';
+import '../team/screens/admin_manage_teams_screen.dart';
+import '../team/screens/team_squad_screen.dart' show FootballerLicenseScreen;
 import '../../core/services/app_accent.dart';
 import '../../core/services/menu_v2.dart';
 import '../../core/utils/string_utils.dart';
@@ -169,16 +174,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
   String? _regionId;
   List<Map<String, dynamic>> _matches = const [];
 
-  /// Sıradaki maçlar: bugünden sonraki en yakın haftanın oynanmamış maçları.
-  List<Map<String, dynamic>> _upcoming = const [];
   bool _loading = true;
   String? _error;
-
-  /// Seçili sekme; boşsa ekran maçı olan sekmeye geçer (önce Canlı).
-  int _tab = 1;
-
-  /// Kişi sekmeyi kendisi seçti mi (seçmediyse canlı maç varken Canlı açılır).
-  bool _tabPicked = false;
 
   /// Tamamlanan haftalar (Haftanın Enleri sekmesi): hafta, bölge, bülten yayında mı.
   List<({int week, String regionId, String region, String? newsId})> _enler =
@@ -756,17 +753,6 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
           if (r is Map) Map<String, dynamic>.from(r),
       ];
       if (!mounted) return;
-      var up = <Map<String, dynamic>>[];
-      try {
-        final rawUp = await _sb.rpc(
-          'admin_panel_upcoming',
-          params: {'p_league_id': s.leagueId, 'p_region_id': _regionId},
-        );
-        up = [
-          for (final r in (rawUp as List? ?? const []))
-            if (r is Map) Map<String, dynamic>.from(r),
-        ];
-      } catch (_) {}
       try {
         final lg = await _sb
             .from('leagues')
@@ -801,7 +787,6 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       if (!mounted) return;
       setState(() {
         _matches = list;
-        _upcoming = up;
         _sumPrep = prep;
         _loading = false;
         _error = null;
@@ -809,7 +794,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       for (final m in list) {
         _checkEmbed(m['youtube_url'] as String?);
       }
-      _loadCrew(list);
+      unawaited(_loadWeek());
       await _loadEnler();
     } catch (_) {
       _failed();
@@ -1556,53 +1541,132 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                 _rosterPending +
                 _fanLinkPending);
 
+  // ── Hafta Panosu (2027-01-01) ─────────────────────────────────────────
+  // Alt menü: 0 Maçlar, 1 Uyarılar (eski ⚠ sekmesi), 2 Enler · Anket,
+  // 3 Araçlar (Admin Paneli düğmeleri). Maçlar haftaya göre: Oynanacak
+  // (oynanmamış maçı kalan en yakın hafta) / Oynanan (son oynanan hafta).
+  int _section = 0;
+  bool _sectionPicked = false;
+  bool _played = false;
+  bool _playedAuto = true;
+  int? _weekSel;
+  Map<String, dynamic> _wk = const {};
+  List<Map<String, dynamic>> _wkMatches = const [];
+  bool _wkLoading = true;
+  int _wkSeq = 0;
+
+  static const _dayNames = [
+    'Pazartesi',
+    'Salı',
+    'Çarşamba',
+    'Perşembe',
+    'Cuma',
+    'Cumartesi',
+    'Pazar',
+  ];
+  static const _monthNames = [
+    'Ocak',
+    'Şubat',
+    'Mart',
+    'Nisan',
+    'Mayıs',
+    'Haziran',
+    'Temmuz',
+    'Ağustos',
+    'Eylül',
+    'Ekim',
+    'Kasım',
+    'Aralık',
+  ];
+
+  static String _todayIst() {
+    final n = DateTime.now().toUtc().add(const Duration(hours: 3));
+    return '${n.year.toString().padLeft(4, '0')}-'
+        '${n.month.toString().padLeft(2, '0')}-'
+        '${n.day.toString().padLeft(2, '0')}';
+  }
+
+  Future<void> _loadWeek() async {
+    final s = _scope;
+    if (s == null) return;
+    final seq = ++_wkSeq;
+    Future<Map<String, dynamic>> fetch(bool played) async {
+      final raw = await _sb.rpc(
+        'admin_panel_week',
+        params: {
+          'p_league_id': s.leagueId,
+          'p_region_id': _regionId,
+          'p_week': _weekSel,
+          'p_played': played,
+        },
+      );
+      return raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{};
+    }
+
+    try {
+      var played = _played;
+      var r = await fetch(played);
+      // Açılış: bugün maç (ya da canlı maç) yoksa, haftanın son maçından
+      // sonraki 2 gün Oynanan açılır (maç sonu işleri için).
+      if (_playedAuto && _weekSel == null && !played) {
+        final today = _todayIst();
+        final hasToday = (r['matches'] as List? ?? const []).any(
+          (m) => m is Map && (_isLive(m) || '${m['date']}' == today),
+        );
+        final end = DateTime.tryParse('${r['played_end'] ?? ''}');
+        if (!hasToday &&
+            end != null &&
+            DateTime.parse(today).difference(end).inDays <= 2) {
+          played = true;
+          r = await fetch(true);
+        }
+      }
+      if (!mounted || seq != _wkSeq) return;
+      final list = [
+        for (final m in (r['matches'] as List? ?? const []))
+          if (m is Map) Map<String, dynamic>.from(m),
+      ];
+      setState(() {
+        _played = played;
+        _playedAuto = false;
+        _wk = r;
+        _wkMatches = list;
+        _wkLoading = false;
+      });
+      for (final m in list) {
+        _checkEmbed(m['youtube_url'] as String?);
+      }
+      _loadCrew([..._matches, ...list]);
+    } catch (_) {
+      if (mounted && seq == _wkSeq) setState(() => _wkLoading = false);
+    }
+  }
+
+  void _goWeek({int? week, bool? played}) {
+    setState(() {
+      if (played != null) {
+        _played = played;
+        _playedAuto = false;
+      }
+      _weekSel = week;
+      _wkLoading = true;
+    });
+    _loadWeek();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final pre = _matches.where(_isPre).toList();
     final live = _matches.where(_isLive).toList();
-    final post = _matches.where(_isPost).toList();
     final enler = _showEnler
         ? _enler
         : const <
             ({int week, String regionId, String region, String? newsId})
           >[];
-    final up = _upcoming;
     final alerts = _alertTotal;
-    final counts = [
-      pre.length,
-      live.length,
-      post.length,
-      up.length,
-      enler.length + (_showPolls ? 1 : 0),
-      alerts,
-    ];
-    // Maçı olmayan sekme seçilemez; seçili sekme boşsa sırayla Canlı,
-    // Maç öncesi, Maç sonu, Sıradaki, Enler'den dolu olana geçilir.
-    // Sekme elle seçilmediyse panel ⚠ doluysa ⚠ ile, değilse canlı maç
-    // varken Canlı ile açılır.
-    if (!_tabPicked) {
-      if (counts[5] > 0) {
-        _tab = 5;
-      } else if (counts[1] > 0) {
-        _tab = 1;
-      }
-    }
-    if (counts[_tab] == 0) {
-      for (final i in const [5, 1, 0, 2, 3, 4]) {
-        if (counts[i] > 0) {
-          _tab = i;
-          break;
-        }
-      }
-    }
-    final shown = switch (_tab) {
-      0 => pre,
-      1 => live,
-      3 => up,
-      _ => post,
-    };
-    final onEnler = _tab == 4;
-    final onAlerts = _tab == 5;
+    // Yarıda kalan maç kararı bekliyorsa panel Uyarılar'la açılır.
+    if (!_sectionPicked && _abandoned.isNotEmpty) _section = 1;
+    final hasEnler = _showEnler || _showPolls;
+    if (_section == 2 && !hasEnler) _section = 0;
     final sc = _scope;
     final regionName = sc != null && sc.regions.length == 1
         ? sc.regions.first.$2
@@ -1616,8 +1680,10 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       onTitleTap: _scopes.length > 1 ? _pickLeague : null,
       child: Scaffold(
         backgroundColor: _bg,
+        bottomNavigationBar: sc == null ? null : _bottomNav(alerts, hasEnler),
         body: SafeArea(
           top: false,
+          bottom: false,
           child: ColoredBox(
             color: _bg,
             child: Column(
@@ -1632,24 +1698,14 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                     child: ListView(
                       padding: const EdgeInsets.fromLTRB(14, 10, 14, 32),
                       children: [
-                        if (MatchDeskScreen.fits(context)) _deskStrip(),
-                        // Kararı bekleyen yarıda kalan maçlar yalnız ⚠
-                        // sekmesinde, uyarıların başında.
-                        _tabs(
-                          pre.length,
-                          live.length,
-                          post.length,
-                          up.length,
-                          enler.length,
-                          alerts,
-                        ),
-                        const SizedBox(height: 12),
-                        // Uyarılar (onay bekleyenler, sonucu girilmeyen,
-                        // hakemsiz, tarihsiz / stadsız maçlar) ⚠ sekmesinde.
-                        // Kartlar sayılarını bildirebilsin diye hep kurulu;
-                        // başka sekmede gizli.
+                        if (_section == 0 && MatchDeskScreen.fits(context))
+                          _deskStrip(),
+                        for (final m in live) _liveStrip(m),
+                        // Uyarılar (yarıda kalan maçlar, onay bekleyenler,
+                        // sonucu girilmeyen maçlar). Kartlar sayılarını
+                        // bildirebilsin diye hep kurulu; başka bölümde gizli.
                         Offstage(
-                          offstage: !onAlerts,
+                          offstage: _section != 1,
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
@@ -1666,9 +1722,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                             ],
                           ),
                         ),
-                        if (onAlerts)
-                          const SizedBox.shrink()
-                        else if (_loading)
+                        if (_loading)
                           const Padding(
                             padding: EdgeInsets.all(40),
                             child: Center(child: CircularProgressIndicator()),
@@ -1677,7 +1731,11 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                           _empty(_error!)
                         else if (_scope == null)
                           _empty('Yönettiğin aktif bir turnuva yok.')
-                        else if (onEnler) ...[
+                        else if (_section == 0)
+                          ..._weekSection()
+                        else if (_section == 1) ...[
+                          if (alerts == 0) _empty('Bekleyen uyarı yok.'),
+                        ] else if (_section == 2) ...[
                           if (_showPolls)
                             Padding(
                               padding: const EdgeInsets.only(bottom: 12),
@@ -1688,29 +1746,10 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
                               padding: const EdgeInsets.only(bottom: 12),
                               child: _enlerCard(e),
                             ),
-                        ] else if (shown.isEmpty)
-                          _empty(switch (_tab) {
-                            0 => 'Bugün maç yok.',
-                            1 => 'Şu an canlı maç yok.',
-                            3 => 'Planlanmış sıradaki maç yok.',
-                            _ => 'Son 3 günde biten maç yok.',
-                          })
-                        else if (_tab == 3 &&
-                            PanelPostpone.on(
-                              isAdmin: AppSession.of(context).value.isAdmin,
-                            ))
-                          ..._upGrouped(up)
-                        else
-                          for (final m in shown)
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: 12),
-                              child: switch (_tab) {
-                                0 => _preCard(m),
-                                1 => _liveCard(m),
-                                3 => _upCard(m),
-                                _ => _postCard(m),
-                              },
-                            ),
+                          if (!_showPolls && enler.isEmpty)
+                            _empty('Tamamlanan hafta yok.'),
+                        ] else
+                          ..._toolsSection(),
                       ],
                     ),
                   ),
@@ -1723,34 +1762,625 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     );
   }
 
-  /// Sıradaki sekmesi (panelden erteleme açıkken): tarih bekleyen ertelenen
-  /// maçlar ayrı başlıkla en üstte, sonra sıradaki maçlar.
-  List<Widget> _upGrouped(List<Map<String, dynamic>> up) {
-    bool waiting(Map m) =>
-        m['status'] == 'postponed' && '${m['date'] ?? ''}'.trim().isEmpty;
-    final w = up.where(waiting).toList();
-    final rest = up.where((m) => !waiting(m)).toList();
-    Widget head(String t, Color c) => Padding(
-      padding: const EdgeInsets.fromLTRB(4, 2, 4, 8),
-      child: Text(
-        t,
-        style: TextStyle(
-          color: c,
-          fontSize: 12,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 0.8,
+  /// Alt menü (yalnız Yönetim Paneli'nde; panel tam sayfa açıldığı için
+  /// uygulamanın alt menüsüyle üst üste binmez).
+  Widget _bottomNav(int alerts, bool hasEnler) {
+    Widget item(int i, String label, Widget icon, {int? count}) {
+      final on = _section == i;
+      return Expanded(
+        child: InkWell(
+          onTap: () => setState(() {
+            _section = i;
+            _sectionPicked = true;
+          }),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(2, 8, 2, 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  height: 26,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      icon,
+                      if (count != null && count > 0)
+                        Container(
+                          margin: const EdgeInsets.only(left: 2),
+                          padding: const EdgeInsets.symmetric(horizontal: 5),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFACC15),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            '$count',
+                            style: const TextStyle(
+                              color: Color(0xFF0F172A),
+                              fontSize: 11,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: on ? Colors.white : _mid,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Container(
+                  height: 3,
+                  width: 22,
+                  decoration: BoxDecoration(
+                    color: on ? _green : Colors.transparent,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    Icon ic(int i, IconData d) =>
+        Icon(d, size: 23, color: _section == i ? _greenText : _mid);
+    return Container(
+      decoration: const BoxDecoration(
+        color: Color(0xFF0A111E),
+        border: Border(top: BorderSide(color: _line)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Row(
+          children: [
+            item(0, 'Maçlar', ic(0, Icons.sports_soccer_rounded)),
+            item(
+              1,
+              'Uyarılar',
+              alerts > 0
+                  ? _BlinkingBang(
+                      color: const Color(0xFFFACC15),
+                      blink: _section != 1,
+                    )
+                  : ic(1, Icons.notifications_none_rounded),
+              count: alerts,
+            ),
+            if (hasEnler)
+              item(2, 'Enler · Anket', ic(2, Icons.emoji_events_rounded)),
+            item(3, 'Araçlar', ic(3, Icons.grid_view_rounded)),
+          ],
         ),
       ),
     );
-    Widget card(Map m) =>
-        Padding(padding: const EdgeInsets.only(bottom: 12), child: _upCard(m));
-    return [
-      if (w.isNotEmpty) ...[
-        head('ERTELENEN MAÇLAR · TARİH BEKLİYOR (${w.length})', _amber),
-        for (final m in w) card(m),
-        if (rest.isNotEmpty) head('SIRADAKİ MAÇLAR', _mid),
+  }
+
+  /// Canlı maç şeridi (her bölümde en üstte): dokununca maç yönetimi.
+  Widget _liveStrip(Map m) => Padding(
+    padding: const EdgeInsets.only(bottom: 10),
+    child: Material(
+      color: const Color(0xFF7F1D1D),
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => _openMatch('${m['id']}'),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: const BoxDecoration(
+                  color: _red,
+                  shape: BoxShape.circle,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '${m['status'] == 'halftime' ? 'DEVRE ARASI' : 'CANLI'} · '
+                  '${shortTeamName('${m['home'] ?? ''}')} '
+                  '${m['home_score'] ?? 0} – ${m['away_score'] ?? 0} '
+                  '${shortTeamName('${m['away'] ?? ''}')}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Text(
+                  'Maça Git',
+                  style: TextStyle(
+                    color: Color(0xFF7F1D1D),
+                    fontWeight: FontWeight.w900,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _sectionHead(String t, {Color color = _mid, String? right}) =>
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 10, 4, 8),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                t,
+                style: TextStyle(
+                  color: color,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.8,
+                ),
+              ),
+            ),
+            if (right != null)
+              Text(
+                right,
+                style: const TextStyle(
+                  color: _mid,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+          ],
+        ),
+      );
+
+  /// Maçlar bölümü: hafta seçici, Oynanacak / Oynanan, özet, afişler,
+  /// tarih bekleyen ertelenen maçlar ve güne göre maç kartları (kartlar
+  /// eski sekmelerdekiyle aynı: maç öncesi, canlı, maç sonu, ertelenen).
+  List<Widget> _weekSection() {
+    const known = {'notStarted', 'postponed', 'live', 'halftime', 'finished'};
+    final all = [
+      for (final m in _wkMatches)
+        if (known.contains(m['status'])) m,
+    ];
+    bool waitingDate(Map m) =>
+        m['status'] == 'postponed' && '${m['date'] ?? ''}'.trim().isEmpty;
+    final waiting = _played ? const <Map<String, dynamic>>[] : [
+      for (final m in all)
+        if (waitingDate(m)) m,
+    ];
+    final shown = [
+      for (final m in all)
+        if (!waitingDate(m) && (!_played || m['status'] == 'finished')) m,
+    ];
+    final week = (_wk['week'] as num?)?.toInt();
+    final first = (_wk['first'] as num?)?.toInt();
+    final last = (_wk['last'] as num?)?.toInt();
+    final dates = [
+      for (final m in shown)
+        ?DateTime.tryParse('${m['date'] ?? ''}'),
+    ]..sort();
+    String dm(DateTime d) => '${d.day} ${_monthNames[d.month - 1]}';
+    final range = dates.isEmpty
+        ? ''
+        : dates.first == dates.last
+        ? dm(dates.first)
+        : '${dm(dates.first)} – ${dm(dates.last)}';
+
+    Widget arrow(IconData icon, int? to) => IconButton(
+      onPressed: to == null ? null : () => _goWeek(week: to),
+      icon: Icon(icon),
+      color: Colors.white,
+      disabledColor: _line,
+      style: IconButton.styleFrom(backgroundColor: _card),
+    );
+    final weekBar = Row(
+      children: [
+        arrow(
+          Icons.chevron_left_rounded,
+          week != null && first != null && week > first ? week - 1 : null,
+        ),
+        Expanded(
+          child: InkWell(
+            onTap: _weekSel == null ? null : () => _goWeek(),
+            child: Column(
+              children: [
+                Text(
+                  week == null ? 'Hafta yok' : '$week. Hafta',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                Text(
+                  _weekSel != null
+                      ? 'Bu haftaya dön'
+                      : [
+                          if (range.isNotEmpty) range,
+                          '${shown.length} maç',
+                        ].join(' · '),
+                  style: TextStyle(
+                    color: _weekSel != null ? _greenText : _mid,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        arrow(
+          Icons.chevron_right_rounded,
+          week != null && last != null && week < last ? week + 1 : null,
+        ),
       ],
-      for (final m in rest) card(m),
+    );
+
+    Widget seg(String label, bool played) {
+      final on = _played == played;
+      return Expanded(
+        child: GestureDetector(
+          onTap: on ? null : () => _goWeek(played: played),
+          child: Container(
+            height: 40,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: on ? const Color(0xFFCBD5E1) : Colors.transparent,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              label,
+              style: TextStyle(
+                color: on ? _bg : const Color(0xFFCBD5E1),
+                fontWeight: FontWeight.w800,
+                fontSize: 13.5,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final segBar = Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: const Color(0xFF13203A),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Row(children: [seg('Oynanacak', false), seg('Oynanan', true)]),
+    );
+
+    // Özet: hazır / eksik (Oynanacak), tamam / eksik (Oynanan).
+    final pre = shown.where(_isPre).toList();
+    final fin = shown.where(_isPost).toList();
+    final ok = _played
+        ? fin.where(_postDone).length
+        : pre.where((m) => m['status'] != 'postponed' && _preReady(m)).length;
+    final total = _played ? fin.length : pre.length;
+    Widget stat(String n, String label, Color c) => Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: _card,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              n,
+              style: TextStyle(
+                color: c,
+                fontSize: 20,
+                fontWeight: FontWeight.w900,
+                height: 1.1,
+              ),
+            ),
+            Text(
+              label,
+              style: const TextStyle(color: _mid, fontSize: 11.5),
+            ),
+          ],
+        ),
+      ),
+    );
+    final summary = Row(
+      children: [
+        stat('$ok', _played ? 'maç tamam' : 'maç hazır', _greenText),
+        const SizedBox(width: 8),
+        stat('${total - ok}', 'maçta eksik', _amber),
+        if (!_played) ...[
+          const SizedBox(width: 8),
+          stat('${waiting.length}', 'tarih bekliyor', _amber),
+        ],
+      ],
+    );
+
+    // Haftanın afişleri: maç önü (oynanacak) ve sonuç (oynanan) afişleri.
+    final posters = [
+      for (final m in shown)
+        if (_isPost(m))
+          (
+            'Sonuç Afişi',
+            '${shortTeamName('${m['home'] ?? ''}')} '
+                '${m['home_score'] ?? 0}–${m['away_score'] ?? 0} '
+                '${shortTeamName('${m['away'] ?? ''}')}',
+            () => _poster(m),
+          )
+        else if (m['status'] == 'notStarted')
+          (
+            'Maç Önü Afişi',
+            '${shortTeamName('${m['home'] ?? ''}')} – '
+                '${shortTeamName('${m['away'] ?? ''}')}',
+            () => _share(m),
+          ),
+    ];
+    final posterStrip = SizedBox(
+      height: 64,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: posters.length,
+        separatorBuilder: (_, _) => const SizedBox(width: 8),
+        itemBuilder: (_, i) {
+          final p = posters[i];
+          return Material(
+            color: _card,
+            borderRadius: BorderRadius.circular(12),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: p.$3,
+              child: Container(
+                width: 170,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Row(
+                  children: [
+                    Icon(Icons.image_rounded, color: _greenText, size: 22),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            p.$1,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                          Text(
+                            p.$2,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: _mid, fontSize: 11.5),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+
+    Widget card(Map<String, dynamic> m) => Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: switch (m['status']) {
+        'live' || 'halftime' => _liveCard(m),
+        'finished' => _postCard(m),
+        // Tarih bekleyen ertelenen: eski Sıradaki kartı (Tarih Belirle,
+        // Ertelemeyi kaldır); tarihi verilmiş ertelenen maç öncesi kartı.
+        _ when waitingDate(m) => _upCard(m),
+        _ => _preCard(m),
+      },
+    );
+
+    final today = _todayIst();
+    final days = <Widget>[];
+    String? lastDay;
+    for (final m in shown) {
+      final raw = '${m['date'] ?? ''}'.trim();
+      if (raw != lastDay) {
+        lastDay = raw;
+        final d = DateTime.tryParse(raw);
+        final n = shown.where((x) => '${x['date'] ?? ''}'.trim() == raw).length;
+        days.add(
+          _sectionHead(
+            d == null
+                ? 'TARİHİ BELİRLENMEMİŞ'
+                : '${raw == today ? 'BUGÜN · ' : ''}'
+                      '${_dayNames[d.weekday - 1]} ${d.day} '
+                      '${_monthNames[d.month - 1]}'
+                      .trUpper,
+            right: '$n maç',
+          ),
+        );
+      }
+      days.add(card(m));
+    }
+
+    return [
+      weekBar,
+      const SizedBox(height: 8),
+      segBar,
+      const SizedBox(height: 10),
+      if (_wkLoading)
+        const Padding(
+          padding: EdgeInsets.all(40),
+          child: Center(child: CircularProgressIndicator()),
+        )
+      else ...[
+        if (total > 0 || waiting.isNotEmpty) summary,
+        if (posters.isNotEmpty) ...[
+          _sectionHead('HAFTANIN AFİŞLERİ'),
+          posterStrip,
+        ],
+        if (waiting.isNotEmpty) ...[
+          _sectionHead(
+            'ERTELENEN MAÇLAR · TARİH BEKLİYOR (${waiting.length})',
+            color: _amber,
+          ),
+          for (final m in waiting) card(m),
+        ],
+        ...days,
+        if (shown.isEmpty && waiting.isEmpty)
+          _empty(
+            _played ? 'Bu haftada oynanan maç yok.' : 'Bu haftada maç yok.',
+          ),
+      ],
+    ];
+  }
+
+  /// Araçlar: Admin Paneli'ndeki yönetim ekranları (aynı yetki kuralları;
+  /// ekranların kendisi de yetkiyi ayrıca denetler).
+  List<Widget> _toolsSection() {
+    final s = AppSession.of(context).value;
+    Widget tool(
+      IconData icon,
+      Color color,
+      String title,
+      String sub,
+      VoidCallback onTap,
+    ) => InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+        decoration: const BoxDecoration(
+          border: Border(bottom: BorderSide(color: _line)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: Icon(icon, color: Colors.white, size: 22),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  Text(sub, style: const TextStyle(color: _mid, fontSize: 12)),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right_rounded, color: _mid),
+          ],
+        ),
+      ),
+    );
+    void push(String name, Widget Function() b) => Navigator.push(
+      context,
+      MaterialPageRoute(
+        settings: RouteSettings(name: name),
+        builder: (_) => b(),
+      ),
+    );
+    return [
+      _sectionHead('YÖNETİM'),
+      tool(
+        Icons.shield_rounded,
+        const Color(0xFF0D9488),
+        'Takım Yönetimi',
+        'Takımlar, kadrolar, logolar',
+        () => push(
+          'AdminManageTeamsScreen',
+          () => const AdminManageTeamsScreen(),
+        ),
+      ),
+      tool(
+        Icons.assignment_ind_rounded,
+        const Color(0xFF4F46E5),
+        'Lisans Yönetimi',
+        'Futbolcu lisansları',
+        () => push(
+          'FootballerLicenseScreen',
+          () => const FootballerLicenseScreen(),
+        ),
+      ),
+      if (s.hasManagementPanel)
+        tool(
+          Icons.calendar_month_rounded,
+          const Color(0xFF2563EB),
+          'Fikstür Planlama',
+          'Tarih, saat, saha ve elle maç girişi',
+          () => push(
+            'AdminFixtureEntryScreen',
+            () => const AdminFixtureEntryScreen(),
+          ),
+        ),
+      if (s.isAdmin || s.isLeagueOwner || s.isRegionOwner)
+        tool(
+          Icons.casino_rounded,
+          const Color(0xFF1D4ED8),
+          'Fikstür Kurası',
+          'Fikstürsüz sezonda canlı kura',
+          () => DrawLauncherScreen.open(context),
+        ),
+      tool(
+        Icons.gavel_rounded,
+        const Color(0xFFDC2626),
+        'Ceza Yönetimi',
+        'Kart ve disiplin cezaları',
+        () => push(
+          'AdminPenaltyManagementScreen',
+          () => const AdminPenaltyManagementScreen(),
+        ),
+      ),
+      tool(
+        Icons.newspaper_rounded,
+        const Color(0xFFE11D48),
+        'Haber Yönetimi',
+        'Haber yaz, düzenle, onayla',
+        () => push(
+          'AdminManageNewsScreen',
+          () => const AdminManageNewsScreen(),
+        ),
+      ),
+      if (MatchDeskScreen.fits(context)) ...[
+        _sectionHead('MAÇ ARAÇLARI'),
+        tool(
+          Icons.space_dashboard_rounded,
+          const Color(0xFF15803D),
+          'Maç Masası',
+          'Canlı maç, saha ve maç akışı tek ekranda',
+          () => MatchDeskScreen.open(context, leagueId: _scope?.leagueId),
+        ),
+      ],
     ];
   }
 
@@ -2179,6 +2809,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
             : () {
                 setState(() {
                   _regionId = c.$1;
+                  _weekSel = null;
                   _loading = true;
                 });
                 _loadMatches();
@@ -2188,10 +2819,10 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
           padding: EdgeInsets.symmetric(horizontal: stretch ? 4 : 18),
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: on ? const Color(0x14FFFFFF) : Colors.transparent,
+            color: on ? const Color(0x1FFFFFFF) : Colors.transparent,
             border: Border(
               bottom: BorderSide(
-                color: on ? _green : Colors.transparent,
+                color: on ? Colors.white : Colors.transparent,
                 width: 3,
               ),
             ),
@@ -2201,7 +2832,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              color: on ? Colors.white : _mid,
+              color: on ? Colors.white : Colors.white70,
               fontSize: 13,
               fontWeight: FontWeight.w800,
             ),
@@ -2211,11 +2842,18 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
       return stretch ? Expanded(child: t) : t;
     }
 
+    // Bölge seçimi üst bandın devamı: bant renkleriyle (tek bölgede yok).
+    final th = _theme ?? ActiveTournament.theme.value;
     return Material(
-      color: _card,
+      color: Colors.transparent,
       child: Container(
-        decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: _line)),
+        decoration: BoxDecoration(
+          gradient: th == null
+              ? null
+              : LinearGradient(
+                  colors: [th.primaryDark, th.primary, th.primaryDark],
+                ),
+          color: th == null ? const Color(0xFF14532D) : null,
         ),
         child: chips.length <= 4
             ? Row(children: [for (final c in chips) tab(c, stretch: true)])
@@ -2497,6 +3135,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     setState(() {
       _scope = picked;
       _regionId = _defaultRegion(picked);
+      _weekSel = null;
       _loading = true;
       _theme = null;
     });
@@ -2507,105 +3146,6 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     if (ActiveTournament.currentLeagueId.value != id) {
       unawaited(ActiveTournament.choose(id));
     }
-  }
-
-  Widget _tabs(int pre, int live, int post, int up, int enler, int alerts) {
-    final counts = [pre, live, post, up, enler, alerts];
-    final labels = [
-      'Maç öncesi',
-      'Canlı',
-      'Maç sonu',
-      'Sıradaki',
-      _showPolls ? 'Enler · Anket' : 'Enler',
-    ];
-    // Uyarı sekmesi (yanıp sönen ünlem) yalnız bekleyen kayıt varken, en
-    // solda. Sayısı 0 olan sekme gösterilmez; kalanlar genişler.
-    final order = [
-      if (alerts > 0) 5,
-      for (final i in const [0, 1, 2, 3])
-        if (counts[i] > 0) i,
-      if (_showEnler && (enler > 0 || _showPolls)) 4,
-    ];
-    if (order.isEmpty) return const SizedBox.shrink();
-    final compact = order.length > 3;
-    Widget tab(int i) {
-      final selected = _tab == i;
-      final color = selected
-          ? _bg
-          : counts[i] == 0
-          ? const Color(0xFF475569)
-          : const Color(0xFFCBD5E1);
-      return GestureDetector(
-        // Maçı olmayan sekme görünür ama seçilemez.
-        // Enler sekmesinde anket kartı hep var (sayı 0 olsa da).
-        onTap: counts[i] == 0 && !(i == 4 && _showPolls)
-            ? null
-            : () => setState(() {
-                _tab = i;
-                _tabPicked = true;
-              }),
-        child: Container(
-          height: 48,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: selected
-                ? (i == 5 ? const Color(0xFFFACC15) : const Color(0xFFCBD5E1))
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          // Sekme adı üstte, sayı alt satırda.
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (i == 5)
-                  _BlinkingBang(
-                    color: selected ? _bg : const Color(0xFFFACC15),
-                    blink: !selected,
-                  )
-                else
-                  Text(
-                    labels[i],
-                    style: TextStyle(
-                      color: color,
-                      fontWeight: FontWeight.w800,
-                      fontSize: compact ? 12 : 13,
-                    ),
-                  ),
-                Text(
-                  '${counts[i]}',
-                  style: TextStyle(
-                    color: i == 5 && !selected
-                        ? const Color(0xFFFACC15)
-                        : color,
-                    fontWeight: FontWeight.w900,
-                    fontSize: compact ? 14 : 15,
-                    height: 1.1,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        color: const Color(0xFF13203A),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        children: [
-          for (final i in order)
-            i == 5
-                ? SizedBox(width: 44, child: tab(i))
-                : Expanded(child: tab(i)),
-        ],
-      ),
-    );
   }
 
   Widget _shell({
@@ -3075,19 +3615,35 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     );
   }
 
+  /// Maç öncesi hazır mı (esame, hakem, saha, saat, yayın).
+  bool _preReady(Map m) {
+    final need = _n(m, 'need_xi');
+    return _n(m, 'xi_home') >= need &&
+        _n(m, 'xi_away') >= need &&
+        (((m['referee'] as String?) ?? '').trim().isNotEmpty || !_refOn) &&
+        ((m['pitch'] as String?) ?? '').trim().isNotEmpty &&
+        '${m['time'] ?? ''}'.isNotEmpty &&
+        (!_liveOn || _streamOk(m));
+  }
+
+  /// Maç sonu işleri tamam mı (fotoğraf, kesit, an, haber, maçın oyuncusu).
+  bool _postDone(Map m) {
+    final hasStream = ((m['youtube_url'] as String?) ?? '').trim().isNotEmpty;
+    return m['photo_home'] == true &&
+        m['photo_away'] == true &&
+        _n(m, 'moments') > 0 &&
+        (_n(m, 'clips') > 0 || !hasStream) &&
+        _n(m, 'km_pending') == 0 &&
+        m['result_news'] == 'published' &&
+        (m['motm'] == true || m['motm_tracked'] == false);
+  }
+
   Widget _preCard(Map m) {
     final id = '${m['id']}';
     final referee = ((m['referee'] as String?) ?? '').trim();
     final pitch = ((m['pitch'] as String?) ?? '').trim();
     final postponed = m['status'] == 'postponed';
-    final need = _n(m, 'need_xi');
-    final ready =
-        _n(m, 'xi_home') >= need &&
-        _n(m, 'xi_away') >= need &&
-        (referee.isNotEmpty || !_refOn) &&
-        pitch.isNotEmpty &&
-        '${m['time'] ?? ''}'.isNotEmpty &&
-        (!_liveOn || _streamOk(m));
+    final ready = _preReady(m);
     if (ready && !_expanded.contains(id)) {
       return _summary(
         m,
@@ -3460,14 +4016,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
     final news = m['result_news'] as String?;
     final motm = m['motm'] == true;
     final hasStream = ((m['youtube_url'] as String?) ?? '').trim().isNotEmpty;
-    final done =
-        ph &&
-        pa &&
-        moments > 0 &&
-        (clips > 0 || !hasStream) &&
-        kmPending == 0 &&
-        news == 'published' &&
-        (motm || !motmTracked);
+    final done = _postDone(m);
     if (done && !_expanded.contains(id)) {
       return _summary(
         m,

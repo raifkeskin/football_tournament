@@ -371,9 +371,7 @@ class _AdminManageTeamsScreenState extends State<AdminManageTeamsScreen> {
             id: (r['id'] ?? '').toString(),
             name: (r['name'] ?? '').toString().trim(),
             year:
-                (r['season_year'] as num?)?.toInt() ??
-                DateTime.tryParse((r['start_date'] ?? '').toString())?.year ??
-                0,
+                (r['season_year'] as num?)?.toInt() ?? 0,
             league: leagueNames[(r['league_id'] ?? '').toString()] ?? '',
           ),
       ];

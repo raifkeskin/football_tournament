@@ -36,7 +36,18 @@ class _HomeNewsStripState extends State<HomeNewsStrip> {
   late final Stream<List<NewsItem>> _stream = ServiceLocator.leagueService
       .watchNewsFeed();
 
-  final _page = PageController(viewportFraction: 0.86);
+  // Telefonda kart ekranın %86'sı; tablette ~440 px (yan yana iki kart),
+  // kart enine uzayıp basık görünmesin.
+  PageController _page = PageController(viewportFraction: 0.86);
+
+  void _fitPage(double width) {
+    final f = width >= 700 ? (440 / width).clamp(0.3, 0.86) : 0.86;
+    if ((f - _page.viewportFraction).abs() < 0.01) return;
+    final old = _page;
+    _page = PageController(viewportFraction: f, initialPage: _index);
+    WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+  }
+
   int _index = 0;
 
   @override
@@ -140,18 +151,23 @@ class _HomeNewsStripState extends State<HomeNewsStrip> {
                     ],
                   ),
                 ),
-              SizedBox(
-                height: 250,
-                child: PageView.builder(
-                  controller: _page,
-                  padEnds: false,
-                  itemCount: items.length,
-                  onPageChanged: (i) => setState(() => _index = i),
-                  itemBuilder: (context, i) => Padding(
-                    padding: const EdgeInsets.only(right: 10),
-                    child: _StripCard(item: items[i]),
-                  ),
-                ),
+              LayoutBuilder(
+                builder: (context, c) {
+                  _fitPage(c.maxWidth);
+                  return SizedBox(
+                    height: 250,
+                    child: PageView.builder(
+                      controller: _page,
+                      padEnds: false,
+                      itemCount: items.length,
+                      onPageChanged: (i) => setState(() => _index = i),
+                      itemBuilder: (context, i) => Padding(
+                        padding: const EdgeInsets.only(right: 10),
+                        child: _StripCard(item: items[i]),
+                      ),
+                    ),
+                  );
+                },
               ),
               if (items.length > 1)
                 Padding(

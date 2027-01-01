@@ -1,3 +1,4 @@
+import '../../../core/widgets/news_photo/news_photo.dart';
 import '../../auth/signup_gate.dart';
 import '../../videos/video_sections.dart';
 import 'package:flutter/material.dart';
@@ -641,7 +642,7 @@ class _Thumb extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             if (imgs.isNotEmpty)
-              WebSafeImage(url: imgs.first, fit: BoxFit.cover)
+              NewsPhoto(url: imgs.first)
             else
               Container(
                 color: _bgDark,
@@ -727,7 +728,7 @@ class _CarouselState extends State<_Carousel> {
     return Column(
       children: [
         AspectRatio(
-          aspectRatio: 4 / 3,
+          aspectRatio: kNewsPhotoAspect,
           child: PageView.builder(
             itemCount: urls.length,
             onPageChanged: (i) => setState(() => _page = i),
@@ -736,7 +737,7 @@ class _CarouselState extends State<_Carousel> {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  WebSafeImage(url: urls[i], fit: BoxFit.cover),
+                  NewsPhoto(url: urls[i]),
                   if (widget.video) const Center(child: _PlayBadge(size: 60)),
                 ],
               ),

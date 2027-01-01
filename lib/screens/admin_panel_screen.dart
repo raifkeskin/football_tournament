@@ -139,9 +139,9 @@ class AdminPanelWidget extends StatelessWidget {
           );
         },
       ),
-      // Not 43: kurucu başkan canlı kurayı buradan başlatır (Fikstür
-      // Planlama yalnız admin).
-      if (!isAdmin && session.isLeagueOwner)
+      // Fikstür kurası v2: admin, kurucu ve bölge sorumlusu fikstürsüz
+      // sezonda canlı kurayı buradan planlar / başlatır.
+      if (isAdmin || session.isLeagueOwner || session.isRegionOwner)
         _AdminMenuData(
           baslik: 'Fikstür Kurası',
           renkler: const [Color(0xFF60A5FA), Color(0xFF2563EB)],
@@ -588,7 +588,8 @@ class AdminPanelWidget extends StatelessWidget {
                         onText:
                             'Açık · Kayıt ve şifre sıfırlama SMS koduyla, '
                             'onaysız',
-                        offText: 'Kapalı · talep Telegram\'a düşer, şifre WhatsApp\'tan',
+                        offText:
+                            'Kapalı · talep Telegram\'a düşer, şifre WhatsApp\'tan',
                       ),
                     ],
                   ),
@@ -758,8 +759,9 @@ class _SettingSwitchState extends State<_SettingSwitch> {
       await widget.save(v);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Ayar kaydedilemedi: $e')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Ayar kaydedilemedi: $e')));
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -874,8 +876,9 @@ class _QuietHoursSettingState extends State<_QuietHoursSetting> {
       }
     } catch (err) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Ayar kaydedilemedi: $err')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Ayar kaydedilemedi: $err')));
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -940,8 +943,9 @@ class _PhotoLimitSettingState extends State<_PhotoLimitSetting> {
       await AppSettings.setMatchPhotoLimit(v);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Ayar kaydedilemedi: $e')));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Ayar kaydedilemedi: $e')));
       }
     } finally {
       if (mounted) setState(() => _saving = false);

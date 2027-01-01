@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:football_tournament/core/utils/season_label.dart';
 import 'package:flutter/services.dart';
 
 import '../../../core/utils/team_colors.dart';
@@ -26,7 +27,8 @@ class TeamSeasonOption {
   final bool isDefault;
 }
 
-String seasonYearLabel(int year) => year > 0 ? '$year Sezonu' : 'Sezon';
+String seasonYearLabel(int year) =>
+    year > 0 ? '${seasonSpan(year)} Sezonu' : 'Sezon';
 
 /// Forma numarası yuvarlağı: takımın ana rengi zemin, ikinci rengi yazı.
 class SquadJerseyCircle extends StatelessWidget {

@@ -188,6 +188,9 @@ class _AdminMatchEventScreenState extends State<AdminMatchEventScreen> {
     super.initState();
     _loadPitchState();
     _teamId = widget.match.homeTeamId;
+    SeasonMotm.tracked(widget.match.seasonId).then((v) {
+      if (mounted && v != _motmTracked) setState(() => _motmTracked = v);
+    });
     final editing = widget.event;
     if (editing != null) {
       _fillFrom(editing);
@@ -280,6 +283,9 @@ class _AdminMatchEventScreenState extends State<AdminMatchEventScreen> {
     );
     return picked?.value;
   }
+
+  /// Sezonda maçın adamı tutulmuyorsa (motm_tracked) olay türlerinde yok.
+  late bool _motmTracked = SeasonMotm.cached(widget.match.seasonId) ?? true;
 
   static const _eventTypes = [
     _PickerOption('goal', 'Gol'),
@@ -671,8 +677,9 @@ class _AdminMatchEventScreenState extends State<AdminMatchEventScreen> {
                                     ? (o.value == 'goal' ||
                                           o.value == 'penalty')
                                     : (o.value != 'man_of_the_match' ||
-                                              widget.match.status ==
-                                                  MatchStatus.finished) &&
+                                              (widget.match.status ==
+                                                      MatchStatus.finished &&
+                                                  _motmTracked)) &&
                                           // VAR yalnız başlamış maçta.
                                           (o.value != 'var_cancel' ||
                                               widget.match.status !=
