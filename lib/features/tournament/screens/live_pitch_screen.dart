@@ -76,7 +76,19 @@ class LivePitchPanel extends StatelessWidget {
     this.toolbar,
     this.keyboard,
     this.onFullScreen,
+    this.venue,
+    this.onTeamTap,
+    this.onDetails,
   });
+
+  /// Sahanın altında ortada yazan saha / hakem bilgisi.
+  final String? venue;
+
+  /// Bantta takım adı ya da armasına dokununca (takım sayfası).
+  final void Function(String teamId)? onTeamTap;
+
+  /// Bantta sağdaki takımın yanında Maç Detayı simgesi.
+  final VoidCallback? onDetails;
 
   final MatchModel match;
   final String homeName;
@@ -119,6 +131,9 @@ class LivePitchPanel extends StatelessWidget {
     toolbar: toolbar,
     keyboard: keyboard,
     onFullScreen: onFullScreen,
+    venue: venue,
+    onTeamTap: onTeamTap,
+    onDetails: onDetails,
   );
 }
 
@@ -141,7 +156,14 @@ class _LivePitchScreen extends StatefulWidget {
     this.toolbar,
     this.keyboard,
     this.onFullScreen,
+    this.venue,
+    this.onTeamTap,
+    this.onDetails,
   });
+
+  final String? venue;
+  final void Function(String teamId)? onTeamTap;
+  final VoidCallback? onDetails;
 
   /// Maç Masası'na gömülü (tam ekran sayfası değil): yön kilidi, bant
   /// gizleme ve kapat düğmesi yok; yedekler sahanın altında.
@@ -351,6 +373,19 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
         })
         .catchError((_) {});
     widget.keyboard?._handler = _onKey;
+    if (widget.embedded) {
+      PhotoCutouts.ensureLoaded();
+      PhotoCutouts.map.addListener(_onCutouts);
+      SharedPreferences.getInstance()
+          .then((p) {
+            if (!mounted) return;
+            setState(() {
+              _benchHomeOpen = p.getBool(_kBenchHome) ?? true;
+              _benchAwayOpen = p.getBool(_kBenchAway) ?? true;
+            });
+          })
+          .catchError((_) {});
+    }
     // Turnuva bandı gizlenir: saha tüm ekranı kullanır.
     if (!widget.embedded) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -397,8 +432,13 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
     }
   }
 
+  void _onCutouts() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
+    PhotoCutouts.map.removeListener(_onCutouts);
     if (widget.keyboard?._handler == _onKey) widget.keyboard?._handler = null;
     if (!widget.embedded) LeagueSwitchScope.setBandHidden(_route, false);
     _tick?.cancel();
@@ -693,27 +733,40 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
             widget.toolbar!,
           ],
           const SizedBox(height: 8),
-          if (widget.editable) _arrangeBar(),
-          Expanded(child: _pitchArea(ins, home, away)),
-          if ((_kbSeen || _mouseSeen) && !_arrange) _commandBar(ins),
-          const SizedBox(height: 6),
-          _arrDim(
-            _benchRow(
-              ins,
-              home,
-              widget.homeColor,
-              widget.homeLogo,
-              widget.homeName,
-            ),
-          ),
-          const SizedBox(height: 6),
-          _arrDim(
-            _benchRow(
-              ins,
-              away,
-              widget.awayColor,
-              widget.awayLogo,
-              widget.awayName,
+          // Yedekler sahanın iki yanında, açılır kapanır sütunlar.
+          Expanded(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _deskBench(ins, home, widget.homeColor, left: true),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (widget.editable) _arrangeBar(),
+                      Expanded(child: _pitchArea(ins, home, away)),
+                      if ((_kbSeen || _mouseSeen) && !_arrange)
+                        _commandBar(ins),
+                      if ((widget.venue ?? '').trim().isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2, bottom: 2),
+                          child: Text(
+                            widget.venue!.trim(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: Color(0xFF94A3B8),
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                _deskBench(ins, away, widget.awayColor, left: false),
+              ],
             ),
           ),
         ],
@@ -741,6 +794,56 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  /// Masada yedek sütunu açık mı (ev sahibi / deplasman); cihazda saklanır.
+  bool _benchHomeOpen = true;
+  bool _benchAwayOpen = true;
+  static const _kBenchHome = 'desk_bench_home_open';
+  static const _kBenchAway = 'desk_bench_away_open';
+
+  void _toggleBench(bool left) {
+    setState(
+      () => left
+          ? _benchHomeOpen = !_benchHomeOpen
+          : _benchAwayOpen = !_benchAwayOpen,
+    );
+    final v = left ? _benchHomeOpen : _benchAwayOpen;
+    SharedPreferences.getInstance()
+        .then((p) => p.setBool(left ? _kBenchHome : _kBenchAway, v))
+        .catchError((_) => true);
+  }
+
+  /// Masada bir takımın yedek sütunu + sahaya bakan kenarda boydan boya
+  /// kapatma şeridi (altta ok).
+  Widget _deskBench(
+    MatchInsights ins,
+    _LiveSide side,
+    Color color, {
+    required bool left,
+  }) {
+    final open = left ? _benchHomeOpen : _benchAwayOpen;
+    final strip = ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: EdgeToggleStrip(
+        open: open,
+        left: left,
+        label: 'YEDEKLER',
+        tooltip: open ? 'Yedekleri Kapat' : 'Yedekleri Aç',
+        onTap: () => _toggleBench(left),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!left) ...[const SizedBox(width: 6), strip],
+          if (open) _arrDim(_benchColumn(ins, side, color, width: 158)),
+          if (left) ...[strip, const SizedBox(width: 6)],
         ],
       ),
     );
@@ -857,23 +960,26 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
     Widget team(String name, String logo, Color color, bool left) {
       final fg = _onColor(color);
       final crestSize = band * 0.68;
-      final crest = Container(
-        width: crestSize,
-        height: crestSize,
-        padding: EdgeInsets.all(crestSize * 0.08),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          shape: BoxShape.circle,
-        ),
-        child: ClipOval(
-          child: TeamCrest(
-            name: name,
-            logoUrl: logo,
-            size: crestSize * 0.84,
-            circle: true,
-          ),
-        ),
-      );
+      // Masada arma beyaz zeminsiz (logo kendi biçimiyle).
+      final Widget crest = widget.embedded
+          ? TeamCrest(name: name, logoUrl: logo, size: crestSize)
+          : Container(
+              width: crestSize,
+              height: crestSize,
+              padding: EdgeInsets.all(crestSize * 0.08),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+              ),
+              child: ClipOval(
+                child: TeamCrest(
+                  name: name,
+                  logoUrl: logo,
+                  size: crestSize * 0.84,
+                  circle: true,
+                ),
+              ),
+            );
       final text = Flexible(
         child: Text(
           shortTeamName(name),
@@ -894,6 +1000,39 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
           widget.editable &&
           _kbSeen &&
           (left ? _m.homeTeamId : _m.awayTeamId) == _kbTeam;
+      final teamId = left ? _m.homeTeamId : _m.awayTeamId;
+      final onTeam = widget.onTeamTap;
+      // Sağdaki takımın adının yanında Maç Detayı simgesi (masada).
+      final details = !left && widget.onDetails != null
+          ? [
+              const SizedBox(width: 4),
+              Tooltip(
+                message: 'Maç Detayı',
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: widget.onDetails,
+                  child: Padding(
+                    padding: const EdgeInsets.all(6),
+                    child: Icon(
+                      Icons.open_in_new_rounded,
+                      color: fg,
+                      size: math.max(16.0, band * 0.32),
+                    ),
+                  ),
+                ),
+              ),
+            ]
+          : const <Widget>[];
+      Widget tappable(Widget child) => onTeam == null
+          ? child
+          : MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onTeam(teamId),
+                child: child,
+              ),
+            );
       return ClipPath(
         clipper: _SlantClipper(left: left),
         child: Container(
@@ -911,8 +1050,27 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
                 ? MainAxisAlignment.end
                 : MainAxisAlignment.start,
             children: left
-                ? [text, const SizedBox(width: 8), crest]
-                : [crest, const SizedBox(width: 8), text],
+                ? [
+                    Flexible(
+                      child: tappable(
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [text, const SizedBox(width: 8), crest],
+                        ),
+                      ),
+                    ),
+                  ]
+                : [
+                    Flexible(
+                      child: tappable(
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [crest, const SizedBox(width: 8), text],
+                        ),
+                      ),
+                    ),
+                    ...details,
+                  ],
           ),
         ),
       );
@@ -1137,7 +1295,12 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
     );
   }
 
-  Widget _benchColumn(MatchInsights ins, _LiveSide side, Color color) {
+  Widget _benchColumn(
+    MatchInsights ins,
+    _LiveSide side,
+    Color color, {
+    double width = 96,
+  }) {
     final pickingIn =
         _step == _LiveStep.subIn && _team == side.teamId && _player != null;
     final others = _step != null && !pickingIn;
@@ -1150,8 +1313,10 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
         if (!_canEnter(ins, p.id)) p,
     ];
     return Container(
-      width: 96,
-      margin: const EdgeInsets.fromLTRB(6, 0, 6, 6),
+      width: width,
+      margin: widget.embedded
+          ? EdgeInsets.zero
+          : const EdgeInsets.fromLTRB(6, 0, 6, 6),
       padding: const EdgeInsets.all(5),
       decoration: BoxDecoration(
         color: pickingIn
@@ -1209,92 +1374,6 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
     );
   }
 
-  /// Masada yedekler sahanın altında tek satır; sığmazsa yana kayar.
-  Widget _benchRow(
-    MatchInsights ins,
-    _LiveSide side,
-    Color color,
-    String logo,
-    String name,
-  ) {
-    final pickingIn =
-        _step == _LiveStep.subIn && _team == side.teamId && _player != null;
-    final others = _step != null && !pickingIn;
-    final ready = [
-      for (final p in side.bench)
-        if (_canEnter(ins, p.id)) p,
-    ];
-    final locked = [
-      for (final p in side.bench)
-        if (!_canEnter(ins, p.id)) p,
-    ];
-    Widget slot(Widget child) => Padding(
-      padding: const EdgeInsets.only(right: 6),
-      child: SizedBox(width: 136, child: child),
-    );
-    return Container(
-      height: 52,
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      decoration: BoxDecoration(
-        color: pickingIn
-            ? color.withValues(alpha: 0.16)
-            : Colors.white.withValues(alpha: 0.04),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: pickingIn ? color : Colors.white.withValues(alpha: 0.08),
-          width: pickingIn ? 1.6 : 1,
-        ),
-      ),
-      child: Row(
-        children: [
-          Tooltip(
-            message: '${shortTeamName(name)} yedekleri',
-            child: TeamCrest(name: name, logoUrl: logo, size: 28, circle: true),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: side.bench.isEmpty
-                ? Text(
-                    side.noRoster ? 'Esame yok' : 'Yedek yok',
-                    style: const TextStyle(
-                      color: Colors.white38,
-                      fontSize: 12.5,
-                    ),
-                  )
-                : SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        for (final p in ready)
-                          slot(
-                            _benchChip(
-                              ins,
-                              side.teamId,
-                              p,
-                              color,
-                              enabled: !others || _team == side.teamId,
-                              highlight: pickingIn,
-                            ),
-                          ),
-                        for (final p in locked)
-                          slot(
-                            _benchChip(
-                              ins,
-                              side.teamId,
-                              p,
-                              color,
-                              enabled: false,
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _benchChip(
     MatchInsights ins,
     String teamId,
@@ -1310,7 +1389,7 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
     final light = color.computeLuminance() > 0.5;
     final chip = AnimatedContainer(
       duration: const Duration(milliseconds: 150),
-      margin: EdgeInsets.only(bottom: widget.embedded ? 0 : 5),
+      margin: const EdgeInsets.only(bottom: 5),
       padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
       decoration: BoxDecoration(
         color: chosen
@@ -1669,6 +1748,9 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
             final cmdMarks = _cmdMarks;
             final hov = _hover;
             // Kaleci formaları: düz, iki takımın renklerinden ayrı.
+            final showCutouts =
+                widget.embedded && PhotoCutouts.visible(context);
+            final cutouts = PhotoCutouts.map.value;
             final keepers = TeamKits.keepers(
               _m.homeTeamId,
               _m.awayTeamId,
@@ -1698,7 +1780,10 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
                   );
                   // Yarım saha (dikey) → yatay: ev sahibi solda, kalesi
                   // solda; deplasman sağda.
-                  final x = 0.03 + (1 - o.dy) * 0.45;
+                  // Masada kaleci kaleye daha yakın.
+                  final x = li == 0 && widget.embedded
+                      ? 0.012
+                      : 0.03 + (1 - o.dy) * 0.45;
                   final pos = left
                       ? Offset(x * w, (1 - o.dx) * h)
                       : Offset((1 - x) * w, o.dx * h);
@@ -1727,6 +1812,8 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
                           _LiveStep.subOut => side.teamId != _team || off,
                           _LiveStep.subIn => !chosen,
                         };
+                  // Masada dekupe, yoksa profil fotoğrafı, o da yoksa forma
+                  // numaralı daire.
                   Widget token = _PlayerToken(
                     player: p,
                     color: li == 0
@@ -1735,6 +1822,12 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
                     marks: k,
                     compact: true,
                     nameSize: nameSize,
+                    style: widget.embedded
+                        ? PitchTokenStyle.photo
+                        : PitchTokenStyle.circle,
+                    cutoutUrl: widget.embedded && showCutouts
+                        ? cutouts[(p.photoUrl ?? '').trim()]
+                        : null,
                   );
                   if (chosen || km == 2 || hoverP == p) {
                     final ring = km == 2
