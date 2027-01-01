@@ -15,6 +15,10 @@ import '../../../core/utils/friendly_error.dart';
 import '../../../core/widgets/admin_form.dart';
 import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/web_safe_image.dart';
+import '../../../core/widgets/team_crest.dart';
+import '../../team/models/team.dart';
+import '../../team/screens/groups_screen.dart' show StandingsView;
+import '../../team/utils/standings.dart';
 import '../../tournament/screens/formation_tab.dart' show VsFormationPitch;
 import '../models/match.dart';
 import '../utils/match_clock.dart';
@@ -209,7 +213,26 @@ class _Sheet {
   final List<_SheetPlayer> players;
 }
 
-enum _View { list, pitch }
+enum _View { list, pitch, table, fixture }
+
+/// Takım bilgisi: arma, puan durumundaki sıra / puan, sıradaki maç.
+class _Meta {
+  const _Meta({
+    this.logos = const {},
+    this.standing = const {},
+    this.next = const {},
+    this.names = const {},
+  });
+
+  final Map<String, String> logos;
+  final Map<String, ({int rank, int points})> standing;
+
+  /// Takımın bu maçtan sonraki ilk maçı (yoksa yok).
+  final Map<String, MatchModel> next;
+
+  /// Fikstürde rakip adları.
+  final Map<String, String> names;
+}
 
 const _bg = Color(0xFF0B1220);
 const _card = Color(0xFF111A2E);
@@ -217,6 +240,7 @@ const _line = Color(0xFF1E293B);
 
 class _BroadcastSheetScreenState extends State<BroadcastSheetScreen> {
   late Future<_Sheet> _sheet = _load();
+  late Future<_Meta> _meta = _loadMeta();
   late final Stream<MatchModel> _match = ServiceLocator.matchService.watchMatch(
     widget.match.id,
   );
@@ -280,7 +304,82 @@ class _BroadcastSheetScreenState extends State<BroadcastSheetScreen> {
     return _Sheet(Map<String, dynamic>.from(r as Map));
   }
 
-  void _reload() => setState(() => _sheet = _load());
+  void _reload() => setState(() {
+    _sheet = _load();
+    _meta = _loadMeta();
+  });
+
+  /// Armalar, sıra / puan (bitmiş maçlarla) ve iki takımın sıradaki maçı.
+  Future<_Meta> _loadMeta() async {
+    final m = widget.match;
+    try {
+      final res = await Future.wait<Object?>([
+        ServiceLocator.teamService.watchSeasonTeams(m.seasonId).first,
+        Supabase.instance.client
+            .from('matches')
+            .select()
+            .eq('season_id', m.seasonId)
+            .eq('league_id', m.leagueId)
+            .isFilter('deleted_at', null),
+      ]);
+      final teams = res[0] as List<Team>;
+      final rows = [
+        for (final r in res[1] as List) Map<String, dynamic>.from(r as Map),
+      ];
+      final logos = {for (final t in teams) t.id: t.logoUrl};
+      final names = {for (final t in teams) t.id: t.name};
+      final standing = <String, ({int rank, int points})>{};
+      final groupId = (m.groupId ?? '').trim();
+      final groupName =
+          teams
+              .where((t) => t.id == m.homeTeamId)
+              .map((t) => t.groupName ?? '')
+              .firstOrNull ??
+          '';
+      if (groupId.isNotEmpty) {
+        final table = computeGroupStandings(
+          leagueId: m.leagueId,
+          seasonId: m.seasonId,
+          groupId: groupId,
+          groupName: groupName.isEmpty ? groupId : groupName,
+          seasonMatches: rows,
+          allTeams: teams,
+        );
+        for (var i = 0; i < table.length; i++) {
+          standing[table[i].teamId] = (rank: i + 1, points: table[i].points);
+        }
+      }
+      // Sıradaki maç: bu maçtan sonra oynanacak (hafta / tarih sırasıyla)
+      // ilk maç.
+      final all = [for (final r in rows) MatchModel.fromMap(r, '${r['id']}')];
+      int key(MatchModel x) => x.week ?? 9999;
+      String date(MatchModel x) =>
+          '${x.matchDate ?? '9999-99-99'} ${x.matchTime ?? ''}';
+      final after =
+          all.where((x) {
+            if (x.id == m.id || x.tiebreak != null) return false;
+            if (x.status != MatchStatus.notStarted &&
+                x.status != MatchStatus.postponed) {
+              return false;
+            }
+            if (m.week != null && x.week != null) return x.week! > m.week!;
+            return date(x).compareTo(date(m)) > 0;
+          }).toList()..sort((a, b) {
+            final c = key(a).compareTo(key(b));
+            return c != 0 ? c : date(a).compareTo(date(b));
+          });
+      final next = <String, MatchModel>{};
+      for (final t in [m.homeTeamId, m.awayTeamId]) {
+        final n = after
+            .where((x) => x.homeTeamId == t || x.awayTeamId == t)
+            .firstOrNull;
+        if (n != null) next[t] = n;
+      }
+      return _Meta(logos: logos, standing: standing, next: next, names: names);
+    } catch (_) {
+      return const _Meta();
+    }
+  }
 
   Color get _homeColor => widget.homeColor ?? kAdminAccent;
   Color get _awayColor => widget.awayColor ?? const Color(0xFF3B82F6);
@@ -289,6 +388,8 @@ class _BroadcastSheetScreenState extends State<BroadcastSheetScreen> {
   Widget build(BuildContext context) {
     return AdminPageScaffold(
       title: 'Yayın Kağıdı',
+      // Liste · Diziliş · Puan · Fikstür sağ üstte (dar ekranda simge).
+      bandTrailing: _viewSwitch(),
       actions: [
         AdminBarAction(
           icon: Icons.refresh_rounded,
@@ -442,27 +543,14 @@ class _BroadcastSheetScreenState extends State<BroadcastSheetScreen> {
           children: [
             _header(m),
             _eventStrip(m, events, byId),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-              child: Row(
-                children: [
-                  _segment(
-                    'Liste',
-                    _view == _View.list,
-                    () => _setView(_View.list),
-                  ),
-                  const SizedBox(width: 6),
-                  _segment(
-                    'Diziliş',
-                    _view == _View.pitch,
-                    () => _setView(_View.pitch),
-                  ),
-                ],
-              ),
-            ),
+            const SizedBox(height: 4),
             Expanded(
               child: _view == _View.pitch
                   ? _pitch(m, byId, facts)
+                  : _view == _View.table
+                  ? _table(m)
+                  : _view == _View.fixture
+                  ? _fixture(m)
                   : Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -577,7 +665,12 @@ class _BroadcastSheetScreenState extends State<BroadcastSheetScreen> {
       child: Row(
         children: [
           Expanded(
-            child: _teamName(widget.homeName, _homeColor, TextAlign.right),
+            child: _teamName(
+              widget.homeName,
+              _homeColor,
+              TextAlign.right,
+              m.homeTeamId,
+            ),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -618,44 +711,309 @@ class _BroadcastSheetScreenState extends State<BroadcastSheetScreen> {
             ),
           ),
           Expanded(
-            child: _teamName(widget.awayName, _awayColor, TextAlign.left),
+            child: _teamName(
+              widget.awayName,
+              _awayColor,
+              TextAlign.left,
+              m.awayTeamId,
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _teamName(String name, Color color, TextAlign align) {
-    final bar = Container(
-      width: 4,
-      height: 22,
+  /// Takım adı + arma; altında ince "3. Sıra · 18 Puan".
+  Widget _teamName(String name, Color color, TextAlign align, String teamId) {
+    final right = align == TextAlign.right;
+    return FutureBuilder<_Meta>(
+      future: _meta,
+      builder: (context, snap) {
+        final meta = snap.data ?? const _Meta();
+        final st = meta.standing[teamId];
+        final crest = TeamCrest(
+          name: name,
+          logoUrl: meta.logos[teamId] ?? '',
+          size: 34,
+        );
+        final bar = Container(
+          width: 4,
+          height: 34,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(2),
+          ),
+        );
+        final text = Flexible(
+          child: Column(
+            crossAxisAlignment: right
+                ? CrossAxisAlignment.end
+                : CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: align,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  height: 1.15,
+                ),
+              ),
+              if (st != null)
+                Text(
+                  '${st.rank}. Sıra · ${st.points} Puan',
+                  maxLines: 1,
+                  style: const TextStyle(
+                    color: kAdminMuted,
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w500,
+                    height: 1.3,
+                  ),
+                ),
+            ],
+          ),
+        );
+        return Row(
+          mainAxisAlignment: right
+              ? MainAxisAlignment.end
+              : MainAxisAlignment.start,
+          children: right
+              ? [
+                  text,
+                  const SizedBox(width: 8),
+                  crest,
+                  const SizedBox(width: 8),
+                  bar,
+                ]
+              : [
+                  bar,
+                  const SizedBox(width: 8),
+                  crest,
+                  const SizedBox(width: 8),
+                  text,
+                ],
+        );
+      },
+    );
+  }
+
+  /// Üst bantta sağda görünüm seçimi; dar ekranda yalnız simge.
+  Widget _viewSwitch() {
+    final narrow = MediaQuery.sizeOf(context).width < 700;
+    const items = [
+      (_View.list, 'Liste', Icons.view_list_rounded),
+      (_View.pitch, 'Diziliş', Icons.sports_soccer_rounded),
+      (_View.table, 'Puan', Icons.leaderboard_rounded),
+      (_View.fixture, 'Fikstür', Icons.event_rounded),
+    ];
+    return Container(
+      margin: const EdgeInsets.only(right: 4),
+      padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(2),
+        color: Colors.black.withValues(alpha: 0.22),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (v, label, icon) in items)
+            Tooltip(
+              message: label,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(16),
+                onTap: () => _setView(v),
+                child: Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: narrow ? 8 : 12,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _view == v ? kAdminAccent : Colors.transparent,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: narrow
+                      ? Icon(
+                          icon,
+                          size: 18,
+                          color: _view == v ? Colors.black : Colors.white,
+                        )
+                      : Text(
+                          label,
+                          style: TextStyle(
+                            color: _view == v ? Colors.black : Colors.white,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
-    final text = Flexible(
-      child: Text(
-        name,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        textAlign: align,
-        style: const TextStyle(
-          color: Colors.white,
-          fontSize: 15,
-          fontWeight: FontWeight.w800,
-          height: 1.15,
+  }
+
+  /// Canlı puan durumu: oynanan maçlar o anki skorla; iki takım vurgulu.
+  Widget _table(MatchModel m) {
+    final g = (m.groupId ?? '').trim();
+    if (g.isEmpty) {
+      return const Center(
+        child: Text(
+          'Bu maç bir gruba bağlı değil.',
+          style: TextStyle(color: kAdminMuted),
         ),
-      ),
+      );
+    }
+    return StandingsView(
+      leagueId: m.leagueId,
+      seasonId: m.seasonId,
+      groupId: g,
+      includeLive: true,
+      highlightTeamIds: {m.homeTeamId, m.awayTeamId},
     );
-    return Row(
-      mainAxisAlignment: align == TextAlign.right
-          ? MainAxisAlignment.end
-          : MainAxisAlignment.start,
-      children: align == TextAlign.right
-          ? [text, const SizedBox(width: 8), bar]
-          : [bar, const SizedBox(width: 8), text],
+  }
+
+  /// İki takımın bu maçtan sonraki ilk maçı.
+  Widget _fixture(MatchModel m) {
+    return FutureBuilder<_Meta>(
+      future: _meta,
+      builder: (context, snap) {
+        if (!snap.hasData) {
+          return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+        }
+        final meta = snap.data!;
+        Widget card(String teamId, String teamName, Color color) {
+          final n = meta.next[teamId];
+          String nm(String id) => meta.names[id] ?? '';
+          final when = n == null
+              ? ''
+              : [
+                  if (n.week != null) weekLabel(n.week!),
+                  if ((n.matchDate ?? '').isNotEmpty) _trDate(n.matchDate!),
+                  if ((n.matchTime ?? '').length >= 5)
+                    n.matchTime!.substring(0, 5),
+                ].join(' · ');
+          Widget side(String id) => Expanded(
+            child: Column(
+              children: [
+                TeamCrest(
+                  name: nm(id),
+                  logoUrl: meta.logos[id] ?? '',
+                  size: 40,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  nm(id),
+                  maxLines: 2,
+                  textAlign: TextAlign.center,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 13.5,
+                    fontWeight: id == teamId
+                        ? FontWeight.w900
+                        : FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          );
+          return Container(
+            margin: const EdgeInsets.fromLTRB(12, 10, 12, 0),
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+            decoration: BoxDecoration(
+              color: _card,
+              borderRadius: BorderRadius.circular(14),
+              border: Border(left: BorderSide(color: color, width: 4)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  '${teamName.trUpper} · SIRADAKİ MAÇ',
+                  style: const TextStyle(
+                    color: kAdminMuted,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: 1,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                if (n == null)
+                  const Text(
+                    'Fikstürde sıradaki maç yok.',
+                    style: TextStyle(color: Colors.white70, fontSize: 13),
+                  )
+                else ...[
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      side(n.homeTeamId),
+                      const Padding(
+                        padding: EdgeInsets.only(top: 10),
+                        child: Text(
+                          'vs',
+                          style: TextStyle(
+                            color: kAdminMuted,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      side(n.awayTeamId),
+                    ],
+                  ),
+                  if (when.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      when,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ],
+              ],
+            ),
+          );
+        }
+
+        return ListView(
+          padding: const EdgeInsets.only(bottom: 32),
+          children: [
+            card(m.homeTeamId, widget.homeName, _homeColor),
+            card(m.awayTeamId, widget.awayName, _awayColor),
+          ],
+        );
+      },
     );
+  }
+
+  static String _trDate(String ymd) {
+    const months = [
+      'Ocak',
+      'Şubat',
+      'Mart',
+      'Nisan',
+      'Mayıs',
+      'Haziran',
+      'Temmuz',
+      'Ağustos',
+      'Eylül',
+      'Ekim',
+      'Kasım',
+      'Aralık',
+    ];
+    final d = DateTime.tryParse(ymd);
+    if (d == null) return ymd;
+    return '${d.day} ${months[d.month - 1]}';
   }
 
   /// Maçta olanlar: gol, kart, değişiklik (son olan solda).
@@ -905,11 +1263,11 @@ class _BroadcastSheetScreenState extends State<BroadcastSheetScreen> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Ad kalın, soyad ince.
+                  // Ad BÜYÜK ve kalın, soyad altında ince.
                   Text.rich(
                     TextSpan(
                       children: [
-                        TextSpan(text: p.name),
+                        TextSpan(text: p.name.trUpper),
                         if (p.captain)
                           TextSpan(
                             text: ' (K)',
@@ -929,7 +1287,7 @@ class _BroadcastSheetScreenState extends State<BroadcastSheetScreen> {
                   Text.rich(
                     TextSpan(
                       children: [
-                        TextSpan(text: p.surname.trUpper),
+                        TextSpan(text: p.surname),
                         if (p.nickname != null)
                           TextSpan(
                             text: '  “${p.nickname}”',
@@ -1010,7 +1368,6 @@ class _BroadcastSheetScreenState extends State<BroadcastSheetScreen> {
           border: Border(bottom: BorderSide(color: _line)),
         ),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _numberBox(p.number, color, p.isKeeper),
             const SizedBox(width: 10),
@@ -1022,36 +1379,34 @@ class _BroadcastSheetScreenState extends State<BroadcastSheetScreen> {
                 children: [
                   _nameLine(p, 15),
                   const SizedBox(height: 2),
+                  // Tek satır; diğer her şey oyuncuya dokununca pencerede.
                   Text(
                     [if (p.position.isNotEmpty) p.position, stats].join(' · '),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(color: kAdminMuted, fontSize: 12),
                   ),
-                  if (f.pills.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Wrap(
-                      spacing: 4,
-                      runSpacing: 4,
-                      children: [for (final x in f.pills) _pill(x)],
-                    ),
-                  ],
-                  if (notes.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      notes.first,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: kAdminAccent,
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
                 ],
               ),
             ),
+            if (f.pills.isNotEmpty) ...[
+              const SizedBox(width: 6),
+              for (final x in f.pills.take(4))
+                Padding(
+                  padding: const EdgeInsets.only(left: 3),
+                  child: _pill(x),
+                ),
+            ],
+            if (notes.isNotEmpty)
+              Container(
+                width: 7,
+                height: 7,
+                margin: const EdgeInsets.only(left: 6),
+                decoration: BoxDecoration(
+                  color: kAdminAccent,
+                  shape: BoxShape.circle,
+                ),
+              ),
           ],
         ),
       ),
@@ -1062,11 +1417,11 @@ class _BroadcastSheetScreenState extends State<BroadcastSheetScreen> {
     TextSpan(
       children: [
         TextSpan(
-          text: p.surname.trUpper,
+          text: p.name.trUpper,
           style: TextStyle(fontWeight: FontWeight.w900, fontSize: size),
         ),
         TextSpan(
-          text: ' ${p.name}',
+          text: ' ${p.surname}',
           style: TextStyle(fontWeight: FontWeight.w500, fontSize: size),
         ),
         if (p.nickname != null)
@@ -1089,7 +1444,7 @@ class _BroadcastSheetScreenState extends State<BroadcastSheetScreen> {
           ),
       ],
     ),
-    maxLines: 2,
+    maxLines: 1,
     overflow: TextOverflow.ellipsis,
     style: const TextStyle(color: Colors.white, height: 1.2),
   );
