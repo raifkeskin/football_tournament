@@ -1101,9 +1101,7 @@ class CommentReviewButtons extends StatelessWidget {
             backgroundColor: bg,
             foregroundColor: fg,
             padding: EdgeInsets.zero,
-            shape: RoundedRectangleBorder(
-              borderRadius: AppStyle.r(9),
-            ),
+            shape: RoundedRectangleBorder(borderRadius: AppStyle.r(9)),
           ),
           onPressed: () => onReview(action),
           child: Text(
@@ -1230,9 +1228,7 @@ class _ComposeSheetState extends State<_ComposeSheet> {
                   foregroundColor: accent.computeLuminance() > 0.35
                       ? const Color(0xFF04241A)
                       : Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: AppStyle.r(12),
-                  ),
+                  shape: RoundedRectangleBorder(borderRadius: AppStyle.r(12)),
                 ),
                 onPressed: _text.text.trim().isEmpty || _sending ? null : _send,
                 child: _sending

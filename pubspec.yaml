@@ -58,6 +58,7 @@ dependencies:
   universal_html: ^2.3.0
   supabase_flutter: ^2.0.0
   cached_network_image: ^4.0.4
+  flutter_cache_manager: ^3.4.1
   image: ^4.3.0
   package_info_plus: ^10.2.2
   firebase_core: ^4.15.0

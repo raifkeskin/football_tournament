@@ -556,8 +556,10 @@ class _WeekAwardsScreenState extends State<WeekAwardsScreen> {
                 (p['surname'] ?? '').toString().trim(),
               ].where((e) => e.isNotEmpty).join(' '),
               photo:
-                  LeaguePhotos.applyToRow(p, leagueId)['photo_url']
-                      ?.toString() ??
+                  LeaguePhotos.applyToRow(
+                    p,
+                    leagueId,
+                  )['photo_url']?.toString() ??
                   '',
             ),
         };

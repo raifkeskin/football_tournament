@@ -1,3 +1,4 @@
+import '../../../core/widgets/news_photo/news_photo.dart';
 import '../../videos/video_sections.dart';
 import '../../videos/videos.dart' show NewsVideoBox;
 
@@ -236,7 +237,7 @@ class NewsVisual extends StatelessWidget {
           child: WebSafeImage(url: item.imageUrls.first, fit: BoxFit.contain),
         );
       }
-      return WebSafeImage(url: item.imageUrls.first, fit: BoxFit.cover);
+      return NewsPhoto(url: item.imageUrls.first);
     }
     final a = NewsArticle.of(item);
     final d = item.autoData;
@@ -951,9 +952,6 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
   bool _busy = false;
   int _page = 0;
 
-  /// En/boy oranı istenmiş fotoğraflar (bir kez sorulur).
-  final Set<String> _aspectAsked = {};
-
   /// Bu ekranda kaydedilen manşet ve metin ('' = otomatiğe dönüldü).
   String? _headline;
   String? _article;
@@ -1310,24 +1308,10 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
         ),
       );
     }
-    // Dikey fotoğraf (ör. Drive'dan gelen dikey takım fotoğrafı): alan 4:5
-    // olur, fotoğraf kenardan kenara dolar (yanlarda boşluk kalmaz); yatay
-    // fotoğraf bugünkü gibi.
-    for (final u in urls) {
-      if (webSafeImageAspectCached(u) == null && _aspectAsked.add(u)) {
-        webSafeImageAspect(u).then((v) {
-          if (v != null && mounted) setState(() {});
-        });
-      }
-    }
-    bool tall(String u) => (webSafeImageAspectCached(u) ?? 1.5) < 1;
-    final w = MediaQuery.sizeOf(context).width;
-    final curTall =
-        urls.isNotEmpty && tall(urls[_page.clamp(0, urls.length - 1)]);
-    final hero = AnimatedContainer(
-      duration: const Duration(milliseconds: 220),
-      curve: Curves.easeOut,
-      height: curTall ? top + 34 + w * 1.25 : 300 + top,
+    // Bütün ailelerde aynı: sabit yükseklik, fotoğraf alanı doldurur;
+    // kırpma yüzlere göre (NewsPhoto).
+    final hero = SizedBox(
+      height: 300 + top,
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -1337,31 +1321,17 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
             PageView.builder(
               itemCount: urls.length,
               onPageChanged: (i) => setState(() => _page = i),
-              // Fotoğraf kırpılmaz (kafalar kesilmesin): tamamı sığar,
-              // boşluğu aynı fotoğrafın bulanık hâli doldurur.
+              // Fotoğraf alanı doldurur (kenarda boşluk yok); kırpma
+              // yüzlere göre, kafalar kesilmez.
               itemBuilder: (context, i) => GestureDetector(
                 onTap: () => openNewsGallery(context, urls, i),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    ImageFiltered(
-                      imageFilter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                      child: WebSafeImage(url: urls[i], fit: BoxFit.cover),
-                    ),
-                    ColoredBox(color: Colors.black.withValues(alpha: 0.35)),
-                    // Alttaki 34 px'i küpür örter; fotoğraf onun üstünde biter.
-                    Padding(
-                      padding: EdgeInsets.only(top: top, bottom: 34),
-                      child: tall(urls[i])
-                          ? WebSafeImage(
-                              url: urls[i],
-                              fit: BoxFit.cover,
-                              // Kafalar kesilmesin: kırpma çoğunlukla alttan.
-                              alignment: const Alignment(0, -0.4),
-                            )
-                          : WebSafeImage(url: urls[i], fit: BoxFit.contain),
-                    ),
-                  ],
+                child: ColoredBox(
+                  color: const Color(0xFF0B1220),
+                  // Alttaki 34 px'i küpür örter; fotoğraf onun üstünde biter.
+                  child: Padding(
+                    padding: EdgeInsets.only(top: top, bottom: 34),
+                    child: NewsPhoto(url: urls[i]),
+                  ),
                 ),
               ),
             ),
@@ -1507,8 +1477,8 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
             GestureDetector(
               onTap: () => openNewsGallery(context, n.imageUrls, 0),
               child: AspectRatio(
-                aspectRatio: 1,
-                child: WebSafeImage(url: n.imageUrls.first, fit: BoxFit.cover),
+                aspectRatio: kNewsPhotoAspect,
+                child: NewsPhoto(url: n.imageUrls.first),
               ),
             ),
           // Uygulamada çekilen / yüklenen haber videosu (varsa).
