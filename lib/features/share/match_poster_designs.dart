@@ -2297,7 +2297,7 @@ enum _DayDesign {
   team('Takım', 'Tek takım + slogan', false),
   managers('Sorumlular', 'İki takım sorumlusu', false),
   stack('Üst / Alt', 'İki takım fotoğrafı', true),
-  split('Çapraz Bölünme', 'İki tekli fotoğraf', true),
+  split('Karşı Karşıya', 'İki kişi, arka plansız', true),
   devRandevu('Dev Randevu', 'Kafa kafaya ya da dekupe', true);
 
   bool get isKapisma => this == devRandevu;
@@ -2402,7 +2402,7 @@ Future<void> _showMatchDayDialog({
     ),
     _DayDesign.managers => ManagersPoster(info: info),
     _DayDesign.stack => DuoStackPoster(info: info, photos: teamPhotos),
-    _DayDesign.split => DuoSplitPoster(info: info, photos: soloPhotos),
+    _DayDesign.split => KarsiKarsiyaPoster(info: info, photos: soloPhotos),
     _DayDesign.devRandevu => DevRandevuPoster(info: info, pick: kapPick!),
   };
 
