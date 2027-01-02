@@ -125,7 +125,7 @@ function formOf(tid: string, finished: any[], names: Map<string, string>, limit 
 
 async function buildPack(matchId: string, kind: "pre" | "post") {
   const { data: m, error } = await admin.from("matches").select(
-    "id, season_id, group_id, week, match_date, match_time, status, home_score, away_score, home_pens, away_pens, referee_name, home_team_id, away_team_id, pitches(name), seasons(name, match_period_duration, leagues(name, status, is_active))",
+    "id, season_id, group_id, week, match_date, match_time, status, home_score, away_score, home_pens, away_pens, referee_name, home_team_id, away_team_id, tiebreak, cup_name, cup_round, playoff_bracket_id, playoff_tie_code, playoff_leg, pitches(name), seasons(name, match_period_duration, leagues(name, status, is_active))",
   ).eq("id", matchId).maybeSingle();
   if (error || !m) throw new Error("Maç bulunamadı.");
   const league = (m as any).seasons?.leagues;
@@ -134,7 +134,7 @@ async function buildPack(matchId: string, kind: "pre" | "post") {
 
   const all = await fetchAll(() => {
     let q = admin.from("matches").select(
-      "id, week, match_date, match_time, status, home_score, away_score, home_team_id, away_team_id, group_id, pitches(name)",
+      "id, week, match_date, match_time, status, home_score, away_score, home_team_id, away_team_id, group_id, tiebreak, playoff_bracket_id, pitches(name)",
     ).eq("season_id", m.season_id).is("deleted_at", null).order("id");
     if (m.group_id) q = q.eq("group_id", m.group_id);
     return q;
@@ -144,6 +144,11 @@ async function buildPack(matchId: string, kind: "pre" | "post") {
   const names = new Map<string, string>((teams ?? []).map((t: any) => [t.id, t.name]));
 
   const isFin = (x: any) => x.status === "finished" && x.home_score != null && x.away_score != null;
+  // Puan durumu yalnız lig maçlarından: eleme (Play-Off) ve eşitlik (tiebreak)
+  // maçları puan tablosuna sayılmaz (uygulamadaki Puan Durumu ile aynı).
+  const inLeague = (x: any) => !x.tiebreak && !x.playoff_bracket_id;
+  // Eleme maçı: hafta / puan / sıralama yarışı yerine tur, kupa ve eşleşme.
+  const ko = !!(m.playoff_bracket_id || ((m as any).cup_round && m.tiebreak));
   // Kronolojik sıra: ertelenmiş maç haftasından sonra oynanınca puan durumu,
   // seri ve gol sayıları maçın OYNANDIĞI ana göre hesaplanır (hafta numarasına
   // göre değil). Tarihi olmayan maçta hafta sırasına düşülür.
@@ -158,7 +163,7 @@ async function buildPack(matchId: string, kind: "pre" | "post") {
   const lateDays = weekMates.length && m.match_date
     ? Math.min(...weekMates.map((x) => dayNo(m.match_date) - dayNo(x.match_date)))
     : 0;
-  const makeUp = lateDays >= 4;
+  const makeUp = !ko && lateDays >= 4;
 
   // Olaylar
   const finIds = all.filter(isFin).map((x) => x.id);
@@ -195,8 +200,8 @@ async function buildPack(matchId: string, kind: "pre" | "post") {
   const topScorers = (c: Map<string, number>) =>
     [...c.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id, n]) => ({ oyuncu: pname.get(id) ?? "", gol: n }));
 
-  const tableBefore = buildTable(before, names);
-  const tableAfter = buildTable(upto, names);
+  const tableBefore = buildTable(before.filter(inLeague), names);
+  const tableAfter = buildTable(upto.filter(inLeague), names);
   const hId = m.home_team_id, aId = m.away_team_id;
   const hn = names.get(hId) ?? "", an = names.get(aId) ?? "";
 
@@ -243,6 +248,17 @@ async function buildPack(matchId: string, kind: "pre" | "post") {
     tarih: x.match_date,
     sonuc: `${names.get(x.home_team_id) ?? (x.home_team_id === hId ? hn : an)} ${x.home_score}-${x.away_score} ${names.get(x.away_team_id) ?? (x.away_team_id === hId ? hn : an)}`,
   }));
+
+  let koInfo: any = null;
+  if (ko) {
+    koInfo = await knockoutInfo(m, names, all, isFin, inLeague);
+    pack.eleme = koInfo.pack;
+    delete pack.mac.hafta;
+    delete pack.mac.toplam_hafta;
+    delete pack.takim_1.puan_durumu_maci_oncesi;
+    delete pack.takim_2.puan_durumu_maci_oncesi;
+    delete pack.puan_durumu_ilk3_maci_oncesi;
+  }
 
   if (kind === "pre") {
     const { data: w } = await admin.from("match_weather").select(
@@ -338,6 +354,18 @@ async function buildPack(matchId: string, kind: "pre" | "post") {
       .map(resText);
   }
 
+  if (ko) {
+    pack.eleme.sonuc = knockoutResult(m, hn, an, koInfo, goals, dur);
+    for (const t of [pack.takim_1, pack.takim_2]) delete t.puan_durumu_maci_sonrasi;
+    delete pack.puan_durumu_ilk3_maci_sonrasi;
+    delete pack.haftanin_diger_sonuclari;
+    delete pack.ayni_gunlerde_oynanan_diger_maclar;
+    return {
+      pack, season: m.season_id, matchRow: m, names,
+      closing: knockoutClosing(m, pack.eleme, evs), tableBefore, all,
+    };
+  }
+
   // Sonraki maçlar
   const todayStr = new Date().toISOString().slice(0, 10);
   const next = (tid: string) => {
@@ -357,6 +385,159 @@ async function buildPack(matchId: string, kind: "pre" | "post") {
   pack.takim_1.sonraki_mac = next(hId);
   pack.takim_2.sonraki_mac = next(aId);
   return { pack, season: m.season_id, matchRow: m, names, closing: closingLine(m, hn, an, evs, all), tableBefore, all };
+}
+
+// --- Eleme (Play-Off) maçı ----------------------------------------------------
+// Lig aşaması bitti: haberde hafta, puan, puan farkı ve sıralama yarışı yerine
+// kupa / tur, eşitlikte ne olacağı, iki takımın ligi hangi sırada bitirdiği ve
+// kazananı bir sonraki turda kimin beklediği anlatılır.
+
+const TIEBREAK_TEXT: Record<string, string> = {
+  et_pens: "Normal süre berabere biterse uzatma oynanır; uzatmada da eşitlik bozulmazsa penaltı atışlarına geçilir.",
+  pens: "Normal süre berabere biterse doğrudan penaltı atışlarına geçilir.",
+};
+
+async function knockoutInfo(m: any, names: Map<string, string>, all: any[], isFin: (x: any) => boolean, inLeague: (x: any) => boolean) {
+  const cupName = String(m.cup_name ?? "").trim();
+  let round = String(m.cup_round ?? "").trim();
+  let legs = 1;
+  let tiebreak: string | null = m.tiebreak ?? null;
+  let next: any = null;
+  let isFinal = false;
+  let ranking: string[] = [];
+  let bracketName = "";
+  if (m.playoff_bracket_id) {
+    const { data: b } = await admin.from("playoff_brackets").select("name, definition, ranking")
+      .eq("id", m.playoff_bracket_id).maybeSingle();
+    const def = (b as any)?.definition ?? {};
+    bracketName = String((b as any)?.name ?? "");
+    ranking = Array.isArray((b as any)?.ranking) ? (b as any).ranking : [];
+    const stages: any[] = def.stages ?? [];
+    const ties: any[] = def.ties ?? [];
+    const tie = ties.find((t) => t.code === m.playoff_tie_code);
+    const stage = tie ? stages.find((x) => Number(x.no) === Number(tie.stage)) : null;
+    if (stage) {
+      round = round || String(stage.name ?? "");
+      legs = Number(stage.legs) === 2 ? 2 : 1;
+      tiebreak = stage.tiebreak ?? tiebreak;
+    }
+    const nt = ties.find((t) =>
+      (t.h?.t === "win" && t.h.tie === m.playoff_tie_code) || (t.a?.t === "win" && t.a.tie === m.playoff_tie_code)
+    );
+    if (!nt) {
+      isFinal = !!tie;
+    } else {
+      const other = nt.h?.t === "win" && nt.h.tie === m.playoff_tie_code ? nt.a : nt.h;
+      const nStage = stages.find((x) => Number(x.no) === Number(nt.stage));
+      let rakip: string | null = null;
+      if (other?.t === "seed" && ranking[Number(other.seed) - 1]) {
+        const id = ranking[Number(other.seed) - 1];
+        rakip = `${names.get(id) ?? ""} (ligi ${other.seed}. sırada bitirdi)`;
+      } else if (other?.t === "win") {
+        // Diğer eşleşmenin maçı: kazanan belliyse o takım, değilse iki aday.
+        const { data: om } = await admin.from("matches")
+          .select("home_team_id, away_team_id, status, home_score, away_score, home_pens, away_pens, playoff_leg")
+          .eq("playoff_bracket_id", m.playoff_bracket_id).eq("playoff_tie_code", other.tie).is("deleted_at", null);
+        const { data: nm } = await admin.from("matches").select("home_team_id, away_team_id")
+          .eq("playoff_bracket_id", m.playoff_bracket_id).eq("playoff_tie_code", nt.code).is("deleted_at", null).limit(1);
+        const known = [(nm ?? [])[0]?.home_team_id, (nm ?? [])[0]?.away_team_id]
+          .filter((x) => x && x !== m.home_team_id && x !== m.away_team_id);
+        if (known.length === 1) {
+          rakip = names.get(known[0]) ?? null;
+        } else if ((om ?? []).length) {
+          const x = (om ?? [])[0];
+          rakip = `${names.get(x.home_team_id) ?? ""} - ${names.get(x.away_team_id) ?? ""} eşleşmesinin kazananı`;
+        }
+      }
+      next = {
+        tur: String(nStage?.name ?? ""),
+        kazananin_rakibi: rakip ?? "kura ya da diğer eşleşmeyle belli olacak",
+      };
+    }
+  }
+  // Ligi bitirdiği sıra: önce ağacın dondurulmuş sıralaması, yoksa lig maçları.
+  const table = buildTable(all.filter((x) => isFin(x) && inLeague(x)), names);
+  const rankOf = (tid: string) => {
+    const i = ranking.indexOf(tid);
+    if (i >= 0) return i + 1;
+    return table.find((r) => r.id === tid)?.sira ?? null;
+  };
+  const lig = (tid: string) => {
+    const r = rankOf(tid);
+    return r ? `ligi ${r}. sırada bitirdi` : null;
+  };
+  const kupa = cupName || bracketName;
+  const pack: any = {
+    aciklama: "Lig aşaması tamamlandı; bu bir eleme (Play-Off) maçıdır. Kaybeden turnuvaya veda eder, puan yoktur.",
+    kupa: kupa || null,
+    tur: round || null,
+    bicim: legs === 2
+      ? (Number(m.playoff_leg) === 2 ? "İki maçlı eşleşmenin rövanş maçı; tur toplam skora göre belirlenir." : "İki maçlı eşleşmenin ilk maçı; tur rövanştan sonra toplam skorla belirlenir.")
+      : "Tek maç; kazanan tur atlar, kaybeden elenir.",
+    esitlikte: legs === 2 && Number(m.playoff_leg) !== 2 ? null : (TIEBREAK_TEXT[String(tiebreak)] ?? null),
+    takim_1_lig_sonu: lig(m.home_team_id),
+    takim_2_lig_sonu: lig(m.away_team_id),
+    ...(isFinal ? { final: "Bu maç final; kazanan kupanın şampiyonu olur." } : {}),
+    ...(next ? { sonraki_tur: next } : {}),
+  };
+  return { pack, legs, isFinal };
+}
+
+function knockoutResult(m: any, hn: string, an: string, ko: any, goals: any[], dur: number) {
+  const hs = Number(m.home_score ?? 0), as = Number(m.away_score ?? 0);
+  const pens = m.home_pens != null && m.away_pens != null ? `${m.home_pens}-${m.away_pens}` : null;
+  const extra = goals.some((g) => Number(g.minute) > dur * 2) || pens != null;
+  const out: any = {
+    normal_sure_ve_uzatma_skoru: `${hs}-${as}`,
+    uzatma_oynandi: extra && (ko.pack.esitlikte ?? "").includes("uzatma") ? true : undefined,
+    penaltilar: pens,
+  };
+  let h = hs, a = as;
+  if (ko.legs === 2) {
+    if (Number(m.playoff_leg) !== 2) {
+      out.durum = "İlk maç oynandı; tur rövanş maçından sonra belli olacak.";
+      return out;
+    }
+    h += Number(m.playoff_carry_h ?? 0);
+    a += Number(m.playoff_carry_a ?? 0);
+    out.toplam_skor = `${h}-${a}`;
+  }
+  let diff = h - a;
+  if (diff === 0 && pens) diff = Number(m.home_pens) - Number(m.away_pens);
+  if (diff !== 0) {
+    const [w, l] = diff > 0 ? [hn, an] : [an, hn];
+    out.tur_atlayan = ko.isFinal ? null : w;
+    out.elenen = ko.isFinal ? null : l;
+    if (ko.isFinal) {
+      out.sampiyon = w;
+      out.final_kaybeden = l;
+    }
+    out.penaltilarla = h === a && !!pens;
+  }
+  return out;
+}
+
+const KO_LINES: ((w: string, l: string) => string)[] = [
+  (w, l) => `Tur atlayan ${w} takımını kutluyor, turnuvaya veda eden ${l} takımını da gösterdiği mücadeleden dolayı tebrik ediyoruz.`,
+  (w, l) => `Bir üst tura adını yazdıran ${w} takımını tebrik ediyoruz; ${l} takımı da son düdüğe kadar mücadele etti.`,
+  (w, l) => `Eşleşmenin kazananı ${w} takımını kutluyor, ${l} takımına da sezon boyunca verdiği emek için teşekkür ediyoruz.`,
+];
+const KO_PEN_LINES: ((w: string, l: string) => string)[] = [
+  (w, l) => `Penaltılarla tur atlayan ${w} takımını kutluyor, eşleşmeyi son atışa kadar götüren ${l} takımını da tebrik ediyoruz.`,
+  (w, l) => `Kazananı penaltıların belirlediği maçta tur atlayan ${w} takımını tebrik ediyor, ${l} takımını da mücadelesinden dolayı kutluyoruz.`,
+];
+
+function knockoutClosing(m: any, eleme: any, _evs: any[]): string | null {
+  const r = eleme?.sonuc;
+  if (!r) return null;
+  if (r.durum) return "İlk maçta sahada emek veren iki takımı da tebrik ediyoruz; söz artık rövanşta.";
+  if (r.sampiyon) {
+    return `Kupayı kaldıran ${r.sampiyon} takımını şampiyonluğundan dolayı kutluyor, finalde büyük mücadele veren ${r.final_kaybeden} takımını da tebrik ediyoruz.`;
+  }
+  if (!r.tur_atlayan || !r.elenen) return null;
+  const pool = r.penaltilarla ? KO_PEN_LINES : KO_LINES;
+  const idx = Math.abs([...String(m.id)].reduce((a, c) => a + c.charCodeAt(0), 0)) % pool.length;
+  return pool[idx](r.tur_atlayan, r.elenen);
 }
 
 // --- Günün maçları (toplu ön haber) ------------------------------------------
@@ -447,6 +628,7 @@ async function buildDayPack(news: any) {
         son_maclar: b.pack.takim_2.son_maclar.slice(0, 3),
       },
       onceki_karsilasmalar: b.pack.onceki_karsilasmalar.slice(0, 3),
+      ...(b.pack.eleme ? { eleme: b.pack.eleme } : {}),
     })),
     puan_durumu: tables.size === 1 ? [...tables.values()][0] : [...tables.values()],
     gol_krallari: b0.pack.gol_krallari_maci_oncesi,
@@ -461,6 +643,14 @@ async function buildDayPack(news: any) {
       })),
     cezalilar,
   };
+  if (built.every((b) => b.pack.eleme)) {
+    pack.eleme_gunu = true;
+    delete pack.hafta;
+    delete pack.toplam_hafta;
+    delete pack.puan_durumu;
+    delete pack.bu_hafta_ertelenen_maclar;
+    delete pack.bu_haftanin_baska_gunlerdeki_maclari;
+  }
   return { pack, style, season: b0.season, matchId: ids[0], rows: built.map((b) => b.matchRow) };
 }
 
@@ -541,6 +731,13 @@ Kurallar:
 - Maç sonrası haberinde son paragrafa iki takımın sonraki maçını (tarih, rakip, rakibin durumu) kısaca ekle; veri yoksa ekleme.
 - Maç öncesi haberde 'hava' verisi varsa sıcaklık, rüzgâr ve yağış ihtimalini maçın oynanacağı koşullar olarak bir cümleyle an; yoksa hava durumundan söz etme.
 - Maç öncesi haberde sonuç tahmini yapma; iki takımın durumunu, formunu, önceki karşılaşmalarını, gol yarışını ve maçın yerini/zamanını anlat.
+- Pakette 'eleme' varsa bu bir ELEME (Play-Off) maçıdır ve lig aşaması bitmiştir:
+  * Hafta, puan, puan farkı, averaj yarışı, "üç puan", "puanları paylaştı", "zirve/sıralama yarışı", "haftaya … sırada giriyor", "sezonun son virajı" gibi lig ifadeleri KULLANMA.
+  * Kupa adını ve tur adını ('kupa', 'tur') yaz; maçın biçimini ('bicim') ve eşitlikte ne olacağını ('esitlikte') an.
+  * Takımların lig sırasını yalnız 'takim_N_lig_sonu' biçiminde, geçmiş bilgi olarak yaz ("ligi dördüncü sırada bitiren …").
+  * 'sonraki_tur' varsa kazananı bir sonraki turda kimin beklediğini yaz; 'final' varsa kazananın şampiyon olacağını yaz.
+  * Maç sonrasında 'sonuc' içindeki 'tur_atlayan' ve 'elenen' (finalde 'sampiyon') takımları açıkça yaz; 'penaltilar' varsa penaltı skorunu ver, 'toplam_skor' varsa toplam skoru yaz. 'durum' varsa tur henüz belli değildir.
+  * Lig maçlarındaki form ve önceki karşılaşmalar kullanılabilir ama maçın kendisi eleme maçı olarak anlatılır.
 Çıktı JSON: {"manset": string, "spot": string (1-2 cümle), "ozet": string (3-4 cümle), "paragraflar": string[] (3-5 paragraf, toplam 140-220 kelime)}`;
 
 const SCHEMA = {
@@ -573,6 +770,7 @@ Kurallar:
 - Turnuva, takım ve oyuncu adlarını verildiği gibi yaz. Skor 2-1 biçiminde. Sonuç ya da skor tahmini yapma.
 - Maçlar tek sahada oynanır; "ev sahibi", "deplasman", "konuk", "evinde", "kendi sahasında", "dış saha" KULLANMA.
 - Tebrik, iyi şanslar ya da temenni cümlesi yazma. Yapay zekâdan söz etme. Takım rengi, lakap, taraftar gibi veride olmayan bilgi ekleme.
+- Bir maçta 'eleme' varsa o maç ELEME (Play-Off) maçıdır: o maç için hafta, puan ve sıralama yarışı yazma; kupa ve tur adını, tek maç/eşitlikte ne olacağını ve kazananı bekleyen rakibi yaz. 'eleme_gunu' true ise günün bütün maçları eleme maçıdır; puan tablosundan hiç söz etme.
 - MANŞET (spor gazetesi manşeti): en çok 30 karakter, 2-5 kelime, her kelimenin ilk harfi büyük. Günün programına uygun GENEL bir ifade olsun; turnuva adı, takım adı, stat adı ve oyuncu adı YAZMA. Örnek: "Pazar Akşamı Futbol Şöleni", "Zirve Yarışı Kızışıyor", "Haftanın Kritik Gecesi", "7. Haftada Perde Açılıyor". 'bu_haftanin_diger_mansetleri' listesindeki manşetleri ve onlara benzeyen ifadeleri (aynı ana kelime ya da aynı kalıp) KULLANMA. Spot 1 cümle.
 Çıktı JSON: {"manset": string, "spot": string, "paragraflar": [string] (tek eleman)}`;
 
@@ -680,6 +878,12 @@ Deno.serve(async (req) => {
   try {
     const body = await req.json();
     const dry = body.dry_run === true;
+    // Ücretsiz deneme: yalnız veri paketi (Gemini çağrılmaz, hiçbir şey yazılmaz).
+    if (body.pack_only === true && body.match_id) {
+      const k = body.kind === "pre" ? "pre" : "post";
+      const b = await buildPack(String(body.match_id), k);
+      return json({ pack: b?.pack ?? null, closing: b?.closing ?? null });
+    }
     let news: any = null;
     let matchId: string = body.match_id ?? "";
     let kind: "pre" | "post" | "day" = body.kind === "pre" ? "pre" : "post";
