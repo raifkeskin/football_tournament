@@ -580,3 +580,28 @@ Future<void> askMatchTakeover(BuildContext context, String matchId) async {
     messenger.showSnackBar(SnackBar(content: Text('İşlem yapılamadı: $e')));
   }
 }
+
+/// Canlı / devre arasındaki maçta değişiklik yapan ekranlar (fikstür maç
+/// işlemleri, esame) açılmadan önce: maçı başka bir yetkili yönetiyorsa
+/// devir sorusu gösterilir ve false döner. Maç canlı değilse, yönetim boşsa
+/// ya da bendeyse true. Sunucu da aynı kuralı uygular
+/// (a0_match_control_guard).
+Future<bool> matchControlGate(BuildContext context, MatchModel match) async {
+  if (match.status != MatchStatus.live &&
+      match.status != MatchStatus.halftime) {
+    return true;
+  }
+  try {
+    final raw = await Supabase.instance.client.rpc(
+      'match_control_state',
+      params: {'p_match_id': match.id},
+    );
+    if (raw is! Map) return true;
+    if (raw['controller'] == null || raw['mine'] == true) return true;
+  } catch (_) {
+    // Yönetim şeridini göremeyen (takım sorumlusu): sunucu karar verir.
+    return true;
+  }
+  if (context.mounted) await askMatchTakeover(context, match.id);
+  return false;
+}

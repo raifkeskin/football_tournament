@@ -60,6 +60,7 @@ import 'attendance_home_card.dart';
 import 'notif_invite_banner.dart';
 import '../../admin_panel/admin_panel_screen.dart';
 import '../../match/screens/esame_edit_screen.dart';
+import '../../match/widgets/match_control_bar.dart';
 import '../../match/widgets/attendance_card.dart';
 import 'my_todo.dart';
 import 'my_week_card.dart';
@@ -1399,6 +1400,7 @@ class _HomeDashboardState extends State<HomeDashboard> {
       ),
     );
     if (scan == null || !mounted) return;
+    if (!await matchControlGate(context, m) || !mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => EsameEditScreen(

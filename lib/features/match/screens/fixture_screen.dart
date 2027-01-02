@@ -9,6 +9,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/utils/resilient_stream.dart';
 import '../../tournament/models/league.dart';
 import '../models/match.dart';
+import '../widgets/match_control_bar.dart';
 import '../widgets/match_schedule_dialog.dart';
 import '../widgets/penalty_badge.dart';
 import '../../team/models/team.dart';
@@ -791,6 +792,8 @@ class _MatchCard extends StatelessWidget {
 
   /// Yönetici menüsü: hızlı skor, ertele, iptal et, yeniden oynanacak yap.
   Future<void> _showMatchActions(BuildContext context) async {
+    // Canlı maçı başka yetkili yönetiyorsa menü yerine devir sorusu.
+    if (!await matchControlGate(context, match) || !context.mounted) return;
     final unplayed =
         match.status == MatchStatus.postponed ||
         match.status == MatchStatus.cancelled;

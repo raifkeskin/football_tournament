@@ -1688,11 +1688,16 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
         // Maçı yöneten (olay giren) yetkili de "Dizilişi Düzenle" ile
         // dizilişi değiştirir (sunucu: can_manage_match).
         final liveControl = isSuperAdmin && canControl;
+        // Canlı maçta yalnız yöneten (admin / kurucu dahil, önce devralır).
         final bool canEditHome = _beforeKickoff(m)
             ? isSuperAdmin || managesHome
+            : needsControl
+            ? liveControl
             : canManageLeague || liveControl;
         final bool canEditAway = _beforeKickoff(m)
             ? isSuperAdmin || managesAway
+            : needsControl
+            ? liveControl
             : canManageLeague || liveControl;
 
         return StreamBuilder<List<Team>>(
