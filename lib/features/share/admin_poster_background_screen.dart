@@ -636,7 +636,7 @@ class _AdminPosterBackgroundScreenState
       ('team', 'Takım'),
       ('managers', 'Sorumlular'),
       ('stack', 'Üst / Alt'),
-      ('split', 'Çapraz Bölünme'),
+      ('split', 'Karşı Karşıya'),
       ('devRandevu', 'Dev Randevu'),
     ],
     PosterCategory.matchResult => const [
@@ -1148,7 +1148,7 @@ class _AdminPosterBackgroundScreenState
           ),
           'managers' => ManagersPoster(info: info),
           'stack' => DuoStackPoster(info: info, photos: _noPhotos),
-          'split' => DuoSplitPoster(info: info, photos: _noPhotos),
+          'split' => KarsiKarsiyaPoster(info: info, photos: _noPhotos),
           'devRandevu' => DevRandevuPoster(info: info, pick: _kapPick),
           'band' => PhotoBandPoster(
             data: m,
