@@ -11,7 +11,9 @@ import 'poster_share.dart';
 import 'standings_poster_designs.dart' show PosterSponsorBand;
 
 /// Afişte bir golcü: "Kaya" + "12' 58'" ya da "×3" (dakikasız sezon).
-typedef PosterScorer = ({String name, String detail});
+/// [full]: tam ad ("Recep Öztürk"); fotoğraflı sonuç afişleri bunu yazar,
+/// diğer tasarımlar kısa adı ([name]: "Recep Ö.").
+typedef PosterScorer = ({String name, String detail, String full});
 
 /// Golcünün gol sayısı: dakika sayısı, yoksa "×N", yoksa 1.
 int posterScorerGoals(PosterScorer s) {

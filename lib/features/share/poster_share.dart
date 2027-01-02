@@ -377,6 +377,68 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
   PhotoFrame _frame = const PhotoFrame();
   double _zoomStart = 1;
 
+  /// Önizlemeye dokunuş (fotoğraf sürüklemesinden ayırmak için).
+  DateTime? _tapAt;
+  double _tapMove = 0;
+  bool _tapMulti = false;
+
+  /// Afiş, kendi boyutunda (önizleme ve büyük görünüm aynı çizim).
+  Widget _posterAt(Size size) => SizedBox.fromSize(
+    size: size,
+    child: PosterOptions(
+      style: PosterStyle(
+        format: _format,
+        showScorers: _scorers,
+        showMinutes: _minutes,
+      ),
+      child: PosterBackground(
+        image: _bgPicked ?? _background,
+        child:
+            (_photoOn ? widget.photoPoster!(_photo, _frame) : null) ??
+            widget.poster ??
+            const SizedBox(),
+      ),
+    ),
+  );
+
+  /// Önizlemeye dokununca afiş tam ekranda; sağ üstteki X ile kapanır.
+  void _openLarge(Size size) {
+    showGeneralDialog<void>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Kapat',
+      barrierColor: Colors.black,
+      pageBuilder: (ctx, _, _) => Material(
+        color: Colors.black,
+        child: SafeArea(
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 52, 8, 8),
+                  child: Center(child: FittedBox(child: _posterAt(size))),
+                ),
+              ),
+              Positioned(
+                top: 4,
+                right: 4,
+                child: IconButton(
+                  tooltip: 'Kapat',
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  icon: const Icon(
+                    Icons.close_rounded,
+                    color: Colors.white,
+                    size: 30,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   /// Önizlemede sürükleme/yakınlaştırma. Parmak sağa giderse fotoğraf da
   /// sağa kayar (hiza sola döner); [width] önizlemenin ekrandaki genişliği.
   void _moveFrame(ScaleUpdateDetails d, double width) {
@@ -1089,10 +1151,39 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                                           >(_EagerScale.new, (g) {
                                             g.onStart = (_) {
                                               _zoomStart = _frame.zoom;
+                                              _tapAt = DateTime.now();
+                                              _tapMove = 0;
+                                              _tapMulti = false;
                                             };
                                             g.onUpdate = (d) {
+                                              _tapMove +=
+                                                  d.focalPointDelta.distance;
+                                              if (d.pointerCount > 1) {
+                                                _tapMulti = true;
+                                              }
                                               _moveFrame(d, box.maxWidth);
                                             };
+                                            // Kısa, kıpırtısız dokunuş:
+                                            // büyük önizleme.
+                                            g.onEnd = (_) {
+                                              final t = _tapAt;
+                                              if (t != null &&
+                                                  !_tapMulti &&
+                                                  _tapMove < 8 &&
+                                                  DateTime.now()
+                                                          .difference(t)
+                                                          .inMilliseconds <
+                                                      350) {
+                                                _openLarge(size);
+                                              }
+                                            };
+                                          })
+                                    else
+                                      TapGestureRecognizer:
+                                          GestureRecognizerFactoryWithHandlers<
+                                            TapGestureRecognizer
+                                          >(TapGestureRecognizer.new, (g) {
+                                            g.onTap = () => _openLarge(size);
                                           }),
                                   },
                                   child: ClipRRect(
@@ -1100,28 +1191,7 @@ class _PosterPreviewDialogState extends State<_PosterPreviewDialog> {
                                     child: FittedBox(
                                       child: RepaintBoundary(
                                         key: _boundaryKey,
-                                        child: SizedBox.fromSize(
-                                          size: size,
-                                          child: PosterOptions(
-                                            style: PosterStyle(
-                                              format: _format,
-                                              showScorers: _scorers,
-                                              showMinutes: _minutes,
-                                            ),
-                                            child: PosterBackground(
-                                              image: _bgPicked ?? _background,
-                                              child:
-                                                  (_photoOn
-                                                      ? widget.photoPoster!(
-                                                          _photo,
-                                                          _frame,
-                                                        )
-                                                      : null) ??
-                                                  widget.poster ??
-                                                  const SizedBox(),
-                                            ),
-                                          ),
-                                        ),
+                                        child: _posterAt(size),
                                       ),
                                     ),
                                   ),
