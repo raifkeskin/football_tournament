@@ -2631,6 +2631,8 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
       onOpenRoster: _openRosterTab,
       homeLogo: homeLogo,
       awayLogo: awayLogo,
+      controlled:
+          m.status == MatchStatus.live || m.status == MatchStatus.halftime,
       onMoments: !staff
           ? null
           : (ctx, teamId, playerId) async {
@@ -5794,6 +5796,8 @@ class _LineupTabState extends State<_LineupTab>
       onOpenRoster: widget.onOpenRoster,
       homeLogo: widget.homeLogo,
       awayLogo: widget.awayLogo,
+      controlled:
+          m.status == MatchStatus.live || m.status == MatchStatus.halftime,
       onMoments: _momentsAction(m) == null
           ? null
           : (ctx, teamId, playerId) async {
