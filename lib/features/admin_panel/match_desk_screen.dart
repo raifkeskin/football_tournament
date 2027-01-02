@@ -1937,7 +1937,12 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
           editable: editable,
           lockedHint: locked,
           keyboard: _kb,
-          toolbar: _toolbar(m, canRole: canRole, before: before, ended: ended),
+          bandAction: _bandControl(
+            m,
+            canRole: canRole,
+            before: before,
+            ended: ended,
+          ),
           onSummary: (ctx) => showMatchDetailPopup(ctx, m),
           onPhase: canRole && _hasControl && !before && !ended
               ? (ctx, action) => _runPhase(ctx, m, action)
@@ -1961,24 +1966,23 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
     );
   }
 
-  /// Bandın altındaki şerit: yalnız maçı yönetme düğmesi. Durum, dakika ve
-  /// maç sonu bantta; saha adı sahanın altında; Maç Detayı bantta simge.
-  Widget? _toolbar(
+  /// Maçı yönetme düğmesi skor bandının sağında, maç akışı düğmesinin
+  /// altında (ayrı şerit yok; sahaya yer kalır).
+  Widget Function(double height)? _bandControl(
     MatchModel m, {
     required bool canRole,
     required bool before,
     required bool ended,
   }) {
     if (!canRole || ended || before) return null;
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: MatchControlBar(
-        key: ValueKey('desk_ctl_${m.id}'),
-        match: m,
-        onChanged: (v) {
-          if (mounted && v != _hasControl) setState(() => _hasControl = v);
-        },
-      ),
+    return (h) => MatchControlBar(
+      key: ValueKey('desk_ctl_${m.id}'),
+      match: m,
+      compact: true,
+      height: h,
+      onChanged: (v) {
+        if (mounted && v != _hasControl) setState(() => _hasControl = v);
+      },
     );
   }
 
