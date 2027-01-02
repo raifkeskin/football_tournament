@@ -79,7 +79,16 @@ class LivePitchPanel extends StatelessWidget {
     this.venue,
     this.onTeamTap,
     this.onDetails,
+    this.homeBenchFooter,
+    this.hideHomeBench = false,
   });
+
+  /// Masada ev sahibi yedeklerinin altında (Maçlar düğmesi). [open]: yedek
+  /// sütunu açık mı (kapalıyken dar şerit genişliğinde çizilir).
+  final Widget Function(bool open)? homeBenchFooter;
+
+  /// Masada ev sahibi yedek sütunu çizilmez (yerinde maç listesi açık).
+  final bool hideHomeBench;
 
   /// Sahanın altında ortada yazan saha / hakem bilgisi.
   final String? venue;
@@ -134,6 +143,8 @@ class LivePitchPanel extends StatelessWidget {
     venue: venue,
     onTeamTap: onTeamTap,
     onDetails: onDetails,
+    homeBenchFooter: homeBenchFooter,
+    hideHomeBench: hideHomeBench,
   );
 }
 
@@ -159,11 +170,15 @@ class _LivePitchScreen extends StatefulWidget {
     this.venue,
     this.onTeamTap,
     this.onDetails,
+    this.homeBenchFooter,
+    this.hideHomeBench = false,
   });
 
   final String? venue;
   final void Function(String teamId)? onTeamTap;
   final VoidCallback? onDetails;
+  final Widget Function(bool open)? homeBenchFooter;
+  final bool hideHomeBench;
 
   /// Maç Masası'na gömülü (tam ekran sayfası değil): yön kilidi, bant
   /// gizleme ve kapat düğmesi yok; yedekler sahanın altında.
@@ -825,6 +840,7 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
     Color color, {
     required bool left,
   }) {
+    if (left && widget.hideHomeBench) return const SizedBox.shrink();
     final open = left ? _benchHomeOpen : _benchAwayOpen;
     final strip = ClipRRect(
       borderRadius: BorderRadius.circular(10),
@@ -836,15 +852,31 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
         onTap: () => _toggleBench(left),
       ),
     );
+    final row = Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!left) ...[const SizedBox(width: 6), strip],
+        if (open) _arrDim(_benchColumn(ins, side, color, width: 158)),
+        if (left) ...[strip, const SizedBox(width: 6)],
+      ],
+    );
+    final footer = left ? widget.homeBenchFooter?.call(open) : null;
+    if (footer == null) {
+      return Padding(padding: const EdgeInsets.only(bottom: 6), child: row);
+    }
+    // Aynı sütunda: üstte yedekler, altta Maçlar düğmesi.
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (!left) ...[const SizedBox(width: 6), strip],
-          if (open) _arrDim(_benchColumn(ins, side, color, width: 158)),
-          if (left) ...[strip, const SizedBox(width: 6)],
-        ],
+      child: SizedBox(
+        width: (open ? 158.0 : 0.0) + 24 + 6,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: row),
+            const SizedBox(height: 6),
+            Padding(padding: const EdgeInsets.only(right: 6), child: footer),
+          ],
+        ),
       ),
     );
   }
