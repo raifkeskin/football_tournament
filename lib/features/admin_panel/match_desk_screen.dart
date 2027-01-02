@@ -479,6 +479,13 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
     return _lastPlayedId;
   }
 
+  /// Listeden maç seçildi: sahanın yanında açılan liste kapanır, yedekler
+  /// yeniden görünür.
+  void _pick(String id) {
+    if (_listOpen) setState(() => _listOpen = false);
+    _select(id);
+  }
+
   void _select(String? id) {
     if (id == _selId && (_matchStream != null || id == null)) return;
     setState(() {
@@ -801,14 +808,41 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
         'Maç Masası turnuva sahibi, bölge sorumlusu ve adminlere açıktır.',
       );
     }
-    final center = _centerPane(m);
     final w = size.width;
-    // Yedekler sahanın iki yanında (saha bileşeninde); solda bugünün maçları.
-    if (w >= 900 || w >= size.height) {
+    final wide = w >= 900 || w >= size.height;
+    final listW = w >= 1360 ? 256.0 : 228.0;
+    _wide = wide;
+    final center = _centerPane(m);
+    if (wide && _pitchShown(m)) {
+      // Sol sütun tek: üstte ev sahibi yedekleri, altta Maçlar düğmesi
+      // (saha bileşeninde). Maçlar açılınca liste sütunun tamamını kaplar;
+      // yedekler yanında ayrı sütun olarak kalmaz.
       return Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _side(width: w >= 1360 ? 256.0 : 228.0, child: _queue()),
+          if (_listOpen)
+            _side(
+              width: listW,
+              open: true,
+              onTap: () => setState(() => _listOpen = false),
+              child: _queue(),
+            ),
+          Expanded(child: center),
+        ],
+      );
+    }
+    // Saha yokken (maç yok / basketbol) solda bugünün maçları.
+    if (wide) {
+      _loadSides();
+      return Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _side(
+            width: listW,
+            open: _leftOpen,
+            onTap: _toggleSide,
+            child: _queue(),
+          ),
           Expanded(child: center),
         ],
       );
@@ -844,11 +878,25 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
     SharedPreferences.getInstance().then((p) => p.setBool(_kLeft, v));
   }
 
+  /// Yatay masada sahanın solunda maç listesi açık mı (yedeklerin
+  /// altındaki Maçlar düğmesi açar; maç seçilince kapanır).
+  bool _listOpen = false;
+
+  /// Son çizimde yatay düzen mi (Maçlar düğmesi yalnız yatayda).
+  bool _wide = true;
+
+  /// Ortada saha çiziliyor mu (seçili futbol maçı).
+  bool _pitchShown(MatchModel? m) =>
+      _selId != null && m != null && !_isBasketball;
+
   /// Açılıp kapanan sol bölme: sağ kenarında boydan boya ince şerit, oku
   /// altta; şeridin neresine dokunulursa bölme açılır / kapanır.
-  Widget _side({required double width, required Widget child}) {
-    _loadSides();
-    final open = _leftOpen;
+  Widget _side({
+    required double width,
+    required bool open,
+    required VoidCallback onTap,
+    required Widget child,
+  }) {
     return Container(
       decoration: const BoxDecoration(
         border: Border(right: BorderSide(color: _line)),
@@ -876,9 +924,92 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
             tooltip: open ? 'Maç Listesini Kapat' : 'Maç Listesini Aç',
             color: _mut,
             background: _pane,
-            onTap: _toggleSide,
+            onTap: onTap,
           ),
         ],
+      ),
+    );
+  }
+
+  /// Yedeklerin altında maç listesini açan düğme; [open]: yedek sütunu
+  /// açık (kapalıyken dar şerit genişliğinde yalnız simge).
+  Widget _matchesButton(bool open) {
+    final others = [
+      for (final r in _rows)
+        if (_s(r, 'id') != _selId) r,
+    ];
+    final live = others.any(
+      (r) => _s(r, 'status') == 'live' || _s(r, 'status') == 'halftime',
+    );
+    final icon = Stack(
+      clipBehavior: Clip.none,
+      children: [
+        const Icon(Icons.view_list_rounded, color: _txt, size: 20),
+        if (live)
+          Positioned(
+            right: -3,
+            top: -2,
+            child: Container(
+              width: 8,
+              height: 8,
+              decoration: const BoxDecoration(
+                color: _red,
+                shape: BoxShape.circle,
+              ),
+            ),
+          ),
+      ],
+    );
+    return Tooltip(
+      message: 'Maç Listesini Aç',
+      child: Material(
+        color: _pane,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: () => setState(() => _listOpen = true),
+          child: SizedBox(
+            height: 44,
+            child: open
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: Row(
+                      children: [
+                        icon,
+                        const SizedBox(width: 8),
+                        const Expanded(
+                          child: Text(
+                            'MAÇLAR',
+                            maxLines: 1,
+                            style: TextStyle(
+                              color: _txt,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 1.2,
+                            ),
+                          ),
+                        ),
+                        if (_rows.isNotEmpty)
+                          Text(
+                            '${_rows.length}',
+                            style: const TextStyle(
+                              color: _mut,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        const SizedBox(width: 2),
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          color: _mut,
+                          size: 20,
+                        ),
+                      ],
+                    ),
+                  )
+                : Center(child: icon),
+          ),
+        ),
       ),
     );
   }
@@ -1560,7 +1691,7 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
         ),
         child: InkWell(
           borderRadius: BorderRadius.circular(14),
-          onTap: () => _select(id),
+          onTap: () => _pick(id),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
             child: Column(
@@ -1679,7 +1810,7 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
             ),
             child: InkWell(
               borderRadius: BorderRadius.circular(12),
-              onTap: () => _select(id),
+              onTap: () => _pick(id),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Row(
@@ -1820,6 +1951,8 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
           ].join(' · '),
           onTeamTap: (teamId) => _openTeam(m, teamId),
           onDetails: () => _openDetails(m),
+          homeBenchFooter: _wide ? _matchesButton : null,
+          hideHomeBench: _wide && _listOpen,
           onMoments: moments
               ? (ctx, teamId, playerId) => _moments(ctx, m, teamId, playerId)
               : null,
