@@ -30,6 +30,7 @@ import '../../../core/widgets/web_safe_image.dart';
 import '../../tournament/models/league_extras.dart';
 import '../news_article.dart';
 import '../widgets/interview_phase_badge.dart';
+import '../widgets/news_summary_video.dart';
 import '../widgets/interview_visual.dart';
 import '../widgets/news_talk_widgets.dart';
 import '../widgets/sponsored_news.dart';
@@ -1280,6 +1281,25 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
     );
   }
 
+  /// Maç sonucu haberinde özet yayındaysa üst görsel = özet videosu
+  /// (dokununca oynar); değilse fotoğraf / kapak.
+  Widget _withSummary(NewsItem n, double top, Widget media) {
+    final id = n.isMatchResult ? (n.matchId ?? '') : '';
+    if (id.isEmpty) return media;
+    return NewsSummaryBuilder(
+      matchId: id,
+      builder: (context, s) => s == null
+          ? media
+          : ColoredBox(
+              color: const Color(0xFF0B1220),
+              child: Padding(
+                padding: EdgeInsets.only(top: top, bottom: 34),
+                child: NewsSummaryCover(summary: s),
+              ),
+            ),
+    );
+  }
+
   Widget _hero(NewsItem n, double top, {VoidCallback? onEdit}) {
     final urls = _urls ?? n.imageUrls;
     // Yetkili: fotoğrafın sağ üstünde Düzenle (başlık, metin, fotoğraflar).
@@ -1315,26 +1335,29 @@ class _NewsDetailScreenState extends State<NewsDetailScreen> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          if (urls.isEmpty)
-            NewsVisual(item: n)
-          else
-            PageView.builder(
-              itemCount: urls.length,
-              onPageChanged: (i) => setState(() => _page = i),
-              // Fotoğraf alanı doldurur (kenarda boşluk yok); kırpma
-              // yüzlere göre, kafalar kesilmez.
-              itemBuilder: (context, i) => GestureDetector(
-                onTap: () => openNewsGallery(context, urls, i),
-                child: ColoredBox(
-                  color: const Color(0xFF0B1220),
-                  // Alttaki 34 px'i küpür örter; fotoğraf onun üstünde biter.
-                  child: Padding(
-                    padding: EdgeInsets.only(top: top, bottom: 34),
-                    child: NewsPhoto(url: urls[i]),
+          _withSummary(
+            n,
+            top,
+            urls.isEmpty
+                ? NewsVisual(item: n)
+                : PageView.builder(
+                    itemCount: urls.length,
+                    onPageChanged: (i) => setState(() => _page = i),
+                    // Fotoğraf alanı doldurur (kenarda boşluk yok); kırpma
+                    // yüzlere göre, kafalar kesilmez.
+                    itemBuilder: (context, i) => GestureDetector(
+                      onTap: () => openNewsGallery(context, urls, i),
+                      child: ColoredBox(
+                        color: const Color(0xFF0B1220),
+                        // Alttaki 34 px'i küpür örter; fotoğraf onun üstünde biter.
+                        child: Padding(
+                          padding: EdgeInsets.only(top: top, bottom: 34),
+                          child: NewsPhoto(url: urls[i]),
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-              ),
-            ),
+          ),
           if (urls.length > 1)
             Positioned(
               // Düzenle düğmesi sağdaysa sayaç solda.

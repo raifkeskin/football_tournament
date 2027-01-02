@@ -19,6 +19,7 @@ import '../../tournament/models/league_extras.dart';
 import '../../../core/services/app_accent.dart';
 import '../../../core/services/share_log.dart';
 import '../../../core/widgets/style_kit.dart';
+import 'news_summary_video.dart';
 
 const _card = Color(0xFF1E293B);
 const _center = Color(0xFF111827);
@@ -561,51 +562,71 @@ class _MatchResultNewsCardState extends State<MatchResultNewsCard> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _Header(label: 'Maç sonucu', meta: widget.meta),
-              // Takım fotoğrafları varsa (kazananınki önce, sunucu sıralar)
-              // skor ve golcüler fotoğrafın altında; kaydırınca diğer takım.
-              RepaintBoundary(
-                key: _shotKey,
-                child: ColoredBox(
-                  color: _card,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (item.imageUrls.isNotEmpty)
-                        _PhotoResult(
-                          result: r,
-                          urls: item.imageUrls,
-                          onOpen: widget.onOpenPhoto,
-                        )
-                      else ...[
-                        _Band(result: r),
-                        if (r.homeScorers.isNotEmpty ||
-                            r.awayScorers.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(
-                                  child: _ScorerColumn(
-                                    r.homeScorers,
-                                    goals: r.hs,
-                                    end: false,
+              // Maç özeti yayındaysa görsel = özet videosu (dokununca oynar),
+              // altında skor bandı ve golcüler. Yoksa takım fotoğrafları
+              // (kazananınki önce, sunucu sıralar) skor ve golcülerle.
+              NewsSummaryBuilder(
+                matchId: matchId,
+                builder: (context, summary) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (summary != null)
+                      AspectRatio(
+                        aspectRatio: 16 / 9,
+                        child: NewsSummaryCover(summary: summary),
+                      ),
+                    RepaintBoundary(
+                      key: _shotKey,
+                      child: ColoredBox(
+                        color: _card,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (summary == null && item.imageUrls.isNotEmpty)
+                              _PhotoResult(
+                                result: r,
+                                urls: item.imageUrls,
+                                onOpen: widget.onOpenPhoto,
+                              )
+                            else ...[
+                              _Band(result: r),
+                              if (r.homeScorers.isNotEmpty ||
+                                  r.awayScorers.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    14,
+                                    12,
+                                    14,
+                                    4,
+                                  ),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(
+                                        child: _ScorerColumn(
+                                          r.homeScorers,
+                                          goals: r.hs,
+                                          end: false,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 14),
+                                      Expanded(
+                                        child: _ScorerColumn(
+                                          r.awayScorers,
+                                          goals: r.as,
+                                          end: true,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: _ScorerColumn(
-                                    r.awayScorers,
-                                    goals: r.as,
-                                    end: true,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                      ],
-                    ],
-                  ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 6),
