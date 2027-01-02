@@ -3061,7 +3061,7 @@ class _MyWeekCardState extends State<MyWeekCard> {
           child: PosterLookScope(
             look: _mdLook(t.leagueId),
             child: team
-                ? MatchDayTeamPoster(data: data, photo: img)
+                ? MatchDayTeamPoster(data: data, photo: img, showStats: false)
                 : MatchDayTicketPoster(data: data, photo: img),
           ),
         ),
@@ -3293,6 +3293,8 @@ class _MyWeekCardState extends State<MyWeekCard> {
       final look =
           _mdLooks[t.leagueId] ?? await posterLookForLeague(t.leagueId);
       if (!mounted) return;
+      // Takım istatistiği isteğe bağlı (varsayılan kapalı).
+      final showStats = ValueNotifier(false);
       await showPosterPreview(
         context: context,
         title: 'Maç Günü Afişi',
@@ -3303,9 +3305,40 @@ class _MyWeekCardState extends State<MyWeekCard> {
           t.homeLogo,
           t.awayLogo,
         ].where((u) => u.isNotEmpty).toList(),
-        photoPoster: (photo, frame) => PosterLookScope(
-          look: look,
-          child: MatchDayTeamPoster(data: data, photo: photo, frame: frame),
+        controls: data.form.isEmpty
+            ? null
+            : ValueListenableBuilder<bool>(
+                valueListenable: showStats,
+                builder: (_, on, _) => SwitchListTile.adaptive(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 2),
+                  value: on,
+                  activeTrackColor: kAdminAccent,
+                  onChanged: (v) => showStats.value = v,
+                  title: const Text(
+                    'Takım istatistiği gösterilsin',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14.5,
+                    ),
+                  ),
+                  subtitle: const Text(
+                    'Son maçlar ve puan',
+                    style: TextStyle(color: Colors.white60, fontSize: 12),
+                  ),
+                ),
+              ),
+        photoPoster: (photo, frame) => ValueListenableBuilder<bool>(
+          valueListenable: showStats,
+          builder: (_, on, _) => PosterLookScope(
+            look: look,
+            child: MatchDayTeamPoster(
+              data: data,
+              photo: photo,
+              frame: frame,
+              showStats: on,
+            ),
+          ),
         ),
         photoUrl: t.teamPhoto.isEmpty ? null : t.teamPhoto,
         photoChoices: [if (t.teamPhoto.isNotEmpty) t.teamPhoto],

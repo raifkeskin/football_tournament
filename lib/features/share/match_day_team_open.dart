@@ -1,3 +1,4 @@
+import '../../core/widgets/admin_page.dart' show kAdminAccent;
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -144,6 +145,8 @@ Future<bool> openMatchDayTeamPoster(
           ? 'YARIN'
           : 'BUGÜN',
     );
+    // Takım istatistiği isteğe bağlı (varsayılan kapalı).
+    final showStats = ValueNotifier(false);
     await showPosterPreview(
       context: context,
       title: 'Takım Afişi',
@@ -155,8 +158,38 @@ Future<bool> openMatchDayTeamPoster(
         awayLogo,
       ].where((u) => u.isNotEmpty).toList(),
       lookLeagueId: leagueId,
-      photoPoster: (photo, frame) =>
-          MatchDayTeamPoster(data: data, photo: photo, frame: frame),
+      controls: data.form.isEmpty
+          ? null
+          : ValueListenableBuilder<bool>(
+              valueListenable: showStats,
+              builder: (_, on, _) => SwitchListTile.adaptive(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 2),
+                value: on,
+                activeTrackColor: kAdminAccent,
+                onChanged: (v) => showStats.value = v,
+                title: const Text(
+                  'Takım istatistiği gösterilsin',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14.5,
+                  ),
+                ),
+                subtitle: const Text(
+                  'Son maçlar ve puan',
+                  style: TextStyle(color: Colors.white60, fontSize: 12),
+                ),
+              ),
+            ),
+      photoPoster: (photo, frame) => ValueListenableBuilder<bool>(
+        valueListenable: showStats,
+        builder: (_, on, _) => MatchDayTeamPoster(
+          data: data,
+          photo: photo,
+          frame: frame,
+          showStats: on,
+        ),
+      ),
       photoUrl: photos.isEmpty ? null : photos.first,
       photoChoices: photos,
     );

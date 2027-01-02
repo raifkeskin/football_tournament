@@ -558,11 +558,15 @@ class MatchDayTeamPoster extends StatelessWidget {
     required this.data,
     this.photo,
     this.frame = const PhotoFrame(align: Alignment.center),
+    this.showStats = true,
   });
 
   final MatchDayPosterData data;
   final ImageProvider? photo;
   final PhotoFrame frame;
+
+  /// Son maçlar + "N MAÇTA P PUAN" satırı (paylaşım penceresinde anahtar).
+  final bool showStats;
 
   @override
   Widget build(BuildContext context) {
@@ -667,224 +671,253 @@ class MatchDayTeamPoster extends StatelessWidget {
                           ),
                         ),
                       ),
-                    // Fotoğrafın altı panele yumuşak geçer.
-                    Align(
-                      alignment: Alignment.bottomCenter,
-                      child: Container(
-                        height: 16 * u,
+                    // Fotoğraf bütün alanı kaplar; alt yarısı yazılar
+                    // okunsun diye ailenin koyu rengine kararır.
+                    Positioned.fill(
+                      child: DecoratedBox(
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
-                            colors: [deep.withValues(alpha: 0), deep],
+                            colors: [
+                              deep.withValues(alpha: 0),
+                              deep.withValues(alpha: 0),
+                              deep.withValues(alpha: 0.72),
+                              deep.withValues(alpha: 0.92),
+                            ],
+                            stops: const [0, 0.38, 0.62, 1],
                           ),
                         ),
                       ),
                     ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: EdgeInsets.fromLTRB(4 * u, 0, 4 * u, bottom),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    // Altın etikette yalnız hafta / tur: gün rozeti ("BUGÜN")
-                    // yazılmaz, tarih altta (kullanıcı kararı 2026-12-30).
-                    if (d.roundText.isNotEmpty && look != null) ...[
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: Padding(
-                          padding: EdgeInsets.only(left: u),
-                          child: look.chip(
-                            d.roundText,
-                            PosterLook.bodyOf(
-                              context,
-                              _cond(4 * u * k, spacing: 0.5 * u),
-                            ),
-                          ),
-                        ),
-                      ),
-                      SizedBox(height: 1.6 * u),
-                    ] else if (d.roundText.isNotEmpty) ...[
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: Container(
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 2.4 * u,
-                            vertical: 1.4 * u,
-                          ),
-                          decoration: BoxDecoration(
-                            color: PosterLook.accentOf(context, _gold),
-                            borderRadius: BorderRadius.circular(u),
-                          ),
-                          child: PosterText(
-                            d.roundText,
-                            maxLines: 1,
-                            style: PosterLook.bodyOf(
-                              context,
-                              _cond(4 * u * k, color: _ink, spacing: 0.5 * u),
-                            ),
-                          ),
-                        ),
-                      ),
-                      SizedBox(height: 1.6 * u),
-                    ],
-                    PosterText(
-                      'MAÇ GÜNÜ',
-                      maxLines: 1,
-                      style:
-                          look?.display(
-                            'MAÇ GÜNÜ',
-                            17 * u * k,
-                            spacing: look.isCross ? 0.6 * u : 0.3 * u,
-                          ) ??
-                          PosterLook.bodyOf(
-                            context,
-                            _cond(17 * u * k, italic: true, height: 0.95),
-                          ),
-                    ),
-                    SizedBox(height: 4 * u * k),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: _teamColumn(
-                            d.home,
-                            u,
-                            14 * u * k,
-                            4 * u * k,
-                            look,
-                          ),
-                        ),
-                        Padding(
-                          padding: EdgeInsets.only(top: 4 * u * k),
-                          child: PosterText(
-                            'VS',
-                            style:
-                                look?.display('VS', 7.6 * u * k, color: gold) ??
-                                PosterLook.bodyOf(
-                                  context,
-                                  _cond(
-                                    7 * u * k,
-                                    color: PosterLook.accentOf(context, _gold),
+                    Align(
+                      alignment: Alignment.bottomCenter,
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(4 * u, 0, 4 * u, bottom),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            // Altın etikette yalnız hafta / tur: gün rozeti ("BUGÜN")
+                            // yazılmaz, tarih altta (kullanıcı kararı 2026-12-30).
+                            if (d.roundText.isNotEmpty && look != null) ...[
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: Padding(
+                                  padding: EdgeInsets.only(left: u),
+                                  child: look.chip(
+                                    d.roundText,
+                                    PosterLook.bodyOf(
+                                      context,
+                                      _cond(4 * u * k, spacing: 0.5 * u),
+                                    ),
                                   ),
                                 ),
-                          ),
-                        ),
-                        Expanded(
-                          child: _teamColumn(
-                            d.away,
-                            u,
-                            14 * u * k,
-                            4 * u * k,
-                            look,
-                          ),
-                        ),
-                      ],
-                    ),
-                    SizedBox(height: 3.4 * u * k),
-                    Container(
-                      height: 0.4 * u,
-                      color: look == null
-                          ? Colors.white.withValues(alpha: 0.25)
-                          : gold.withValues(alpha: 0.55),
-                    ),
-                    SizedBox(height: 2.4 * u * k),
-                    Row(
-                      children: [
-                        PosterLook.boxOr(
-                          look,
-                          padding: EdgeInsets.symmetric(
-                            horizontal: 2.6 * u,
-                            vertical: 1.2 * u,
-                          ),
-                          PosterText(
-                            [
-                              d.dayLabel,
-                              d.time,
-                            ].where((x) => x.isNotEmpty).join(' '),
-                            style: b(
-                              PosterLook.bodyOf(
-                                context,
-                                _cond(3.8 * u * k, spacing: 0.25 * u),
                               ),
-                            ),
-                          ),
-                        ),
-                        SizedBox(width: 3 * u),
-                        Expanded(
-                          child: look == null || d.pitch.isEmpty
-                              ? PosterText(
-                                  d.pitch.trUpper,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign: TextAlign.right,
-                                  style: PosterLook.bodyOf(
-                                    context,
-                                    _cond(3.8 * u * k, spacing: 0.25 * u),
+                              SizedBox(height: 1.6 * u),
+                            ] else if (d.roundText.isNotEmpty) ...[
+                              Align(
+                                alignment: Alignment.centerLeft,
+                                child: Container(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: 2.4 * u,
+                                    vertical: 1.4 * u,
                                   ),
-                                )
-                              : Align(
-                                  alignment: Alignment.centerRight,
-                                  child: look.box(
-                                    padding: EdgeInsets.symmetric(
-                                      horizontal: 2.6 * u,
-                                      vertical: 1.2 * u,
-                                    ),
-                                    child: PosterText(
-                                      d.pitch.trUpper,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: b(
-                                        PosterLook.bodyOf(
-                                          context,
-                                          _cond(3.8 * u * k, spacing: 0.25 * u),
-                                        ),
+                                  decoration: BoxDecoration(
+                                    color: PosterLook.accentOf(context, _gold),
+                                    borderRadius: BorderRadius.circular(u),
+                                  ),
+                                  child: PosterText(
+                                    d.roundText,
+                                    maxLines: 1,
+                                    style: PosterLook.bodyOf(
+                                      context,
+                                      _cond(
+                                        4 * u * k,
+                                        color: _ink,
+                                        spacing: 0.5 * u,
                                       ),
                                     ),
                                   ),
                                 ),
-                        ),
-                      ],
-                    ),
-                    if (d.form.isNotEmpty) ...[
-                      SizedBox(height: 3.4 * u * k),
-                      Row(
-                        children: [
-                          PosterText(
-                            'SON MAÇLAR ',
-                            style: b(
-                              PosterLook.bodyOf(
-                                context,
-                                _cond(3.4 * u * k, spacing: 0.3 * u),
                               ),
+                              SizedBox(height: 1.6 * u),
+                            ],
+                            PosterText(
+                              'MAÇ GÜNÜ',
+                              maxLines: 1,
+                              style:
+                                  look?.display(
+                                    'MAÇ GÜNÜ',
+                                    17 * u * k,
+                                    spacing: look.isCross ? 0.6 * u : 0.3 * u,
+                                  ) ??
+                                  PosterLook.bodyOf(
+                                    context,
+                                    _cond(
+                                      17 * u * k,
+                                      italic: true,
+                                      height: 0.95,
+                                    ),
+                                  ),
                             ),
-                          ),
-                          SizedBox(width: 1.2 * u),
-                          for (final r
-                              in d.form.length > 5
-                                  ? d.form.sublist(d.form.length - 5)
-                                  : d.form)
-                            formBox(r),
-                          const Spacer(),
-                          PosterText(
-                            '${d.teamPlayed} MAÇTA ${d.teamPoints} PUAN',
-                            style: b(
-                              PosterLook.bodyOf(
-                                context,
-                                _cond(
-                                  3.4 * u * k,
-                                  color: gold,
-                                  spacing: 0.3 * u,
+                            SizedBox(height: 4 * u * k),
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: _teamColumn(
+                                    d.home,
+                                    u,
+                                    14 * u * k,
+                                    4 * u * k,
+                                    look,
+                                  ),
                                 ),
-                              ),
+                                Padding(
+                                  padding: EdgeInsets.only(top: 4 * u * k),
+                                  child: PosterText(
+                                    'VS',
+                                    style:
+                                        look?.display(
+                                          'VS',
+                                          7.6 * u * k,
+                                          color: gold,
+                                        ) ??
+                                        PosterLook.bodyOf(
+                                          context,
+                                          _cond(
+                                            7 * u * k,
+                                            color: PosterLook.accentOf(
+                                              context,
+                                              _gold,
+                                            ),
+                                          ),
+                                        ),
+                                  ),
+                                ),
+                                Expanded(
+                                  child: _teamColumn(
+                                    d.away,
+                                    u,
+                                    14 * u * k,
+                                    4 * u * k,
+                                    look,
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
-                        ],
+                            SizedBox(height: 3.4 * u * k),
+                            Container(
+                              height: 0.4 * u,
+                              color: look == null
+                                  ? Colors.white.withValues(alpha: 0.25)
+                                  : gold.withValues(alpha: 0.55),
+                            ),
+                            SizedBox(height: 2.4 * u * k),
+                            Row(
+                              children: [
+                                PosterLook.boxOr(
+                                  look,
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: 2.6 * u,
+                                    vertical: 1.2 * u,
+                                  ),
+                                  PosterText(
+                                    [
+                                      d.dayLabel,
+                                      d.time,
+                                    ].where((x) => x.isNotEmpty).join(' '),
+                                    style: b(
+                                      PosterLook.bodyOf(
+                                        context,
+                                        _cond(3.8 * u * k, spacing: 0.25 * u),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                SizedBox(width: 3 * u),
+                                Expanded(
+                                  child: look == null || d.pitch.isEmpty
+                                      ? PosterText(
+                                          d.pitch.trUpper,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          textAlign: TextAlign.right,
+                                          style: PosterLook.bodyOf(
+                                            context,
+                                            _cond(
+                                              3.8 * u * k,
+                                              spacing: 0.25 * u,
+                                            ),
+                                          ),
+                                        )
+                                      : Align(
+                                          alignment: Alignment.centerRight,
+                                          child: look.box(
+                                            padding: EdgeInsets.symmetric(
+                                              horizontal: 2.6 * u,
+                                              vertical: 1.2 * u,
+                                            ),
+                                            child: PosterText(
+                                              d.pitch.trUpper,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: b(
+                                                PosterLook.bodyOf(
+                                                  context,
+                                                  _cond(
+                                                    3.8 * u * k,
+                                                    spacing: 0.25 * u,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                ),
+                              ],
+                            ),
+                            if (showStats && d.form.isNotEmpty) ...[
+                              SizedBox(height: 3.4 * u * k),
+                              Row(
+                                children: [
+                                  PosterText(
+                                    'SON MAÇLAR ',
+                                    style: b(
+                                      PosterLook.bodyOf(
+                                        context,
+                                        _cond(3.4 * u * k, spacing: 0.3 * u),
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(width: 1.2 * u),
+                                  for (final r
+                                      in d.form.length > 5
+                                          ? d.form.sublist(d.form.length - 5)
+                                          : d.form)
+                                    formBox(r),
+                                  const Spacer(),
+                                  PosterText(
+                                    '${d.teamPlayed} MAÇTA ${d.teamPoints} PUAN',
+                                    style: b(
+                                      PosterLook.bodyOf(
+                                        context,
+                                        _cond(
+                                          3.4 * u * k,
+                                          color: gold,
+                                          spacing: 0.3 * u,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ],
+                        ),
                       ),
-                    ],
+                    ),
                   ],
                 ),
               ),
