@@ -678,7 +678,7 @@ class _Featured extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final meta = [
-      if (item.week != null) '${item.week}. Hafta',
+      if (item.roundLabel != null) item.roundLabel!,
       newsAgo(item.createdAt),
       if (item.regionName.isNotEmpty) item.regionName,
     ].join(' · ');

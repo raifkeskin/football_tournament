@@ -225,7 +225,8 @@ class _NewsViewState extends State<NewsView> {
                 );
             if (n.isMatchPreview || n.isDayPreview) {
               final meta = [
-                if (n.isMatchPreview && n.week != null) '${n.week}. Hafta',
+                if (n.isMatchPreview && n.cupLabel.isEmpty && n.week != null)
+                  '${n.week}. Hafta',
                 if (n.regionName.isNotEmpty) n.regionName,
               ].join(' · ');
               return n.isMatchPreview
@@ -291,7 +292,7 @@ class _NewsViewState extends State<NewsView> {
             }
             if (n.isMatchResult || n.isWeekResults) {
               final meta = [
-                if (n.isMatchResult && n.week != null) '${n.week}. Hafta',
+                if (n.isMatchResult && n.roundLabel != null) n.roundLabel!,
                 _timeAgo(n.createdAt),
                 if (n.regionName.isNotEmpty) n.regionName,
               ].join(' · ');

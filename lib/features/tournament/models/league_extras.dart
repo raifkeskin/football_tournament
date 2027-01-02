@@ -130,6 +130,20 @@ class NewsItem {
   /// Otomatik haberin kart verisi (takımlar, skor, golcüler).
   final Map<String, dynamic>? autoData;
 
+  /// Eleme (Play-Off) maçında "Kupa · Tur" (ör. "Şampiyonluk Kupası ·
+  /// Çeyrek Final"); lig maçında boş.
+  String get cupLabel => (autoData?['cup'] ?? '').toString().trim();
+
+  /// Eleme maçında yalnız tur adı ("Çeyrek Final"); lig maçında boş.
+  String get cupRound => (autoData?['cup_round'] ?? '').toString().trim();
+
+  /// Haber üst satırı: eleme maçında "Kupa · Tur", lig maçında "N. Hafta".
+  String? get roundLabel => cupLabel.isNotEmpty
+      ? cupLabel
+      : week == null
+      ? null
+      : '$week. Hafta';
+
   bool get isMatchResult => autoKind == 'match_result' && autoData != null;
   bool get isWeekResults => autoKind == 'week_results' && autoData != null;
 

@@ -95,6 +95,8 @@ class _Result {
       away = _Team(d['away'] as Map?),
       hs = (d['hs'] as num?)?.toInt() ?? 0,
       as = (d['as'] as num?)?.toInt() ?? 0,
+      hp = (d['hp'] as num?)?.toInt(),
+      ap = (d['ap'] as num?)?.toInt(),
       homeScorers = _list(d, 'home'),
       awayScorers = _list(d, 'away');
 
@@ -112,6 +114,13 @@ class _Result {
   final _Team away;
   final int hs;
   final int as;
+
+  /// Eleme maçı penaltıyla bittiyse penaltı skoru.
+  final int? hp;
+  final int? ap;
+
+  /// Skorun altındaki etiket: penaltıyla biten maçta "PEN. 4-3".
+  String? get pens => hp == null || ap == null ? null : 'PEN. $hp-$ap';
   final List<_Scorer> homeScorers;
   final List<_Scorer> awayScorers;
 }
@@ -728,7 +737,7 @@ class _PhotoResultState extends State<_PhotoResult> {
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 child: _ScoreBoard(
                   text: '${r.hs} – ${r.as}',
-                  caption: 'MS',
+                  caption: r.pens ?? 'MS',
                   size: 34,
                 ),
               ),
@@ -838,7 +847,7 @@ class _Band extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: _ScoreBoard(
               text: '${r.hs} – ${r.as}',
-              caption: 'MAÇ BİTTİ',
+              caption: r.pens ?? 'MAÇ BİTTİ',
               size: 40,
             ),
           ),
@@ -1580,8 +1589,12 @@ Widget? autoNewsStrip(NewsItem item) {
       home: r.home,
       away: r.away,
       center: '${r.hs} – ${r.as}',
-      sub: 'MAÇ BİTTİ',
-      caption: week == null ? 'Maç Sonucu' : '$week. Hafta · Maç Sonucu',
+      sub: r.pens ?? 'MAÇ BİTTİ',
+      caption: item.cupRound.isNotEmpty
+          ? '${item.cupRound} · Maç Sonucu'
+          : week == null
+          ? 'Maç Sonucu'
+          : '$week. Hafta · Maç Sonucu',
       photo: item.imageUrls.firstOrNull,
     );
   }
