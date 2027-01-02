@@ -79,7 +79,7 @@ class _PhotoGoals extends StatelessWidget {
                 child: Text.rich(
                   TextSpan(
                     children: [
-                      TextSpan(text: _nbsp(s.name)),
+                      TextSpan(text: _nbsp(s.full)),
                       ...posterScorerTail(
                         s,
                         st,
@@ -475,9 +475,26 @@ class PhotoPanelPoster extends _PhotoPoster {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: _AppMark(size: 18, fontSize: 11),
+                // Üstte turnuva logosu ve adı.
+                Row(
+                  children: [
+                    PosterLogo(
+                      url: data.leagueLogo,
+                      name: data.leagueName,
+                      size: 22,
+                    ),
+                    const SizedBox(width: 7),
+                    Expanded(
+                      child: PosterText(
+                        _twoLines(data.leagueName),
+                        maxLines: 2,
+                        style: PosterLook.bodyOf(
+                          context,
+                          _cond(9, pal.sub, italic: true, height: 1.05),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 10),
                 if (weekText.isNotEmpty)
@@ -514,25 +531,10 @@ class PhotoPanelPoster extends _PhotoPoster {
                 ),
                 row(data.away, awayScore, data.awayScorers),
                 const Spacer(),
-                Row(
-                  children: [
-                    PosterLogo(
-                      url: data.leagueLogo,
-                      name: data.leagueName,
-                      size: 22,
-                    ),
-                    const SizedBox(width: 7),
-                    Expanded(
-                      child: PosterText(
-                        _twoLines(data.leagueName),
-                        maxLines: 2,
-                        style: PosterLook.bodyOf(
-                          context,
-                          _cond(9, pal.sub, italic: true, height: 1.05),
-                        ),
-                      ),
-                    ),
-                  ],
+                // Altta uygulama imzası (üstteki turnuva satırından büyük).
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: _AppMark(size: 26, fontSize: 14),
                 ),
               ],
             ),
@@ -627,7 +629,7 @@ class PhotoBugPoster extends _PhotoPoster {
               children: [
                 for (final (i, s) in list.indexed) ...[
                   if (i > 0) const TextSpan(text: '  ·  '),
-                  TextSpan(text: _nbsp(s.name)),
+                  TextSpan(text: _nbsp(s.full)),
                   ...posterScorerTail(
                     s,
                     PosterOptions.of(context),

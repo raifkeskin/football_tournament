@@ -19,6 +19,7 @@ import '../../tournament/models/league_extras.dart';
 import '../../../core/services/app_accent.dart';
 import '../../../core/services/share_log.dart';
 import '../../../core/widgets/style_kit.dart';
+import 'news_summary_video.dart';
 
 const _card = Color(0xFF1E293B);
 const _center = Color(0xFF111827);
@@ -95,6 +96,8 @@ class _Result {
       away = _Team(d['away'] as Map?),
       hs = (d['hs'] as num?)?.toInt() ?? 0,
       as = (d['as'] as num?)?.toInt() ?? 0,
+      hp = (d['hp'] as num?)?.toInt(),
+      ap = (d['ap'] as num?)?.toInt(),
       homeScorers = _list(d, 'home'),
       awayScorers = _list(d, 'away');
 
@@ -112,6 +115,13 @@ class _Result {
   final _Team away;
   final int hs;
   final int as;
+
+  /// Eleme maçı penaltıyla bittiyse penaltı skoru.
+  final int? hp;
+  final int? ap;
+
+  /// Skorun altındaki etiket: penaltıyla biten maçta "PEN. 4-3".
+  String? get pens => hp == null || ap == null ? null : 'PEN. $hp-$ap';
   final List<_Scorer> homeScorers;
   final List<_Scorer> awayScorers;
 }
@@ -552,51 +562,71 @@ class _MatchResultNewsCardState extends State<MatchResultNewsCard> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _Header(label: 'Maç sonucu', meta: widget.meta),
-              // Takım fotoğrafları varsa (kazananınki önce, sunucu sıralar)
-              // skor ve golcüler fotoğrafın altında; kaydırınca diğer takım.
-              RepaintBoundary(
-                key: _shotKey,
-                child: ColoredBox(
-                  color: _card,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (item.imageUrls.isNotEmpty)
-                        _PhotoResult(
-                          result: r,
-                          urls: item.imageUrls,
-                          onOpen: widget.onOpenPhoto,
-                        )
-                      else ...[
-                        _Band(result: r),
-                        if (r.homeScorers.isNotEmpty ||
-                            r.awayScorers.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Expanded(
-                                  child: _ScorerColumn(
-                                    r.homeScorers,
-                                    goals: r.hs,
-                                    end: false,
+              // Maç özeti yayındaysa görsel = özet videosu (dokununca oynar),
+              // altında skor bandı ve golcüler. Yoksa takım fotoğrafları
+              // (kazananınki önce, sunucu sıralar) skor ve golcülerle.
+              NewsSummaryBuilder(
+                matchId: matchId,
+                builder: (context, summary) => Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (summary != null)
+                      AspectRatio(
+                        aspectRatio: 16 / 9,
+                        child: NewsSummaryCover(summary: summary),
+                      ),
+                    RepaintBoundary(
+                      key: _shotKey,
+                      child: ColoredBox(
+                        color: _card,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (summary == null && item.imageUrls.isNotEmpty)
+                              _PhotoResult(
+                                result: r,
+                                urls: item.imageUrls,
+                                onOpen: widget.onOpenPhoto,
+                              )
+                            else ...[
+                              _Band(result: r),
+                              if (r.homeScorers.isNotEmpty ||
+                                  r.awayScorers.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    14,
+                                    12,
+                                    14,
+                                    4,
+                                  ),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Expanded(
+                                        child: _ScorerColumn(
+                                          r.homeScorers,
+                                          goals: r.hs,
+                                          end: false,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 14),
+                                      Expanded(
+                                        child: _ScorerColumn(
+                                          r.awayScorers,
+                                          goals: r.as,
+                                          end: true,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                                const SizedBox(width: 14),
-                                Expanded(
-                                  child: _ScorerColumn(
-                                    r.awayScorers,
-                                    goals: r.as,
-                                    end: true,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                      ],
-                    ],
-                  ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 6),
@@ -728,7 +758,7 @@ class _PhotoResultState extends State<_PhotoResult> {
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 child: _ScoreBoard(
                   text: '${r.hs} – ${r.as}',
-                  caption: 'MS',
+                  caption: r.pens ?? 'MS',
                   size: 34,
                 ),
               ),
@@ -838,7 +868,7 @@ class _Band extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: _ScoreBoard(
               text: '${r.hs} – ${r.as}',
-              caption: 'MAÇ BİTTİ',
+              caption: r.pens ?? 'MAÇ BİTTİ',
               size: 40,
             ),
           ),
@@ -1580,8 +1610,12 @@ Widget? autoNewsStrip(NewsItem item) {
       home: r.home,
       away: r.away,
       center: '${r.hs} – ${r.as}',
-      sub: 'MAÇ BİTTİ',
-      caption: week == null ? 'Maç Sonucu' : '$week. Hafta · Maç Sonucu',
+      sub: r.pens ?? 'MAÇ BİTTİ',
+      caption: item.cupRound.isNotEmpty
+          ? '${item.cupRound} · Maç Sonucu'
+          : week == null
+          ? 'Maç Sonucu'
+          : '$week. Hafta · Maç Sonucu',
       photo: item.imageUrls.firstOrNull,
     );
   }

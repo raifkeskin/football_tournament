@@ -68,7 +68,15 @@ class KeyMoment {
     this.createdAt,
     this.aiScore,
     this.reviewLabel,
+    this.shooterId,
+    this.shooterName,
+    this.shooterJersey,
   });
+
+  /// Kurtarışta şutu çeken (rakip) oyuncu; [playerId] kaleci (2027-01-02).
+  final String? shooterId;
+  final String? shooterName;
+  final int? shooterJersey;
 
   final String id;
   final String matchId;
@@ -150,6 +158,9 @@ class KeyMoment {
     createdAt: createdAt,
     aiScore: aiScore,
     reviewLabel: label,
+    shooterId: shooterId,
+    shooterName: shooterName,
+    shooterJersey: shooterJersey,
   );
 
   bool get isApproved => status == 'approved';
@@ -193,6 +204,9 @@ class KeyMoment {
     createdAt: DateTime.tryParse('${m['created_at'] ?? ''}')?.toLocal(),
     aiScore: _int(m['ai_score']),
     reviewLabel: _str(m['review_label']),
+    shooterId: _str(m['shooter_id']),
+    shooterName: _str(m['shooter_name']),
+    shooterJersey: _int(m['shooter_jersey']),
   );
 }
 
@@ -383,8 +397,13 @@ class KeyMomentService {
     required String description,
     int shift = 0,
     int? minute,
+    String? shooterId,
   }) => _patch(m, {
     'moment_type': type,
+    // Şutu çeken yalnız kurtarışta; tür değişince silinir. Video bandı
+    // değişmez, yeniden hazırlanmaz.
+    if (type == 'save' || m.shooterId != null)
+      'shooter_id': type == 'save' ? shooterId : null,
     'minute': ?minute,
     'team_id': teamId,
     'player_id': playerId,

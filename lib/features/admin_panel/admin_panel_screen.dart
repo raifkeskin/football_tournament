@@ -51,6 +51,7 @@ import '../news/widgets/news_talk_widgets.dart';
 import '../match/models/match.dart';
 import '../match/utils/abandon_decision.dart';
 import '../match/screens/esame_edit_screen.dart';
+import '../match/widgets/match_control_bar.dart';
 import '../match/screens/match_details_screen.dart';
 import '../match/screens/admin_fixture_entry_screen.dart';
 import '../match/screens/draw_launcher_screen.dart';
@@ -1295,6 +1296,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen>
   Future<void> _openEsame(Map row, bool home, {required bool scan}) async {
     final m = await _model('${row['id']}');
     if (m == null || !mounted) return;
+    if (!await matchControlGate(context, m) || !mounted) return;
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => EsameEditScreen(

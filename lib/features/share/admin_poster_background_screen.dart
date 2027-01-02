@@ -87,8 +87,10 @@ const List<List<_Sec>> _tabSections = [
     (
       cat: null,
       title: 'Sana Özel · Maç Günü',
-      from: 'Ana sayfa › Sana Özel › BUGÜN',
-      who: 'Bilet: kadrodaki futbolcu · Takım afişi: takım sorumlusu',
+      from:
+          'Bilet: Ana sayfa › Sana Özel › BUGÜN · Takım afişi: ayrıca '
+          'Maç detayı › Paylaş › Takım Afişi',
+      who: 'Bilet: kadrodaki futbolcu · Takım afişi: takım sorumlusu, admin',
     ),
   ],
   [
@@ -118,9 +120,11 @@ const List<List<_Sec>> _tabSections = [
     ),
     (
       cat: PosterCategory.teamResult,
-      title: 'Sana Özel · Takım Sonucu',
-      from: 'Ana sayfa › Sana Özel › GEÇEN MAÇ › Paylaş',
-      who: 'Takım sorumlusu',
+      title: 'Takım Sonucu',
+      from:
+          'Ana sayfa › Sana Özel › GEÇEN MAÇ › Paylaş · Maç detayı › '
+          'Paylaş › Takım Sonucu',
+      who: 'Takım sorumlusu, admin',
     ),
   ],
   [
@@ -584,14 +588,14 @@ class _AdminPosterBackgroundScreenState
         awayScore: result ? 2 : null,
         homeScorers: result
             ? const [
-                (name: 'Oyuncu A', detail: "12' 40'"),
-                (name: 'Oyuncu B', detail: "33'"),
+                (name: 'Oyuncu A', full: 'Oyuncu A', detail: "12' 40'"),
+                (name: 'Oyuncu B', full: 'Oyuncu B', detail: "33'"),
               ]
             : const [],
         awayScorers: result
             ? const [
-                (name: 'Oyuncu C', detail: "21'"),
-                (name: 'Oyuncu D', detail: "38'"),
+                (name: 'Oyuncu C', full: 'Oyuncu C', detail: "21'"),
+                (name: 'Oyuncu D', full: 'Oyuncu D', detail: "38'"),
               ]
             : const [],
         primary: _primary,
