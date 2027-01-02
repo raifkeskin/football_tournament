@@ -746,6 +746,7 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
       onMoments: moments
           ? (ctx, teamId, playerId) => _moments(ctx, m, teamId, playerId)
           : null,
+      controlled: true,
     );
   }
 

@@ -21,25 +21,106 @@ Future<void> openLivePitch(
   VoidCallback? onOpenRoster,
   String homeLogo = '',
   String awayLogo = '',
+  bool controlled = false,
 }) => Navigator.of(context).push(
   MaterialPageRoute<void>(
     fullscreenDialog: true,
     settings: const RouteSettings(name: 'LivePitchScreen'),
-    builder: (_) => _LivePitchScreen(
-      match: match,
-      homeName: homeName,
-      awayName: awayName,
-      homeColor: homeColor ?? _accent,
-      awayColor: awayColor ?? const Color(0xFF3B82F6),
-      onMoments: onMoments,
-      onSummary: onSummary,
-      onPhase: onPhase,
-      onOpenRoster: onOpenRoster,
-      homeLogo: homeLogo,
-      awayLogo: awayLogo,
-    ),
+    builder: (_) => controlled
+        ? _ControlledLivePitch(
+            match: match,
+            homeName: homeName,
+            awayName: awayName,
+            homeColor: homeColor ?? _accent,
+            awayColor: awayColor ?? const Color(0xFF3B82F6),
+            onMoments: onMoments,
+            onSummary: onSummary,
+            onPhase: onPhase,
+            onOpenRoster: onOpenRoster,
+            homeLogo: homeLogo,
+            awayLogo: awayLogo,
+          )
+        : _LivePitchScreen(
+            match: match,
+            homeName: homeName,
+            awayName: awayName,
+            homeColor: homeColor ?? _accent,
+            awayColor: awayColor ?? const Color(0xFF3B82F6),
+            onMoments: onMoments,
+            onSummary: onSummary,
+            onPhase: onPhase,
+            onOpenRoster: onOpenRoster,
+            homeLogo: homeLogo,
+            awayLogo: awayLogo,
+          ),
   ),
 );
+
+/// Tam ekran saha, maç yönetimine bağlı ([controlled]): bantta masadaki gibi
+/// "Yönetiyorsun · Bırak / Devral" düğmesi; olay girişi ve maç akışı yalnız
+/// yönetim bendeyken açık. Yönetim başkasına geçerse giriş anında kapanır
+/// (aynı maçı iki yetkili aynı anda değiştiremez).
+class _ControlledLivePitch extends StatefulWidget {
+  const _ControlledLivePitch({
+    required this.match,
+    required this.homeName,
+    required this.awayName,
+    required this.homeColor,
+    required this.awayColor,
+    this.onMoments,
+    this.onSummary,
+    this.onPhase,
+    this.onOpenRoster,
+    this.homeLogo = '',
+    this.awayLogo = '',
+  });
+
+  final MatchModel match;
+  final String homeName, awayName, homeLogo, awayLogo;
+  final Color homeColor, awayColor;
+  final Future<void> Function(BuildContext, String, String)? onMoments;
+  final void Function(BuildContext context)? onSummary;
+  final Future<void> Function(BuildContext context, String action)? onPhase;
+  final VoidCallback? onOpenRoster;
+
+  @override
+  State<_ControlledLivePitch> createState() => _ControlledLivePitchState();
+}
+
+class _ControlledLivePitchState extends State<_ControlledLivePitch> {
+  // Açılış yönetim bendeyken olur; ilk durum gelene kadar giriş kapalı
+  // kalmasın diye açık başlar, 5 sn içinde sunucu durumu düzeltir.
+  bool _mine = true;
+
+  @override
+  Widget build(BuildContext context) => _LivePitchScreen(
+    match: widget.match,
+    homeName: widget.homeName,
+    awayName: widget.awayName,
+    homeColor: widget.homeColor,
+    awayColor: widget.awayColor,
+    onMoments: widget.onMoments,
+    onSummary: widget.onSummary,
+    onPhase: _mine ? widget.onPhase : null,
+    onOpenRoster: widget.onOpenRoster,
+    homeLogo: widget.homeLogo,
+    awayLogo: widget.awayLogo,
+    editable: _mine,
+    lockedHint: _mine
+        ? null
+        : 'Maçı başka bir yetkili yönetiyor · değişiklik için sağ üstten '
+              'devral.',
+    bandAction: (h) => MatchControlBar(
+      key: ValueKey('full_ctl_${widget.match.id}'),
+      match: widget.match,
+      compact: true,
+      height: h,
+      onChanged: (v) {
+        if (mounted && v != _mine) setState(() => _mine = v);
+      },
+    ),
+  );
+}
 
 /// Maç Masası'nın klavye köprüsü: masa ekranı tuşları buraya iletir, gömülü
 /// saha komut olarak işler (G gol, S sarı, K kırmızı, D değişiklik, O olay,
