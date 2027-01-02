@@ -409,74 +409,70 @@ class MatchDayTicketPoster extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  _stub(
-                    look,
-                    u,
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Expanded(
-                          child: _teamColumn(d.home, u, 12 * u, 3.4 * u, look),
-                        ),
-                        SizedBox(width: 2 * u),
-                        Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            PosterText(
-                              d.dateLabel,
-                              style: b(
-                                PosterLook.bodyOf(
-                                  context,
-                                  _cond(
-                                    3 * u,
-                                    color: Colors.white.withValues(alpha: 0.8),
-                                    spacing: 0.25 * u,
-                                  ),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: _teamColumn(d.home, u, 12 * u, 3.4 * u, look),
+                      ),
+                      SizedBox(width: 2 * u),
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          PosterText(
+                            d.dateLabel,
+                            style: b(
+                              PosterLook.bodyOf(
+                                context,
+                                _cond(
+                                  3 * u,
+                                  color: Colors.white.withValues(alpha: 0.8),
+                                  spacing: 0.25 * u,
                                 ),
                               ),
                             ),
+                          ),
+                          SizedBox(height: 1.2 * u),
+                          PosterText(
+                            d.time.isEmpty ? d.badge : d.time,
+                            style:
+                                look?.display(
+                                  d.time.isEmpty ? d.badge : d.time,
+                                  12 * u,
+                                ) ??
+                                PosterLook.bodyOf(context, _cond(12 * u)),
+                          ),
+                          if (d.pitch.isNotEmpty) ...[
                             SizedBox(height: 1.2 * u),
-                            PosterText(
-                              d.time.isEmpty ? d.badge : d.time,
-                              style:
-                                  look?.display(
-                                    d.time.isEmpty ? d.badge : d.time,
-                                    12 * u,
-                                  ) ??
-                                  PosterLook.bodyOf(context, _cond(12 * u)),
-                            ),
-                            if (d.pitch.isNotEmpty) ...[
-                              SizedBox(height: 1.2 * u),
-                              ConstrainedBox(
-                                constraints: BoxConstraints(maxWidth: 36 * u),
-                                child: PosterText(
-                                  d.pitch.trUpper,
-                                  maxLines: 2,
-                                  textAlign: TextAlign.center,
-                                  style: b(
-                                    PosterLook.bodyOf(
-                                      context,
-                                      _cond(
-                                        2.9 * u,
-                                        color: Colors.white.withValues(
-                                          alpha: 0.8,
-                                        ),
-                                        spacing: 0.2 * u,
-                                        height: 1.15,
+                            ConstrainedBox(
+                              constraints: BoxConstraints(maxWidth: 36 * u),
+                              child: PosterText(
+                                d.pitch.trUpper,
+                                maxLines: 2,
+                                textAlign: TextAlign.center,
+                                style: b(
+                                  PosterLook.bodyOf(
+                                    context,
+                                    _cond(
+                                      2.9 * u,
+                                      color: Colors.white.withValues(
+                                        alpha: 0.8,
                                       ),
+                                      spacing: 0.2 * u,
+                                      height: 1.15,
                                     ),
                                   ),
                                 ),
                               ),
-                            ],
+                            ),
                           ],
-                        ),
-                        SizedBox(width: 2 * u),
-                        Expanded(
-                          child: _teamColumn(d.away, u, 12 * u, 3.4 * u, look),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
+                      SizedBox(width: 2 * u),
+                      Expanded(
+                        child: _teamColumn(d.away, u, 12 * u, 3.4 * u, look),
+                      ),
+                    ],
                   ),
                   if (showSeason && d.season.isNotEmpty) ...[
                     SizedBox(height: 3.4 * u),
@@ -506,16 +502,6 @@ class MatchDayTicketPoster extends StatelessWidget {
     );
   }
 }
-
-/// Bilet koçanı: ailede ailenin panelinde (Dalga yuvarlak, Çapraz kesik
-/// köşe), yoksa olduğu gibi.
-Widget _stub(PosterLook? look, double u, Widget child) => look == null
-    ? child
-    : Container(
-        padding: EdgeInsets.symmetric(horizontal: 2.4 * u, vertical: 3 * u),
-        decoration: look.panel(alpha: 0.62),
-        child: child,
-      );
 
 /// Bilet afişinin alt bandı: arma + "LİG MASASI", sağda indirme adresi.
 Widget _ticketBand(double u, {required bool isPost, PosterLook? look}) {
