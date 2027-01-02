@@ -396,9 +396,11 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
         })
         .catchError((_) {});
     widget.keyboard?._handler = _onKey;
+    PhotoCutouts.ensureLoaded();
+    PhotoCutouts.map.addListener(_onCutouts);
+    _LivePitchStyle.load();
+    _LivePitchStyle.notifier.addListener(_onCutouts);
     if (widget.embedded) {
-      PhotoCutouts.ensureLoaded();
-      PhotoCutouts.map.addListener(_onCutouts);
       SharedPreferences.getInstance()
           .then((p) {
             if (!mounted) return;
@@ -462,6 +464,7 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
   @override
   void dispose() {
     PhotoCutouts.map.removeListener(_onCutouts);
+    _LivePitchStyle.notifier.removeListener(_onCutouts);
     if (widget.keyboard?._handler == _onKey) widget.keyboard?._handler = null;
     if (!widget.embedded) LeagueSwitchScope.setBandHidden(_route, false);
     _tick?.cancel();
@@ -612,6 +615,13 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
       initialData: widget.match,
       builder: (context, ms) {
         _m = ms.data ?? _m;
+        // Yazılan diziliş akışa gelince yerel kayıt bırakılır.
+        _formOverride.removeWhere(
+          (t, f) =>
+              (t == _m.homeTeamId ? _m.homeFormation : _m.awayFormation)
+                  ?.trim() ==
+              f,
+        );
         return StreamBuilder<List<Map<String, dynamic>>>(
           stream: _events,
           builder: (context, es) {
@@ -670,9 +680,11 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
             _computeLayout(
               rosters.where((r) => r.isStarting).toList(),
               players,
-              formation: teamId == _m.homeTeamId
-                  ? _m.homeFormation
-                  : _m.awayFormation,
+              formation:
+                  _formOverride[teamId] ??
+                  (teamId == _m.homeTeamId
+                      ? _m.homeFormation
+                      : _m.awayFormation),
               order: _arrOrder[teamId],
             ),
             ins,
@@ -715,13 +727,168 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
     );
   }
 
-  /// Sahanın hemen üstünde, ortada ince "Dizilişi Düzenle" düğmesi.
+  /// Sahanın hemen üstünde ince düğmeler: (düzenlerken) ev sahibi
+  /// dizilişi · "Dizilişi Düzenle" · deplasman dizilişi · gösterim seçimi
+  /// (Forma / Yuvarlak / Dekupe; tam ekranda da aynı kalır).
   Widget _arrangeBar() => Padding(
     padding: const EdgeInsets.only(top: 2, bottom: 4),
     child: Center(
-      child: ArrangeToggle(on: _arrange, onTap: _toggleArrange),
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          if (widget.editable && _arrange && _sideHome != null)
+            _formationChip(_sideHome!, widget.homeColor),
+          if (widget.editable)
+            ArrangeToggle(on: _arrange, onTap: _toggleArrange),
+          if (widget.editable && _arrange && _sideAway != null)
+            _formationChip(_sideAway!, widget.awayColor),
+          ValueListenableBuilder<PitchTokenStyle?>(
+            valueListenable: _LivePitchStyle.notifier,
+            builder: (context, _, _) => _styleSwitch(),
+          ),
+        ],
+      ),
     ),
   );
+
+  /// Sahadaki gösterim: cihazda saklanır; seçilmemişse tablette dekupe,
+  /// telefonda yuvarlak.
+  PitchTokenStyle get _tokenStyle =>
+      _LivePitchStyle.notifier.value ??
+      (MediaQuery.sizeOf(context).shortestSide >= 600
+          ? PitchTokenStyle.photo
+          : PitchTokenStyle.circle);
+
+  Widget _styleSwitch() {
+    final cur = _tokenStyle;
+    Widget seg(PitchTokenStyle v, String label, bool first, bool last) {
+      final on = cur == v;
+      return InkWell(
+        onTap: () => _LivePitchStyle.set(v),
+        borderRadius: BorderRadius.horizontal(
+          left: Radius.circular(first ? 99 : 0),
+          right: Radius.circular(last ? 99 : 0),
+        ),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+          decoration: BoxDecoration(
+            color: on ? Colors.white : Colors.transparent,
+            borderRadius: BorderRadius.horizontal(
+              left: Radius.circular(first ? 99 : 0),
+              right: Radius.circular(last ? 99 : 0),
+            ),
+          ),
+          child: Text(
+            label,
+            style: TextStyle(
+              color: on ? const Color(0xFF0B1120) : Colors.white70,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Material(
+      color: Colors.white.withValues(alpha: 0.08),
+      shape: const StadiumBorder(side: BorderSide(color: Colors.white24)),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          seg(PitchTokenStyle.shirt, 'Forma', true, false),
+          seg(PitchTokenStyle.circle, 'Yuvarlak', false, false),
+          seg(PitchTokenStyle.photo, 'Dekupe', false, true),
+        ],
+      ),
+    );
+  }
+
+  /// Düzenlerken takımın dizilişi (ör. 4-4-2 ▾): seçilince maça yazılır;
+  /// oyuncular saha sırasını korur, hatlara yeni dizilişe göre dağılır.
+  Widget _formationChip(_LiveSide side, Color color) {
+    final layout = side.layout;
+    if (layout == null) return const SizedBox.shrink();
+    final home = side.teamId == _m.homeTeamId;
+    final cur = (_formOverride[side.teamId] ?? layout.formation).trim();
+    final options = _formationOptions(layout.outfieldCount);
+    if (options.isEmpty) return const SizedBox.shrink();
+    return PopupMenuButton<String>(
+      tooltip: home ? 'Ev Sahibi Dizilişi' : 'Deplasman Dizilişi',
+      color: const Color(0xFF1E2739),
+      onSelected: (f) => _setFormation(side.teamId, f),
+      itemBuilder: (_) => [
+        for (final f in options)
+          PopupMenuItem(
+            value: f,
+            height: 36,
+            child: Text(
+              f,
+              style: TextStyle(
+                color: f == cur ? const Color(0xFFFACC15) : Colors.white,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+        decoration: ShapeDecoration(
+          color: color.withValues(alpha: 0.25),
+          shape: StadiumBorder(side: BorderSide(color: color)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              cur.isEmpty ? 'Diziliş' : cur,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const Icon(
+              Icons.arrow_drop_down_rounded,
+              color: Colors.white70,
+              size: 16,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Yazılan ama akışta henüz görünmeyen diziliş (takım → diziliş).
+  final Map<String, String> _formOverride = {};
+
+  Future<void> _setFormation(String teamId, String formation) async {
+    setState(() {
+      _formOverride[teamId] = formation;
+      _arrPick = null;
+    });
+    try {
+      await Supabase.instance.client.rpc(
+        'set_match_formation',
+        params: {
+          'p_match_id': widget.match.id,
+          'p_team_id': teamId,
+          'p_formation': formation,
+        },
+      );
+      SupabaseMatchService.notifyLocalChange(widget.match.id);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _formOverride.remove(teamId));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Diziliş kaydedilemedi. Tekrar deneyin.')),
+      );
+    }
+  }
 
   /// Düzenleme modunda yedekler soluk ve dokunulmaz (yanlışlıkla olay yok).
   Widget _arrDim(Widget child) => IgnorePointer(
@@ -743,6 +910,8 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
   }
 
   Widget _body(MatchInsights ins, _LiveSide home, _LiveSide away) {
+    _sideHome = home;
+    _sideAway = away;
     if (widget.embedded) {
       // Klavye komutu numaraları bu iki taraftan çözer.
       _sideHome = home;
@@ -766,7 +935,7 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (widget.editable) _arrangeBar(),
+                      _arrangeBar(),
                       Expanded(child: _pitchArea(ins, home, away)),
                       if ((_kbSeen || _mouseSeen) && !_arrange)
                         _commandBar(ins),
@@ -808,7 +977,7 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (widget.editable) _arrangeBar(),
+                      _arrangeBar(),
                       Expanded(child: _pitchArea(ins, home, away)),
                     ],
                   ),
@@ -1875,8 +2044,9 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
             final cmdMarks = _cmdMarks;
             final hov = _hover;
             // Kaleci formaları: düz, iki takımın renklerinden ayrı.
+            final style = _tokenStyle;
             final showCutouts =
-                widget.embedded && PhotoCutouts.visible(context);
+                style == PitchTokenStyle.photo && PhotoCutouts.visible(context);
             final cutouts = PhotoCutouts.map.value;
             final keepers = TeamKits.keepers(
               _m.homeTeamId,
@@ -1949,10 +2119,9 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
                     marks: k,
                     compact: true,
                     nameSize: nameSize,
-                    style: widget.embedded
-                        ? PitchTokenStyle.photo
-                        : PitchTokenStyle.circle,
-                    cutoutUrl: widget.embedded && showCutouts
+                    style: style,
+                    teamId: side.teamId,
+                    cutoutUrl: showCutouts
                         ? cutouts[(p.photoUrl ?? '').trim()]
                         : null,
                   );
@@ -3308,4 +3477,36 @@ class _PitchLiveDotState extends State<_PitchLiveDot>
       ),
     ),
   );
+}
+
+/// Canlı saha (masa + tam ekran) gösterimi: Forma / Yuvarlak / Dekupe;
+/// cihazda saklanır, iki görünüm aynı seçimi kullanır. Diziliş sekmesi ve
+/// afişin tercihinden ayrı.
+class _LivePitchStyle {
+  _LivePitchStyle._();
+
+  static const _key = 'live_pitch_token_style';
+  static final notifier = ValueNotifier<PitchTokenStyle?>(null);
+  static bool _loaded = false;
+
+  static void load() {
+    if (_loaded) return;
+    _loaded = true;
+    SharedPreferences.getInstance()
+        .then((p) {
+          final v = p.getString(_key);
+          final saved = PitchTokenStyle.values
+              .where((e) => e.name == v)
+              .firstOrNull;
+          if (saved != null) notifier.value = saved;
+        })
+        .catchError((_) {});
+  }
+
+  static void set(PitchTokenStyle v) {
+    notifier.value = v;
+    SharedPreferences.getInstance()
+        .then((p) => p.setString(_key, v.name))
+        .catchError((_) => true);
+  }
 }
