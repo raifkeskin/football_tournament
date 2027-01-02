@@ -81,7 +81,12 @@ class LivePitchPanel extends StatelessWidget {
     this.onDetails,
     this.homeBenchFooter,
     this.hideHomeBench = false,
+    this.bandAction,
   });
+
+  /// Masada skor bandının sağında, maç akışı düğmesinin altında (Maçı
+  /// Yönet / Yönetiyorsun); [height] iki düğme alt alta sığacak boy.
+  final Widget Function(double height)? bandAction;
 
   /// Masada ev sahibi yedeklerinin altında (Maçlar düğmesi). [open]: yedek
   /// sütunu açık mı (kapalıyken dar şerit genişliğinde çizilir).
@@ -145,6 +150,7 @@ class LivePitchPanel extends StatelessWidget {
     onDetails: onDetails,
     homeBenchFooter: homeBenchFooter,
     hideHomeBench: hideHomeBench,
+    bandAction: bandAction,
   );
 }
 
@@ -172,6 +178,7 @@ class _LivePitchScreen extends StatefulWidget {
     this.onDetails,
     this.homeBenchFooter,
     this.hideHomeBench = false,
+    this.bandAction,
   });
 
   final String? venue;
@@ -179,6 +186,7 @@ class _LivePitchScreen extends StatefulWidget {
   final VoidCallback? onDetails;
   final Widget Function(bool open)? homeBenchFooter;
   final bool hideHomeBench;
+  final Widget Function(double height)? bandAction;
 
   /// Maç Masası'na gömülü (tam ekran sayfası değil): yön kilidi, bant
   /// gizleme ve kapat düğmesi yok; yedekler sahanın altında.
@@ -953,6 +961,28 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
     return "$half · ${mn.minute}${mn.added == null ? '' : '+${mn.added}'}'";
   }
 
+  /// Oyuncu simgesinin (36 px kutu) dikey ortası; sahadaki yer bu noktaya
+  /// denk gelir.
+  static const double _tokenMid = 18;
+
+  /// Tablette skorun üstündeki küçük devre yazısı.
+  String _phaseTitle() {
+    final m = _m;
+    if (m.status == MatchStatus.halftime) return 'DEVRE ARASI';
+    if (m.status == MatchStatus.finished) return 'MAÇ SONU';
+    if (m.status != MatchStatus.live) return 'BAŞLAMADI';
+    if (m.shootout != null) return 'PENALTILAR';
+    if (m.extraTimeAt != null) return 'UZATMA';
+    return m.secondHalfAt == null ? '1. YARI' : '2. YARI';
+  }
+
+  /// Tablette skorun altındaki dakika (canlıyken); dakikasız maçta CANLI.
+  String _minuteText() {
+    final mn = _tracksMinutes ? _minute : null;
+    if (mn == null) return 'CANLI';
+    return "${mn.minute}${mn.added == null ? '' : '+${mn.added}'}'";
+  }
+
   /// Üst bant (B): skor tam ortada; solda kapat, maç özeti, yazı boyu ve ev
   /// sahibi; sağda deplasman ve sıradaki maç adımı. Yükseklik ekrana göre:
   /// küçük telefonda 40, tablette 60 — sahaya yer kalır.
@@ -1109,6 +1139,148 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
     }
 
     final scoreW = band * 2.7;
+    // Tablette: devre skorun üstünde küçük; altta yalnız yanıp sönen kırmızı
+    // nokta + dakika. Telefonda (dar bant) eski iki satır.
+    final tall = band >= 50;
+    final minuteColor = _manualMinute != null
+        ? _accent
+        : const Color(0xFFF5C518);
+    final scoreCol = tall
+        ? Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                _phaseTitle(),
+                style: TextStyle(
+                  color: const Color(0xFF94A3B8),
+                  fontWeight: FontWeight.w800,
+                  fontSize: band * 0.17,
+                  letterSpacing: 1,
+                  height: 1.1,
+                ),
+              ),
+              Text(
+                '${_m.homeScore} – ${_m.awayScore}',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w900,
+                  fontSize: band * 0.46,
+                  height: 1.02,
+                ),
+              ),
+              if (live)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _PitchLiveDot(size: band * 0.13),
+                    const SizedBox(width: 4),
+                    Text(
+                      _minuteText(),
+                      style: TextStyle(
+                        color: minuteColor,
+                        fontWeight: FontWeight.w800,
+                        fontSize: band * 0.21,
+                        height: 1.1,
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          )
+        : Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                '${_m.homeScore} – ${_m.awayScore}',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w900,
+                  fontSize: band * 0.5,
+                  height: 1.05,
+                ),
+              ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (live && _tracksMinutes) ...[
+                    Icon(
+                      Icons.edit_rounded,
+                      size: math.max(10.0, band * 0.22),
+                      color: minuteColor,
+                    ),
+                    const SizedBox(width: 3),
+                  ],
+                  Text(
+                    _periodLabel(),
+                    style: TextStyle(
+                      color: minuteColor,
+                      fontWeight: FontWeight.w800,
+                      fontSize: math.max(11.0, band * 0.25),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          );
+    // Sağ uç: maç akışı düğmesi ve (masada) yönetim düğmesi alt alta.
+    final action = widget.bandAction;
+    final stacked = next != null && action != null;
+    final btnH = stacked ? (band - 12) / 2 : iconBox;
+    final phaseBtn = next == null
+        ? null
+        : SizedBox(
+            height: btnH,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                backgroundColor: next.color,
+                foregroundColor: Colors.white,
+                shape: const StadiumBorder(),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                visualDensity: VisualDensity.compact,
+                minimumSize: Size(0, btnH),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              onPressed: _phaseBusy ? null : () => _runPhase(next.action),
+              icon: _phaseBusy
+                  ? const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : Icon(next.icon, size: stacked ? 14 : 16),
+              label: Text(
+                next.label,
+                style: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: stacked
+                      ? (btnH * 0.5).clamp(11.0, 13.0)
+                      : math.max(12.0, band * 0.28),
+                ),
+              ),
+            ),
+          );
+    final ctlH = stacked ? btnH : math.min(iconBox, 30.0);
+    final right = phaseBtn == null && action == null
+        ? const SizedBox(width: 8)
+        : Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: IntrinsicWidth(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ?phaseBtn,
+                    if (stacked) const SizedBox(height: 4),
+                    if (action != null) action(ctlH),
+                  ],
+                ),
+              ),
+            ),
+          );
     return Container(
       height: band,
       color: const Color(0xFF0B1120),
@@ -1181,45 +1353,7 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
                 fit: BoxFit.scaleDown,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        '${_m.homeScore} – ${_m.awayScore}',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w900,
-                          fontSize: band * 0.5,
-                          height: 1.05,
-                        ),
-                      ),
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (live && _tracksMinutes) ...[
-                            Icon(
-                              Icons.edit_rounded,
-                              size: math.max(10.0, band * 0.22),
-                              color: _manualMinute != null
-                                  ? _accent
-                                  : const Color(0xFFF5C518),
-                            ),
-                            const SizedBox(width: 3),
-                          ],
-                          Text(
-                            _periodLabel(),
-                            style: TextStyle(
-                              color: _manualMinute != null
-                                  ? _accent
-                                  : const Color(0xFFF5C518),
-                              fontWeight: FontWeight.w800,
-                              fontSize: math.max(11.0, band * 0.25),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
+                  child: scoreCol,
                 ),
               ),
             ),
@@ -1236,46 +1370,7 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
                     false,
                   ),
                 ),
-                if (next != null)
-                  Center(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      child: SizedBox(
-                        height: iconBox,
-                        child: FilledButton.icon(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: next.color,
-                            foregroundColor: Colors.white,
-                            shape: const StadiumBorder(),
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            visualDensity: VisualDensity.compact,
-                          ),
-                          onPressed: _phaseBusy
-                              ? null
-                              : () => _runPhase(next.action),
-                          icon: _phaseBusy
-                              ? const SizedBox(
-                                  width: 14,
-                                  height: 14,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
-                                )
-                              : Icon(next.icon, size: 16),
-                          label: Text(
-                            next.label,
-                            style: TextStyle(
-                              fontWeight: FontWeight.w800,
-                              fontSize: math.max(12.0, band * 0.28),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  )
-                else
-                  const SizedBox(width: 8),
+                right,
               ],
             ),
           ),
@@ -1914,8 +2009,14 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
                             '${_fullName(p.name)}',
                       );
                     },
+                    // Büyütme simgenin (daire / dekupe ayak hizası) ortasına
+                    // göre: simge tam oyuncunun yerinde durur. (Kutunun
+                    // ortasına göre büyüyünce tablette ad satırı yüzünden
+                    // tüm oyuncular ~25 px yukarı kayıyordu.)
                     builder: (context, cand, _) => Transform.scale(
                       scale: cand.isNotEmpty ? scale * 1.15 : scale,
+                      alignment: Alignment.topCenter,
+                      origin: const Offset(0, _tokenMid),
                       child: token,
                     ),
                   );
@@ -1925,9 +2026,9 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
                         0.0,
                         math.max(0.0, w - tokenW),
                       ),
-                      top: (pos.dy - 30 * scale).clamp(
-                        0.0,
-                        math.max(0.0, h - 66 * scale),
+                      top: (pos.dy - _tokenMid).clamp(
+                        math.max(0.0, _tokenMid * (scale - 1)),
+                        math.max(0.0, h - _tokenMid - 46 * scale),
                       ),
                       width: tokenW,
                       child: MouseRegion(
@@ -3170,4 +3271,41 @@ class _SlantClipper extends CustomClipper<Path> {
 
   @override
   bool shouldReclip(_SlantClipper old) => old.left != left;
+}
+
+/// Skor altında canlı dakikanın yanında yanıp sönen kırmızı nokta.
+class _PitchLiveDot extends StatefulWidget {
+  const _PitchLiveDot({required this.size});
+
+  final double size;
+
+  @override
+  State<_PitchLiveDot> createState() => _PitchLiveDotState();
+}
+
+class _PitchLiveDotState extends State<_PitchLiveDot>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 900),
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: Tween<double>(begin: 0.2, end: 1).animate(_c),
+    child: Container(
+      width: widget.size,
+      height: widget.size,
+      decoration: const BoxDecoration(
+        color: Color(0xFFEF4444),
+        shape: BoxShape.circle,
+      ),
+    ),
+  );
 }

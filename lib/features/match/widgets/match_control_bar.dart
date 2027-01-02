@@ -18,9 +18,16 @@ class MatchControlBar extends StatefulWidget {
     super.key,
     required this.match,
     required this.onChanged,
+    this.compact = false,
+    this.height = 28,
   });
 
   final MatchModel match;
+
+  /// Masada skor bandının sağında: tek satır, alçak düğme ([height]); durum
+  /// ayrıntısı ipucunda.
+  final bool compact;
+  final double height;
 
   /// Yönetim bende mi (giriş düğmeleri buna göre açılır).
   final ValueChanged<bool> onChanged;
@@ -188,6 +195,8 @@ class _MatchControlBarState extends State<MatchControlBar> {
     final ctrl = s['controller'];
     final name = (s['controller_name'] ?? '').toString();
 
+    if (widget.compact) return _compactBar(s, mine, ctrl, name);
+
     if (ctrl == null) {
       return _frame(
         color: Colors.white24,
@@ -275,6 +284,125 @@ class _MatchControlBarState extends State<MatchControlBar> {
       action: force
           ? _button('Devral', kAdminAccent, () => _call('match_control_take'))
           : _button('Devral', _info, () => _call('match_control_request')),
+    );
+  }
+
+  /// Bant içi tek satır: simge + kısa durum + eylem; yükseklik [height].
+  Widget _compactBar(
+    Map<String, dynamic> s,
+    bool mine,
+    dynamic ctrl,
+    String name,
+  ) {
+    final first = name.trim().split(' ').first;
+    if (ctrl == null) {
+      return Tooltip(
+        message: 'Maçı şu an kimse yönetmiyor; olay girmek için yönetimi alın.',
+        child: _pill(
+          color: kAdminAccent,
+          icon: Icons.sports_rounded,
+          text: null,
+          action: 'Maçı Yönet',
+          filled: true,
+          onTap: () => _call('match_control_take'),
+        ),
+      );
+    }
+    if (mine) {
+      return _pill(
+        color: kAdminAccent,
+        icon: Icons.sports_rounded,
+        text: 'Yönetiyorsun',
+        action: 'Bırak',
+        onTap: () => _call('match_control_release'),
+      );
+    }
+    if (s['req_mine'] == true) {
+      return Tooltip(
+        message: '$name onayı bekleniyor · ${s['req_left'] ?? ''} sn',
+        child: _pill(
+          color: _amber,
+          icon: Icons.hourglass_top_rounded,
+          text: '$first onayı',
+          action: 'Geri Çek',
+          onTap: () => _call('match_control_cancel'),
+        ),
+      );
+    }
+    final force = s['can_force'] == true;
+    return Tooltip(
+      message: s['online'] == true
+          ? 'Maçı $name yönetiyor · giriş düğmeleri yalnız onda açık'
+          : 'Maçı $name yönetiyor · 2 dakikadır görünmüyor',
+      child: _pill(
+        color: _info,
+        icon: Icons.lock_outline_rounded,
+        text: '$first yönetiyor',
+        action: 'Devral',
+        onTap: () =>
+            _call(force ? 'match_control_take' : 'match_control_request'),
+      ),
+    );
+  }
+
+  Widget _pill({
+    required Color color,
+    required IconData icon,
+    required String? text,
+    required String action,
+    required VoidCallback onTap,
+    bool filled = false,
+  }) {
+    final h = widget.height;
+    final fs = (h * 0.46).clamp(11.0, 14.0);
+    final fg = filled ? const Color(0xFF052E22) : Colors.white;
+    return Material(
+      color: filled ? color : color.withValues(alpha: 0.16),
+      shape: StadiumBorder(
+        side: BorderSide(color: color.withValues(alpha: filled ? 1 : 0.5)),
+      ),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: _busy ? null : onTap,
+        child: SizedBox(
+          height: h,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, color: filled ? fg : color, size: fs + 3),
+                const SizedBox(width: 5),
+                if (text != null) ...[
+                  Flexible(
+                    child: Text(
+                      text,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontSize: fs,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                Text(
+                  action,
+                  style: TextStyle(
+                    color: filled ? fg : const Color(0xFF9FE8C9),
+                    fontWeight: FontWeight.w800,
+                    fontSize: fs,
+                    decoration: filled ? null : TextDecoration.underline,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
