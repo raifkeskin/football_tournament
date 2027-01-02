@@ -43,6 +43,7 @@ Future<(List<PosterScorer>, List<PosterScorer>)> posterScorers({
       if ((r['player_id'] ?? '').toString().isNotEmpty) '${r['player_id']}',
   };
   final firstNames = <String, String>{};
+  final fullNames = <String, String>{};
   if (ids.isNotEmpty) {
     for (final p
         in await db
@@ -59,6 +60,7 @@ Future<(List<PosterScorer>, List<PosterScorer>)> posterScorers({
           ? parts.sublist(0, parts.length - 1).join(' ')
           : name;
       final last = sn.isNotEmpty ? sn : (parts.length > 1 ? parts.last : '');
+      fullNames['${p['id']}'] = last.isEmpty ? first : '$first $last';
       firstNames['${p['id']}'] = last.isEmpty
           ? first
           : '$first ${last.characters.first.trUpper}.';
@@ -68,6 +70,7 @@ Future<(List<PosterScorer>, List<PosterScorer>)> posterScorers({
   // karışmasın diye oyuncu kimliğiyle tutulur.
   final sides = [<String, List<String?>>{}, <String, List<String?>>{}];
   final labels = <String, String>{};
+  final fullLabels = <String, String>{};
   final firstMinute = <String, int>{};
   for (final r in rows) {
     final own = r['is_own_goal'] == true;
@@ -79,6 +82,8 @@ Future<(List<PosterScorer>, List<PosterScorer>)> posterScorers({
     final label = fn.isEmpty ? 'Gol' : fn;
     final key = '$pid|$own';
     labels[key] = own ? '$label (K.K.)' : label;
+    final full = fullNames[pid] ?? label;
+    fullLabels[key] = own ? '$full (K.K.)' : full;
     final minute = r['minute'] is num ? (r['minute'] as num).toInt() : null;
     final pen = r['is_penalty'] == true && !own;
     (sides[home ? 0 : 1][key] ??= []).add(
@@ -102,6 +107,7 @@ Future<(List<PosterScorer>, List<PosterScorer>)> posterScorers({
       for (final n in names)
         (
           name: labels[n]!,
+          full: fullLabels[n] ?? labels[n]!,
           detail: side[n]!.any((x) => x != null && x.contains("'"))
               ? side[n]!.whereType<String>().join(' ')
               : [

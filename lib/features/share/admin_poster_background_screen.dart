@@ -588,14 +588,14 @@ class _AdminPosterBackgroundScreenState
         awayScore: result ? 2 : null,
         homeScorers: result
             ? const [
-                (name: 'Oyuncu A', detail: "12' 40'"),
-                (name: 'Oyuncu B', detail: "33'"),
+                (name: 'Oyuncu A', full: 'Oyuncu A', detail: "12' 40'"),
+                (name: 'Oyuncu B', full: 'Oyuncu B', detail: "33'"),
               ]
             : const [],
         awayScorers: result
             ? const [
-                (name: 'Oyuncu C', detail: "21'"),
-                (name: 'Oyuncu D', detail: "38'"),
+                (name: 'Oyuncu C', full: 'Oyuncu C', detail: "21'"),
+                (name: 'Oyuncu D', full: 'Oyuncu D', detail: "38'"),
               ]
             : const [],
         primary: _primary,
