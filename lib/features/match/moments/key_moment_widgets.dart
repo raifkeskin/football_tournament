@@ -211,7 +211,10 @@ class KeyMomentRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final m = moment;
     final stripe = home ? const Color(0xFFFBBF24) : const Color(0xFF3B82F6);
-    final desc = (m.description ?? '').trim();
+    final shot = m.type == 'save' && m.shooterName != null
+        ? 'Şut: ${m.shooterName}'
+        : '';
+    final desc = shot.isNotEmpty ? shot : (m.description ?? '').trim();
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Material(
@@ -663,6 +666,7 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
     var type = m.type;
     String? team = m.teamId;
     String? player = m.playerId;
+    String? shooter = m.shooterId;
     final desc = TextEditingController(text: m.description ?? '');
     // Kesit kaydırma (not 44): 5 sn adımlar; başlangıç 0'ın altına inmez.
     var shift = 0;
@@ -908,6 +912,50 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
                         title: p.name,
                       ),
                   ],
+                  // Kurtarış: an kaleciye yazılır; şutu çeken rakip ayrıca
+                  // seçilir (ileride şut istatistiği).
+                  if (type == 'save' && team != null) ...[
+                    label('ŞUTU ÇEKEN'),
+                    _momentPlayerRow(
+                      selected: shooter == null,
+                      onTap: () => set(() => shooter = null),
+                      leading: Container(
+                        width: 40,
+                        height: 40,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          border: Border.all(color: const Color(0xFF475569)),
+                        ),
+                        child: const Text(
+                          '?',
+                          style: TextStyle(
+                            color: Color(0xFF64748B),
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                      title: 'Bilinmiyor',
+                      subtitle: '(rakip takım)',
+                    ),
+                    for (final p in roster.where(
+                      (p) =>
+                          p.teamId != team &&
+                          (p.played || p.playerId == m.shooterId),
+                    ))
+                      _momentPlayerRow(
+                        selected: shooter == p.playerId,
+                        onTap: () => set(() => shooter = p.playerId),
+                        leading: SquadPlayerAvatar(
+                          name: p.name,
+                          photoUrl: p.photoUrl,
+                          size: 40,
+                        ),
+                        title: p.jersey == null
+                            ? p.name
+                            : '#${p.jersey}  ${p.name}',
+                      ),
+                  ],
                   label('DAKİKA'),
                   Row(
                     children: [
@@ -1082,6 +1130,7 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
         playerId: player,
         description: desc.text,
         shift: shift,
+        shooterId: shooter,
       );
       if (saved == 'approve') await KeyMomentService.approveAfterClip(m);
     });
@@ -1218,11 +1267,14 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
                 ),
                 child: Row(
                   children: [
-                    const SizedBox(
+                    SizedBox(
                       width: 62,
                       child: Text(
-                        'Oyuncu',
-                        style: TextStyle(color: kAdminMuted, fontSize: 12.5),
+                        m.type == 'save' ? 'Kaleci' : 'Oyuncu',
+                        style: const TextStyle(
+                          color: kAdminMuted,
+                          fontSize: 12.5,
+                        ),
                       ),
                     ),
                     Expanded(
@@ -1250,6 +1302,61 @@ class _KeyMomentReviewPageState extends State<KeyMomentReviewPage> {
               ),
             ),
           ),
+          // Kurtarış: şutu çeken rakip oyuncu (Düzenle'den seçilir).
+          if (m.type == 'save') ...[
+            const SizedBox(height: 4),
+            Material(
+              color: Colors.white.withValues(alpha: 0.04),
+              borderRadius: AppStyle.r(9),
+              child: InkWell(
+                borderRadius: AppStyle.r(9),
+                onTap: busy || _locked ? null : () => _edit(m),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  child: Row(
+                    children: [
+                      const SizedBox(
+                        width: 62,
+                        child: Text(
+                          'Şut',
+                          style: TextStyle(color: kAdminMuted, fontSize: 12.5),
+                        ),
+                      ),
+                      Expanded(
+                        child: Text(
+                          m.shooterName == null
+                              ? 'Şutu çekeni seç'
+                              : [
+                                  if (m.shooterJersey != null)
+                                    '#${m.shooterJersey}',
+                                  m.shooterName!,
+                                ].join(' '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: m.shooterName == null
+                                ? kAdminAmber
+                                : Colors.white,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13.5,
+                          ),
+                        ),
+                      ),
+                      if (!_locked)
+                        const Icon(
+                          Icons.chevron_right_rounded,
+                          color: Colors.white38,
+                          size: 18,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 6),
           InkWell(
             onTap: busy || _locked ? null : () => _editDescription(m),

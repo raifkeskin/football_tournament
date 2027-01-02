@@ -123,6 +123,57 @@ function formOf(tid: string, finished: any[], names: Map<string, string>, limit 
 
 // --- Veri paketi -----------------------------------------------------------
 
+// Onaylı önemli anlar (özete girenler): yalnız tür, dakika, oyuncu ve takım.
+// Anın açıklama yazısı otomatik taramadan gelir ve hatalı olabilir: editöre
+// gönderilmez. Kurtarışta oyuncu kaleci; şutu çeken ayrı alan (shooter_id).
+const MOMENT_TR: Record<string, string> = {
+  save: "kurtarış",
+  post: "direkten dönen şut",
+  miss: "kıl payı auta giden şut",
+  red: "kırmızı kart",
+  penalty: "kaçan penaltı",
+};
+async function keyMomentsOf(matchId: string, homeId: string, homeName: string, awayName: string) {
+  const { data: ks } = await admin.from("key_moments").select("*")
+    .eq("match_id", matchId).eq("status", "approved").order("minute");
+  const list = (ks ?? []).filter((k: any) => MOMENT_TR[k.moment_type] && k.moment_type !== "red");
+  if (!list.length) return [];
+  const { data: rs } = await admin.from("match_rosters").select("player_id, team_id, pos_x, is_starting")
+    .eq("match_id", matchId);
+  const team = new Map<string, string>();
+  const keeper = new Set<string>();
+  for (const r of rs ?? []) {
+    team.set(r.player_id, r.team_id);
+    if (r.is_starting && Number(r.pos_x) === 0) keeper.add(r.player_id);
+  }
+  const ids = [...new Set(list.flatMap((k: any) => [k.player_id, k.shooter_id]).filter(Boolean))];
+  const nm = new Map<string, string>();
+  if (ids.length) {
+    const { data: ps } = await admin.from("players").select("id, name, surname").in("id", ids);
+    for (const p of ps ?? []) nm.set(p.id, `${p.name ?? ""} ${p.surname ?? ""}`.trim());
+  }
+  const tName = (tid?: string | null) => (!tid ? null : tid === homeId ? homeName : awayName);
+  return list.map((k: any) => {
+    const dakika = k.minute == null ? null : `${k.minute}${k.added_minute ? `+${k.added_minute}` : ""}`;
+    const pTeam = tName(team.get(k.player_id) ?? k.team_id);
+    const o: Record<string, unknown> = { tur: MOMENT_TR[k.moment_type], dakika };
+    if (k.moment_type === "save") {
+      // Oyuncu kaleci değilse (esamede kalede başlamadı) şutu çeken odur.
+      const isKeeper = !k.player_id || keeper.has(k.player_id) || !!k.shooter_id;
+      if (k.player_id && isKeeper) o.kaleci = { oyuncu: nm.get(k.player_id) ?? "", takim: pTeam };
+      else if (!k.player_id && k.team_id) o.kurtaran_takim = tName(k.team_id);
+      const sid = k.shooter_id ?? (!isKeeper ? k.player_id : null);
+      if (sid) o.sutu_ceken = { oyuncu: nm.get(sid) ?? "", takim: tName(team.get(sid) ?? null) };
+    } else if (k.player_id) {
+      o.oyuncu = nm.get(k.player_id) ?? "";
+      o.takim = pTeam;
+    } else if (k.team_id) {
+      o.takim = tName(k.team_id);
+    }
+    return o;
+  });
+}
+
 async function buildPack(matchId: string, kind: "pre" | "post") {
   const { data: m, error } = await admin.from("matches").select(
     "id, season_id, group_id, week, match_date, match_time, status, home_score, away_score, home_pens, away_pens, referee_name, home_team_id, away_team_id, tiebreak, cup_name, cup_round, playoff_bracket_id, playoff_tie_code, playoff_leg, pitches(name), seasons(name, match_period_duration, leagues(name, status, is_active))",
@@ -329,6 +380,8 @@ async function buildPack(matchId: string, kind: "pre" | "post") {
       return e ? { oyuncu: pname.get(e.player_id) ?? "", takim: e.team_id === hId ? hn : an } : null;
     })(),
   };
+  pack.sonuc.onemli_anlar = await keyMomentsOf(m.id, hId, hn, an);
+  if (!pack.sonuc.onemli_anlar.length) delete pack.sonuc.onemli_anlar;
   const scorerIds = [...new Set(goals.filter((g) => !g.is_own_goal).map((g) => g.player_id))];
   pack.golcu_ve_asistcilerin_sezon_toplamlari = [
     ...scorerIds.map((id) => ({
@@ -728,6 +781,7 @@ Kurallar:
 - Yapay zekâdan söz etme.
 - Maçlar tek sahada oynanır; "ev sahibi", "deplasman", "konuk", "evinde", "kendi sahasında", "dış saha" gibi ev/deplasman ifadeleri KULLANMA. Yalnız takım adlarını yaz. 'takimlar' sırası yalnız skor yazımı içindir (skor: ilk takım - ikinci takım).
 - Maç sonrası haberinde tebrik, kutlama ya da kapanış/temenni cümlesi yazma; o cümle ayrıca eklenir.
+- 'sonuc.onemli_anlar' varsa maçın gol dışı önemli anlarıdır (kurtarış, direk, kıl payı, kaçan penaltı). Maçın akışını anlatırken en belirleyici bir-iki tanesini dakikası ve adıyla an (ör. "65. dakikada Ali Kurt'un şutunda kaleci Ercan Coşkun gole izin vermedi"). Yalnız verilen tür, dakika, oyuncu ve takımı kullan; şutun nasıl çekildiği, topun nereye gittiği, kurtarışın biçimi gibi ayrıntı UYDURMA. Kurtarışta 'kaleci' kurtaran, 'sutu_ceken' şutu atan oyuncudur; biri yoksa onu anma.
 - Maç sonrası haberinde son paragrafa iki takımın sonraki maçını (tarih, rakip, rakibin durumu) kısaca ekle; veri yoksa ekleme.
 - Maç öncesi haberde 'hava' verisi varsa sıcaklık, rüzgâr ve yağış ihtimalini maçın oynanacağı koşullar olarak bir cümleyle an; yoksa hava durumundan söz etme.
 - Maç öncesi haberde sonuç tahmini yapma; iki takımın durumunu, formunu, önceki karşılaşmalarını, gol yarışını ve maçın yerini/zamanını anlat.
