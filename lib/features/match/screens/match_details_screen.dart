@@ -62,6 +62,8 @@ import '../../share/match_poster.dart';
 import '../../share/kapisma/kapisma_service.dart';
 import '../../share/match_duo_posters.dart' show DuoPhotoChoice;
 import '../../share/match_poster_designs.dart';
+import '../../share/match_day_team_open.dart';
+import '../../share/team_result_poster.dart' show openTeamResultPoster;
 import '../insights/insight_widgets.dart';
 import '../insights/match_insights.dart';
 import '../../share/match_result_poster.dart';
@@ -953,20 +955,92 @@ class _MatchDetailsScreenState extends State<MatchDetailsScreen>
 
   /// Tek maç afişi. Maç bittiyse Maç Sonucu (skor, gol atanlar), değilse
   /// Maç Afişi (saha, tarih, saat). Gönderi ve hikâye boyutunda.
+  ///
+  /// Takım sorumlusu (kendi takımı) ve admin (iki takım) önce seçer: maç
+  /// öncesinde Maç Afişi / Takım Afişi (Sana Özel'deki takım fotoğraflı
+  /// afiş), maç bitince Maç Sonucu / Takım Sonucu. Sorumlunun takımı
+  /// kendiliğinden gelir, takım seçmez.
   Future<void> _shareMatchPoster({
     required MatchModel m,
     required String homeName,
     required String awayName,
     required String homeLogo,
     required String awayLogo,
-  }) => shareMatchPoster(
-    context,
-    m: m,
-    homeName: homeName,
-    awayName: awayName,
-    homeLogo: homeLogo,
-    awayLogo: awayLogo,
-  );
+  }) async {
+    Future<void> matchPoster() => shareMatchPoster(
+      context,
+      m: m,
+      homeName: homeName,
+      awayName: awayName,
+      homeLogo: homeLogo,
+      awayLogo: awayLogo,
+    );
+    final s = AppSession.of(context).value;
+    final pre = m.status == MatchStatus.notStarted;
+    final fin = m.status == MatchStatus.finished;
+    final teams = <(String, String)>[
+      if (s.isAdmin || s.managesTeam(m.seasonId, m.homeTeamId))
+        (m.homeTeamId, homeName),
+      if (s.isAdmin || s.managesTeam(m.seasonId, m.awayTeamId))
+        (m.awayTeamId, awayName),
+    ];
+    if ((!pre && !fin) || teams.isEmpty) return matchPoster();
+    final teamLabel = fin ? 'Takım Sonucu' : 'Takım Afişi';
+    final pick = await showAdminOptionPicker<String>(
+      context: context,
+      title: 'Hangi Afiş?',
+      items: ['', for (final t in teams) t.$1],
+      labelBuilder: (id) => id.isEmpty
+          ? (fin ? 'Maç Sonucu' : 'Maç Afişi')
+          : teams.length == 1
+          ? teamLabel
+          : '$teamLabel · ${posterTeamName(teams.firstWhere((t) => t.$1 == id).$2)}',
+    );
+    if (!mounted || pick == null) return;
+    if (pick.isEmpty) return matchPoster();
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = fin
+        ? await openTeamResultPoster(
+            context,
+            leagueId: m.leagueId,
+            matchId: m.id,
+            teamId: pick,
+            week: m.week,
+            homeId: m.homeTeamId,
+            awayId: m.awayTeamId,
+            homeName: homeName,
+            awayName: awayName,
+            homeLogo: homeLogo,
+            awayLogo: awayLogo,
+            homeScore: m.homeScore,
+            awayScore: m.awayScore,
+          )
+        : await openMatchDayTeamPoster(
+            context,
+            leagueId: m.leagueId,
+            seasonId: m.seasonId,
+            teamId: pick,
+            week: m.week,
+            cupName: m.cupName,
+            cupRound: m.cupRound,
+            date: DateTime.tryParse((m.matchDate ?? '').trim()),
+            time: () {
+              final t = (m.matchTime ?? '').trim();
+              return t.length >= 5 ? t.substring(0, 5) : t;
+            }(),
+            pitch: (m.pitchName ?? '').trim(),
+            pitchId: m.pitchId,
+            homeName: homeName,
+            homeLogo: homeLogo,
+            awayName: awayName,
+            awayLogo: awayLogo,
+          );
+    if (!ok) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Afiş açılamadı, tekrar dene.')),
+      );
+    }
+  }
 
   void _triggerRefresh() {
     if (mounted) {
