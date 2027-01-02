@@ -754,13 +754,9 @@ class _LivePitchScreenState extends State<_LivePitchScreen> {
     ),
   );
 
-  /// Sahadaki gösterim: cihazda saklanır; seçilmemişse tablette dekupe,
-  /// telefonda yuvarlak.
+  /// Sahadaki gösterim: cihazda saklanır; seçilmemişse her zaman dekupe.
   PitchTokenStyle get _tokenStyle =>
-      _LivePitchStyle.notifier.value ??
-      (MediaQuery.sizeOf(context).shortestSide >= 600
-          ? PitchTokenStyle.photo
-          : PitchTokenStyle.circle);
+      _LivePitchStyle.notifier.value ?? PitchTokenStyle.photo;
 
   Widget _styleSwitch() {
     final cur = _tokenStyle;
