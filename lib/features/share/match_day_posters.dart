@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../core/utils/string_utils.dart';
 import '../../core/widgets/app_logo.dart';
 import 'poster_background.dart';
+import 'poster_look.dart';
 import 'poster_round.dart';
 import 'poster_share.dart';
 
@@ -125,13 +126,21 @@ Widget _brand(double u) => Row(
   ],
 );
 
-Widget _leagueRow(MatchDayPosterData d, double u, {bool center = false}) {
-  final name = Text(
+Widget _leagueRow(
+  MatchDayPosterData d,
+  double u, {
+  bool center = false,
+  PosterLook? look,
+}) {
+  final name = PosterText(
     d.leagueName.trUpper,
     maxLines: 2,
     overflow: TextOverflow.ellipsis,
     textAlign: center ? TextAlign.center : TextAlign.start,
-    style: _cond(3.2 * u, spacing: 0.3 * u, height: 1.1),
+    style: PosterLook.bodyOr(
+      look,
+      _cond(3.2 * u, spacing: 0.3 * u, height: 1.1),
+    ),
   );
   final logo = d.leagueLogo.isEmpty
       ? const SizedBox.shrink()
@@ -145,10 +154,13 @@ Widget _leagueRow(MatchDayPosterData d, double u, {bool center = false}) {
           child: FittedBox(
             fit: BoxFit.scaleDown,
             alignment: center ? Alignment.center : Alignment.centerLeft,
-            child: Text(
+            child: PosterText(
               cup,
               maxLines: 1,
-              style: _cond(2.8 * u, color: Colors.white70, spacing: 0.5 * u),
+              style: PosterLook.bodyOr(
+                look,
+                _cond(2.8 * u, color: Colors.white70, spacing: 0.5 * u),
+              ),
             ),
           ),
         );
@@ -180,21 +192,29 @@ Widget _leagueRow(MatchDayPosterData d, double u, {bool center = false}) {
   );
 }
 
-Widget _teamColumn(MatchDayPosterTeam t, double u, double logo, double font) =>
-    Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        PosterLogo(url: t.logo, name: t.name, size: logo, shadow: true),
-        SizedBox(height: 1.4 * u),
-        Text(
-          t.name.trUpper,
-          maxLines: 2,
-          textAlign: TextAlign.center,
-          overflow: TextOverflow.ellipsis,
-          style: _cond(font, spacing: 0.1 * u, height: 1.05),
-        ),
-      ],
-    );
+Widget _teamColumn(
+  MatchDayPosterTeam t,
+  double u,
+  double logo,
+  double font, [
+  PosterLook? look,
+]) => Column(
+  mainAxisSize: MainAxisSize.min,
+  children: [
+    PosterLogo(url: t.logo, name: t.name, size: logo, shadow: true),
+    SizedBox(height: 1.4 * u),
+    PosterText(
+      t.name.trUpper,
+      maxLines: 2,
+      textAlign: TextAlign.center,
+      overflow: TextOverflow.ellipsis,
+      style: PosterLook.bodyOr(
+        look,
+        _cond(font, spacing: 0.1 * u, height: 1.05),
+      ),
+    ),
+  ],
+);
 
 /// Bilet afişi (futbolcu).
 class MatchDayTicketPoster extends StatelessWidget {
@@ -229,6 +249,12 @@ class MatchDayTicketPoster extends StatelessWidget {
     final d = data;
     final base = d.teamColor;
     final dark = Color.lerp(base, Colors.black, 0.55)!;
+    // Aile görünüşü: başlık ve yazılar ailenin yazı tipiyle, hafta rozeti,
+    // bilet koçanı ailenin panelinde, köşede ailenin süsü.
+    final look = PosterLook.of(context);
+    final deep = look?.deep ?? _deep;
+    final gold = look?.accent ?? PosterLook.accentOf(context, _gold);
+    TextStyle b(TextStyle s) => PosterLook.bodyOr(look, s);
 
     return Material(
       type: MaterialType.transparency,
@@ -293,11 +319,11 @@ class MatchDayTicketPoster extends StatelessWidget {
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [
-                      _deep.withValues(alpha: 0.7),
-                      _deep.withValues(alpha: 0),
-                      _deep.withValues(alpha: 0),
-                      _deep.withValues(alpha: 0.85),
-                      _deep,
+                      deep.withValues(alpha: 0.7),
+                      deep.withValues(alpha: 0),
+                      deep.withValues(alpha: 0),
+                      deep.withValues(alpha: 0.85),
+                      deep,
                     ],
                     stops: st.isPost
                         ? const [0, 0.26, 0.5, 0.72, 0.86]
@@ -306,34 +332,73 @@ class MatchDayTicketPoster extends StatelessWidget {
                 ),
               ),
             ),
+            if (look != null)
+              Positioned.fill(
+                child: PosterLookDecor(look: look, bottom: false),
+              ),
             Positioned(
               top: top,
               left: 6 * u,
               right: 6 * u,
               child: Column(
                 children: [
-                  _leagueRow(d, u, center: true),
+                  _leagueRow(d, u, center: true, look: look),
                   SizedBox(height: st.isPost ? 1 * u : 1.6 * u),
                   if (d.roundText.isNotEmpty)
-                    Text(
-                      d.roundText,
-                      style: _cond(4.4 * u, color: _gold, spacing: 1.3 * u),
-                    ),
-                  SizedBox(height: 0.6 * u),
-                  Text(
-                    'MAÇ GÜNÜ',
-                    maxLines: 1,
-                    style:
-                        _cond(
-                          st.isPost ? 10.5 * u : 13 * u,
-                          italic: true,
-                          height: 0.9,
-                        ).copyWith(
-                          shadows: const [
-                            Shadow(color: Color(0x66000000), blurRadius: 10),
-                          ],
+                    if (look != null) ...[
+                      SizedBox(height: 0.4 * u),
+                      look.chip(
+                        d.roundText,
+                        PosterLook.bodyOf(
+                          context,
+                          _cond(3.6 * u, spacing: 0.8 * u),
                         ),
-                  ),
+                      ),
+                      SizedBox(height: 0.8 * u),
+                    ] else
+                      PosterText(
+                        d.roundText,
+                        style: PosterLook.bodyOf(
+                          context,
+                          _cond(
+                            4.4 * u,
+                            color: PosterLook.accentOf(context, _gold),
+                            spacing: 1.3 * u,
+                          ),
+                        ),
+                      ),
+                  SizedBox(height: 0.6 * u),
+                  if (look != null)
+                    PosterText(
+                      'MAÇ GÜNÜ',
+                      maxLines: 1,
+                      style: look.display(
+                        'MAÇ GÜNÜ',
+                        st.isPost ? 11 * u : 13.5 * u,
+                        spacing: look.isCross ? 0.6 * u : 0.3 * u,
+                        shadows: const [
+                          Shadow(color: Color(0x66000000), blurRadius: 10),
+                        ],
+                      ),
+                    )
+                  else
+                    PosterText(
+                      'MAÇ GÜNÜ',
+                      maxLines: 1,
+                      style:
+                          PosterLook.bodyOf(
+                            context,
+                            _cond(
+                              st.isPost ? 10.5 * u : 13 * u,
+                              italic: true,
+                              height: 0.9,
+                            ),
+                          ).copyWith(
+                            shadows: const [
+                              Shadow(color: Color(0x66000000), blurRadius: 10),
+                            ],
+                          ),
+                    ),
                 ],
               ),
             ),
@@ -347,37 +412,56 @@ class MatchDayTicketPoster extends StatelessWidget {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      Expanded(child: _teamColumn(d.home, u, 12 * u, 3.4 * u)),
+                      Expanded(
+                        child: _teamColumn(d.home, u, 12 * u, 3.4 * u, look),
+                      ),
                       SizedBox(width: 2 * u),
                       Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text(
+                          PosterText(
                             d.dateLabel,
-                            style: _cond(
-                              3 * u,
-                              color: Colors.white.withValues(alpha: 0.8),
-                              spacing: 0.25 * u,
+                            style: b(
+                              PosterLook.bodyOf(
+                                context,
+                                _cond(
+                                  3 * u,
+                                  color: Colors.white.withValues(alpha: 0.8),
+                                  spacing: 0.25 * u,
+                                ),
+                              ),
                             ),
                           ),
                           SizedBox(height: 1.2 * u),
-                          Text(
+                          PosterText(
                             d.time.isEmpty ? d.badge : d.time,
-                            style: _cond(12 * u),
+                            style:
+                                look?.display(
+                                  d.time.isEmpty ? d.badge : d.time,
+                                  12 * u,
+                                ) ??
+                                PosterLook.bodyOf(context, _cond(12 * u)),
                           ),
                           if (d.pitch.isNotEmpty) ...[
                             SizedBox(height: 1.2 * u),
                             ConstrainedBox(
                               constraints: BoxConstraints(maxWidth: 36 * u),
-                              child: Text(
+                              child: PosterText(
                                 d.pitch.trUpper,
                                 maxLines: 2,
                                 textAlign: TextAlign.center,
-                                style: _cond(
-                                  2.9 * u,
-                                  color: Colors.white.withValues(alpha: 0.8),
-                                  spacing: 0.2 * u,
-                                  height: 1.15,
+                                style: b(
+                                  PosterLook.bodyOf(
+                                    context,
+                                    _cond(
+                                      2.9 * u,
+                                      color: Colors.white.withValues(
+                                        alpha: 0.8,
+                                      ),
+                                      spacing: 0.2 * u,
+                                      height: 1.15,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
@@ -385,14 +469,21 @@ class MatchDayTicketPoster extends StatelessWidget {
                         ],
                       ),
                       SizedBox(width: 2 * u),
-                      Expanded(child: _teamColumn(d.away, u, 12 * u, 3.4 * u)),
+                      Expanded(
+                        child: _teamColumn(d.away, u, 12 * u, 3.4 * u, look),
+                      ),
                     ],
                   ),
                   if (showSeason && d.season.isNotEmpty) ...[
                     SizedBox(height: 3.4 * u),
-                    Text(
+                    PosterText(
                       'SEZON · ${d.season.map((s) => '${s.$1} ${s.$2}').join(' · ')}',
-                      style: _cond(3.2 * u, color: _gold, spacing: 0.4 * u),
+                      style: b(
+                        PosterLook.bodyOf(
+                          context,
+                          _cond(3.2 * u, color: gold, spacing: 0.4 * u),
+                        ),
+                      ),
                     ),
                   ],
                 ],
@@ -403,7 +494,7 @@ class MatchDayTicketPoster extends StatelessWidget {
               right: 0,
               bottom: 0,
               height: band,
-              child: _ticketBand(u, isPost: st.isPost),
+              child: _ticketBand(u, isPost: st.isPost, look: look),
             ),
           ],
         ),
@@ -413,13 +504,14 @@ class MatchDayTicketPoster extends StatelessWidget {
 }
 
 /// Bilet afişinin alt bandı: arma + "LİG MASASI", sağda indirme adresi.
-Widget _ticketBand(double u, {required bool isPost}) {
+Widget _ticketBand(double u, {required bool isPost, PosterLook? look}) {
   final k = isPost ? 0.86 : 1.0;
+  final gold = look?.accent ?? _gold;
   return DecoratedBox(
     decoration: BoxDecoration(
-      color: const Color(0xFF060A14).withValues(alpha: 0.96),
+      color: (look?.navy ?? const Color(0xFF060A14)).withValues(alpha: 0.96),
       border: Border(
-        top: BorderSide(color: _gold, width: 0.3 * u),
+        top: BorderSide(color: gold, width: 0.3 * u),
       ),
     ),
     child: Padding(
@@ -439,12 +531,12 @@ Widget _ticketBand(double u, {required bool isPost}) {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(
+              PosterText(
                 'UYGULAMAYI İNDİR',
-                style: _cond(2.5 * u * k, color: _gold, spacing: 0.15 * u),
+                style: _cond(2.5 * u * k, color: gold, spacing: 0.15 * u),
               ),
               SizedBox(height: 0.7 * u),
-              Text(
+              PosterText(
                 'ligmasasi.com/indir',
                 style: _cond(
                   3.3 * u * k,
@@ -483,6 +575,12 @@ class MatchDayTeamPoster extends StatelessWidget {
     final top = st.isPost ? 0.0 : 9 * u;
     final bottom = st.isPost ? 3.5 * u : 13 * u;
     final d = data;
+    // Aile görünüşü: üst bant ailenin koyu renginde ve süsüyle, başlık ve
+    // yazılar ailenin yazı tipiyle, hafta rozeti ve bilgi kutuları.
+    final look = PosterLook.of(context);
+    final deep = look?.deep ?? _deep;
+    final gold = look?.accent ?? PosterLook.accentOf(context, _gold);
+    TextStyle b(TextStyle s) => PosterLook.bodyOr(look, s);
 
     Widget formBox(String r) => Container(
       width: 6.4 * u * k,
@@ -497,7 +595,10 @@ class MatchDayTeamPoster extends StatelessWidget {
             : _loss,
         borderRadius: BorderRadius.circular(1.2 * u),
       ),
-      child: Text(r, style: _cond(3.8 * u * k)),
+      child: PosterText(
+        r,
+        style: b(PosterLook.bodyOf(context, _cond(3.8 * u * k))),
+      ),
     );
 
     return Material(
@@ -506,22 +607,35 @@ class MatchDayTeamPoster extends StatelessWidget {
         width: w,
         height: h,
         child: ColoredBox(
-          color: _deep,
+          color: deep,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               SizedBox(height: top),
               SizedBox(
                 height: 15 * u,
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 4 * u),
-                  child: Row(
-                    children: [
-                      Expanded(child: _leagueRow(d, u)),
-                      SizedBox(width: 3 * u),
-                      _brand(u),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (look != null) ...[
+                      ColoredBox(color: look.navy),
+                      PosterLookDecor(look: look, band: true),
+                      Align(
+                        alignment: Alignment.bottomCenter,
+                        child: Container(height: 0.5 * u, color: gold),
+                      ),
                     ],
-                  ),
+                    Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 4 * u),
+                      child: Row(
+                        children: [
+                          Expanded(child: _leagueRow(d, u, look: look)),
+                          SizedBox(width: 3 * u),
+                          _brand(u),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
               Expanded(
@@ -562,7 +676,7 @@ class MatchDayTeamPoster extends StatelessWidget {
                           gradient: LinearGradient(
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,
-                            colors: [_deep.withValues(alpha: 0), _deep],
+                            colors: [deep.withValues(alpha: 0), deep],
                           ),
                         ),
                       ),
@@ -578,7 +692,22 @@ class MatchDayTeamPoster extends StatelessWidget {
                   children: [
                     // Altın etikette yalnız hafta / tur: gün rozeti ("BUGÜN")
                     // yazılmaz, tarih altta (kullanıcı kararı 2026-12-30).
-                    if (d.roundText.isNotEmpty) ...[
+                    if (d.roundText.isNotEmpty && look != null) ...[
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Padding(
+                          padding: EdgeInsets.only(left: u),
+                          child: look.chip(
+                            d.roundText,
+                            PosterLook.bodyOf(
+                              context,
+                              _cond(4 * u * k, spacing: 0.5 * u),
+                            ),
+                          ),
+                        ),
+                      ),
+                      SizedBox(height: 1.6 * u),
+                    ] else if (d.roundText.isNotEmpty) ...[
                       Align(
                         alignment: Alignment.centerLeft,
                         child: Container(
@@ -587,70 +716,136 @@ class MatchDayTeamPoster extends StatelessWidget {
                             vertical: 1.4 * u,
                           ),
                           decoration: BoxDecoration(
-                            color: _gold,
+                            color: PosterLook.accentOf(context, _gold),
                             borderRadius: BorderRadius.circular(u),
                           ),
-                          child: Text(
+                          child: PosterText(
                             d.roundText,
                             maxLines: 1,
-                            style: _cond(
-                              4 * u * k,
-                              color: _ink,
-                              spacing: 0.5 * u,
+                            style: PosterLook.bodyOf(
+                              context,
+                              _cond(4 * u * k, color: _ink, spacing: 0.5 * u),
                             ),
                           ),
                         ),
                       ),
                       SizedBox(height: 1.6 * u),
                     ],
-                    Text(
+                    PosterText(
                       'MAÇ GÜNÜ',
                       maxLines: 1,
-                      style: _cond(17 * u * k, italic: true, height: 0.95),
+                      style:
+                          look?.display(
+                            'MAÇ GÜNÜ',
+                            17 * u * k,
+                            spacing: look.isCross ? 0.6 * u : 0.3 * u,
+                          ) ??
+                          PosterLook.bodyOf(
+                            context,
+                            _cond(17 * u * k, italic: true, height: 0.95),
+                          ),
                     ),
                     SizedBox(height: 4 * u * k),
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Expanded(
-                          child: _teamColumn(d.home, u, 14 * u * k, 4 * u * k),
+                          child: _teamColumn(
+                            d.home,
+                            u,
+                            14 * u * k,
+                            4 * u * k,
+                            look,
+                          ),
                         ),
                         Padding(
                           padding: EdgeInsets.only(top: 4 * u * k),
-                          child: Text(
+                          child: PosterText(
                             'VS',
-                            style: _cond(7 * u * k, color: _gold),
+                            style:
+                                look?.display('VS', 7.6 * u * k, color: gold) ??
+                                PosterLook.bodyOf(
+                                  context,
+                                  _cond(
+                                    7 * u * k,
+                                    color: PosterLook.accentOf(context, _gold),
+                                  ),
+                                ),
                           ),
                         ),
                         Expanded(
-                          child: _teamColumn(d.away, u, 14 * u * k, 4 * u * k),
+                          child: _teamColumn(
+                            d.away,
+                            u,
+                            14 * u * k,
+                            4 * u * k,
+                            look,
+                          ),
                         ),
                       ],
                     ),
                     SizedBox(height: 3.4 * u * k),
                     Container(
                       height: 0.4 * u,
-                      color: Colors.white.withValues(alpha: 0.25),
+                      color: look == null
+                          ? Colors.white.withValues(alpha: 0.25)
+                          : gold.withValues(alpha: 0.55),
                     ),
                     SizedBox(height: 2.4 * u * k),
                     Row(
                       children: [
-                        Text(
-                          [
-                            d.dayLabel,
-                            d.time,
-                          ].where((x) => x.isNotEmpty).join(' '),
-                          style: _cond(3.8 * u * k, spacing: 0.25 * u),
+                        PosterLook.boxOr(
+                          look,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 2.6 * u,
+                            vertical: 1.2 * u,
+                          ),
+                          PosterText(
+                            [
+                              d.dayLabel,
+                              d.time,
+                            ].where((x) => x.isNotEmpty).join(' '),
+                            style: b(
+                              PosterLook.bodyOf(
+                                context,
+                                _cond(3.8 * u * k, spacing: 0.25 * u),
+                              ),
+                            ),
+                          ),
                         ),
                         SizedBox(width: 3 * u),
                         Expanded(
-                          child: Text(
-                            d.pitch.trUpper,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.right,
-                            style: _cond(3.8 * u * k, spacing: 0.25 * u),
-                          ),
+                          child: look == null || d.pitch.isEmpty
+                              ? PosterText(
+                                  d.pitch.trUpper,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.right,
+                                  style: PosterLook.bodyOf(
+                                    context,
+                                    _cond(3.8 * u * k, spacing: 0.25 * u),
+                                  ),
+                                )
+                              : Align(
+                                  alignment: Alignment.centerRight,
+                                  child: look.box(
+                                    padding: EdgeInsets.symmetric(
+                                      horizontal: 2.6 * u,
+                                      vertical: 1.2 * u,
+                                    ),
+                                    child: PosterText(
+                                      d.pitch.trUpper,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: b(
+                                        PosterLook.bodyOf(
+                                          context,
+                                          _cond(3.8 * u * k, spacing: 0.25 * u),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
                         ),
                       ],
                     ),
@@ -658,9 +853,14 @@ class MatchDayTeamPoster extends StatelessWidget {
                       SizedBox(height: 3.4 * u * k),
                       Row(
                         children: [
-                          Text(
+                          PosterText(
                             'SON MAÇLAR ',
-                            style: _cond(3.4 * u * k, spacing: 0.3 * u),
+                            style: b(
+                              PosterLook.bodyOf(
+                                context,
+                                _cond(3.4 * u * k, spacing: 0.3 * u),
+                              ),
+                            ),
                           ),
                           SizedBox(width: 1.2 * u),
                           for (final r
@@ -669,12 +869,17 @@ class MatchDayTeamPoster extends StatelessWidget {
                                   : d.form)
                             formBox(r),
                           const Spacer(),
-                          Text(
+                          PosterText(
                             '${d.teamPlayed} MAÇTA ${d.teamPoints} PUAN',
-                            style: _cond(
-                              3.4 * u * k,
-                              color: _gold,
-                              spacing: 0.3 * u,
+                            style: b(
+                              PosterLook.bodyOf(
+                                context,
+                                _cond(
+                                  3.4 * u * k,
+                                  color: gold,
+                                  spacing: 0.3 * u,
+                                ),
+                              ),
                             ),
                           ),
                         ],

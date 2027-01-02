@@ -1,3 +1,4 @@
+import 'poster_look.dart';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -265,15 +266,18 @@ class _LeagueRow extends StatelessWidget {
         const SizedBox(width: 5),
       ],
       Flexible(
-        child: Text(
+        child: PosterText(
           text,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: _cond(
-            size: size,
-            weight: FontWeight.w600,
-            color: color,
-            spacing: 1,
+          style: PosterLook.bodyOf(
+            context,
+            _cond(
+              size: size,
+              weight: FontWeight.w600,
+              color: color,
+              spacing: 1,
+            ),
           ),
         ),
       ),
@@ -300,13 +304,11 @@ class _CaptainDot extends StatelessWidget {
       shape: BoxShape.circle,
       border: ring == null ? null : Border.all(color: ring!, width: 1.5),
     ),
-    child: Text(
+    child: PosterText(
       'K',
-      style: _cond(
-        size: 9.5,
-        weight: FontWeight.w900,
-        color: ring ?? fg,
-        height: 1,
+      style: PosterLook.bodyOf(
+        context,
+        _cond(size: 9.5, weight: FontWeight.w900, color: ring ?? fg, height: 1),
       ),
     ),
   );
@@ -406,6 +408,7 @@ class _JerseyWallPoster extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final look = PosterLook.of(context);
     final p = _Pal.of(info.first, info.second);
     final style = info.jerseyStyle ?? 'plain';
     final busy = style == 'stripes' || style == 'half';
@@ -415,7 +418,12 @@ class _JerseyWallPoster extends StatelessWidget {
     final trim = _contrast(p.c2, p.c1) >= 1.3 ? p.c2 : p.on1;
     final name = info.teamName.trUpper;
     final titleSize =
-        _fits(name, _cond(size: 28, weight: FontWeight.w900), 330, 1)
+        _fits(
+          name,
+          PosterLook.bodyOr(look, _cond(size: 28, weight: FontWeight.w900)),
+          330,
+          1,
+        )
         ? 28.0
         : 24.0;
     final players = info.byNumber;
@@ -466,18 +474,27 @@ class _JerseyWallPoster extends StatelessWidget {
                 shadow: true,
               ),
               const SizedBox(height: 8),
-              Text(season, style: _cond(size: 11, color: p.accent, spacing: 3)),
+              PosterText(
+                season,
+                style: PosterLook.bodyOr(
+                  look,
+                  _cond(size: 11, color: p.accent, spacing: 3),
+                ),
+              ),
               const SizedBox(height: 3),
-              Text(
+              PosterText(
                 name,
                 textAlign: TextAlign.center,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: _cond(
-                  size: titleSize,
-                  weight: FontWeight.w900,
-                  height: .95,
-                  spacing: .3,
+                style: PosterLook.bodyOr(
+                  look,
+                  _cond(
+                    size: titleSize,
+                    weight: FontWeight.w900,
+                    height: .95,
+                    spacing: .3,
+                  ),
                 ),
               ),
               const SizedBox(height: 7),
@@ -543,27 +560,32 @@ class _JerseyWallPoster extends StatelessWidget {
                                         Positioned.fill(
                                           top: jh * .14,
                                           child: Center(
-                                            child: Text(
+                                            child: PosterText(
                                               _num(pl).isEmpty
                                                   ? _initials(pl)
                                                   : _num(pl),
                                               maxLines: 1,
                                               style:
-                                                  _cond(
-                                                    size:
-                                                        jh *
-                                                        (_num(pl).isEmpty
-                                                            ? .32
-                                                            : (_num(pl).length >
-                                                                      2
-                                                                  ? .34
-                                                                  : (_num(pl).length >
-                                                                            1
-                                                                        ? .42
-                                                                        : .46))),
-                                                    weight: FontWeight.w800,
-                                                    color: numColor,
-                                                    height: 1,
+                                                  PosterLook.bodyOr(
+                                                    look,
+                                                    _cond(
+                                                      size:
+                                                          jh *
+                                                          (_num(pl).isEmpty
+                                                              ? .32
+                                                              : (_num(
+                                                                          pl,
+                                                                        ).length >
+                                                                        2
+                                                                    ? .34
+                                                                    : (_num(pl).length >
+                                                                              1
+                                                                          ? .42
+                                                                          : .46))),
+                                                      weight: FontWeight.w800,
+                                                      color: numColor,
+                                                      height: 1,
+                                                    ),
                                                   ).copyWith(
                                                     shadows: busy
                                                         ? const [
@@ -612,29 +634,35 @@ class _JerseyWallPoster extends StatelessWidget {
                                     ),
                                   ),
                                   const SizedBox(height: 4),
-                                  Text(
+                                  PosterText(
                                     pl.firstName,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: _cond(
-                                      size: firstSize,
-                                      weight: FontWeight.w800,
-                                      height: 1.05,
-                                      spacing: .2,
+                                    style: PosterLook.bodyOr(
+                                      look,
+                                      _cond(
+                                        size: firstSize,
+                                        weight: FontWeight.w800,
+                                        height: 1.05,
+                                        spacing: .2,
+                                      ),
                                     ),
                                   ),
-                                  Text(
+                                  PosterText(
                                     pl.lastName.trUpper,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: _cond(
-                                      size: 9.5,
-                                      weight: FontWeight.w500,
-                                      color: Colors.white.withValues(
-                                        alpha: .72,
+                                    style: PosterLook.bodyOr(
+                                      look,
+                                      _cond(
+                                        size: 9.5,
+                                        weight: FontWeight.w500,
+                                        color: Colors.white.withValues(
+                                          alpha: .72,
+                                        ),
+                                        height: 1.15,
+                                        spacing: .3,
                                       ),
-                                      height: 1.15,
-                                      spacing: .3,
                                     ),
                                   ),
                                 ],
@@ -779,6 +807,7 @@ class _SpeedPoster extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final look = PosterLook.of(context);
     final p = _Pal.of(info.first, info.second);
     final other = p.accent == p.c1 ? p.c2 : p.c1;
     final bandC = _contrast(other, p.deep) >= 1.4
@@ -786,7 +815,10 @@ class _SpeedPoster extends StatelessWidget {
         : p.accent.withValues(alpha: .3);
     const bandB = Color(0xEBFFFFFF);
     final name = info.teamName.trUpper;
-    final big = _cond(size: 32, weight: FontWeight.w900, italic: true);
+    final big = PosterLook.bodyOr(
+      look,
+      _cond(size: 32, weight: FontWeight.w900, italic: true),
+    );
     final titleSize = _fits(name, big, 206, 2) ? 32.0 : 26.0;
     final league = [
       info.leagueName.trUpper,
@@ -859,18 +891,21 @@ class _SpeedPoster extends StatelessWidget {
         Positioned(
           left: 12,
           top: 2,
-          child: Text(
+          child: PosterText(
             'KADRO',
-            style: _cond(
-              size: 104,
-              weight: FontWeight.w900,
-              italic: true,
-              height: 1,
-              spacing: -1,
-              foreground: Paint()
-                ..style = PaintingStyle.stroke
-                ..strokeWidth = 1.2
-                ..color = Colors.white.withValues(alpha: .10),
+            style: PosterLook.bodyOr(
+              look,
+              _cond(
+                size: 104,
+                weight: FontWeight.w900,
+                italic: true,
+                height: 1,
+                spacing: -1,
+                foreground: Paint()
+                  ..style = PaintingStyle.stroke
+                  ..strokeWidth = 1.2
+                  ..color = Colors.white.withValues(alpha: .10),
+              ),
             ),
           ),
         ),
@@ -904,14 +939,17 @@ class _SpeedPoster extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           slant(
-                            Text(
+                            PosterText(
                               'TAKIM KADROSU',
-                              style: _cond(
-                                size: 11,
-                                weight: FontWeight.w800,
-                                color: p.onAccent,
-                                spacing: 2.5,
-                                height: 14 / 11,
+                              style: PosterLook.bodyOr(
+                                look,
+                                _cond(
+                                  size: 11,
+                                  weight: FontWeight.w800,
+                                  color: p.onAccent,
+                                  spacing: 2.5,
+                                  height: 14 / 11,
+                                ),
                               ),
                             ),
                             p.accent,
@@ -923,16 +961,19 @@ class _SpeedPoster extends StatelessWidget {
                           const SizedBox(height: 10),
                           SizedBox(
                             width: 206,
-                            child: Text(
+                            child: PosterText(
                               name,
                               maxLines: 3,
                               overflow: TextOverflow.ellipsis,
                               style:
-                                  _cond(
-                                    size: titleSize,
-                                    weight: FontWeight.w900,
-                                    italic: true,
-                                    height: .92,
+                                  PosterLook.bodyOr(
+                                    look,
+                                    _cond(
+                                      size: titleSize,
+                                      weight: FontWeight.w900,
+                                      italic: true,
+                                      height: .92,
+                                    ),
                                   ).copyWith(
                                     shadows: const [
                                       Shadow(
@@ -966,14 +1007,17 @@ class _SpeedPoster extends StatelessWidget {
                   header: (title, count) => Row(
                     children: [
                       slant(
-                        Text(
+                        PosterText(
                           title,
-                          style: _cond(
-                            size: 10.5,
-                            weight: FontWeight.w800,
-                            color: p.deep,
-                            spacing: 2,
-                            height: 14 / 10.5,
+                          style: PosterLook.bodyOr(
+                            look,
+                            _cond(
+                              size: 10.5,
+                              weight: FontWeight.w800,
+                              color: p.deep,
+                              spacing: 2,
+                              height: 14 / 10.5,
+                            ),
                           ),
                         ),
                         const Color(0xEBFFFFFF),
@@ -987,11 +1031,14 @@ class _SpeedPoster extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      Text(
+                      PosterText(
                         '$count',
-                        style: _cond(
-                          size: 10.5,
-                          color: Colors.white.withValues(alpha: .62),
+                        style: PosterLook.bodyOr(
+                          look,
+                          _cond(
+                            size: 10.5,
+                            color: Colors.white.withValues(alpha: .62),
+                          ),
                         ),
                       ),
                     ],
@@ -1005,17 +1052,20 @@ class _SpeedPoster extends StatelessWidget {
                           height: badgeH,
                           child: slant(
                             Center(
-                              child: Text(
+                              child: PosterText(
                                 _num(pl).isEmpty ? '–' : _num(pl),
                                 maxLines: 1,
-                                style: _cond(
-                                  size: math.min(
-                                    13.0,
-                                    (badgeH * .68).roundToDouble(),
+                                style: PosterLook.bodyOr(
+                                  look,
+                                  _cond(
+                                    size: math.min(
+                                      13.0,
+                                      (badgeH * .68).roundToDouble(),
+                                    ),
+                                    weight: FontWeight.w800,
+                                    color: p.onAccent,
+                                    height: 1,
                                   ),
-                                  weight: FontWeight.w800,
-                                  color: p.onAccent,
-                                  height: 1,
                                 ),
                               ),
                             ),
@@ -1097,9 +1147,13 @@ class _BulletinPoster extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final look = PosterLook.of(context);
     final p = _Pal.of(info.first, info.second);
     final name = info.teamName.trUpper;
-    final titleStyle28 = _cond(size: 28, weight: FontWeight.w900, height: .95);
+    final titleStyle28 = PosterLook.bodyOr(
+      look,
+      _cond(size: 28, weight: FontWeight.w900, height: .95),
+    );
     const titleW = 360.0 - 44 - 86 - 14;
     final titleSize = _fits(name, titleStyle28, titleW, 2) ? 28.0 : 24.0;
     final titleStyle = titleStyle28.copyWith(fontSize: titleSize);
@@ -1170,11 +1224,14 @@ class _BulletinPoster extends StatelessWidget {
                 const SizedBox(width: 6),
               ],
               Expanded(
-                child: Text(
+                child: PosterText(
                   info.leagueName.trUpper,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: _cond(size: 10.5, color: onBlockSoft, spacing: 1.5),
+                  style: PosterLook.bodyOr(
+                    look,
+                    _cond(size: 10.5, color: onBlockSoft, spacing: 1.5),
+                  ),
                 ),
               ),
               if (info.seasonName.trim().isNotEmpty)
@@ -1189,14 +1246,17 @@ class _BulletinPoster extends StatelessWidget {
                         : _kDarkInk.withValues(alpha: .10),
                     borderRadius: BorderRadius.circular(99),
                   ),
-                  child: Text(
+                  child: PosterText(
                     info.seasonName.trUpper,
-                    style: _cond(
-                      size: 10.5,
-                      weight: FontWeight.w800,
-                      color: onBlock,
-                      spacing: 1.5,
-                      height: 14 / 10.5,
+                    style: PosterLook.bodyOr(
+                      look,
+                      _cond(
+                        size: 10.5,
+                        weight: FontWeight.w800,
+                        color: onBlock,
+                        spacing: 1.5,
+                        height: 14 / 10.5,
+                      ),
                     ),
                   ),
                 ),
@@ -1237,17 +1297,20 @@ class _BulletinPoster extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    PosterText(
                       'TAKIM KADROSU',
-                      style: _cond(
-                        size: 11,
-                        weight: FontWeight.w800,
-                        color: onBlockSoft,
-                        spacing: 3.5,
+                      style: PosterLook.bodyOr(
+                        look,
+                        _cond(
+                          size: 11,
+                          weight: FontWeight.w800,
+                          color: onBlockSoft,
+                          spacing: 3.5,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 4),
-                    Text(
+                    PosterText(
                       name,
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
@@ -1280,13 +1343,16 @@ class _BulletinPoster extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 7),
-                Text(
+                PosterText(
                   title,
-                  style: _cond(
-                    size: 11,
-                    weight: FontWeight.w800,
-                    color: p.ink,
-                    spacing: 2.5,
+                  style: PosterLook.bodyOr(
+                    look,
+                    _cond(
+                      size: 11,
+                      weight: FontWeight.w800,
+                      color: p.ink,
+                      spacing: 2.5,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 7),
@@ -1294,9 +1360,12 @@ class _BulletinPoster extends StatelessWidget {
                   child: Container(height: 1, color: const Color(0xFFDCD8CF)),
                 ),
                 const SizedBox(width: 7),
-                Text(
+                PosterText(
                   '$count',
-                  style: _cond(size: 10.5, color: const Color(0xFF64748B)),
+                  style: PosterLook.bodyOr(
+                    look,
+                    _cond(size: 10.5, color: const Color(0xFF64748B)),
+                  ),
                 ),
               ],
             ),
@@ -1308,15 +1377,18 @@ class _BulletinPoster extends StatelessWidget {
                 children: [
                   SizedBox(
                     width: 24,
-                    child: Text(
+                    child: PosterText(
                       _num(pl).isEmpty ? '–' : _num(pl),
                       textAlign: TextAlign.right,
                       maxLines: 1,
-                      style: _cond(
-                        size: math.min(16, fs + 2),
-                        weight: FontWeight.w900,
-                        color: p.ink,
-                        height: 1,
+                      style: PosterLook.bodyOr(
+                        look,
+                        _cond(
+                          size: math.min(16, fs + 2),
+                          weight: FontWeight.w900,
+                          color: p.ink,
+                          height: 1,
+                        ),
                       ),
                     ),
                   ),
@@ -1339,12 +1411,11 @@ class _BulletinPoster extends StatelessWidget {
                         color: p.ink,
                         borderRadius: BorderRadius.circular(4),
                       ),
-                      child: Text(
+                      child: PosterText(
                         'K',
-                        style: _cond(
-                          size: 9.5,
-                          weight: FontWeight.w900,
-                          height: 1,
+                        style: PosterLook.bodyOr(
+                          look,
+                          _cond(size: 9.5, weight: FontWeight.w900, height: 1),
                         ),
                       ),
                     ),

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'poster_look.dart';
 import '../../core/utils/team_colors.dart';
 import '../../core/widgets/app_logo.dart';
 import 'poster_background.dart';
@@ -176,27 +177,36 @@ class PosterLmBand extends StatelessWidget {
               'LİG MASASI',
               maxLines: 1,
               textScaler: TextScaler.noScaling,
-              style: posterDisplay(3.9 * u * k).copyWith(letterSpacing: 1),
+              style: PosterLook.bodyOf(
+                context,
+                posterDisplay(3.9 * u * k),
+              ).copyWith(letterSpacing: 1),
             ),
           ),
           Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Text(
+              PosterText(
                 'UYGULAMAYI İNDİR',
                 textScaler: TextScaler.noScaling,
-                style: posterLabel(
-                  3 * u * k,
-                  color: const Color(0xFFD4AF37),
-                  spacing: 0.3 * u,
+                style: PosterLook.bodyOf(
+                  context,
+                  posterLabel(
+                    3 * u * k,
+                    color: const Color(0xFFD4AF37),
+                    spacing: 0.3 * u,
+                  ),
                 ),
               ),
               SizedBox(height: 0.6 * u),
-              Text(
+              PosterText(
                 'ligmasasi.com/indir',
                 textScaler: TextScaler.noScaling,
-                style: posterLabel(3.3 * u * k, weight: FontWeight.w600),
+                style: PosterLook.bodyOf(
+                  context,
+                  posterLabel(3.3 * u * k, weight: FontWeight.w600),
+                ),
               ),
             ],
           ),

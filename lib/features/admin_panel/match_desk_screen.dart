@@ -14,21 +14,19 @@ import '../../core/utils/team_colors.dart';
 import '../../core/utils/team_name.dart';
 import '../../core/widgets/admin_page.dart';
 import '../../core/widgets/app_name_band.dart';
+import '../../core/widgets/edge_toggle_strip.dart';
 import '../../core/widgets/team_crest.dart';
 import '../../screens/admin_pending_actions_screen.dart';
 import '../admin/services/approval_service.dart';
 import '../basketball/screens/basket_standings_view.dart';
 import '../match/insights/match_insights.dart';
 import '../match/models/match.dart';
-import '../match/screens/esame_edit_screen.dart';
 import '../match/screens/fixture_screen.dart';
 import '../match/screens/match_details_screen.dart';
-import '../match/utils/match_clock.dart';
 import '../match/utils/match_flow.dart';
 import '../match/widgets/match_control_bar.dart';
-import '../match/widgets/match_schedule_dialog.dart';
-import '../referees/match_referee_picker.dart';
 import '../team/screens/groups_screen.dart';
+import '../team/screens/team_squad_screen.dart';
 import '../team/screens/tournament_teams_screen.dart';
 import '../tournament/screens/formation_tab.dart';
 import 'admin_panel_screen.dart';
@@ -77,11 +75,6 @@ const _months = [
 
 String _dayLabel(DateTime d) =>
     '${_days[d.weekday - 1]} ${d.day} ${_months[d.month - 1]}';
-
-DateTime _today() {
-  final n = DateTime.now();
-  return DateTime(n.year, n.month, n.day);
-}
 
 String _s(Map? r, String k) => (r?[k] ?? '').toString().trim();
 int _n(Map? r, String k) => (r?[k] as num?)?.toInt() ?? 0;
@@ -179,7 +172,6 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
     prep: 0,
   );
   Map<String, String> _pendNames = const {};
-  bool _pendBusy = false;
 
   /// Fikstür / Puan Durumu için aktif sezonlar ve seçili sezonun grupları.
   List<({String id, String name})> _seasons = const [];
@@ -192,7 +184,6 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
 
   String? _selId;
   Stream<MatchModel>? _matchStream;
-  Stream<List<Map<String, dynamic>>>? _eventsStream;
   final Map<String, Map<String, dynamic>> _teams = {};
   final Set<String> _teamLoading = {};
   final Set<String> _teamFailed = {};
@@ -497,9 +488,6 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
       _matchStream = id == null
           ? null
           : ServiceLocator.matchService.watchMatch(id);
-      _eventsStream = id == null
-          ? null
-          : ServiceLocator.matchService.watchInlineMatchEvents(id);
     });
   }
 
@@ -547,7 +535,6 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
       _loading = true;
       _selId = null;
       _matchStream = null;
-      _eventsStream = null;
     });
     await _loadLeague();
     await _loadMatches();
@@ -663,47 +650,6 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
       ),
     );
     _loadMatches();
-  }
-
-  Future<MatchModel?> _model(String id) async {
-    try {
-      return await ServiceLocator.matchService.watchMatch(id).first;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Future<void> _openEsame(String matchId, bool home, String teamName) async {
-    final m = await _model(matchId);
-    if (m == null || !mounted) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) => EsameEditScreen(
-          match: m,
-          teamId: home ? m.homeTeamId : m.awayTeamId,
-          teamName: teamName,
-          isHome: home,
-        ),
-      ),
-    );
-    _loadMatches();
-  }
-
-  Future<void> _referee(String matchId) async {
-    final m = await _model(matchId);
-    if (m == null || !mounted) return;
-    await showMatchRefereePicker(context, m);
-    _loadMatches();
-  }
-
-  Future<void> _schedule(String matchId) async {
-    final m = await _model(matchId);
-    if (m == null || !mounted) return;
-    await showMatchScheduleDialog(
-      context,
-      match: m,
-      onDataChanged: _loadMatches,
-    );
   }
 
   /// Devre adımları (bant düğmesi): başlarken esame uyarısı, bitirirken
@@ -857,23 +803,12 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
     }
     final center = _centerPane(m);
     final w = size.width;
-    if (w >= 1180) {
-      final lw = w >= 1360 ? 264.0 : 236.0;
-      final rw = w >= 1360 ? 320.0 : 284.0;
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _side(left: true, width: lw, child: _queue()),
-          Expanded(child: center),
-          _side(left: false, width: rw, child: _rightPane(m)),
-        ],
-      );
-    }
+    // Yedekler sahanın iki yanında (saha bileşeninde); solda bugünün maçları.
     if (w >= 900 || w >= size.height) {
       return Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _side(left: true, width: 228, child: _queue()),
+          _side(width: w >= 1360 ? 256.0 : 228.0, child: _queue()),
           Expanded(child: center),
         ],
       );
@@ -888,121 +823,63 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
     );
   }
 
-  /// Sol (maç listesi) / sağ (maçın akışı) bölme açık mı; cihazda saklanır.
+  /// Sol bölme (bugünün maçları) açık mı; cihazda saklanır.
   bool _leftOpen = true;
-  bool _rightOpen = true;
   bool _sidesLoaded = false;
 
   static const _kLeft = 'desk_left_open';
-  static const _kRight = 'desk_right_open';
 
   void _loadSides() {
     if (_sidesLoaded) return;
     _sidesLoaded = true;
     SharedPreferences.getInstance().then((p) {
       if (!mounted) return;
-      setState(() {
-        _leftOpen = p.getBool(_kLeft) ?? true;
-        _rightOpen = p.getBool(_kRight) ?? true;
-      });
+      setState(() => _leftOpen = p.getBool(_kLeft) ?? true);
     });
   }
 
-  void _toggleSide(bool left) {
-    setState(() => left ? _leftOpen = !_leftOpen : _rightOpen = !_rightOpen);
-    final v = left ? _leftOpen : _rightOpen;
-    SharedPreferences.getInstance().then(
-      (p) => p.setBool(left ? _kLeft : _kRight, v),
-    );
+  void _toggleSide() {
+    setState(() => _leftOpen = !_leftOpen);
+    final v = _leftOpen;
+    SharedPreferences.getInstance().then((p) => p.setBool(_kLeft, v));
   }
 
-  /// Açılıp kapanan yan bölme: kapalıyken ince şerit + ok; açıkken
-  /// bölmenin orta kenarında küçük kapatma oku.
-  Widget _side({
-    required bool left,
-    required double width,
-    required Widget child,
-  }) {
+  /// Açılıp kapanan sol bölme: sağ kenarında boydan boya ince şerit, oku
+  /// altta; şeridin neresine dokunulursa bölme açılır / kapanır.
+  Widget _side({required double width, required Widget child}) {
     _loadSides();
-    final open = left ? _leftOpen : _rightOpen;
-    final icon = (open == left)
-        ? Icons.chevron_left_rounded
-        : Icons.chevron_right_rounded;
-    final tip = left
-        ? (open ? 'Maç Listesini Kapat' : 'Maç Listesini Aç')
-        : (open ? 'Akışı Kapat' : 'Akışı Aç');
-    final toggle = Tooltip(
-      message: tip,
-      child: Material(
-        color: const Color(0xFF1B2A44),
-        shape: const CircleBorder(side: BorderSide(color: _line)),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: () => _toggleSide(left),
-          child: Padding(
-            padding: const EdgeInsets.all(4),
-            child: Icon(icon, color: _mut, size: 20),
-          ),
-        ),
+    final open = _leftOpen;
+    return Container(
+      decoration: const BoxDecoration(
+        border: Border(right: BorderSide(color: _line)),
       ),
-    );
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 200),
-      curve: Curves.easeOut,
-      width: open ? width : 34,
-      decoration: BoxDecoration(
-        border: Border(
-          left: left ? BorderSide.none : const BorderSide(color: _line),
-          right: left ? const BorderSide(color: _line) : BorderSide.none,
-        ),
-      ),
-      child: open
-          ? Stack(
-              children: [
-                // Açılırken genişlik büyürken içerik ezilmesin.
-                Positioned.fill(
-                  child: ClipRect(
-                    child: OverflowBox(
-                      alignment: left
-                          ? Alignment.centerLeft
-                          : Alignment.centerRight,
-                      minWidth: width - 1,
-                      maxWidth: width - 1,
-                      child: child,
-                    ),
-                  ),
-                ),
-                Positioned(
-                  bottom: 10,
-                  left: left ? null : 6,
-                  right: left ? 6 : null,
-                  child: toggle,
-                ),
-              ],
-            )
-          : Column(
-              children: [
-                const SizedBox(height: 10),
-                toggle,
-                const SizedBox(height: 10),
-                Expanded(
-                  child: RotatedBox(
-                    quarterTurns: left ? 3 : 1,
-                    child: Center(
-                      child: Text(
-                        left ? 'MAÇLAR' : 'AKIŞ',
-                        style: const TextStyle(
-                          color: _mut,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 2,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOut,
+            width: open ? width : 0,
+            child: ClipRect(
+              child: OverflowBox(
+                alignment: Alignment.centerLeft,
+                minWidth: width,
+                maxWidth: width,
+                child: child,
+              ),
             ),
+          ),
+          EdgeToggleStrip(
+            open: open,
+            left: true,
+            label: 'MAÇLAR',
+            tooltip: open ? 'Maç Listesini Kapat' : 'Maç Listesini Aç',
+            color: _mut,
+            background: _pane,
+            onTap: _toggleSide,
+          ),
+        ],
+      ),
     );
   }
 
@@ -1523,132 +1400,6 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
     );
   }
 
-  /// Sağ bölmede bekleyen ilk talep: tek tıkla onay / red.
-  List<Widget> _pendingSection() {
-    if (_pending.isEmpty) return const [];
-    final a = _pending.first;
-    final team = _pendNames[a.teamId] ?? '';
-    final who =
-        a.newPlayerName ?? (a.playerId == null ? null : _pendNames[a.playerId]);
-    final jersey = a.jerseyNumber;
-    final sub = [
-      ?who,
-      if (jersey != null) '$jersey numara',
-      if ((a.submitterLabel ?? '').isNotEmpty) a.submitterLabel!,
-    ].join(' · ');
-    return [
-      const SizedBox(height: 14),
-      _cap(
-        'Onay bekleyen · ${_pending.length}',
-        trailing: InkWell(
-          onTap: () => setState(() => _tab = 4),
-          child: Text(
-            'Tümü',
-            style: TextStyle(
-              color: _accent,
-              fontWeight: FontWeight.w800,
-              fontSize: 12,
-            ),
-          ),
-        ),
-      ),
-      _box(
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              team.isEmpty ? a.typeLabel : '${a.typeLabel} · $team',
-              style: const TextStyle(
-                color: _txt,
-                fontWeight: FontWeight.w800,
-                fontSize: 14,
-              ),
-            ),
-            if (sub.isNotEmpty) ...[
-              const SizedBox(height: 3),
-              Text(sub, style: const TextStyle(color: _mut, fontSize: 12.5)),
-            ],
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: _accent,
-                      foregroundColor: AppAccent.onColorFor(_accent),
-                    ),
-                    onPressed: _pendBusy ? null : () => _review(a, true),
-                    child: const Text(
-                      'Onayla',
-                      style: TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: _txt,
-                      side: const BorderSide(color: _line),
-                    ),
-                    onPressed: _pendBusy ? null : () => _review(a, false),
-                    child: const Text(
-                      'Reddet',
-                      style: TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    ];
-  }
-
-  Future<void> _review(PendingAction a, bool approve) async {
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(approve ? 'Talep onaylansın mı?' : 'Talep reddedilsin mi?'),
-        content: Text(a.typeLabel),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Vazgeç'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(approve ? 'Onayla' : 'Reddet'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    setState(() => _pendBusy = true);
-    try {
-      if (approve) {
-        await _approvals.approveAction(actionId: a.id);
-      } else {
-        await _approvals.rejectAction(actionId: a.id);
-      }
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(approve ? 'Onaylandı.' : 'Reddedildi.')),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('İşlem yapılamadı, tekrar deneyin.')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _pendBusy = false);
-    }
-    await _loadPending();
-  }
-
   // ------------------------------------------------------------ sol: maçlar
 
   Widget _cap(String text, {Widget? trailing}) => Padding(
@@ -1833,7 +1584,6 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
   }
 
   Widget _queue() {
-    final today = _today();
     final live = [
       for (final r in _rows)
         if (_s(r, 'status') == 'live' || _s(r, 'status') == 'halftime') r,
@@ -1847,14 +1597,6 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
       for (final r in _rows)
         if (_s(r, 'status') == 'finished') r,
     ].reversed.toList();
-    final later = [
-      for (final r in _upcoming)
-        if (_date(r) != null && _date(r)!.isAfter(today)) r,
-    ];
-    final noDate = [
-      for (final r in _upcoming)
-        if (_date(r) == null) r,
-    ];
     final children = <Widget>[
       if (live.isNotEmpty) ...[
         _cap('Canlı · ${live.length}'),
@@ -1880,73 +1622,10 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
           ),
         ),
       for (final r in next) _matchCard(r, kind: 'today'),
-      if (later.isNotEmpty) ...[
-        const SizedBox(height: 4),
-        _cap('Sıradaki maçlar'),
-        for (final r in later.take(6)) _matchCard(r, kind: 'later'),
-      ],
-      if (noDate.isNotEmpty) ...[
-        const SizedBox(height: 4),
-        _cap('Tarih bekleyen · ${noDate.length}'),
-        Container(
-          padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
-          decoration: BoxDecoration(
-            color: _card,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: const Color(0x1AC0C7D1)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              for (final r in noDate)
-                InkWell(
-                  borderRadius: BorderRadius.circular(8),
-                  onTap: () => _schedule(_s(r, 'id')),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 7),
-                    child: Row(
-                      children: [
-                        TeamCrest(
-                          name: _s(r, 'home'),
-                          logoUrl: _s(r, 'home_logo'),
-                          size: 16,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            '${shortTeamName(_s(r, 'home'))} – '
-                            '${shortTeamName(_s(r, 'away'))}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: _txt,
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ),
-                        const Icon(
-                          Icons.edit_calendar_rounded,
-                          size: 16,
-                          color: _mut,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              const SizedBox(height: 4),
-              const Text(
-                'Tarih vermek için maça dokunun.',
-                style: TextStyle(color: _mut, fontSize: 11.5),
-              ),
-            ],
-          ),
-        ),
-      ],
       if (fin.isNotEmpty) ...[
         const SizedBox(height: 10),
-        _cap('Son biten'),
-        for (final r in fin.take(4)) _matchCard(r, kind: 'finished'),
+        _cap('Biten'),
+        for (final r in fin) _matchCard(r, kind: 'finished'),
       ],
     ];
     return Container(
@@ -1974,7 +1653,7 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
         (r) =>
             _s(r, 'status') == 'notStarted' || _s(r, 'status') == 'postponed',
       ),
-      ..._upcoming.where((r) => _date(r) != null).take(4),
+      ..._rows.where((r) => _s(r, 'status') == 'finished'),
     ];
     return Container(
       color: _pane,
@@ -2062,7 +1741,7 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
       return _message(
         Icons.event_available_rounded,
         'Bugün maç yok',
-        'Sıradaki maçlar soldaki listede.',
+        'Maç Masası yalnız günün maçlarını gösterir.',
       );
     }
     if (m == null) return const Center(child: CircularProgressIndicator());
@@ -2134,6 +1813,13 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
               : null,
           onOpenRoster: () => _openDetails(m, tab: 1),
           onFullScreen: editable ? () => _fullScreen(m) : null,
+          venue: [
+            if (_s(_rowOf(m.id), 'pitch').isNotEmpty) _s(_rowOf(m.id), 'pitch'),
+            if (_s(_rowOf(m.id), 'referee').isNotEmpty)
+              'Hakem ${_s(_rowOf(m.id), 'referee')}',
+          ].join(' · '),
+          onTeamTap: (teamId) => _openTeam(m, teamId),
+          onDetails: () => _openDetails(m),
           onMoments: moments
               ? (ctx, teamId, playerId) => _moments(ctx, m, teamId, playerId)
               : null,
@@ -2142,594 +1828,44 @@ class _MatchDeskScreenState extends State<MatchDeskScreen> {
     );
   }
 
-  Widget _statusPill(MatchModel m) {
-    final (text, fg, bg) = switch (m.status) {
-      MatchStatus.live => ('CANLI', Colors.white, _red),
-      MatchStatus.halftime => (
-        'DEVRE ARASI',
-        Colors.white,
-        const Color(0xFFB45309),
-      ),
-      MatchStatus.finished => ('MAÇ SONU', _silver, const Color(0x24C0C7D1)),
-      MatchStatus.postponed => (
-        'ERTELENDİ',
-        _warnText,
-        const Color(0x24FBBF24),
-      ),
-      MatchStatus.cancelled => ('İPTAL', _silver, const Color(0x24C0C7D1)),
-      MatchStatus.notStarted => (
-        (m.matchTime ?? '').length >= 5
-            ? 'BAŞLAMADI · ${m.matchTime!.substring(0, 5)}'
-            : 'BAŞLAMADI',
-        _silver,
-        const Color(0x24C0C7D1),
-      ),
-    };
-    Widget pill(String label) => Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          color: fg,
-          fontWeight: FontWeight.w900,
-          fontSize: 11.5,
-          letterSpacing: 0.6,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
-      ),
-    );
-    // Canlıyken dakika da yazar ("CANLI 7'"); 20 sn'de bir ilerler.
-    if (m.status != MatchStatus.live) return pill(text);
-    return MatchClockBuilder(
-      match: m,
-      builder: (_, minute) => pill(minute == null ? text : '$text $minute'),
-    );
-  }
-
-  Widget _note(IconData icon, String text) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Icon(icon, color: _mut, size: 16),
-      const SizedBox(width: 6),
-      Flexible(
-        child: Text(
-          text,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-            color: _txt,
-            fontWeight: FontWeight.w600,
-            fontSize: 13,
-          ),
-        ),
-      ),
-    ],
-  );
-
-  /// Bandın altındaki şerit: durum, maçı yönetme, saha / hakem, Maç Detayı.
-  Widget _toolbar(
+  /// Bandın altındaki şerit: yalnız maçı yönetme düğmesi. Durum, dakika ve
+  /// maç sonu bantta; saha adı sahanın altında; Maç Detayı bantta simge.
+  Widget? _toolbar(
     MatchModel m, {
     required bool canRole,
     required bool before,
     required bool ended,
   }) {
-    final r = _rowOf(m.id);
-    final meta = [
-      if (_s(r, 'pitch').isNotEmpty) _s(r, 'pitch'),
-      if (_s(r, 'referee').isNotEmpty) 'Hakem ${_s(r, 'referee')}',
-    ].join(' · ');
-    final Widget control;
-    if (!canRole) {
-      control = _note(Icons.visibility_outlined, 'Yalnız izleme');
-    } else if (ended) {
-      control = _note(Icons.flag_rounded, 'Maç bitti');
-    } else if (before) {
-      control = _note(
-        Icons.schedule_rounded,
-        'Yönetim maçtan 1 saat önce açılır',
-      );
-    } else {
-      control = MatchControlBar(
+    if (!canRole || ended || before) return null;
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: MatchControlBar(
         key: ValueKey('desk_ctl_${m.id}'),
         match: m,
         onChanged: (v) {
           if (mounted && v != _hasControl) setState(() => _hasControl = v);
         },
-      );
-    }
-    return Row(
-      children: [
-        _statusPill(m),
-        const SizedBox(width: 10),
-        Flexible(
-          flex: 3,
-          child: Align(alignment: Alignment.centerLeft, child: control),
-        ),
-        const SizedBox(width: 12),
-        if (meta.isNotEmpty)
-          Flexible(
-            flex: 2,
-            child: Text(
-              meta,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.right,
-              style: const TextStyle(color: _mut, fontSize: 12.5),
-            ),
-          ),
-        const SizedBox(width: 10),
-        OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
-            foregroundColor: Colors.white,
-            side: const BorderSide(color: Color(0x40C0C7D1)),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10),
-            ),
-          ),
-          onPressed: () => _openDetails(m),
-          icon: const Icon(Icons.open_in_new_rounded, size: 16),
-          label: const Text(
-            'Maç Detayı',
-            style: TextStyle(fontWeight: FontWeight.w800),
+      ),
+    );
+  }
+
+  void _openTeam(MatchModel m, String teamId) {
+    final home = teamId == m.homeTeamId;
+    final names = _names(m), logos = _logos(m);
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: 'TeamSquadScreen'),
+        builder: (_) => StyleScope(
+          child: TeamSquadScreen(
+            teamId: teamId,
+            tournamentId: m.seasonId,
+            teamName: home ? names.$1 : names.$2,
+            teamLogoUrl: home ? logos.$1 : logos.$2,
           ),
         ),
-      ],
+      ),
     );
   }
 
   // ------------------------------------------------------------ sağ: akış
-
-  Widget _box(Widget child, {Color? border}) => Container(
-    padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
-    decoration: BoxDecoration(
-      color: _card,
-      borderRadius: BorderRadius.circular(14),
-      border: Border.all(color: border ?? const Color(0x1AC0C7D1)),
-    ),
-    child: child,
-  );
-
-  Widget _rightPane(MatchModel? m) {
-    return Container(
-      decoration: const BoxDecoration(
-        color: _pane,
-        border: Border(left: BorderSide(color: _line)),
-      ),
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
-        children: [
-          _cap('Maç akışı'),
-          _box(
-            m == null
-                ? const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 14),
-                    child: Text(
-                      'Soldan bir maç seçin.',
-                      style: TextStyle(color: _mut, fontSize: 12.5),
-                    ),
-                  )
-                : StreamBuilder<List<Map<String, dynamic>>>(
-                    stream: _eventsStream,
-                    builder: (context, es) => _timeline(m, es.data ?? const []),
-                  ),
-          ),
-          const SizedBox(height: 14),
-          _cap('Otomatik yapılanlar'),
-          _box(_autoList(m)),
-          ..._pendingSection(),
-          ..._nextSection(m),
-        ],
-      ),
-    );
-  }
-
-  Widget _timeline(MatchModel m, List<Map<String, dynamic>> events) {
-    const shown = {
-      'goal',
-      'penalty_missed',
-      'yellow_card',
-      'red_card',
-      'substitution',
-      'man_of_the_match',
-    };
-    final list = [
-      for (final e in events)
-        if (shown.contains('${e['event_type']}')) e,
-    ];
-    if (list.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 14),
-        child: Text(
-          m.status == MatchStatus.notStarted ||
-                  m.status == MatchStatus.postponed
-              ? 'Maç başlayınca olaylar burada görünür.'
-              : 'Henüz olay yok.',
-          style: const TextStyle(color: _mut, fontSize: 12.5),
-        ),
-      );
-    }
-    // Skor gol sırasıyla (kendi kalesine gol rakibe yazılır).
-    var h = 0, a = 0;
-    final after = <int, String>{};
-    for (var i = 0; i < list.length; i++) {
-      final e = list[i];
-      if ('${e['event_type']}' != 'goal') continue;
-      final home = '${e['team_id']}' == m.homeTeamId;
-      if (home != (e['is_own_goal'] == true)) {
-        h++;
-      } else {
-        a++;
-      }
-      after[i] = '$h–$a';
-    }
-    final logos = _logos(m);
-    return Column(
-      children: [
-        for (var i = list.length - 1; i >= 0; i--)
-          _eventRow(m, list[i], after[i], logos, first: i == list.length - 1),
-      ],
-    );
-  }
-
-  Widget _eventRow(
-    MatchModel m,
-    Map<String, dynamic> e,
-    String? score,
-    (String, String) logos, {
-    required bool first,
-  }) {
-    String full(String? v) => (v ?? '').trim();
-    final type = '${e['event_type']}';
-    final minute = e['minute'] == null
-        ? ''
-        : "${e['minute']}${e['added_minute'] == null ? '' : '+${e['added_minute']}'}'";
-    final player = full(e['player_name']?.toString());
-    final assist = full(e['assist_player_name']?.toString());
-    final subIn = full(e['sub_in_player_name']?.toString());
-    final home = '${e['team_id']}' == m.homeTeamId;
-    final names = _names(m);
-    Widget icon;
-    String title;
-    String sub;
-    switch (type) {
-      case 'goal':
-        icon = const Icon(
-          Icons.sports_soccer_rounded,
-          size: 17,
-          color: Colors.white,
-        );
-        title = player.isEmpty ? 'Gol' : player;
-        sub = [
-          if (e['is_own_goal'] == true) 'Kendi kalesine',
-          if (e['is_penalty'] == true) 'Penaltı',
-          if (assist.isNotEmpty) 'asist $assist',
-          ?score,
-        ].join(' · ');
-      case 'penalty_missed':
-        icon = const Icon(
-          Icons.close_rounded,
-          size: 17,
-          color: Color(0xFFF87171),
-        );
-        title = player;
-        sub = 'Kaçan penaltı';
-      case 'yellow_card':
-      case 'red_card':
-        icon = Container(
-          width: 11,
-          height: 15,
-          decoration: BoxDecoration(
-            color: type == 'red_card'
-                ? const Color(0xFFEF4444)
-                : const Color(0xFFFACC15),
-            borderRadius: BorderRadius.circular(2),
-          ),
-        );
-        title = player;
-        sub = type == 'red_card' ? 'Kırmızı kart' : 'Sarı kart';
-      case 'substitution':
-        icon = const Icon(
-          Icons.swap_horiz_rounded,
-          size: 18,
-          color: Color(0xFF7DD3FC),
-        );
-        title = subIn.isEmpty ? 'Değişiklik' : subIn;
-        sub = player.isEmpty ? 'Oyuna girdi' : '$player yerine girdi';
-      default:
-        icon = const Icon(Icons.star_rounded, size: 18, color: _amber);
-        title = player;
-        sub = 'Maçın oyuncusu';
-    }
-    final bg = switch (type) {
-      'goal' => _accent.withValues(alpha: 0.32),
-      'substitution' => const Color(0x2938BDF8),
-      'red_card' => const Color(0x29EF4444),
-      'yellow_card' => const Color(0x29FACC15),
-      _ => const Color(0x1FC0C7D1),
-    };
-    return Container(
-      constraints: const BoxConstraints(minHeight: 50),
-      decoration: BoxDecoration(
-        border: first
-            ? null
-            : const Border(top: BorderSide(color: Color(0x17C0C7D1))),
-      ),
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 38,
-            child: Text(
-              minute,
-              textAlign: TextAlign.right,
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w900,
-                fontSize: 15,
-              ),
-            ),
-          ),
-          const SizedBox(width: 9),
-          Container(
-            width: 30,
-            height: 30,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
-            child: icon,
-          ),
-          const SizedBox(width: 9),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: _txt,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 13.5,
-                  ),
-                ),
-                if (sub.isNotEmpty)
-                  Text(sub, style: const TextStyle(color: _mut, fontSize: 12)),
-              ],
-            ),
-          ),
-          const SizedBox(width: 6),
-          Tooltip(
-            message: shortTeamName(home ? names.$1 : names.$2),
-            child: TeamCrest(
-              name: home ? names.$1 : names.$2,
-              logoUrl: home ? logos.$1 : logos.$2,
-              size: 20,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _autoRow(IconData icon, String title, String sub, {bool on = true}) =>
-      Padding(
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        child: Row(
-          children: [
-            Container(
-              width: 28,
-              height: 28,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: on
-                    ? _accent.withValues(alpha: 0.22)
-                    : const Color(0x1FC0C7D1),
-                borderRadius: BorderRadius.circular(9),
-              ),
-              child: Icon(icon, size: 15, color: on ? Colors.white : _mut),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      color: _txt,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 13,
-                    ),
-                  ),
-                  Text(
-                    sub,
-                    style: const TextStyle(color: _mut, fontSize: 11.5),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
-
-  Widget _autoList(MatchModel? m) {
-    final news = _league?['auto_result_news'] != false;
-    final r = m == null ? null : _rowOf(m.id);
-    final resultNews = _s(r, 'result_news');
-    final finished = m?.status == MatchStatus.finished;
-    return Column(
-      children: [
-        _autoRow(
-          Icons.notifications_active_rounded,
-          'Gol bildirimi',
-          'Her golde oyunculara ve takipçilere gider',
-        ),
-        _autoRow(
-          Icons.sensors_rounded,
-          'Canlı skor',
-          'Uygulama ve web anında güncellenir',
-        ),
-        _autoRow(
-          Icons.article_rounded,
-          'Sonuç haberi',
-          !news
-              ? 'Bu turnuvada otomatik haber kapalı'
-              : finished && resultNews == 'published'
-              ? 'Yayında'
-              : finished && resultNews == 'pending'
-              ? 'Hazır · onay bekliyor'
-              : 'Maç bitince otomatik yazılır',
-          on: news,
-        ),
-      ],
-    );
-  }
-
-  /// Seçili maçtan sonraki ilk maç: esame ve hakem hazırlığı.
-  List<Widget> _nextSection(MatchModel? m) {
-    Map<String, dynamic>? next;
-    final today = [
-      for (final r in _rows)
-        if (_s(r, 'status') == 'notStarted') r,
-    ];
-    for (final r in today) {
-      if (_s(r, 'id') != m?.id) {
-        next = r;
-        break;
-      }
-    }
-    if (next == null) {
-      for (final r in _upcoming) {
-        if (_date(r) != null && _s(r, 'id') != m?.id) {
-          next = r;
-          break;
-        }
-      }
-    }
-    final n = next;
-    if (n == null) return const [];
-    final id = _s(n, 'id');
-    final isToday = n.containsKey('xi_home');
-    final need = _n(n, 'need_xi') == 0 ? 11 : _n(n, 'need_xi');
-    final homeOk = _n(n, 'xi_home') >= need;
-    final awayOk = _n(n, 'xi_away') >= need;
-    final ref = _s(n, 'referee');
-    Widget check(bool ok, String text, {Widget? action}) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
-      child: Row(
-        children: [
-          Icon(
-            ok ? Icons.check_circle_rounded : Icons.error_outline_rounded,
-            size: 17,
-            color: ok ? _okText : _warnText,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              text,
-              style: const TextStyle(color: _txt, fontSize: 12.5),
-            ),
-          ),
-          ?action,
-        ],
-      ),
-    );
-    Widget small(String label, VoidCallback onTap) => TextButton(
-      style: TextButton.styleFrom(
-        foregroundColor: Colors.white,
-        backgroundColor: const Color(0x24C0C7D1),
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        minimumSize: const Size(0, 32),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      ),
-      onPressed: onTap,
-      child: Text(
-        label,
-        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12),
-      ),
-    );
-    final when = isToday
-        ? _time(n)
-        : [
-            if (_date(n) != null) _dayLabel(_date(n)!),
-            if (_time(n).isNotEmpty) _time(n),
-          ].join(' · ');
-    return [
-      const SizedBox(height: 14),
-      _cap('Sıradaki maç'),
-      _box(
-        Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              InkWell(
-                onTap: () => _select(id),
-                borderRadius: BorderRadius.circular(8),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        when,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w900,
-                          fontSize: 14,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                      _teamLine(n, true),
-                      const SizedBox(height: 5),
-                      _teamLine(n, false),
-                    ],
-                  ),
-                ),
-              ),
-              const Divider(height: 14, color: Color(0x17C0C7D1)),
-              if (_refOn)
-                check(
-                  ref.isNotEmpty,
-                  ref.isNotEmpty ? 'Hakem · $ref' : 'Hakem atanmadı',
-                  action: ref.isNotEmpty
-                      ? null
-                      : small('Hakem Ata', () => _referee(id)),
-                ),
-              if (isToday) ...[
-                check(
-                  homeOk,
-                  '${shortTeamName(_s(n, 'home'))} esamesi'
-                  '${homeOk ? ' girildi' : ' yok'}',
-                  action: homeOk
-                      ? null
-                      : small(
-                          'Esame Gir',
-                          () => _openEsame(id, true, _s(n, 'home')),
-                        ),
-                ),
-                check(
-                  awayOk,
-                  '${shortTeamName(_s(n, 'away'))} esamesi'
-                  '${awayOk ? ' girildi' : ' yok'}',
-                  action: awayOk
-                      ? null
-                      : small(
-                          'Esame Gir',
-                          () => _openEsame(id, false, _s(n, 'away')),
-                        ),
-                ),
-              ] else
-                check(true, 'Esame maç günü girilir'),
-            ],
-          ),
-        ),
-      ),
-    ];
-  }
 }

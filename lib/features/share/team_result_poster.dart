@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'poster_look.dart';
 import '../../core/utils/team_name.dart';
 import '../../core/widgets/admin_page.dart';
 import '../../core/widgets/app_logo.dart';
@@ -226,7 +227,7 @@ class TeamResultPoster extends StatelessWidget {
       children: [
         AppLogo(size: 8.4 * u),
         SizedBox(width: 1.4 * u),
-        Text(
+        PosterText(
           'LİG\nMASASI',
           style: _cond(
             3 * u,
@@ -279,7 +280,7 @@ class TeamResultPoster extends StatelessWidget {
                     children: [
                       ConstrainedBox(
                         constraints: BoxConstraints(maxWidth: 46 * u),
-                        child: Text(
+                        child: PosterText(
                           data.leagueName.trUpper,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -288,7 +289,7 @@ class TeamResultPoster extends StatelessWidget {
                       ),
                       if (data.roundText.isNotEmpty) ...[
                         SizedBox(height: 0.6 * u),
-                        Text(
+                        PosterText(
                           data.roundText,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -417,7 +418,7 @@ class TeamResultPoster extends StatelessWidget {
           padding: EdgeInsets.symmetric(horizontal: 1.4 * u, vertical: 1.4 * u),
           child: Align(
             alignment: left ? Alignment.centerLeft : Alignment.centerRight,
-            child: Text(
+            child: PosterText(
               name.trUpper,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
@@ -458,7 +459,7 @@ class TeamResultPoster extends StatelessWidget {
                     Icon(Icons.star_rounded, size: 3.2 * u, color: _goldInk),
                     SizedBox(width: 0.8 * u),
                   ],
-                  Text(
+                  PosterText(
                     data.resultTag,
                     style: _cond(2.7 * u, color: _goldInk, spacing: 0.45 * u),
                   ),
@@ -480,7 +481,7 @@ class TeamResultPoster extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(
+                    PosterText(
                       '${data.homeScore}',
                       style: _cond(
                         8.6 * u,
@@ -490,12 +491,12 @@ class TeamResultPoster extends StatelessWidget {
                     ),
                     Padding(
                       padding: EdgeInsets.symmetric(horizontal: 1.3 * u),
-                      child: Text(
+                      child: PosterText(
                         '–',
                         style: _cond(5 * u, color: const Color(0xFF6F7F96)),
                       ),
                     ),
-                    Text(
+                    PosterText(
                       '${data.awayScore}',
                       style: _cond(
                         8.6 * u,
@@ -593,13 +594,13 @@ class TeamResultPoster extends StatelessWidget {
         child: Column(
           children: [
             FittedBox(
-              child: Text(
+              child: PosterText(
                 n,
                 style: _cond(5 * u, color: rank ? _goldInk : Colors.white),
               ),
             ),
             SizedBox(height: 0.4 * u),
-            Text(
+            PosterText(
               l,
               style: _cond(
                 2 * u,
@@ -734,7 +735,7 @@ class TeamResultPoster extends StatelessWidget {
                       ),
                       SizedBox(width: 1.6 * u),
                       Flexible(
-                        child: Text(
+                        child: PosterText(
                           [
                             data.leagueName.trUpper,
                             if (data.roundText.isNotEmpty) data.roundText,
@@ -768,7 +769,7 @@ class TeamResultPoster extends StatelessWidget {
     Widget sideName(String name, String logo, bool right) {
       final crest = PosterLogo(url: logo, name: name, size: 6.4 * u);
       final text = Flexible(
-        child: Text(
+        child: PosterText(
           sh(name),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
@@ -803,7 +804,7 @@ class TeamResultPoster extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             FittedBox(
-              child: Text(
+              child: PosterText(
                 n,
                 style: _cond(
                   8 * u,
@@ -813,7 +814,7 @@ class TeamResultPoster extends StatelessWidget {
               ),
             ),
             SizedBox(height: 0.6 * u),
-            Text(
+            PosterText(
               l,
               maxLines: 1,
               style: _cond(
@@ -877,7 +878,7 @@ class TeamResultPoster extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
+                        PosterText(
                           'MAÇ SONUCU',
                           style: _cond(
                             3.1 * u,
@@ -887,7 +888,7 @@ class TeamResultPoster extends StatelessWidget {
                           ),
                         ),
                         SizedBox(height: 0.8 * u),
-                        Text(
+                        PosterText(
                           sh(data.teamName),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
@@ -919,7 +920,7 @@ class TeamResultPoster extends StatelessWidget {
                       color: _gold,
                       padding: EdgeInsets.symmetric(horizontal: 3 * u),
                       alignment: Alignment.center,
-                      child: Text(
+                      child: PosterText(
                         '${data.homeScore} – ${data.awayScore}',
                         style: _cond(
                           7 * u,
@@ -963,7 +964,7 @@ class TeamResultPoster extends StatelessWidget {
                                   color: formColor(f),
                                   borderRadius: BorderRadius.circular(u),
                                 ),
-                                child: Text(
+                                child: PosterText(
                                   f,
                                   style: _cond(
                                     3 * u,
@@ -974,7 +975,7 @@ class TeamResultPoster extends StatelessWidget {
                           ],
                         ),
                         SizedBox(height: 1.2 * u),
-                        Text(
+                        PosterText(
                           'SON ${form.length} MAÇ',
                           style: _cond(
                             2.3 * u,
@@ -1125,7 +1126,7 @@ class TeamPosterDesignControls extends StatelessWidget {
                   onTap: () => pick.value = d,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 9),
-                    child: Text(
+                    child: PosterText(
                       d.label,
                       textAlign: TextAlign.center,
                       style: TextStyle(
@@ -1473,6 +1474,7 @@ Future<bool> openTeamResultPoster(
   ].join('_').toLowerCase().replaceAll(RegExp(r'\s+'), '_');
   try {
     await showPosterPreview(
+      lookLeagueId: leagueId,
       context: context,
       title: 'Takım Afişi',
       fileName: 'takim_afisi_$slug',

@@ -1,3 +1,4 @@
+import 'poster_look.dart';
 import 'package:flutter/material.dart';
 import '../../core/services/poster_consent.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -36,6 +37,8 @@ class KingRow {
     required this.teamLogo,
     required this.photoUrl,
     required this.value,
+    this.matches = 0,
+    this.cutoutUrl = '',
   });
 
   final int rank;
@@ -44,6 +47,12 @@ class KingRow {
   final String teamLogo;
   final String photoUrl;
   final int value;
+
+  /// Oynadığı maç ("15 maçta"); 0: yazılmaz.
+  final int matches;
+
+  /// Dekupe fotoğraf (arka planı silinmiş); boşsa [photoUrl] daire.
+  final String cutoutUrl;
 
   /// "Ali Cansun" + "BEGEÇARSLAN": son kelime soyad.
   (String, String) get split {
@@ -165,6 +174,7 @@ class _Head extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final look = PosterLook.of(context);
     final st = PosterOptions.of(context);
     return Row(
       mainAxisAlignment: center
@@ -186,11 +196,14 @@ class _Head extends StatelessWidget {
                 : CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
+              PosterText(
                 data.leagueName.trUpper,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: _cond(st.pick(12, 11), spacing: 0.8),
+                style: PosterLook.bodyOr(
+                  look,
+                  _cond(st.pick(12, 11), spacing: 0.8),
+                ),
               ),
               if (data.subtitle.isNotEmpty)
                 PosterSubtitleLines(
@@ -199,14 +212,17 @@ class _Head extends StatelessWidget {
                       ? CrossAxisAlignment.center
                       : CrossAxisAlignment.start,
                   gap: 1,
-                  line: (t) => Text(
+                  line: (t) => PosterText(
                     t,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: _cond(
-                      st.pick(10.5, 9.5),
-                      color: _muted,
-                      w: FontWeight.w600,
+                    style: PosterLook.bodyOr(
+                      look,
+                      _cond(
+                        st.pick(10.5, 9.5),
+                        color: _muted,
+                        w: FontWeight.w600,
+                      ),
                     ),
                   ),
                 ),
@@ -236,6 +252,7 @@ class KingPhotoPoster extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final look = PosterLook.of(context);
     final st = PosterOptions.of(context);
     final size = st.format.size;
     final w = size.width;
@@ -332,12 +349,11 @@ class KingPhotoPoster extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 for (final t in titleWords)
-                  Text(
+                  PosterText(
                     t,
-                    style: _cond(
-                      st.pick(50, 40),
-                      color: _lime,
-                      w: FontWeight.w900,
+                    style: PosterLook.bodyOr(
+                      look,
+                      _cond(st.pick(50, 40), color: _lime, w: FontWeight.w900),
                     ),
                   ),
               ],
@@ -366,12 +382,15 @@ class KingPhotoPoster extends StatelessWidget {
                               color: _lime,
                               borderRadius: BorderRadius.circular(6),
                             ),
-                            child: Text(
+                            child: PosterText(
                               '${r.value}',
-                              style: _cond(
-                                rowH * 0.62,
-                                color: _bg,
-                                w: FontWeight.w900,
+                              style: PosterLook.bodyOr(
+                                look,
+                                _cond(
+                                  rowH * 0.62,
+                                  color: _bg,
+                                  w: FontWeight.w900,
+                                ),
                               ),
                             ),
                           ),
@@ -433,7 +452,7 @@ class KingPhotoPoster extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 2),
-                Text(
+                PosterText(
                   posterTeamName(r.team),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -457,6 +476,7 @@ class KingStripPoster extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final look = PosterLook.of(context);
     final st = PosterOptions.of(context);
     final size = st.format.size;
     final rows = data.rows.take(st.isPost ? 4 : 6).toList();
@@ -477,9 +497,12 @@ class KingStripPoster extends StatelessWidget {
           SizedBox(height: st.pick(10, 6)),
           FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text(
+            child: PosterText(
               data.title,
-              style: _cond(st.pick(46, 38), w: FontWeight.w900),
+              style: PosterLook.bodyOr(
+                look,
+                _cond(st.pick(46, 38), w: FontWeight.w900),
+              ),
             ),
           ),
           SizedBox(height: st.pick(14, 8)),
@@ -541,9 +564,12 @@ class KingStripPoster extends StatelessWidget {
                   children: [
                     FittedBox(
                       fit: BoxFit.scaleDown,
-                      child: Text(
+                      child: PosterText(
                         '${r.value} ${data.unit}',
-                        style: _cond(h * 0.42, color: ink, w: FontWeight.w900),
+                        style: PosterLook.bodyOf(
+                          context,
+                          _cond(h * 0.42, color: ink, w: FontWeight.w900),
+                        ),
                       ),
                     ),
                     SizedBox(height: h * 0.04),
@@ -551,14 +577,17 @@ class KingStripPoster extends StatelessWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 6),
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
-                        child: Text(
+                        child: PosterText(
                           r.name.trUpper,
                           maxLines: 1,
-                          style: _cond(
-                            h * 0.16,
-                            color: leader ? _bg : _lime,
-                            w: FontWeight.w700,
-                            spacing: 0.5,
+                          style: PosterLook.bodyOf(
+                            context,
+                            _cond(
+                              h * 0.16,
+                              color: leader ? _bg : _lime,
+                              w: FontWeight.w700,
+                              spacing: 0.5,
+                            ),
                           ),
                         ),
                       ),

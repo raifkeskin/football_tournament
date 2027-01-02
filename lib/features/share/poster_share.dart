@@ -25,6 +25,8 @@ import '../../core/widgets/admin_page.dart';
 import '../../core/widgets/photo_choice_popup.dart';
 import 'app_photo_picker.dart';
 import 'poster_background.dart';
+import 'poster_look.dart';
+import 'standings_poster_designs.dart' show posterLookForLeague;
 import '../../core/widgets/brand_icons.dart';
 import '../billing/premium_gate.dart';
 import '../../core/services/share_log.dart';
@@ -107,6 +109,7 @@ Future<bool?> showPosterPreview({
   double minZoom = 1,
   bool Function()? backgroundActive,
   Listenable? backgroundWatch,
+  String? lookLeagueId,
 }) async {
   // Premium kilidi (iap_products.premium_features 'posters'); kapalıyken
   // hiç etkisi yok.
@@ -114,6 +117,26 @@ Future<bool?> showPosterPreview({
   if (!context.mounted || await identityMediaGate(context)) return null;
   // Afişlerde sosyal medya / tanıtım izni (en çok 10 dk önceki liste).
   await PosterConsent.ensureLoaded();
+  // Turnuvanın afiş ailesinin görünüşü (Dalga, Çapraz…): afiş ailenin yazı
+  // tipi, renkleri ve süsüyle çizilir; aile yoksa bugünkü gibi. Afiş kendi
+  // görünüşünü verdiyse (içteki kapsam) o geçerli.
+  PosterLook? look;
+  final lid = lookLeagueId ?? leagueId;
+  if (lid != null && lid.isNotEmpty) {
+    try {
+      look = await posterLookForLeague(lid);
+    } catch (_) {}
+  }
+  if (look != null) {
+    final l = look;
+    final p = poster;
+    if (p != null) poster = PosterLookScope(look: l, child: p);
+    final pp = photoPoster;
+    if (pp != null) {
+      photoPoster = (photo, frame) =>
+          PosterLookScope(look: l, child: pp(photo, frame));
+    }
+  }
   if (!context.mounted) return null;
   return showDialog<bool>(
     context: context,

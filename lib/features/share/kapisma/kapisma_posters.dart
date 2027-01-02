@@ -8,6 +8,7 @@ import '../../../core/widgets/admin_page.dart';
 import '../../../core/widgets/app_logo.dart';
 import '../match_poster_designs.dart';
 import '../poster_background.dart';
+import '../poster_look.dart';
 import '../poster_share.dart';
 import 'kapisma_service.dart';
 
@@ -540,17 +541,25 @@ String _dateWeekLine(MatchPosterInfo info) {
 }
 
 /// VS rozeti (takım adlarının arasında).
-Widget _vsBadge(double size) => Container(
+Widget _vsBadge(double size, {PosterLook? look}) => Container(
   width: size,
   height: size,
   alignment: Alignment.center,
   decoration: BoxDecoration(
-    color: _navy,
+    color: look?.navy ?? _navy,
     shape: BoxShape.circle,
-    border: Border.all(color: _orange, width: size * 0.065),
+    border: Border.all(color: look?.accent ?? _orange, width: size * 0.065),
     boxShadow: const [BoxShadow(color: Color(0x99000000), blurRadius: 14)],
   ),
-  child: Text('VS', style: _cond(size * 0.46, ls: 0).copyWith(shadows: [])),
+  child: PosterText(
+    'VS',
+    style:
+        look?.display('VS', size * 0.46) ??
+        PosterLook.bodyOr(
+          look,
+          _cond(size * 0.46, ls: 0),
+        ).copyWith(shadows: []),
+  ),
 );
 
 /// Takım satırı: arma + AD · VS · AD + arma; ad soyad açıksa altında yalnız
@@ -561,6 +570,7 @@ Widget _teamsRow({
   required double nameSize,
   required double vsSize,
   required double crest,
+  PosterLook? look,
 }) {
   Widget side(bool home) {
     final s = home ? info.home : info.away;
@@ -571,37 +581,48 @@ Widget _teamsRow({
           : CrossAxisAlignment.end,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
-          mainAxisAlignment: home
-              ? MainAxisAlignment.start
-              : MainAxisAlignment.end,
-          children: [
-            if (home) ...[
-              PosterLogo(url: s.logo, name: s.name, size: crest),
-              const SizedBox(width: 6),
-            ],
-            Flexible(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: home ? Alignment.centerLeft : Alignment.centerRight,
-                child: Text(s.fullLabel, maxLines: 1, style: _cond(nameSize)),
+        PosterLook.boxOr(
+          look,
+          padding: const EdgeInsets.fromLTRB(6, 4, 12, 4),
+          Row(
+            mainAxisSize: look == null ? MainAxisSize.max : MainAxisSize.min,
+            mainAxisAlignment: home
+                ? MainAxisAlignment.start
+                : MainAxisAlignment.end,
+            children: [
+              if (home) ...[
+                PosterLogo(url: s.logo, name: s.name, size: crest),
+                const SizedBox(width: 6),
+              ],
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: home
+                      ? Alignment.centerLeft
+                      : Alignment.centerRight,
+                  child: PosterText(
+                    s.fullLabel,
+                    maxLines: 1,
+                    style: PosterLook.bodyOr(look, _cond(nameSize)),
+                  ),
+                ),
               ),
-            ),
-            if (!home) ...[
-              const SizedBox(width: 6),
-              PosterLogo(url: s.logo, name: s.name, size: crest),
+              if (!home) ...[
+                const SizedBox(width: 6),
+                PosterLogo(url: s.logo, name: s.name, size: crest),
+              ],
             ],
-          ],
+          ),
         ),
         if (pick.showNames && p != null) ...[
           const SizedBox(height: 3),
-          Text(
+          PosterText(
             p.name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: _rubik(
-              nameSize * 0.5,
-              Colors.white,
+            style: PosterLook.bodyOr(
+              look,
+              _rubik(nameSize * 0.5, Colors.white),
             ).copyWith(shadows: _shadow),
           ),
         ],
@@ -614,7 +635,7 @@ Widget _teamsRow({
       Expanded(child: side(true)),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8),
-        child: _vsBadge(vsSize),
+        child: _vsBadge(vsSize, look: look),
       ),
       Expanded(child: side(false)),
     ],
@@ -630,7 +651,7 @@ Widget _goldTitle(String text, double size, {double ls = 2}) => ShaderMask(
     colors: [Color(0xFFFFF4C2), Color(0xFFF2C14E), Color(0xFFB7791F)],
     stops: [0, 0.55, 1],
   ).createShader(r),
-  child: Text(
+  child: PosterText(
     text,
     maxLines: 1,
     style: _cond(size, ls: ls).copyWith(shadows: const []),
@@ -691,6 +712,8 @@ class DevRandevuPoster extends StatelessWidget {
       );
     }
 
+    final look = PosterLook.of(context);
+    final navy = look?.deep ?? _navy;
     return ListenableBuilder(
       listenable: pick,
       builder: (context, _) {
@@ -704,7 +727,13 @@ class DevRandevuPoster extends StatelessWidget {
                 fit: BoxFit.cover,
               ),
             ),
-            const Positioned.fill(child: ColoredBox(color: Color(0xC7050A14))),
+            Positioned.fill(
+              child: ColoredBox(
+                color:
+                    look?.deep.withValues(alpha: 0.8) ??
+                    const Color(0xC7050A14),
+              ),
+            ),
             glow(true),
             glow(false),
             // Ortada dikey ışık hüzmesi.
@@ -757,9 +786,9 @@ class DevRandevuPoster extends StatelessWidget {
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
                       colors: [
-                        _navy.withValues(alpha: 0),
-                        _navy.withValues(alpha: 0.7),
-                        _navy.withValues(alpha: 0.97),
+                        navy.withValues(alpha: 0),
+                        navy.withValues(alpha: 0.7),
+                        navy.withValues(alpha: 0.97),
                       ],
                       stops: const [0, 0.38, 0.62],
                     ),
@@ -767,18 +796,25 @@ class DevRandevuPoster extends StatelessWidget {
                 ),
               ),
             ),
+            if (look != null)
+              Positioned.fill(
+                child: PosterLookDecor(look: look, top: look.isCross),
+              ),
             Positioned(
               left: 0,
               right: 0,
               top: 0,
               height: h * 0.2,
-              child: const IgnorePointer(
+              child: IgnorePointer(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      colors: [Color(0xCC050A14), Color(0x00050A14)],
+                      colors: [
+                        navy.withValues(alpha: 0.8),
+                        navy.withValues(alpha: 0),
+                      ],
                     ),
                   ),
                 ),
@@ -799,18 +835,40 @@ class DevRandevuPoster extends StatelessWidget {
               child: IgnorePointer(
                 child: Column(
                   children: [
-                    Text(
+                    PosterText(
                       info.leagueName.trim().trUpper,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: _rubik(
-                        st.pick(9.5, 8.5),
-                        const Color(0xFFE2E8F0),
-                        ls: 2.6,
+                      style: PosterLook.bodyOr(
+                        look,
+                        PosterLook.bodyOf(
+                          context,
+                          _rubik(
+                            st.pick(9.5, 8.5),
+                            const Color(0xFFE2E8F0),
+                            ls: 2.6,
+                          ),
+                        ),
                       ),
                     ),
                     SizedBox(height: st.pick(4, 2)),
-                    _goldTitle(_title, st.pick(52, 42), ls: 3),
+                    if (look == null)
+                      _goldTitle(_title, st.pick(52, 42), ls: 3)
+                    else
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: PosterText(
+                          _title,
+                          maxLines: 1,
+                          style: look.display(
+                            _title,
+                            st.pick(52, 42),
+                            color: look.accent,
+                            spacing: look.isCross ? 2 : 1.5,
+                            shadows: _shadow,
+                          ),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -821,6 +879,7 @@ class DevRandevuPoster extends StatelessWidget {
               top: h * st.pick(0.74, 0.69),
               child: IgnorePointer(
                 child: _teamsRow(
+                  look: look,
                   info: info,
                   pick: pick,
                   nameSize: st.pick(21, 18),
@@ -837,24 +896,53 @@ class DevRandevuPoster extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        _dateWeekLine(info),
-                        maxLines: 1,
-                        style: _rubik(st.pick(12, 11), Colors.white),
+                    PosterLook.boxOr(
+                      look,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 5,
+                      ),
+                      Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: PosterText(
+                              _dateWeekLine(info),
+                              maxLines: 1,
+                              style: PosterLook.bodyOr(
+                                look,
+                                PosterLook.bodyOf(
+                                  context,
+                                  _rubik(st.pick(12, 11), Colors.white),
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (info.pitchName.trim().isNotEmpty) ...[
+                            SizedBox(height: st.pick(4, 3)),
+                            PosterText(
+                              info.pitchName.trim().trUpper,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: PosterLook.bodyOr(
+                                look,
+                                PosterLook.bodyOf(
+                                  context,
+                                  _rubik(
+                                    st.pick(11, 10),
+                                    const Color(0xFFC0C7D1),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                     ),
-                    if (info.pitchName.trim().isNotEmpty) ...[
-                      SizedBox(height: st.pick(4, 3)),
-                      Text(
-                        info.pitchName.trim().trUpper,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: _rubik(st.pick(11, 10), const Color(0xFFC0C7D1)),
-                      ),
-                    ],
-                    SizedBox(height: st.pick(10, 6)),
+                    SizedBox(
+                      height: st.pick(10, 6) + PosterLook.footGap(context),
+                    ),
                     _mark(),
                   ],
                 ),
@@ -925,16 +1013,16 @@ class _KapismaControlsState extends State<KapismaControls> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Görsel Yenilensin mi?'),
-        content: Text('${p.name} için görsel yeniden hazırlanır.'),
+        title: const PosterText('Görsel Yenilensin mi?'),
+        content: PosterText('${p.name} için görsel yeniden hazırlanır.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c, false),
-            child: const Text('Vazgeç'),
+            child: const PosterText('Vazgeç'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(c, true),
-            child: const Text('Yenile'),
+            child: const PosterText('Yenile'),
           ),
         ],
       ),
@@ -969,7 +1057,7 @@ class _KapismaControlsState extends State<KapismaControls> {
                 PosterLogo(url: side.logo, name: side.name, size: 18),
                 const SizedBox(width: 6),
                 Expanded(
-                  child: Text(
+                  child: PosterText(
                     home ? 'EV SAHİBİ' : 'DEPLASMAN',
                     maxLines: 1,
                     style: const TextStyle(
@@ -989,7 +1077,7 @@ class _KapismaControlsState extends State<KapismaControls> {
               child: people.isEmpty
                   ? const Align(
                       alignment: Alignment.centerLeft,
-                      child: Text(
+                      child: PosterText(
                         'Fotoğraflı kişi yok',
                         style: TextStyle(color: kAdminMuted, fontSize: 11.5),
                       ),
@@ -1079,10 +1167,10 @@ class _KapismaControlsState extends State<KapismaControls> {
                         vertical: 1,
                       ),
                       decoration: BoxDecoration(
-                        color: _gold,
+                        color: PosterLook.accentOf(context, _gold),
                         borderRadius: BorderRadius.circular(4),
                       ),
-                      child: const Text(
+                      child: const PosterText(
                         'S',
                         style: TextStyle(
                           color: _navy,
@@ -1095,7 +1183,7 @@ class _KapismaControlsState extends State<KapismaControls> {
               ],
             ),
             const SizedBox(height: 2),
-            Text(
+            PosterText(
               first,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -1124,7 +1212,7 @@ class _KapismaControlsState extends State<KapismaControls> {
               child: CircularProgressIndicator(strokeWidth: 2),
             ),
             const SizedBox(width: 10),
-            Text(
+            PosterText(
               pick.status.isEmpty ? 'Hazırlanıyor…' : pick.status,
               style: const TextStyle(color: Colors.white70, fontSize: 12.5),
             ),
@@ -1136,7 +1224,7 @@ class _KapismaControlsState extends State<KapismaControls> {
       if (pick.error.isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 4),
-          child: Text(
+          child: PosterText(
             pick.error,
             textAlign: TextAlign.center,
             style: const TextStyle(color: Color(0xFFF87171), fontSize: 12),
@@ -1160,7 +1248,7 @@ class _KapismaControlsState extends State<KapismaControls> {
               ),
               textStyle: const TextStyle(fontWeight: FontWeight.w800),
             ),
-            child: const Text('Kafa Kafaya Görsel Hazırla'),
+            child: const PosterText('Kafa Kafaya Görsel Hazırla'),
           ),
         ),
     ];
@@ -1189,7 +1277,7 @@ class _KapismaControlsState extends State<KapismaControls> {
             child: Row(
               children: [
                 const Expanded(
-                  child: Text(
+                  child: PosterText(
                     'Afişte yazılsın',
                     style: TextStyle(color: Colors.white70, fontSize: 13.5),
                   ),

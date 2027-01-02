@@ -246,7 +246,7 @@ class _PosterBracketView extends StatelessWidget {
             left: left(lastCol) - gap / 2,
             width: cw + gap,
             top: top(finalTie) + ch + 12 * u,
-            child: Text(
+            child: PosterText(
               b.third,
               textAlign: TextAlign.center,
               textScaler: TextScaler.noScaling,
@@ -371,7 +371,7 @@ class _PosterBracketView extends StatelessWidget {
               if (i > 0)
                 Padding(
                   padding: EdgeInsets.symmetric(horizontal: h * 0.08),
-                  child: Text(
+                  child: PosterText(
                     '/',
                     textScaler: TextScaler.noScaling,
                     style: skin.small(nameSize, skin.muted),
@@ -458,7 +458,7 @@ class _PosterBracketView extends StatelessWidget {
           child: faded(
             Align(
               alignment: Alignment.centerLeft,
-              child: Text(
+              child: PosterText(
                 shortTeamName(s.name).trUpper,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
@@ -471,7 +471,7 @@ class _PosterBracketView extends StatelessWidget {
         if (s.score.isNotEmpty)
           Padding(
             padding: EdgeInsets.only(left: 4 * u),
-            child: Text(
+            child: PosterText(
               s.score,
               textScaler: TextScaler.noScaling,
               style: skin.name(nameSize, s.win ? skin.accent : skin.ink),
@@ -485,7 +485,7 @@ class _PosterBracketView extends StatelessWidget {
               color: skin.tagInk.withValues(alpha: 0.16),
               borderRadius: BorderRadius.circular(5 * u),
             ),
-            child: Text(
+            child: PosterText(
               s.tag,
               textScaler: TextScaler.noScaling,
               style: skin.small(h * 0.22, skin.tagInk),
@@ -535,7 +535,7 @@ class _PosterBracketView extends StatelessWidget {
             Expanded(child: side(t.home)),
             Padding(
               padding: EdgeInsets.only(top: logo * 0.32),
-              child: Text(
+              child: PosterText(
                 t.home.score.isNotEmpty && t.away.score.isNotEmpty
                     ? '${t.home.score} – ${t.away.score}'
                     : 'VS',
@@ -624,9 +624,16 @@ class PlayoffClassicPoster extends StatelessWidget {
       line: const Color(0xFF64748B),
       lineWin: _gold,
       accent: _gold,
-      name: (sz, c) => _cond(sz, c, w: FontWeight.w800),
-      head: (sz, c) => _cond(sz, c, w: FontWeight.w800, ls: 2.4 * u),
-      small: (sz, c) => _cond(sz, c, w: FontWeight.w700, ls: 0.8 * u),
+      name: (sz, c) =>
+          PosterLook.bodyOf(context, _cond(sz, c, w: FontWeight.w800)),
+      head: (sz, c) => PosterLook.bodyOf(
+        context,
+        _cond(sz, c, w: FontWeight.w800, ls: 2.4 * u),
+      ),
+      small: (sz, c) => PosterLook.bodyOf(
+        context,
+        _cond(sz, c, w: FontWeight.w700, ls: 0.8 * u),
+      ),
       headInk: _gold,
     );
     return Container(
@@ -648,22 +655,24 @@ class PlayoffClassicPoster extends StatelessWidget {
             size: st.pick(92, 66) * u,
           ),
           SizedBox(height: 8 * u),
-          Text(
+          PosterText(
             data.leagueName.trUpper,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textScaler: TextScaler.noScaling,
-            style: _cond(15 * u, const Color(0xFF94A3B8), ls: 1.6 * u),
+            style: PosterLook.bodyOf(
+              context,
+              _cond(15 * u, const Color(0xFF94A3B8), ls: 1.6 * u),
+            ),
           ),
           FittedBox(
             fit: BoxFit.scaleDown,
-            child: Text(
+            child: PosterText(
               'PLAY-OFF',
               textScaler: TextScaler.noScaling,
-              style: _cond(
-                st.pick(84, 66) * u,
-                Colors.white,
-                w: FontWeight.w900,
+              style: PosterLook.bodyOf(
+                context,
+                _cond(st.pick(84, 66) * u, Colors.white, w: FontWeight.w900),
               ),
             ),
           ),
@@ -674,10 +683,13 @@ class PlayoffClassicPoster extends StatelessWidget {
               border: Border.all(color: _gold.withValues(alpha: 0.7)),
               color: _gold.withValues(alpha: 0.08),
             ),
-            child: Text(
+            child: PosterText(
               (b?.cupName ?? data.title).trUpper,
               textScaler: TextScaler.noScaling,
-              style: _cond(18 * u, _gold, ls: 3 * u),
+              style: PosterLook.bodyOf(
+                context,
+                _cond(18 * u, _gold, ls: 3 * u),
+              ),
             ),
           ),
           SizedBox(height: st.pick(28, 16) * u),
@@ -886,11 +898,14 @@ class PlayoffPosterFrame extends StatelessWidget {
                         'LİG MASASI',
                         maxLines: 1,
                         textScaler: TextScaler.noScaling,
-                        style: _cond(
-                          5.4 * u * k,
-                          Colors.white,
-                          italic: true,
-                          ls: 0.45 * u,
+                        style: PosterLook.bodyOf(
+                          context,
+                          _cond(
+                            5.4 * u * k,
+                            Colors.white,
+                            italic: true,
+                            ls: 0.45 * u,
+                          ),
                         ),
                       ),
                     ),
@@ -898,22 +913,28 @@ class PlayoffPosterFrame extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        Text(
+                        PosterText(
                           'UYGULAMAYI İNDİR',
                           textScaler: TextScaler.noScaling,
-                          style: _cond(
-                            2.5 * u * k,
-                            const Color(0xFFFBBF24),
-                            ls: 0.15 * u,
+                          style: PosterLook.bodyOf(
+                            context,
+                            _cond(
+                              2.5 * u * k,
+                              const Color(0xFFFBBF24),
+                              ls: 0.15 * u,
+                            ),
                           ),
                         ),
                         SizedBox(height: 0.7 * u),
-                        Text(
+                        PosterText(
                           'ligmasasi.com/indir',
                           textScaler: TextScaler.noScaling,
-                          style: _cond(
-                            3.3 * u * k,
-                            Colors.white.withValues(alpha: 0.9),
+                          style: PosterLook.bodyOf(
+                            context,
+                            _cond(
+                              3.3 * u * k,
+                              Colors.white.withValues(alpha: 0.9),
+                            ),
                           ),
                         ),
                       ],

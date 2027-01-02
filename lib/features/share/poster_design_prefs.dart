@@ -1,9 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-/// Afiş kategorileri (Yönetim Paneli › Afiş Yönetimi › Afiş Türleri).
-/// Turnuva her kategoride hangi tasarımların pencerede görüneceğini, hangisinin
-/// varsayılan olduğunu ve kategorinin turnuva tasarımını (şablon) seçer.
+/// Afiş kategorileri (Yönetim Paneli › Afiş Yönetimi). Turnuva her
+/// kategoride kapattığı tasarımları, ilk açılanı (varsayılan) ve kategorinin
+/// turnuva tasarımını (şablon) seçer.
 enum PosterCategory {
   matchDay('match_day', 'Maç Öncesi'),
   matchResult('match_result', 'Maç Sonucu'),
@@ -46,14 +46,13 @@ enum PosterCategory {
   };
 }
 
-/// Afiş ailesi: bütün afiş türlerinde aynı görünüm. Aile seçilince her
-/// türde ailenin tasarımı varsayılan olur (`def`); pencereler ve eski
-/// sürümler bu varsayılanı zaten okur. Ailesi olmayan türde seçim
-/// değişmez. Sunucu tasarımı olan aileler (Dalga, Forma, Bölme, Arena)
-/// `poster_templates` satırı varsa seçilebilir.
 /// Maç sonucu afişinin fotoğraflı tasarımları (MatchResultDesign adları).
 const kMatchResultPhotoDesigns = ['band', 'panel', 'bug'];
 
+/// Afiş ailesi: bütün afişlerin görünüşü (yazı tipi, renk, süs). Aile
+/// seçilince her türde ailenin tasarımı ilk açılan olur (`def`); hiçbir
+/// tasarım gizlenmez. Sunucu tasarımı olan aileler (Dalga, Forma, Bölme,
+/// Arena) `poster_templates` satırı varsa seçilebilir.
 enum PosterFamily {
   classic('classic', 'Klasik'),
   pill('pill', 'Hap'),
@@ -82,8 +81,7 @@ enum PosterFamily {
     _ => null,
   };
 
-  /// Kategoride ailenin tasarımları (pencerede yalnız bunlar); ilki
-  /// varsayılan. Boş: aile bu türü çizmiyor. [hasLayout]: ailenin sunucu
+  /// Kategoride ailenin tasarımları; ilki varsayılan. Boş: aile bu türü çizmiyor. [hasLayout]: ailenin sunucu
   /// tasarımı ([templateKey] ya da [moreTemplateKey]) bu türü taşıyor mu.
   List<String> designsFor(PosterCategory c, {bool hasLayout = false}) {
     final base = _designsFor(c, hasLayout: hasLayout);
@@ -175,28 +173,37 @@ enum PosterFamily {
   }
 }
 
-/// Bir kategorinin seçimi. [on] boşsa bütün tasarımlar görünür (bugünkü
-/// davranış). Tasarım anahtarları pencerelerdeki enum adlarıdır
-/// (`template` = turnuva tasarımı).
+/// Bir kategorinin seçimi: [off] kapatılan tasarımlar (pencerede çıkmaz),
+/// geri kalan hepsi görünür. [on] eski sürümlerin yazdığı "yalnız bunlar"
+/// listesi: okunur ama artık yazılmaz. Tasarım anahtarları pencerelerdeki
+/// enum adlarıdır (`template` = turnuva tasarımı).
 @immutable
 class PosterCategoryPrefs {
-  const PosterCategoryPrefs({this.on = const [], this.def, this.tpl});
+  const PosterCategoryPrefs({
+    this.on = const [],
+    this.off = const [],
+    this.def,
+    this.tpl,
+  });
 
   static const empty = PosterCategoryPrefs();
 
   final List<String> on;
+  final List<String> off;
   final String? def;
 
   /// Kategorinin turnuva tasarımı (`poster_templates.key`).
   final String? tpl;
 
-  bool get isEmpty => on.isEmpty && def == null && tpl == null;
+  bool get isEmpty => on.isEmpty && off.isEmpty && def == null && tpl == null;
 
-  bool allows(String key) => on.isEmpty || on.contains(key);
+  bool allows(String key) =>
+      !off.contains(key) && (on.isEmpty || on.contains(key));
 
   static PosterCategoryPrefs parse(Object? raw) {
     if (raw is! Map) return empty;
     final on = raw['on'];
+    final off = raw['off'];
     String? s(Object? v) {
       final t = (v ?? '').toString().trim();
       return t.isEmpty ? null : t;
@@ -204,6 +211,7 @@ class PosterCategoryPrefs {
 
     return PosterCategoryPrefs(
       on: on is List ? [for (final v in on) ?s(v)] : const [],
+      off: off is List ? [for (final v in off) ?s(v)] : const [],
       def: s(raw['def']),
       tpl: s(raw['tpl']),
     );
@@ -211,31 +219,32 @@ class PosterCategoryPrefs {
 
   Map<String, Object> toJson() => {
     if (on.isNotEmpty) 'on': on,
+    if (off.isNotEmpty) 'off': off,
     'def': ?def,
     'tpl': ?tpl,
   };
 
   PosterCategoryPrefs copyWith({
     List<String>? on,
+    List<String>? off,
     String? def,
     bool clearDef = false,
     String? tpl,
     bool clearTpl = false,
   }) => PosterCategoryPrefs(
     on: on ?? this.on,
+    off: off ?? this.off,
     def: clearDef ? null : (def ?? this.def),
     tpl: clearTpl ? null : (tpl ?? this.tpl),
   );
 
-  /// Penceredeki seçenekler: yalnız açık olanlar (hiçbiri kalmıyorsa hepsi),
-  /// varsayılan en başta.
+  /// Penceredeki seçenekler: kapatılmamış olanlar (hiçbiri kalmıyorsa
+  /// hepsi), varsayılan en başta.
   List<T> apply<T>(List<T> items, String Function(T) keyOf) {
-    var list = on.isEmpty
-        ? List<T>.of(items)
-        : [
-            for (final i in items)
-              if (on.contains(keyOf(i))) i,
-          ];
+    var list = [
+      for (final i in items)
+        if (allows(keyOf(i))) i,
+    ];
     if (list.isEmpty) list = List<T>.of(items);
     final d = def;
     if (d != null) {
@@ -264,6 +273,7 @@ class PosterDesignPrefs {
   PosterDesignPrefs._();
 
   static final Map<String, Map<String, PosterCategoryPrefs>> _cache = {};
+  static final Map<String, PosterFamily?> _families = {};
 
   /// Ailenin saklandığı anahtar (kategori değil; `_` ile başlayanlar
   /// kategori olarak okunmaz).
@@ -294,11 +304,20 @@ class PosterDesignPrefs {
           .maybeSingle();
       final all = parseAll(row?['poster_designs']);
       _cache[lid] = all;
+      _families[lid] = familyOf(row?['poster_designs']);
       return all;
     } catch (e) {
       debugPrint('Afiş tasarım seçimi okunamadı: $e');
       return _cache[lid] ?? const {};
     }
+  }
+
+  /// Turnuvanın afiş ailesi (son okumadan; okunmamışsa sunucudan).
+  static Future<PosterFamily?> familyFor(String? leagueId) async {
+    final lid = (leagueId ?? '').trim();
+    if (lid.isEmpty) return null;
+    if (!_families.containsKey(lid)) await forLeague(lid);
+    return _families[lid];
   }
 
   static Future<PosterCategoryPrefs> of(
@@ -322,5 +341,6 @@ class PosterDesignPrefs {
         .update({'poster_designs': json})
         .eq('id', leagueId);
     _cache[leagueId] = {...all};
+    _families[leagueId] = family;
   }
 }

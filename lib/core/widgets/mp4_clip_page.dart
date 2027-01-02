@@ -454,14 +454,31 @@ class _Mp4ClipPageState extends State<Mp4ClipPage> {
                           ),
                           const SizedBox(width: 8),
                         ],
+                        // Cihaz yan çevrildiği için tam ekransa (tablet
+                        // yatay) küçültmek bir şey değiştirmez: yalnız X.
+                        if (_full) ...[
+                          IconButton.filledTonal(
+                            tooltip: 'Küçült',
+                            onPressed: () => _setFull(false),
+                            style: IconButton.styleFrom(
+                              backgroundColor: Colors.black54,
+                              foregroundColor: Colors.white,
+                            ),
+                            icon: const Icon(Icons.fullscreen_exit_rounded),
+                          ),
+                          const SizedBox(width: 8),
+                        ],
                         IconButton.filledTonal(
-                          tooltip: 'Küçült',
-                          onPressed: () => _setFull(false),
+                          tooltip: 'Kapat',
+                          onPressed: () {
+                            _full = false;
+                            Navigator.of(context).pop();
+                          },
                           style: IconButton.styleFrom(
                             backgroundColor: Colors.black54,
                             foregroundColor: Colors.white,
                           ),
-                          icon: const Icon(Icons.fullscreen_exit_rounded),
+                          icon: const Icon(Icons.close_rounded),
                         ),
                       ],
                     ),
