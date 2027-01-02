@@ -87,8 +87,10 @@ const List<List<_Sec>> _tabSections = [
     (
       cat: null,
       title: 'Sana Özel · Maç Günü',
-      from: 'Ana sayfa › Sana Özel › BUGÜN',
-      who: 'Bilet: kadrodaki futbolcu · Takım afişi: takım sorumlusu',
+      from:
+          'Bilet: Ana sayfa › Sana Özel › BUGÜN · Takım afişi: ayrıca '
+          'Maç detayı › Paylaş › Takım Afişi',
+      who: 'Bilet: kadrodaki futbolcu · Takım afişi: takım sorumlusu, admin',
     ),
   ],
   [
@@ -118,9 +120,11 @@ const List<List<_Sec>> _tabSections = [
     ),
     (
       cat: PosterCategory.teamResult,
-      title: 'Sana Özel · Takım Sonucu',
-      from: 'Ana sayfa › Sana Özel › GEÇEN MAÇ › Paylaş',
-      who: 'Takım sorumlusu',
+      title: 'Takım Sonucu',
+      from:
+          'Ana sayfa › Sana Özel › GEÇEN MAÇ › Paylaş · Maç detayı › '
+          'Paylaş › Takım Sonucu',
+      who: 'Takım sorumlusu, admin',
     ),
   ],
   [
